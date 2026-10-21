@@ -267,7 +267,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 			summary := buildStatusSummaryJSON(
 				nil, &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}},
 				time.Now(), attentionDecayHours(), true, reviewQueueTotal(ctx))
-			out, err := wrapStatusJSON(nil, nil, nil, nil, summary)
+			out, err := wrapStatusJSON(nil, nil, nil, nil, accountsNeedYouItems(), summary)
 			if err == nil {
 				fmt.Println(string(out))
 			}
@@ -292,6 +292,12 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 	// case; bounded + offline-tolerant otherwise (reuses the queue's pull).
 	fleetAttn := fleetAttention()
 
+	// Accounts needing a sign-in fix (Mission 777 G7): probe-free (reads
+	// only the profile registry + receipts.jsonl), so it costs nothing
+	// visible for a comfortable fleet and never spawns a native status
+	// subprocess on this hot, frequently-polled path. See status_accounts.go.
+	accountsNeedYou := accountsNeedYouItems()
+
 	if jsonOut {
 		state, stateErr := loadState()
 		stateAvailable := stateErr == nil
@@ -309,7 +315,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 		jsonProjects := annotateCheckAcks(projects, state, jsonNow)
 		summary := buildStatusSummaryJSON(
 			jsonProjects, state, jsonNow, attentionDecayHours(), stateAvailable, reviewQueueTotal(ctx))
-		out, err := wrapStatusJSON(jsonProjects, snap.GitData, snap.GHData, fleetAttn, summary)
+		out, err := wrapStatusJSON(jsonProjects, snap.GitData, snap.GHData, fleetAttn, accountsNeedYou, summary)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -390,6 +396,13 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 				fmt.Println(paint(banner, ansiBold, ansiYellow))
 				fmt.Println()
 			}
+		}
+		// Accounts needing a sign-in fix: a confirmed negative (a real
+		// recorded auth failure), never an "unknown" probe result, so a
+		// comfortable fleet with no dead sign-ins shows nothing here either.
+		if banner := accountsNeedYouBannerLine(accountsNeedYou); banner != "" {
+			fmt.Println(paint(banner, ansiBold, ansiYellow))
+			fmt.Println()
 		}
 	}
 
@@ -677,19 +690,22 @@ func wrapSourcesJSONWithFleet(
 	ghData map[string]project.GHStatus,
 	fleetAttn []fleetAttnItem,
 ) ([]byte, error) {
-	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, nil)
+	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, nil, nil)
 }
 
-// wrapStatusJSON adds the Go-owned bucket summary only to `status --json`.
-// Other established consumers of wrapSourcesJSON retain their frozen shape.
+// wrapStatusJSON adds the Go-owned bucket summary, plus the accounts-need-you
+// projection (Mission 777 G7), only to `status --json`. Other established
+// consumers of wrapSourcesJSON retain their frozen shape (accountsNeedYou is
+// nil there, so the additive key is simply omitted).
 func wrapStatusJSON(
 	projects []project.Project,
 	gitData map[string]project.GitStatus,
 	ghData map[string]project.GHStatus,
 	fleetAttn []fleetAttnItem,
+	accountsNeedYou []accountsNeedYouItem,
 	summary statusSummaryJSON,
 ) ([]byte, error) {
-	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, &summary)
+	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, accountsNeedYou, &summary)
 }
 
 func wrapSourcesJSONWithFleetAndSummary(
@@ -697,6 +713,7 @@ func wrapSourcesJSONWithFleetAndSummary(
 	gitData map[string]project.GitStatus,
 	ghData map[string]project.GHStatus,
 	fleetAttn []fleetAttnItem,
+	accountsNeedYou []accountsNeedYouItem,
 	summary *statusSummaryJSON,
 ) ([]byte, error) {
 	sources := map[string]any{}
@@ -715,6 +732,11 @@ func wrapSourcesJSONWithFleetAndSummary(
 	}
 	if len(fleetAttn) > 0 {
 		top["fleet_attention"] = fleetAttn
+	}
+	// Additive top-level key (Mission 777 G7), omitted when empty -- the
+	// frozen "sources" shape and every older consumer are unaffected.
+	if len(accountsNeedYou) > 0 {
+		top["accounts_need_you"] = accountsNeedYou
 	}
 	// Smart-group memberships, computed Go-side so every shell renders the
 	// same sidebar sections (roadmap phase 148). Additive top-level key,
