@@ -18,6 +18,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/pushaudit"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 // pushAuditFinding is one instrumented project's push-audit result.
@@ -34,15 +35,33 @@ type pushAuditFinding struct {
 	Flagged    []pushaudit.Flagged `json:"flagged"`
 }
 
-// sweepPushAudit runs pushaudit.Check (default origin/main) across every
-// registered project with a git repo, returning one finding per project
-// where the instrument is ACTIVELY watching: push-audit.log exists there
-// (Installed) and the ref has reflog history to compare against
-// (ReflogAvailable). A project that has neither is skipped silently --
-// the same "skip, don't nag" discipline doctor already applies to an
-// optional tool that's simply never been set up.
+// sweepPushAudit runs pushaudit.Check (default origin/main) once per
+// PHYSICAL repo across every registered project with a git repo,
+// returning one finding per repo where the instrument is ACTIVELY
+// watching: push-audit.log exists there (Installed) and the ref has
+// reflog history to compare against (ReflogAvailable). A repo that has
+// neither is skipped silently -- the same "skip, don't nag" discipline
+// doctor already applies to an optional tool that's simply never been
+// set up.
+//
+// DEDUP (2026-10-20): every `commandem workbench` lane of a base project
+// is a separate linked worktree sharing that base's git COMMON dir (a
+// worktree's own .git is a FILE pointing at it, per `git worktree`'s
+// design) -- so it shares the identical push-audit.log and reflog too.
+// Before this dedup, sweepPushAudit ran pushaudit.Check once PER
+// REGISTERED PROJECT, so a base project with N open workbench lanes
+// produced N+1 near-identical findings for the one underlying repo, each
+// under a different lane project name. Grouping by GitCommonDir first --
+// and checking once per group -- fixes both the noise (one row per repo,
+// not per lane) and the redundant git subprocess work (reflog walk +
+// audit-log parse, previously repeated once per lane).
 func sweepPushAudit(projects []registry.ProjectConfig) []pushAuditFinding {
-	var all []pushAuditFinding
+	type group struct {
+		commonDir string
+		members   []registry.ProjectConfig
+	}
+	order := make([]string, 0, len(projects))
+	groups := make(map[string]*group, len(projects))
 	for _, p := range projects {
 		wd := p.WorkingDir
 		if wd == "" {
@@ -51,12 +70,28 @@ func sweepPushAudit(projects []registry.ProjectConfig) []pushAuditFinding {
 		if _, err := os.Stat(filepath.Join(wd, ".git")); err != nil {
 			continue
 		}
-		report, err := pushaudit.Check(wd)
+		commonDir, err := pushaudit.GitCommonDir(wd)
+		if err != nil || commonDir == "" {
+			continue
+		}
+		g, ok := groups[commonDir]
+		if !ok {
+			g = &group{commonDir: commonDir}
+			groups[commonDir] = g
+			order = append(order, commonDir)
+		}
+		g.members = append(g.members, p)
+	}
+
+	var all []pushAuditFinding
+	for _, commonDir := range order {
+		base := basePushAuditProject(groups[commonDir].members)
+		report, err := pushaudit.Check(base.WorkingDir)
 		if err != nil || !report.Installed || !report.ReflogAvailable {
 			continue
 		}
 		all = append(all, pushAuditFinding{
-			Project:    p.Name,
+			Project:    base.Name,
 			Ref:        report.Ref,
 			FirstAudit: report.FirstAudit,
 			Considered: report.Considered,
@@ -65,6 +100,24 @@ func sweepPushAudit(projects []registry.ProjectConfig) []pushAuditFinding {
 		})
 	}
 	return all
+}
+
+// basePushAuditProject picks the representative project for a group of
+// registered projects that share one git common dir (typically a base
+// project plus zero or more of its `commandem workbench` lanes): the
+// first NON-lane project (workbench.IsLaneProject), in registration
+// order, so the reported name is the base repo's own registered name,
+// never an agent lane's. Falls back to the first member in the group
+// when every member looks like a lane (e.g. the base was unregistered
+// while its lanes remain) -- a group is never dropped for want of an
+// unambiguous base.
+func basePushAuditProject(members []registry.ProjectConfig) registry.ProjectConfig {
+	for _, p := range members {
+		if !workbench.IsLaneProject(p.Tags, p.WorkingDir) {
+			return p
+		}
+	}
+	return members[0]
 }
 
 // printPushAuditFindings prints the text-mode section, but only the rows

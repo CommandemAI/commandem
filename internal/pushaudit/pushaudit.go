@@ -137,7 +137,7 @@ func CheckRef(repoDir, remote, branch string) (Report, error) {
 		Ref:     "refs/remotes/" + remote + "/" + branch,
 	}
 
-	commonDir, err := gitCommonDir(repoDir)
+	commonDir, err := GitCommonDir(repoDir)
 	if err != nil {
 		return report, fmt.Errorf("pushaudit: resolve git-common-dir for %s: %w", repoDir, err)
 	}
@@ -219,12 +219,37 @@ func isAncestor(repoDir, a, b string) bool {
 	return cmd.Run() == nil
 }
 
-// gitCommonDir resolves <repoDir>'s git-common-dir, absolute. `git
-// rev-parse --git-common-dir` returns a path relative to its cwd for an
-// ordinary checkout and an absolute path for a linked worktree (its
-// private gitdir lives elsewhere) -- joining a relative result onto
-// repoDir handles both, matching the pre-push hook's own resolution.
-func gitCommonDir(repoDir string) (string, error) {
+// GitCommonDir resolves <repoDir>'s git-common-dir, absolute and
+// CANONICAL. `git rev-parse --git-common-dir` returns a path relative to
+// its cwd for an ordinary checkout and an absolute path for a linked
+// worktree (its private gitdir lives elsewhere) -- joining a relative
+// result onto repoDir handles both, matching the pre-push hook's own
+// resolution.
+//
+// Exported so a caller auditing many REGISTERED projects (`commandem
+// doctor`) can group by common dir before calling Check: every
+// `commandem workbench` lane of one base repo is a separate linked
+// worktree sharing this SAME common dir (and therefore the identical
+// push-audit.log and reflog), so checking each lane independently would
+// repeat the identical result once per lane under a different project
+// name (see cmd/commandem/doctor_pushaudit.go's dedup).
+//
+// The EvalSymlinks pass below is load-bearing for that grouping, not
+// decorative (found by the dedup's own unit test going RED first): git
+// reports the PRIMARY checkout's common dir relative to cwd (joined onto
+// repoDir here), but reports a linked WORKTREE's common dir already
+// absolute, resolved through git's own realpath. On a system where a
+// temp/working dir is reached through a symlink (macOS: $TMPDIR's
+// /var/... is a symlink to /private/var/...), the primary's joined path
+// keeps the symlinked form while a worktree's git-reported path is
+// already the resolved form -- two different strings naming the exact
+// same directory, which defeated string-equality grouping until this was
+// added. EvalSymlinks canonicalizes both to the same resolved form; a
+// failure (the dir does not exist, or an unsupported platform edge)
+// falls back to the un-resolved join rather than erroring -- Check's own
+// single-project callers are unaffected either way, since they never
+// compare this value across projects.
+func GitCommonDir(repoDir string) (string, error) {
 	cmd := exec.Command("git", "-C", repoDir, "rev-parse", "--git-common-dir")
 	out, err := cmd.Output()
 	if err != nil {
@@ -236,6 +261,9 @@ func gitCommonDir(repoDir string) (string, error) {
 	}
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(repoDir, dir)
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
 	}
 	return dir, nil
 }

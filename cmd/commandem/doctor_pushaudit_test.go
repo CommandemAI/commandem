@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 func pushAuditGit(t *testing.T, dir string, args ...string) string {
@@ -130,5 +131,95 @@ func TestDoctorOmitsUninstrumentedProjectFromPushAudit(t *testing.T) {
 	_, jsonOut := execVerb(t, "doctor", "--json")
 	if !strings.Contains(jsonOut, `"push_audit": []`) {
 		t.Fatalf("expected an empty push_audit list for a project with no hook installed: %s", jsonOut)
+	}
+}
+
+// TestSweepPushAuditDedupesWorkbenchLanes pins the 2026-10-20 fix directly
+// against sweepPushAudit (no registry/CLI round-trip needed -- it's a pure
+// function of []registry.ProjectConfig): a base project plus its
+// `commandem workbench` lanes are each a SEPARATE linked worktree of the
+// SAME repo, so they all share one git COMMON dir and therefore one
+// identical push-audit.log + reflog. Before the dedup, sweepPushAudit ran
+// pushaudit.Check once per REGISTERED project, so the base plus two lanes
+// produced three near-identical findings for the one underlying repo. This
+// proves the fix: exactly ONE finding, named after the base project, never
+// a lane's.
+func TestSweepPushAuditDedupesWorkbenchLanes(t *testing.T) {
+	home := t.TempDir()
+
+	bare := filepath.Join(home, "remote.git")
+	if err := os.MkdirAll(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pushAuditGit(t, bare, "init", "-q", "--bare")
+	pushAuditGit(t, bare, "symbolic-ref", "HEAD", "refs/heads/main")
+
+	base := filepath.Join(home, "base")
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pushAuditGit(t, base, "init", "-q", "-b", "main")
+	pushAuditGit(t, base, "remote", "add", "origin", bare)
+	sha0 := pushAuditCommit(t, base, "a.txt", "a", "chore: init")
+	pushAuditGit(t, base, "push", "-q", "origin", "main")
+
+	// Simulate the pre-push hook having recorded that first push, exactly
+	// like TestDoctorReportsPushAuditFinding -- this is what makes
+	// pushaudit.Check report Installed=true for the group.
+	commonDir := pushAuditGit(t, base, "rev-parse", "--git-common-dir")
+	if !filepath.IsAbs(commonDir) {
+		commonDir = filepath.Join(base, commonDir)
+	}
+	auditDir := filepath.Join(commonDir, "commandem-hook")
+	if err := os.MkdirAll(auditDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := time.Now().Add(-1*time.Hour).UTC().Format("2006-01-02T15:04:05Z") +
+		" remote=origin url=" + bare + " cwd=" + base + " chain= refs=" + sha0 + ":refs/heads/main\n"
+	if err := os.WriteFile(filepath.Join(auditDir, "push-audit.log"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two REAL linked worktrees of base -- the actual mechanism (`git
+	// worktree`'s own design: a worktree's .git is a FILE pointing at the
+	// base's common dir) that makes every `commandem workbench` lane of
+	// one project share that project's push-audit.log and reflog.
+	lane1 := filepath.Join(home, "base-claude-lane1")
+	pushAuditGit(t, base, "worktree", "add", "-q", lane1, "-b", "agent/lane1")
+	lane2 := filepath.Join(home, "base-codex-lane2")
+	pushAuditGit(t, base, "worktree", "add", "-q", lane2, "-b", "agent/lane2")
+
+	projects := []registry.ProjectConfig{
+		{Name: "base-claude-lane1", WorkingDir: lane1, Tags: []string{workbench.Tag}},
+		{Name: "pushdedupbase", WorkingDir: base},
+		{Name: "base-codex-lane2", WorkingDir: lane2, Tags: []string{workbench.Tag}},
+	}
+
+	findings := sweepPushAudit(projects)
+	if len(findings) != 1 {
+		names := make([]string, len(findings))
+		for i, f := range findings {
+			names[i] = f.Project
+		}
+		t.Fatalf("sweepPushAudit returned %d finding(s) for one physical repo shared by 3 registered projects, want 1: %v", len(findings), names)
+	}
+	if findings[0].Project != "pushdedupbase" {
+		t.Fatalf("sweepPushAudit named the finding %q, want the base project %q (never a workbench lane)", findings[0].Project, "pushdedupbase")
+	}
+}
+
+// TestBasePushAuditProjectFallsBackWhenNoBaseRegistered: if every member
+// of a common-dir group looks like a workbench lane (e.g. the base
+// project was removed from the registry while its lanes remain), the
+// group must still resolve to SOME name -- the first member, by
+// registration order -- rather than being silently dropped.
+func TestBasePushAuditProjectFallsBackWhenNoBaseRegistered(t *testing.T) {
+	members := []registry.ProjectConfig{
+		{Name: "orphan-lane-a", WorkingDir: "/tmp/does-not-matter-a", Tags: []string{workbench.Tag}},
+		{Name: "orphan-lane-b", WorkingDir: "/tmp/does-not-matter-b", Tags: []string{workbench.Tag}},
+	}
+	got := basePushAuditProject(members)
+	if got.Name != "orphan-lane-a" {
+		t.Fatalf("basePushAuditProject fallback = %q, want the first member %q", got.Name, "orphan-lane-a")
 	}
 }
