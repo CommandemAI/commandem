@@ -261,7 +261,8 @@
     "integrity_warning",
     "failed",
     "ungated",
-    "unknown"
+    "unknown",
+    "legacy"
   ],
   "mission_verify_sources": [
     "gate",
