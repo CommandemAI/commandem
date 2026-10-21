@@ -36,6 +36,8 @@ export interface CommandemStreamSnapshotEventV1 {
         };
         agent_activity?: string;
         agent_cli?: string;
+        attention_excluded?: boolean;
+        attention_excluded_tag?: string;
         attention_rules?: {
           max_uncommitted_files?: number;
           require_recent_commit?: string;
