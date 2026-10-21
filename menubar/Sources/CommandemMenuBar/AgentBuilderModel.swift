@@ -264,6 +264,60 @@ private struct AgentSourceWire: Decodable {
     let source: AgentSourceResult
 }
 
+/// One row of `agents <project> --import <file> --json`'s mapping table
+/// (cmd/commandem/agentsdef.go's `agentImportMappingRow`): how one
+/// top-level Managed Agents field maps onto the local commandem.agent
+/// schema. `class` is a Swift keyword, so the wire name is remapped to
+/// `kind` -- the value is still exactly one of exact/mapped/lossy-import/
+/// passthrough, Go's own vocabulary, never re-labelled here.
+struct AgentImportMappingRow: Decodable, Equatable {
+    let field: String
+    let kind: String
+    let note: String
+
+    enum CodingKeys: String, CodingKey {
+        case field, note
+        case kind = "class"
+    }
+}
+
+/// `agents <project> --import <file> --json`'s `import` object
+/// (cmd/commandem/agentsdef.go's `agentImportResult`). `mapping` decodes
+/// defensively to empty rather than failing outright on a JSON `null`:
+/// the CLI's own `buildManagedImportMapping` can return a nil slice (which
+/// Go marshals as `null`, not an omitted key) when its own independent
+/// re-decode of the source bytes fails, even though the import itself
+/// already succeeded -- a preview with no mapping rows is still a
+/// legitimate dry run, never a decode failure for the whole sheet.
+struct AgentImportResult: Decodable, Equatable {
+    let slug: String
+    let name: String
+    var applied: Bool = false
+    var mapping: [AgentImportMappingRow] = []
+
+    enum CodingKeys: String, CodingKey { case slug, name, applied, mapping }
+
+    init(slug: String, name: String, applied: Bool = false, mapping: [AgentImportMappingRow] = []) {
+        self.slug = slug
+        self.name = name
+        self.applied = applied
+        self.mapping = mapping
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slug = try c.decode(String.self, forKey: .slug)
+        name = try c.decode(String.self, forKey: .name)
+        applied = try c.decodeIfPresent(Bool.self, forKey: .applied) ?? false
+        mapping = try c.decodeIfPresent([AgentImportMappingRow].self, forKey: .mapping) ?? []
+    }
+}
+
+private struct AgentImportWire: Decodable {
+    let importResult: AgentImportResult
+    enum CodingKeys: String, CodingKey { case importResult = "import" }
+}
+
 @MainActor @Observable
 final class AgentBuilderModel {
     private(set) var templates: [AgentTemplateInfo] = []
@@ -289,15 +343,51 @@ final class AgentBuilderModel {
     private(set) var loadingManagedExport = false
     private(set) var managedExport = ""
     private(set) var managedExportError = ""
+    /// Which format the CURRENTLY DISPLAYED `managedExport` text is in --
+    /// tracked so Save re-requests the same format from the CLI rather than
+    /// guessing from the text, and a stale toggle flip can't disagree with
+    /// what's actually on screen.
+    private(set) var managedExportIsYAML = false
+    private(set) var savingManagedExport = false
+    private(set) var saveManagedExportError = ""
+    /// Which slug the CURRENTLY DISPLAYED `managedExport` text belongs to.
+    /// Coordinator review: `AgentSourceResult`/`AgentCompileResult` both
+    /// carry their own `slug`, so the view can refuse to show one agent's
+    /// result under a DIFFERENT agent's header (`compileSection` already
+    /// guards on `preview.slug == slug`); a plain export string has no such
+    /// identity, so this is the identity the raw-tab's Managed Agents mode
+    /// guards on instead -- never show agent A's export labelled as agent
+    /// B's, even for the one frame between B becoming focused and its own
+    /// fetch completing.
+    private(set) var managedExportSlug = ""
 
     private(set) var applying = false
     private(set) var applyError = ""
     private(set) var applyResult: AgentCompileResult? = nil
 
+    // U3: importing a Managed Agents definition (dry-run preview, then the
+    // separate, explicit `--apply` write), and previewing (never executing)
+    // a Managed Agents `--deploy` create-agent request.
+    private(set) var importing = false
+    private(set) var importError = ""
+    private(set) var importPreview: AgentImportResult? = nil
+    private(set) var applyingImport = false
+    private(set) var applyImportError = ""
+
+    private(set) var loadingDeployPreview = false
+    private(set) var deployPreviewText = ""
+    private(set) var deployPreviewError = ""
+    /// Which slug the CURRENTLY DISPLAYED `deployPreviewText` belongs to --
+    /// the same identity guard as `managedExportSlug` above, for the
+    /// Deploy tab.
+    private(set) var deployPreviewSlug = ""
+
     private var generation = 0
     private var sourceGeneration = 0
     private var managedExportGeneration = 0
     private var compileGeneration = 0
+    private var importGeneration = 0
+    private var deployPreviewGeneration = 0
 
     /// Snapshot-harness seeding: a loaded template list with no CLI round trip.
     func seedFixture(templates: [AgentTemplateInfo]) {
@@ -321,14 +411,33 @@ final class AgentBuilderModel {
     func seedSource(_ source: AgentSourceResult) {
         self.source = source
     }
-    func seedManagedExport(_ text: String) {
+    /// `slug` must match the fixture's `inspecting`/`created` slug or the
+    /// view's `managedExportSlug == slug` guard will correctly refuse to
+    /// show it (the same guard a real mismatched load would hit) -- the
+    /// U3 coordinator review's "confirm in code" ask, now also true of
+    /// fixtures, not just live loads.
+    func seedManagedExport(_ text: String, slug: String) {
         managedExport = text
+        managedExportSlug = slug
     }
     /// Snapshot-harness seeding: the Compile tab's preview for an EXISTING
     /// agent being inspected (not one just created -- `seedCreated` already
     /// covers that case), with no CLI round trip.
     func seedCompilePreview(_ preview: AgentCompileResult) {
         compilePreview = preview
+    }
+    /// Snapshot-harness seeding: the Import tab's mapping-row preview, with
+    /// no CLI round trip.
+    func seedImportPreview(_ preview: AgentImportResult) {
+        importPreview = preview
+    }
+    /// Snapshot-harness seeding: the Deploy tab's literal CLI-text preview,
+    /// with no CLI round trip.
+    /// `slug` must match the fixture's `inspecting`/`created` slug -- see
+    /// `seedManagedExport`'s doc comment.
+    func seedDeployPreview(_ text: String, slug: String) {
+        deployPreviewText = text
+        deployPreviewSlug = slug
     }
 
     func loadTemplates(path: String?) async {
@@ -427,6 +536,13 @@ final class AgentBuilderModel {
         sourceGeneration += 1
         let request = sourceGeneration
         loadingSource = true
+        // Clear the stale value as early as possible (belt, not suspenders
+        // -- see the view side's `source?.slug == slug` guard, which is
+        // the STRUCTURAL half of this: a `.task(id:)` re-invocation can
+        // render the view with the NEW slug before this function's body
+        // even starts running, so clearing in here alone cannot close that
+        // window by itself).
+        source = nil
         let result = await CommandemExec.capture(commandemPath: path,
             ["agents", project, "--source", slug, "--json"])
         guard request == sourceGeneration else { return }
@@ -442,27 +558,158 @@ final class AgentBuilderModel {
     }
 
     /// Loads the Raw tab's SECOND, Managed-Agents-export preview: `--export
-    /// --to managed-agents` prints the canonical wire object directly (no
-    /// `--json` envelope -- that flag means something different elsewhere on
-    /// this verb, see cmdAgentsExport), so this captures stdout as-is rather
-    /// than decoding a typed shape.
-    func loadManagedExport(path: String?, project: String, slug: String) async {
-        guard let path else { managedExport = ""; return }
+    /// --to managed-agents [--yaml]` prints the canonical wire object
+    /// directly (no `--json` envelope -- that flag means something
+    /// different elsewhere on this verb, see cmdAgentsExport), so this
+    /// captures stdout as-is rather than decoding a typed shape.
+    func loadManagedExport(path: String?, project: String, slug: String, yaml: Bool = false) async {
+        guard let path else { managedExport = ""; managedExportSlug = ""; return }
         managedExportGeneration += 1
         let request = managedExportGeneration
         loadingManagedExport = true
-        let result = await CommandemExec.capture(commandemPath: path,
-            ["agents", project, "--export", slug, "--to", "managed-agents"])
+        managedExport = ""  // belt; the view's `managedExportSlug == slug` guard is the structural half
+        var args = ["agents", project, "--export", slug, "--to", "managed-agents"]
+        if yaml { args.append("--yaml") }
+        let result = await CommandemExec.capture(commandemPath: path, args)
         guard request == managedExportGeneration else { return }
         loadingManagedExport = false
         guard result.ok else {
             managedExport = ""
+            managedExportSlug = ""
             managedExportError = Self.plainLanguageError(result,
                 fallback: "Previewing the Managed Agents export failed.")
             return
         }
         managedExport = result.output
+        managedExportIsYAML = yaml
+        managedExportSlug = slug
         managedExportError = ""
+    }
+
+    /// Writes the Managed Agents export to a file through the CLI's OWN
+    /// `--output F`, never a Swift-side write of the already-fetched
+    /// preview text -- the saved bytes come from the exact same code path
+    /// `--export --output F` always has, so the file on disk can never
+    /// silently drift from what `--export` itself would produce.
+    @discardableResult
+    func saveManagedExport(path: String?, project: String, slug: String, yaml: Bool, to output: String) async -> Bool {
+        guard let path, !savingManagedExport else { return false }
+        savingManagedExport = true
+        saveManagedExportError = ""
+        defer { savingManagedExport = false }
+        var args = ["agents", project, "--export", slug, "--to", "managed-agents", "--output", output]
+        if yaml { args.append("--yaml") }
+        let result = await CommandemExec.capture(commandemPath: path, args)
+        guard result.ok else {
+            saveManagedExportError = Self.plainLanguageError(result, fallback: "Saving the Managed Agents export failed.")
+            return false
+        }
+        return true
+    }
+
+    /// Dry-run only, and the ONLY call this app makes toward a Managed
+    /// Agents `--deploy`: `--export <name> --to managed-agents --deploy`
+    /// WITHOUT `--execute`. The CLI's dry run touches no network and sends
+    /// nothing anywhere -- it just prints the exact request body it WOULD
+    /// send. This captures that literal stdout (the "Would create..." line
+    /// plus the indented JSON body) rather than re-deriving a shape, so the
+    /// sheet shows precisely what the CLI prints. Actually EXECUTING a
+    /// deploy (`--execute`, which mints a real hosted agent and is an
+    /// outward write) is deliberately not exposed anywhere in this app yet
+    /// -- see AgentBuilderSheet's deploy tab copy.
+    func loadDeployPreview(path: String?, project: String, slug: String) async {
+        guard let path else { deployPreviewText = ""; deployPreviewSlug = ""; return }
+        deployPreviewGeneration += 1
+        let request = deployPreviewGeneration
+        loadingDeployPreview = true
+        deployPreviewText = ""  // belt; the view's `deployPreviewSlug == slug` guard is the structural half
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--export", slug, "--to", "managed-agents", "--deploy"])
+        guard request == deployPreviewGeneration else { return }
+        loadingDeployPreview = false
+        guard result.ok else {
+            deployPreviewText = ""
+            deployPreviewSlug = ""
+            deployPreviewError = Self.plainLanguageError(result,
+                fallback: "Previewing the Managed Agents deploy request failed.")
+            return
+        }
+        deployPreviewText = result.output
+        deployPreviewSlug = slug
+        deployPreviewError = ""
+    }
+
+    /// Clears a stale import preview (and its error) the moment the user
+    /// picks a DIFFERENT file or edits the name/encoding -- so a slow
+    /// in-flight preview for the OLD selection can never land on screen
+    /// labelled as the new one's mapping.
+    func resetImportPreview() {
+        importGeneration += 1
+        importPreview = nil
+        importError = ""
+        applyImportError = ""
+    }
+
+    /// Dry-run only: `agents <project> --import <file> --json` WITHOUT
+    /// `--apply`. Nothing is written by this call -- `applyImport` below is
+    /// the separate, explicit write action a preview (already shown to the
+    /// user) graduates into, mirroring `compile`/`applyCompile`'s split.
+    @discardableResult
+    func previewImport(path: String?, project: String, file: String,
+                       nameOverride: String = "", encoding: String = "") async -> Bool {
+        guard let path, !importing else { return false }
+        importGeneration += 1
+        let request = importGeneration
+        importing = true
+        importError = ""
+        importPreview = nil
+        defer { importing = false }
+        var args = ["agents", project, "--import", file, "--json"]
+        if !nameOverride.isEmpty { args += ["--name", nameOverride] }
+        if !encoding.isEmpty { args += ["--encoding", encoding] }
+        let result = await CommandemExec.capture(commandemPath: path, args)
+        guard request == importGeneration else { return false }
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let wire = decodeJSON(AgentImportWire.self, from: data, context: "agent-import") else {
+            importError = result.ok ? "Unable to decode the import preview."
+                : Self.plainLanguageError(result, fallback: "Previewing this import failed.")
+            return false
+        }
+        importPreview = wire.importResult
+        return true
+    }
+
+    /// The explicit, separate write action an import PREVIEW (dry-run,
+    /// already shown to the user) graduates into: `--import --apply
+    /// --json`. There is no `--force` on this CLI mode (unlike
+    /// `--compile --apply`) -- a same-slug/same-encoding import silently
+    /// overwrites the existing file, which is why the sheet's confirmation
+    /// states that risk explicitly before calling this rather than
+    /// inventing a force flag the CLI doesn't have. Never implicit --
+    /// nothing here runs unless this method is called, and the sheet only
+    /// calls it from an explicit confirmed action.
+    @discardableResult
+    func applyImport(path: String?, project: String, file: String,
+                     nameOverride: String = "", encoding: String = "") async -> Bool {
+        guard let path, !applyingImport else { return false }
+        applyingImport = true
+        applyImportError = ""
+        defer { applyingImport = false }
+        var args = ["agents", project, "--import", file, "--apply", "--json"]
+        if !nameOverride.isEmpty { args += ["--name", nameOverride] }
+        if !encoding.isEmpty { args += ["--encoding", encoding] }
+        let result = await CommandemExec.capture(commandemPath: path, args)
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let wire = decodeJSON(AgentImportWire.self, from: data, context: "agent-import-apply") else {
+            applyImportError = Self.plainLanguageError(result, fallback: "Saving this import failed.")
+            return false
+        }
+        importPreview = wire.importResult
+        if !wire.importResult.applied {
+            applyImportError = "The import did not report as saved."
+            return false
+        }
+        return true
     }
 
     /// Loads (or refreshes) the Compile tab's dry-run preview for an
@@ -519,6 +766,9 @@ final class AgentBuilderModel {
         }
         if raw.contains("already exists in") {
             return "An agent with that name already exists in this project. Pick a different name, or edit the existing one from Personas."
+        }
+        if raw.contains("is for a definition with no imported Managed object") {
+            return "This agent was already imported from Managed Agents, so it has a Managed object already. Use the Export tab above instead of Deploy."
         }
         var text = raw
         let prefix = "commandem: "

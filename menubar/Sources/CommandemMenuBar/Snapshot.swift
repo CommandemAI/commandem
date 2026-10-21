@@ -4683,6 +4683,136 @@ enum Snapshot {
                               inspectorTab: .compile,
                               compilePreview: codeReviewerCompile)
         }
+        // U2 follow-up: the Raw tab's SECOND mode, the Managed Agents
+        // export preview -- real JSON (captured against the real CLI for
+        // the owner fixture), read-only in CommandemSourceEditor, with the
+        // Copy/Save actions U3 adds.
+        let untitledManagedExportJSON = """
+        {
+          "description": "A blank starting point with the core toolset.",
+          "mcp_servers": [],
+          "model": {
+            "effort": "low",
+            "id": "claude-opus-5-5"
+          },
+          "name": "Untitled agent",
+          "skills": [],
+          "system": "You are a general-purpose agent that can research, write code, run commands, and use connected tools to complete the user's task end to end.",
+          "tools": [
+            {
+              "default_config": {
+                "permission_policy": {
+                  "type": "auto"
+                }
+              },
+              "type": "agent_toolset_20260401"
+            }
+          ]
+        }
+        """
+        trace("58n-agent-builder-managed-export")
+        shot("58n-agent-builder-managed-export", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .raw, rawMode: .managed,
+                              managedExport: untitledManagedExportJSON)
+        }
+        // U3: importing a Managed Agents file -- the mapping-row DOCUMENT
+        // (never per-field SwiftUI rows), captured against the real CLI's
+        // `--import <blank-agent.json> --json` dry run, with the explicit
+        // Save action still unconfirmed (nothing written yet).
+        let blankAgentImportPreview = AgentImportResult(
+            slug: "untitled-agent", name: "Untitled agent", applied: false, mapping: [
+                .init(field: "description", kind: "exact", note: "modeled field"),
+                .init(field: "mcp_servers", kind: "exact", note: "modeled field"),
+                .init(field: "model", kind: "exact", note: "modeled field"),
+                .init(field: "multiagent", kind: "mapped", note: "modeled field"),
+                .init(field: "name", kind: "exact", note: "modeled field"),
+                .init(field: "skills", kind: "lossy-import", note: "modeled field"),
+                .init(field: "system", kind: "exact", note: "modeled field"),
+                .init(field: "tools", kind: "mapped", note: "modeled field"),
+            ])
+        // Coordinator review (U3): the file picker row ("Choose file...")
+        // must name the SAME file the preview below was generated from --
+        // `importFileName` matches the owner fixture `blankAgentImportPreview`
+        // above was actually captured against (blank-agent.json's imported
+        // name is "Untitled agent", which the mapping document's own header
+        // states; a mismatched filename here would be the exact kind of
+        // "shows what no real flow produces" inconsistency the review found.
+        trace("58o-agent-builder-import-preview")
+        shot("58o-agent-builder-import-preview", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              creationMode: .importFile,
+                              importFileName: "blank-agent.json",
+                              importPreview: blankAgentImportPreview)
+        }
+        // U3: the Deploy preview tab -- the CLI's OWN literal stdout (the
+        // plain-English intro line plus the exact request body it would
+        // send). Coordinator review: the inspected agent and the deploy
+        // body must name the SAME agent -- `inspecting: .existing(
+        // personaFixtures[0])` is "code-reviewer", so the preview text
+        // below is crafted for "code-reviewer" too (a plausible deploy of
+        // that persona, not a reused "fable-x" example from a different
+        // agent entirely).
+        let codeReviewerDeployPreviewText = """
+        Would create a Managed Agents agent from "code-reviewer" (dry run; add --execute to send):
+        {
+          "description": "Reviews changes for bugs and risk before they land.",
+          "model": {
+            "id": "claude-opus-5-5"
+          },
+          "name": "code-reviewer",
+          "tools": []
+        }
+        """
+        trace("58p-agent-builder-deploy-preview")
+        shot("58p-agent-builder-deploy-preview", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .raw, rawMode: .deploy,
+                              deployPreviewText: codeReviewerDeployPreviewText)
+        }
+        // Coordinator review follow-up: a dedicated TALLEST-inspector-state
+        // snapshot proving the Inspector's bounded height + internal
+        // scrolling (AgentBuilderSheet.inspectorContentHeight) holds the
+        // fixed header in place even with the Deploy tab's longest
+        // realistic content -- a long description (wraps the warning/intro
+        // captions to more lines) plus a multi-field JSON body, deliberately
+        // taller than 58p above.
+        let longestDeployPreviewText = """
+        Would create a Managed Agents agent from "code-reviewer" (dry run; add --execute to send):
+        {
+          "description": "Reviews changes for bugs and risk before they land: reads the full diff, checks it against the project's own conventions, and flags anything that reads as a correctness or security risk before it merges.",
+          "model": {
+            "id": "claude-opus-5-5"
+          },
+          "multiagent": {
+            "type": "multiagent_20261001"
+          },
+          "name": "code-reviewer",
+          "tools": [
+            {
+              "default_config": {
+                "permission_policy": {
+                  "type": "always_ask"
+                }
+              },
+              "type": "agent_toolset_20260401"
+            }
+          ]
+        }
+        """
+        trace("58q-agent-builder-deploy-tallest")
+        shot("58q-agent-builder-deploy-tallest", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .raw, rawMode: .deploy,
+                              deployPreviewText: longestDeployPreviewText)
+        }
         // Mission 662: realistic long titles must remain one compact row. The
         // pane's own tab has no close button; overflow never hides the add control.
         let captionItems: [ChatTabStrip.Item] = [
