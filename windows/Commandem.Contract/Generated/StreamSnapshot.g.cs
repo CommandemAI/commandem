@@ -181,6 +181,12 @@ public sealed record StreamProject
     [JsonPropertyName("acknowledged_checks")]
     public List<string>? AcknowledgedChecks { get; init; }
 
+    [JsonPropertyName("attention_excluded")]
+    public bool? AttentionExcluded { get; init; }
+
+    [JsonPropertyName("attention_excluded_tag")]
+    public string? AttentionExcludedTag { get; init; }
+
     [JsonPropertyName("bucket")]
     public string Bucket { get; init; } = "";
 
