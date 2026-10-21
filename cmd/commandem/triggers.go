@@ -168,6 +168,15 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// Binary-swap watchdog (roadmap Mission m-95821360 follow-up): `triggers
+	// --install` arms launchd.AutomationsInstall with KeepAlive=true
+	// (automationsSpec), the same long-lived-loop shape as daemon/notify/
+	// slack, so without this it would keep running stale-attention trigger
+	// logic indefinitely after an install -- the exact exposure daemon/web/
+	// node/notify were fixed for, left unwired there as an explicit scope
+	// note. No HTTP server here, so a plain clean exit (no extended grace)
+	// is enough.
+	startBinaryWatch(ctx, stop, "triggers", "", "", nil)
 	fmt.Fprintf(os.Stderr, "commandem: triggers armed (interval=%s, %d rule(s)). Ctrl-C to stop.\n", interval, len(cfg.Rules))
 
 	seed, err := snapshot.Fetch(ctx)

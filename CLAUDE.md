@@ -2778,6 +2778,44 @@ new code. `COMMANDEM_NO_BINARY_WATCH=1` opts every wired verb out at once
 back-compat); `COMMANDEM_BINARY_WATCH_INTERVAL` overrides the re-stat
 cadence (stream's `COMMANDEM_STREAM_BINARY_WATCH_INTERVAL` likewise).
 
+**Inventory follow-up (Mission m-95821360, 2026-10-21): every launchd-
+installable job classified by its `internal/launchd` spec, not by guess.**
+The original task's honest scope note called `vulns --install` "the same
+exposure" without checking its actual spec shape; it isn't. The dividing
+line is `agentSpec.KeepAlive` vs `StartInterval` in `internal/launchd/
+launchd.go`: a `KeepAlive=true` job is a supervised long-lived LOOP that
+keeps running the binary it was started with until something kills it
+(the real exposure); a `StartInterval>0` job is a one-shot process that
+EXITS after each run and gets re-spawned fresh by launchd/systemd every
+interval -- it execs the CURRENT on-disk binary on its very next
+scheduled run with no watchdog needed, the same way a cron job always
+picks up today's script. Full inventory of every verb that calls into
+`internal/launchd`:
+
+- `daemon`, `notify`, and `slack --watch` (reuses `notify`'s loop) --
+  `KeepAlive=true`. Already wired (this section).
+- `triggers --install` (`launchd.AutomationsInstall`/`automationsSpec`) --
+  `KeepAlive=true`, the SAME long-lived-loop shape, missed by the original
+  task's scope (daemon/web/node/notify only) and left as a named follow-up.
+  Now wired: `runTriggerWatcher` (`cmd/commandem/triggers.go`) calls
+  `startBinaryWatch` right after its `signal.NotifyContext` setup, identical
+  to `notify`'s pattern. `TestTriggersExitsOnBinarySwap` /
+  `TestTriggersBinaryWatchOptOut` (`test/e2e/triggers_binary_watch_test.go`)
+  prove it the same way `TestNotifyExitsOnBinarySwap` does.
+- `vulns --install`, `links --install`, `claude-check --install`,
+  `clis --install`, `roadmap --poll-install` -- all `KeepAlive=false` with
+  `StartInterval>0` (one-shot-per-interval). NOT wired, and correctly so:
+  each invocation is a fresh process exec'd by launchd/systemd, so it
+  already runs on the current binary every time with no watchdog possible
+  or needed (there is no long-lived process to notice a swap mid-run).
+  The original note calling `vulns --install` the "same exposure" as
+  `triggers` was imprecise; this correction is the record.
+- `runner --install` (`launchd.RunnerInstall`/`runnerSpec`) --
+  `KeepAlive=false`, no `StartInterval` (RunAtLoad-only). Deliberately
+  EXCLUDED, unchanged from the original rationale above: self-exiting would
+  quietly stop an unattended run rather than move it onto new code, a worse
+  outcome than the stale-binary problem this exists to fix.
+
 **Push-audit detector (2026-10-20, `internal/pushaudit`).** The pre-push
 hook's audit line (see "PUSH AUDIT" in scripts/git-hooks/pre-push) now also
 records the exact refs it pushed (`refs=<local_sha>:<remote_ref>` pairs;
