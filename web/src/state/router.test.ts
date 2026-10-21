@@ -12,3 +12,11 @@ test("routeToHash: a diff route encodes as #/diff/<project>, URL-encoding the pr
   assert.equal(routeToHash({ screen: "diff", project: "Commandem" }), "#/diff/Commandem");
   assert.equal(routeToHash({ screen: "diff", project: "my project" }), "#/diff/my%20project");
 });
+
+test("routeToHash: swarms list and swarm detail routes", () => {
+  assert.equal(routeToHash({ screen: "swarms" }), "#/swarms");
+  assert.equal(routeToHash({ screen: "swarm", id: "sw-1234567890-abcdef" }), "#/swarm/sw-1234567890-abcdef");
+  // A swarm NAME (not just an id) can legitimately contain a space --
+  // swarm.Store.Resolve accepts either -- so the hash must URL-encode it.
+  assert.equal(routeToHash({ screen: "swarm", id: "nightly build" }), "#/swarm/nightly%20build");
+});
