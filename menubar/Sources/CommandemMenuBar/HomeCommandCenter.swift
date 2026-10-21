@@ -15,6 +15,9 @@ import SwiftUI
 struct HomeCommandBar: View {
     let model: CommandemModel
     let onSelect: (String) -> Void
+    // Injected fixture for the snapshot harness: skips CommandCenterRoleCaption's
+    // async reload (see its own doc comment). Nil preserves production behavior.
+    var previewRolePayload: RolesSettingsPayload? = nil
 
     // MOAT-FIRST order (review C3): the fleet rungs lead -- broadcast a goal
     // (conduct, the tailored decompose), run a command, queue a plan-only
@@ -158,7 +161,8 @@ struct HomeCommandBar: View {
             }
 
             if mode == .goal || mode == .queue {
-                CommandCenterRoleCaption(commandemPath: model.commandemPath)
+                CommandCenterRoleCaption(commandemPath: model.commandemPath,
+                                         previewPayload: previewRolePayload)
             }
             Text(hint).font(.caption).foregroundStyle(.secondary)
             if mode == .goal {
