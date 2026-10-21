@@ -44,7 +44,7 @@ func TestProjectNewsSharedReadHoldsLeaseThroughOutput(t *testing.T) {
 			}()
 			go func() {
 				defer close(done)
-				serveProjectNews(context.Background(), "write-active", 5, runtime, func(status int, _ string, _ []byte) {
+				serveProjectNews(context.Background(), "write-active", 5, projectNewsFilter{}, runtime, func(status int, _ string, _ []byte) {
 					if status != 200 {
 						panic("fixture initial collection failed")
 					}
@@ -63,7 +63,7 @@ func TestProjectNewsSharedReadHoldsLeaseThroughOutput(t *testing.T) {
 			}
 			status := 0
 			var body []byte
-			serveProjectNews(context.Background(), "write-active", 5, runtime, func(s int, _ string, b []byte) { status = s; body = b })
+			serveProjectNews(context.Background(), "write-active", 5, projectNewsFilter{}, runtime, func(s int, _ string, b []byte) { status = s; body = b })
 			if earlyRelease {
 				if status != 200 {
 					t.Fatalf("opposite failed to discriminate early release: %d", status)
@@ -76,7 +76,7 @@ func TestProjectNewsSharedReadHoldsLeaseThroughOutput(t *testing.T) {
 				}
 			}
 			distinct := 0
-			serveProjectNews(context.Background(), "write-distinct", 5, runtime, func(s int, _ string, _ []byte) { distinct = s })
+			serveProjectNews(context.Background(), "write-distinct", 5, projectNewsFilter{}, runtime, func(s int, _ string, _ []byte) { distinct = s })
 			if distinct != http.StatusOK {
 				t.Fatal("distinct healthy below-global project not admitted")
 			}
@@ -88,7 +88,7 @@ func TestProjectNewsSharedReadHoldsLeaseThroughOutput(t *testing.T) {
 				t.Fatal("output did not close after explicit release")
 			}
 			final := 0
-			serveProjectNews(context.Background(), "write-active", 5, runtime, func(s int, _ string, _ []byte) { final = s })
+			serveProjectNews(context.Background(), "write-active", 5, projectNewsFilter{}, runtime, func(s int, _ string, _ []byte) { final = s })
 			if final != 200 {
 				t.Fatal("healthy post-output opposite not admitted")
 			}

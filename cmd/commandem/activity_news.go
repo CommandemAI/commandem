@@ -27,6 +27,13 @@ func cmdActivityNews(cmd *cobra.Command, args []string) int {
 		projectNewsFailureTo(emit, http.StatusBadRequest, "", "invalid_request")
 		return 1
 	}
-	serveProjectNews(cmd.Context(), args[0], limit, projectNewsRuntime{}, emit)
+	// --significance/--kind are shared with the cross-project `activity`
+	// feed (same flags, same registration); --exclude-tag is deliberately
+	// not read here -- a single named project is exactly the case the
+	// cross-project feed's own exclude-tag exempts, so it would be a no-op.
+	significance, _ := cmd.Flags().GetStringSlice("significance")
+	kind, _ := cmd.Flags().GetStringSlice("kind")
+	filter := projectNewsFilter{Significance: significance, Kind: kind}
+	serveProjectNews(cmd.Context(), args[0], limit, filter, projectNewsRuntime{}, emit)
 	return code
 }
