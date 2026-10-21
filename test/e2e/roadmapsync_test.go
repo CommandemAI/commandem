@@ -21,7 +21,9 @@ import (
 )
 
 // fakeGH installs a fake `gh` into its own PATH dir. It appends every
-// invocation to log.txt ("=== <verb> <sub>" + one ARG<...> line per arg),
+// invocation to log.txt ("=== <verb> <sub>", one ARG<...> line per arg, then
+// a terminating "=== end" so a reader can tell a complete entry from one
+// still being written),
 // writes any --body value byte-exact to last_body, serves view.json for
 // `issue view`, echoes a fixed issue URL for `issue create`, and fails every
 // call when FAKE_GH_FAIL=1.
@@ -30,7 +32,7 @@ func fakeGH(t *testing.T) (dir string, env []string) {
 	dir = t.TempDir()
 	script := `#!/bin/sh
 verb="$1 $2"
-{ printf '=== %s\n' "$verb"; for a in "$@"; do printf 'ARG<%s>\n' "$a"; done; } >> "$FAKE_GH_DIR/log.txt"
+{ printf '=== %s\n' "$verb"; for a in "$@"; do printf 'ARG<%s>\n' "$a"; done; printf '=== end\n'; } >> "$FAKE_GH_DIR/log.txt"
 prev=""
 for a in "$@"; do
   if [ "$prev" = "--body" ]; then printf '%s' "$a" > "$FAKE_GH_DIR/last_body"; fi
@@ -343,7 +345,11 @@ func TestRoadmapAutoSyncAfterMutation(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		log, _ := os.ReadFile(filepath.Join(ghDir, "log.txt"))
-		if strings.Contains(string(log), "=== issue edit") {
+		// Each fake gh entry is written by several printf calls, so a poll can
+		// land between the header and the --body ARG (seen once under the full
+		// pre-push suite, 2026-10-20). Only judge a COMPLETE edit entry: one
+		// whose terminating "=== end" marker has been written.
+		if i := strings.Index(string(log), "=== issue edit"); i >= 0 && strings.Contains(string(log)[i:], "=== end") {
 			if !strings.Contains(string(log), "- [x] one") {
 				t.Errorf("auto-synced body did not carry the toggled task:\n%s", log)
 			}
