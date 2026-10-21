@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 167 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
+<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 168 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
 <link rel="canonical" href="https://commandem.app/reference-cli"><link rel="icon" href="./favicon.svg">
-<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 167 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.app/reference-cli"><meta property="og:image" content="https://commandem.app/og-card.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 168 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.app/reference-cli"><meta property="og:image" content="https://commandem.app/og-card.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="commandem-content-reviewed" content="2026-10-18"><meta name="commandem-content-source" content="d1ca2d14a46a91a7d8c9478123c28cb59758bb90"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml"><link rel="stylesheet" href="./content.css">
 <script defer src="./site.js"></script>
@@ -11,7 +11,7 @@
 <main id="main" tabindex="-1"><p class="breadcrumb"><a href="./index.html">Home</a> / <a href="./docs.html">Docs</a> / <a href="./reference.html">Reference</a> / CLI command reference</p>
 
 <header><p class="kicker">Feature reference · pre-release</p>
-<h1>CLI command reference</h1><p class="lede">All 167 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
+<h1>CLI command reference</h1><p class="lede">All 168 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
 <p class="review">Reviewed October 18, 2026 · source <code>d1ca2d14a46a91a7d8c9478123c28cb59758bb90</code>. Source coverage is not runtime certification or a public-release announcement.</p>
 </header>
 <div class="layout"><article class="prose"><h2 id="contract">Installed CLI contract</h2><p>The complete visible command list comes from the existing <code>commandem man --json</code> contract used by the app. Descriptions below are the CLI’s own summaries, not a second command implementation or proof every capability is available. Use <code>commandem &lt;verb&gt; --help</code> for flags and subcommands supported by your installed version.</p>
@@ -118,6 +118,8 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem commit --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-conduct"><code>commandem conduct</code></h3><p>Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem conduct --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<h3 id="command-deployment"><code>commandem deployment</code></h3><p>Managed Deployments (hosted cron) for a linked Managed Agent: ls|show|create|pause|resume|rm. D5 guardrails: both a per-run AND a daily budget cap are required to create one; create/pause/resume/rm are refused inside an unattended run or a plugin; create is dry-run until --execute; rm ARCHIVES (there is no delete).</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem deployment --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-design"><code>commandem design</code></h3><p>Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design-&gt;code intake; plan-only). See also: <a href="./reference-cli.html#command-enqueue">enqueue</a>, <a href="./reference-cli.html#command-conduct">conduct</a>, <a href="./reference-cli.html#command-analyze">analyze</a>.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem design --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-enqueue"><code>commandem enqueue</code></h3><p>Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.</p>

@@ -325,6 +325,41 @@ commandem fleet add <name> --kind managed-agents --credential-ref <env-var|keych
                               #   credential reference is a self-escalation,
                               #   not an observe/stage-dispatch action.
 commandem fleet rm <name>       # unregister a node or Managed surface.
+commandem deployment [ls]       # MANAGED DEPLOYMENTS (hosted cron) for a
+                              #   linked Managed Agent (D5, decided
+                              #   2026-10-15): ls|show|create|pause|resume|rm
+                              #   against the one registered `fleet add
+                              #   --kind managed-agents` surface
+                              #   (internal/managedagents's deployments.go +
+                              #   deploymentguard.go). `create` requires
+                              #   BOTH a per-run (--budget-usd) AND a daily
+                              #   (--daily-budget-usd) cap -- refused
+                              #   client-side if either is missing. The real
+                              #   API has NO native daily/aggregate cap at
+                              #   all, so commandem tracks its own in the
+                              #   deployment's metadata and enforces it via
+                              #   `DailyCapStatus`/`EnforceDailyCap`
+                              #   (reactive, not preventive -- a polled
+                              #   pause, like the equally-disclosed
+                              #   per-session budget caveat). `create`
+                              #   defaults to a dry-run preview; `--execute`
+                              #   actually creates it and confirms once
+                              #   unless `--yes`. `create --execute`,
+                              #   `pause`, `resume`, and `rm` are refused
+                              #   inside an unattended run or a
+                              #   plugin-invoked commandem. `rm` ARCHIVES
+                              #   (there is no delete endpoint on the real
+                              #   API; irreversible, needs a literal typed
+                              #   "yes" unless `--yes`). Folding deployment-
+                              #   fired sessions into `queue`/`status`/
+                              #   `activity` is explicitly NOT done by this
+                              #   unit (a separate, larger fold-in); `kill
+                              #   --run <surface>:<session_id>` already
+                              #   reaches a deployment-fired session today
+                              #   (interrupt+archive is keyed by session id
+                              #   alone), and `deployment show <id>` lists
+                              #   its recent runs as the stand-in visibility
+                              #   until that fold-in lands.
 commandem brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
 commandem brief --apply         # write the managed block (idempotent; your
