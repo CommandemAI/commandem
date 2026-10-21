@@ -116,6 +116,21 @@ class GalleryFrontmatterTests(unittest.TestCase):
         self.assertNotIn("tags", r)
         self.assertIn("A heading", r["template"])
 
+    def test_title_facet_parses_from_both_encodings(self):
+        # The storefront preview's human-title field (docs/design-marketplace-
+        # preview.md): a community recipe's `title` facet must parse the same
+        # way as every other facet, in either frontmatter encoding.
+        toml_raw = '+++\ntitle = "My Nice Title"\ntags = ["a"]\n+++\nBody.\n'
+        yaml_raw = "---\ntitle: My Nice Title\ntags: [a]\n---\nBody.\n"
+        t = self.parse_recipe_md("x", toml_raw)
+        y = self.parse_recipe_md("x", yaml_raw)
+        self.assertEqual(t["title"], "My Nice Title")
+        self.assertEqual(y["title"], "My Nice Title")
+
+    def test_absent_title_is_not_set(self):
+        r = self.parse_recipe_md("x", "+++\ntags = [\"a\"]\n+++\nBody.\n")
+        self.assertNotIn("title", r)
+
     def test_toml_is_tried_before_yaml_and_each_delimiter_is_exclusive(self):
         # A +++ document is never misrouted into the YAML branch (and the
         # reverse): the two regexes are mutually exclusive at \A, same as

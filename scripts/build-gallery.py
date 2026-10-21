@@ -96,7 +96,7 @@ def _parse_yaml_frontmatter(block):
             i += 1
             continue
         key, rest = m.group(1), m.group(2).strip()
-        if key not in ("tags", "stack", "level", "version"):
+        if key not in ("title", "tags", "stack", "level", "version"):
             i += 1
             continue
         if key == "tags":
@@ -146,6 +146,8 @@ def parse_recipe_md(name, raw):
             fm = _parse_yaml_frontmatter(ym.group(1))  # never raises
             raw = raw[ym.end():]
     if fm:
+        if fm.get("title"):
+            r["title"] = fm["title"]
         if fm.get("tags"):
             r["tags"] = fm["tags"]
         if fm.get("stack"):
@@ -188,22 +190,71 @@ def derive_tags(text):
 
 # Plugins are single-file executables; the human-readable summary lives in the
 # first "# <name>: <description>" header comment (see examples/plugins/*).
+# These are HAND-DROPPED example scripts (the examples/plugins/README.md
+# install path: copy to ~/.config/commandem/plugins/, chmod +x) -- NOT
+# artifacts that went through the marketplace moderation/manifest pipeline
+# in internal/recipehub/plugin.go, so they carry no real `+++ TOML +++`
+# PluginManifest (that would also break their shebang-must-be-first-line
+# contract). Two OPTIONAL plain-comment conventions give the storefront a
+# human title and a disclosed, best-effort capability summary without
+# touching how the script actually runs:
+#   # title: <Human Title>
+#   # capabilities: network=<bool> read_project=<bool> write_project=<bool>
+#       exec=<comma list> env=<comma list>
+# Unlike a real PluginManifest (internal/recipehub/plugin.go), nothing here
+# is enforced by any sandbox -- see docs/plugin-security.md's distinction
+# between a marketplace-rail plugin (network=false is runtime-ENFORCED) and
+# a hand-dropped script (runs unconfined). The storefront detail dialog
+# must say so explicitly (docs/design-marketplace-preview.md's safety
+# disclosure), never borrow the marketplace's "enforced" wording for these.
+_PLUGIN_TITLE_RE = re.compile(r"^#\s*title:\s*(.+)$")
+_PLUGIN_CAPS_RE = re.compile(r"^#\s*capabilities:\s*(.+)$")
+
+
+def _parse_plugin_caps(line):
+    caps = {}
+    for tok in line.split():
+        if "=" not in tok:
+            continue
+        key, val = tok.split("=", 1)
+        if val.lower() in ("true", "false"):
+            caps[key] = val.lower() == "true"
+        else:
+            caps[key] = [v for v in val.split(",") if v]
+    return caps
+
+
 def parse_plugin(path):
     raw = path.read_text()
     name = path.name
-    desc = ""
-    for line in raw.splitlines()[:8]:
+    desc, title, caps = "", "", {}
+    lines = raw.splitlines()
+    interpreter = lines[0][2:].strip() if lines and lines[0].startswith("#!") else ""
+    for line in lines[:12]:
         m = re.match(r"#\s*" + re.escape(name) + r":\s*(.+)", line)
-        if m:
+        if m and not desc:
             desc = m.group(1).strip()
-            break
-    return {
+            continue
+        tm = _PLUGIN_TITLE_RE.match(line)
+        if tm:
+            title = tm.group(1).strip()
+            continue
+        cm = _PLUGIN_CAPS_RE.match(line)
+        if cm:
+            caps = _parse_plugin_caps(cm.group(1))
+    out = {
         "kind": "plugin", "name": name, "description": desc, "source": "builtin",
         "install": "commandem plugins install " + name,
         "tags": derive_tags(name + " " + desc),
         # A plugin is CODE the human reviews before install -- show the source.
         "body": raw.rstrip("\n") + "\n",
+        "interpreter": interpreter,
+        "capabilities": caps,
+        "example_plugin": True,  # hand-dropped, not moderated or sandboxed
     }
+    if title:
+        out["title"] = title
+    return out
 
 
 # Skills are `.claude/skills/<name>/SKILL.md` capability packages with a YAML
@@ -212,7 +263,7 @@ def parse_plugin(path):
 def parse_skill(md_path):
     raw = md_path.read_text()
     name = md_path.parent.name
-    desc = ""
+    desc, title = "", ""
     fm = re.match(r"---[ \t]*\n(.*?)\n---[ \t]*\n", raw, re.S)
     body = raw
     if fm:
@@ -222,6 +273,9 @@ def parse_skill(md_path):
             nm = re.match(r"name:\s*(.+)", ln)
             if nm:
                 name = nm.group(1).strip().strip("\"'")
+            tm = re.match(r"title:\s*(.+)", ln)
+            if tm:
+                title = tm.group(1).strip().strip("\"'")
             dm = re.match(r"description:\s*(.*)", ln)
             if dm:
                 val = dm.group(1).strip()
@@ -240,15 +294,22 @@ def parse_skill(md_path):
         "tags": derive_tags(name + " " + desc),
         "body": body.strip("\n") + "\n",
     }
+    if title:
+        out["title"] = title
     # The MEASURED-database entry gate: a skill with an eval.toml declares
     # deterministic [[case]]s and can be scored (commandem measure --skill).
-    # Count them so the storefront can show "measurable - N cases" -- the
-    # visible half of "measured, not piled".
+    # Surface the actual cases (prompt + what a pass requires), not just a
+    # count, so the storefront preview can show what "measurable" means
+    # concretely -- the visible half of "measured, not piled".
     ev = md_path.parent / "eval.toml"
     if ev.is_file():
         try:
             cases = tomllib.loads(ev.read_text()).get("case", [])
             out["eval_cases"] = len(cases)
+            out["eval_case_list"] = [
+                {"prompt": c.get("prompt", ""), "expect_contains": c.get("expect_contains", [])}
+                for c in cases if isinstance(c, dict)
+            ]
         except Exception:
             pass
     return out
@@ -312,6 +373,49 @@ if skill_dir.is_dir():
         sk = d / "SKILL.md"
         if d.is_dir() and sk.is_file():
             artifacts.append(parse_skill(sk))
+
+# Group the catalog into a few human sections instead of one flat 38-card
+# grid (owner finding, 2026-10-21: "38 identical tiles, no grouping"). Rule
+# is DETERMINISTIC and based on fields every item already carries (kind,
+# recipe category, name prefix), plus a small, explicit per-skill override
+# map -- there are only 4 builtin skills today, so naming each is clearer
+# than a tag heuristic that could silently misfile a new one. A recipe/
+# plugin needs no entry here: the kind/category/name rule covers it, and a
+# new skill added later should get a line added alongside these four (see
+# docs/design-marketplace-preview.md's "Information architecture" section).
+SKILL_SECTION = {
+    "commandem-fleet": "Fleet operations",
+    "frontend-design": "Start a project",
+    "causal-debugging": "Review & quality",
+    "swiftui-render-doctrine": "Review & quality",
+}
+
+
+def section_for(a):
+    if a["kind"] == "plugin":
+        return "Fleet operations"
+    if a["kind"] == "skill":
+        return SKILL_SECTION.get(a["name"], "Review & quality")
+    # recipe
+    if a["name"].startswith("research-"):
+        return "Research"
+    if a.get("category") == "starter":
+        return "Start a project"
+    return "Review & quality"
+
+
+# A small, explicit "quick picks" row across sections -- NOT a ranking
+# claim, just a few representative items so a first-time visitor isn't
+# dropped straight into 38 cards. Keep this list short; it duplicates into
+# its normal section too (featured is additive, never a filter).
+FEATURED = {
+    ("recipe", "site-landing"), ("recipe", "review-diff"),
+    ("plugin", "commandem-deploy"), ("skill", "commandem-fleet"),
+}
+
+for a in artifacts:
+    a["section"] = section_for(a)
+    a["featured"] = (a["kind"], a["name"]) in FEATURED
 
 artifacts.sort(key=lambda a: (a["kind"], a["name"]))
 store = {"artifacts": artifacts, "count": len(artifacts)}
