@@ -62,4 +62,21 @@ class QueueDecoderTest {
         assertEquals(0, queue.runs.size)
         assertEquals(0, queue.total)
     }
+
+    // Coordinator reconciliation, 2026-10-21 (Mission m-de50a0d6, task
+    // t-d4d95bd5): see StatusDecoderTest's matching cases for the
+    // seen-RED record; same fix (LenientListDecoding.kt), this surface's
+    // own array field ("runs").
+    @Test
+    fun decodeDropsOneMalformedRunButKeepsItsSiblings() {
+        val raw = """
+            {"runs":[
+                {"run_id":"r1","project":"p1","task":"t","phase":"executing"},
+                "a drifted server sent something that isn't an object here",
+                {"run_id":"r2","project":"p2","task":"t","phase":"queued"}
+              ],"total":3,"counts":{}}
+        """.trimIndent()
+        val queue = QueueDecoder.decode(raw)
+        assertEquals(listOf("r1", "r2"), queue.runs.map { it.runId })
+    }
 }

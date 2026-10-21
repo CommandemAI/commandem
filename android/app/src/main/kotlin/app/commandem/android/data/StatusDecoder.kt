@@ -11,7 +11,16 @@ import app.commandem.android.model.StatusResponse
 /** Canonical generated wire records, mapped into presentation buckets. */
 object StatusDecoder {
     fun decode(raw: String): StatusResponse {
-        val wire = lenientApiJson.decodeFromString(Status.serializer(), raw)
+        // Sanitize each bucket independently BEFORE the one whole-object
+        // typed decode below: a single malformed project in e.g.
+        // `attention` must drop only that row, never the other two
+        // buckets or the response's own `ts`/`refresh_ms`/`review_total`
+        // fields. See LenientListDecoding.kt's doc comment.
+        val sanitized = parseLenientRoot(raw)
+            .sanitizeListField("attention", Attention.serializer())
+            .sanitizeListField("active", Active.serializer())
+            .sanitizeListField("idle", Idle.serializer())
+        val wire = lenientApiJson.decodeFromJsonElement(Status.serializer(), sanitized)
         return StatusResponse(
             attention = wire.attention.orEmpty().map { it.toDomain() },
             active = wire.active.orEmpty().map { it.toDomain() },
