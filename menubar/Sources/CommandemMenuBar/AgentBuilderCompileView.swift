@@ -145,26 +145,73 @@ enum AgentCompileDoc {
     }
 }
 
-/// The compile-preview panel: the ONE document (built above) plus an
-/// explicit, separate "Apply" action. Nothing is written by viewing this --
-/// only the Apply button spends a write, and a hand-authored (unmarked)
-/// target is surfaced BEFORE the user can silently clobber it: Apply first
-/// asks for confirmation, and if any planned file is unmarked, the
-/// confirmation names them and requires an explicit "overwrite anyway"
-/// opt-in before a force apply is sent.
+/// The compile-preview panel: the ONE document (built above), a PLAIN-WORDS
+/// outcome line stated above the button (owner review, same-day follow-up:
+/// the preview could show claude unchanged + codex refused while Apply sat
+/// enabled, implying a write that would not actually happen), and Apply
+/// itself disabled outright when it would write nothing. `--force` is NEVER
+/// folded into plain Apply -- a hand-authored (unmarked) target gets its own
+/// separate "Overwrite hand-authored files" action, shown only when one
+/// exists, with its own confirmation naming the paths before a
+/// `--compile --apply --force` is ever sent.
 struct AgentCompilePreviewView: View {
     let result: AgentCompileResult
     var applying: Bool = false
     var applyError: String = ""
-    /// Called with `force: true` only when the user explicitly opted into
-    /// overwriting a hand-authored file in the confirmation sheet below.
+    /// Called with `force: true` only from the SEPARATE Overwrite action --
+    /// plain Apply always calls this with `force: false`.
     var onApply: (_ force: Bool) -> Void = { _ in }
 
-    @State private var confirming = false
+    @State private var confirmingApply = false
+    @State private var confirmingOverwrite = false
 
-    private var unmarkedPaths: [String] {
-        result.targets.flatMap { t in t.files.filter { $0.status == "unmarked" }.map { "\(t.target): \($0.path)" } }
+    /// Files a plain (non-force) apply would actually write: `new`/`drifted`
+    /// in a dry-run preview, or `written` once `result.applied` is true (a
+    /// re-apply's own preview of what's STILL left to do). Pure + static so
+    /// the Apply-enabled and outcome-text decisions are unit-testable
+    /// without mounting a view.
+    static func writableFiles(_ result: AgentCompileResult) -> [AgentCompileResult.File] {
+        result.targets.flatMap(\.files).filter { f in
+            result.applied ? f.written : (f.status == "new" || f.status == "drifted")
+        }
     }
+    /// Hand-authored files a plain apply refuses (and force would
+    /// overwrite): `unmarked` in a dry-run preview, or `refused` once
+    /// `result.applied` is true.
+    static func refusedPaths(_ result: AgentCompileResult) -> [String] {
+        result.targets.flatMap { t in
+            t.files.filter { f in result.applied ? f.refused : f.status == "unmarked" }
+                .map { "\(t.target): \($0.path)" }
+        }
+    }
+
+    /// The plain-words outcome stated above the button. Owner review
+    /// (same-day follow-up): the preview could show claude unchanged +
+    /// codex refused while Apply sat enabled, implying a write that would
+    /// not actually happen -- this states exactly what a click does, in
+    /// words, every time.
+    static func outcomeText(_ result: AgentCompileResult) -> String {
+        let writable = writableFiles(result)
+        let refused = refusedPaths(result)
+        let n = writable.count
+        let filesWord = n == 1 ? "file" : "files"
+        var text = result.applied
+            ? "Apply wrote \(n) \(filesWord)."
+            : "Apply writes \(n) \(filesWord)."
+        if !refused.isEmpty {
+            let refusedWord = refused.count == 1 ? "file is" : "files are"
+            text += " \(refused.count) \(refusedWord) hand-authored and "
+                + (result.applied ? "stayed as is" : "stays as is")
+                + ", unless you choose Overwrite."
+        } else if n == 0 {
+            text = "Nothing to apply; every file is already up to date."
+        }
+        return text
+    }
+
+    private var writableFiles: [AgentCompileResult.File] { Self.writableFiles(result) }
+    private var refusedPaths: [String] { Self.refusedPaths(result) }
+    private var outcomeText: String { Self.outcomeText(result) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -174,42 +221,57 @@ struct AgentCompilePreviewView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minHeight: 120, maxHeight: 220)
+            // A FIXED height, never a floor-only/banded flex frame: this
+            // ScrollView now sits inside the sheet's own outer ScrollView
+            // (the layout-overlap fix), and a nested scroller with only a
+            // `minHeight` floor has nothing stable to measure against
+            // there -- the same class RenderStormGuardTests pins for
+            // CommandemSourceEditor, applied here too.
+            .frame(height: 200)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
 
             if !applyError.isEmpty {
                 Text(applyError).font(.caption).foregroundStyle(.red)
             }
 
+            // The plain-words outcome, stated ABOVE the button(s) -- never
+            // leave the user to infer what a click does from colored status
+            // words alone.
+            Text(outcomeText).font(.caption2).foregroundStyle(.secondary)
+
             HStack {
                 if applying { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(result.applied ? "Re-apply" : "Apply") {
-                    confirming = true
+                if !refusedPaths.isEmpty {
+                    Button("Overwrite hand-authored files\u{2026}") {
+                        confirmingOverwrite = true
+                    }
+                    .disabled(applying)
                 }
-                .disabled(applying)
+                Button(result.applied ? "Re-apply" : "Apply") {
+                    confirmingApply = true
+                }
+                // Disabled outright when a plain apply would write nothing
+                // -- never an enabled button whose click does less than it
+                // implies.
+                .disabled(applying || writableFiles.isEmpty)
             }
         }
-        .confirmationDialog(
-            unmarkedPaths.isEmpty ? "Write these files?" : "Some files are hand-authored",
-            isPresented: $confirming, titleVisibility: .visible
-        ) {
-            if unmarkedPaths.isEmpty {
-                Button("Write the files") { onApply(false) }
-                Button("Cancel", role: .cancel) {}
-            } else {
-                Button("Skip the hand-authored files, write the rest") { onApply(false) }
-                Button("Overwrite the hand-authored files too") { onApply(true) }
-                Button("Cancel", role: .cancel) {}
-            }
+        .confirmationDialog("Write these files?", isPresented: $confirmingApply, titleVisibility: .visible) {
+            Button("Write the files") { onApply(false) }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            if unmarkedPaths.isEmpty {
-                Text("Nothing has been written yet. This writes the file(s) shown above.")
-            } else {
-                Text("These files have no commandem marker, meaning they were written by hand, "
-                    + "not by a previous compile: \(unmarkedPaths.joined(separator: ", ")). "
-                    + "They are skipped unless you choose to overwrite them.")
-            }
+            Text("Nothing has been written yet. This writes \(writableFiles.count) "
+                + (writableFiles.count == 1 ? "file" : "files") + " (shown above). "
+                + "Hand-authored files are never touched by this button.")
+        }
+        .confirmationDialog("Overwrite hand-authored files?", isPresented: $confirmingOverwrite, titleVisibility: .visible) {
+            Button("Overwrite", role: .destructive) { onApply(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("These files have no commandem marker, meaning they were written by hand, "
+                + "not by a previous compile: \(refusedPaths.joined(separator: ", ")). "
+                + "Overwriting replaces their content with the compiled version.")
         }
     }
 }
