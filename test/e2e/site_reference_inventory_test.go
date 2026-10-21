@@ -16,10 +16,13 @@ import (
 )
 
 // Reviewed authored reference tuples, independently compared with main527's
-// 544 rows and its one added Project-news feature row. This is a content
-// identity gate, not a certificate of renderer state or prose correctness.
-const siteReferenceReviewedRowCount = "545"
-const siteReferenceReviewedIdentitySHA256 = "715c668dab56d2d61c9f860b7bfdbd25dac994a256ee577362de4d577a430522"
+// 544 rows and its one added Project-news feature row. 2026-10-21: two more
+// reviewed rows from 97613660 -- workspace "Fleet" (reference-workspaces.html
+// #fleet, the S13 Fleet area) and cli "commandem deployment" (a shipped verb the
+// CLI index had omitted). This is a content identity gate, not a certificate of
+// renderer state or prose correctness.
+const siteReferenceReviewedRowCount = "547"
+const siteReferenceReviewedIdentitySHA256 = "4b7a7d2cf02e9097a29d46331d1bc548824eef4db09161559db935d463354a7c"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
