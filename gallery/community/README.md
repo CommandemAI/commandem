@@ -1,12 +1,13 @@
 # Community recipes
 
 Drop a recipe here as `<name>.md` and open a PR &mdash; it shows up in the
-[gallery](../gallery.html) tagged **community**. Same PRF recipe format as the
-builtins:
+[Marketplace storefront](../storefront.html) tagged **community**. Same PRF
+recipe format as the builtins:
 
 ```
 +++
-tags = ["api", "reliability"]   # optional facets, all optional
+title = "Optional human-readable display name"  # falls back to a humanized <name>
+tags  = ["api", "reliability"]   # optional facets, all optional
 stack = "go"
 level = "intermediate"
 +++
@@ -20,7 +21,7 @@ Validate locally before you PR:
 
 ```bash
 commandem recipe import gallery/community/<name>.md   # parses + installs it
-make gallery && open dist/gallery.html              # see it in the gallery
+make gallery && open dist/storefront.html            # see it in the Marketplace
 ```
 
 Rules:

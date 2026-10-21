@@ -1,5 +1,14 @@
 # The recipe gallery (public, searchable)
 
+> **Superseded as a live page (2026-10-21):** `gallery/gallery.html` folded
+> into the Commandem Marketplace storefront (`gallery/storefront.html`,
+> `https://commandem.app/storefront`), which shows recipes alongside plugins
+> and skills with a real preview per item (see
+> `docs/design-marketplace-preview.md`). `gallery.html` itself now just
+> redirects there. The **data contract** below (the recipe `.md` format, the
+> PRF bundle) is unchanged and still the source of truth; only the dedicated
+> recipe-only page is retired.
+
 Commandem ships a **recipe library**: named, parameterized prompt templates you
 apply to a project (`commandem recipe`). The library is a first-class feature and
 the source for a **public, searchable gallery** — a browsable database of the
