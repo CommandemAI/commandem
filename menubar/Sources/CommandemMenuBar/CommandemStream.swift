@@ -240,6 +240,15 @@ final class CommandemStream {
         let watchdog = Task { [weak self, process] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
+                // Mission m-95821360: `Task.sleep` can return (either by
+                // completing or by throwing CancellationError, which `try?`
+                // swallows) right as the task is cancelled -- e.g. the stream
+                // reconnects or the app quits while this sleep is in flight.
+                // Without re-checking here, a cancelled watchdog still ran one
+                // more staleness check against `self`'s instance state after
+                // its owning loop believed it was gone. Re-check immediately
+                // after the sleep, before touching any state.
+                if Task.isCancelled { return }
                 guard let self else { return }
                 if Date().timeIntervalSince(self.lastLineAt) > Self.staleThreshold {
                     self.model.lastError = "stream stalled (no output in \(Int(Self.staleThreshold))s); reconnecting"
