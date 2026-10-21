@@ -80,7 +80,17 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 			return nil, nil, fmt.Errorf("stage %d lane %s: %w", stageIdx, lane.ID, err)
 		}
 		lanes = append(lanes, lane)
-		assignments = append(assignments, projectAssignment{proj: proj, task: lane.Task})
+		// Carry the lane's own durable Mission reference onto the run/receipt
+		// this dispatch produces (Mission m-fed79cd3): each lane in a stage
+		// already knows its own operation.Lane.MissionRef, so it rides through
+		// as a per-assignment initialWorkerRoute override rather than one
+		// shared acrossRunOpts.missionRef for the whole stage (lanes in one
+		// stage can belong to different Missions).
+		var route *initialWorkerRoute
+		if lane.MissionRef != "" {
+			route = &initialWorkerRoute{missionRef: lane.MissionRef}
+		}
+		assignments = append(assignments, projectAssignment{proj: proj, task: lane.Task, route: route})
 	}
 	if len(assignments) == 0 {
 		return nil, nil, nil

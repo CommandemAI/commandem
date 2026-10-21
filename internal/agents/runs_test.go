@@ -3,6 +3,7 @@ package agents
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -319,6 +320,45 @@ func TestRunsRoundTripAndQuery(t *testing.T) {
 	}
 	if s3, _ := LoadStoreAt(path); s3.GetRun(r1.RunID).Phase != Planning {
 		t.Error("upsert phase not persisted")
+	}
+}
+
+// MissionRef must round-trip through the durable store (Mission m-fed79cd3:
+// AgentRun had no field linking a run to the roadmap Mission it belongs
+// to). Empty stays omitted on the wire like every other additive field here.
+func TestRunMissionRefRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+
+	withRef := &AgentRun{RunID: NewRunID(), Project: "A", Task: "t1",
+		Phase: Queued, EnqueuedAt: time.Now().UTC(), MissionRef: "A@m-00000001"}
+	withoutRef := &AgentRun{RunID: NewRunID(), Project: "B", Task: "t2",
+		Phase: Queued, EnqueuedAt: time.Now().UTC()}
+	for _, r := range []*AgentRun{withRef, withoutRef} {
+		if err := s.PutRun(r); err != nil {
+			t.Fatalf("PutRun: %v", err)
+		}
+	}
+
+	s2, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if got := s2.GetRun(withRef.RunID); got == nil || got.MissionRef != "A@m-00000001" {
+		t.Errorf("mission_ref did not round-trip: %+v", got)
+	}
+	if got := s2.GetRun(withoutRef.RunID); got == nil || got.MissionRef != "" {
+		t.Errorf("mission_ref should stay empty when never set: %+v", got)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"mission_ref": "A@m-00000001"`) {
+		t.Errorf("expected mission_ref on the wire for the first run, got: %s", raw)
 	}
 }
 

@@ -270,6 +270,16 @@ type AgentRun struct {
 	// state-file evolution doctrine (no schema bump).
 	SwarmID     string `json:"swarm_id,omitempty"`
 	SwarmWorker string `json:"swarm_worker,omitempty"`
+	// MissionRef is the durable roadmap Mission this run belongs to
+	// (roadmap.MissionRef.String() form, "<project>@m-xxxxxxxx" or the
+	// legacy "<project>#<n>" alias) -- Mission m-fed79cd3's fix for "no run
+	// or receipt carries a Mission link". Set at dispatch time (`enqueue
+	// --mission`, `autopilot --mission`, or an op lane's own
+	// Lane.MissionRef carried through runAcrossProjects); empty for a run
+	// dispatched without one. Additive/omitempty per the state-file
+	// evolution doctrine (no schema bump; an older binary simply never
+	// writes or reads this field).
+	MissionRef string `json:"mission_ref,omitempty"`
 }
 
 // NOTE: deliberately NOT given a MarshalJSON that omits EnqueuedAt/
