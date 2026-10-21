@@ -475,6 +475,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				if err := privacyPreflight(opts, "codex", request.message.Text, true); err != nil {
 					captureDeniedContext(opts, "codex", opts.approvalConversation, sid, request.message.Text, request.sequence)
 					request.reply <- codexSteerResult{disposition: codexSteerHeld,
+						privacy: privacyChatEvent(ChatEvent{}, err, "steer").Privacy,
 						message: "Codex steering was blocked by the privacy gate. The correction remains in your transcript and was not sent."}
 					continue
 				}

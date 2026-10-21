@@ -122,6 +122,25 @@
     "policy_ask_note": {
       "type": "string"
     },
+    "privacy": {
+      "properties": {
+        "audit_failed": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "audit_failed",
+        "kind",
+        "phase"
+      ],
+      "type": "object"
+    },
     "project": {
       "type": "string"
     },

@@ -369,6 +369,16 @@ final class CommandemChat {
     // When the current turn started (nil when idle). Drives the elapsed counter.
     var turnStartedAt: Date? = nil
     var lastError: String? = nil
+    private(set) var privacyIssue: ChatPrivacyIssueOccurrence?
+    // Only the immediate ready resend paths are suppressed for this process
+    // generation. Dismissal affects presentation; manual controls keep their
+    // existing behavior, and a new generation ends this narrow suppression.
+    @ObservationIgnored private var privacyReadySuppressionGeneration: Int?
+
+    func dismissPrivacyIssue(id: UUID) {
+        guard privacyIssue?.id == id else { return }
+        privacyIssue = nil
+    }
     // Non-fatal, expected transient state (e.g. binary path not
     // resolved yet at cold start) — shown muted, NOT alarming red.
     private(set) var noticeOccurrence: ChatNoticeOccurrence? = nil
@@ -1735,6 +1745,12 @@ final class CommandemChat {
         var sidecarAnswer: String? = nil // answer (or inline error text)
         var sidecarError = false
 
+        // Display-only provenance for returning a refused manual draft. nil
+        // means unknown/automatic origin: never reconstruct it from a label
+        // or restore hidden wire/continuation text into the composer.
+        var originalPlainText: String? = nil
+        var hadImages = false
+
         // Neutral-vs-alarm tool-failure styling (CLAUDE.md's 2026-10-13
         // evidence note): of ~120 failed shell tool calls observed in one
         // window, ~109 were the command's OWN ordinary non-zero exit (a
@@ -1985,6 +2001,7 @@ final class CommandemChat {
         }
         generation &+= 1
         everStarted = true
+        privacyIssue = nil
         if !pendingTierResend {
             tierSuperSession = false
             // The post-send "insist on super" chip deliberately does NOT
@@ -3492,7 +3509,9 @@ final class CommandemChat {
         // `force` is the explicit "send anyway" escape hatch.
         if quotaHold != nil && !force {
             let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
-                                      : "\(trimmed)  🖼 \(images.count)", queued: true)
+                                      : "\(trimmed)  🖼 \(images.count)", queued: true,
+                                      originalPlainText: auto ? nil : trimmed,
+                                      hadImages: !auto && !images.isEmpty)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef))
             messages.append(message)
@@ -3510,7 +3529,8 @@ final class CommandemChat {
         // same path releaseQuotaHold(dispatch:) uses).
         if !auto, process?.isRunning != true, let args = lastStartArgs, args.commandemPath != nil {
             let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
-                                      : "\(trimmed)  🖼 \(images.count)", queued: true)
+                                      : "\(trimmed)  🖼 \(images.count)", queued: true,
+                                      originalPlainText: trimmed, hadImages: !images.isEmpty)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef))
             messages.append(message)
@@ -3566,7 +3586,9 @@ final class CommandemChat {
         // promotes the matching correction; unsupported/task-shaped sends
         // retain the proxy's one-next-turn-per-completion treatment.
         let wasBusy = busy
-        let bubble = ChatMessage(role: "user", text: label, queued: wasBusy)
+        let bubble = ChatMessage(role: "user", text: label, queued: wasBusy,
+                                 originalPlainText: auto ? nil : trimmed,
+                                 hadImages: !auto && !images.isEmpty)
         let providerRequestText = auto ? wireText : beginMatrixBridgeWrite(wireText, turnID: bubble.id)
         let writeGeneration = generation
         messages.append(bubble)
@@ -4606,6 +4628,57 @@ final class CommandemChat {
         messages.append(ChatMessage(role: "system", text: reason))
     }
 
+    private func privacyDraftSource(phase: ChatPrivacyIssuePhase, messageID: String?) -> ChatMessage? {
+        switch phase {
+        case .startup:
+            return nil
+        case .steer:
+            guard let messageID, let id = UUID(uuidString: messageID) else { return nil }
+            return messages.first { $0.id == id && $0.role == "user" && !$0.historical && $0.queued }
+        case .turn:
+            guard busy else { return nil }
+            if let id = activeEvidenceBubble {
+                return messages.first {
+                    $0.id == id && $0.role == "user" && !$0.historical && !$0.queued && !$0.steering
+                }
+            }
+            let candidates = messages.filter {
+                $0.role == "user" && !$0.historical && !$0.queued && !$0.steering
+            }
+            return candidates.count == 1 ? candidates[0] : nil
+        }
+    }
+
+    private func presentPrivacyIssue(_ value: ChatPrivacyIssuePayload.Value, messageID: String?) {
+        // Resolve identity before terminal bookkeeping clears the active turn.
+        // Unknown provenance stays manual; user-visible image labels are never
+        // parsed to invent original text or recover attachment bytes.
+        let source = privacyDraftSource(phase: value.phase, messageID: messageID)
+        let original = source?.originalPlainText
+        if let original, !original.isEmpty {
+            pendingDraft = ChatDraftPrefs.appendingDraft(original, to: pendingDraft ?? "")
+        }
+        privacyIssue = ChatPrivacyIssueOccurrence(
+            kind: value.kind, phase: value.phase, auditFailed: value.auditFailed,
+            imagesNotReattached: original != nil && source?.hadImages == true)
+        privacyReadySuppressionGeneration = generation
+        lastError = nil
+        if value.phase == .steer {
+            // Rejected steering leaves the original turn running and retains
+            // the existing correction disposition, using only fixed prose.
+            holdUnconfirmedSteering(messageID: messageID,
+                explanation: "Privacy prevented this correction. Review Privacy settings before sending again.")
+            return
+        }
+        noteTurnFailed(failureClass: "other")
+        loading = false
+        streamingBuf = ""; thinkingBuf = ""; flushRender()
+        busy = false
+        pendingConfirm = nil
+        clearSteering()
+        // A refused request is terminal here; do not immediately advanceQueue.
+    }
+
     // clearSteering drops the transient "delivered mid-turn" annotation
     // once a turn ends (the steering message has been consumed by the
     // running turn). Called from the turn-terminal result/error paths.
@@ -4695,6 +4768,15 @@ final class CommandemChat {
             return
         }
         defer { mentionEvent?(ev.event) }
+        if let privacy = ev.privacy?.value,
+           ev.event == "error" || (ev.event == "steer_failed" && privacy.phase == .steer) {
+            // A refused correction is independent of the original reply's
+            // reconnect attempt. Terminal privacy failures retain the old
+            // error-event clearing behavior.
+            if privacy.phase != .steer { reconnectStatus = nil }
+            presentPrivacyIssue(privacy, messageID: ev.userMessageID)
+            return
+        }
         // Any event other than another `reconnecting` means the proxy is
         // alive and making progress again (the Go side only emits one once
         // it has actually respawned claude and written the continuation) --
@@ -4895,7 +4977,8 @@ final class CommandemChat {
             // model switch, or an edit-rewind): the proxy just restarted
             // (resuming the session), so deliver the message now that it's
             // ready -- carrying any images that were attached to it.
-            if let resend = pendingResend, !resend.isEmpty {
+            if privacyReadySuppressionGeneration != generation,
+               let resend = pendingResend, !resend.isEmpty {
                 pendingResend = nil
                 let roadmapRef = pendingResendRoadmapRef
                 pendingResendRoadmapRef = nil
@@ -4908,7 +4991,7 @@ final class CommandemChat {
                 send(resend, images: imgs, wire: routedWire, roadmapRef: roadmapRef,
                      tierRouted: routed)
             }
-            if pendingHeldDispatch {
+            if privacyReadySuppressionGeneration != generation, pendingHeldDispatch {
                 pendingHeldDispatch = false
                 dispatchHeldSends()
             }
@@ -5779,6 +5862,7 @@ struct ChatEvent: Decodable {
     let role: String?
     let tool: String?
     let message: String?
+    let privacy: ChatPrivacyIssuePayload?
     let costUSD: Double?
     let sessionID: String?
     let schemaVersion: Int?
@@ -5839,7 +5923,7 @@ struct ChatEvent: Decodable {
     let retryInSeconds: Int?
 
     enum CodingKeys: String, CodingKey {
-        case event, ts, text, role, tool, message, mode, project, resumed
+        case event, ts, text, role, tool, message, privacy, mode, project, resumed
         case skippedResume = "skipped_resume"
         case historical, overage, diff, flagged, pending, elevated, incognito
         case elevatedNote = "elevated_note"

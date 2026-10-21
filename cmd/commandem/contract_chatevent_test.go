@@ -45,6 +45,37 @@ func TestChatEventMirrorsAgentsType(t *testing.T) {
 	}
 }
 
+// A top-level pointer-kind comparison cannot catch drift inside an optional
+// payload. Keep the privacy decision's small, content-free wire shape exact.
+func TestChatEventPrivacyMirrorsAgentsType(t *testing.T) {
+	want := map[string]jsonField{
+		"kind":         {tag: "kind", kind: reflect.String},
+		"phase":        {tag: "phase", kind: reflect.String},
+		"audit_failed": {tag: "audit_failed", kind: reflect.Bool},
+	}
+	for _, typ := range []reflect.Type{reflect.TypeOf(agents.ChatEvent{}), reflect.TypeOf(contract.ChatEvent{})} {
+		field, ok := typ.FieldByName("Privacy")
+		if !ok {
+			t.Errorf("%s is missing its optional privacy payload", typ)
+			continue
+		}
+		if field.Tag.Get("json") != "privacy,omitempty" || field.Type.Kind() != reflect.Pointer || field.Type.Elem().Kind() != reflect.Struct {
+			t.Errorf("%s.Privacy must be an optional privacy,omitempty struct pointer", typ)
+			continue
+		}
+		got := jsonFields(field.Type.Elem())
+		if len(got) != len(want) {
+			t.Errorf("%s.Privacy has %d JSON fields, want exactly %d", typ, len(got), len(want))
+		}
+		for name, expected := range want {
+			actual, exists := got[name]
+			if !exists || actual.tag != expected.tag || actual.kind != expected.kind {
+				t.Errorf("%s.Privacy[%q] = %+v, want tag %q / kind %s", typ, name, actual, expected.tag, expected.kind)
+			}
+		}
+	}
+}
+
 type jsonField struct {
 	goName string
 	tag    string

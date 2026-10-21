@@ -22832,10 +22832,39 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-af239b39"
     title = "Preserve baseline privacy refusals and bounded audit-failure causes; qualify RED/GREEN without changing override policy"
+    done = true
+
+  [[mission.task]]
+    id = "t-b91a6d2e"
+    title = "Render typed privacy decisions inline across startup and turns; retain drafts and offer Settings/Dismiss without Reconnect or automatic resend"
+
+  [[mission.task]]
+    id = "t-49a4362a"
+    title = "After graceful privacy UI lands, implement default-off exact-project ordinary override and separate Confidential/Restricted override, frozen at owner authorization; no credential/Strict lift; qualify required RED controls and per-use audit/disclosure."
 
   [[mission.comment]]
     text = "First bounded unit: current-source audit-failure matrix qualified RED (6 lost refusals,10 missing categorical causes/path disclosure;5healthy+malformed opposite PASS), same-assertion matching17/17nodes GREEN. Privacygate+receipt exact75IDs normal/race PASS, fake audit-consumer regressions PASS, CLI build PASS. Preserve known Refusal and raw I/O causal chain, display only fixed audit categories; audit failures always remain errors. No preferences/override/classification/UI changes. Normal hooks pending; task af239b39 remains pending host integration. Default-scope and Confidential/Restricted owner option cards unanswered."
     at = "2026-10-21T16:59:30Z"
+
+  [[mission.comment]]
+    text = "Independent refusal/audit preservation landed as17802bb5 (cherry-only5fc25ba1). Coordinator accepted privacygate+agents focused and privacygate race; original RED/same-test GREEN and75normal/race preserved. Mark bounded taskaf239b39 done; inline recovery and owner-preference work remain open."
+    at = "2026-10-21T17:11:03Z"
+
+  [[mission.comment]]
+    text = "Graceful-UI source qualification in progress: Go baseline missing8privacy payload leaves +nativeCodex held-metadata RED, then samecontrols GREEN; outerHTTP3duplicate/rawfallback and1emission-marker RED plusordinary/failed-write opposites, now221affected race nodes PASS, vet/build/contract race/offline36client drift PASS. Native calibrated baseline13methods:9intendedFAIL/4healthyPASS/26assertions/noINVALID; earlier observer and AX-overload attempts retained INVALID. Narrow occurrence-only queue/ready suppression and plain-text existing draft tee approved; no newqueue/latch/first-request policy. Images never reattached, explicit warning planned. Task b91 remains pending candidate/native acceptance. Owner preference scope/classification cards pending; no override code/provider/install/release."
+    at = "2026-10-21T17:58:39Z"
+
+  [[mission.comment]]
+    text = "OWNER DECISION 2026-10-21, relayed verbatim by coordinator: Per project, allow a separate explicit override for confidential/restricted. Enabling remains per exact retained project identity, default off; no global enable-everywhere switch. Ordinary and Confidential/Restricted overrides must be separate; ordinary cannot lift either classification, separate use names actual lifted classification in disclosure/pill. Credential findings and Strict-mode requirements remain blocked under both (not approved), and refusals must explain that. Earlier constraints remain: owner settings only, immutable authorization, refuse unattended/agent/plugin, per-use stderr+visiblepill+required durable audit before send, unknown policy/failed audit neverallow. Implement preference only AFTER gracefulUI lands; RED controls include ordinary-vsConfidential/separateoverride/credentialsunderboth/midrun-agentwrittenpref. Earlier global-enable proposal superseded."
+    at = "2026-10-21T18:00:44Z"
+
+  [[mission.comment]]
+    text = "Coordinator design review approved next slice AFTER graceful UI lands: typed decision causes plus pure eligibility only, no egress. Ordinary override lifts sensitive-content review only; separate classified override lifts classification-derived posture only. Explicit minimum_posture and restricted-path/context declarations, credential findings and unsatisfied Strict remain DENY independently even if masked. Every non-overridable refusal names category, exact declaration/settings location and why preference cannot lift it; configured stale name/canonical-root binding explains mismatch. Frozen authorization binds exact provider/profile home, mode and policy revision; profile switch requires fresh authorization and RED control. No Reason parsing or generic-refusal allow. Design recorded; no preference code yet."
+    at = "2026-10-21T18:23:26Z"
+
+  [[mission.comment]]
+    text = "Graceful inline privacy candidate focused-qualified: actual Go221racePASS/vet/build/contracts36PASS; native26newmethodsPASS incl actualsend/manualdraft/heldready suppression/steerstatus, combined109methods108PASS+1inerthelperSKIP/0FAIL. First broader run exposed7stale previewmethods/11assertions, identical on coordinator fullmainfdec066f/5sourcefiles exact17802; ownzero-filterINVALID/queuedr2cancel retained; separate test-only header-contract repair preserves all state/permission checks and fullAX evidence. Prior regression/invalidattempts retained. Normal hooks run next; t-b91 remains pending coordinator host integration/captures. Owner preferences not implemented; pure typed-causes/eligibility follow only after gracefulUIlands. Markdown03e390 host40+28 accepted; its task is absent on this oldbase and must be closed on integration main, not recreated here."
+    at = "2026-10-21T19:20:08Z"
 
 [[mission]]
   id = "m-909cf4ef"

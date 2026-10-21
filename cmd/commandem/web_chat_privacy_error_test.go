@@ -1,0 +1,141 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+func webPrivacyErrorFixture(t *testing.T, policy string) (string, string) {
+	t.Helper()
+	root := t.TempDir()
+	for _, name := range []string{"project", "state", "receipts", "profile", "bin"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal("INVALID fixture: private directory creation failed")
+		}
+	}
+	t.Setenv("HOME", root)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "state"))
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(root, "state"))
+	t.Setenv("COMMANDEM_PRIVACY_RECEIPT_HOME", filepath.Join(root, "receipts"))
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "profile"))
+	t.Setenv("PATH", filepath.Join(root, "bin"))
+	marker := filepath.Join(root, "provider-started")
+	t.Setenv("COMMANDEM_TEST_WEB_PRIVACY_MARKER", marker)
+	provider := filepath.Join(root, "bin", "claude-fixture")
+	if err := os.WriteFile(provider, []byte("#!/bin/sh\nprintf 'started\\n' > \"$COMMANDEM_TEST_WEB_PRIVACY_MARKER\"\nexit 0\n"), 0700); err != nil {
+		t.Fatal("INVALID fixture: provider tripwire creation failed")
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", provider)
+	project := filepath.Join(root, "project")
+	if _, err := registry.Register(registry.ProjectConfig{Name: "web-privacy-fixture", WorkingDir: project}); err != nil {
+		t.Fatal("INVALID fixture: project registration failed")
+	}
+	if err := os.WriteFile(filepath.Join(project, "commandem.toml"), []byte("name = \"web-privacy-fixture\"\n[privacy]\n"+policy), 0600); err != nil {
+		t.Fatal("INVALID fixture: policy write failed")
+	}
+	return root, marker
+}
+
+func webPrivacyErrorRequest(t *testing.T, s *webServer, body string) []map[string]json.RawMessage {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	r := httptest.NewRequest(http.MethodPost, "/api/chat", strings.NewReader(body)).WithContext(ctx)
+	r.Header.Set("Authorization", "Bearer test-web-token")
+	r.RemoteAddr = "127.0.0.1:50000"
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if ctx.Err() != nil || w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/x-ndjson" {
+		t.Fatal("INVALID fixture: actual chat handler did not finish its NDJSON response naturally")
+	}
+	var events []map[string]json.RawMessage
+	decoder := json.NewDecoder(bytes.NewReader(w.Body.Bytes()))
+	for {
+		var event map[string]json.RawMessage
+		err := decoder.Decode(&event)
+		if errors.Is(err, io.EOF) {
+			return events
+		}
+		if err != nil {
+			t.Fatal("INVALID fixture: actual response was not NDJSON")
+		}
+		events = append(events, event)
+	}
+}
+
+func webPrivacyErrorString(t *testing.T, object map[string]json.RawMessage, key string) string {
+	t.Helper()
+	var value string
+	if raw, ok := object[key]; ok && json.Unmarshal(raw, &value) != nil {
+		t.Errorf("response field %s must be a string", key)
+	}
+	return value
+}
+
+func TestWebChatStartupPrivacyErrorIsWrittenOnceWithoutRawFallback(t *testing.T) {
+	for _, tc := range []struct{ name, policy, kind string }{
+		{"blocked", "classification = \"restricted\"\n", "blocked"},
+		{"review", "categories = [\"customer_data\"]\n", "review_required"},
+		{"check_failed", "classification = \"invalid-web-privacy-classification\"\n", "check_failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, marker := webPrivacyErrorFixture(t, tc.policy)
+			events := webPrivacyErrorRequest(t, newTestWebServer(t), `{"project":"web-privacy-fixture","message":"WEB_PRIVACY_PROMPT_CANARY","agent":"claude","privacy_mode":"standard"}`)
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Error("startup refusal must not launch the pinned fake provider")
+			}
+			if len(events) == 0 {
+				t.Fatal("STARTUP_PRIVACY_NOT_WRITTEN: actual handler must deliver the typed startup event")
+			}
+			var issue map[string]json.RawMessage
+			if json.Unmarshal(events[0]["privacy"], &issue) != nil || len(issue) != 3 ||
+				webPrivacyErrorString(t, issue, "kind") != tc.kind || webPrivacyErrorString(t, issue, "phase") != "startup" ||
+				string(issue["audit_failed"]) != "false" {
+				t.Error("STARTUP_PRIVACY_NOT_WRITTEN: first actual event must carry the exact typed startup decision")
+			}
+			if len(events) != 1 {
+				t.Error("DUPLICATE_PRIVACY_FALLBACK: actual startup privacy event must be the only response event")
+			}
+			for _, event := range events {
+				if webPrivacyErrorString(t, event, "event") != "error" || webPrivacyErrorString(t, event, "message") == "" {
+					t.Error("startup must expose an error without inventing hello or ready")
+				}
+				encoded, err := json.Marshal(event)
+				if err != nil {
+					t.Fatal("INVALID fixture: observed event re-encoding failed")
+				}
+				for _, raw := range []string{root, "invalid-web-privacy-classification", "WEB_PRIVACY_PROMPT_CANARY", "classification=", "provider=", "account="} {
+					if strings.Contains(string(encoded), raw) {
+						t.Error("RAW_PRIVACY_FALLBACK: response reflected raw privacy context")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestWebChatOrdinaryReturnedErrorRetainsFallback(t *testing.T) {
+	_, marker := webPrivacyErrorFixture(t, "classification = \"internal\"\n")
+	events := webPrivacyErrorRequest(t, newTestWebServer(t), `{"project":"web-privacy-fixture","message":"ordinary validation opposite","agent":"claude","privacy_mode":"incognito","privacy_ack":true,"incognito":true,"resume":"fixture-session"}`)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Error("ordinary pre-spawn validation must not launch the fake provider")
+	}
+	if len(events) != 1 || webPrivacyErrorString(t, events[0], "event") != "error" || !strings.Contains(webPrivacyErrorString(t, events[0], "message"), "incognito chat must start fresh") {
+		t.Fatal("ordinary returned error must retain its existing fallback event")
+	}
+	if _, exists := events[0]["privacy"]; exists {
+		t.Error("ordinary returned error must not be classified as a privacy failure")
+	}
+}

@@ -42,28 +42,29 @@ package contract
 // this package does not need its own copy of the enum to describe the wire
 // shape -- shape is the whole contract (see schema.go's doc comment).
 type ChatEvent struct {
-	Capabilities  []string `json:"capabilities,omitempty"`
-	Provider      string   `json:"provider,omitempty"`
-	Account       string   `json:"account,omitempty"`
-	Event         string   `json:"event"`
-	Ts            string   `json:"ts"`
-	Text          string   `json:"text,omitempty"`
-	Role          string   `json:"role,omitempty"`
-	Tool          string   `json:"tool,omitempty"`
-	Message       string   `json:"message,omitempty"`
-	ConfirmID     string   `json:"confirm_id,omitempty"`
-	ToolInput     string   `json:"tool_input,omitempty"`
-	FilePath      string   `json:"file_path,omitempty"`
-	Diff          string   `json:"diff,omitempty"`
-	Elevated      bool     `json:"elevated,omitempty"`
-	ElevatedNote  string   `json:"elevated_note,omitempty"`
-	Floor         bool     `json:"floor,omitempty"`
-	FloorNote     string   `json:"floor_note,omitempty"`
-	PolicyAsk     bool     `json:"policy_ask,omitempty"`
-	PolicyAskNote string   `json:"policy_ask_note,omitempty"`
-	Pattern       string   `json:"pattern,omitempty"`
-	ToolID        string   `json:"tool_id,omitempty"`
-	ToolError     bool     `json:"tool_error,omitempty"`
+	Capabilities  []string          `json:"capabilities,omitempty"`
+	Provider      string            `json:"provider,omitempty"`
+	Account       string            `json:"account,omitempty"`
+	Event         string            `json:"event"`
+	Ts            string            `json:"ts"`
+	Text          string            `json:"text,omitempty"`
+	Role          string            `json:"role,omitempty"`
+	Tool          string            `json:"tool,omitempty"`
+	Message       string            `json:"message,omitempty"`
+	Privacy       *ChatPrivacyIssue `json:"privacy,omitempty"`
+	ConfirmID     string            `json:"confirm_id,omitempty"`
+	ToolInput     string            `json:"tool_input,omitempty"`
+	FilePath      string            `json:"file_path,omitempty"`
+	Diff          string            `json:"diff,omitempty"`
+	Elevated      bool              `json:"elevated,omitempty"`
+	ElevatedNote  string            `json:"elevated_note,omitempty"`
+	Floor         bool              `json:"floor,omitempty"`
+	FloorNote     string            `json:"floor_note,omitempty"`
+	PolicyAsk     bool              `json:"policy_ask,omitempty"`
+	PolicyAskNote string            `json:"policy_ask_note,omitempty"`
+	Pattern       string            `json:"pattern,omitempty"`
+	ToolID        string            `json:"tool_id,omitempty"`
+	ToolError     bool              `json:"tool_error,omitempty"`
 	// FailureKind classifies a failed tool_result (ToolError true) into the
 	// closed FailureKind vocabulary (contract/vocab.json's
 	// tool_failure_kinds: exit/blocked/denied/sandbox/timeout/not_found/
@@ -106,6 +107,16 @@ type ChatEvent struct {
 	Attempt          int    `json:"attempt,omitempty"`
 	MaxAttempts      int    `json:"max_attempts,omitempty"`
 	RetryInSeconds   int    `json:"retry_in_seconds,omitempty"`
+}
+
+// ChatPrivacyIssue mirrors agents.ChatPrivacyIssue without importing the
+// runtime. Kind is blocked/review_required/check_failed; Phase is
+// startup/turn/steer. No prompt, path or raw error details belong here.
+// AuditFailed does not authorize a request and is present even when false.
+type ChatPrivacyIssue struct {
+	Kind        string `json:"kind"`
+	Phase       string `json:"phase"`
+	AuditFailed bool   `json:"audit_failed"`
 }
 
 // ChatImageReference mirrors internal/agents.ChatImageReference: a

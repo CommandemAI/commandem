@@ -428,7 +428,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		case codexSteerHeld:
 			popPending()
 			emit(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: request.message.ID,
-				Message: result.message})
+				Message: result.message, Privacy: result.privacy})
 		default:
 			steerDeferred = true
 			emit(ChatEvent{Event: "steer_queued", Ts: nowRFC(), UserMessageID: request.message.ID})
@@ -590,7 +590,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if result.err != nil {
 				var capacity *CapacityError
 				isCapacity := errors.As(result.err, &capacity)
-				emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity})
+				emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn"))
 			} else if result.terminal != nil {
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)

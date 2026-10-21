@@ -28,10 +28,16 @@ prevent a blanket error-wrapper fix from passing. The actual current-source and 
 
 ## Subsequent preference and UI design — not implemented here
 
-The proposed global owner-settings key is `privacy_gate_override` (`off` default
-or `interactive`). `privacy_gate_project_overrides` holds retained-project
-exceptions (`inherit`, `off`, `interactive`); a project exception wins over the
-global default. Authority never comes from an agent-writable repository manifest.
+The initial global-enable proposal is superseded by the owner's 2026-10-21
+decision, relayed verbatim: "Per project, allow a separate explicit override for
+confidential/restricted." Enabling is per exact retained project identity and
+defaults off; there is no global switch that enables every project. An ordinary
+project override and a separate Confidential/Restricted project override are
+distinct owner settings. Enabling the ordinary one must not lift a classified
+block. The separate override's disclosure and visible indication name the
+classification actually lifted. A non-enabling global inherit default may
+exist; it is not an authorization. Final key/encoding details belong to the
+subsequent implementation design. Authority never comes from a repository manifest.
 Resolve and freeze it at interactive authorization, bound to the resolved project
 identity/root and selected route; later edits cannot widen that session. Unknown
 policy, invalid preferences and failed audit never become an allow. Unattended,
@@ -45,12 +51,34 @@ do not emit prompt text, matches or raw filesystem diagnostics. The inline
 surface should offer the applicable retry/settings/review path and retain the
 draft rather than offering generic Reconnect or silently retrying.
 
-The owner is choosing the default scope and whether Confidential/Restricted
-classification blocks can be lifted at all. Both questions were sent as tappable
-options. Credential findings, Strict mode and operational errors require explicit
-category policy, not an accidental consequence of a catch-all error branch.
-Those decisions and all preference/UI implementation remain outside this first
-unit. The independent first-request admission task remains design-only HOLD.
+The owner has not approved lifting detected credentials or Strict-mode
+requirements: neither preference can lift those, and refusal text must explain
+that limit. Unknown policy, invalid settings and failed audit also remain
+errors, never permission. Required RED controls include ordinary override failing
+to lift Confidential, separate explicit classification override succeeding,
+credentials remaining blocked under both, and an agent-written setting mid-run
+never widening the frozen authorization. Unattended/agent/plugin refusals and
+per-use stderr, app indication and durable-audit-before-send controls remain
+required. Build the preference only after the graceful-UI slice lands. The
+independent first-request admission task remains design-only HOLD.
+
+The coordinator's subsequent design review fixes the eligibility table:
+ordinary authority covers sensitive-content review causes only; classified
+authority covers classification-derived posture blocks only. Explicit
+`commandem.toml` `[privacy].minimum_posture` and restricted-path/context
+requirements remain binding. Refusals name their category, the declaration or
+privacy setting that can be changed, and why a preference cannot lift it.
+Credential and unsatisfied Strict constraints are checked independently even
+when another cause is primary; no eligibility comes from parsing `Reason` or
+catching a generic refusal.
+
+The accepted project identity is its exact retained name plus canonical root.
+Renaming or moving resets enabling to off, with an explicit stale-binding
+explanation rather than silent disregard of a configured override. The frozen
+grant also binds actual provider/profile home, mode and policy revision; any
+change requires fresh authorization. A profile-switch-mid-session RED control
+is required. The first follow-up is typed decision causes plus pure eligibility,
+without enabling egress, and begins only after graceful UI lands.
 
 ## Actual qualification
 
@@ -79,5 +107,8 @@ These are library error-contract checks, not live provider-launch, UI recovery,
 preference, physical input or release acceptance. Go dependency downloads occurred;
 no whole-command network-silence claim is made. Natural command receipts report
 no remaining owned-group processes or signals, not whole-machine quiet.
-The CLI build also passed (22.29 s). Normal hooks remain pending at this source
-record; final receipts will accompany the candidate SHA.
+The CLI build also passed (22.29 s). The source record initially left normal
+hooks pending; they subsequently passed unbypassed (39.594 s), producing
+`5fc25ba1`. The coordinator cherry-picked that unit alone as `17802bb5` and
+accepted focused gate/agent checks plus privacy-gate race coverage. That backend
+unit is landed; the later inline UI and preference work are separate slices.

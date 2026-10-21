@@ -252,15 +252,16 @@ type ChatEvent struct {
 	providerTerminal bool // private native result origin; deliberately absent from JSON
 	ownerTerminal    bool // completes an accepted turn, not an unowned duplicate frame
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
-	Capabilities []string `json:"capabilities,omitempty"`
-	Provider     string   `json:"provider,omitempty"`
-	Account      string   `json:"account,omitempty"`
-	Event        string   `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
-	Ts           string   `json:"ts"`
-	Text         string   `json:"text,omitempty"`    // delta/message/tool_result text
-	Role         string   `json:"role,omitempty"`    // message: assistant|user|system
-	Tool         string   `json:"tool,omitempty"`    // tool/confirm: tool name
-	Message      string   `json:"message,omitempty"` // error: detail
+	Capabilities []string          `json:"capabilities,omitempty"`
+	Provider     string            `json:"provider,omitempty"`
+	Account      string            `json:"account,omitempty"`
+	Event        string            `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
+	Ts           string            `json:"ts"`
+	Text         string            `json:"text,omitempty"`    // delta/message/tool_result text
+	Role         string            `json:"role,omitempty"`    // message: assistant|user|system
+	Tool         string            `json:"tool,omitempty"`    // tool/confirm: tool name
+	Message      string            `json:"message,omitempty"` // error: detail
+	Privacy      *ChatPrivacyIssue `json:"privacy,omitempty"`
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
@@ -1756,6 +1757,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	}
 	tlog("entered Chat")
 	if err := privacyPreflight(opts, "claude", "", true); err != nil {
+		// No provider or stdin owner exists yet, so publish the refusal directly
+		// without inventing the later hello/ready handshake.
+		if json.NewEncoder(out).Encode(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "startup")) == nil {
+			return &emittedPrivacyChatError{cause: err}
+		}
 		return err
 	}
 	if opts.Incognito && (opts.ResumeID != "" || opts.Fork) {
@@ -2831,10 +2837,12 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		if privacyErr != nil {
 			captureDeniedContext(opts, "claude", contextOwner, opts.ResumeID, t.Text, contextTurn)
 			kind := "error"
+			phase := "turn"
 			if t.ID != "" {
 				kind = "steer_failed"
+				phase = "steer"
 			}
-			emit(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID, Message: privacyErr.Error()})
+			emit(privacyChatEvent(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID}, privacyErr, phase))
 			continue
 		}
 		imageDir := ""

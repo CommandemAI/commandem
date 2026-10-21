@@ -46,6 +46,9 @@ public sealed record ChatEvent
     [JsonPropertyName("message")]
     public string? Message { get; init; }
 
+    [JsonPropertyName("privacy")]
+    public ChatPrivacyIssue? Privacy { get; init; }
+
     [JsonPropertyName("confirm_id")]
     public string? ConfirmId { get; init; }
 
@@ -189,6 +192,18 @@ public sealed record ChatEvent
 
     [JsonPropertyName("retry_in_seconds")]
     public int? RetryInSeconds { get; init; }
+}
+
+public sealed record ChatPrivacyIssue
+{
+    [JsonPropertyName("kind")]
+    public string Kind { get; init; } = "";
+
+    [JsonPropertyName("phase")]
+    public string Phase { get; init; } = "";
+
+    [JsonPropertyName("audit_failed")]
+    public bool AuditFailed { get; init; }
 }
 
 public sealed record ChatImageReference

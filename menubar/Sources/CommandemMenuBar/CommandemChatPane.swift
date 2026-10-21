@@ -832,6 +832,14 @@ struct ChatPaneView: View {
                     onDiscard: { chat.pendingAnnounceNote = nil })
             }
 
+            if let issue = chat.privacyIssue {
+                ChatPrivacyIssueBanner(
+                    issue: issue,
+                    onSettings: { model.openSettings(.security) },
+                    onDismiss: { chat.dismissPrivacyIssue(id: issue.id) })
+                    .equatable()
+            }
+
             if let reconnect = chat.reconnectStatus {
                 // A Transient network failure (DNS/connection/timeout/5xx) is
                 // being recovered without tearing down this pane's process --
