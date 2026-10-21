@@ -96,7 +96,7 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 			msg := slackFormatMessage(project, reason)
 			return slackPost(url, msg)
 		}
-		return runNotifyLoop(interval, snapshot.Fetch, sender)
+		return runNotifyLoop(interval, snapshot.Fetch, sender, "slack")
 	}
 
 	// One-shot: post current attention bucket.

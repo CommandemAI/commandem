@@ -40,6 +40,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -113,6 +114,16 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 		os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// Binary-swap watchdog (roadmap Mission m-95821360): exit cleanly when
+	// ~/go/bin/commandem is replaced underneath this long-lived process
+	// (e.g. the post-commit hook's `make install-native`), so a stale
+	// binary doesn't keep serving the phone/web dashboard indefinitely.
+	// swapped grants the graceful-shutdown goroutine below a longer grace
+	// window than a plain Ctrl-C gets, so an in-flight /api/chat stream
+	// isn't needlessly cut off by a maintenance exit nobody is waiting on.
+	var swapped atomic.Bool
+	startBinaryWatch(ctx, cancel, "web", "", "", &swapped)
+
 	// Start the Web Push attention watcher (tied to the shutdown ctx). Inert
 	// until a browser subscribes; recovered from the server's Handler.
 	if ws, ok := httpSrv.Handler.(*webServer); ok && ws.push != nil {
@@ -121,7 +132,7 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 
 	go func() {
 		<-ctx.Done()
-		shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+		shutdownCtx, c2 := context.WithTimeout(context.Background(), webShutdownTimeout(&swapped))
 		defer c2()
 		_ = httpSrv.Shutdown(shutdownCtx)
 	}()

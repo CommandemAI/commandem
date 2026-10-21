@@ -19,7 +19,6 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
-	"github.com/Scarcrux/commandem/internal/binwatch"
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/contract"
@@ -1022,49 +1021,16 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	// over an hour of wall time after the fix had already shipped and
 	// reinstalled). Detect it and exit cleanly (status 0) so the
 	// long-lived consumer's reconnect picks up the new binary.
-	// COMMANDEM_STREAM_NO_BINARY_WATCH=1 opts out entirely;
-	// COMMANDEM_STREAM_BINARY_WATCH_INTERVAL overrides the re-stat cadence
-	// (Go duration, e.g. "500ms") -- mainly for a hermetic e2e check that
-	// can't wait out the real-world default; production has no reason to
-	// set it.
-	if os.Getenv("COMMANDEM_STREAM_NO_BINARY_WATCH") == "" {
-		binWatchInterval := binwatch.DefaultMinGap
-		if v := os.Getenv("COMMANDEM_STREAM_BINARY_WATCH_INTERVAL"); v != "" {
-			if d, perr := time.ParseDuration(v); perr == nil && d > 0 {
-				binWatchInterval = d
-			}
-		}
-		if bw, ok := binwatch.New(binWatchInterval); ok {
-			go func() {
-				// Tick at (at most) 2s so the default case matches the
-				// ppid watchdog's cadence above; binwatch.Changed()
-				// self-throttles its real stat() calls to binWatchInterval,
-				// so polling it this often costs nothing extra between
-				// them. A caller-provided interval below 2s (e2e-only)
-				// still ticks that fast so the override isn't silently
-				// capped.
-				tickEvery := 2 * time.Second
-				if binWatchInterval < tickEvery {
-					tickEvery = binWatchInterval
-				}
-				ticker := time.NewTicker(tickEvery)
-				defer ticker.Stop()
-				for {
-					select {
-					case <-ctx.Done():
-						return
-					case <-ticker.C:
-						if bw.Changed() {
-							fmt.Fprintln(os.Stderr,
-								"commandem: installed binary was replaced; exiting so the next connection runs the new one.")
-							cancel()
-							return
-						}
-					}
-				}
-			}()
-		}
-	}
+	// COMMANDEM_STREAM_NO_BINARY_WATCH=1 (or the generic
+	// COMMANDEM_NO_BINARY_WATCH=1 every long-lived verb now honors) opts
+	// out entirely; COMMANDEM_STREAM_BINARY_WATCH_INTERVAL (or the generic
+	// COMMANDEM_BINARY_WATCH_INTERVAL) overrides the re-stat cadence (Go
+	// duration, e.g. "500ms") -- mainly for a hermetic e2e check that can't
+	// wait out the real-world default; production has no reason to set it.
+	// Shared with daemon/web/node/notify via binarywatch.go; stream has no
+	// HTTP server to grant extra shutdown grace to, so it passes no
+	// swapped flag.
+	startBinaryWatch(ctx, cancel, "stream", "COMMANDEM_STREAM_NO_BINARY_WATCH", "COMMANDEM_STREAM_BINARY_WATCH_INTERVAL", nil)
 
 	if listen == "" {
 		_ = streamConnOptionsFull(ctx, os.Stdout, interval, includeMonitor, includeWorkbenches)

@@ -72,6 +72,12 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 	// for the directive-sync behavior itself).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	// Binary-swap watchdog (roadmap Mission m-95821360): notify is
+	// launchd-installable (KeepAlive, like daemon/stream), so a stale
+	// binary would otherwise keep sending stale-attention notifications
+	// indefinitely after an install. No HTTP server here, so a plain
+	// clean exit (no extended grace) is enough.
+	startBinaryWatch(ctx, cancel, "notify", "", "", nil)
 	go runDirectiveSyncWatcher(ctx, interval, sendNotification)
 	return runNotifyWithOwnedWatcher(ctx, func(watcherCtx context.Context) {
 		runOwnedReminderWatcher(watcherCtx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(watcherCtx), time.Now)
@@ -117,10 +123,14 @@ type notifySender func(project, reason string) error
 
 // runNotifyLoop is the core polling loop, extracted from cmdNotify so
 // it can be tested with injected fetcher and sender. Returns the exit
-// code. Creates its own signal context for standalone use.
-func runNotifyLoop(interval time.Duration, fetch notifyFetcher, send notifySender) int {
+// code. Creates its own signal context for standalone use. verbLabel
+// names the caller in the binary-swap watchdog's stderr line (today's
+// only caller is `commandem slack --watch`, also launchd-installable via
+// `launchd.SlackInstall` -- the same stale-binary exposure as notify/daemon).
+func runNotifyLoop(interval time.Duration, fetch notifyFetcher, send notifySender, verbLabel string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	startBinaryWatch(ctx, cancel, verbLabel, "", "", nil)
 	return runNotifyWatcher(ctx, interval, fetch, send)
 }
 

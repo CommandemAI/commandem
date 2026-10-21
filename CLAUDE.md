@@ -2749,6 +2749,35 @@ still durably queued, never silently dropped, and never auto-releases. The
 pre-commit framework manages only the pre-commit hook, so the two never
 collide.
 
+**Long-lived Go verbs self-exit on binary replacement (roadmap Mission
+m-95821360, `internal/binwatch` + `cmd/commandem/binarywatch.go`).** The
+post-commit install above refreshes `~/go/bin/commandem` on disk, but a
+process that was ALREADY RUNNING from that path (the menubar's `commandem
+stream` child, the launchd-installed `commandem daemon`/`commandem notify`/
+`commandem slack --watch`, a long-running `commandem web`/`commandem node`)
+keeps executing the OLD code until something restarts it -- found
+2026-10-20 when both `daemon` and `web --allow-dispatch` were caught serving
+six days of stale code after repeated installs. Each of those verbs now
+polls its own `os.Executable()` path (`binwatch.Watcher`, an `os.SameFile`
+identity check, never holding an fd, so it sees through an atomic
+rename-into-place the same way AppUpdateWatch above sees through
+build.sh's bundle swap) and exits cleanly the moment it detects a
+replacement, naming the reason on stderr; the matching launchd
+job's `KeepAlive=true` (or, for `commandem node`, the operator's own
+systemd/Docker supervision) brings the new binary up with no gap a human
+has to notice. `web`/`node`/`daemon --web` grant the shutdown an extended
+grace window (`webBinarySwapShutdownGrace`, 150s) instead of the plain
+3s signal-triggered one, so an in-flight `/api/chat` NDJSON turn is not
+cut off by this self-maintenance exit the way a Ctrl-C would be allowed
+to. `commandem runner` is DELIBERATELY excluded: its launchd job is
+`KeepAlive=false` by design (see "How the agent runtime works") so that
+`commandem kill` is never silently undone by a respawn, and self-exiting
+here would quietly stop an unattended run rather than just move it onto
+new code. `COMMANDEM_NO_BINARY_WATCH=1` opts every wired verb out at once
+(stream's own earlier `COMMANDEM_STREAM_NO_BINARY_WATCH` still works too,
+back-compat); `COMMANDEM_BINARY_WATCH_INTERVAL` overrides the re-stat
+cadence (stream's `COMMANDEM_STREAM_BINARY_WATCH_INTERVAL` likewise).
+
 **Push-audit detector (2026-10-20, `internal/pushaudit`).** The pre-push
 hook's audit line (see "PUSH AUDIT" in scripts/git-hooks/pre-push) now also
 records the exact refs it pushed (`refs=<local_sha>:<remote_ref>` pairs;

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -152,6 +153,20 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// Binary-swap watchdog (roadmap Mission m-95821360): the launchd-
+	// installed daemon (KeepAlive=true) is exactly the long-lived process
+	// the coordinator found running six days of stale code after repeated
+	// `make install-native` runs -- it never noticed its own binary had
+	// been replaced. Cancelling the shared ctx here propagates to gctx
+	// (errgroup.WithContext(context.WithCancel(ctx)) in
+	// runDaemonSubsystems), so every subsystem below sees the same clean
+	// shutdown a SIGTERM would give it. swapped grants the web subsystem's
+	// own shutdown goroutine extra grace so a maintenance exit doesn't cut
+	// an in-flight /api/chat stream short the way a plain Ctrl-C would be
+	// allowed to.
+	var swapped atomic.Bool
+	startBinaryWatch(ctx, cancel, "daemon", "", "", &swapped)
+
 	return runDaemonSubsystems(ctx, func(g *errgroup.Group, gctx context.Context) int {
 		// Subsystem 1: check scheduler (always runs).
 		g.Go(func() error {
@@ -197,10 +212,12 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 				return 1
 			}
 
-			// Graceful shutdown goroutine for the HTTP server.
+			// Graceful shutdown goroutine for the HTTP server. See
+			// webShutdownTimeout: a binary-swap exit (swapped==true) gets a
+			// longer grace window than an ordinary signal-triggered one.
 			g.Go(func() error {
 				<-gctx.Done()
-				shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+				shutdownCtx, c2 := context.WithTimeout(context.Background(), webShutdownTimeout(&swapped))
 				defer c2()
 				return httpSrv.Shutdown(shutdownCtx)
 			})
