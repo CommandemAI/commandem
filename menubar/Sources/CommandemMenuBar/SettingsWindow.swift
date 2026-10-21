@@ -1062,6 +1062,15 @@ struct SettingsWindowView: View {
         "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
         "commandem.sidebarStatus", "commandem.simpleLayout", "commandem.monitor.scope",
         "commandem.isolateComposer",
+        // Significance-filter curation siblings of feed.hiddenKinds/signalOnly
+        // above, found unclassified by a fleet-wide full swift-test run
+        // (2026-10-21): home-feed project/maintenance filters + the project-news
+        // region's own significance/maintenance filter (ActivityFeed.swift,
+        // ProjectNewsRegion.swift). Same class -- durable view-filter taste,
+        // not per-session navigation state -- so reset clears them too.
+        "commandem.feed.projectFilter", "commandem.feed.showMaintenance",
+        "commandem.feed.significanceFilter",
+        "commandem.news.showMaintenance", "commandem.news.significanceFilter",
         // Presets expose these existing appearance keys together. The exact
         // bundle test caught their omission from the older literal-only guard.
         ChatAppearancePrefs.senderKey, ChatAppearancePrefs.stampKey,
