@@ -26,6 +26,24 @@ repos:
         language: script
         pass_filenames: true
         files: '(\.go$)|(^go\.(mod|sum)$)'
+      # Contract drift gate (2026-10-20, triggered by 1aabd256/4a6749c9: a
+      # project.Project field addition reached contract.StreamProject
+      # without a regenerated schema/client, and the drift was invisible
+      # until the full suite rejected the push ~10 minutes later). Mirrors
+      # go-vet-changed.sh's scoping discipline but over the contract
+      # generator's own forward dependency graph (`go list -deps
+      # ./internal/contract/gen`, intersected with this module) rather than
+      # reverse dependents -- a change OUTSIDE that graph cannot affect a
+      # generated artifact. Runs the two drift gates (go test -run InSync,
+      # the offline TS/Kotlin client check) only when a staged .go file
+      # resolves into that graph; see the script's own header for the full
+      # mechanism and fallback rules.
+      - id: contract-guard
+        name: contract schema/client drift gate
+        entry: scripts/git-hooks/contract-guard.sh
+        language: script
+        pass_filenames: true
+        files: '(\.go$)|(^go\.(mod|sum)$)'
       # Staged at pre-push, not pre-commit (hooks-audit decision, owner
       # approved): the ~20s warm test run was ~85% of the parallel-session
       # stash-race window documented in CLAUDE.md. Tests now gate every PUSH
