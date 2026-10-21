@@ -41,6 +41,12 @@ export interface CommandemChatProxyNDJSONEventV1 {
   pending?: number;
   policy_ask?: boolean;
   policy_ask_note?: string;
+  privacy?: {
+    audit_failed: boolean;
+    kind: string;
+    phase: string;
+    [k: string]: unknown;
+  };
   project?: string;
   prompt_tokens?: number;
   provider?: string;

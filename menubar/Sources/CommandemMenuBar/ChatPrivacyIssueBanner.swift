@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// Presentation of one authoritative privacy failure, separate from the
+/// composer preview and from the running reply's reconnect/quota status.
+/// Every displayed string is selected locally from closed issue fields.
+struct ChatPrivacyIssueBanner: View, Equatable {
+    let issue: ChatPrivacyIssueOccurrence
+    let onSettings: () -> Void
+    let onDismiss: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.issue == rhs.issue }
+
+    private var title: String {
+        switch issue.kind {
+        case .blocked: return "Privacy blocked this request"
+        case .reviewRequired: return "Privacy review is required"
+        case .checkFailed: return "Privacy check could not complete"
+        }
+    }
+
+    private var context: String {
+        switch issue.phase {
+        case .startup: return "When starting this chat. Review Privacy settings before trying again."
+        case .turn: return "When sending this message. Review Privacy settings before trying again."
+        case .steer: return "When updating the current reply. Review Privacy settings before trying again."
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Image(systemName: "lock.shield")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(title)
+                    .fontWeight(.medium)
+                    .accessibilityIdentifier("chat.privacy.title")
+                Text(context).foregroundStyle(.secondary)
+                if issue.auditFailed {
+                    Text("The privacy audit could not complete.")
+                        .foregroundStyle(.secondary)
+                }
+                if issue.imagesNotReattached {
+                    Text("Images were not re-attached. Add them again before sending.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Privacy settings", action: onSettings)
+                .accessibilityIdentifier("chat.privacy.settings")
+                .help("Open Privacy settings without retrying this request")
+            Button("Dismiss", action: onDismiss)
+                .accessibilityIdentifier("chat.privacy.dismiss")
+                .help("Hide this privacy notice without changing your draft or settings")
+        }
+        .font(.caption)
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .background(Color.orange.opacity(0.08))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.privacy.banner")
+    }
+}

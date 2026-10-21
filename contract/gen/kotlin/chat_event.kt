@@ -80,6 +80,7 @@ data class ChatEvent (
     @SerialName("policy_ask_note")
     val policyAskNote: String? = null,
 
+    val privacy: Privacy? = null,
     val project: String? = null,
 
     @SerialName("prompt_tokens")
@@ -160,4 +161,13 @@ data class Image (
 
     @SerialName("size_bytes")
     val sizeBytes: Long? = null
+)
+
+@Serializable
+data class Privacy (
+    @SerialName("audit_failed")
+    val auditFailed: Boolean? = null,
+
+    val kind: String? = null,
+    val phase: String? = null
 )

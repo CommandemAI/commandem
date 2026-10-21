@@ -18,6 +18,7 @@ type codexSteerResult struct {
 	turnID      string
 	sessionID   string
 	message     string // fixed, content-free explanation; never raw provider errors
+	privacy     *ChatPrivacyIssue
 }
 
 type codexSteerRequest struct {
