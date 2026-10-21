@@ -455,3 +455,93 @@ func TestChatResumePickValidation(t *testing.T) {
 		}
 	}
 }
+
+// TestAttentionExcludeTagsOrDefault pins the tri-state resolver's two
+// documented cases, independent of any file I/O: nil (unset) resolves to the
+// built-in default; a non-nil slice -- empty or not -- is honored exactly,
+// never backfilled with the default even when empty.
+func TestAttentionExcludeTagsOrDefault(t *testing.T) {
+	if got := AttentionExcludeTagsOrDefault(nil); !reflect.DeepEqual(got, AttentionExcludeTagsDefault) {
+		t.Errorf("nil -> %v, want the built-in default %v", got, AttentionExcludeTagsDefault)
+	}
+	if got := AttentionExcludeTagsOrDefault([]string{}); len(got) != 0 {
+		t.Errorf("explicit empty -> %v, want an empty list (exclusion disabled), not the default", got)
+	}
+	if got := AttentionExcludeTagsOrDefault([]string{"client-a"}); !reflect.DeepEqual(got, []string{"client-a"}) {
+		t.Errorf("custom list -> %v, want the configured list verbatim", got)
+	}
+}
+
+// TestAttentionExcludeTagsDefaultMirrorsSidebarFixtureTag pins the one
+// literal this default must never drift from without a human noticing: the
+// Swift sidebar's SidebarTree.fixtureTag constant
+// (menubar/Sources/CommandemMenuBar/SidebarTree.swift). This workbench is
+// Go-only (no Swift edits), so there is no shared contract/vocab.json entry
+// or Swift-side lockstep test here -- this assertion plus its doc comment on
+// AttentionExcludeTagsDefault are the tripwire: a future rename on either
+// side must update both by hand.
+func TestAttentionExcludeTagsDefaultMirrorsSidebarFixtureTag(t *testing.T) {
+	const swiftSidebarFixtureTag = "research-fixture" // SidebarTree.swift:85 fixtureTag
+	if len(AttentionExcludeTagsDefault) != 1 || AttentionExcludeTagsDefault[0] != swiftSidebarFixtureTag {
+		t.Fatalf("AttentionExcludeTagsDefault = %v, want exactly [%q] to match the Swift sidebar's fixtureTag",
+			AttentionExcludeTagsDefault, swiftSidebarFixtureTag)
+	}
+}
+
+// TestAttentionExcludeTagsPrefRoundTripAndValidation proves the preference
+// round-trips its tri-state through settings.toml (nil absent vs. an
+// explicit empty array vs. a real list), rejects a blank-entry list, and
+// clears cleanly back to nil (built-in default applies again).
+func TestAttentionExcludeTagsPrefRoundTripAndValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	// Unset: the key is absent from a fresh save with no exclude tags set.
+	if err := SavePreferences(Preferences{DefaultMode: "plan"}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, err := LoadPreferences()
+	if err != nil || got.AttentionExcludeTags != nil {
+		t.Fatalf("expected AttentionExcludeTags nil (unset), got %#v (err %v)", got.AttentionExcludeTags, err)
+	}
+
+	// A custom list round-trips verbatim.
+	if err := SavePreferences(Preferences{AttentionExcludeTags: []string{"client-a", "spike"}}); err != nil {
+		t.Fatalf("save custom list: %v", err)
+	}
+	raw, _ := os.ReadFile(SettingsPath())
+	if !strings.Contains(string(raw), `attention_exclude_tags = ["client-a", "spike"]`) {
+		t.Errorf("attention_exclude_tags not TOML-shaped:\n%s", raw)
+	}
+	got, err = LoadPreferences()
+	if err != nil || !reflect.DeepEqual(got.AttentionExcludeTags, []string{"client-a", "spike"}) {
+		t.Fatalf("custom list did not round-trip: %#v (err %v)", got.AttentionExcludeTags, err)
+	}
+
+	// An explicit EMPTY list is distinct from unset: it must persist as a
+	// non-nil empty slice, not disappear back to nil.
+	if err := SavePreferences(Preferences{AttentionExcludeTags: []string{}}); err != nil {
+		t.Fatalf("save explicit empty: %v", err)
+	}
+	raw, _ = os.ReadFile(SettingsPath())
+	if !strings.Contains(string(raw), "attention_exclude_tags = []") {
+		t.Errorf("explicit empty list not written as []:\n%s", raw)
+	}
+	got, err = LoadPreferences()
+	if err != nil || got.AttentionExcludeTags == nil || len(got.AttentionExcludeTags) != 0 {
+		t.Fatalf("explicit empty list did not round-trip as non-nil empty: %#v (err %v)", got.AttentionExcludeTags, err)
+	}
+
+	// A blank-entry list is rejected.
+	if err := SavePreferences(Preferences{AttentionExcludeTags: []string{"ok", "  "}}); err == nil {
+		t.Error("attention_exclude_tags with a blank entry accepted, want a validation error")
+	}
+
+	// Clearing (nil) removes the key entirely -- back to unset/default.
+	if err := SavePreferences(Preferences{AttentionExcludeTags: nil}); err != nil {
+		t.Fatalf("save nil: %v", err)
+	}
+	got, err = LoadPreferences()
+	if err != nil || got.AttentionExcludeTags != nil {
+		t.Fatalf("clearing attention_exclude_tags failed: %#v (err %v)", got.AttentionExcludeTags, err)
+	}
+}

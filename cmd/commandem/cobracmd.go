@@ -1230,6 +1230,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("news-json", false, "Emit the versioned exact-project news snapshot (default limit 5, max 50); requires one exact name and cannot combine with --json.")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (`commandem workbench new`) in the cross-project feed; hidden by default.")
+				fs.StringSlice("significance", nil, "Keep only events with this significance (comma list or repeatable): feature, maintenance, attention. Unset = no filter. Also honored by --news-json.")
+				fs.StringSlice("kind", nil, "Keep only events of this kind (comma list or repeatable): commit, run, check, deploy. Unset = no filter. Also honored by --news-json.")
+				fs.StringSlice("exclude-tag", nil, "Drop events from a project carrying this tag (comma list or repeatable); default: the attention_exclude_tags preference (research-fixture by default), so fixture projects also drop out of the unscoped feed. An explicit <pattern> naming such a project still shows it. Not applied to --news-json (an exact named project always shows).")
 			}, cmdActivity)),
 		leafCobra("comment [thread <project>|destination [project]|migrate-legacy|<event-id> <text...>]", "Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.",
 			func(fs *pflag.FlagSet) {

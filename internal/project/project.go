@@ -233,6 +233,28 @@ type Project struct {
 	// here. Both additive/omitempty; nil/0 when nothing is acknowledged.
 	AcknowledgedCount  int      `json:"acknowledged_count,omitempty"`
 	AcknowledgedChecks []string `json:"acknowledged_checks,omitempty"`
+
+	// AttentionExcluded is true when this project carries a tag configured in
+	// the `attention_exclude_tags` preference (fleet-wide default
+	// ["research-fixture"] when unset -- see internal/support.
+	// AttentionExcludeTagsOrDefault -- with a per-project `[attention]
+	// exclude_tags` manifest override, internal/registry.
+	// AttentionExcludeTagsFor), so it never enters the attention bucket
+	// regardless of what would otherwise qualify it (a failing check, a raw
+	// traceback in Error, ...). Mirrors the Swift sidebar's complete hiding of
+	// a research-fixture row (menubar/Sources/CommandemMenuBar/SidebarTree.
+	// swift's fixtureTag/rowHidden) -- that hide is Swift-display-only and
+	// never reached the Go attention policy, which is the gap this field
+	// closes. Resolved once at snapshot assembly (internal/sources/
+	// registrysrc.FetchWithConfigs), not inside internal/rules itself: rules
+	// stays a pure read over already-merged project state, the same posture
+	// AttentionRules above already takes. Additive/omitempty.
+	AttentionExcluded bool `json:"attention_excluded,omitempty"`
+	// AttentionExcludedTag names WHICH configured tag matched (the first hit,
+	// by the effective exclude list's order), so the project's own status
+	// annotation can state the reason instead of just going silent. Empty
+	// unless AttentionExcluded.
+	AttentionExcludedTag string `json:"attention_excluded_tag,omitempty"`
 }
 
 type TokenBudgetStatus struct {

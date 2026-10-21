@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 func projectNewsHTTPOutput(w http.ResponseWriter) projectNewsOutput {
@@ -27,7 +28,7 @@ func (s *webServer) handleProjectNews(w http.ResponseWriter, r *http.Request) {
 	query, queryErr := url.ParseQuery(r.URL.RawQuery)
 	valid := queryErr == nil && len(query["name"]) == 1 && query.Get("name") != ""
 	for name, values := range query {
-		if (name != "name" && name != "limit") || len(values) != 1 {
+		if (name != "name" && name != "limit" && name != "significance" && name != "kind") || len(values) != 1 {
 			valid = false
 		}
 	}
@@ -41,5 +42,18 @@ func (s *webServer) handleProjectNews(w http.ResponseWriter, r *http.Request) {
 		projectNewsFailure(w, http.StatusBadRequest, "", "invalid_request")
 		return
 	}
-	serveProjectNews(r.Context(), query.Get("name"), limit, s.news, projectNewsHTTPOutput(w))
+	// significance/kind are optional, comma-separated, additive query params
+	// mirroring the CLI's --significance/--kind flags (same shared
+	// internal/activity filter helpers downstream); absent = unfiltered,
+	// today's exact response. No exclude-tag equivalent: this endpoint
+	// always names exactly one project, the case the cross-project feed's
+	// own exclude-tag already exempts.
+	filter := projectNewsFilter{}
+	if v := query.Get("significance"); v != "" {
+		filter.Significance = strings.Split(v, ",")
+	}
+	if v := query.Get("kind"); v != "" {
+		filter.Kind = strings.Split(v, ",")
+	}
+	serveProjectNews(r.Context(), query.Get("name"), limit, filter, s.news, projectNewsHTTPOutput(w))
 }
