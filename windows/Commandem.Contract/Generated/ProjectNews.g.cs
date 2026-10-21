@@ -75,4 +75,7 @@ public sealed record ProjectNewsEvent
 
     [JsonPropertyName("url")]
     public string? Url { get; init; }
+
+    [JsonPropertyName("significance")]
+    public string? Significance { get; init; }
 }

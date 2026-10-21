@@ -258,6 +258,7 @@ func gatherProject(ctx context.Context, config registry.ProjectConfig, limit int
 	if len(events) > limit {
 		events = events[:limit]
 	}
+	classifySignificance(events)
 	ids := map[string]bool{}
 	for _, event := range events {
 		ids[event.ID] = true
@@ -295,7 +296,7 @@ func attachProjectComments(events []Event, comments map[string][]Comment, ceilin
 		return remaining >= 0
 	}
 	for _, event := range events {
-		if !charge(event.ID, event.Kind, event.Project, event.Title, event.Detail, event.URL) {
+		if !charge(event.ID, event.Kind, event.Project, event.Title, event.Detail, event.URL, event.Significance) {
 			return projectFailure("response", "conservative_size_limit")
 		}
 		for _, c := range comments[event.ID] {

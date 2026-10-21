@@ -13,6 +13,10 @@ type ProjectNewsEvent struct {
 	Title   string    `json:"title"`
 	OK      *bool     `json:"ok,omitempty"`
 	URL     string    `json:"url,omitempty"`
+	// Significance is the shared feature/maintenance/attention classification
+	// (internal/activity.ClassifySignificance), additive and omitempty; left
+	// unset when the classifier can't place the event with confidence.
+	Significance string `json:"significance,omitempty"`
 }
 
 // ProjectNewsResponse is a recent retained snapshot, not a history page or an

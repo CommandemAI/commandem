@@ -88,7 +88,7 @@ func projectNewsFailureTo(emit projectNewsOutput, status int, project, code stri
 func projectNewsProjection(project string, limit int, source []activity.Event, from, at time.Time) contract.ProjectNewsResponse {
 	rows := make([]contract.ProjectNewsEvent, 0, len(source))
 	for _, row := range source {
-		rows = append(rows, contract.ProjectNewsEvent{ID: row.ID, Kind: row.Kind, Project: row.Project, TS: row.TS, Title: row.Title, OK: row.OK, URL: row.URL})
+		rows = append(rows, contract.ProjectNewsEvent{ID: row.ID, Kind: row.Kind, Project: row.Project, TS: row.TS, Title: row.Title, OK: row.OK, URL: row.URL, Significance: row.Significance})
 	}
 	// Observation timestamps are excluded. The token expresses snapshot equality,
 	// not source identity, history completeness, a cursor or authorization.

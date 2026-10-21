@@ -9,6 +9,7 @@ public struct ProjectNewsEvent: Decodable, Equatable {
     public let title: String
     public let ok: Bool?
     public let url: String?
+    public let significance: String?
 
     private enum CodingKeys: String, CodingKey {
         case id = "id"
@@ -18,6 +19,7 @@ public struct ProjectNewsEvent: Decodable, Equatable {
         case title = "title"
         case ok = "ok"
         case url = "url"
+        case significance = "significance"
     }
 
     public init(from decoder: Decoder) throws {
@@ -29,6 +31,7 @@ public struct ProjectNewsEvent: Decodable, Equatable {
         title = try values.decode(String.self, forKey: .title)
         ok = values.contains(.ok) ? try values.decode(Bool.self, forKey: .ok) : nil
         url = values.contains(.url) ? try values.decode(String.self, forKey: .url) : nil
+        significance = values.contains(.significance) ? try values.decode(String.self, forKey: .significance) : nil
     }
 }
 

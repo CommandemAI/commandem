@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
@@ -28,12 +29,30 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	}
 	limit, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
 
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	// Agent-workbench lanes are hidden from the cross-project feed by
+	// default, the same workbench.IsLaneProject predicate status/stream/
+	// projects already use (Mission 800): a lane and its base worktree
+	// share one .git, so the lane's own commits otherwise repeat the SAME
+	// trunk commit under every lane name, crowding out run/check/deploy
+	// events (dedupeDuplicateCommits in internal/activity folds what's left
+	// after this; exclusion is the real fix, and it also skips a lane's
+	// per-project `git log` spawn entirely, the same fan-out skip
+	// internal/snapshot's fanoutWorkingDirs already banks). An explicit
+	// <pattern> naming a lane by exact/prefix/substring match still works
+	// (laneNames is cleared below when a pattern resolves), and
+	// --include-workbenches opts every lane back in, mirroring `status`.
+	laneNames := map[string]bool{}
+	if !includeWorkbenches {
+		laneNames = laneConfigNames(configs)
+	}
+
 	// Scope the cross-project feed to the ACTIVE workspace (this is what makes
 	// the menubar Home feed follow the active workspace). members is nil unless
 	// a workspace is active, so all of this is a no-op otherwise;
@@ -47,9 +66,13 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 		}
 		configs = []registry.ProjectConfig{*cfg}
 		exactProject = cfg
-		members = nil // an explicit project overrides workspace scoping
-	} else if members != nil {
-		configs = workspaceScopeConfigs(configs) // skip git work on non-members
+		members = nil   // an explicit project overrides workspace scoping
+		laneNames = nil // an explicit project overrides lane exclusion too
+	} else {
+		if members != nil {
+			configs = workspaceScopeConfigs(configs) // skip git work on non-members
+		}
+		configs = excludeLaneConfigs(configs, laneNames)
 	}
 
 	var events []activity.Event
@@ -65,7 +88,8 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	// Filter EVERY event kind, not just commits: Gather pulls run/check/deploy
 	// events from stores keyed by project, independent of `configs`, so scoping
 	// configs alone would still leak a non-member's agent runs (the Kinemeter
-	// leak the first pass had).
+	// leak the first pass had) -- and the same is true of a lane's own
+	// run/check events.
 	if members != nil {
 		kept := events[:0]
 		for _, e := range events {
@@ -75,6 +99,7 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 		}
 		events = kept
 	}
+	events = excludeLaneEvents(events, laneNames)
 
 	// Fold in each fleet node's FINISHED-run receipts (the read-only completion
 	// of "one queue, one attention view": the Mac already SEES a node's live
@@ -130,6 +155,55 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
+// laneConfigNames returns the registered project names workbench.IsLaneProject
+// recognizes as agent-workbench lanes, read off the FULL config list (before
+// any pattern/workspace scoping) -- the same predicate internal/snapshot's
+// filterSnapshotProjects/fanoutWorkingDirs already apply for status/stream,
+// shared here so `activity` and the MCP activity tool (mcpToolActivity)
+// can't drift on what counts as a lane.
+func laneConfigNames(configs []registry.ProjectConfig) map[string]bool {
+	names := map[string]bool{}
+	for _, c := range configs {
+		if workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+			names[c.Name] = true
+		}
+	}
+	return names
+}
+
+// excludeLaneConfigs drops any config whose name is in names (a lane), used
+// before the expensive per-project git/gh fan-out so a hidden lane's commits
+// are never even fetched.
+func excludeLaneConfigs(configs []registry.ProjectConfig, names map[string]bool) []registry.ProjectConfig {
+	if len(names) == 0 {
+		return configs
+	}
+	kept := make([]registry.ProjectConfig, 0, len(configs))
+	for _, c := range configs {
+		if !names[c.Name] {
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}
+
+// excludeLaneEvents drops any event whose Project is in names. Needed
+// alongside excludeLaneConfigs because run/check/deploy events come from
+// stores keyed by project name, independent of the configs list fed to
+// Gather -- scoping configs alone would still leak a lane's own agent runs.
+func excludeLaneEvents(events []activity.Event, names map[string]bool) []activity.Event {
+	if len(names) == 0 {
+		return events
+	}
+	kept := events[:0]
+	for _, e := range events {
+		if !names[e.Project] {
+			kept = append(kept, e)
+		}
+	}
+	return kept
+}
+
 // remoteReceiptEvents pulls each fleet node's finished-run receipts and turns
 // them into activity events, namespaced <node>:<project> so a remote event is
 // visually distinct and its stable id can't collide with a local one. Remote
@@ -153,14 +227,16 @@ func remoteReceiptEvents(ctx context.Context) ([]activity.Event, []string) {
 	for _, rc := range receipts {
 		ok := rc.Reason == "done" // the AUTOPILOT_DONE sentinel; other reasons = incomplete
 		nsProj := rc.Node + ":" + stripControl(rc.Project)
+		title := strings.TrimSpace(stripControl(rc.Kind) + " " + stripControl(rc.Reason))
 		out = append(out, activity.Event{
-			ID:      "run:" + nsProj + ":" + rc.FinishedAt.UTC().Format(time.RFC3339Nano),
-			Kind:    activity.KindRun,
-			Project: nsProj,
-			TS:      rc.FinishedAt,
-			Title:   strings.TrimSpace(stripControl(rc.Kind) + " " + stripControl(rc.Reason)),
-			Detail:  clipRunes(stripControl(rc.Task), 100),
-			OK:      &ok,
+			ID:           "run:" + nsProj + ":" + rc.FinishedAt.UTC().Format(time.RFC3339Nano),
+			Kind:         activity.KindRun,
+			Project:      nsProj,
+			TS:           rc.FinishedAt,
+			Title:        title,
+			Detail:       clipRunes(stripControl(rc.Task), 100),
+			OK:           &ok,
+			Significance: activity.ClassifySignificance(activity.KindRun, title, &ok),
 		})
 	}
 	return out, unreachable

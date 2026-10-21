@@ -284,6 +284,10 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 						"type":        "integer",
 						"description": "Max events (default 30).",
 					},
+					"include_workbenches": map[string]any{
+						"type":        "boolean",
+						"description": "Include agent-workbench lanes (`commandem workbench new`) in the feed; hidden by default, mirroring `commandem activity --include-workbenches`.",
+					},
 				},
 			},
 		},
@@ -875,8 +879,9 @@ func mcpToolMonitor(ctx context.Context) mcpToolResult {
 
 func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 	var args struct {
-		Project string `json:"project"`
-		Limit   int    `json:"limit"`
+		Project            string `json:"project"`
+		Limit              int    `json:"limit"`
+		IncludeWorkbenches bool   `json:"include_workbenches"`
 	}
 	_ = json.Unmarshal(rawArgs, &args) // all optional
 	if args.Limit <= 0 {
@@ -886,14 +891,25 @@ func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
 	}
+	// Mirror the `activity` CLI's default lane exclusion (Mission 800's
+	// workbench.IsLaneProject predicate, shared via laneConfigNames in
+	// activity.go) so the MCP surface doesn't leak throwaway agent-workbench
+	// lanes an agent would otherwise read as real project history. An
+	// explicit single-project request overrides it, same as the CLI's
+	// <pattern> override.
+	var laneNames map[string]bool
 	if args.Project != "" {
 		cfg, rerr := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
 		if cfg == nil {
 			return mcpErrorResult(fmt.Sprintf("could not resolve project %q: %v", args.Project, rerr))
 		}
 		configs = []registry.ProjectConfig{*cfg}
+	} else if !args.IncludeWorkbenches {
+		laneNames = laneConfigNames(configs)
+		configs = excludeLaneConfigs(configs, laneNames)
 	}
 	events := activity.Gather(configs, args.Limit)
+	events = excludeLaneEvents(events, laneNames)
 	out, err := json.MarshalIndent(map[string]any{"events": events, "count": len(events), "content_notice": mcpUntrustedNotice}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal activity: %v", err))

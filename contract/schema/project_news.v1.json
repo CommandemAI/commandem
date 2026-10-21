@@ -24,6 +24,9 @@
           "project": {
             "type": "string"
           },
+          "significance": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },

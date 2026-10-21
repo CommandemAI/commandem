@@ -12,6 +12,7 @@ export interface CommandemApiProjectNewsV1 {
         kind: string;
         ok?: boolean;
         project: string;
+        significance?: string;
         title: string;
         ts: string;
         url?: string;
