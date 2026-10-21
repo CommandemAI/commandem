@@ -1,14 +1,24 @@
 import SwiftUI
 
-// Agent Builder sheet (Mission m-ad137ec2 task t-04075665, U1 slice): reached
-// from the Personas pane (AgentPersonaSettings.swift), lists the project's
-// existing agents (reusing the SAME list the Personas pane already loaded --
-// no second CLI call for the same rows) and creates a new commandem.agent v1
-// definition from one of the built-in templates. The template gallery's
-// visual cards, the Raw TOML/Managed toggle, and the DiffDoc compile preview
-// are deliberately NOT here -- U2's job (docs/design-agent-builder.md
-// section 8's U1/U2/U3 split). This slice is a plain list + form, same
-// "short shallow Form" render class the rest of Settings uses.
+// Agent Builder sheet (Mission m-ad137ec2, docs/design-agent-builder.md
+// section 8's U1/U2/U3 split): reached from the Personas pane
+// (AgentPersonaSettings.swift), lists the project's existing agents (reusing
+// the SAME list the Personas pane already loaded -- no second CLI call for
+// the same rows) and creates a new commandem.agent v1 definition from one of
+// the built-in templates.
+//
+// U1 (task t-04075665) shipped the plain list + form. U2 (task t-761b418c)
+// adds: the template GALLERY (`AgentTemplateGallery`/`AgentTemplateCard` in
+// AgentBuilderGallery.swift -- cards grouped by category, with a search box,
+// replacing the cramped scrolling list `AgentTemplateRow` used); the RAW
+// toggle below (`rawSection`: the local definition's exact stored source via
+// the CLI's `--source`, or a preview of its Managed Agents export, both
+// read-only in `CommandemSourceEditor`); and the COMPILE PREVIEW
+// (`compileSection` -> `AgentCompilePreviewView` in
+// AgentBuilderCompileView.swift, a one-document DiffDoc/DiffText-style
+// render of what every engine target would write, plus an explicit, separate
+// Apply action). `AgentTemplateRow` stays defined below for
+// `AgentBuilderModelTests`; the sheet itself no longer renders it.
 
 /// One row in the template list. Equatable + closures excluded from `==`
 /// (the `onSelect` callback is freshly captured on every parent body eval;
@@ -52,6 +62,48 @@ struct AgentTemplateRow: View, Equatable {
     }
 }
 
+/// Which definition the Inspector (Raw / Compile preview) below the
+/// create form is currently showing: the one just created, or an existing
+/// agent the user tapped in the left list. Deliberately separate state from
+/// `model.created` -- selecting an existing agent must not disturb the
+/// create form's own success banner, and vice versa.
+enum AgentBuilderFocus {
+    case created(AgentCreatedDefinition)
+    case existing(AgentPersonaFile)
+
+    var slug: String {
+        switch self {
+        case .created(let c): return c.slug
+        case .existing(let a): return AgentBuilderFocus.slugFromPath(a.path)
+        }
+    }
+    var name: String {
+        switch self {
+        case .created(let c): return c.name
+        case .existing(let a): return a.name
+        }
+    }
+
+    /// A template-created definition's `.claude/agents/<slug>.md` filename
+    /// IS its commandem.agent slug (compile writes both from the same
+    /// slug) -- so for a legacy/hand-authored persona with no matching
+    /// `.commandem/agents/<slug>.*`, this is a best-effort guess that
+    /// `--source`/`--compile` will cleanly refuse on (surfaced as a plain
+    /// error, never a crash), not a guarantee every existing row has one.
+    static func slugFromPath(_ path: String) -> String {
+        let base = (path as NSString).lastPathComponent
+        return (base as NSString).deletingPathExtension
+    }
+}
+
+/// Raw tab: the local definition's exact stored source, or a preview of its
+/// Managed Agents export -- the design doc's "a second read-only Raw tab
+/// previews the Managed Agents export" (section 6.2).
+enum AgentBuilderRawMode { case local, managed }
+
+/// Inspector tab: Raw source, or the compile dry-run preview.
+enum AgentBuilderInspectorTab { case raw, compile }
+
 struct AgentBuilderSheet: View {
     let project: String
     let commandemPath: String?
@@ -72,6 +124,12 @@ struct AgentBuilderSheet: View {
     @State private var name = ""
     @State private var engine = "all"
 
+    // U2: the Inspector below the create form (Raw / Compile preview), and
+    // which definition it is currently showing.
+    @State private var focus: AgentBuilderFocus? = nil
+    @State private var rawMode: AgentBuilderRawMode = .local
+    @State private var inspectorTab: AgentBuilderInspectorTab = .raw
+
     private let fixture: Bool
 
     init(project: String, commandemPath: String?, existingAgents: [AgentPersonaFile],
@@ -86,10 +144,18 @@ struct AgentBuilderSheet: View {
     /// Snapshot/live-snapshot harness: a seeded template list, no CLI round
     /// trip. `preselect` lets a fixture show the "about to create" state;
     /// `created` lets it show the post-create summary state instead.
+    /// `inspecting` + `rawSource`/`managedExport`/`compilePreview` seed the
+    /// U2 Inspector states (Raw/Compile) without a CLI round trip either.
     init(fixtureProject: String, existingAgents: [AgentPersonaFile],
         templates: [AgentTemplateInfo], preselect: AgentTemplateInfo? = nil,
         name: String = "",
-        created: (AgentCreatedDefinition, AgentValidateResult?, AgentCompileResult?)? = nil) {
+        created: (AgentCreatedDefinition, AgentValidateResult?, AgentCompileResult?)? = nil,
+        inspecting: AgentBuilderFocus? = nil,
+        inspectorTab: AgentBuilderInspectorTab = .raw,
+        rawMode: AgentBuilderRawMode = .local,
+        rawSource: AgentSourceResult? = nil,
+        managedExport: String? = nil,
+        compilePreview: AgentCompileResult? = nil) {
         project = fixtureProject
         commandemPath = nil
         self.existingAgents = existingAgents
@@ -100,9 +166,15 @@ struct AgentBuilderSheet: View {
         if let created {
             seeded.seedCreated(created.0, validation: created.1, compilePreview: created.2)
         }
+        if let rawSource { seeded.seedSource(rawSource) }
+        if let managedExport { seeded.seedManagedExport(managedExport) }
+        if let compilePreview { seeded.seedCompilePreview(compilePreview) }
         _model = State(initialValue: seeded)
         _selectedTemplate = State(initialValue: preselect)
         _name = State(initialValue: name)
+        _focus = State(initialValue: inspecting ?? created.map { .created($0.0) })
+        _inspectorTab = State(initialValue: inspectorTab)
+        _rawMode = State(initialValue: rawMode)
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
@@ -126,10 +198,10 @@ struct AgentBuilderSheet: View {
                 .font(.caption).foregroundStyle(.secondary)
 
             HSplitView {
-                existingSection.frame(minWidth: 200, idealWidth: 230, maxHeight: .infinity, alignment: .top)
-                newFromTemplateSection.frame(minWidth: 340, maxHeight: .infinity, alignment: .top)
+                existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
+                newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
             }
-            .frame(minHeight: 320)
+            .frame(minHeight: 360)
 
             if let created = model.created {
                 createdSummary(created)
@@ -137,13 +209,23 @@ struct AgentBuilderSheet: View {
             if !model.createError.isEmpty {
                 Text(model.createError).font(.caption).foregroundStyle(.red)
             }
+
+            if let focus {
+                Divider()
+                inspectorSection(focus)
+            }
         }
         .padding(20)
-        .frame(width: 700, height: 540)
+        .frame(width: 880, height: 760)
         .task {
             guard !fixture else { return }
             await model.loadTemplates(path: commandemPath)
         }
+    }
+
+    private func isFocused(_ agent: AgentPersonaFile) -> Bool {
+        if case .existing(let current) = focus { return current.id == agent.id }
+        return false
     }
 
     private var existingSection: some View {
@@ -156,25 +238,41 @@ struct AgentBuilderSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(existingAgents) { agent in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(agent.name).font(.callout)
-                                    .lineLimit(1).truncationMode(.tail)
-                                if !agent.description.isEmpty {
-                                    Text(agent.description).font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2).truncationMode(.tail)
-                                        .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                if isFocused(agent) { focus = nil } else { focus = .existing(agent) }
+                            } label: {
+                                HStack(alignment: .top, spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(agent.name).font(.callout)
+                                            .lineLimit(1).truncationMode(.tail)
+                                        if !agent.description.isEmpty {
+                                            Text(agent.description).font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2).truncationMode(.tail)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    if isFocused(agent) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.caption2).foregroundStyle(Color.accentColor)
+                                    }
                                 }
+                                // Trailing room so a long name/description never
+                                // crowds the HSplitView divider.
+                                .padding(.trailing, 4)
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
                             }
-                            // Trailing room so a long name/description never
-                            // crowds the HSplitView divider.
-                            .padding(.trailing, 12)
-                            .padding(.vertical, 4)
+                            .buttonStyle(.plain)
                         }
                     }
                 }
             }
             Spacer(minLength: 0)
+            Text("Tap an existing agent to inspect its raw definition or compile preview below.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.trailing, 2)
     }
@@ -182,7 +280,7 @@ struct AgentBuilderSheet: View {
     private var newFromTemplateSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("New from template").font(.subheadline.weight(.medium))
-            templateList
+            galleryArea
             TextField("Name", text: $name)
             if nameTaken {
                 Text("An agent named \u{201c}\(trimmedName)\u{201d} already exists in this project.")
@@ -220,38 +318,31 @@ struct AgentBuilderSheet: View {
         "antigravity": "Antigravity", "local": "Local",
     ]
 
-    @ViewBuilder private var templateList: some View {
+    /// U2: the gallery replaces the plain scrolling list (`AgentTemplateRow`
+    /// stays defined above, still exercised by `AgentBuilderModelTests` --
+    /// a row-shaped fallback worth keeping tested even though the sheet no
+    /// longer renders it directly).
+    @ViewBuilder private var galleryArea: some View {
         if model.loadingTemplates {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            ProgressView().frame(maxWidth: .infinity, minHeight: 200)
         } else if !model.templatesError.isEmpty {
             Text(model.templatesError).font(.caption).foregroundStyle(.red)
-        } else if model.templates.isEmpty {
-            Text("No built-in templates available.").font(.caption).foregroundStyle(.secondary)
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.templates) { template in
-                        AgentTemplateRow(template: template,
-                                         selected: selectedTemplate?.slug == template.slug) {
-                            selectedTemplate = template
-                            if trimmedName.isEmpty { name = template.name }
-                        }
-                        .equatable()
-                        if template.id != model.templates.last?.id { Divider() }
-                    }
-                }
+            AgentTemplateGallery(templates: model.templates, selected: selectedTemplate) { template in
+                selectedTemplate = template
+                if trimmedName.isEmpty { name = template.name }
             }
-            .frame(maxHeight: 190)
+            .frame(minHeight: 230, maxHeight: 320)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
         }
     }
 
-    /// How many of a compile dry-run's warnings to show as individual lines
-    /// before collapsing the rest into a "+N more" line -- the same capped-
-    /// list convention the design doc's affordance ledger specifies for
-    /// warning rows (section 6.2).
-    static let maxShownWarnings = 6
-
+    /// The compile preview (what every other engine target would write, and
+    /// its warnings) used to be rendered here as individual capped
+    /// SwiftUI rows; U2 moved that into the Inspector's Compile tab below,
+    /// through `AgentCompilePreviewView`'s one-document render (never a
+    /// `ForEach` of warning rows). This stays the plain create-result
+    /// banner: created + schema/policy/gate validity only.
     private func createdSummary(_ created: AgentCreatedDefinition) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Created \(created.name).")
@@ -268,34 +359,8 @@ struct AgentBuilderSheet: View {
                         .font(.caption2).foregroundStyle(.red)
                 }
             }
-            if let compile = model.compilePreview {
-                // --create already wrote the claude target (the legacy
-                // --create parity); every OTHER target this compile preview
-                // named is a real engine this definition could still be
-                // added to, not yet written.
-                let moreEngines = compile.targets.filter { $0.target != "claude" }.count
-                if moreEngines > 0 {
-                    Text("Ready to add for \(moreEngines) more "
-                        + (moreEngines == 1 ? "engine" : "engines") + " (not written yet).")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                let warnings = compile.targets.flatMap { target in
-                    target.warnings.map { (target: target.target, warning: $0) }
-                }
-                if !warnings.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(warnings.prefix(Self.maxShownWarnings).enumerated()), id: \.offset) { _, row in
-                            Text("\u{26A0} \(row.target): \(row.warning.message)")
-                                .font(.caption2).foregroundStyle(.orange)
-                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        }
-                        if warnings.count > Self.maxShownWarnings {
-                            Text("+\(warnings.count - Self.maxShownWarnings) more")
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
+            Text("See the compile preview below for what every other engine would write.")
+                .font(.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -305,7 +370,135 @@ struct AgentBuilderSheet: View {
             let ok = await model.createFromTemplate(path: commandemPath, project: project,
                                                      name: trimmedName, templateSlug: template.slug,
                                                      engine: engine)
+            if ok, let created = model.created {
+                focus = .created(created)
+                rawMode = .local
+                inspectorTab = .compile
+            }
             if ok { onCreated() }
+        }
+    }
+
+    // MARK: - Inspector (U2: Raw toggle + Compile preview)
+
+    /// `focus`'s panel: a Raw/Compile segmented picker over whichever
+    /// definition is focused (just created, or an existing agent tapped in
+    /// the left list). Each sub-view loads its own data lazily via its own
+    /// `.task(id:)`, so switching tabs/modes never re-fetches data the user
+    /// hasn't asked to see yet.
+    private func inspectorSection(_ focus: AgentBuilderFocus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Inspecting \(focus.name)").font(.subheadline.weight(.medium))
+                Spacer()
+                Picker("", selection: $inspectorTab) {
+                    Text("Raw").tag(AgentBuilderInspectorTab.raw)
+                    Text("Compile preview").tag(AgentBuilderInspectorTab.compile)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 220)
+            }
+            switch inspectorTab {
+            case .raw: rawSection(focus.slug)
+            case .compile: compileSection(focus.slug)
+            }
+        }
+    }
+
+    /// Raw tab: the local definition's exact stored source (TOML/YAML/JSON,
+    /// read via the CLI's `--source`, never parsed Swift-side), or a
+    /// preview of its Managed Agents export (`--export --to
+    /// managed-agents`) -- the design doc's "a second read-only Raw tab
+    /// previews the Managed Agents export" (section 6.2). `.constant(...)`
+    /// makes `CommandemSourceEditor` read-only here: nothing ever reads the
+    /// binding back, so a stray keystroke in the preview has nowhere to go.
+    private func rawSection(_ slug: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("", selection: $rawMode) {
+                Text("Local definition").tag(AgentBuilderRawMode.local)
+                Text("Managed Agents export").tag(AgentBuilderRawMode.managed)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 280)
+
+            switch rawMode {
+            case .local:
+                if model.loadingSource {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+                } else if !model.sourceError.isEmpty {
+                    Text(model.sourceError).font(.caption).foregroundStyle(.red)
+                } else if let source = model.source {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(source.path)  \u{00b7}  \(source.format)")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        CommandemSourceEditor(text: .constant(source.data), languageHint: source.format)
+                            // A fixed height, never a floor-only/banded flex
+                            // frame: CommandemSourceEditor's fitting size is
+                            // bounds-dependent, and `.frame(minHeight:
+                            // maxHeight:)` with a finite max consults it on
+                            // every layout pass -- the ComposerField storm
+                            // class (RenderStormGuardTests.
+                            // testSourceEditorNeverUnderFloorOnlyFlexFrame).
+                            .frame(height: 190)
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+                }
+            case .managed:
+                if model.loadingManagedExport {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+                } else if !model.managedExportError.isEmpty {
+                    Text(model.managedExportError).font(.caption).foregroundStyle(.red)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Preview only. Nothing is sent to Managed Agents from here.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        CommandemSourceEditor(text: .constant(model.managedExport), languageHint: "json")
+                            // Fixed height; see the matching comment above.
+                            .frame(height: 190)
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                    }
+                }
+            }
+        }
+        .task(id: "\(slug)|\(String(describing: rawMode))") {
+            guard !fixture else { return }
+            switch rawMode {
+            case .local:
+                await model.loadSource(path: commandemPath, project: project, slug: slug)
+            case .managed:
+                await model.loadManagedExport(path: commandemPath, project: project, slug: slug)
+            }
+        }
+    }
+
+    /// Compile tab: the dry-run preview of what every engine target WOULD
+    /// write, through `AgentCompilePreviewView`'s one-document render.
+    /// Nothing is written until the user taps Apply there -- a separate,
+    /// explicit action from merely viewing this tab.
+    private func compileSection(_ slug: String) -> some View {
+        Group {
+            // Guard on `preview.slug == slug`: switching focus before a
+            // slower previous load finishes must never show stale data for
+            // the WRONG agent under the newly selected one's name.
+            if let preview = model.compilePreview, preview.slug == slug {
+                AgentCompilePreviewView(result: preview, applying: model.applying,
+                                        applyError: model.applyError) { force in
+                    Task {
+                        await model.applyCompile(path: commandemPath, project: project,
+                                                 slug: slug, engine: "all", force: force)
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 140)
+            }
+        }
+        .task(id: slug) {
+            guard !fixture else { return }
+            await model.loadCompilePreview(path: commandemPath, project: project, slug: slug)
         }
     }
 }

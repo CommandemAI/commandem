@@ -1279,7 +1279,7 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to <toml|yaml|json>`.",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--source <name>` (print the exact stored TOML/YAML/JSON, read-only), `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to <toml|yaml|json>`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
@@ -1298,6 +1298,7 @@ func subcommands() []*cobra.Command {
 				fs.String("template-gate", "", "Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler.")
 				fs.String("evidence-path", "", "With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.")
 				fs.String("validate", "", "Validate this agent definition's schema, fleet policy, and outcome gate (if any).")
+				fs.String("source", "", "Print this agent definition's exact stored TOML/YAML/JSON source, read-only (the Raw-toggle backend).")
 				fs.String("compile", "", "Compile this agent definition for its engine target(s); dry-run preview unless --apply.")
 				fs.String("engine", "", "With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override.")
 				fs.Bool("apply", false, "With --compile/--import: write the previewed files/definition instead of a dry-run preview.")

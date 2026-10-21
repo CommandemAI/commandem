@@ -145,6 +145,19 @@ final class AgentBuilderModelTests: XCTestCase {
         XCTAssertEqual(d.project, "Commandem")
     }
 
+    // MARK: - source wire decode (U2's Raw-toggle backend, `--source --json`)
+
+    func testAgentSourceResultDecodesCLIShape() throws {
+        let json = #"""
+        {"slug":"deep-researcher","path":".commandem/agents/deep-researcher.toml",
+         "format":"toml","data":"schema = \"commandem.agent\"\nversion = 1\n"}
+        """#
+        let s = try JSONDecoder().decode(AgentSourceResult.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(s.slug, "deep-researcher")
+        XCTAssertEqual(s.format, "toml")
+        XCTAssertTrue(s.data.contains("commandem.agent"))
+    }
+
     // MARK: - AgentTemplateRow Equatable boundary (PaneRowBoundaryTests pattern)
 
     func testAgentTemplateRowEquality() {
