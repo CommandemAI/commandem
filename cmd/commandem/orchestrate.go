@@ -76,6 +76,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	// the hard floor on itself next turn. See policy.PinGlobal.
 	policy.PinGlobal()
 
+	missionRaw, _ := cmd.Flags().GetString("mission")
 	taskList, _ := cmd.Flags().GetStringArray("task")
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	execute, _ := cmd.Flags().GetBool("execute")
@@ -119,6 +120,33 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 	}
+	// Refuse invalid Mission attribution in the parent before --detach can
+	// launch a child. The selected mode validates again before its dry run.
+	if execute && strings.TrimSpace(missionRaw) != "" {
+		var selected []registry.ProjectConfig
+		if all || group != "" || tag != "" || goal != "" || len(explicitProjects) > 0 {
+			var err error
+			selected, err = selectExecProjectsList(all, tag, group, "", explicitProjects)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem:", err)
+				return 2
+			}
+		} else {
+			if len(args) == 0 {
+				fmt.Fprintln(os.Stderr, "commandem: --mission requires a target project")
+				return 2
+			}
+			cfg, code := resolveConfig(args[0])
+			if cfg == nil {
+				return code
+			}
+			selected = []registry.ProjectConfig{*cfg}
+		}
+		if _, err := resolveDispatchMissionRefFlag(missionRaw, selected); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+	}
 	// Background the whole fan-out if asked (only meaningful when executing).
 	// Placed before the mode split so both cross-project and per-project runs
 	// detach uniformly; the re-exec'd child re-enters and runs its mode.
@@ -129,7 +157,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 	if all || group != "" || tag != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
-			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd),
+			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
@@ -153,6 +181,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
+	}
+	missionRef, missionErr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	if missionErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
+		return 2
 	}
 	requestedModel, requestedEffort := model, effort
 	binding := executionRole(resolveTaskRunRole(*cfg, "implement", "", agentName, model, explicitCommandRole(cmd)))
@@ -230,6 +263,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		for _, st := range subtasks {
 			fmt.Printf("  %d. %s\n", st.ID, st.Task)
 		}
+		if missionRef != "" {
+			fmt.Printf("  Mission: %s\n", missionRef)
+		}
 		caps := fmt.Sprintf("each sub-task: max %d turns", maxTurns)
 		if maxBudget > 0 {
 			caps += fmt.Sprintf(", $%.2f", maxBudget)
@@ -272,7 +308,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				}
 			}
 			return emitJSON(map[string]any{
-				"project": cfg.Name, "subtasks": subs, "dry_run": true, "read_only": readOnly,
+				"project": cfg.Name, "subtasks": subs, "dry_run": true, "read_only": readOnly, "mission_ref": missionRef,
 				// Phase 384: deliverable-asserting --verify gates the app renders
 				// as pickable chips; omitted when a gate is already set.
 				"verify_suggestions": gateSuggestions,
@@ -406,7 +442,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return orchestrate.SubResult{Reason: "stopped", Err: "swarm stop requested or worker removed before launch"}
 		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
-			kind: "orchestrate", agent: binding.Agent, account: binding.Account,
+			kind: "orchestrate", agent: binding.Agent, account: binding.Account, missionRef: missionRef,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
 			swarmID: launch.swarmID(), swarmWorker: launch.workerFor(slot(st.ID)),
 		})
@@ -744,6 +780,7 @@ func truncTask(s string, n int) string {
 
 // orchestrateAcrossOpts carries the cross-project orchestrate flags.
 type orchestrateAcrossOpts struct {
+	missionRaw       string
 	role             string
 	all              bool
 	group, tag, goal string
@@ -815,6 +852,11 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	missionRef, err := resolveDispatchMissionRefFlag(o.missionRaw, projects)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
 	// Per-project health gate: drop unhealthy ones with a note (unless --force),
 	// so one failing project doesn't block the whole broadcast.
 	var targets []registry.ProjectConfig
@@ -846,6 +888,9 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	if !o.jsonOut {
 		fmt.Printf("commandem: %s across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", kind, len(targets), fanout)
 		fmt.Printf("  %s\n", label)
+		if missionRef != "" {
+			fmt.Printf("  Mission: %s\n", missionRef)
+		}
 		for _, p := range targets {
 			fmt.Printf("  - %s (%s)\n", p.Name, p.WorkingDir)
 		}
@@ -870,7 +915,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 			}
 			return emitJSON(map[string]any{
 				"goal": goal, "label": label, "kind": kind,
-				"projects": names, "fanout": fanout, "dry_run": true, "read_only": o.readOnly,
+				"projects": names, "fanout": fanout, "dry_run": true, "read_only": o.readOnly, "mission_ref": missionRef,
 			})
 		}
 		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
@@ -924,7 +969,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Printf("\ncommandem: %s across %d project(s) (fan-out %d)...\n", kind, len(targets), fanout)
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
-		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
+		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, missionRef: missionRef,
 		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 		onLimit: o.onLimit, waitQuota: o.waitQuota, waitQuotaSet: o.waitQuotaSet,
@@ -1086,6 +1131,15 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			return fmt.Errorf("%s: %w", a.proj.Name, routeErr)
 		}
 		o := opts
+		// A later swarm-add must not inherit a Mission belonging to another
+		// project. Operation lanes carry their own already-frozen route.
+		if a.route == nil && o.missionRef != "" {
+			ref, err := resolveMissionRefFlag(o.missionRef, a.proj.Name, a.proj.WorkingDir)
+			if err != nil {
+				return err
+			}
+			opts.missionRef, o.missionRef = ref, ref
+		}
 		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
 		var err error
 		b, err = bindDispatchAccount(b, o.account)

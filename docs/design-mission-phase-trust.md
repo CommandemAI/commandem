@@ -608,3 +608,41 @@ assertion).
 See this Mission's commit message / the agent's final report for the
 EXACT counts from a live `roadmap Commandem --json` run -- this table
 names the shape of the change; the commit is the source of the numbers.
+
+
+## Orchestrate and conduct Mission dispatch (2026-10-21)
+
+The remaining dispatch entry points omitted `--mission`, despite sharing the
+existing `acrossRunOpts.missionRef` seam. A test-only baseline on `9cd2e627`
+returned naturally with 62 identities: eight existing/no-flag controls passed
+and 54 failed on the missing public flag. No future helper or compile failure
+was used as the RED. The same 62 identities then passed after wiring task
+fan-out, goal fan-out and conduct through the existing Mission resolver.
+
+The optional reference is canonicalized against the selected project's current
+roadmap; a legacy `Project#N` resolves to its durable ID. An explicit Mission
+requires exactly one selected project. Malformed, dangling and other-project
+references refuse before dispatch or conduct decomposition, including before a
+detached child starts. No flag leaves cross-project dispatch and ordinary
+no-Mission detach behavior intact. Later added workers cannot inherit a Mission
+from another project. Operation lanes retain their own frozen route references.
+
+Human and JSON plans name the canonical Mission. Each worker registration
+carries it into the existing run/receipt seam. Fake-only actual-binary controls
+check every expected run and matching receipt, not just parsed flags; supplied
+simple conduct assignments avoid both model decomposition and synthesis. This
+qualifies linkage, not task success, gate quality, provider access or merge
+authority. No live provider, native app, installation or full suite is used.
+
+The strengthened affected selection passed all 123 identities across 28
+top-level groups under race detection, including parent-detach refusals, shared
+core legacy normalization, existing conduct/operation dispatch, and exact
+reference/design-ID guards (193.867 seconds). Help golden generation passed
+31 identities, including the two new verb cases; scoped vet passed in 9.191
+seconds and the private CLI build in 17.556 seconds. All recorded groups closed
+naturally with unchanged source pins. Actual `man --json` stayed equal to the
+frozen summaries, so its JSON snapshot was preserved; generated Markdown and
+two authored HTML paragraphs document the flag. Ordinary commit hooks and
+coordinator integration are separate receipts. Only bounded child
+`t-39a96319` closes; the parent stays open for remaining trust rendering and
+evidence joins.
