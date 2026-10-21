@@ -51,6 +51,9 @@ type RoadmapMission struct {
 	LastComment       string   `json:"last_comment,omitempty"`
 	LastCommentAt     string   `json:"last_comment_at,omitempty"`
 	LocalCommentCount int      `json:"local_comment_count,omitempty"`
+	// Pinned is owner view state from the support-dir pin store
+	// (internal/roadmap/pins.go); see docs/design-roadmap-pin-sort.md.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // RoadmapCampaign is the mobile-safe projection of one campaign (no host
@@ -67,6 +70,8 @@ type RoadmapCampaign struct {
 	MissionsDone      int    `json:"missions_done,omitempty"`
 	MissionsTotal     int    `json:"missions_total,omitempty"`
 	LocalCommentCount int    `json:"local_comment_count,omitempty"`
+	// Pinned mirrors RoadmapMission.Pinned; see that field's comment.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // RoadmapResponse is the body of GET /api/roadmap.

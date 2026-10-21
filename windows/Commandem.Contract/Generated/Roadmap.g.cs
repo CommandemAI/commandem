@@ -123,6 +123,9 @@ public sealed record RoadmapMission
 
     [JsonPropertyName("local_comment_count")]
     public int? LocalCommentCount { get; init; }
+
+    [JsonPropertyName("pinned")]
+    public bool? Pinned { get; init; }
 }
 
 public sealed record RoadmapCampaign
@@ -156,4 +159,7 @@ public sealed record RoadmapCampaign
 
     [JsonPropertyName("local_comment_count")]
     public int? LocalCommentCount { get; init; }
+
+    [JsonPropertyName("pinned")]
+    public bool? Pinned { get; init; }
 }

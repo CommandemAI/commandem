@@ -27,6 +27,9 @@
           "missions_total": {
             "type": "integer"
           },
+          "pinned": {
+            "type": "boolean"
+          },
           "project": {
             "type": "string"
           },
@@ -100,6 +103,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
           },
           "planned_end": {
             "type": "string"
