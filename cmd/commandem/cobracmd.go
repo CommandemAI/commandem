@@ -1229,6 +1229,7 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 30, "Max events to show.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("news-json", false, "Emit the versioned exact-project news snapshot (default limit 5, max 50); requires one exact name and cannot combine with --json.")
+				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (`commandem workbench new`) in the cross-project feed; hidden by default.")
 			}, cmdActivity)),
 		leafCobra("comment [thread <project>|destination [project]|migrate-legacy|<event-id> <text...>]", "Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.",
 			func(fs *pflag.FlagSet) {
