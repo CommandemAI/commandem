@@ -43,6 +43,9 @@ func loadMissionStepEvidence() missionstep.Evidence {
 	}
 	if ops, err := operation.Open().List(); err == nil {
 		ev.LaneByMission = missionstep.LaneIndex(ops)
+		// Resolve verdicts against their own operation stage, once for the
+		// invocation. Lane IDs are reused by different operations and stages.
+		ev.VerdictByMission = missionstep.VerdictIndex(ops)
 	}
 	return ev
 }

@@ -32,6 +32,59 @@ func LaneIndex(ops []*operation.Operation) map[string][]operation.Lane {
 	return idx
 }
 
+// LaneVerdictEvidence preserves the lane binding and provenance of one
+// recorded integration verdict. A LaneID is local to an operation, so a
+// verdict must never be resolved against a fleet-wide LaneID map.
+type LaneVerdictEvidence struct {
+	OperationID     string
+	OperationSchema int
+	StageIndex      int
+	Lane            operation.Lane
+	Verdict         operation.LaneVerdict
+	Ambiguous       bool // more than one verdict names this lane in its stage
+}
+
+// VerdictIndex joins each stage's verdicts to that SAME stage's lanes in
+// one pass per loaded operation. Like LaneIndex, build this once from the
+// already-loaded store, then share it across projects and Missions. Orphan
+// verdicts and ambiguous duplicate lane IDs cannot name a Mission safely.
+func VerdictIndex(ops []*operation.Operation) map[string][]LaneVerdictEvidence {
+	idx := map[string][]LaneVerdictEvidence{}
+	for _, op := range ops {
+		if op == nil {
+			continue
+		}
+		for _, stage := range op.Stages {
+			if stage.Integration == nil {
+				continue
+			}
+			lanes := make(map[string]operation.Lane, len(stage.Lanes))
+			counts := make(map[string]int, len(stage.Lanes))
+			for _, lane := range stage.Lanes {
+				lanes[lane.ID] = lane
+				counts[lane.ID]++
+			}
+			verdictCounts := make(map[string]int, len(stage.Integration.LaneVerdicts))
+			for _, verdict := range stage.Integration.LaneVerdicts {
+				verdictCounts[verdict.LaneID]++
+			}
+			seen := make(map[string]bool, len(verdictCounts))
+			for _, verdict := range stage.Integration.LaneVerdicts {
+				lane, ok := lanes[verdict.LaneID]
+				if !ok || verdict.LaneID == "" || counts[verdict.LaneID] != 1 || lane.MissionRef == "" || seen[verdict.LaneID] {
+					continue
+				}
+				seen[verdict.LaneID] = true
+				idx[lane.MissionRef] = append(idx[lane.MissionRef], LaneVerdictEvidence{
+					OperationID: op.ID, OperationSchema: op.SchemaVersion, StageIndex: stage.Index,
+					Lane: lane, Verdict: verdict, Ambiguous: verdictCounts[verdict.LaneID] != 1,
+				})
+			}
+		}
+	}
+	return idx
+}
+
 // RunsForProject/ReceiptsForProject/AnchorsForProject filter already-loaded,
 // fleet-wide evidence down to one project. The caller loads each store
 // ONCE per invocation (agents.LoadStore().ListRuns(), agents.
@@ -72,10 +125,11 @@ func AnchorsForProject(anchors []sessiongraph.Anchor, project string) []sessiong
 // Evidence is the fleet-wide evidence a caller loads once per invocation
 // (not once per project) before calling DeriveAll per project.
 type Evidence struct {
-	Runs          []*agents.AgentRun
-	Receipts      []agents.Receipt
-	Anchors       []sessiongraph.Anchor
-	LaneByMission map[string][]operation.Lane
+	Runs             []*agents.AgentRun
+	Receipts         []agents.Receipt
+	Anchors          []sessiongraph.Anchor
+	LaneByMission    map[string][]operation.Lane
+	VerdictByMission map[string][]LaneVerdictEvidence
 }
 
 // DeriveAll computes Step for every Mission of ONE project in one pass:
@@ -135,6 +189,7 @@ func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Missi
 			Receipts:          receipts,
 			Anchors:           anchors,
 			LaneByMission:     ev.LaneByMission,
+			VerdictByMission:  ev.VerdictByMission,
 			Land:              li,
 			EarliestTrailerAt: earliestTrailerAt,
 		})
