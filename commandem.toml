@@ -22145,4 +22145,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     id = "t-67c4a756"
     title = "push_audit: dedupe workbench lanes by internal/pushaudit.GitCommonDir (EvalSymlinks-canonicalized), reporting once per physical repo under the base project's name"
     done = true
+
+[[mission]]
+  id = "m-2b2eb080"
+  title = "Roadmap and manifest writes from inside a workbench must not silently edit the primary checkout"
+  status = "now"
+  issue = 0
 # <<< commandem roadmap <<<
