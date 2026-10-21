@@ -373,6 +373,15 @@ button { font: inherit; color: inherit; }
 .settings-device-name { font-weight: 600; }
 .settings-unpair { margin-top: 8px; }
 
+/* ---- Share target (Mission m-0dc26132) ---- */
+.share-task-input {
+  width: 100%; padding: 10px 12px; font-size: 0.9rem; margin-bottom: 14px; resize: vertical;
+  border: 1px solid var(--cmd-border); border-radius: var(--cmd-radius); background: var(--cmd-input-bg);
+  color: var(--cmd-fg); font-family: inherit;
+}
+.share-project-list { max-height: 40vh; overflow-y: auto; margin-bottom: 14px; }
+.share-project-row-selected { border-color: var(--cmd-accent); color: var(--cmd-accent); }
+
 @media (min-width: 768px) {
   .app-main { max-width: none; }
   .screen { margin: 0; }
