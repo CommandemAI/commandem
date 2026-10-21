@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ApiClient, ApiError, clearStoredToken } from "../api/client";
 import type { HealthResponse, PairDevicesResponse } from "../api/types";
+import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
 import { urlBase64ToUint8Array } from "../format/push";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { showToast } from "../state/toast";
@@ -88,6 +89,11 @@ export function SettingsScreen(props: { api: ApiClient; onSignOut: () => void })
 
       <InstallSection />
       <PushSection api={api} />
+
+      <section className="section">
+        <h2 className="subsection-header">Connection diagnostics</h2>
+        <ConnectivityDiagnostics />
+      </section>
     </div>
   );
 }

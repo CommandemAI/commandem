@@ -382,6 +382,22 @@ button { font: inherit; color: inherit; }
 .share-project-list { max-height: 40vh; overflow-y: auto; margin-bottom: 14px; }
 .share-project-row-selected { border-color: var(--cmd-accent); color: var(--cmd-accent); }
 
+/* ---- Connection diagnostics (Mission m-c85bb551) ---- */
+.diag-panel { margin-top: 12px; }
+.diag-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--cmd-border);
+}
+.diag-row:last-child { border-bottom: none; }
+.diag-icon { flex-shrink: 0; font-weight: 700; width: 1.2em; text-align: center; }
+.diag-icon-pass { color: var(--cmd-status-good); }
+.diag-icon-fail { color: var(--cmd-status-bad); }
+.diag-icon-warn { color: var(--cmd-status-warn); }
+.diag-icon-skip { color: var(--cmd-fg-dim); }
+.diag-body { flex: 1; min-width: 0; }
+.diag-label { font-weight: 600; }
+.diag-detail { font-size: 0.82rem; color: var(--cmd-fg-dim); margin-top: 2px; }
+.diag-fix { font-size: 0.82rem; margin-top: 4px; }
+
 @media (min-width: 768px) {
   .app-main { max-width: none; }
   .screen { margin: 0; }
