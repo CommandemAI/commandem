@@ -11737,6 +11737,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "2026-10-12 Task 4 closure (audit, not new mechanism): re-verified notification (21ac49ac/ce28c27b/1c19d9cd/4f630030/e2c3ece3), voice (b499539d, V1-V6 PASS under t-01032a53), and release-attributed app responsiveness (6036ad27) are wired into real producers (NotificationManager.swift; VoiceInput.swift/SpeechPlaybackSettings.swift via VoiceInteractionEvidence; CommandemApp.swift/CommandemWindow.swift via AppResponsivenessEvidence), and that Mission 600's suggestion schema is reused, not duplicated (interactionevents.Families lists suggestion once; notifications.go/voice.go/app.go add no suggestion-shaped fields). go test ./internal/interactionevents/... passes; the normal commit hook ran the full Swift suite clean (41d2c18b). See design-602's new Audit closure section. Confidence: high; this closes bookkeeping on already-landed work. Still open on this Mission: t-e23e185d (physical-device mobile evidence, needs a real iPhone) and the separate, deliberately deferred question of whether suggestion should also fit reliability.go's generic start/terminal spec shape (flagged 2026-10-08; not a gap in funnel instrumentation itself)."
     at = "2026-10-12T10:39:18Z"
 
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): confirmed t-e23e185d stays OPEN/BLOCKED-ON-OWNER, not stale. internal/interactionevents/reliability.go's reliabilitySpecs table shows the approval (requested/resolved/expired) and mobile (pairing, pair_payload, reachability, chat_stream) lifecycle instrumentation is fully built, matching the task's 'instrument...lifecycles' half. But the task's other half -- 'with physical-device evidence' -- is explicitly NOT satisfied: the same file's own Limits list states 'Decision sources are recorded labels, not proof of a physical device tap' and 'Mobile uploads can be missing or delayed...synthetic records do not prove physical reliability' (reliability.go lines ~95-99). That is the code itself disclaiming the exact thing this task asks for. No code change; left open, matching the prior comment's own note that this needs a real iPhone."
+    at = "2026-10-21T05:40:00Z"
+
 [[mission]]
   id = "m-3049b987"
   design = "docs/design-603-quota-context-relay.md"
@@ -15157,6 +15161,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "Task 2 (appearance rebuild moved the reader) landed: ReadingAnchor.swift captures the top-of-viewport message + offset from the pre-rebuild ranges/geometry in TranscriptDocView.updateNSView, then re-drives the clip view across FallbackScrollConverge's existing schedule so a font-size change no longer jumps the reader to different content. Gated on a genuine style change (Coordinator.lastStyle) and real scroll position (FallbackScrollConverge.isAtBottom), so it never fights follow-mode on an ordinary append. 7/7 ReadingAnchorTests + 16/16 TranscriptDocTests green; landed 01ccecfe."
     at = "2026-10-12T18:18:18Z"
 
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed both open tasks (t-6237666f, t-f64d40b5). No stale-but-shipped tasks found -- the existing comment trail already names native three-mode acceptance as explicitly blocked by denied Accessibility/Screen Recording permissions on this machine (2026-10-08/2026-10-12 comments), which matches this lane's own sandbox (no Accessibility grant available here either, per feedback_no_accessibility_settings_category). Left unchanged."
+    at = "2026-10-21T05:45:00Z"
+
 [[mission]]
   id = "m-d836e06f"
   design = "docs/design-chat-style-presets.md"
@@ -15451,6 +15459,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Task 6 (t-13bbb05a), extra mouse buttons + trackpad (claude, workbench claude-mousebuttons, source 0ca59f5b): shipped opt-in back/forward (AppKit buttonNumber 3/4) button-to-action bindings; explicitly did NOT add any trackpad capability.\n\nExtra buttons: new DesktopExtraButtonProfile (mirrors DesktopGestureProfile's opt-in/persist/resolve shape, keyed by GestureButton instead of GestureStroke, reusing the same shared GestureBindingResolver and the same six actions) plus DesktopExtraButtonController, a fourth app-local NSEvent.addLocalMonitorForEvents source (never a global tap -- only events already routed to Commandem's own windows are seen). Off by default. An unbound, disabled, unavailable, or unrecognized button (including middle, and any side button beyond 3/4 -- GestureButton has no case for a third side button and none was invented) passes through completely untouched, proven by native tests asserting `handle()` returns the identical NSEvent instance. An admitted press consumes its whole down/drag/up cycle and dispatches exactly once on release, re-checking eligibility fresh at release (never cached from press time) so a mid-hold context change (disabled, gate blocked, window closed) fails closed into no action. Dispatch reuses the exact closures stroke/middle-drag gestures already call: the primary pane's engine for tab actions, the window's DesktopGestureProjectTargetNSView for project actions, resolved via one additive field (primaryProject) on that already-window-mounted target -- no new dispatch mechanism. Middle (button 2) deliberately stays unbindable here: Mission 744's C3 already decided a bare middle click is an intentional no-op, so reopening it as a tap target would re-litigate the exact click-vs-drag ambiguity 744 avoided.\n\nTrackpad: NOT implemented. This environment has no real multi-touch trackpad and no way to script/unit-verify that an NSEvent swipe/magnify/smartMagnify phase actually reaches an NSResponder here (no public NSEvent factory for those types, unlike mouse/key events). Per this task's own instruction (\"if you cannot verify a capability in a scripted/unit way, gate it behind a disabled-by-default flag and document it as evidence-pending rather than claiming it works\"), no trackpad event capture was added at all -- there is nothing to gate, so nothing was built. Settings > Input > \"Mouse buttons & trackpad\" states this plainly (\"evidence-pending... no real multi-touch trackpad to probe against here, so none is enabled or claimed\"). Ordinary trackpad scrolling, pinch-zoom, and system gestures are untouched (no scrollWheel/magnify/swipe override exists anywhere in this change).\n\nVerification: 25 new tests (16 native arbitration + 9 profile/persistence), full local menubar suite green (swift build + swift test, no filter): 3140 tests, 0 failures, 42 pre-existing skips. New off-screen settings snapshot 26i-mouse-buttons.png + the taller 26e-settings-input render (both sections visible, Gesture binding files below no longer clipped) -- eyeballed both PNGs directly, not just asserted present. Normal full Swift commit gate passed. No install/restart/push beyond this repo's own post-commit hook (queued, not yet applied).\n\nMarking Task 6 done: the opt-in-buttons half is a real, tested, native capability; the trackpad half is honestly absent and disclosed as evidence-pending rather than silently missing or falsely claimed, which is what this task asked for when verification isn't possible. Mobile (task 7, t-efa3dbbf) and the remaining interaction/accessibility/docs tasks (8-9) are untouched, out of this task's scope."
     at = "2026-10-12T20:52:41Z"
+
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed all three open tasks (t-efa3dbbf, t-8f71a420, t-2854edb3). No stale-but-shipped tasks found. t-efa3dbbf's most recent comment (lane claude-iosgesturepad, this same night) explicitly leaves it 'pending rather than marking it done' because the full iOS UI test suite kept failing under extreme ambient machine load (load avg 18-53/16 cores) rather than a code defect -- correctly left open, not stale. t-8f71a420 and t-2854edb3 structurally depend on t-efa3dbbf (mobile) and t-efa3dbbf (mobile input accessibility/performance) being finished first, which it is not. Left unchanged."
+    at = "2026-10-21T05:48:00Z"
 
 [[mission]]
   id = "m-fe2d8395"
@@ -17638,6 +17650,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "2026-10-18 bounded fixture diagnosis/treatment t-e71a8541 qualified: original unchanged parent_setgid leaf+parent FAIL under explicit022/077 because actual postChmod/predicate Go/native SGID bit was absent. Private group-only contrast delivered real SGID with current effective group and unchanged production refusal. Only13 existing fixture lines prepare the new private base group and assert actual GID/bit; no production predicate or security assertion/skip changed. Native022/077 GREEN2each, real delivered special-check omission RED2, original parent14/pure5 PASS. Complete package normal686PASS3 explicit diagnostic/helper SKIP; CLI68/E2E62/vet/build PASS. BOTH complete package-race75s/300s attempts remain NONACCEPTING timeouts in unrelated payload secret scan after567 completedPASS3SKIP; no race report and no universal performance cause claimed. Separately admitted affected ArchiveSetup race66PASS3 diagnosticSKIP. Close only bounded child; broad archive/apply/recovery tasks stay open. Raw V3/V4/V5 negatives and narrowed criteria retained in causal doc; normal integration/actual release reported separately. No provider/native/VM/full-repository-suite/install/push/restart."
     at = "2026-10-18T07:30:46Z"
 
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed both open tasks (t-df04cf4e, t-99456ff0). No stale-but-shipped tasks found -- every comment on this Mission (12 of them, through 2026-10-18) explicitly and consistently states 'original t-df04cf4e/t-99456ff0 remain open', each qualifying one narrow bounded slice (preview, private storage, CLI apply, archive setup, inspection, search, SGID fixture) while deliberately not claiming the UI/setup/automatic-recovery/rollback/live-acceptance bar those two tasks actually ask for. Left unchanged."
+    at = "2026-10-21T05:50:00Z"
+
 [[mission]]
   id = "m-23b76060"
   design = "docs/design-agent-portability.md"
@@ -17741,6 +17757,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "Bounded explicit Cursor preview accepted at 390a6160af72: six unchanged current-source methods27intendedRED then restored39PASS; actual epoch omission1intendedRED/restored81PASS. Four currentCLI controls ran; mounted5fields/ack/Preview delivered exactstdin; initial/scrolled inert pixels inspected. FullSwift3573executed/43explicitSKIP/0FAIL, focusedCLI88/e2e+design76PASS; normal sourcehooks/land0. Original draft and9protected source/guidance pins preserved. Only t-a397142c closes; file panels, real vendor exports, Apply/setup consent, pilot/handoff and broad Mission stayOPEN. Installed-app validation NOTRUN; default Xcode Metal build failure remains a separate limitation."
     at = "2026-10-16T09:40:59Z"
 
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed all four open tasks (t-8d94bf47, t-30532e06, t-6107f286, t-9d373099). No stale-but-shipped tasks found -- every one of the 12 comments on this Mission explicitly names which narrow bounded child closed (inspection, mapping, CLI preview/apply, desktop browser, search UI, timeout fixture) while keeping 'original exported-chat/schema/pilot/UI tasks stay open' or equivalent wording every time, through 2026-10-16. Left unchanged."
+    at = "2026-10-21T05:52:00Z"
+
 [[mission]]
   id = "m-b4e341f6"
   design = "docs/design-agent-portability.md"
@@ -17812,6 +17832,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Bounded offline CLIs capability inspection verified through independent exact-scope request admission, actual fake-provider/startup opposites and qualifying scope/startup omission controls. Complete CLI/e2e 4830 PASS, six existing skips, zero failures; focused consumer race 46 PASS plus vet/build green. Supplied evidence remains unauthenticated provenance and never authorizes routing or provider operations. Original runtime/vendor tasks remain open."
     at = "2026-10-13T14:13:31Z"
+
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed all three open tasks (t-fb73f1f3, t-7575f3e8, t-62d97dac). No stale-but-shipped tasks found -- every comment through 2026-10-13 closes one narrow bounded child (vendor-matrix freeze, stdio transport, capability decoding, offline CLI inspection) while repeatedly stating the original transport-extraction/runtime-promotion/delivery-proof tasks stay open. Left unchanged."
+    at = "2026-10-21T05:54:00Z"
 
 [[mission]]
   id = "m-e3c0b923"
@@ -17922,6 +17946,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "2026-10-17 private zero-spend runner qualification advanced, not native readiness. Two bounded fake orchestration controls independently passed with real loopback delivery: healthy correlated deny/2 prepared responses/4POSTs/target absent; malformed-title actual422 plus child-emitted valid correlated terminal refused at exact FixtureRefusalBeforeFrame. A separately preregistered late-EOF-write opposite kept every precondition healthy, then rejected only post-shutdown target presence as OwnedEffectAfterShutdown. Every current controller and separate fake child group closed naturally without signals; listeners/locks/streams closed; original native history remains exactly5 launches/13.443s. Latest telemetry-source healthy rerun is still unqualified; canary is simulated, not OS containment. No actual native6/provider call/spend/auth/activation. Original4 tasks remain open. Preserved source versions/raw hashes and independent verdicts are in codex-grok-native-permission-20261017/proposal-observed-writer/runner-draft and GROK_RUNNER_HANDOFF.json; next bounded ledger/ownership faults need their own criteria before any native proposal."
     at = "2026-10-17T22:07:13Z"
+
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed all four open tasks (t-b3160f93, t-e9b9e0a8, t-2f3ddb28, t-1bbe89ed). No stale-but-shipped tasks found -- this Mission has nine comments through 2026-10-17 (four days old at most), each explicitly stating 'original 4 tasks remain OPEN/Mission now', with no native Grok invocation, activation, or live sample anywhere in the trail. Left unchanged."
+    at = "2026-10-21T05:56:00Z"
 
 [[mission]]
   id = "m-4384d1e9"
@@ -19854,6 +19882,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-eebfdc60"
     title = "P0 Hide agent workbench lanes from the sidebar, status and fleet listings by default (191 of 264 registered projects are workbenches); a Workbenches view or filter shows them on demand"
+    done = true
 
   [[mission.task]]
     id = "t-2b0c5fe5"
@@ -19932,6 +19961,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-e071bedd"
     title = "P2 Shift+2 inserts .claude/settings.json instead of @ (reported 4 times 8/22): reproduce and fix"
+    done = true
 
   [[mission.task]]
     id = "t-01a2d6e4"
@@ -20002,6 +20032,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "t-e7e59015 residual scope gap closed (lane claude-followups): the gemini session-graph reader (internal/sources/gemini/gemini.go parseReader/parseConvReader, feeds Sessions()/the cross-agent graph and SearchSessions()/chatsearch) had the SAME missing isIgnoredGeminiUserContent filter commit aaf04ef2 fixed in history.go, left explicitly out of scope there. Reused the identical predicate (no duplicate rule) via a shared isIgnoredGeminiTurn helper. Red-first: TestSessionContextInjectionExcludedFromGraph and TestSearchSessionsExcludesSessionContextTurn (internal/sources/gemini/gemini_test.go) failed on old code -- the context-only fixture session was still listed (untitled placeholder) and, worse, parseConvReader's chatsearch reader appended the RAW <session_context> setup blob verbatim as a 'user' turn (confirmed in the failure output), matching the reported 'snippets show the setup blob' symptom. Both pass after the fix; full internal/sources/gemini suite (29+ tests incl. fuzz) green, go build/vet clean. Mission: m-ac920c5c"
     at = "2026-10-21T04:42:51Z"
 
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2), two tasks closed on verified evidence: t-eebfdc60 (hide workbench lanes by default) is SHIPPED -- internal/snapshot.Options.IncludeWorkbenches + the --include-workbenches flag is wired into status.go, verbs.go (projects), activity.go, mcp.go and stream's snapshot event (cmd/commandem/status.go:245,963,1119,1386; verbs.go:747-826; mcp.go:900,942), and the sidebar hides workbench rows with a parent badge + type-to-find exposure (commit d04e31931, 'hide workbenches from the sidebar; the parent wears the badge'; CLI side commit 167060a54). Focused tests pass: go test ./internal/snapshot/... ./cmd/commandem/... -run Workbench (TestFilterSnapshotProjectsIncludeWorkbenchesKeepsEverything, TestMergeWorkbenchState*, TestWorkbenchLookup*, TestDoctorReportsIdleWorkbenches, etc.) all green. t-e071bedd (Shift+2 / bare '@' inserting .claude/settings.json) is SHIPPED -- fixed in TWO commits: b9ced36b1 (2026-08-21, gated the manual @-picker auto-open to word-start) and 11cdd1a47 (2026-08-22, 'Completes b9ced36b, which fixed the manual path but missed this one' -- disabled NSTextView.isAutomaticTextCompletionEnabled, which was bypassing the first fix's guard). Confirmed `tv.isAutomaticTextCompletionEnabled = false` is still present at ComposerField.swift:102 on current main. Both commits predate/match the reported dates exactly. Three tasks investigated and left OPEN as genuinely unfinished (not re-closed, no doc-only claim): t-9dd74491 (m-59b6972f) -- the doctor+health half (printOwnerEyeHealth names finding.Name/Message/Fix, cmd/commandem/health_ownereye.go) is shipped, but 'an Owner's Eye persona definition once Agent Builder lands' is not (only a doctor gate script exists in internal/agentdef/templates, no persona template); t-e23e185d (m-c9a15695) -- the InteractionEvent instrumentation for approval/mobile-pairing/reachability/chat lifecycles is fully built (internal/interactionevents/reliability.go reliabilitySpecs table), but the task's own code explicitly disclaims 'synthetic records do not prove physical reliability' / 'not proof of a physical device tap' -- the physical-device evidence itself was never collected; t-03f8afd8 (m-ac920c5c) -- a real live-HID drag verification harness was built (ChatTabDragLiveProbe.swift, commits e3d5ec27f/4380210f1) but the actual real-cursor run against the assembled window was explicitly deferred to the coordinator/owner each time ('not run by this agent per instruction'), so verification is still outstanding -- BLOCKED-ON-OWNER for the actual run, not a code gap. Did not touch m-59b6972f's other 5 open tasks, m-14cf2fe7, m-57de6f67, m-065a6f45, m-23b76060, m-b4e341f6, or m-0dbd288f's open tasks -- each already carries an explicit, recent (several within the last 3 days) comment trail affirmatively keeping them open with named evidence; re-litigating them found nothing stale. No product code changed; no model/paid calls. (t-9f51b19c, a duplicate ask fulfilled by Mission 800's class-guard tests, is addressed in m-59b6972f's own comment below.)"
+    at = "2026-10-21T05:30:00Z"
+
 [[mission]]
   id = "m-59b6972f"
   title = "Owner's-eye checks: automatic presentation audits so the owner is not the QA department"
@@ -20030,6 +20064,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-9f51b19c"
     title = "Class regression tests for every issue raised 3+ times in the owner ledger (sessions visible, roadmap design contract, generation invalidation, second-pane binding)"
+    done = true
 
   [[mission.task]]
     id = "t-9dd74491"
@@ -20086,6 +20121,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Bounded health human-output projection qualified 2026-10-20: real Cobra/health JSON delivered finding names, counts and fixes while human output discarded them. Corrected fixture baseline5 IDs had healthy PASS and three semantic leaf FAILs; SAME5 then PASS. Affected race68 IDs/27 groups, scoped vet/private build PASS; safely adopted 7c85f300 and final SAME5 plus stable design-ID gate6 PASS. Original wrong-arity fixture compile retained INVALID. Narrow printer only: scorer/collector/JSON/exit unchanged; private fixture health.json writes disclosed. New t-b9607776 done; six original tasks and parent NOW stay OPEN. Focused source qualification, no full suite, live audit, OS notification, native/provider/install; coordinator integration separate."
     at = "2026-10-20T22:32:57Z"
+
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): t-9dd74491 is PARTIAL, left OPEN -- its first half ('a doctor signal and a health check that names the failing check and its fix') is SHIPPED: cmd/commandem/health_ownereye.go's printOwnerEyeHealth prints finding.Name, finding.Message and finding.Fix for every owner_eye finding (commits 17c1ebc71 feat add owner's-eye audit, bfcd39501/942a813a7 fix show owner-eye findings and available fixes), and `commandem doctor --owner-eye` is the full audit per cmd/commandem/doctor_ownereye.go. But its second half -- 'an Owner's Eye persona definition once Agent Builder lands' -- is NOT built: grep of internal/agentdef/templates/templates.go finds only OwnerEyeDoctorGateScript (a Python verification gate, owners_eye_doctor_gate.py), no persona/template entry named Owner's Eye exists in the Agent Builder template catalog. Leaving the task open with this split recorded so a future lane does not re-investigate the half that's done. t-9f51b19c: SHIPPED. Its four named classes (sessions visible, roadmap design contract, generation invalidation, second-pane binding) are EXACTLY the four bug families m-ac920c5c's t-a917921a/t-ffd10d9d/t-af2f6449/t-3678bba0 (all already done=true there) ship class guards for, in commit 90a9857e4 'test(ux): class-guard the dead-button, stale-pane and session-loss bug families' on main (DocMemoCallSiteGuardTests.swift, RoadmapDesignContractTests.swift, SecondPaneStaleProjectTests.swift, SessionsVisibleAcrossRelaunchTests.swift, all present at menubar/Tests/CommandemMenuBarTests/). Commit message states each guard was seen RED (by reverting its fix) and GREEN (restored) before landing, with a full `swift test`: 3299 tests, 43 skipped, 0 failures. Confirmed by actually running focused `swift test --filter 'RoadmapDesignContractTests|SecondPaneStaleProjectTests|DocMemoCallSiteGuardTests'` from this lane's own workbench: 17/17 tests passed, 0 failures (DocMemoCallSiteGuardTests 5/5, RoadmapDesignContractTests 6/6, SecondPaneStaleProjectTests 6/6; SessionsVisibleAcrossRelaunchTests skips cleanly without COMMANDEM_TEST_CHAT_CLI, as designed, so it was not in this filter). Marking t-9f51b19c done -- this is the same work, already shipped under a different Mission's tasks, not a new deliverable owed. t-37f3cd60/t-e38236aa/t-37448c23/t-374787bf (the remaining four) are untouched by this lane: each has its own detailed 2026-10-18/2026-10-20 comment already explicitly keeping it OPEN with named evidence (eligibility/gather-warning/Week-wire/human-output qualifications), so re-litigating them here found nothing stale."
+    at = "2026-10-21T05:35:00Z"
 
 [[mission]]
   id = "m-262fa915"
@@ -21925,6 +21964,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Oct21 author claude-archiveread: host-owned archive-read operation + HTTP adapter committed on agent/claude-archiveread, pending integration (not landed). internal/chatarchiveoperation composes the accepted chatarchivepolicy+chatarchivehost+chatarchiveauthority chain into one ReadPage(ctx,PageRequest) call; adds no new authority, no mkdir, no issuer. GET /api/session/archive wired through the existing webRoutes table (plain GET, auto-covered by the unmodified TestWebDispatchScopeCoversEveryMutatingRoute). Wire type contract.ChatArchivePage is a reflection-guarded mirror of chatarchive.Page (new TestContractChatArchiveMirrorsChatArchiveTypes), schema/csharp regenerated and committed, TS/Kotlin gitignored per convention. Negative controls proven: other-session not authorized, traversal selectors rejected, bad/foreign cursor rejected, oversized limit rejected, revoked grant denied -- all via real filesystem fixtures, no mocks. go vet + gofmt clean on the 3 touched packages; go test ./internal/chatarchiveoperation/... -race PASS; focused cmd/commandem + internal/contract suites PASS. python3 scripts/check_contract_clients.py could NOT complete (offline client generation hit its own 180s timeout twice under this session's reported high machine load; exit 2, not a drift finding) -- Go-side TestContractSchemasInSync/TestContractCSharpInSync both pass and are the authoritative gate; the client-check timeout is disclosed as unverified, not claimed green. Deliberately unbuilt (matches task boundary + design-chat-archive-policy-composition.md's no-issuer rule): the grant-issuer/provisioning step, so every real call stays host_unavailable until that lands; and t-d860e66d's client paging, untouched. Full go test ./... not run here (lane rule; coordinator runs it at push). See docs/design-chat-archive-read-operation.md."
     at = "2026-10-21T03:36:11Z"
+
+  [[mission.comment]]
+    text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed the one open task (t-d860e66d). Not stale -- the most recent comment (2026-10-21T03:36:11Z, a few hours before this review) explicitly lists 't-d860e66d's client paging' as 'untouched', and the whole HTTP adapter it depends on only just landed on an unlanded branch tonight. Left unchanged."
+    at = "2026-10-21T05:58:00Z"
 
 [[mission]]
   id = "m-3f312136"
