@@ -422,3 +422,34 @@ rather than inventing a parallel one:
   (it already distinguishes `missing` from other readiness states, so
   reusing that exact distinction costs nothing); otherwise A for the
   first slice, revisit once Plan's gate composer exists.*
+
+## Owner decisions, resolved (2026-10-21)
+
+The owner accepted the recommendations with one change: "Accept, but make
+Verify also count a passing project test as verified."
+
+1. **Launch scope: B.** Roadmap + Receipts first (Slices 1-5). Chat chip,
+   Swarms, web and iOS follow once the glyphs have been lived with.
+2. **Verify threshold: owner override of the recommendation.** A
+   non-vacuous passing project test (`Receipt.Graded` set and passed,
+   `VacuousVerify == false`, `tests_restored` absent) advances the step to
+   **Verify** and renders the same filled `verified` glyph as a passed
+   outcome gate. Two guardrails keep this honest rather than loose:
+   - A vacuous or tampered result (`VacuousVerify`, restored tests, a
+     `vacuous`/`tampered`/`inconclusive`/`infrastructure-error` gate) still
+     stays at Build with the amber `integrity_warning` glyph.
+   - The hover card and context menu always name the SOURCE of the
+     verification ("verified by project tests" vs. "verified by outcome
+     gate"), so the distinction is one hover away, never hidden.
+   Scope: this is the DISPLAY rule for the step track only. `op`
+   auto-merge still requires a Mission outcome gate per
+   `design-op-mission-gates.md`; `check_command` remains review-only
+   evidence there. This supersedes the "rendered with the amber integrity
+   cue" sentence in the Verify row and "No gate attached" honest-gap
+   bullet above for the case where a non-vacuous project test passed.
+3. **Land evidence cost: B.** Ship uncached, measure on the real
+   registry, cache only if measured latency warrants it.
+4. **No-gate default: B.** A distinct quiet `ungated` value (Plan's gate
+   column already distinguishes `missing`). With decision 2, a Mission
+   whose project tests passed is `verified` regardless; `ungated` applies
+   when neither a gate nor a passing non-vacuous project test exists.

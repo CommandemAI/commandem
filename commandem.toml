@@ -22644,4 +22644,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner question 2026-10-21: how opinionated is the app, should the tracker be upgraded, are Mission phases visually reinforced, how to emphasize validation/receipts without being in your face (hover/context menu). Audit found: Mission has only now/next/later/done (no lifecycle); receipts/runs carry no Mission ref and the Roadmap 'work on it' draft never anchors; Mission status colors are ad hoc in 5+ views (now/next swapped between Plan board and RoadmapLanes); done and verified render identically green everywhere; Swift ReceiptJSON drops gate/evaluations/vacuous_verify/tests_restored/graded. Plan: design doc first (derived Shape/Build/Verify/Land/Done stage, filled/hollow/amber trust glyph, hover receipt card, context menus, chat receipt chip), plus non-design-dependent plumbing in parallel."
   issue = 0
+
+  [[mission.comment]]
+    text = "Owner decisions 2026-10-21: accepted recommendations (Roadmap+Receipts first; Land uncached then measure; distinct quiet ungated value) with one override: a NON-VACUOUS passing project test counts as Verified (same filled glyph as a passed outcome gate). Guardrails: vacuous/restored-tests/tampered results stay amber at Build; hover/context menu name the source (project tests vs outcome gate). Display rule only: op auto-merge still requires a Mission outcome gate. Recorded in docs/design-mission-phase-trust.md 'Owner decisions, resolved'."
+    at = "2026-10-21T16:03:14Z"
 # <<< commandem roadmap <<<
