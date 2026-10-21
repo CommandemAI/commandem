@@ -100,6 +100,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     // Multi-screen back stack (Setup/Status/Inbox/Queue/ProjectDetail).
     implementation(libs.androidx.navigation.compose)
+    // Foldable/adaptive layout (owner, 2026-10-21). See the version-
+    // catalog comment for why each of these five was chosen.
+    implementation(libs.androidx.window)
+    implementation(libs.androidx.material3.windowsizeclass)
+    implementation(libs.androidx.material3.adaptive)
+    implementation(libs.androidx.material3.adaptive.layout)
+    implementation(libs.androidx.material3.adaptive.navigation)
+    implementation(libs.androidx.material3.adaptive.navigation.suite)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
@@ -108,6 +116,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
+    androidTestImplementation(libs.androidx.window)
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)

@@ -18,6 +18,31 @@ kotlinxCoroutines = "1.9.0"
 # ProjectDetail) -- mainstream, hireable Android stack, not a hand-rolled
 # back-stack.
 navigationCompose = "2.7.7"
+# Foldable/adaptive layout (owner, 2026-10-21: "optimized for fold
+# layouts"). All three are the current STABLE (non-alpha/beta) releases,
+# same mainstream-stack doctrine as navigationCompose above:
+#   - androidx.window: WindowInfoTracker/FoldingFeature, the only API
+#     surface that reports hinge geometry + posture (half-opened/flat).
+#   - material3-window-size-class: calculateWindowSizeClass -> compact/
+#     medium/expanded, the standard compact-vs-unfolded signal.
+#   - material3.adaptive (adaptive/adaptive-layout/adaptive-navigation):
+#     ListDetailPaneScaffold + its navigator, so the list+detail split
+#     (project list / inbox list with detail) is the same Google-
+#     recommended component other adaptive Compose apps use, not a
+#     hand-rolled two-pane Row.
+#   - material3-adaptive-navigation-suite: NavigationSuiteScaffold, which
+#     switches bottom bar (compact) <-> navigation rail (medium/expanded)
+#     from one declarative item list.
+androidxWindow = "1.5.1"
+material3WindowSizeClass = "1.3.2"
+# Pinned BELOW the latest stable (1.3.0): that release's AAR metadata
+# requires compileSdk 37 + AGP 9.1.0, both well past this project's
+# compileSdk 35 / AGP 8.7.3 (a much bigger, riskier toolchain jump than
+# this Mission phase's scope). 1.2.0 is the latest stable release before
+# that floor rose; material3-adaptive-navigation-suite (below) has no
+# such floor at 1.3.2, so it stays current.
+material3Adaptive = "1.2.0"
+material3AdaptiveNavigationSuite = "1.3.2"
 junit = "4.13.2"
 androidxJunit = "1.2.1"
 espressoCore = "3.6.1"
@@ -38,6 +63,12 @@ androidx-material-icons-core = { group = "androidx.compose.material", name = "ma
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
+androidx-window = { group = "androidx.window", name = "window", version.ref = "androidxWindow" }
+androidx-material3-windowsizeclass = { group = "androidx.compose.material3", name = "material3-window-size-class", version.ref = "material3WindowSizeClass" }
+androidx-material3-adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive", version.ref = "material3Adaptive" }
+androidx-material3-adaptive-layout = { group = "androidx.compose.material3.adaptive", name = "adaptive-layout", version.ref = "material3Adaptive" }
+androidx-material3-adaptive-navigation = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation", version.ref = "material3Adaptive" }
+androidx-material3-adaptive-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite", version.ref = "material3AdaptiveNavigationSuite" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
