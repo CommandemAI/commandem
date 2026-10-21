@@ -3950,7 +3950,14 @@ struct RoadmapView: View {
     private func missionPrompt(_ idx: Int) -> String {
         guard idx < missions.count else { return "" }
         let p = missions[idx]
-        var s = "Let's work on the roadmap mission: \(p.title)."
+        // Embed the canonical ref (durable "Project@m-xxxxxxxx" when the
+        // manifest has stamped one, else the legacy ordinal fallback) in the
+        // SAME "roadmap mission <ref>:" shape CommandemWeek.workDraft already
+        // uses, so CommandemWeek.workRef(in:) recognizes it at Send time and
+        // the turn is anchored to this Mission (sessiongraph.RecordAnchor via
+        // userTurn.RoadmapRef) instead of landing unattributed.
+        let ref = CommandemWeek.ref(project: project, stableID: p.stableID, ordinal: idx + 1)
+        var s = "Let's work on roadmap mission \(ref): \(p.title)."
         if let n = p.note, !n.isEmpty { s += " (\(n))" }
         if let m = p.campaign, !m.isEmpty { s += " It supports the campaign \"\(m)\"." }
         let all = p.tasks ?? []

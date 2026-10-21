@@ -4,15 +4,33 @@ import SwiftUI
 struct NextActionWidgetRow: Decodable, Equatable {
     let project: String
     var now: String? = nil
+    // now_ref: the current mission's canonical ref ("Project@m-xxxxxxxx", or
+    // the legacy ordinal "Project#N" fallback), from roadmap.RollupRow.NowRef
+    // (internal/roadmap/roadmap.go). Absent on an older daemon or when there
+    // is no current mission -- draft then degrades to the unanchored text it
+    // always used, never a fabricated ref.
+    var now_ref: String? = nil
     let missions_done: Int
     let missions_total: Int
 
-    var draft: String { "Work on the current roadmap mission: \(now ?? "")." }
+    // draft embeds now_ref in the SAME "roadmap mission <ref>:" shape
+    // CommandemWeek.workDraft/RoadmapView.missionPrompt use, so
+    // CommandemWeek.workRef(in:) recognizes it at Send time and the turn is
+    // anchored to this Mission instead of landing unattributed.
+    var draft: String {
+        guard let now, !now.isEmpty else {
+            return "Work on the current roadmap mission: \(now ?? "")."
+        }
+        guard let now_ref, !now_ref.isEmpty else {
+            return "Work on the current roadmap mission: \(now)."
+        }
+        return "Let's work on roadmap mission \(now_ref): \(now)."
+    }
 }
 
 extension NextActionWidgetRow {
     private enum CodingKeys: String, CodingKey {
-        case project, now, missions_done, missions_total
+        case project, now, now_ref, missions_done, missions_total
         case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total"
     }
 
@@ -20,6 +38,7 @@ extension NextActionWidgetRow {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decode(String.self, forKey: .project)
         now = try c.decodeIfPresent(String.self, forKey: .now)
+        now_ref = try c.decodeIfPresent(String.self, forKey: .now_ref)
         missions_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
             ?? c.decode(Int.self, forKey: .legacyMissionsDone)
         missions_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
