@@ -195,18 +195,25 @@ struct ComposerCommandMenu: View, Equatable {
         // click time, so it is also never stale. The old label doctrine
         // (never .menuStyle(.button) + custom ButtonStyle) is preserved by
         // construction: there is no SwiftUI Menu label to restyle at all.
-        DeferredMenu(glyph: "/", accessibilityLabel: "Command menu",
+        //
+        // Trigger glyph is "+" (composer redesign, coordinator review round
+        // 2, clutter-budget item: "fold '/' into '+' -- one menu with
+        // Attach and Commands"). The standalone attach button is GONE (not
+        // hidden -- the bottom row no longer builds one at all); its action
+        // is menuItems()'s existing FIRST item ("Attach image…"/"Attach
+        // file…"), already built before this commit, so no menu-content
+        // change was needed here, only the trigger's own glyph + label.
+        DeferredMenu(glyph: "+", accessibilityLabel: "Attach and commands",
                      tint: .secondaryLabelColor) {
             menuItems()
         }
-        // Match the + attach button's 26x26 hit area.
         .frame(width: 26, height: 26)
         // Loaded OFF the render path: the menu is built at click time on main,
         // so shelling the CLI there would block it. The section simply does not
         // appear until the catalog lands (first open of a fresh launch).
         .task { VerbCatalog.shared.loadIfNeeded(commandemPath: model.commandemPath) }
-        .help("Commands: chat actions + project commands (commandem CLI)")
-        .accessibilityLabel("Command menu")
+        .help("Attach an image, or browse chat actions + project commands (commandem CLI)")
+        .accessibilityLabel("Attach and commands")
         .sheet(isPresented: $showPermissions) { SharedPermissionsView(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showProviderAccount) {
             ProviderAccountView(provider: chatAgent, account: agentAccount,
@@ -557,6 +564,9 @@ struct ComposerControlsCluster: View, Equatable {
     let sessions: [CommandemSessions.SessionInfo]
     let sessionLabel: String
     var chatAgent: String = "claude"
+    /// Composer redesign narrow-width collapse: a smaller truncation cap on
+    /// the merged mode pill's label at a narrow strip width.
+    var compact: Bool = false
 
     static func == (a: Self, b: Self) -> Bool {
         a.mode == b.mode
@@ -564,6 +574,7 @@ struct ComposerControlsCluster: View, Equatable {
             && a.pick == b.pick
             && sessionsMenuIdentity(a.sessions, b.sessions)
             && a.sessionLabel == b.sessionLabel
+            && a.compact == b.compact
     }
 
     /// Compare only what changes the resume MENU's structure: membership,
@@ -586,50 +597,69 @@ struct ComposerControlsCluster: View, Equatable {
         a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.provider == $1.provider && $0.title == $1.title }
     }
 
+    // Coordinator review (2026-10-20, clutter-budget item): the merged mode
+    // + auto-continue pill this body used to render on its own moved INTO
+    // ComposerProviderPill's menu (agent/model/effort/mode/auto-continue
+    // are all "how this turn executes," one control). `modeAndAutoContinuePill`
+    // and `autoContinueItems` stay as reusable, independently-tested static
+    // logic (ComposerProviderPill.menuItems() calls `autoContinueItems`
+    // directly); this cluster's body now renders ONLY the conditional
+    // session pill.
     var body: some View {
         let _ = RenderWatch.tick("ComposerControlsCluster")
         HStack(spacing: 6) {
-            ModeMenu(mode: $mode, agent: chatAgent,
-                     onOpenSettings: { model.openSettings(.security) })
-                .fixedSize()
-                .help((ProviderPermissionDisclosure.detail(agent: chatAgent, mode: mode)
-                       ?? "Execution mode for \(ChatAgentPrefs.label(chatAgent))")
-                      + " Right-click for Security Settings.")
-            autoContinueToggle
-            sessionMenu
+            // SHOW-ONLY-WHEN-NOT-DEFAULT (composer redesign, control-count
+            // reduction): the session switcher stays reachable at ALL times
+            // via the "/" command menu's "Conversation" section and the
+            // History tab (ComposerControlsCluster.menuSessionCap's own doc
+            // comment already names History as the overflow destination for
+            // sessions beyond the cap) -- so hiding this pill on the common
+            // ".auto" (resume-latest) default loses no affordance, only the
+            // always-visible duplicate of it.
+            if pick != .auto { sessionMenu }
         }
         .font(.caption)
         .controlSize(.small)
     }
 
-    // Auto-continue toggle: when ON, the pane keeps the agent going after each
-    // turn (bounded) without you sending every message -- the interactive-chat
-    // analog of `commandem nudge --watch`. The number is the remaining turn
-    // budget; sending a message refills it, and it stops on a question, an
-    // approval prompt, or the cap.
-    private var autoContinueToggle: some View {
-        Button {
-            chat.autoContinue.toggle()
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: chat.autoContinue ? "infinity.circle.fill" : "infinity")
-                if chat.autoContinue { Text("\(chat.autoContinueRemaining)") }
-            }
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(chat.autoContinue ? Color.accentColor : .secondary)
-        .fixedSize()
-        .help(chat.autoContinue
-            ? "Auto-continue is ON: if this chat goes quiet, it gets nudged to keep going (\(chat.autoContinueRemaining) nudges left). It won't nudge over a question or approval, and any message you send resets it. Right-click to set how long it waits before nudging."
-            : "Auto-continue: if a chat stalls (the agent stops on its own, which models often do mid-task), nudge it to keep going after it's been idle a while. Right-click to set the idle wait and turn it on by default.")
-        // Right-click controls: everything for the feature in one place -- retries
-        // (turn budget), time between attempts, a manual refill, the new-chat
-        // default, save-as-default, and a link to the full Settings page. Button
-        // rows + menuCheck, never a Picker in menu content (the AppKit pop-up-
-        // adaptor tray-freeze class). A contextMenu builds lazily on right-click,
-        // so the nested Menus here don't cost on every render. The deeper autopilot
-        // controls (model / effort / verify-guard) live in Settings > Auto-continue.
-        .contextMenu { autoContinueMenu }
+    /// Pure label combinator, unit-tested: the mode's own name, plus
+    /// " · loop" only while auto-continue is armed.
+    static func combinedModeLabel(modeLabel: String, autoContinueOn: Bool) -> String {
+        autoContinueOn ? "\(modeLabel) · loop" : modeLabel
+    }
+
+    /// Auto-continue's full control surface as `DeferredMenu.Item`s -- the
+    /// AppKit-menu twin of the old SwiftUI `autoContinueMenu`
+    /// (`.contextMenu`), rebuilt here because the merged pill is now ONE
+    /// `DeferredMenu`, which only ever takes `DeferredMenu.Item`s. Not a
+    /// shared extraction of `ComposerCommandMenu`'s OWN "/"-menu copy of
+    /// these same items (deliberately duplicated rather than refactored,
+    /// to avoid touching that already-hot, already-tested menu body under
+    /// this mission's time budget) -- both read the SAME `chat.autoContinue*`
+    /// state, so they can never disagree.
+    static func autoContinueItems(chat: CommandemChat, model: CommandemModel?) -> [DeferredMenu.Item] {
+        [
+            .init(title: "Auto-continue", checked: chat.autoContinue) { chat.autoContinue.toggle() },
+            .init(title: "Auto-continue settings", submenu: [
+                .init(title: "Nudge after idle for", submenu: [60.0, 120.0, 180.0, 300.0, 600.0, 900.0, 1800.0].map { seconds in
+                    .init(title: "\(Int(seconds / 60)) min", checked: chat.autoContinueDelaySec == seconds) {
+                        TestPrefsOverride.defaults.set(seconds, forKey: CommandemChat.autoContinueDelayKey)
+                    }
+                }),
+                .init(title: "Maximum nudges", submenu: [10, 25, 50, 100].map { count in
+                    .init(title: "\(count)", checked: chat.autoContinueCap == count) {
+                        TestPrefsOverride.defaults.set(count, forKey: "commandem.chat.autoContinueCap")
+                    }
+                }),
+                .init(title: "Reset nudge count", disabled: !chat.autoContinue) { chat.refillAutoContinue() },
+                .init(title: "Edit continuation message…") { chat.showContinueEditor = true },
+                .init(title: "Enable for new chats", checked: ChatAutoContinuePrefs.defaultOn) {
+                    ChatAutoContinuePrefs.setDefaultOn(!ChatAutoContinuePrefs.defaultOn)
+                },
+                .init(title: "Save as default") { chat.saveAutoContinueAsDefault() },
+                .init(title: "More auto-continue settings…", disabled: model == nil) { model?.openSettings(.agents) },
+            ]),
+        ]
     }
 
     // The full auto-continue control surface, built lazily when the button is
