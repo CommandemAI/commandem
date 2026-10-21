@@ -6250,6 +6250,16 @@ struct ProjectDetailView: View {
                         }
                     }
                     if let file = tabs.fileTab(tabs.selected) {
+                        if PassiveMarkdownRequest.supports(path: file.path) {
+                            PassiveMarkdownPane(project: file.project, relativePath: file.path,
+                                                resolveRoot: {
+                                PassiveMarkdownRequest.resolveRoot(project: file.project,
+                                                                   projects: model.projects)
+                            }) {
+                                requestCloseChatTab(file.id)
+                            }
+                            .id(file.id)
+                        } else {
                         FilePaneView(project: file.project,
                                      workingDir: model.projects.first { $0.name == file.project }?.workingDir
                                          ?? project.workingDir,
@@ -6262,6 +6272,7 @@ struct ProjectDetailView: View {
                             requestCloseChatTab(file.id)
                         }
                         .id(file.id)
+                        }
                     } else {
                         ChatTabHost(project: project.name, model: model,
                                     paneChat: tabs.selected == 0 ? chat : nil,
