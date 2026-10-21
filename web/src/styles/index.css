@@ -39,7 +39,17 @@ button { font: inherit; color: inherit; }
   min-height: 100vh; min-height: 100dvh; padding: 24px; gap: 12px;
 }
 .auth-screen h1 { font-size: 1.75rem; font-weight: 700; }
-.auth-screen p { color: var(--cmd-fg-dim); font-size: 0.9rem; margin-bottom: 12px; }
+/* width: 100% (capped by max-width) is load-bearing, not decorative: a
+ * flex COLUMN's cross-axis sizing with align-items: center defaults block
+ * children to shrink-to-fit their own content instead of wrapping, so a
+ * <p> any longer than the old one-line "Enter your bearer token..." text
+ * silently grew past the viewport instead of wrapping (caught visually by
+ * the phone-width webshot capture this task required -- see the final
+ * report). Every direct text child needs this same explicit box. */
+.auth-screen p {
+  color: var(--cmd-fg-dim); font-size: 0.9rem; margin-bottom: 12px;
+  width: 100%; max-width: 360px; text-align: center;
+}
 .auth-screen input, .auth-screen button {
   width: 100%; max-width: 360px; padding: 14px 16px; font-size: 1rem;
   border-radius: var(--cmd-radius); border: 1px solid var(--cmd-border);
@@ -47,6 +57,16 @@ button { font: inherit; color: inherit; }
 .auth-screen input { background: var(--cmd-input-bg); color: var(--cmd-fg); }
 .auth-screen button { background: var(--cmd-accent); color: #fff; border: none; cursor: pointer; min-height: 48px; }
 .auth-error { color: var(--cmd-status-bad); font-size: 0.85rem; min-height: 1.2em; }
+.auth-error-message { color: var(--cmd-status-bad); font-size: 0.9rem; text-align: center; width: 100%; max-width: 360px; }
+.auth-toggle { display: flex; gap: 8px; width: 100%; max-width: 360px; }
+.auth-toggle button {
+  flex: 1; min-height: 40px; padding: 8px 10px; font-size: 0.85rem; font-weight: 600;
+  border-radius: var(--cmd-radius); border: 1px solid var(--cmd-border);
+  background: var(--cmd-surface); color: var(--cmd-fg-dim); cursor: pointer;
+}
+.auth-toggle button[aria-pressed="true"] {
+  background: var(--cmd-input-bg); color: var(--cmd-fg); border-color: var(--cmd-accent);
+}
 
 /* ---- App shell ---- */
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }

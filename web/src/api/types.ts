@@ -40,6 +40,7 @@ import type { CommandemApiDispatchV1 } from "../../../contract/gen/typescript/di
 import type { CommandemApiHealthV1 } from "../../../contract/gen/typescript/health";
 import type { CommandemApiInboxV1 } from "../../../contract/gen/typescript/inbox";
 import type { CommandemApiPairDevicesV1 } from "../../../contract/gen/typescript/pair_devices";
+import type { CommandemPOSTApiPairResponseV1 } from "../../../contract/gen/typescript/pair_response";
 import type { CommandemApiProjectV1 } from "../../../contract/gen/typescript/project";
 import type { CommandemApiQueueV1 } from "../../../contract/gen/typescript/queue";
 import type { CommandemApiRoadmapV1 } from "../../../contract/gen/typescript/roadmap";
@@ -129,6 +130,10 @@ export type Approval = NonNullable<ApprovalsResponse["approvals"]>[number];
 export type PairDevicesResponse = CommandemApiPairDevicesV1;
 type RawPairedDevice = NonNullable<PairDevicesResponse["devices"]>[number];
 export type PairedDevice = RawPairedDevice & { scope: "read" | "dispatch" | string };
+
+// ---- POST /api/pair (the one-time code exchange) -----------------------
+
+export type PairResponse = CommandemPOSTApiPairResponseV1 & { scope: "read" | "dispatch" | string };
 
 // ---- GET /api/health -----------------------------------------------------
 
