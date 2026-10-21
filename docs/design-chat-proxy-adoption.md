@@ -712,3 +712,14 @@ Mission 768 stays `now`; true app adoption `t-5158b9d9` remains open. Swift boot
 durable checkpoint/outbox before ACK, authenticated lease-to-ledger protection
 and provider-specific continuity remain required. No install, live provider,
 paid request, app restart or end-user survival is claimed.
+
+
+## Later startup-source review (2026-10-21)
+
+At `5bbddfd6`, `CommandemApp.swift:651-660` calls the default-off unix-v1
+reservation helper before ordinary orphan reconciliation. The source can
+reserve an eligible saved transport; this is a partial Swift startup seam,
+not default restart survival. It does not close the preceding true app-adoption
+task or establish durable checkpoint/outbox-before-ACK, authenticated lease
+protection, provider continuity, installed-app recovery or live restart
+qualification. This review performed no process adoption or runtime check.

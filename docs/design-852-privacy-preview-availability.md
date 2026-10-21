@@ -78,3 +78,16 @@ normal pane navigation. Existing capture timeout/process behavior is unchanged;
 this does not establish stronger subprocess bounds. No new retry, admission,
 privacy acknowledgement, provider call, installation or restart is implemented.
 Task t-18aecf32 remains pending until host acceptance.
+
+
+## Later composer visibility review (2026-10-21)
+
+Source review at `5bbddfd6`, after composer redesign `d895330ce`, changes the
+mounting context described above. `CommandemChatPane.swift:569-578` hides the
+Privacy pill while availability is checking, unavailable or failed. A checked
+Standard preview without a warning is hidden too. The preview state model still
+distinguishes those failures, but the current strip does not mount the pill
+for them. The current header title is neutral; richer labels remain in its
+accessibility/help data. This dated note preserves the
+earlier qualification boundary; it does not turn a helper/header test into
+current mounted disclosure evidence or change the independent launch gate.
