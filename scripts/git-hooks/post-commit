@@ -20,6 +20,10 @@
 # manages only the pre-commit hook, so the two never conflict.
 #
 # Set COMMANDEM_HOOK_DRYRUN=1 to print what it WOULD build and exit.
+#
+# COMMANDEM_HOOK_VIA_POST_MERGE=1 is set internally by scripts/git-hooks/
+# post-merge when it delegates the merged range here; not meant to be set
+# by hand. See the mid-merge guard below for why it exists.
 
 set -uo pipefail
 
@@ -33,12 +37,35 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 cd "$root" || exit 0
 
-# Skip mid-rebase / mid-merge: replaying N commits would trigger N
-# builds for nothing. The final tree gets built by the next ordinary
-# commit, or run `make install` yourself once the rebase lands.
+# Skip mid-rebase: replaying N commits would trigger N builds for
+# nothing. The final tree gets built by the next ordinary commit, or
+# run `make install` yourself once the rebase lands. rebase-merge/
+# rebase-apply persist for every replayed commit (verified: each one
+# fires this hook with the dir still present), so this check is real
+# and unconditional.
 git_dir="$(git rev-parse --git-dir 2>/dev/null)"
-if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ] || [ -f "$git_dir/MERGE_HEAD" ]; then
-    echo "post-commit: rebase/merge in progress, skipping rebuild (run 'make install' after)."
+if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ]; then
+    echo "post-commit: rebase in progress, skipping rebuild (run 'make install' after)."
+    exit 0
+fi
+
+# Skip mid-merge -- EXCEPT when this call is post-merge's own forwarded
+# delegation. MERGE_HEAD lingering normally means the merge commit is
+# still being assembled (e.g. a user mid-way through resolving a
+# conflicted merge by hand); but a real NON-FAST-FORWARD `git merge` on
+# main (what a plain `git pull` on a diverged main produces) still has
+# MERGE_HEAD on disk the instant post-merge fires -- verified empirically
+# with a standalone probe, git removes it slightly later. post-merge only
+# ever runs AFTER the merge commit already exists, so by the time its
+# delegated post-commit call reaches here the "merge" is already done,
+# not in progress; honoring this guard there used to swallow the
+# Go/Swift install AND the hooks-reinstall step for every true 3-way
+# merge landing on main (2026-10-20; see test/e2e/posthooks_test.go).
+# post-merge sets COMMANDEM_HOOK_VIA_POST_MERGE=1 on its exec so this
+# call can tell the difference; a direct post-commit invocation (no such
+# marker) keeps the original behavior unchanged.
+if [ -f "$git_dir/MERGE_HEAD" ] && [ "${COMMANDEM_HOOK_VIA_POST_MERGE:-}" != "1" ]; then
+    echo "post-commit: merge in progress, skipping rebuild (run 'make install' after)."
     exit 0
 fi
 
