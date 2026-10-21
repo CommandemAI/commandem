@@ -180,12 +180,30 @@ extension WireVocabTests {
     // (D6, Mission m-ad137ec2 task t-54617d52) used to find no NotifKind
     // case at NotificationCenterView's merge site
     // (`NotifKind(rawValue: it.kind) ?? .run`) and silently render as a
-    // completed run instead of itself. This pins the fix without asserting
-    // NotifKind covers every InboxKindVocab case -- "conflict" is a known,
-    // separate, pre-existing gap (also falls back to .run) that is out of
-    // scope here and untouched by this change.
+    // completed run instead of itself. This pins the fix.
     func testReminderInboxKindMapsToReminderNotifKind() {
         XCTAssertEqual(NotifKind(rawValue: InboxKindVocab.reminder.rawValue), .reminder)
+    }
+
+    // Companion regression for "conflict" (Mission m-ad137ec2 D6 follow-up,
+    // commit 8f5a5c04's documented gap): a roadmap<->GitHub sync conflict
+    // batch card (cmd/commandem/inbox.go's inboxRoadmapConflicts) used to
+    // find no NotifKind case at the same merge site and silently render
+    // with a completed-run's label/icon/tint/action instead of its own.
+    func testConflictInboxKindMapsToConflictNotifKind() {
+        XCTAssertEqual(NotifKind(rawValue: InboxKindVocab.conflict.rawValue), .conflict)
+    }
+
+    // Every InboxKindVocab case must resolve to ITS OWN NotifKind, never a
+    // silent `?? .run` fallback -- the exact class of drift both regressions
+    // above pin individually. A future inbox_kinds addition with no matching
+    // NotifKind case fails HERE first, rather than shipping unnoticed.
+    func testEveryInboxKindHasItsOwnNotifKind() {
+        for kind in InboxKindVocab.allCases {
+            XCTAssertEqual(NotifKind(rawValue: kind.rawValue)?.rawValue, kind.rawValue,
+                "InboxKindVocab.\(kind.rawValue) has no matching NotifKind case "
+                + "(falls back to .run at the merge site)")
+        }
     }
 
     func loadFixtureForExtension() throws -> Vocab {

@@ -53,6 +53,13 @@ enum NotifKind: String, CaseIterable {
     // "reminder")` found no match and fell back to `.run` at the merge site
     // below, so a reminder rendered as a completed run instead of itself.
     case reminder
+    // conflict mirrors the Go inbox's "conflict" kind (cmd/commandem/inbox.go's
+    // inboxRoadmapConflicts): one batched card for every pending roadmap<->
+    // GitHub sync TRUE conflict. Named as a pre-existing gap alongside
+    // reminder's own fix (8f5a5c04): `NotifKind(rawValue: "conflict")` found
+    // no match and fell back to `.run`, so a sync conflict rendered with a
+    // completed-run's label/icon/tint/action instead of its own.
+    case conflict
 }
 
 struct NotificationDenialRow: Identifiable, Equatable {
@@ -86,6 +93,12 @@ struct NotifItem: Identifiable, Equatable {
     let node: String?      // remote Outpost origin, if any
     let pattern: String?   // approval always-allow pattern, or denial command pattern
     var approvalKind: String = ""
+    /// The Go inbox item's own suggested `commandem <action>` command (e.g.
+    /// "roadmap --conflicts"), carried verbatim for a kind -- today only
+    /// .conflict -- whose primary action has no single owning project to
+    /// deep-link into (a fleet-wide batched card). "" for every other source,
+    /// which keep their own hand-written dispatch.
+    var action: String = ""
     /// Stable source revision not necessarily rendered (for example, the
     /// installed build date or actionable attention condition). Clear All keys the
     /// observation, not merely the row's visible copy. Inbox-sourced items carry
@@ -761,6 +774,12 @@ struct NotificationCenterView: View {
             case .reminder:
                 Button("Open project") { openNotificationProject(it) }
                 Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
+            case .conflict:
+                if it.project.isEmpty {
+                    Button("List conflicts") { openConflict(it) }.buttonStyle(.borderedProminent)
+                } else {
+                    Button("Open roadmap") { openConflict(it) }.buttonStyle(.borderedProminent)
+                }
             }
         }
         .controlSize(.small)
@@ -812,6 +831,7 @@ struct NotificationCenterView: View {
         case .system: dismissSystem(it)
         case .directiveSync: syncDirectives(it)
         case .reminder: dismissReminder(it)
+        case .conflict: openConflict(it)
         }
     }
 
@@ -1009,6 +1029,33 @@ struct NotificationCenterView: View {
         onOpenProject(project)
     }
 
+    // openConflict resolves a roadmap<->GitHub sync conflict card (D6
+    // follow-up to 8f5a5c04's documented "conflict is a separate gap"). A
+    // conflict scoped to exactly one project gets the same "go look and
+    // decide" treatment openChangeSurface/openMessage give their own kinds:
+    // land on that project's Roadmap tab, where the pending conflict is
+    // visible, rather than a one-shot CLI print with nowhere to act. The
+    // batched fleet-wide card (cmd/commandem/inbox.go's
+    // inboxRoadmapConflicts leaves `Project` empty once more than one
+    // project has a pending conflict) has no single project to deep-link
+    // into, so it runs the item's own `action` (the read-only
+    // "roadmap --conflicts" listing) through the same model.runCaptured
+    // dispatch dismissReminder/syncDirectives/policyAllow already use,
+    // flashing the real result rather than fabricating one.
+    private func openConflict(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "open")
+        guard it.project.isEmpty else {
+            ChatRegistry.shared.viewState(for: it.project).tab = .roadmap
+            openProject(it.project)
+            return
+        }
+        let args = it.action.split(separator: " ").map(String.init)
+        guard !args.isEmpty else { return }
+        model.runCaptured(args, path: model.commandemPath,
+                          success: "Listed roadmap sync conflicts",
+                          failure: "Could not list roadmap sync conflicts")
+    }
+
     private func policyAllow(_ it: NotifItem, project: String?) {
         let pattern = it.pattern ?? ""
         guard !pattern.isEmpty else { return }
@@ -1098,7 +1145,7 @@ struct NotificationCenterView: View {
                 id: "\(it.kind):\(it.project):\(it.ref)", kind: kind, urgency: it.urgency,
                 project: it.project, title: it.title, detail: it.detail ?? "",
                 age: it.age ?? "", ref: it.ref, url: it.url, node: it.node, pattern: nil,
-                revision: it.episode, notify: it.notify))
+                action: it.action, revision: it.episode, notify: it.notify))
         }
 
         // Fleet attention (always additive -- the inbox is local only).
@@ -1305,6 +1352,7 @@ struct NotifRow: View, Equatable {
         case .system: return "SYSTEM"
         case .directiveSync: return "DIRECTIVE SYNC"
         case .reminder: return "REMINDER"
+        case .conflict: return "CONFLICT"
         }
     }
 
@@ -1323,6 +1371,7 @@ struct NotifRow: View, Equatable {
         case .system: return "stethoscope"
         case .directiveSync: return "arrow.triangle.2.circlepath"
         case .reminder: return "bell.fill"
+        case .conflict: return "arrow.triangle.branch"
         }
     }
 
@@ -1335,8 +1384,11 @@ struct NotifRow: View, Equatable {
         // (65, cmd/commandem/inbox.go) sits between plan (70) and blocked
         // (68) above it and review (60) below -- a due, owner-authored
         // reminder needing action, not an urgent failure (approval/attention)
-        // nor a passive FYI (review/update/message/directiveSync).
-        case .plan, .killed, .blocked, .reminder: return StatusPalette.warn
+        // nor a passive FYI (review/update/message/directiveSync). conflict
+        // joins the same tier: urgencyConflict (55, cmd/commandem/inbox.go)
+        // sits just below review (60) but it is a pending roadmap<->GitHub
+        // sync decision needing resolution, not a passive FYI.
+        case .plan, .killed, .blocked, .reminder, .conflict: return StatusPalette.warn
         case .fleet: return item.urgency >= NotificationCenterView.urgencyFleetAwaiting
             ? StatusPalette.warn : StatusPalette.bad
         case .review, .update, .message, .directiveSync: return StatusPalette.info

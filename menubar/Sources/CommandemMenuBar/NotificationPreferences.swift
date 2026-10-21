@@ -70,7 +70,10 @@ enum NotificationPreferences {
         // reminder joins the .alert tier with plan/blocked/etc: a due,
         // owner-authored reminder is actionable the moment it appears, like
         // a plan awaiting approval -- not a passive completion (.silent).
-        case .plan, .fleet, .attention, .review, .blocked, .directiveSync, .reminder: .alert
+        // conflict joins the same tier: a pending roadmap<->GitHub sync
+        // conflict needs a decision, like a plan or a blocked command, not
+        // a passive completion.
+        case .plan, .fleet, .attention, .review, .blocked, .directiveSync, .reminder, .conflict: .alert
         case .update, .run, .message: .silent
         // killed/system default OFF (the 2026-10-13 notification-center
         // redesign, docs/design-notification-center.md): every code path
@@ -173,6 +176,7 @@ extension NotifKind {
         case .system: "App diagnostics"
         case .directiveSync: "Directive sync"
         case .reminder: "Reminders"
+        case .conflict: "Sync conflicts"
         }
     }
 
@@ -191,6 +195,7 @@ extension NotifKind {
         case .system: "Render stalls and other Commandem health warnings."
         case .directiveSync: "Your standing directives changed and projects are out of date."
         case .reminder: "A due reminder an agent set for you is ready."
+        case .conflict: "A roadmap entry and its linked GitHub issue disagree and need a decision."
         }
     }
 
@@ -209,6 +214,7 @@ extension NotifKind {
         case .system: "stethoscope"
         case .directiveSync: "arrow.triangle.2.circlepath"
         case .reminder: "bell"
+        case .conflict: "arrow.triangle.branch"
         }
     }
 }
