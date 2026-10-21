@@ -121,8 +121,8 @@ struct AgentBuilderSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Text(project.isEmpty ? "Commandem-compatible agent definitions, built from a template."
-                : "Commandem-compatible agent definitions for \(project), built from a template.")
+            Text(project.isEmpty ? "Create an agent from a template."
+                : "Create an agent for \(project) from a template.")
                 .font(.caption).foregroundStyle(.secondary)
 
             HSplitView {
@@ -158,11 +158,17 @@ struct AgentBuilderSheet: View {
                         ForEach(existingAgents) { agent in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(agent.name).font(.callout)
+                                    .lineLimit(1).truncationMode(.tail)
                                 if !agent.description.isEmpty {
                                     Text(agent.description).font(.caption2)
-                                        .foregroundStyle(.secondary).lineLimit(1)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2).truncationMode(.tail)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
+                            // Trailing room so a long name/description never
+                            // crowds the HSplitView divider.
+                            .padding(.trailing, 12)
                             .padding(.vertical, 4)
                         }
                     }
@@ -170,6 +176,7 @@ struct AgentBuilderSheet: View {
             }
             Spacer(minLength: 0)
         }
+        .padding(.trailing, 2)
     }
 
     private var newFromTemplateSection: some View {
@@ -182,12 +189,16 @@ struct AgentBuilderSheet: View {
                     .font(.caption2).foregroundStyle(.orange)
             }
             Picker("Engine", selection: $engine) {
-                Text("All (claude + compile targets later)").tag("all")
+                Text("Default (from template)").tag("all")
                 ForEach(AgentBuilderSheet.engineChoices, id: \.self) { e in
-                    Text(e.capitalized).tag(e)
+                    Text(AgentBuilderSheet.engineLabels[e] ?? e.capitalized).tag(e)
                 }
             }
             .frame(maxWidth: 320)
+            Text("Sets which engine this agent is routed to. Create always writes a Claude file now; "
+                + "other engines are added later from Compile.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 if model.creating { ProgressView().controlSize(.small) }
@@ -199,6 +210,15 @@ struct AgentBuilderSheet: View {
     }
 
     static let engineChoices = ["claude", "codex", "gemini", "antigravity", "local"]
+    /// Plain display names for the engine picker. `.capitalized` already
+    /// gets claude/codex/gemini/antigravity/local right; this exists so a
+    /// future engine with an acronym or multi-word name (unlikely here, but
+    /// the precedent other pickers in the app follow) doesn't silently get
+    /// a wrong auto-capitalized label.
+    static let engineLabels: [String: String] = [
+        "claude": "Claude", "codex": "Codex", "gemini": "Gemini",
+        "antigravity": "Antigravity", "local": "Local",
+    ]
 
     @ViewBuilder private var templateList: some View {
         if model.loadingTemplates {
@@ -226,26 +246,55 @@ struct AgentBuilderSheet: View {
         }
     }
 
+    /// How many of a compile dry-run's warnings to show as individual lines
+    /// before collapsing the rest into a "+N more" line -- the same capped-
+    /// list convention the design doc's affordance ledger specifies for
+    /// warning rows (section 6.2).
+    static let maxShownWarnings = 6
+
     private func createdSummary(_ created: AgentCreatedDefinition) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Created \u{201c}\(created.name)\u{201d} (\(created.slug)) from the \(created.template) template.")
+            Text("Created \(created.name).")
                 .font(.caption).foregroundStyle(.green)
             if let validation = model.validation {
                 if validation.valid {
-                    Text("Validated: schema, fleet policy, and its outcome gate (if any) all check out.")
+                    let checks = ["schema", "fleet policy"] + (validation.gate != nil ? ["outcome check"] : [])
+                    Text("Checks passed: \(checks.joined(separator: ", ")).")
                         .font(.caption2).foregroundStyle(.secondary)
                 } else {
                     let detail = validation.error.isEmpty
                         ? (validation.gate?.error ?? "invalid") : validation.error
-                    Text("Validation found a problem: \(detail)")
+                    Text("Checks failed: \(detail)")
                         .font(.caption2).foregroundStyle(.red)
                 }
             }
             if let compile = model.compilePreview {
-                Text("Compile preview (nothing written yet beyond the claude target --create already wrote): "
-                    + "\(compile.fileCount) file(s) across \(compile.targets.count) engine target(s), "
-                    + "\(compile.warningCount) warning(s).")
-                    .font(.caption2).foregroundStyle(.secondary)
+                // --create already wrote the claude target (the legacy
+                // --create parity); every OTHER target this compile preview
+                // named is a real engine this definition could still be
+                // added to, not yet written.
+                let moreEngines = compile.targets.filter { $0.target != "claude" }.count
+                if moreEngines > 0 {
+                    Text("Ready to add for \(moreEngines) more "
+                        + (moreEngines == 1 ? "engine" : "engines") + " (not written yet).")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                let warnings = compile.targets.flatMap { target in
+                    target.warnings.map { (target: target.target, warning: $0) }
+                }
+                if !warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(warnings.prefix(Self.maxShownWarnings).enumerated()), id: \.offset) { _, row in
+                            Text("\u{26A0} \(row.target): \(row.warning.message)")
+                                .font(.caption2).foregroundStyle(.orange)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if warnings.count > Self.maxShownWarnings {
+                            Text("+\(warnings.count - Self.maxShownWarnings) more")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
         }
     }

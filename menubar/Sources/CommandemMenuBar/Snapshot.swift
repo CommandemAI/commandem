@@ -4569,7 +4569,8 @@ enum Snapshot {
                               created: (
                                 AgentCreatedDefinition(slug: "deep-researcher", name: "Deep researcher",
                                                        template: "deep-researcher", project: "Commandem"),
-                                AgentValidateResult(slug: "deep-researcher", valid: true),
+                                AgentValidateResult(slug: "deep-researcher", valid: true,
+                                    gate: .init(path: ".commandem/gates/deep-researcher.json", valid: true, claims: 2)),
                                 AgentCompileResult(slug: "deep-researcher", applied: false, targets: [
                                     .init(target: "claude", files: [
                                         .init(path: ".claude/agents/deep-researcher.md", status: "new"),
