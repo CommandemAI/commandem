@@ -1,4 +1,5 @@
 +++
+title   = "Personal Portfolio"
 tags  = ["web", "portfolio", "static"]
 stack = "html-css"
 level = "beginner"

@@ -1,4 +1,5 @@
 +++
+title   = "Native macOS App"
 tags  = ["macos", "desktop", "swiftui"]
 stack = "swift"
 level = "intermediate"
