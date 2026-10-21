@@ -291,6 +291,19 @@ type Campaign struct {
 	Why    string `toml:"why,omitempty" json:"why,omitempty"`
 	Status string `toml:"status,omitempty" json:"status,omitempty"` // now|next|later|done
 	Due    string `toml:"due,omitempty" json:"due,omitempty"`       // target date (YYYY-MM-DD)
+	// Theater names the cross-project group of Campaigns this one belongs to
+	// (owner decision 5, 2026-10-15; docs/design-operation-runner.md "Owner
+	// decisions, resolved"): Theater -> Campaign -> Mission, with an `op` as
+	// the executed run. Empty = not grouped into any theater (the default;
+	// an existing manifest round-trips unchanged). This is the minimal
+	// definition surface the decision left open ("where a theater's
+	// definition lives... is a P4 design question") -- a plain string field
+	// on the Campaign that already exists, rather than a new global/manifest
+	// registry: a theater is simply the set of Campaigns, across however
+	// many projects, that name it. Deliberately NOT a workspace: a
+	// `workspace` scopes what every VIEW shows; this scopes what an `op`
+	// plans over.
+	Theater string `toml:"theater,omitempty" json:"theater,omitempty"`
 	// Comments is a per-campaign note THREAD ([[campaign.comment]]),
 	// mirroring Mission.Comments. Distinct from Why: Why states what "done"
 	// means, comments record how the goal EVOLVED. Additive + omitempty, so a

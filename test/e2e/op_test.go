@@ -135,6 +135,98 @@ func TestOpPlanDispatchesNothingAndStartAuthorizesOnly(t *testing.T) {
 	}
 }
 
+// TestOpPlanTheaterScopesCandidatesAndDispatchesNothing is the P4 e2e case
+// (task t-34453b15, owner decision 5): `op plan --theater <name>` over the
+// REAL compiled binary and two real registered projects, one whose own
+// Campaign declares the target theater and one that does not -- proving
+// the shipped binary scopes to exactly the theater-matching project, AND
+// (the TestOpPlanDispatchesNothingAndStartAuthorizesOnly proof, reapplied)
+// that a theater-scoped `op plan --stage` still spends and dispatches
+// nothing: COMMANDEM_CLAUDE_BIN points at a fake claude that writes a
+// marker and exits 1 if ever invoked.
+func TestOpPlanTheaterScopesCandidatesAndDispatchesNothing(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+
+	writeOpRepo := func(name, campaignTOML string) string {
+		repo := filepath.Join(c.home, "Code", name)
+		if err := os.MkdirAll(repo, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeF(t, filepath.Join(repo, "commandem.toml"),
+			"name = \""+name+"\"\n\n[op]\nmissions = [\"m-0000000a\"]\n\n"+
+				campaignTOML+
+				"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship "+name+"\"\nstatus = \"now\"\ncampaign = \"App\"\n")
+		writeF(t, filepath.Join(repo, "README.md"), "scratch op theater e2e repo\n")
+		for _, a := range [][]string{
+			{"init", "-q", "-b", "main"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+			{"add", "-A"}, {"commit", "-q", "-m", "init"},
+		} {
+			if out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", a, err, out)
+			}
+		}
+		if _, stderr, code := c.run("add", repo); code != 0 {
+			t.Fatalf("add %s: exit %d: %s", name, code, stderr)
+		}
+		return repo
+	}
+	writeOpRepo("op-e2e-clients", "[[campaign]]\ntitle = \"App\"\ntheater = \"clients\"\n\n")
+	writeOpRepo("op-e2e-other", "[[campaign]]\ntitle = \"App\"\ntheater = \"internal-only\"\n\n")
+
+	marker := filepath.Join(c.home, "fake-claude-was-called-theater")
+	fake := filepath.Join(c.home, "fake-claude-theater")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake}
+
+	planOut, planErr, code := c.runEnv(env, "op", "plan", "--theater", "clients", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --theater clients --stage: exit %d: %s %s", code, planOut, planErr)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("op plan --theater invoked the fake claude binary -- it must dispatch NOTHING")
+	}
+	var planEnv struct {
+		Plan struct {
+			Theater   string `json:"theater"`
+			Operation struct {
+				Theater string `json:"theater"`
+				Stages  []struct {
+					Lanes []struct {
+						Project string `json:"project"`
+					} `json:"lanes"`
+				} `json:"stages"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(planOut), &planEnv); err != nil {
+		t.Fatalf("decode op plan --json: %v\n%s", err, planOut)
+	}
+	if planEnv.Plan.Theater != "clients" || planEnv.Plan.Operation.Theater != "clients" {
+		t.Fatalf("theater metadata = plan:%q operation:%q, want %q both", planEnv.Plan.Theater, planEnv.Plan.Operation.Theater, "clients")
+	}
+	var projects []string
+	for _, s := range planEnv.Plan.Operation.Stages {
+		for _, l := range s.Lanes {
+			projects = append(projects, l.Project)
+		}
+	}
+	if len(projects) != 1 || projects[0] != "op-e2e-clients" {
+		t.Fatalf("--theater clients candidates = %v, want exactly [op-e2e-clients]", projects)
+	}
+
+	// An unknown theater is an actionable error, not an empty plan.
+	_, badErr, code := c.runEnv(env, "op", "plan", "--theater", "nonexistent-theater")
+	if code == 0 {
+		t.Fatalf("op plan --theater nonexistent-theater unexpectedly succeeded")
+	}
+	if !strings.Contains(badErr, "nonexistent-theater") || !strings.Contains(badErr, "clients") {
+		t.Fatalf("op plan --theater nonexistent-theater error = %q, want it to name the bad value and an existing theater", badErr)
+	}
+}
+
 // TestOpStartExecuteDispatchesThroughTheRealBinary is the P3 e2e case (task
 // t-b7732e5f): drives the REAL compiled binary through plan -> stage ->
 // start --execute over a real registered git project, with a FAKE claude

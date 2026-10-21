@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -113,10 +114,108 @@ func opDefaultProvider(agent string) string {
 	return agent
 }
 
+// opProjectCampaigns returns p's Campaigns, falling back to a fresh
+// registry.LoadManifest read when the registry's cached copy is empty --
+// the same staleness fallback opCandidates already applies to Missions
+// (the registry cache and the in-repo manifest can disagree; the manifest
+// is authoritative).
+func opProjectCampaigns(p registry.ProjectConfig) []registry.Campaign {
+	if len(p.Campaigns) > 0 || p.WorkingDir == "" {
+		return p.Campaigns
+	}
+	if m, err := registry.LoadManifest(p.WorkingDir); err == nil {
+		return m.Campaigns
+	}
+	return nil
+}
+
+// opKnownTheaters returns every distinct, non-empty Campaign.Theater value
+// declared anywhere in the registry (every project, regardless of --tag or
+// [op] eligibility -- a theater is a property of Campaigns, not of the
+// current filter), sorted. Used only to build an actionable error message
+// for `op plan --theater <name>` when <name> matches nothing.
+func opKnownTheaters() ([]string, error) {
+	all, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	var out []string
+	for _, p := range all {
+		for _, c := range opProjectCampaigns(p) {
+			t := strings.TrimSpace(c.Theater)
+			if t == "" {
+				continue
+			}
+			key := strings.ToLower(t)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, t)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// opCampaignTheaters indexes a project's Campaigns by Title -> Theater, for
+// resolving a Mission's Campaign (a title string, registry.Mission.Campaign)
+// to the theater it belongs to. A Campaign with no Theater, or a Mission
+// naming no Campaign (or one that does not exist), simply has no entry --
+// opMissionInTheater treats that as "not in this theater" rather than an
+// error (a Mission outside any theater is excluded by a theater filter, not
+// a failure).
+func opCampaignTheaters(campaigns []registry.Campaign) map[string]string {
+	out := make(map[string]string, len(campaigns))
+	for _, c := range campaigns {
+		if c.Title != "" && c.Theater != "" {
+			out[c.Title] = c.Theater
+		}
+	}
+	return out
+}
+
+// opMissionInTheater reports whether mission's own Campaign belongs to
+// theater (case-insensitive, matching containsFold's convention for every
+// other fleet-wide name filter: --tag, --group).
+func opMissionInTheater(mission registry.Mission, byCampaignTitle map[string]string, theater string) bool {
+	if mission.Campaign == "" {
+		return false
+	}
+	return strings.EqualFold(byCampaignTitle[mission.Campaign], theater)
+}
+
 // opCandidates gathers every ELIGIBLE, now/next-status Mission across the
-// registry (optionally filtered to one tag) into the Candidate shape
-// Plan() consumes. Read-only: it proposes, it spends and stages nothing.
-func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
+// registry (optionally filtered to one tag, and -- composing with that
+// filter as an INTERSECTION, never a replacement -- to one named cross-
+// project theater) into the Candidate shape Plan() consumes. Read-only: it
+// proposes, it spends and stages nothing.
+//
+// theater == "" is the default, unscoped behavior (every eligible Mission
+// regardless of which Campaign/theater it belongs to, exactly as before
+// this parameter existed). theater != "" additionally requires the
+// Mission's own Campaign (registry.Mission.Campaign, a title) to name a
+// Campaign whose Theater field (registry.Campaign.Theater, owner decision
+// 5) equals theater -- so a Mission with no Campaign, or whose Campaign has
+// no Theater, or whose Campaign is in a DIFFERENT theater, is excluded. An
+// unknown theater name (one that matches no Campaign anywhere in the
+// registry) is an error, not a silently empty plan, so a typo is caught
+// immediately rather than producing a confusing "0 candidates."
+func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, error) {
+	theater = strings.TrimSpace(theater)
+	if theater != "" {
+		known, err := opKnownTheaters()
+		if err != nil {
+			return nil, fmt.Errorf("op: load registry: %w", err)
+		}
+		if !containsFold(known, theater) {
+			if len(known) == 0 {
+				return nil, fmt.Errorf("op: unknown theater %q (no project's commandem.toml declares a `theater = \"...\"` on any [[campaign]] yet)", theater)
+			}
+			return nil, fmt.Errorf("op: unknown theater %q (known theaters: %s)", theater, strings.Join(known, ", "))
+		}
+	}
 	projects, err := candidateProjects("", tag)
 	if err != nil {
 		return nil, fmt.Errorf("op: load registry: %w", err)
@@ -133,6 +232,10 @@ func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
 			if m, err := registry.LoadManifest(p.WorkingDir); err == nil {
 				missions = m.Missions
 			}
+		}
+		var byCampaignTitle map[string]string
+		if theater != "" {
+			byCampaignTitle = opCampaignTheaters(opProjectCampaigns(p))
 		}
 		catalog, err := opLoadGateCatalog(p)
 		if err != nil {
@@ -156,6 +259,9 @@ func opCandidates(tag string, avgCost float64) ([]operation.Candidate, error) {
 			}
 			if mission.Id == "" {
 				continue // no durable id yet; can't form a stable MissionRef
+			}
+			if theater != "" && !opMissionInTheater(mission, byCampaignTitle, theater) {
+				continue
 			}
 			ref := roadmap.MissionRef{Project: p.Name, ID: mission.Id}
 			contract, err := opMissionGate(catalog, p.Name, ref.String(), now)

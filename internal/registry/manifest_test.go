@@ -604,3 +604,62 @@ func TestCampaignWithoutCommentsEmitsNothing(t *testing.T) {
 		t.Fatalf("absent thread should stay nil, got %+v", cfg.Campaigns[0])
 	}
 }
+
+// TestCampaignTheaterRoundTrips is the minimal theater-definition surface
+// for Mission 850 P4 (owner decision 5, docs/design-operation-runner.md):
+// a Campaign's Theater field is a plain, additive, omitempty TOML field
+// that must survive WriteRoadmap -> LoadManifest unchanged, and an unset
+// Theater must emit no key at all (an existing manifest round-trips byte-
+// equivalent).
+func TestCampaignTheaterRoundTrips(t *testing.T) {
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+	if err := WriteRoadmap(dir, Roadmap{
+		Campaigns: []Campaign{
+			{Title: "iOS App", Why: "ship it", Status: "now", Theater: "clients"},
+			{Title: "Internal Tools", Why: "keep it running", Status: "now"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Campaigns) != 2 {
+		t.Fatalf("want 2 campaigns, got %d: %+v", len(cfg.Campaigns), cfg.Campaigns)
+	}
+	byTitle := map[string]Campaign{}
+	for _, c := range cfg.Campaigns {
+		byTitle[c.Title] = c
+	}
+	if got := byTitle["iOS App"].Theater; got != "clients" {
+		t.Errorf("iOS App Theater = %q, want %q", got, "clients")
+	}
+	if got := byTitle["Internal Tools"].Theater; got != "" {
+		t.Errorf("Internal Tools Theater = %q, want empty (unset)", got)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ManifestName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `theater = ""`) {
+		t.Fatalf("omitempty violated -- wrote an empty theater key:\n%s", b)
+	}
+}
+
+// TestDedupeCampaignsKeepsDistinctTheaters: two campaigns identical except
+// for Theater are NOT duplicates -- added alongside the field itself, the
+// same discipline TestDedupeCampaignsKeepsDistinctThreads already holds
+// for comment threads.
+func TestDedupeCampaignsKeepsDistinctTheaters(t *testing.T) {
+	in := []Campaign{
+		{Title: "M", Why: "w", Status: "now", Theater: "clients"},
+		{Title: "M", Why: "w", Status: "now", Theater: "internal-only"},
+		{Title: "M", Why: "w", Status: "now", Theater: "clients"},
+	}
+	if out := dedupeCampaigns(in); len(out) != 2 {
+		t.Fatalf("want 2 (true duplicate collapsed, distinct theaters kept), got %d: %+v",
+			len(out), out)
+	}
+}

@@ -311,11 +311,19 @@ type Stage struct {
 
 // Operation is the per-plan record (<support>/operations/<id>.json).
 type Operation struct {
-	SchemaVersion  int        `json:"schema_version"`
-	ID             string     `json:"id"`
-	Name           string     `json:"name,omitempty"`
-	Week           string     `json:"week,omitempty"` // ISO week id, if planner-authored ("2026-W42")
-	Status         Status     `json:"status"`         // derived cache; see Derive
+	SchemaVersion int    `json:"schema_version"`
+	ID            string `json:"id"`
+	Name          string `json:"name,omitempty"`
+	Week          string `json:"week,omitempty"` // ISO week id, if planner-authored ("2026-W42")
+	// Theater, when the plan was scoped with `op plan --theater <name>`, is
+	// the cross-project theater name frozen into the draft at plan time --
+	// the same way Week is frozen in, never re-derived on a later read. ""
+	// means the plan was not theater-scoped (ordinary [op]/--tag eligibility
+	// only). Additive/omitempty: an older record with no Theater round-trips
+	// unchanged, and this is a plain informational field (display + audit),
+	// not re-applied as a filter on resume/adjust/dispatch.
+	Theater        string     `json:"theater,omitempty"`
+	Status         Status     `json:"status"` // derived cache; see Derive
 	Stages         []Stage    `json:"stages"`
 	TotalBudgetUSD float64    `json:"total_budget_usd,omitempty"` // 0 = no operation-wide cap
 	SpentUSD       float64    `json:"spent_usd"`                  // running sum, updated at stage close (P2+)
@@ -438,6 +446,7 @@ func (c *Operation) Validate() error {
 // write so no path can persist an unbounded record.
 func (c *Operation) Bound() {
 	c.Name = truncate(c.Name, MaxNameBytes)
+	c.Theater = truncate(c.Theater, MaxNameBytes)
 	for gi := range c.Stages {
 		g := &c.Stages[gi]
 		for li := range g.Lanes {

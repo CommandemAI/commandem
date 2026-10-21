@@ -785,8 +785,11 @@ func dedupeCampaigns(in []Campaign) []Campaign {
 	for _, m := range in {
 		// The comment thread is part of identity: two campaigns with the same
 		// title/why/status/due but different threads are NOT duplicates, and
-		// collapsing them would silently destroy one thread.
-		k := m.Id + "\x00" + m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due + "\x00" + m.Design
+		// collapsing them would silently destroy one thread. Theater is
+		// included for the same reason, added with the field itself: two
+		// otherwise-identical campaigns that disagree only on which theater
+		// they belong to are not duplicates either.
+		k := m.Id + "\x00" + m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due + "\x00" + m.Design + "\x00" + m.Theater
 		for _, c := range m.Comments {
 			k += "\x00" + c.At + "\x01" + c.Text
 		}

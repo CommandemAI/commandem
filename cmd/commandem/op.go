@@ -39,7 +39,7 @@ type opAction struct {
 var opActions = map[string]opAction{}
 
 func init() {
-	opActions["plan"] = opAction{run: opPlan, usage: "op plan [--tag T] [--budget USD] [--window week|<Nd>] [--stage] [--json]"}
+	opActions["plan"] = opAction{run: opPlan, usage: "op plan [--tag T] [--theater NAME] [--budget USD] [--window week|<Nd>] [--stage] [--json]"}
 	opActions["start"] = opAction{run: opStart, selfGated: true, usage: "op start <op> [--yes] [--json]"}
 	opActions["ls"] = opAction{run: opList, usage: "op [ls] [-n N] [--all] [--json]"}
 	opActions["show"] = opAction{run: opShow, usage: "op show <op> [--json]"}
@@ -116,6 +116,7 @@ func opPlan(cmd *cobra.Command, args []string) int {
 		return opUsage(cmd, "plan")
 	}
 	tag, _ := cmd.Flags().GetString("tag")
+	theater, _ := cmd.Flags().GetString("theater")
 	avgCost, _ := cmd.Flags().GetFloat64("avg-cost")
 	runsPerWeek, _ := cmd.Flags().GetInt("runs-per-week")
 	fanout, _ := cmd.Flags().GetInt("fanout")
@@ -125,7 +126,7 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	stage, _ := cmd.Flags().GetBool("stage")
 	asJSON, _ := cmd.Flags().GetBool("json")
 
-	candidates, err := opCandidates(tag, avgCost)
+	candidates, err := opCandidates(tag, theater, avgCost)
 	if err != nil {
 		return opError(cmd, err)
 	}
@@ -135,7 +136,7 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	}
 	now := time.Now()
 	in := operation.PlanInput{
-		Name: name, Week: opWindowLabel(window, now),
+		Name: name, Week: opWindowLabel(window, now), Theater: strings.TrimSpace(theater),
 		Candidates: candidates, Budgets: opBudgets(runsPerWeek),
 		RunsPerWindow: runsPerWeek, Fanout: fanout, Now: now,
 	}
@@ -157,6 +158,7 @@ func opPlan(cmd *cobra.Command, args []string) int {
 		return opJSON(cmd, "plan", map[string]any{
 			"operation": pr.Operation, "warnings": pr.Warnings,
 			"excluded": pr.Excluded, "deferred": pr.Deferred, "staged": staged,
+			"theater": in.Theater,
 		})
 	}
 	fmt.Fprint(cmd.OutOrStdout(), operation.Render(pr))
