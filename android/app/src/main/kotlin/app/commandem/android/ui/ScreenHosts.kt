@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.commandem.android.data.ApiException
@@ -398,7 +399,16 @@ fun ChatScreenHost(
     var loadState by remember(sessionId) {
         mutableStateOf<LoadState<Unit>>(if (sessionId != null) LoadState.Loading else LoadState.Loaded(Unit))
     }
-    var draft by remember(sessionId) { mutableStateOf("") }
+    // rememberSaveable (owner, 2026-10-21: fold-layout optimization --
+    // "preserve ... an in-progress chat draft"): MainActivity's
+    // configChanges keeps the whole composition alive across an
+    // ordinary fold/unfold, but this is the deeper, universal fix --
+    // it also survives the rarer case a plain `remember` cannot (the
+    // OS reclaiming a backgrounded process and restoring it from its
+    // saved Bundle), the same guarantee NavController's own back stack
+    // and Compose foundation's `rememberLazyListState` already give
+    // navigation and scroll position.
+    var draft by rememberSaveable(sessionId) { mutableStateOf("") }
     var sending by remember(sessionId) { mutableStateOf(false) }
     var sendError by remember(sessionId) { mutableStateOf<String?>(null) }
     var streamingText by remember(sessionId) { mutableStateOf<String?>(null) }
