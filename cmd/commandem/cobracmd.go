@@ -615,6 +615,7 @@ func subcommands() []*cobra.Command {
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
 				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
+				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).")
 			}, cmdEnqueue)),
 		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
 			func(fs *pflag.FlagSet) {
@@ -773,6 +774,7 @@ func subcommands() []*cobra.Command {
 				fs.String("evaluator-model", "", "Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default).")
 				fs.String("evaluator-effort", "", "Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default).")
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`.")
+				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to this run's AgentRun + receipt. Must resolve against the target project's current roadmap.")
 			}, cmdAutopilot)),
 		withProjectCompletion(leafCobra("nudge [flags] <pattern> [\"message\"]",
 			"Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.",

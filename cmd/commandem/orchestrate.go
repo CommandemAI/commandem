@@ -582,7 +582,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		var limitFailover []string
 		var failoverHistory []agents.FailoverTransition
 		var nearLimitRoute *agents.NearLimitRoute
-		var limitAction, limitSource, limitRevision, quotaWindow string
+		var limitAction, limitSource, limitRevision, quotaWindow, missionRef string
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
 			agentVal, effortVal = recorded.Agent, recorded.Effort
@@ -590,6 +590,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
 			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
 			nearLimitRoute = recorded.NearLimitRoute
+			missionRef = recorded.MissionRef
 		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:            string(roles.Worker),
@@ -607,6 +608,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Lifted: strings.Join(allowLifted, ", "),
 			RunID:  r.RunID, SessionID: r.SessionID,
 			SwarmID: launch.swarmID(), SwarmWorker: launch.workerFor(slot(r.ID)),
+			MissionRef: missionRef,
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", r.Task, rerr)
 		}
@@ -982,6 +984,11 @@ type projectAssignment struct {
 // inherit shared options; nil keeps every established caller unchanged.
 type initialWorkerRoute struct {
 	role, agent, account, model, effort, verify string
+	// missionRef overrides acrossRunOpts.missionRef for exactly this
+	// assignment -- the seam `op start --execute` uses (Mission m-fed79cd3)
+	// so each lane in a stage carries its OWN operation.Lane.MissionRef
+	// rather than one shared value for the whole fan-out.
+	missionRef string
 }
 
 func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (acrossRunOpts, error) {
@@ -997,6 +1004,7 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 	}{
 		{&opts.role, route.role}, {&opts.agent, route.agent}, {&opts.account, route.account},
 		{&opts.model, route.model}, {&opts.effort, route.effort}, {&opts.verifyCmd, route.verify},
+		{&opts.missionRef, route.missionRef},
 	} {
 		if field.value != "" {
 			*field.dst = field.value
@@ -1034,6 +1042,12 @@ type acrossRunOpts struct {
 	onLimit              string
 	waitQuota            time.Duration
 	waitQuotaSet         bool
+	// missionRef is the shared default durable roadmap Mission reference
+	// (roadmap.MissionRef.String() form) for every assignment in this
+	// fan-out; initialWorkerRoute.missionRef overrides it per-assignment
+	// (op lanes in one stage each carry their own). Empty = no Mission
+	// attached. Carried onto registerFleetRun's AgentRun.MissionRef.
+	missionRef string
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -1450,7 +1464,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		var limitFailover []string
 		var failoverHistory []agents.FailoverTransition
 		var nearLimitRoute *agents.NearLimitRoute
-		var limitAction, limitSource, limitRevision, quotaWindow string
+		var limitAction, limitSource, limitRevision, quotaWindow, missionRef string
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
 			agentVal, effortVal = recorded.Agent, recorded.Effort
@@ -1459,6 +1473,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
 			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
 			nearLimitRoute = recorded.NearLimitRoute
+			missionRef = recorded.MissionRef
 		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:            string(roles.Worker),
@@ -1476,6 +1491,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			Lifted: liftedStr,
 			RunID:  r.RunID, SessionID: r.SessionID,
 			SwarmID: launch.swarmID(), SwarmWorker: launch.workerFor(r.ID - 1),
+			MissionRef: missionRef,
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
 		}
@@ -1523,6 +1539,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		ProcStarted:     agents.ProcLstart(os.Getpid()),
 		EnqueuedAt:      now,
 		StartedAt:       now,
+		MissionRef:      o.missionRef,
 	}
 	if err := store.PutRun(r); err != nil {
 		return nil, err

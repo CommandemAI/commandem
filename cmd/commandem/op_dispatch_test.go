@@ -647,3 +647,87 @@ status = "now"
 		t.Fatal("the fake claude binary was invoked from inside a refused unattended/plugin call")
 	}
 }
+
+// TestOpStartExecuteCarriesLaneMissionRefOntoReceipt is Mission m-fed79cd3's
+// op-dispatch case: a lane in `op start --execute` already knows its own
+// durable operation.Lane.MissionRef (resolved at `op plan` time from the
+// project's declared `[op] missions`), and that reference must ride through
+// opDispatchStage -> runAcrossProjects -> registerFleetRun/finishFleetRun
+// onto the lane's AgentRun and its finished receipt -- not get dropped on
+// the way, the same gap AgentRun/Receipt had everywhere before this Mission.
+func TestOpStartExecuteCarriesLaneMissionRefOntoReceipt(t *testing.T) {
+	opGateFixtureEnv(t)
+	dir := opGitProject(t, "proja", `check_command = "true"
+
+[op]
+missions = ["m-0000000a"]
+
+[[mission]]
+id = "m-0000000a"
+title = "file-a.txt"
+status = "now"
+`)
+	opGateFixtureContract(t, dir, "proja", "m-0000000a", "outcome.json", "test -f file-a.txt")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", opFakeClaudeThatWorks(t))
+
+	code, out := execVerb(t, "op", "plan", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --stage: %d %s", code, out)
+	}
+	var planEnv struct {
+		Plan struct {
+			Operation operation.Operation `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &planEnv); err != nil {
+		t.Fatalf("decode plan: %v\n%s", err, out)
+	}
+	planned := planEnv.Plan.Operation
+	id := planned.ID
+	if id == "" {
+		t.Fatalf("no operation id staged: %s", out)
+	}
+	if len(planned.Stages) != 1 || len(planned.Stages[0].Lanes) != 1 {
+		t.Fatalf("want 1 stage with 1 lane, got %+v", planned.Stages)
+	}
+	wantRef := planned.Stages[0].Lanes[0].MissionRef
+	if wantRef != "proja@m-0000000a" {
+		t.Fatalf("lane MissionRef = %q, want %q", wantRef, "proja@m-0000000a")
+	}
+
+	code, out = execVerbStdout(t, "op", "start", id, "--execute", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("op start --execute: %d %s", code, out)
+	}
+	final := opDecodeOperation(t, out)
+	if final.Status != operation.StatusFinished {
+		t.Fatalf("status = %s, want finished: %+v", final.Status, final)
+	}
+
+	rcode, receiptsOut := execVerbStdout(t, "queue", "--receipts", "--json")
+	if rcode != 0 {
+		t.Fatalf("queue --receipts --json exit %d", rcode)
+	}
+	var decoded struct {
+		Receipts []struct {
+			Project    string `json:"project"`
+			Kind       string `json:"kind"`
+			MissionRef string `json:"mission_ref"`
+		} `json:"receipts"`
+	}
+	if err := json.Unmarshal([]byte(receiptsOut), &decoded); err != nil {
+		t.Fatalf("decode receipts: %v\n%s", err, receiptsOut)
+	}
+	found := false
+	for _, r := range decoded.Receipts {
+		if r.Project == "proja" && r.Kind == "op" {
+			found = true
+			if r.MissionRef != wantRef {
+				t.Errorf("receipt mission_ref = %q, want %q (the lane's own)", r.MissionRef, wantRef)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no op receipt found for proja:\n%s", receiptsOut)
+	}
+}

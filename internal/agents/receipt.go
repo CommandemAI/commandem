@@ -157,6 +157,16 @@ type Receipt struct {
 	// --strict-mcp-config. This field alone changes no enforcement.
 	MCPTools []string `json:"mcp_tools,omitempty"`
 
+	// MissionRef is the durable roadmap Mission this run's work belongs to
+	// (roadmap.MissionRef.String() form). It is inherited from the
+	// AgentRun that produced the receipt (RunID) when that run carried
+	// one -- Mission m-fed79cd3's fix for "neither AgentRun nor Receipt
+	// has a Mission field, so nothing can show which runs/receipts belong
+	// to a roadmap Mission." `commandem week`'s completion->Mission join
+	// prefers this over the session-anchor fallback when set. Additive/
+	// omitempty; empty for a receipt whose run carried no Mission.
+	MissionRef string `json:"mission_ref,omitempty"`
+
 	FinishedAt time.Time `json:"finished_at"`
 }
 
