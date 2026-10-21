@@ -138,6 +138,22 @@ func readTranscript(path string) (transcript, error) {
 	}
 	return t, nil
 }
+
+// isIgnoredGeminiUserContent mirrors gemini-cli 0.59.0's own
+// isIgnoredUserContent (chunk-YSBB75DZ.js): a user turn starting with one of
+// these markers carries no resumable content in Gemini's OWN definition.
+// SessionSelector.listSessions()/findSession() -- shared verbatim by the
+// headless `--resume` flag and the ACP `session/load` method
+// (gemini-LLTPU73C.js:15986-15994 both route through SessionSelector) --
+// excludes a session whose only "user" message matches this from its own
+// candidate pool entirely. displayMessage must agree, or Commandem can list
+// or resume a session Gemini's own CLI can never load (the "missing
+// transcript" mechanism: mission m-ac920c5c task t-e7e59015).
+func isIgnoredGeminiUserContent(trimmed string) bool {
+	return trimmed == "" || strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "?") ||
+		strings.HasPrefix(trimmed, "<session_context>") || strings.HasPrefix(trimmed, "<hook_context>")
+}
+
 func displayMessage(m diskMessage) (HistoryMessage, bool) {
 	role := ""
 	switch m.Type {
@@ -160,7 +176,14 @@ func displayMessage(m diskMessage) (HistoryMessage, bool) {
 			text += p.Text
 		}
 	}
-	return HistoryMessage{role, text}, strings.TrimSpace(text) != ""
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return HistoryMessage{}, false
+	}
+	if role == "user" && isIgnoredGeminiUserContent(trimmed) {
+		return HistoryMessage{}, false
+	}
+	return HistoryMessage{role, text}, true
 }
 func transcriptPaths(workingDir string) ([]string, error) { return transcriptPathsAt("", workingDir) }
 
