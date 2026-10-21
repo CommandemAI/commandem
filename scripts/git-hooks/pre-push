@@ -179,6 +179,27 @@ while read -r local_ref local_sha remote_ref remote_sha; do
             invalid="$invalid $n"
         fi
     done
+    # `Mission: m-<id>` / `Mission-ID: m-<id>` -- a STABLE Mission id that
+    # exists in the managed block at the pushed tip. Positions shift when
+    # Missions are added or moved; ids do not, so agents cite ids.
+    ids="$(git show "$local_sha:$manifest" 2>/dev/null \
+        | grep -oE '^[[:space:]]*id[[:space:]]*=[[:space:]]*"m-[0-9a-f]+"' \
+        | grep -oE 'm-[0-9a-f]+' || true)"
+    idtrailers="$(printf '%s\n' "$body" \
+        | grep -E '^(Mission|Mission-ID):[[:space:]]*m-[0-9a-f]+[[:space:]]*$' \
+        | grep -oE 'm-[0-9a-f]+' || true)"
+    badids=""
+    for id in $idtrailers; do
+        hit=0
+        for known in $ids; do
+            [ "$id" = "$known" ] && hit=1 && break
+        done
+        if [ "$hit" = 1 ]; then
+            valid=1
+        else
+            badids="$badids $id"
+        fi
+    done
     badtickets=""
     for n in $tickets; do
         hit=0
@@ -211,6 +232,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         for bad in $badtickets; do
             echo "  trailer 'Ticket: ...#$bad' matches no promoted Mission's issue number."
         done
+    for bad in $badids; do
+        echo "  trailer 'Mission: $bad' names no Mission id in this roadmap."
+    done
         echo ""
         echo "Offending commits:"
         echo "$offending" | sed 's/^/  /'
@@ -218,7 +242,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         echo "Fix, any ONE of:"
         echo "  commandem roadmap $proj --set <N> --status now   # mark the Mission this work advances (N: 1..$count)"
         echo "  commandem roadmap $proj --add \"<title>\"          # or record the work as a new Mission"
-        echo "  git commit --amend                              # add a trailer: Mission: <N>, or Ticket: <repo>#<issue>"
+        echo "  git commit --amend                              # add a trailer: Mission: <N> or Mission: m-<id>, or Ticket: <repo>#<issue>"
         echo "  COMMANDEM_SKIP_ROADMAP_CHECK=1 git push ...     # escape hatch (disclosed on stderr)"
     } >&2
 done <<<"$push_stdin"

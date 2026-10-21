@@ -332,3 +332,52 @@ func TestPrePushRoadmapBindingNoManifest(t *testing.T) {
 		t.Errorf("manifest-less repo was not silent\nstderr: %s", errb)
 	}
 }
+
+// prePushIDManifest carries stable Mission ids (`id = "m-..."`), the form
+// agents now cite in commit trailers because 1-based positions shift when
+// Missions are added or moved.
+const prePushIDManifest = `name = "hookidproj"
+
+# >>> commandem roadmap (managed: edit phases in the Commandem app or ` + "`commandem roadmap`" + `) >>>
+[[mission]]
+  id = "m-1a2b3c4d"
+  title = "First mission"
+  status = "now"
+# <<< commandem roadmap <<<
+`
+
+// TestPrePushRoadmapBindingMissionID: a `Mission: m-<id>` (or `Mission-ID:`)
+// trailer naming a Mission that exists by stable id satisfies the gate, and
+// an unknown id is refused with the id named. Trigger: 2026-10-20 a push of
+// two feat commits carrying `Mission: m-5289c6cc` / `Mission: m-b68983ca`
+// (both real) was refused because only numeric positions were parsed.
+func TestPrePushRoadmapBindingMissionID(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHookRepo(t, home, "hookidproj", prePushIDManifest)
+
+	writeF(t, filepath.Join(work, "gizmo.go"), "package main\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "feat: add gizmo\n\nMission: m-1a2b3c4d")
+	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
+		t.Fatalf("feat push with a real Mission id trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+	}
+
+	writeF(t, filepath.Join(work, "gadget.go"), "package main\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "feat: add gadget\n\nMission-ID: m-1a2b3c4d")
+	if out, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main"); code != 0 {
+		t.Fatalf("feat push with a Mission-ID trailer refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+	}
+
+	writeF(t, filepath.Join(work, "sprocket.go"), "package main\n")
+	mustHookGit(t, home, work, "add", "-A")
+	mustHookGit(t, home, work, "commit", "-q", "-m", "fix: sprocket\n\nMission: m-deadbeef")
+	_, errb, code := hookGit(t, home, work, nil, "push", "-q", "origin", "main")
+	if code == 0 {
+		t.Fatalf("push with an unknown Mission id was ACCEPTED; want refused")
+	}
+	if !strings.Contains(errb, "m-deadbeef") {
+		t.Errorf("refusal does not name the unknown id\nstderr: %s", errb)
+	}
+}
