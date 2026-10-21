@@ -50,6 +50,20 @@ type Event struct {
 	URL string `json:"url,omitempty"`
 	// Comments are the local notes attached to this event (oldest-first).
 	Comments []Comment `json:"comments,omitempty"`
+	// Significance is the shared feature/maintenance/attention classification
+	// (see ClassifySignificance). Additive, omitempty; left "" when the
+	// classifier can't place the event with confidence.
+	Significance string `json:"significance,omitempty"`
+	// AlsoIn names the OTHER visible projects the identical commit (same
+	// short hash + author/committer timestamp) also appeared under, when
+	// dedupeDuplicateCommits folded duplicate rows into one. This is a
+	// cross-project artifact of shared git history -- a workbench lane and
+	// its base share one .git, so before lane exclusion the SAME trunk
+	// commit could repeat under every lane name; dedup keeps the
+	// information (which other projects hold this commit) rather than
+	// silently dropping the duplicate rows. Empty/omitted for an event with
+	// no folded duplicates.
+	AlsoIn []string `json:"also_in,omitempty"`
 }
 
 // NOTE: deliberately NOT given a MarshalJSON that omits TS when zero, unlike
@@ -70,7 +84,7 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 		limit = 50
 	}
 	events := []Event{} // never nil: a JSON consumer gets [] not null
-	events = append(events, commitEvents(configs, 10)...)
+	events = append(events, dedupeDuplicateCommits(commitEvents(configs, 10))...)
 	events = append(events, runEvents(200)...)
 	events = append(events, checkEvents(200)...)
 	events = append(events, deployEvents(configs)...)
@@ -79,8 +93,73 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 	if len(events) > limit {
 		events = events[:limit]
 	}
+	classifySignificance(events)
 	attachComments(events)
 	return events
+}
+
+// classifySignificance stamps Event.Significance in place via
+// ClassifySignificance, shared by every Gather path so `activity --json`,
+// `--news-json`, and the MCP activity tool never disagree on the field.
+func classifySignificance(events []Event) {
+	for i := range events {
+		events[i].Significance = ClassifySignificance(events[i].Kind, events[i].Title, events[i].OK)
+	}
+}
+
+// dedupeDuplicateCommits folds commit events that share the same short hash
+// AND timestamp (Gather's real duplicate signature: a workbench lane and its
+// base worktree share one .git, so the identical trunk commit can surface
+// once per registered project) into a single row under the
+// alphabetically-first project name, recording every other project the same
+// commit appeared under in AlsoIn -- collapsing the row without dropping
+// which projects hold it. Non-commit events and commits with no duplicate
+// are returned unchanged. Order is otherwise preserved (first-seen wins the
+// surviving row's position) so callers that sort afterward see no change in
+// behavior for the common, duplicate-free case.
+func dedupeDuplicateCommits(events []Event) []Event {
+	type group struct {
+		idx      int // index into out of the surviving row
+		projects map[string]bool
+	}
+	out := make([]Event, 0, len(events))
+	groups := map[string]*group{}
+	for _, e := range events {
+		if e.Kind != KindCommit {
+			out = append(out, e)
+			continue
+		}
+		key := e.Detail + "\x00" + e.TS.UTC().Format("2006-01-02T15:04:05.999999999Z07:00")
+		g, seen := groups[key]
+		if !seen {
+			out = append(out, e)
+			groups[key] = &group{idx: len(out) - 1, projects: map[string]bool{e.Project: true}}
+			continue
+		}
+		g.projects[e.Project] = true
+		// The surviving row is the alphabetically-first project name among
+		// duplicates, independent of scan order -- deterministic regardless
+		// of how `configs` (and therefore commitEvents' fan-out) is ordered.
+		if e.Project < out[g.idx].Project {
+			out[g.idx].Project = e.Project
+			out[g.idx].ID = e.ID
+			out[g.idx].URL = e.URL
+		}
+	}
+	for _, g := range groups {
+		if len(g.projects) <= 1 {
+			continue
+		}
+		others := make([]string, 0, len(g.projects)-1)
+		for p := range g.projects {
+			if p != out[g.idx].Project {
+				others = append(others, p)
+			}
+		}
+		sort.Strings(others)
+		out[g.idx].AlsoIn = others
+	}
+	return out
 }
 
 // commitEvents pulls the last perProject commits from each project's repo,

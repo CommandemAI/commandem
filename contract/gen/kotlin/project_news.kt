@@ -47,6 +47,7 @@ data class Event (
     val kind: String? = null,
     val ok: Boolean? = null,
     val project: String? = null,
+    val significance: String? = null,
     val title: String? = null,
     val ts: String? = null,
     val url: String? = null
