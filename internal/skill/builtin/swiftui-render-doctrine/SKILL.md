@@ -1,5 +1,6 @@
 ---
 name: swiftui-render-doctrine
+title: SwiftUI Render Doctrine
 description: >-
   Keep a SwiftUI app responsive by rendering scrolled content as a document, not
   a stack of composed rows. Use when a pane freezes or stutters while scrolling,

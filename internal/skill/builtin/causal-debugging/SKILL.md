@@ -1,5 +1,6 @@
 ---
 name: causal-debugging
+title: Causal Debugging
 description: >-
   Debug by evidence, not by vibes. Use when chasing a bug, regression, freeze, or
   flaky failure. Enforces a reconstructable chain — trigger, evidence, mechanism,
