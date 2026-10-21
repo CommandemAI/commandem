@@ -11,6 +11,7 @@ import type {
   PairDevicesResponse,
   PairResponse,
   ProjectDetail,
+  ProjectDiffResponse,
   QueueResponse,
   RoadmapResponse,
   SessionMessagesResponse,
@@ -140,6 +141,13 @@ export class ApiClient {
   getQueue(limit?: number): Promise<QueueResponse> {
     const q = limit ? `?limit=${encodeURIComponent(String(limit))}` : "";
     return this.request<QueueResponse>(`/api/queue${q}`);
+  }
+
+  /** One project's live UNCOMMITTED changes (GET /api/project/diff),
+   * read-only -- no stage/unstage/discard call exists on this client, by
+   * design (this slice's scope; see the Diff screen's doc comment). */
+  getProjectDiff(name: string): Promise<ProjectDiffResponse> {
+    return this.request<ProjectDiffResponse>(`/api/project/diff?name=${encodeURIComponent(name)}`);
   }
 
   getInbox(): Promise<InboxResponse> {

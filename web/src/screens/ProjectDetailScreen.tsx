@@ -90,6 +90,12 @@ export function ProjectDetailScreen(props: {
         <ActionButton label="Open" variant="primary" onClick={() => handleDispatch("open")} />
       </div>
 
+      {detail.git_branch && (
+        <div className="card-actions detail-actions">
+          <ActionButton label="View diff" onClick={() => navigate({ screen: "diff", project: detail.name })} />
+        </div>
+      )}
+
       <p className="working-dir muted">{detail.working_dir}</p>
     </div>
   );

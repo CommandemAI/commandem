@@ -1,0 +1,79 @@
+{
+  "$id": "https://commandem.app/contract/project_diff.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/project/diff: one project's uncommitted changes, redacted and capped, as a per-file list (file list first, then that file's hunks). Generated from internal/contract.ProjectDiffResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "dirty": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string"
+    },
+    "files": {
+      "items": {
+        "properties": {
+          "additions": {
+            "type": "integer"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "deletions": {
+            "type": "integer"
+          },
+          "old_path": {
+            "type": "string"
+          },
+          "patch": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "staged": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "additions",
+          "deletions",
+          "patch",
+          "path",
+          "staged",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "project": {
+      "type": "string"
+    },
+    "total_files": {
+      "type": "integer"
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "working_dir": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "dirty",
+    "files",
+    "project",
+    "working_dir"
+  ],
+  "title": "commandem /api/project/diff v1",
+  "type": "object"
+}

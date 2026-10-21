@@ -198,6 +198,7 @@ func TestRealHandlerOutputValidatesAgainstContractSchema(t *testing.T) {
 	}{
 		{"status", "/api/status"},
 		{"inbox", "/api/inbox"},
+		{"project_diff", "/api/project/diff?name=fixture-project"},
 	}
 
 	for _, c := range cases {

@@ -313,6 +313,60 @@ button { font: inherit; color: inherit; }
 .roadmap-due-overdue { color: var(--cmd-status-bad); font-size: 0.75rem; font-weight: 600; }
 .roadmap-due-soon { color: var(--cmd-status-warn); font-size: 0.75rem; }
 
+/* ---- Diff (a project's own uncommitted changes; read-only) ---- */
+.diff-summary { margin-bottom: 10px; }
+.diff-file-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.diff-file-row { margin: 0; }
+.diff-file-btn {
+  width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
+  padding: 12px 14px; border-radius: var(--cmd-radius); background: var(--cmd-surface);
+  border: 1px solid var(--cmd-border); color: var(--cmd-fg); cursor: pointer; font-size: 0.85rem;
+}
+/* The glyph is a NON-COLOR marker (a real character: +/M/-/R), so the
+ * color here is a reinforcement, never the only signal -- labels.ts's
+ * formatDiffFileStatus doc comment states the same invariant. */
+.diff-file-glyph {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700;
+  flex-shrink: 0; width: 1.4em; text-align: center;
+}
+.diff-file-glyph-added { color: var(--cmd-status-good); }
+.diff-file-glyph-deleted { color: var(--cmd-status-bad); }
+.diff-file-glyph-modified { color: var(--cmd-status-warn); }
+.diff-file-glyph-renamed { color: var(--cmd-accent); }
+.diff-file-path {
+  flex: 1; min-width: 0; overflow-wrap: break-word;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.82rem;
+}
+.diff-file-stat {
+  flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.72rem; color: var(--cmd-fg-dim);
+}
+.diff-file-staged {
+  font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 1px 5px; border-radius: 4px; background: rgba(58,134,255,0.15); color: var(--cmd-accent);
+}
+.diff-file-heading {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1rem; word-break: break-all;
+}
+.diff-file-sub { margin: 4px 0 10px; }
+.diff-truncated-note { word-break: break-word; }
+/* The patch is ONE text block per file (render-performance doctrine: "a
+ * scrolled region renders as a document, never a stack of composed rows"
+ * -- CLAUDE.md, and docs/design-web-client.md section 2.8 names this
+ * exact screen). Horizontal scroll rather than wrapping: a unified diff's
+ * leading +/-/space column is meaningful indentation, and wrapping it
+ * would make long lines misread as a different line's content. */
+.diff-patch {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.78rem; line-height: 1.5;
+  white-space: pre; overflow-x: auto; background: var(--cmd-input-bg); border-radius: var(--cmd-radius);
+  padding: 10px 12px; border: 1px solid var(--cmd-border);
+}
+.diff-patch span { display: block; }
+.diff-line-add { background: rgba(6,214,160,0.12); color: var(--cmd-status-good); }
+.diff-line-del { background: rgba(239,71,111,0.12); color: var(--cmd-status-bad); }
+.diff-line-hunk { color: var(--cmd-accent); font-weight: 600; }
+.diff-line-meta { color: var(--cmd-fg-dim); }
+
 /* ---- Settings ---- */
 .settings-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; gap: 8px; }
 .settings-device-name { font-weight: 600; }

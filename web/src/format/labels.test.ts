@@ -4,6 +4,8 @@ import type { InboxItem, ProjectRow, Receipt, RunRow } from "../api/types";
 import {
   formatAge,
   formatAttentionReason,
+  formatDiffFileStatus,
+  formatDiffStat,
   formatDispatchActionLabel,
   formatDurationSeconds,
   formatGitState,
@@ -270,4 +272,31 @@ test("formatMissionDue: further out renders a plain short date, flagged neither 
   assert.equal(due.label, "Due Dec 25");
   assert.equal(due.overdue, false);
   assert.equal(due.dueSoon, false);
+});
+
+test("formatDiffFileStatus: each known status has a plain-language label and a non-color glyph", () => {
+  assert.deepEqual(formatDiffFileStatus("added"), { label: "Added", glyph: "+" });
+  assert.deepEqual(formatDiffFileStatus("modified"), { label: "Modified", glyph: "M" });
+  assert.deepEqual(formatDiffFileStatus("deleted"), { label: "Deleted", glyph: "−" });
+  assert.deepEqual(formatDiffFileStatus("renamed"), { label: "Renamed", glyph: "R" });
+});
+
+test("formatDiffFileStatus: an unrecognized status still renders something sensible, not the raw enum", () => {
+  const got = formatDiffFileStatus("something-future");
+  assert.notEqual(got.label, "something-future");
+  assert.ok(got.label.length > 0);
+});
+
+test("formatDiffStat: additions and deletions render as +N/-M, omitting a zero side", () => {
+  assert.equal(formatDiffStat({ additions: 3, deletions: 1 }), "+3 -1");
+  assert.equal(formatDiffStat({ additions: 5, deletions: 0 }), "+5");
+  assert.equal(formatDiffStat({ additions: 0, deletions: 9 }), "-9");
+});
+
+test("formatDiffStat: no line changes (a pure rename) says so in words, never a blank stat", () => {
+  assert.equal(formatDiffStat({ additions: 0, deletions: 0 }), "no line changes");
+});
+
+test("formatDiffStat: a binary file says so instead of a meaningless 0/0 count", () => {
+  assert.equal(formatDiffStat({ additions: 0, deletions: 0, binary: true }), "binary");
 });

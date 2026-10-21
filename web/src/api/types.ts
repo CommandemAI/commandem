@@ -42,6 +42,7 @@ import type { CommandemApiInboxV1 } from "../../../contract/gen/typescript/inbox
 import type { CommandemApiPairDevicesV1 } from "../../../contract/gen/typescript/pair_devices";
 import type { CommandemPOSTApiPairResponseV1 } from "../../../contract/gen/typescript/pair_response";
 import type { CommandemApiProjectV1 } from "../../../contract/gen/typescript/project";
+import type { CommandemApiProjectDiffV1 } from "../../../contract/gen/typescript/project_diff";
 import type { CommandemApiQueueV1 } from "../../../contract/gen/typescript/queue";
 import type { CommandemApiRoadmapV1 } from "../../../contract/gen/typescript/roadmap";
 import type { CommandemApiStatusV1 } from "../../../contract/gen/typescript/status";
@@ -59,6 +60,14 @@ export type FleetAttentionItem = NonNullable<StatusResponse["fleet_attention"]>[
 
 export type ProjectDetail = CommandemApiProjectV1;
 export type ProjectCheck = NonNullable<ProjectDetail["checks"]>[number];
+
+// ---- GET /api/project/diff ----------------------------------------------
+
+export type ProjectDiffResponse = CommandemApiProjectDiffV1;
+type RawProjectDiffFile = NonNullable<ProjectDiffResponse["files"]>[number];
+export type ProjectDiffFile = RawProjectDiffFile & {
+  status: "added" | "modified" | "deleted" | "renamed" | string;
+};
 
 // ---- GET /api/queue ------------------------------------------------------
 

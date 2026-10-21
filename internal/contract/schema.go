@@ -201,6 +201,12 @@ func Payloads() []PayloadSpec {
 			Description: "Successful one-time code exchange for a revocable per-device token, scope, and server dispatch ceiling. Generated from internal/contract.PairResponse; do not hand-edit.",
 			Type:        reflect.TypeOf(PairResponse{}),
 		},
+		{
+			ID:          "project_diff",
+			Title:       "commandem /api/project/diff v1",
+			Description: "Body of GET /api/project/diff: one project's uncommitted changes, redacted and capped, as a per-file list (file list first, then that file's hunks). Generated from internal/contract.ProjectDiffResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(ProjectDiffResponse{}),
+		},
 	}
 }
 
