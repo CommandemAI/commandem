@@ -306,6 +306,57 @@ func TestFrontmatter(t *testing.T) {
 	})
 }
 
+// TestRecipeTitleFacet pins the optional `title` facet (the storefront's
+// human-readable display name, distinct from the slug `Name`): parsed from
+// both encodings, absent when unset, stripped from the template either way,
+// and byte-for-byte round-trippable through ToMarkdown (the PRF guarantee
+// TestToMarkdownRoundTrip/TestBundleRoundTrip already pin for every other
+// facet, extended here to the new one before it ships on any builtin).
+func TestRecipeTitleFacet(t *testing.T) {
+	t.Run("TOML title parses and strips", func(t *testing.T) {
+		raw := "+++\ntitle = \"Backend API Service\"\ntags  = [\"api\"]\n+++\nBody {{project}}.\n"
+		r := parse("x", raw, true)
+		if r.Title != "Backend API Service" {
+			t.Errorf("title = %q", r.Title)
+		}
+		if strings.Contains(r.Template, "title") {
+			t.Errorf("title leaked into template: %q", r.Template)
+		}
+	})
+
+	t.Run("YAML title parses to the same value as TOML", func(t *testing.T) {
+		tomlRaw := "+++\ntitle = \"Backend API Service\"\n+++\nBody.\n"
+		yamlRaw := "---\ntitle: Backend API Service\n---\nBody.\n"
+		tr := parse("x", tomlRaw, true)
+		yr := parse("x", yamlRaw, true)
+		if tr.Title != yr.Title || tr.Title != "Backend API Service" {
+			t.Errorf("title mismatch: toml=%q yaml=%q", tr.Title, yr.Title)
+		}
+	})
+
+	t.Run("absent title is back-compatible", func(t *testing.T) {
+		r := parse("x", "+++\ntags = [\"a\"]\n+++\nBody.\n", true)
+		if r.Title != "" {
+			t.Errorf("title = %q, want empty", r.Title)
+		}
+	})
+
+	t.Run("round-trips through ToMarkdown and the bundle", func(t *testing.T) {
+		r := Recipe{Name: "x", Title: "Backend API Service", Tags: []string{"api"}, Template: "Body.\n"}
+		got := parse("x", ToMarkdown(r), true)
+		if got.Title != r.Title {
+			t.Errorf("ToMarkdown round-trip title = %q, want %q", got.Title, r.Title)
+		}
+		rec := toRecord(r)
+		if rec.Title != r.Title {
+			t.Errorf("bundle Record.Title = %q, want %q", rec.Title, r.Title)
+		}
+		if back := rec.ToRecipe(); back.Title != r.Title {
+			t.Errorf("Record.ToRecipe().Title = %q, want %q", back.Title, r.Title)
+		}
+	})
+}
+
 // TestRecipeYAMLFrontMatter pins the `--- YAML ---` alternative to `+++
 // TOML +++` (owner decision D1, 2026-10-13): same facets, same strip
 // contract, same non-fatal-malformed handling -- plus the Norway-problem
@@ -425,7 +476,7 @@ func containsRecipe(rs []Recipe, name string) bool {
 // PRF format is supposed to preserve. Builtin is excluded on purpose (it's a
 // local property that does not round-trip).
 func sameFacets(a, b Recipe) bool {
-	if a.Name != b.Name || a.Description != b.Description ||
+	if a.Name != b.Name || a.Title != b.Title || a.Description != b.Description ||
 		a.Category != b.Category || a.Stack != b.Stack || a.Level != b.Level ||
 		a.Version != b.Version ||
 		strings.TrimRight(a.Template, "\n") != strings.TrimRight(b.Template, "\n") {

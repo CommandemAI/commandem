@@ -38,6 +38,14 @@ type Recipe struct {
 	// project) vs "starter" (a build-a-new-project blueprint). Additive
 	// --json key; derived from the name prefix (Category).
 	Category string `json:"category"`
+	// Title is an optional human-readable display name ("Backend API
+	// Service") distinct from Name (the lower-kebab slug a filename and a
+	// `recipe run <name>` invocation both key on). Surfaces the storefront's
+	// "a human title, slug shown small" pattern (docs/design-marketplace-
+	// preview.md) without renaming anything a script or filename depends on.
+	// Additive/omitempty -- a recipe with no `title` facet simply has none,
+	// and every caller falls back to humanizing Name.
+	Title string `json:"title,omitempty"`
 	// Facets from an optional `+++ TOML +++` frontmatter block, for the
 	// searchable public gallery: free-form Tags, the primary Stack
 	// (go/astro/nextjs/...), and a difficulty Level. All additive/omitempty
@@ -94,6 +102,7 @@ var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
 // struct either way, so a recipe authored for a different marketplace's
 // skill/agent convention is accepted as written.
 type recipeFacets struct {
+	Title      string   `toml:"title" yaml:"title"`
 	Tags       []string `toml:"tags" yaml:"tags"`
 	Stack      string   `toml:"stack" yaml:"stack"`
 	Level      string   `toml:"level" yaml:"level"`
@@ -140,6 +149,7 @@ func parseFrontmatter(raw string, r *Recipe) string {
 		err = frontmatter.DecodeYAML([]byte(block), &fm)
 	}
 	if err == nil {
+		r.Title = fm.Title
 		r.Tags, r.Stack, r.Level, r.Version = fm.Tags, fm.Stack, fm.Level, fm.Version
 		r.MCPServers, r.Globs = fm.MCPServers, fm.Globs
 	}

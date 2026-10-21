@@ -22,6 +22,7 @@ One markdown file, `<name>.md`. Optional headers, then the body:
 
 ```markdown
 +++
+title = "SaaS Dashboard"
 tags  = ["web", "app", "dashboard", "auth"]
 stack = "nextjs"
 level = "advanced"
@@ -32,7 +33,12 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 ```
 
 - **`+++ … +++` (optional) — TOML frontmatter**, the facets. All fields
-  optional: `tags` (string array), `stack` (primary tech), `level`
+  optional: `title` (a human-readable display name, distinct from the
+  lower-kebab `name`/filename a `recipe run <name>` invocation keys on --
+  the Commandem Marketplace storefront shows this prominently with the slug
+  demoted small, docs/design-marketplace-preview.md; a recipe with no
+  `title` falls back to a humanized form of its name), `tags` (string
+  array), `stack` (primary tech), `level`
   (`beginner`|`intermediate`|`advanced`). Reuses the TOML dependency commandem
   already has.
 - **`--- … ---` (optional, equivalent) — YAML frontmatter**, the same
@@ -94,6 +100,7 @@ A versioned JSON container of many recipes — what `recipe export` writes and
   "recipes": [
     {
       "name": "site-dashboard",
+      "title": "SaaS Dashboard",
       "description": "Starter: an authenticated SaaS-style dashboard ...",
       "category": "starter",
       "tags": ["web", "app", "dashboard", "auth"],
