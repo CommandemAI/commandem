@@ -29,13 +29,14 @@ type Finding struct {
 }
 
 type ScanResult struct {
-	SchemaVersion     int            `json:"schema_version"`
-	FilesScanned      int            `json:"files_scanned"`
-	BytesScanned      int64          `json:"bytes_scanned"`
-	Findings          []Finding      `json:"findings"`
-	Counts            map[string]int `json:"counts"`
-	RestrictedContext bool           `json:"restricted_context"`
-	Truncated         bool           `json:"truncated"`
+	SchemaVersion     int               `json:"schema_version"`
+	FilesScanned      int               `json:"files_scanned"`
+	BytesScanned      int64             `json:"bytes_scanned"`
+	Findings          []Finding         `json:"findings"`
+	Counts            map[string]int    `json:"counts"`
+	RestrictedContext bool              `json:"restricted_context"`
+	RestrictedSources RestrictedSources `json:"restricted_sources,omitempty"`
+	Truncated         bool              `json:"truncated"`
 }
 
 type ScanOptions struct {
@@ -185,7 +186,7 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 		result.BytesScanned += int64(len(data))
 		restricted := matchesRestrictedPath(rel, policy.RestrictedPaths)
 		if restricted {
-			result.RestrictedContext = true
+			result.AddRestrictedSource(RestrictedObservedPath)
 			addFinding(&result, Finding{Category: "restricted_path", Kind: "configured_path", Severity: "high", Path: rel})
 		}
 		scanText(&result, string(data), rel, patterns)

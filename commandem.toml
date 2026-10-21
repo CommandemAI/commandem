@@ -22847,6 +22847,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-49a4362a"
     title = "After graceful privacy UI lands, implement default-off exact-project ordinary override and separate Confidential/Restricted override, frozen at owner authorization; no credential/Strict lift; qualify required RED controls and per-use audit/disclosure."
 
+  [[mission.task]]
+    id = "t-ec9076a5"
+    title = "Add typed privacy refusal causes, preserved restricted-context provenance and pure override eligibility/frozen selection helpers; keep launch checks unchanged and no preference writer or provider wiring."
+
   [[mission.comment]]
     text = "First bounded unit: current-source audit-failure matrix qualified RED (6 lost refusals,10 missing categorical causes/path disclosure;5healthy+malformed opposite PASS), same-assertion matching17/17nodes GREEN. Privacygate+receipt exact75IDs normal/race PASS, fake audit-consumer regressions PASS, CLI build PASS. Preserve known Refusal and raw I/O causal chain, display only fixed audit categories; audit failures always remain errors. No preferences/override/classification/UI changes. Normal hooks pending; task af239b39 remains pending host integration. Default-scope and Confidential/Restricted owner option cards unanswered."
     at = "2026-10-21T16:59:30Z"
@@ -22870,6 +22874,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Graceful inline privacy candidate focused-qualified: actual Go221racePASS/vet/build/contracts36PASS; native26newmethodsPASS incl actualsend/manualdraft/heldready suppression/steerstatus, combined109methods108PASS+1inerthelperSKIP/0FAIL. First broader run exposed7stale previewmethods/11assertions, identical on coordinator fullmainfdec066f/5sourcefiles exact17802; ownzero-filterINVALID/queuedr2cancel retained; separate test-only header-contract repair preserves all state/permission checks and fullAX evidence. Prior regression/invalidattempts retained. Normal hooks run next; t-b91 remains pending coordinator host integration/captures. Owner preferences not implemented; pure typed-causes/eligibility follow only after gracefulUIlands. Markdown03e390 host40+28 accepted; its task is absent on this oldbase and must be closed on integration main, not recreated here."
     at = "2026-10-21T19:20:08Z"
+
+  [[mission.comment]]
+    text = "Approved independent pure Go slice (coordinator 2026-10-21, may start during graceful UI host acceptance): typed comparable primary cause/requirement origin, restricted scan provenance preserving legacy unknown, pure eligibility and copied exact-project/provider/Profile/mode/policy selection binding. Existing launch/acknowledgement/audit decisions unchanged; no preference writer or provider wiring. Existing-API metadata baseline19failed/1healthy ->same20GREEN; new-feature omission controls14healthy/8failed discriminate missing Profile check, separate classified choice and masked Strict, then restored matchingGREEN. Final same216 affected IDs normal/race PASS,169runtime/CLI race PASS,vet/build/design gate PASS. Draft/source-ready only, task ec9076a5 and full override task49a4362a remain pending host acceptance/runtime wiring. Evidence codex-privacy-override-causes-20261021; not an egress grant or settings-enforcement claim."
+    at = "2026-10-21T22:59:10Z"
 
 [[mission]]
   id = "m-909cf4ef"
