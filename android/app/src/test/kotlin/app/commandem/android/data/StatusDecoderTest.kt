@@ -149,4 +149,44 @@ class StatusDecoderTest {
         val status = StatusDecoder.decode(raw)
         assertEquals(Bucket.UNKNOWN, status.attention.single().bucket)
     }
+
+    // -- Coordinator reconciliation, 2026-10-21 (Mission m-de50a0d6, task
+    // t-d4d95bd5): "a bad item drops one row not the screen". Seen RED
+    // against the pre-fix decoder (one `decodeFromString(Status.
+    // serializer(), raw)` call): both cases below threw
+    // kotlinx.serialization.SerializationException ("Expected class
+    // Attention as the serial name ... but input is a JsonPrimitive")
+    // and surfaced as a whole-screen LoadState.Error, dropping the
+    // SIBLING valid projects in the same bucket along with the one
+    // malformed element. Green after StatusDecoder.decode started
+    // sanitizing each bucket via sanitizeListField before the single
+    // whole-object typed decode (LenientListDecoding.kt).
+
+    @Test
+    fun decodeDropsOneMalformedAttentionItemButKeepsItsSiblings() {
+        val raw = """
+            {"attention":[
+                {"name":"good-project-1","bucket":"attention","summary":"fine"},
+                "this element is not even an object -- a drifted server bug",
+                {"name":"good-project-2","bucket":"attention","summary":"also fine"}
+              ],
+             "active":[],"idle":[],"ts":"2026-10-14T00:00:00Z","refresh_ms":3000}
+        """.trimIndent()
+        val status = StatusDecoder.decode(raw)
+        assertEquals(listOf("good-project-1", "good-project-2"), status.attention.map { it.name })
+    }
+
+    @Test
+    fun decodeMalformedItemInOneBucketNeverAffectsAnotherBucket() {
+        val raw = """
+            {"attention":["not-an-object"],
+             "active":[{"name":"active-project","bucket":"active","summary":"fine"}],
+             "idle":[{"name":"idle-project","bucket":"idle","summary":"fine"}],
+             "ts":"2026-10-14T00:00:00Z","refresh_ms":3000}
+        """.trimIndent()
+        val status = StatusDecoder.decode(raw)
+        assertEquals(0, status.attention.size)
+        assertEquals(listOf("active-project"), status.active.map { it.name })
+        assertEquals(listOf("idle-project"), status.idle.map { it.name })
+    }
 }
