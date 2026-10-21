@@ -113,13 +113,15 @@ const (
 )
 
 type Decision struct {
-	Decision          DecisionName   `json:"decision"`
-	Classification    Classification `json:"classification"`
-	ObservedPosture   Status         `json:"observed_posture"`
-	RequiredPosture   Status         `json:"required_posture"`
-	Reason            string         `json:"reason"`
-	FindingCount      int            `json:"finding_count"`
-	RestrictedContext bool           `json:"restricted_context"`
+	Decision          DecisionName      `json:"decision"`
+	Classification    Classification    `json:"classification"`
+	ObservedPosture   Status            `json:"observed_posture"`
+	RequiredPosture   Status            `json:"required_posture"`
+	Reason            string            `json:"reason"`
+	FindingCount      int               `json:"finding_count"`
+	RestrictedContext bool              `json:"restricted_context"`
+	Cause             DecisionCause     `json:"cause"`
+	RequirementSource RequirementSource `json:"requirement_source"`
 }
 
 // EvaluateProject is the no-egress preview used by the CLI and composer. It
@@ -128,6 +130,12 @@ type Decision struct {
 func EvaluateProject(policy ProjectPolicy, posture Status, scan ScanResult) Decision {
 	classification := policy.EffectiveClassification()
 	required := policy.EffectiveMinimumPosture()
+	source := RequirementNone
+	if policy.MinimumPosture != "" {
+		source = RequirementExplicit
+	} else if classification == ClassificationConfidential || classification == ClassificationRestricted {
+		source = RequirementClassification
+	}
 	decision := Decision{
 		Decision:          DecisionAllow,
 		Classification:    classification,
@@ -136,10 +144,13 @@ func EvaluateProject(policy ProjectPolicy, posture Status, scan ScanResult) Deci
 		FindingCount:      len(scan.Findings),
 		RestrictedContext: scan.RestrictedContext,
 		Reason:            "project posture requirement satisfied",
+		Cause:             CauseSatisfied,
+		RequirementSource: source,
 	}
 	for _, finding := range scan.Findings {
 		if finding.Category == "credential" {
 			decision.Decision = DecisionBlock
+			decision.Cause = CauseCredential
 			decision.Reason = "credential-like material must not leave the workspace"
 			return decision
 		}
@@ -147,19 +158,32 @@ func EvaluateProject(policy ProjectPolicy, posture Status, scan ScanResult) Deci
 	if scan.RestrictedContext && required == StatusUnknown {
 		required = StatusVerifiedNoTraining
 		decision.RequiredPosture = required
+		decision.RequirementSource = RequirementRestricted
 	}
 	if !postureSatisfies(posture, required) {
 		decision.Decision = DecisionBlock
+		switch decision.RequirementSource {
+		case RequirementExplicit:
+			decision.Cause = CauseMinimumPosture
+		case RequirementClassification:
+			decision.Cause = CauseClassificationPosture
+		case RequirementRestricted:
+			decision.Cause = CauseRestrictedContext
+		default:
+			decision.Cause = CauseProviderPosture
+		}
 		decision.Reason = fmt.Sprintf("provider posture %s does not satisfy %s", posture, required)
 		return decision
 	}
 	if len(policy.Categories) > 0 && (classification == ClassificationPublic || classification == ClassificationInternal) {
 		decision.Decision = DecisionRequireAck
+		decision.Cause = CauseSensitiveCategories
 		decision.Reason = "project declares sensitive data categories; confirm classification before launch"
 		return decision
 	}
 	if len(scan.Findings) > 0 && (classification == ClassificationPublic || classification == ClassificationInternal) {
 		decision.Decision = DecisionRequireAck
+		decision.Cause = CauseSensitiveFindings
 		decision.Reason = "local scan found sensitive context; review findings before launch"
 	}
 	return decision
@@ -179,6 +203,8 @@ func ApplyMode(decision Decision, mode Mode) (Decision, error) {
 			decision.ObservedPosture != StatusVerifiedNoTraining &&
 			decision.ObservedPosture != StatusAttestedNoTraining {
 			decision.Decision = DecisionBlock
+			decision.Cause = CauseStrictMode
+			decision.RequirementSource = RequirementStrict
 			decision.RequiredPosture = StatusAttestedNoTraining
 			decision.Reason = "Strict Privacy requires a local or no-training Profile"
 		}

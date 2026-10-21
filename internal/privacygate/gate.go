@@ -224,8 +224,13 @@ func Decide(req Request) (Result, error) {
 		}
 		scan = mergeScans(scan, workspace)
 	}
-	if req.OpaqueWorkspace && (policy.EffectiveClassification() == privacy.ClassificationRestricted || len(policy.RestrictedPaths) > 0) {
-		scan.RestrictedContext = true
+	if req.OpaqueWorkspace {
+		if policy.EffectiveClassification() == privacy.ClassificationRestricted {
+			scan.AddRestrictedSource(privacy.RestrictedOpaqueClassification)
+		}
+		if len(policy.RestrictedPaths) > 0 {
+			scan.AddRestrictedSource(privacy.RestrictedOpaquePath)
+		}
 	}
 	decision := privacy.EvaluateProject(policy, posture.Status, scan)
 	decision, err = privacy.ApplyMode(decision, mode)
@@ -243,6 +248,7 @@ func mergeScans(prompt, workspace privacy.ScanResult) privacy.ScanResult {
 		Findings:          append(append([]privacy.Finding{}, prompt.Findings...), workspace.Findings...),
 		Counts:            map[string]int{},
 		RestrictedContext: prompt.RestrictedContext || workspace.RestrictedContext,
+		RestrictedSources: prompt.NormalizedRestrictedSources() | workspace.NormalizedRestrictedSources(),
 		Truncated:         prompt.Truncated || workspace.Truncated,
 	}
 	for _, counts := range []map[string]int{prompt.Counts, workspace.Counts} {
