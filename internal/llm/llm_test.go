@@ -184,6 +184,10 @@ func TestClaudeAndCodexArgvGuardLeadingDashPrompt(t *testing.T) {
 // contacted when COMMANDEM_CLAUDE_BIN/COMMANDEM_CODEX_BIN pin this script).
 func fakeCLIRejectsUnguardedDashScript() string {
 	return `#!/bin/sh
+# Drain stdin first, as the real CLIs do: the prompt now travels on stdin,
+# and a child that exits without reading races os/exec's stdin copy (the
+# "input transport incomplete" guard then fires under load).
+cat >/dev/null
 saw_dashdash=0
 last=""
 for a in "$@"; do
