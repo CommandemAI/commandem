@@ -18715,6 +18715,26 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "S11 web-stop follow-up (claude-swarmstop): the Mission's own S11 test list named TestWebSwarmStopNeedsAllowDispatch, left undone by the read-only lane per web_swarms.go's doc comment. Implemented: a --swarm carve-out on the existing /api/dispatch kill action (webDispatchArgv in web.go; reuses killSwarmMembers/commandem kill --swarm verbatim, no duplicate logic), gated by --allow-dispatch + per-device dispatch scope via the existing webRoutes table (no new route). Tests added in cmd/commandem/web_swarm_stop_test.go: argv shape + injection/length validation, TestWebSwarmStopNeedsAllowDispatch (403), read-scoped-device 403 + dispatch-scoped-device 200, TestWebSwarmStopSuccessPath (seeded swarm + fake in-flight worker keyed to the test's own pid, no real agent spawn; verified via execVerb that the real kill --swarm path marks the run Killed and sets StopRequested), and a bad-ref 400 case. steer/budget/add remain out of scope (spend/dispatch-changing, per the task). web/dist client UI left to a later lane -- no stop control exists in web/'s P2 design yet."
     at = "2026-10-21T04:29:38Z"
 
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-017aeaf0 (S10, merge assistance) verified OPEN, correctly so, but with substantial internal plumbing already shipped piecewise via the bounded S10a-e sub-tasks: internal/swarmmerge/{plan,guard,execute,branches,evidence}.go all exist and are tested (plan.go, guard.go+guard_git.go, execute.go, branches.go+branches_git.go, evidence.go+evidence_json.go). What is missing: cmd/commandem/swarm_merge.go (the public CLI verb) does not exist at all -- there is no user-reachable 'swarm merge' command yet, confirming S10 is genuinely not shippable/usable end-to-end."
+    at = "2026-10-21T04:34:29Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-e9f5bc30 (S10f, caller-authorized fixed-extent regular-file evidence capture) verified OPEN, correctly so. internal/swarmmerge/evidence.go implements EvidenceBytesInput for CALLER-SUPPLIED bytes (the S10e scope, already DONE), but no function exists that CAPTURES evidence by reading a regular file path at a fixed extent -- grep for Capture/os.Open/os.ReadFile/IsRegular in swarmmerge/*.go (excluding git_exec.go's unrelated regular-file checks) found nothing matching this task's described capability."
+    at = "2026-10-21T04:34:30Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-77f37ae5 (S13), t-df61990d (S14), t-77abeb54 (S15), t-e1ce7205 (S16) verified OPEN, correctly so -- zero Swift work started. grep across menubar/Sources for FleetArea, SwarmsModel, SwarmListDoc, SwarmLiveDoc/View, SwarmReportDoc/View, SwarmTemplatesView found no matches. No Swarms UI exists in the menubar app."
+    at = "2026-10-21T04:34:33Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-6bd8780b (S18, unattended local-agent tool execution) verified OPEN, correctly so. internal/agents/localagent.go's header comment still reads verbatim 'Unwatched and plan turns remain chat-only' -- the exact evidence cited in the task description -- confirming no unattended local-tool executor has landed. No UnattendedLocalTurnWritesConfinedFile/UnattendedLocalTurnRefusesPathEscape/UnattendedLocalTurnHasNoShell tests exist anywhere."
+    at = "2026-10-21T04:34:34Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION SUMMARY (claude-rmreconcile, 2026-10-21): audited all 7 remaining open tasks (after S8/S11/S12 closed) with checked code+test evidence. All 7 confirmed genuinely open -- no misclassification found. S10 has substantial internal/swarmmerge plumbing already shipped piecewise (plan/guard/execute/branches/evidence) but no public CLI verb yet; S10f's file-capture capability is not built; S13-S16 (Swift Fleet/Live/Report/Templates UI) have zero Swift files; S18 (unattended local tool execution) is explicitly still chat-only per the code's own comment."
+    at = "2026-10-21T04:34:36Z"
+
 [[mission]]
   id = "m-58d35481"
   title = "Spend the $300 API credit allocation (+ $170 cloud-session credit)"
@@ -18834,6 +18854,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-369156af"
     title = "G2 (claude): internal/setupstate model + catalog + bounded free-probe runner + last-real-use evidence; red-first TestNoSecretInItems/TestProbeTimeoutYieldsUnknown/TestLastRealUseOverridesStatus"
+    done = true
 
   [[mission.task]]
     id = "t-a085603c"
@@ -19028,6 +19049,54 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     text = "Accepted-land reconciliation 2026-10-20: optional billing metadata fix 8c69b9ad entered integrate7 via 73fad68c / main 865335c8, all current ancestors. Original actual unit/E2E tests remain exact; retained 13 unit + 16 E2E semantic RED leaves and matching 62/93 PASS, 0 FAIL/SKIP, plus original normal hook exit 0. Later shared agentaccount.ClaudeStatus retains independent optional decoding and strict core/API-first/privacy policy; whole model.go byte equality is not claimed. Close only t-86fc0a8d; parent M777 remains now with G5/G7/G8 and wizard/producer/banner work open. Historical draft, raw failures and coverage limits retained; no new run, provider, live account/billing certification or install."
     at = "2026-10-20T20:57:39Z"
 
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): G2 verified SHIPPED for its stated scope. internal/setupstate package: Inventory()/AgentProfile/ItemEvidence/InventoryReport (inventory.go, model+catalog of setup item kinds -- OmittedKinds discloses the 6 kinds not yet probed), ProbeRunner with bounded timeout (probe.go), LastUse last-real-use-overrides-status evidence (evidence.go). Introduced in commit 04b56e241 ('feat(cli): add read-only agent setup inventory'). Tests confirmed passing 2026-10-21, functionally matching the task's named acceptance criteria (TestNoSecretInItems/TestProbeTimeoutYieldsUnknown/TestLastRealUseOverridesStatus) under their shipped names: TestSetupInventoryScopedEvidenceAndSecretFree, TestSetupProbeNativeResultsAndTimeout, TestSetupInventoryLastRealUseOverridesStatus (all PASS). Caching, infra/permissions binding, and the interactive wizard remain separately tracked under G3/G8/G9. Task 6 marked done."
+    at = "2026-10-21T04:32:17Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-a085603c (G3, setup verb) verified PARTIAL, correctly left open. --json/--check/--only (agents, gh) are shipped and working (cmd/commandem/setup.go); the registered verb's own help text literally discloses 'Other kinds and interactive setup are not implemented.' --live, --refresh, and the TTY-only interactive walk do not exist."
+    at = "2026-10-21T04:33:24Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-ddd3ab62 (G4, secret verb) verified OPEN, correctly so -- genuinely unstarted. No internal/secretstore package and no 'secret' cobra command registered anywhere in cmd/commandem."
+    at = "2026-10-21T04:33:25Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-62a89c22 (G5) verified PARTIAL, correctly left open. doctor --deps IS routed through setupstate (cmd/commandem/doctor.go:100,105, depsAuditWithSetup). clis.go has zero setupstate references -- it is NOT routed, so the task's own 'no duplicate probes' goal (doctor and clis sharing one probe) is not yet true."
+    at = "2026-10-21T04:33:27Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-00ff8435 (G7) verified PARTIAL, correctly left open. The auth-failure alert runtime is fully built and heavily tested (internal/agents/authfail.go + authfailure_runtime.go/authfailure_context.go, 15+ tests PASS including TestRuntimeAuthFinalProviderFailures, TestSignInFixNamesTheNodeRemedyOnlyOnANode), covering codex/gemini and SignInFix. The 'status banner N accounts need you' is NOT present in cmd/commandem/status.go (no matching string or logic found)."
+    at = "2026-10-21T04:33:40Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-ba7c7be8 (G8) verified PARTIAL, correctly left open. The Go-side permission catalog is shipped and tested (internal/setupstate/permissions.go, 9 tests PASS incl. TestPermissionsCatalogMarksFDANotNeededAndInputMonitoringTestOnly). But the reader has nothing to read end-to-end: no Swift permissions_report.json WRITER exists (S2 unstarted), so the reader is unexercised against a real report; contract/vocab.json parity with a Swift-side WireVocab also can't be confirmed since no Swift side exists yet."
+    at = "2026-10-21T04:33:41Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-86f08e16 (G9) verified PARTIAL, correctly left open. Only 2 of 6 named probes exist at all: gh (internal/setupstate/probes_infra.go, ParseGHStatus/GHProbeRunner, 5 tests PASS, exposed via 'setup --only gh') and aws sts (probes_aws.go, ParseAWSIdentity, tested) -- but aws has NO CLI exposure (no --only aws path in setup.go), consistent with t-d1606d3a's own disclosed 'no... public selector or collector' scope. wrangler whoami, Notion users/me, Linear viewer, and 'security find-identity' probes do not exist at all."
+    at = "2026-10-21T04:33:42Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-ef095726 (G10, default account to settings.toml / D8) verified OPEN, correctly so -- genuinely unstarted. No DefaultAccountFromPrefs or default-account field found in internal/support/prefs.go or cmd/commandem/dispatch_account.go."
+    at = "2026-10-21T04:33:54Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-33a9c3ba (S1), t-4b32bfc7 (S2), t-17a1f238 (S3), t-2e588317 (S4), t-edd40f8f (S6), t-8d0a93c1 (S7) verified OPEN, correctly so -- no matching Swift files exist anywhere in menubar/Sources (checked for PermissionState.swift, PermissionProbe.swift, TCCRowReader.swift, PermissionReportWriter.swift, GrantPanel.swift, AppTileDragSource.swift, AccountsPermissionsPane.swift, AccountsPermissionsRows.swift, AccountsPermissionsActions.swift -- none found)."
+    at = "2026-10-21T04:33:56Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-eb5c8876 (S5, passive mic/speech status + login-item deep link) verified OPEN, correctly so, despite a naming coincidence worth recording: menubar/Sources/CommandemMenuBar/VoiceInput.swift and MicSettings.swift already exist, but they are the PRE-EXISTING chat-dictation feature (active SFSpeechRecognizer.requestAuthorization -- an ACTIVE prompt, not a passive status read) and predate this wizard design. No MicStatusIsReadWithoutPrompt test exists; LoginItem.swift's existing .requiresApproval handling only skips re-registration, it does not open Settings via a deep link for this task's purpose."
+    at = "2026-10-21T04:33:57Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-613e681d (OWNER: decide D1-D8) verified correctly left open -- none of D1-D8 carry an explicit owner decision record anywhere checked (docs/design-accounts-wizard.md section 7 lists each with only a 'Recommendation' column, no 'DECIDED' marker; searched project memory under ~/.claude/projects/.../memory for any D1-D8/accounts-wizard decision, found nothing). This contrasts with design-agent-builder.md's own D4/D5/D6/D10, which ARE explicitly marked 'DECIDED 2026-10-15'. All 8 decisions (verb name, Keychain convention, attention-vs-banner, capacity fallback, Keychain ACL, tccutil offer, canary default, default-account home) remain genuinely pending owner sign-off, though D1 (verb name 'setup') and D4 (capacity: backoff by default) appear to have been adopted de facto in the shipped code without a recorded owner decision."
+    at = "2026-10-21T04:34:10Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION SUMMARY (claude-rmreconcile, 2026-10-21): audited all 16 open tasks with checked code+test evidence. Closed as SHIPPED: G2 (t-369156af) -- 1 task. Confirmed still open, with per-task evidence comments added: G3 (partial: --json/--check/--only shipped, --live/--refresh/interactive missing), G4 (unstarted), G5 (partial: doctor routed, clis not), G7 (partial: alert runtime shipped, banner missing), G8 (partial: catalog shipped, no Swift writer to read from), G9 (partial: 2 of 6 probes exist, only gh exposed via CLI), G10 (unstarted), S1-S7 (all unstarted, zero Swift files), OWNER D1-D8 (no recorded decision found anywhere). Net: 15 of 16 open tasks remain genuinely open."
+    at = "2026-10-21T04:34:11Z"
+
 [[mission]]
   id = "m-ad137ec2"
   design = "docs/design-agent-builder.md"
@@ -19106,10 +19175,12 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-141d3baa"
     title = "M3 (claude): fleet add --kind managed-agents, enqueue surface:project staging, runner session create, kill interrupt+archive, --deploy"
+    done = true
 
   [[mission.task]]
     id = "t-5923b717"
     title = "M4 (claude + owner go-ahead): pre-registered live sample on API credits with discrimination controls"
+    done = true
 
   [[mission.task]]
     id = "t-1f4d49eb"
@@ -19127,6 +19198,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-8198669e"
     title = "M3b originate export: ExportManaged only overlays an IMPORTED Managed object (A4 finding 2026-10-14: a locally authored definition is refused, 'lacks an explicit modeled configuration'). Build a create-from-local path that maps a commandem.agent definition to a new Managed agent (tools, permission policy per D7, model, system prompt) so agents --deploy (M3) can publish a locally authored agent; acceptance: a template-created agent exports to a valid Managed create payload checked against the documented schema, and the D7 permission mapping is tested"
+    done = true
 
   [[mission.task]]
     id = "t-28f63fe1"
@@ -19173,6 +19245,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-ddef79a0"
     title = "D10 (DECIDED 2026-10-15): recall scope over MCP defaults FLEET-WIDE (reverses the original own-project default) -- implement the narrowing preference: a global settings.toml default, a per-definition projects override, and a per-project opt-out of being recalled; coordinate with the lane already improving retrieval quality"
+    done = true
 
   [[mission.task]]
     id = "t-e4a6b060"
@@ -19458,6 +19531,54 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "T1 (t-facb3efd) closed. Scope check: the embedded template set is 15 slugs (TestTemplatesValidate), not the design doc's 14 -- owners-eye-doctor was added later by t-33230cfa. blank (row 0) has no outcome gate by design (TestBlankTemplateHasNoGateOrMultiagent). Of the remaining 14 gated templates, 3 already had real-evaluator red/green discrimination tests (TestDeepResearcherGateControls, TestBugHunterAuditorGateControls in templates_test.go; TestOwnerEyeDoctorGateDiscriminates in owners_eye_doctor_test.go). This unit wires the other 11, which already had testdata/gates/<slug>/{red,green} fixtures checked in but no test running them through gatecontract.Preflight: TestRemainingTemplateGateControls (table-driven, one subtest per slug: bug-repro, contract-deadline-tracker, data-analyst, demo-changelog-video, docs-issue-responder, incident-responder, spec-extractor, stack-monitor, swarm-lead, upstream-watchlist, weekly-retro), each building a real gatecontract.GateContract and running it through the real (non-stubbed) Preflight/RunControl. Verified by hand before trusting it: swapped every case's red/green fixture paths and confirmed all 11 then FAIL (checkers discriminate, not just default green). Added TestEveryTemplateGateIsDiscriminationTested as a drift guard (asserts every gated template has a registered discrimination test); verified it fails red when a slug is removed from its coverage map, then restored. go test -race ./internal/agentdef/... passes; go build ./... clean; gofmt/go vet clean. Commit 376a0d61 on agent/claude-agenttmpl (unlanded). Gap against the design list: none -- all 14 design-doc templates plus owners-eye-doctor now have gate discrimination coverage."
     at = "2026-10-21T03:21:30Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): M3 verified SHIPPED, not just bounded. fleet add --kind managed-agents (cmd/commandem/fleet.go:385-421), enqueue <surface>:<project> staging (cmd/commandem/agentq.go:474,643), runner session create with required budget (cmd/commandem/runner.go:403-404), kill --run interrupt-then-archive (cmd/commandem/managed_fleet.go:142-148), and --deploy (internal/agentdef/managed.go OriginateManaged) are all implemented and tested. Confirmed passing: test/e2e TestManagedAgentsEnqueueStagesWithNoPOST, TestManagedAgentsRunnerDispatchesWithBudget, TestManagedAgentsKillInterruptsThenArchives, TestManagedAgentsDefaultRunnerNeverSpends, TestManagedAgentsExplicitApproveDispatchesOnce (all PASS, run 2026-10-21). Task 15 marked done."
+    at = "2026-10-21T04:31:28Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): M4 verified SHIPPED. Pre-registered live sample ran with owner go-ahead, hard cap $1.20, never exceeded (total spend $0.23). See docs/data-managed-sample.md section 7 (live recheck 2026-10-20 20:23-20:48 UTC): all rows PASS (R0a/R0b/R1/R3/S/R2a'/R2b'/R2c'/S'), including deploy+link (R0a), budget_reached control (R1), end_turn success correctly classified (R3), and forced requires_action + deny (R2a'-c'). Commit 3a665c108 'mark four Managed M4 bugs verified live'. Task 16 marked done."
+    at = "2026-10-21T04:31:44Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): M3b verified SHIPPED. agentdef.OriginateManaged (internal/agentdef/managed.go:173) builds a fresh POST /v1/agents request from a locally-authored (never-imported) definition, reusing ExportManaged's wire-shape helpers; D7 permission-policy mapping implemented and tested. CLI: agents <project> --export <name> --to managed-agents --deploy [--execute] [--yes]. Shipped in commit d19bec84b ('answer Managed Agents tool confirmations and publish local definitions (M3c + M3b follow-up)'), with follow-up wire-shape fixes in 8d071f0fa/0298aee55. Tests confirmed passing 2026-10-21: internal/agentdef/originate_test.go (12/12 PASS, e.g. TestOriginateManagedBasicShape, TestOriginateManagedPermissionPolicyD7, TestOriginateManagedStdioMCPOmittedWithWarning), test/e2e/agentdef_deploy_test.go (7/7 PASS, e.g. TestAgentDeployExecuteCreatesAgent, TestAgentDeployExecuteGatedForUnattendedAndPlugin). Task 20 marked done."
+    at = "2026-10-21T04:31:55Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): D10 verified SHIPPED. All three parts implemented: (1) global settings.toml default -- internal/support/prefs.go RecallScope field + RecallScopeOrDefault, validated (invalid value degrades to fleet, disclosed). (2) per-definition projects override -- cmd/commandem/mcp_allowlist.go mcpClampRecallResults, enforced ahead of the recall_scope preference per the documented precedence chain. (3) per-project opt-out of being recalled -- internal/memory.SearchScoped's exclude map (the [memory] share convention), confirmed by TestSearchScopedExcludesOptedOutProjectFromOthers. CLI --scope flag + self-describing scope/reason output also shipped (cmd/commandem/recall_scope.go). Tests confirmed passing 2026-10-21: internal/memory/scope_test.go (7/7 PASS), cmd/commandem recall_scope_test.go (TestResolveRecallScopePrecedence 6/6 subtests PASS, TestRecallScopePrefsLockstep PASS, TestCmdRecallScopeFlagRestrictsToCallerProject PASS). Documented in full in CLAUDE.md 'How commandem recall scope works'. Task 30 marked done."
+    at = "2026-10-21T04:32:07Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-09e8ae90 (T2, Bug hunter flagship swarm template) verified OPEN, correctly so. Only the single-agent 'bug-hunter-auditor' template exists (internal/agentdef/templates/bug-hunter-auditor.toml, shipped separately under t-28f63fe1); no saved SWARM template exists anywhere (no ~/Library/.../commandem/swarm_templates dir on this machine -- no swarm has ever run live to capture one from, via 'swarm template save --from <id>'). The findings-validator half (agents --check-findings) IS shipped (cmd/commandem/agentsdef_findings.go, many bounded t-* DONE). Dependency on a Mission 772 S8 live swarm run remains unmet."
+    at = "2026-10-21T04:32:28Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-04075665 (U1), t-761b418c (U2), t-a955b0d5 (U3) verified OPEN, correctly so -- zero Swift work started. grep across menubar/Sources for AgentBuilderModel, TemplateGallery, ImportExport/MappingDocument found no matches at all. No Agent Builder UI exists in the menubar app yet."
+    at = "2026-10-21T04:32:37Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-1f4d49eb (M5, remote MCP endpoint) verified OPEN, correctly so. design-agent-builder.md:1326 records the D4 DECISION ('build, after an audit') but the sequence's own first step -- a dedicated design+threat-model doc -- has not been written, and no cmd/commandem/web_mcp.go or Streamable-HTTP /mcp handler exists. Gated on D4 (t-0c9f9c56), which is also still open."
+    at = "2026-10-21T04:32:38Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-33230cfa (TEAM PERSONAS) verified PARTIAL, correctly left open. DONE: the Owner's Eye doctor persona (internal/agentdef/templates/owners-eye-doctor.toml, shipped under t-5ad4f983 'Bounded Owner's Eye doctor reporter template'). NOT DONE: Feedback Triager, Release Manager, and Research Lead personas do not exist (no matching .toml files in internal/agentdef/templates/); commander.md and fable.md remain plain .claude/agents/*.md files, not ported to commandem.agent format; no per-engine compile of these personas (e.g. Release Manager on codex) has been done; no team-status surface exists in the app."
+    at = "2026-10-21T04:32:51Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-0c9f9c56 (D4) verified OPEN, correctly so. The decision itself is recorded (design-agent-builder.md:1326, 'DECIDED 2026-10-15: BUILD after audit'), but the sequence it mandates -- (1) design+threat-model doc, (2) dedicated security audit, (3) read-only build -- has not started: no such doc exists, no audit has run, no code (web_mcp.go) exists. t-1f4d49eb (M5) is gated on this."
+    at = "2026-10-21T04:32:52Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-cfd386c6 (D5, Managed Deployments / hosted cron) verified OPEN, correctly so. No Deployment/cron/schedule type or client call exists anywhere in internal/managedagents or cmd/commandem -- genuinely unstarted."
+    at = "2026-10-21T04:32:54Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION (claude-rmreconcile): t-54617d52 (D6, agent-owned reminders runtime) verified PARTIAL, correctly left open. DONE and tested: --include-owned CLI listing/create (Project --add TEXT --owner SLUG --at RFC3339)/cancel (--disable), ownership re-checked before delivery, and delivery via the existing notify watcher (cmd/commandem/reminders_owned.go, reminders_notify.go; TestOwnedRemindersCLI* and TestOwnedReminderWatcher* all PASS, 2026-10-21). NOT DONE: inbox integration (grep of cmd/commandem/inbox.go shows zero owned-reminder wiring -- 'delivery via commandem notify/inbox only' is only half true) and the native Swift reminder panel (no matching Swift files in menubar/Sources)."
+    at = "2026-10-21T04:33:02Z"
+
+  [[mission.comment]]
+    text = "RECONCILIATION SUMMARY (claude-rmreconcile, 2026-10-21): audited all 13 open tasks with checked code+test evidence (no doc-only closures). Closed as SHIPPED: M3 (t-141d3baa), M3b (t-8198669e), M4 (t-5923b717), D10 (t-ddef79a0) -- 4 tasks. Confirmed still open, with per-task evidence comments added: T2 (t-09e8ae90, blocked on a live swarm run), U1/U2/U3 (t-04075665/t-761b418c/t-a955b0d5, zero Swift started), M5 (t-1f4d49eb, gated on D4), TEAM PERSONAS (t-33230cfa, 1 of 4 personas shipped), D4 (t-0c9f9c56, decided but doc/audit/build not started), D5 (t-cfd386c6, unstarted), D6 (t-54617d52, CLI+notify runtime shipped, inbox+Swift panel remain). Net: 9 of 13 open tasks remain genuinely open."
+    at = "2026-10-21T04:33:13Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
