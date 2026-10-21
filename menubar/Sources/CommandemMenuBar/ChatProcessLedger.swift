@@ -58,6 +58,18 @@ enum ChatProcessLedger {
         var state: String? = nil
         var lastTurnEnd: String? = nil
         var preview: String? = nil
+        // Mission m-60289f3a (chat-survive-app-recovery): non-nil ONLY when
+        // this proxy was spawned under the opt-in unix-v1 CLIENT bridge
+        // (--transport-attach; see cmd/commandem/chat_transport_attach.go).
+        // transportDir is the private directory holding descriptor.json --
+        // the durable fact a LATER launch needs to attempt reattach at all.
+        // transportGeneration is the last generation this exact proxy is
+        // known to have HELD (from the bridge's own "attached"/"ready"
+        // control line), the value a reattach must supply as
+        // ExpectedGeneration. Neither establishes current liveness; only an
+        // actual dial attempt (ChatTransportAdoption) does that.
+        var transportDir: String? = nil
+        var transportGeneration: UInt64? = nil
 
         // Match exactly the immutable receipt fields that existed before lane
         // metadata. State/session/preview changes cannot change cleanup authority.
@@ -73,6 +85,8 @@ enum ChatProcessLedger {
             case address, state, preview
             case sessionID = "session_id"
             case lastTurnEnd = "last_turn_end"
+            case transportDir = "transport_dir"
+            case transportGeneration = "transport_generation"
         }
     }
 
@@ -165,6 +179,34 @@ enum ChatProcessLedger {
         save(entries)
     }
 
+    /// Mission m-60289f3a: ChatTransportAdoption's launch-time reservation
+    /// step calls this on a SUCCESSFUL reattach -- it replaces the stale
+    /// record for the (now long-gone, per the kernel's own owner-live
+    /// invariant -- see chat_transport_attach.go) previous owner process
+    /// with a fresh one for the NEW attach-bridge pid this instance just
+    /// spawned, exactly as if it had been recorded by an ordinary
+    /// CommandemChat.start() spawn. `old` must match by exact receipt (not
+    /// merely pid), so a concurrent write can never remove the wrong row.
+    static func replaceAdopted(old: Entry, newPID: Int32, transportDir: String, generation: UInt64) {
+        let start = realLstart(newPID)
+        guard !start.isEmpty else { return } // the new process already exited; nothing to adopt into
+        let me = getpid()
+        lock.lock()
+        var entries = load()
+        entries.removeAll { $0.hasSameProcessReceipt(as: old) }
+        // Also drop any PRE-EXISTING entry at newPID (pid reuse, or -- as a
+        // real test run surfaced -- simply a stale row some other code path
+        // never cleaned up): without this, the array could carry two rows
+        // for the same pid, and a later reader keying off `pid` alone could
+        // find the WRONG one. Mirrors append()'s own pid-dedup discipline.
+        entries.removeAll { $0.pid == newPID }
+        entries.append(Entry(pid: newPID, lstart: start, project: old.project, agent: old.agent,
+                             ownerPid: me, ownerLstart: realLstart(me), preferenceKey: old.preferenceKey,
+                             transportDir: transportDir, transportGeneration: generation))
+        save(entries)
+        lock.unlock()
+    }
+
     /// Called from stop() once the proxy has been asked to terminate
     /// normally -- this is NOT a crash, so the entry is simply removed
     /// rather than reconciled.
@@ -184,6 +226,11 @@ enum ChatProcessLedger {
         var state: String? = nil
         var lastTurnEnd: String? = nil
         var preview: String? = nil
+        // Carried like every other field here: the publisher (ChatLaneLifecycle)
+        // re-includes its current value on every publish once set, so this is a
+        // plain replace, not a merge -- the same discipline sessionID already uses.
+        var transportDir: String? = nil
+        var transportGeneration: UInt64? = nil
     }
 
     private static let writerQueue = DispatchQueue(label: "commandem.chat-lane-ledger", qos: .utility)
@@ -365,6 +412,8 @@ enum ChatProcessLedger {
             updated.state = metadata.state
             updated.lastTurnEnd = metadata.lastTurnEnd
             updated.preview = metadata.preview
+            updated.transportDir = metadata.transportDir
+            updated.transportGeneration = metadata.transportGeneration
             if registration {
                 entries.removeAll { $0.pid == original.pid }
                 entries.append(updated)
@@ -683,11 +732,27 @@ enum ChatProcessLedger {
         guard !entries.isEmpty else { return [] }
         let me = getpid()
         guard case .alive(let meStart) = statusLookup(me, lookupTimeout) else { return [] }
-        let mine = ownedLiveEntries(entries: entries, selfPid: me, selfLstart: meStart,
+        let owned = ownedLiveEntries(entries: entries, selfPid: me, selfLstart: meStart,
                                     lstartLookup: { pid in
             guard case .alive(let birth) = statusLookup(pid, lookupTimeout) else { return "" }
             return birth
         })
+        // Mission m-60289f3a: a transport-capable proxy (one this instance
+        // spawned with a recorded transportDir) must be DETACHED, not
+        // reaped -- the whole point of the opt-in unix-v1 bridge is that
+        // the next launch's reservation step (ChatTransportAdoption) can
+        // still reattach it. Reaping it here would end the very session a
+        // forced recovery is supposed to let survive. Left untouched, its
+        // own stdin EOF (this app's pipe closing when it force-exits moments
+        // after this call returns) already makes the bridge process detach
+        // and exit on its own -- see chat_transport_attach.go's doc comment
+        // on that exact path.
+        let mine = owned.filter { $0.transportDir == nil }
+        for skipped in owned where skipped.transportDir != nil {
+            ChatTrace.note("RECOVERY-DETACH-NOT-REAPED pid=\(skipped.pid) project=\(skipped.project) "
+                + "agent=\(skipped.agent) (transport-capable; left for its own stdin EOF + the next "
+                + "launch's reservation step, not reaped)")
+        }
         guard !mine.isEmpty else { return [] }
 
         // The polling window is shared across targets. Each lookup has its

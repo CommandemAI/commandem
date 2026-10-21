@@ -650,6 +650,13 @@ struct CommandemApp: App {
         // the ledger's entries.
         if InstanceGuard.isPrimary {
             AppResponsivenessEvidence.start()
+            // Mission m-60289f3a: MUST run before reconcileOrphansFromPrevious
+            // Launch below, which would otherwise SIGTERM a transport-capable
+            // orphan as a plain dead-owner -- correct for an ordinary chat,
+            // premature for one this step might still adopt. A no-op when the
+            // feature has never been armed (every entry's transportDir is nil).
+            ChatTransportAdoption.reserveAdoptableEntries(
+                commandemPath: ChatTransportAdoption.resolveCommandemPathForLaunch())
             ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
         }
         LiveSoak.prepareHomeWidgets()

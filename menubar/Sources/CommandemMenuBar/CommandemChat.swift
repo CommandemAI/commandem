@@ -1251,7 +1251,14 @@ final class CommandemChat {
     private func bindLaneLedger(process p: Process, project: String, agent: String,
                                 address: String, ephemeral: Bool) {
         let preferenceKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
-        let initial = ChatLaneLifecycle.initialMetadata
+        var initial = ChatLaneLifecycle.initialMetadata
+        // Mission m-60289f3a: set here (not only via the later control-line
+        // handler) so a crash BEFORE the attach bridge ever reports back
+        // still leaves the directory discoverable for the next launch's
+        // reservation step -- the generation defaults to 0 (a fresh
+        // session's only valid first-attach value) until the real
+        // "attached" control line updates it.
+        if let transportDir { initial.transportDir = transportDir; initial.transportGeneration = 0 }
         // Keep the exact launched child, not just a pid that could be reused
         // while birth lookup waits on the background ledger queue. Binding
         // checks this child before registration; it is not a liveness claim.
@@ -1259,7 +1266,18 @@ final class CommandemChat {
             pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
             address: address, initialMetadata: initial,
             stillCurrent: { [p] in p.isRunning }), ephemeral: ephemeral)
+        // ChatLaneLifecycle's OWN tracked transportDir/generation start nil
+        // regardless of what `initial` above already wrote -- without this,
+        // the FIRST ordinary lifecycle event (observedBusy/observedApproval)
+        // would publish a fresh Metadata with transportDir=nil under the
+        // plain-replace semantics persist() uses, WIPING what was just set.
+        if let transportDir { laneLifecycle?.observedTransport(dir: transportDir, generation: 0) }
     }
+    // Mission m-60289f3a: non-nil only for a transport-capable spawn/adopt
+    // (see start()'s useTransport branch and adoptTransportProcess). Purely
+    // descriptive -- it is never dialed from here; ChatTransportAdoption
+    // owns every real Dial attempt.
+    @ObservationIgnored private var transportDir: String?
     @ObservationIgnored private var stdin: FileHandle?
     @ObservationIgnored private var stdoutRead: FileHandle?  // stdout pipe read end; closed in stop() to unblock the reader
     @ObservationIgnored private var readTask: Task<Void, Never>?
@@ -2161,6 +2179,46 @@ final class CommandemChat {
         }
         p.environment = env
 
+        // Mission m-60289f3a (chat-survive-app-recovery), default OFF
+        // (ChatTransportPrefs.enabled): spawn a SEPARATE, long-lived HOST
+        // process (unchanged `commandem chat --transport unix-v1` -- the
+        // Go kernel's own `run` callback only starts the provider once
+        // something attaches, so the host alone does nothing) and redirect
+        // `p` (the process this instance actually reads/writes) to the
+        // thin --transport-attach CLIENT bridge instead of a plain stdio
+        // spawn. `p` stays the ONE process this instance tracks/signals --
+        // everything below (ledger binding, pipes, readTask) is unchanged
+        // and does not know or care that `p` is a bridge rather than the
+        // provider itself. The host is deliberately fire-and-forget: losing
+        // the Swift Process wrapper does not terminate the child (Foundation
+        // never signals on deinit), and this mode's own doc comment in
+        // cmd/commandem/chat_transport.go notes the host's stdio is unused.
+        // A host-spawn failure degrades to the ORIGINAL plain stdio args
+        // already built above -- this feature must never be able to strand
+        // a chat that would otherwise have worked.
+        if ChatTransportPrefs.eligible(agent: agent, privacyMode: privacyMode) {
+            let directory = ChatTransportAdoption.freshTransportDirectory()
+            let tab = ChatTransportAdoption.tabIdentity(preferenceKey: registryPreferenceKey, project: project)
+            if (try? FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])) != nil {
+                let host = Process()
+                host.executableURL = URL(fileURLWithPath: commandemPath)
+                host.arguments = (p.arguments ?? []) + ["--transport=unix-v1",
+                    "--transport-dir=\(directory.path)", "--transport-tab=\(tab)"]
+                host.environment = env
+                host.standardInput = Pipe()
+                host.standardOutput = Pipe()
+                host.standardError = Pipe()
+                if (try? host.run()) != nil {
+                    transportDir = directory.path
+                    p.arguments = ["chat", "--transport=unix-v1", "--transport-attach",
+                        "--transport-dir=\(directory.path)", "--transport-generation=0",
+                        "--transport-offset=0", project]
+                }
+            }
+        }
+
         let inPipe = Pipe()
         let outPipe = Pipe()
         p.standardInput = inPipe
@@ -2299,6 +2357,131 @@ final class CommandemChat {
             if Task.isCancelled { return }
             self?.flushHistory()
             self?.loading = false
+        }
+    }
+
+    /// Mission m-60289f3a (chat-survive-app-recovery), the Swift "Swift
+    /// follow-up" half: wires an ALREADY-SPAWNED, ALREADY-DIALED
+    /// `commandem chat --transport-attach` process into THIS instance,
+    /// exactly as start()'s tail wires a freshly spawned one. Deliberately
+    /// NOT a variant of start() that also knows how to spawn -- the spawn +
+    /// dial-success decision belongs to ChatTransportAdoption (the
+    /// launch-time reservation step, which must decide adopt-vs-reap BEFORE
+    /// any CommandemChat exists for this entry), so by the time this is
+    /// called the process is already running and already past its
+    /// "attached" handshake.
+    ///
+    /// Called ONLY on a chat that has never started (process == nil): the
+    /// reservation step always calls this on a freshly vended
+    /// ChatRegistry.shared.chat(...) instance, so there is nothing on
+    /// screen yet to deduplicate against -- the replayed journal (which
+    /// includes the provider's own historical-resume replay, if any, plus
+    /// whatever was buffered after that) lands through the exact same
+    /// handle(_:) pipeline an ordinary resume already uses, including the
+    /// existing historical-replay and pending-approval (`confirm`) handling.
+    /// A second call while already running is a no-op, matching start()'s
+    /// own "already live" guard.
+    func adoptTransportProcess(_ p: Process, inPipe: Pipe, outPipe: Pipe, leftover: Data = Data(),
+                               project: String, agent: String, transportDir: String,
+                               transportGeneration: UInt64, commandemPath: String?) {
+        guard process == nil, p.isRunning else { return }
+        generation &+= 1  // this instance's own session counter, distinct from transportGeneration
+        everStarted = true
+        startedProject = project
+        self.transportDir = transportDir
+        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
+                                  model: "", effort: "", agent: agent, account: "default",
+                                  workbench: false, noSeed: false, privacyMode: .standard)
+        let preferenceKey = registryPreferenceKey.isEmpty ? nil : registryPreferenceKey
+        var initial = ChatLaneLifecycle.initialMetadata
+        initial.transportDir = transportDir
+        initial.transportGeneration = transportGeneration
+        attachLaneLedger(ChatProcessLedger.bind(
+            pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
+            address: agent + "@" + announceLaneID, initialMetadata: initial,
+            stillCurrent: { [p] in p.isRunning }), ephemeral: false)
+        // See bindLaneLedger's matching call: ChatLaneLifecycle's own tracked
+        // fields start nil regardless of `initial` above, so the first
+        // ordinary lifecycle event would otherwise wipe transportDir.
+        laneLifecycle?.observedTransport(dir: transportDir, generation: transportGeneration)
+        process = p
+        stdin = inPipe.fileHandleForWriting
+        let readHandle = outPipe.fileHandleForReading
+        stdoutRead = readHandle
+        let readFD = readHandle.fileDescriptor
+        loading = true
+        let gen = generation
+        // Process any bytes the reservation step already pulled out of the
+        // pipe while hunting for the "attached" control line BEFORE this
+        // loop starts its own read -- those bytes will never arrive again.
+        // Split on newlines the same way the ordinary readTask does; any
+        // trailing partial line (no newline yet) seeds the loop's buffer
+        // instead of being handed to handle() incomplete.
+        var seedBuffer = Data()
+        if !leftover.isEmpty {
+            var cursor = leftover.startIndex
+            while let nl = leftover[cursor...].firstIndex(of: 0x0A) {
+                let line = Data(leftover[cursor..<nl])
+                cursor = leftover.index(after: nl)
+                if !line.isEmpty { handle(line) }
+            }
+            if cursor < leftover.endIndex { seedBuffer = Data(leftover[cursor...]) }
+        }
+        readTask = Task.detached { [weak self] in
+            var buffer = seedBuffer
+            while !Task.isCancelled {
+                var bytes = [UInt8](repeating: 0, count: 64 * 1024)
+                let count = bytes.withUnsafeMutableBytes { raw in
+                    Darwin.read(readFD, raw.baseAddress, raw.count)
+                }
+                if count < 0 && errno == EINTR { continue }
+                if count <= 0 { break }
+                buffer.append(Data(bytes.prefix(Int(count))))
+                var cursor = buffer.startIndex
+                var lines: [Data] = []
+                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
+                    let line = Data(buffer[cursor..<nl])
+                    cursor = buffer.index(after: nl)
+                    if !line.isEmpty { lines.append(line) }
+                }
+                if !lines.isEmpty {
+                    let batch = lines
+                    await MainActor.run { [weak self] in
+                        guard let self, self.generation == gen else { return }
+                        for line in batch { self.handle(line) }
+                    }
+                }
+                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
+            }
+            await MainActor.run { [weak self] in
+                guard let self, self.generation == gen else { return }
+                self.connected = false
+                self.busy = false
+                self.loading = false
+            }
+        }
+    }
+
+    /// The bridge's sideband discriminator (chat_transport_attach.go's
+    /// chatTransportAttachControl) -- matched against raw line bytes before
+    /// paying for a full JSON decode, since it is checked on EVERY line of
+    /// EVERY chat (transport-capable or not).
+    nonisolated static let chatTransportControlMarker = Data("chat_transport_control".utf8)
+
+    /// Decodes ONLY the fields this app actually consumes (generation, to
+    /// feed the ledger so a FUTURE reattach knows what to ask for). barrier/
+    /// high_water/command_high_water/offset are diagnostic on the Go side
+    /// and not needed here: offset-based resume tracking was deliberately
+    /// deferred for this first landing in favor of content-safe full replay
+    /// into an always-empty freshly adopted chat (see adoptTransportProcess's
+    /// doc comment) -- there is nothing on screen yet to need a precise
+    /// resume point against.
+    struct ChatTransportControlLine: Decodable {
+        let kind: String
+        let generation: UInt64
+        enum CodingKeys: String, CodingKey {
+            case kind = "chat_transport_control"
+            case generation
         }
     }
 
@@ -4383,6 +4566,20 @@ final class CommandemChat {
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data) {
+        // Mission m-60289f3a: the unix-v1 attach bridge (cmd/commandem/
+        // chat_transport_attach.go) interleaves its OWN sideband lines on
+        // the same stdout as ordinary ChatEvent NDJSON -- deliberately
+        // shaped WITHOUT an "event" key (which every real ChatEvent
+        // requires), so a cheap substring pre-check before paying for a
+        // full JSON decode on every ordinary line is safe: an ordinary
+        // ChatEvent payload containing this literal string anywhere (e.g.
+        // quoted inside assistant text) would still fail the stricter
+        // decode below and fall through to the normal path.
+        if data.range(of: Self.chatTransportControlMarker) != nil,
+           let control = try? JSONDecoder().decode(ChatTransportControlLine.self, from: data) {
+            laneLifecycle?.observedTransport(dir: transportDir, generation: control.generation)
+            return
+        }
         let ev: ChatEvent
         do {
             ev = try JSONDecoder().decode(ChatEvent.self, from: data)
