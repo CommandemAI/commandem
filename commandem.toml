@@ -19777,6 +19777,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-c34cf4d1"
     title = "P2 Blank sidebar row showing only an aws-fleet tag (live-09 screenshot): reproduce and fix"
+    done = true
 
   [[mission.task]]
     id = "t-0f7c5659"
@@ -19848,6 +19849,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "t-48301d0a (801.21) verified already shipped on main: e19157bc5 removed --include-workbenches from CommandemStream.streamArguments, and f4fb097a9 added WorkbenchLaneCache.swift as the on-demand secondary fetch (commandem workbench ls <project> --json, single-in-flight per project, 5m TTL, never on the 3s tick), wired into CommandemWindow's toggleWorkbenchExpansion + rowMenu. Re-verified in workbench claude-sidebarfix: swift build clean, swift test --filter StreamArgumentsTests\\|WorkbenchLaneCacheTests 8/8 green. No code change needed; marking done. (Mission m-ac920c5c, lane claude-sidebarfix)"
     at = "2026-10-21T03:41:21Z"
+
+  [[mission.comment]]
+    text = "t-c34cf4d1 (801.14) investigated: reproduces as the SAME 'blank Cardem row' mechanism 25e640098 already fixed, and is now DOUBLY closed. Mechanism (convicted, not guessed): the live-09-notification-center.png evidence screenshot shows a row selected while the Notifications super-pane holds key-responder focus, which makes AppKit render the sidebar List's selection as UNEMPHASIZED; at the time of that screenshot ProjectRow.body drew name/detail via bare .primary/.secondary (dynamic NSColor.labelColor/secondaryLabelColor with their own unemphasized variant that collapses toward the row's own near-black fill), so the name+detail text vanished while the group/tag chip (a self-contained Capsule with its own backdrop) stayed legible -- reading as 'blank row, only a tag visible'. Ruled out a Go-side data cause first per the task instructions: commandem status/projects --json on the real registry has zero empty-name entries, CommandemProject.name is a non-optional decode field, and every project-list decode path (decodeLossyArray, SnapshotPayload, StatusProjectsEnvelope) drops a malformed entry rather than rendering it blank -- confirmed by reading internal/smartgroup, internal/workspace and internal/fleet, none of which synthesize a project.Project with an empty Name. So this was always a Swift rendering bug, already fixed twice over: (1) 25e640098 (2026-10-14) replaced name/detail's dynamic colors with SidebarRowTextColor's fixed literals (no unemphasized variant to collapse to), pinned by SidebarRowTextColorTests in CommandemWindowTests.swift; (2) e6a73ffe7 (2026-10-15, unrelated crowding fix) removed the group/tag chip from ProjectRow entirely, so the exact 'tag visible on an otherwise blank row' composition is now structurally unreachable regardless. Re-verified live and fresh in workbench claude-sidebarfix (in sync with main): ran make live-snapshots (COMMANDEM_LIVE_SNAPSHOT, real registry, real window) reproducing the exact scenario -- select a project, open the Notifications super-pane -- and live-09-notification-center.png shows the selected row (Cardem) fully legible: name, badges and detail text all visible, no tag chip anywhere (removed), no blank row anywhere in Attn/Active/Idle. 21 live states captured clean (not truncated). No code change needed; marking done. (Mission m-ac920c5c, lane claude-sidebarfix)"
+    at = "2026-10-21T03:42:43Z"
 
 [[mission]]
   id = "m-59b6972f"
