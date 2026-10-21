@@ -1,4 +1,8 @@
 # Cloudflare Pages supplies clean URLs for static .html files automatically.
 # Rewriting /privacy to /privacy.html loops against that built-in redirect.
+# gallery.html folded into the storefront (docs/design-marketplace-preview.md);
+# gallery.html itself still exists as a minimal redirect page for a direct
+# .html hit, this rule covers the clean URL.
+/gallery  /storefront  301
 # Keep only the unknown-route contract: missing pages are 404s, not the homepage.
 /*  /404.html  404
