@@ -214,3 +214,31 @@ func TestJoinWeekReceiptRefsUsesSessionIdentityAndKeepsUnlinkedEvidence(t *testi
 		t.Fatalf("unlinked receipts gained refs: %#v", got)
 	}
 }
+
+// Mission m-fed79cd3: a receipt that carries its own MissionRef (set at
+// dispatch time by `enqueue --mission`/`autopilot --mission`/an op lane)
+// must join on THAT directly, winning over a session anchor that would
+// otherwise resolve to a different Mission -- and a receipt without one
+// must still fall back to the session-anchor join unchanged.
+func TestJoinWeekReceiptRefsMissionRefWinsOverSessionFallback(t *testing.T) {
+	now := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
+	receipts := []agents.Receipt{
+		{Project: "Commandem", Task: "mission-ref wins", Reason: "verified",
+			SessionID: "session-1", MissionRef: "Commandem@m-00000001", FinishedAt: now},
+		{Project: "Commandem", Task: "session fallback", Reason: "verified",
+			SessionID: "session-1", FinishedAt: now},
+	}
+	anchors := []sessiongraph.Anchor{
+		{Project: "Commandem", Session: "session-1", MissionRef: "Commandem#505"},
+	}
+	got := joinWeekReceiptRefs(receipts, anchors, now.AddDate(0, 0, -7))
+	if len(got) != 2 {
+		t.Fatalf("joined receipts = %#v", got)
+	}
+	if len(got[0].RoadmapRefs) != 1 || got[0].RoadmapRefs[0] != "Commandem@m-00000001" {
+		t.Fatalf("receipt's own mission_ref should win over the session anchor: %#v", got[0])
+	}
+	if len(got[1].RoadmapRefs) != 1 || got[1].RoadmapRefs[0] != "Commandem#505" {
+		t.Fatalf("receipt without mission_ref should fall back to the session anchor unchanged: %#v", got[1])
+	}
+}

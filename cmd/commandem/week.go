@@ -190,7 +190,19 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 		if receipt.FinishedAt.Before(since) || !weekReceiptCompleted(receipt) {
 			continue
 		}
-		refs := refsBySession[sessionKey{receipt.Project, receipt.SessionID}]
+		// A receipt that already carries its own durable Mission reference
+		// (Mission m-fed79cd3: set at dispatch time by `enqueue --mission`,
+		// `autopilot --mission`, or an op lane's own MissionRef) joins on
+		// THAT directly -- no session anchor needed, and it wins over one
+		// even when both exist, since it's the exact link the run was
+		// dispatched under. Absent, fall back to the session-anchor join
+		// unchanged.
+		var refs []string
+		if ref, ok := sessiongraph.NormalizeMissionRef(receipt.Project, receipt.MissionRef); ok {
+			refs = []string{ref}
+		} else {
+			refs = refsBySession[sessionKey{receipt.Project, receipt.SessionID}]
+		}
 		out = append(out, weekReceipt{
 			Project: receipt.Project, Task: receipt.Task, Kind: receipt.Kind,
 			Agent: receipt.Agent, Account: receipt.Account,

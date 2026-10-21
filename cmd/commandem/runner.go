@@ -936,8 +936,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-			NearLimitRoute: run.NearLimitRoute,
-			Project:        cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+			NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
+			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Agent: run.Agent, Effort: run.Effort,
 			Reason: run.Reason, RunID: run.RunID,
 		})
@@ -1125,8 +1125,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-			NearLimitRoute: run.NearLimitRoute,
-			Reason:         run.Reason, DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
+			NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
+			Reason: run.Reason, DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 		})
 		return true
 	}
@@ -1155,8 +1155,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost,
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-				NearLimitRoute: run.NearLimitRoute,
-				RunID:          run.RunID, SessionID: sessionID, Gate: gateResult})
+				NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
+				RunID: run.RunID, SessionID: sessionID, Gate: gateResult})
 			return true
 		}
 		logf("run %s: gate %s passed %d claim(s)", run.RunID, result.ContractID, len(result.Claims))
@@ -1183,8 +1183,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				Agent: run.Agent, Effort: run.Effort,
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-				NearLimitRoute: run.NearLimitRoute,
-				Reason:         "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
+				NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
+				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 			})
 			return true
 		}
@@ -1218,8 +1218,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 		LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 		LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-		NearLimitRoute: run.NearLimitRoute,
-		Branch:         run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
+		NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
+		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
 		Gate: gateResult,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)

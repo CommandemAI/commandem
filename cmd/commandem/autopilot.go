@@ -85,6 +85,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
 	onLimit, _ := cmd.Flags().GetString("on-limit")
 	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
+	missionRaw, _ := cmd.Flags().GetString("mission")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
@@ -93,6 +94,14 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
+	}
+	// Validate --mission against THIS project's current roadmap before
+	// anything else (Mission m-fed79cd3): a dangling/wrong-project reference
+	// must refuse before a worktree or process spawns, never silently.
+	missionRef, missionErr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	if missionErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
+		return 2
 	}
 	// The registry snapshot may predate an in-repo limits edit. Authorization
 	// must freeze the live manifest revision, just as role resolution does,
@@ -671,7 +680,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// to the v1 project-keyed behavior, never blocks the run.
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
 		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
-			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort})
+			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
+			missionRef: missionRef})
 	if rec != nil {
 		runIDSlot = rec.RunID
 		rec.LimitRuleRevision = limitRule.Revision
@@ -1027,6 +1037,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		BrowserVerification: lastBrowserVerification,
 		BlockedNote:         out.BlockedNote, TestsRestored: testsRestored,
 		ReadOnlyBase: readOnlySnapshot.Base, ReadOnlyDivergence: readOnlyDivergence,
+		MissionRef: missionRef,
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}

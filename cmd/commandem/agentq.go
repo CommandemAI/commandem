@@ -340,7 +340,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 			Agent: r.Agent, Effort: r.Effort,
 			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
-			Gate: gateResult,
+			Gate: gateResult, MissionRef: r.MissionRef,
 		})
 		return xerr
 	}
@@ -357,7 +357,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 		Agent: r.Agent, Effort: r.Effort,
 		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
-		Gate: gateResult,
+		Gate: gateResult, MissionRef: r.MissionRef,
 	})
 }
 
@@ -408,6 +408,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	gateID, _ := cmd.Flags().GetString("gate")
 	expectedGateRevision, _ := cmd.Flags().GetString("gate-revision")
+	missionRaw, _ := cmd.Flags().GetString("mission")
 	if expectedGateRevision != "" && gateID == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --gate-revision requires --gate")
 		return 2
@@ -436,6 +437,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		}
 		if gateID != "" {
 			fmt.Fprintln(os.Stderr, "commandem: --gate requires one project so its frozen revision is unambiguous")
+			return 2
+		}
+		if missionRaw != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --mission requires one project so the Mission reference is unambiguous")
 			return 2
 		}
 		if len(args) < 1 {
@@ -470,8 +475,8 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			// an ordinary project enqueue. `commandem runner` is what
 			// dispatches it later (runnerExecuteManaged, runner.go).
 			if n.IsManaged() {
-				if gateID != "" || cmd.Flags().Changed("account") || agentName != "" {
-					fmt.Fprintln(os.Stderr, "commandem: --gate/--account/--agent are not supported for a managed-agents enqueue target yet; refusing to drop them")
+				if gateID != "" || cmd.Flags().Changed("account") || agentName != "" || missionRaw != "" {
+					fmt.Fprintln(os.Stderr, "commandem: --gate/--account/--agent/--mission are not supported for a managed-agents enqueue target yet; refusing to drop them")
 					return 2
 				}
 				task := strings.Join(args[1:], " ")
@@ -479,6 +484,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			}
 			if gateID != "" {
 				fmt.Fprintln(os.Stderr, "commandem: --gate is not yet carried by the fleet-node enqueue contract; refusing to drop it")
+				return 2
+			}
+			if missionRaw != "" {
+				fmt.Fprintln(os.Stderr, "commandem: --mission is not yet carried by the fleet-node enqueue contract; refusing to drop it")
 				return 2
 			}
 			if cmd.Flags().Changed("account") {
@@ -511,6 +520,11 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
+	}
+	missionRef, merr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	if merr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", merr)
+		return 2
 	}
 	task := strings.Join(args[1:], " ")
 	gateRevision := ""
@@ -582,6 +596,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		EnqueuedAt:     time.Now().UTC(),
 		VerifyCmd:      verifyCmd,
 		GateContractID: gateID, GateContractRevision: gateRevision, GateContract: frozenGate,
+		MissionRef: missionRef,
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)

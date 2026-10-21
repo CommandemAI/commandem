@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,6 +62,44 @@ func TestReceiptJoinKeysRoundTrip(t *testing.T) {
 	}
 	if got[0].Account != "work" {
 		t.Errorf("account did not round-trip: %q", got[0].Account)
+	}
+}
+
+// MissionRef must round-trip through the JSONL store (Mission m-fed79cd3:
+// a receipt needs to carry the durable Mission its run belonged to, the
+// same way RunID/SessionID already do above). Empty stays omitted on the
+// wire like every other additive join key here.
+func TestReceiptMissionRefRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	if err := AppendReceipt(Receipt{
+		Project: "p", Reason: "verified", RunID: "1700000000-mref",
+		MissionRef: "p@m-00000001",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendReceipt(Receipt{Project: "p", Reason: "verified", RunID: "1700000000-nomref"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RecentReceipts(2)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %d receipts err %v", len(got), err)
+	}
+	if got[0].MissionRef != "p@m-00000001" {
+		t.Errorf("mission_ref did not round-trip: %q", got[0].MissionRef)
+	}
+	if got[1].MissionRef != "" {
+		t.Errorf("mission_ref should stay empty when never set: %q", got[1].MissionRef)
+	}
+	raw, err := os.ReadFile(receiptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"mission_ref":"p@m-00000001"`) {
+		t.Errorf("expected mission_ref on the wire for the first receipt, got: %s", raw)
+	}
+	if strings.Contains(string(raw), "mission_ref") && strings.Count(string(raw), "mission_ref") != 1 {
+		t.Errorf("mission_ref should be omitted (omitempty) for the second receipt: %s", raw)
 	}
 }
 
