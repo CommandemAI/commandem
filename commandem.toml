@@ -19241,6 +19241,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-54617d52"
     title = "D6 (DECIDED 2026-10-15, docs landed this session): agent-owned reminders -- every reminder belongs to an agent + a project/Mission (no free-floating personal reminder), delivery via commandem notify/inbox only, no calendar/email integration, listed+cancellable in the existing reminders verb; implement the runtime (CLAUDE.md Scope evolution bullet + reminders description already updated)"
+    done = true
 
   [[mission.task]]
     id = "t-ddef79a0"
@@ -19583,6 +19584,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "t-0c9f9c56 (D4 step 1, maps to M5/t-1f4d49eb): wrote docs/design-remote-mcp-endpoint.md -- design + threat model only, no server code, per the owner's strict D4 sequencing (design doc -> dedicated security audit -> read-only build). Defines the exact remote surface (commandem_status/_recall/_board only, deliberately narrower than the stdio default read-only set; no prompts, two resources only), a new per-token credential class (mcp_remote_tokens.json, distinct from pair devices and the static web token) scoped to a project set + tool subset, the Streamable HTTP transport shape (MCP spec 2025-06-18: POST-only JSON responses, no SSE, no Mcp-Session-Id), a 12-row threat table (token theft, confused deputy via vault misattachment, prompt injection via tool results, SSRF, cross-project leakage, replay, DoS, secret logging, tunnel exposure, token passthrough) each with a named test, a 5-unit red-control implementation plan, and 4 open questions for the owner (CLI verb shape, fleet-wide token scope, MCP tunnels vs Tailscale/Cloudflare, token lifetime) rendered as options blocks. Commit 0a9fea5d on agent/claude-mcpd4 (unlanded). Next: the dedicated security audit against this document's threat model (not the existing stdio MCP audit), then the read-only build."
     at = "2026-10-21T04:49:51Z"
+
+  [[mission.comment]]
+    text = "D6 task t-54617d52: Inbox integration shipped (the piece a reconciliation lane found missing -- CLI add/list/disable + notify delivery already landed earlier). inboxOwnedReminders (cmd/commandem/inbox.go) surfaces a due-and-not-cancelled owned reminder (agentreminders.Store, State==Pending && !DueAt.After(now), mirroring Claim's own admission test) as a commandem_inbox item: kind=reminder (new contract/vocab.json inbox_kinds entry + AllInboxKinds()/TestInboxKindsMatchContract lockstep test), urgency 65 (below blocked/plan/approval, above review -- see urgencyReminder doc comment), ref=reminder id, action='reminders --disable <id>'. Wired into gatherInbox/web_inbox/mcpToolInbox for free (all three already shared one gather path). Go-only per task scope: no Swift NotifKind/panel change. Unit (TestInboxOwnedReminders, TestGatherInboxIncludesOwnedReminders, TestUrgencyReminderRanksBetweenBlockedAndReview, TestInboxKindsMatchContract) + e2e (TestInboxSurfacesDueOwnedReminder, seeded via the real reminders/inbox CLI) all green; existing owned-reminder + inbox + MCP tests unaffected. Remaining D6 follow-up, explicitly out of this task's Go-only scope: the Swift native reminder panel."
+    at = "2026-10-21T04:52:48Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
