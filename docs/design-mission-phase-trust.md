@@ -1,0 +1,424 @@
+---
+mission_id: m-fed79cd3
+---
+# Mission 2026-10-21 design: a derived Mission step track + quiet trust vocabulary
+
+Status: design only. No product code in this unit.
+
+## Trigger and evidence
+
+Owner question (2026-10-21, relayed verbatim): "how opinionated is our app?
+do we have a task/mission/milestone tracker that should be upgraded? how
+about the general phases for a mission... is that visually reinforced
+throughout the app? how do we emphasize our validation and receipt system
+and other checks without making them in your face... it's like providing
+info on mouseover or context menu only."
+
+A same-day audit of the live tree found six concrete gaps:
+
+1. `registry.Mission.Status` is a closed four-value enum --
+   `now|next|later|done` (`internal/registry/registry.go:398`,
+   `MissionStatuses`). It records *scheduling intent*, not *how far the
+   work has actually gotten*. There is no field anywhere that says "a run
+   started", "a gate ran", or "a commit landed."
+2. Evidence that COULD answer that already exists, scattered: gate
+   readiness (`missing|draft|needs_review|preflighted|stale|failed`,
+   `internal/gatecontract/types.go:134-141`) is a contract-freshness state,
+   not a run RESULT; a gate *result* status is a separate, richer enum
+   (`passed|rejected|tampered|vacuous|inconclusive|infrastructure-error`,
+   `types.go:117-122`); receipts carry `Gate`, `Evaluations`,
+   `VacuousVerify`, `TestsRestored`, `Graded`
+   (`internal/agents/receipt.go:71-137`); `operation.Lane` carries
+   `MissionRef`, `GateContract`, `Branch`, `RunID`, `Reason`, `State`
+   (`internal/operation/operation.go:263-297`); `sessiongraph.Anchor`
+   already durably links a provider session to a Mission
+   (`internal/sessiongraph/sessiongraph.go:46-52`); and 180 commits on
+   this very branch already carry a `Mission: m-xxxxxxxx` trailer by the
+   lane-rules commit convention (`git log --all --grep '^Mission: m-'`
+   returns 180 hits today). None of this is joined into one read.
+3. Where a trust signal is rendered today, it is inconsistent or wrong.
+   `ReceiptsView.swift`'s `receiptReasonColor` (line ~415) maps BOTH
+   `"done"` and `"verified"` to `StatusPalette.good` -- a plain finish and
+   an evidenced finish render identically. `agentPhaseColor`
+   (`CommandemDialogs.swift:37`) maps `.done` to the same green with no
+   verification concept at all. Mission `now`/`next` colors are assigned
+   ad hoc and inconsistently across five views (`RoadmapView`:
+   now=accent/next=orange; `RoadmapBoardView` + `HomeRoadmapSummary`:
+   now=warn/next=info; `RoadmapLanes`: now=info/next=warn; `WeekView`:
+   now=good). Swift `ReceiptJSON` (`ReceiptsView.swift:455-470`) does not
+   even decode `gate`/`evaluations`/`vacuous_verify`/`tests_restored`/
+   `graded` from the wire -- the data that would fix this never reaches
+   the view layer.
+4. The one place commandem already does this join correctly is
+   `cmd/commandem/week.go`'s `buildWeekReview` /
+   `joinWeekReceiptRefs` (lines 157-199, 302-330): it grades each weekly
+   commitment `verified|unverified|unfinished|missing` by joining
+   `sessiongraph.Anchor` (keyed by project+session) against
+   `agents.Receipt`, with NO stored Mission field on either side. This is
+   the right pattern, under-generalized to one surface.
+5. A Mission's own "work on it" draft carries no reference back to the
+   Mission at all: `RoadmapView.sendToChat` (`RoadmapView.swift:3939-3948`)
+   sets `ChatRegistry...chat(for:).pendingDraft` to a plain string with no
+   `roadmap_ref`, even though the chat wire protocol already supports one
+   (`userTurn.RoadmapRef`, `internal/agents/chat.go:654`) and the proxy
+   already records a successful turn's anchor when it IS set
+   (`agentproxy.go:70-106`). The chain exists end to end except for this
+   one call site.
+6. `docs/design-531-commandem-product-language.md` deliberately reserves
+   the word **phase** for an agent run's execution state machine (queued,
+   planning, executing, done, ...) and says renaming it to Mission
+   vocabulary "would collapse two different concepts." Any new Mission
+   progress indicator must use a different word.
+
+## Mechanism (the shape of the fix)
+
+Two independent, parallel-buildable halves, matching the owner's framing
+exactly:
+
+- **(a) A derived, Go-computed, never-stored Mission progress indicator**
+  built from the evidence in point 2 above, reused as one compact widget
+  on every surface that shows a Mission.
+- **(b) A progressive trust-disclosure convention**: one always-visible
+  glyph (shape, not prose), everything else behind hover or a context
+  menu, reusing the hover-card and document-render machinery that already
+  exists rather than inventing new per-row interactive state.
+
+Both are additive. `registry.Mission.Status` is untouched -- it keeps
+meaning "when should a human work on this" (scheduling intent). The new
+field answers a different question -- "what has actually happened" -- and
+the two are expected to disagree sometimes (a Mission marked `done` by
+hand with no linked run is a real, visible gap this design is partly
+built to surface, not paper over).
+
+## Naming: "step", not "phase" or "stage"
+
+Per design-531, **phase** is taken (agent run execution state) and
+collapsing it into Mission vocabulary was explicitly rejected as the
+wrong fix once already. The coordinator's working name, **stage**, has
+its own collision not yet documented anywhere: `internal/operation.Stage`
+(`operation.go`) is already a concrete type -- one *dependency group*
+inside a cross-project `op`, which can span several Missions. Introducing
+a second, differently-scoped "stage" (one Mission's own progress) risks
+exactly the kind of ambiguity design-531's own vocabulary audit flagged
+for "Matrix" and "Gate" (`docs/design-531-commandem-product-language.md`,
+status line + "Mission outcome gates" cross-reference). An `op status`
+screen will legitimately need to show an operation's `Stage`s, each
+containing `Lane`s, each pointing at a Mission with its own progress --
+calling both "stage" in the same sentence is a bug waiting to be written.
+
+**Decision: call the new field a Mission's `step`.** Grep-confirmed
+unclaimed (`grep -rn '"step"' internal/ -- no hits` as of this audit).
+JSON key `step`; Go type `roadmap.MissionStep` (new, in `internal/roadmap`
+alongside `MissionRef`, since Plan/Week/the board already import that
+package); rendered as a compact **step track**, never spoken as "phase"
+or "stage" in UI copy. If a future surface needs to describe an
+operation's `Stage` and a Mission's `step` in the same view (Plan's
+Dependencies view plausibly will), the copy says "stage" for the
+operation concept and "step" for the Mission concept -- never both for
+one thing.
+
+## The five steps and their derivation rules
+
+`Shape -> Build -> Verify -> Land -> Done`, read as "how far is the real
+work, independent of what the human marked." A Mission's step is the
+**highest** step whose evidence condition holds; later conditions imply
+earlier ones are also checked but a gap is possible and is itself
+information (see "Honest gaps" below).
+
+| Step | Evidence condition | Data source | What it does NOT prove |
+|---|---|---|---|
+| **Shape** | The Mission exists (title non-empty). Always true once a Mission is created -- this is the floor, not an achievement. | `registry.Mission` itself | Nothing about the work; a Mission can sit at Shape indefinitely. |
+| **Build** | At least one `AgentRun` or chat turn is linked to this Mission: an `agents.AgentRun`/`agents.Receipt` whose session has a `sessiongraph.Anchor{MissionRef: this}`, OR (new, additive) a direct `AgentRun.MissionRef`/`Receipt.MissionRef` field set at dispatch time for a run that was started FROM a Mission (the `op` runner's `Lane.MissionRef` already does this; `autopilot`/`runner`/`enqueue` do not yet -- see Slice 2). | `internal/sessiongraph` (existing), `internal/agents` (new field), `internal/operation.Lane` (existing) | That the run succeeded, that it touched the right files, or that it's finished -- only that work was attempted under this Mission's name. |
+| **Verify** | The linked run(s) produced a `gatecontract.GateResult` with `Status == passed`, OR (weaker, flagged distinctly, see "Honest gaps") a receipt with `Graded` set and `VacuousVerify == false`. A `GateResult` whose status is `vacuous`/`tampered`/`inconclusive`/`infrastructure-error` does **not** advance to Verify -- it is evidence of a *problem*, surfaced as the amber integrity signal (see Trust vocabulary) while the step stays at Build. | `agents.Receipt.Gate`/`.Evaluations`/`.Graded`/`.VacuousVerify`; `operation.LaneVerdict` (`design-op-mission-gates.md`'s typed BaseGate/BranchGate evidence) when the Mission was run under `op` | That the gate itself is non-vacuous in a deep sense -- only that commandem's own evaluator reported `passed`. A Mission with **no gate attached at all** (`gatecontract.ContractPaths` + the exact `Project@Mission` / Mission-ID catalog match `design-op-mission-gates.md` already defines returns nothing) can never reach Verify from gate evidence; it may still show `Graded` from the project's plain `check_command` fallback, which is explicitly **review-only** evidence per that same design doc and is rendered with the amber integrity cue, not the green check. |
+| **Land** | A commit reachable from the project's default branch carries a `Mission: <this id>` trailer in its body (the existing lane-rules/CLAUDE.md commit convention; `git log <default-branch> --grep '^Mission: <id>$' -1`, already true for 180 commits in this repo today), OR an `operation.Lane` for this Mission has `State` at a post-merge terminal value with a non-empty `Branch` that the integrator's `git merge --ff-only` actually advanced trunk with. | `git log` on the project's own `working_dir` (new, bounded: one `--grep` call per Mission, cached like `push_audit`); `internal/operation` lane state (existing) | That the landed change is the FULL scope of the Mission (a Mission can land partially across several commits) -- Land means "something citing this Mission reached main," not "the Mission is complete." |
+| **Done** | `registry.Mission.Status == "done"` AND the Mission reached at least Land. | `registry.Mission.Status` (existing, stored) + the computed Land condition | That the human's "done" and the evidence agree in SCOPE, only that they agree the work landed. A Mission marked `done` that never reached Land is the single most important disagreement this design surfaces -- see "Honest gaps." |
+
+### Honest gaps (what the track is explicitly for exposing)
+
+- **Declared-done, unevidenced**: `Status == "done"` but computed step is
+  below Land. Rendered as Done-colored per the stored status (status is
+  never overridden) but the step track itself stops short and the trust
+  glyph is the hollow/unverified shape, not filled -- the one case where
+  the two signals visibly diverge on purpose. This is deliberately the
+  same shape of gap `week.go`'s `verified|unverified` grading already
+  surfaces at the weekly-commitment level; this generalizes it to every
+  Mission, everywhere, not just this week's commitments.
+- **No gate attached**: Verify can never be reached from gate evidence.
+  The step track shows Build with an amber dot rather than silently
+  treating `check_command` health as proof (the exact trap
+  `design-op-mission-gates.md`'s own `vacuous_gate` finding and
+  `week.go`'s `RunID != ""`-only "verified" check both already warn
+  against). The hover card states "no outcome gate attached" in plain
+  words.
+- **A run exists but nothing was ever evaluated**: Build with no amber or
+  green marker at all -- plain neutral. This is the common case today
+  (most Missions have never been run through `op` or an outcome gate) and
+  must render as unremarkable, not as a problem; a step track that paints
+  every ungated Mission amber would be exactly the "in your face" failure
+  mode the owner is trying to avoid.
+
+## Where it is computed
+
+A new package, `internal/missionstep` (parallel to `internal/roadmap`,
+imported by it the way `internal/health` and `internal/snapshot` sit
+beside `internal/registry`): one pure function,
+`missionstep.Derive(ctx, project registry.ProjectConfig, m registry.Mission, runs []agents.AgentRun, receipts []agents.Receipt, anchors []sessiongraph.Anchor, laneByMission map[string]operation.Lane) missionstep.Result`,
+plus a thin git-log probe (`missionstep.LandEvidence(workingDir, missionID string) (bool, commitSHA string, err error)`)
+that is the only part touching a subprocess, so the pure derivation stays
+unit-testable without a repo on disk (mirrors the `rules.Bucket` /
+`internal/rules` split the attention policy already uses, including its
+own measured-precision discipline -- see "Measurement plan").
+
+```go
+type Result struct {
+    Step       string   `json:"step"`        // shape|build|verify|land|done
+    StepIndex  int      `json:"step_index"`  // 0-4, for a progress bar without string comparison
+    Trust      string   `json:"trust"`       // verified|unverified|integrity_warning|failed|unknown
+    Reasons    []string `json:"reasons,omitempty"` // short causal strings for the hover card
+    RunRef     string   `json:"run_ref,omitempty"`
+    ReceiptRef string   `json:"receipt_ref,omitempty"`
+    LandedSHA  string   `json:"landed_sha,omitempty"`
+    GateResult *gatecontract.GateResult `json:"gate_result,omitempty"` // full evidence, hover/context-menu only
+}
+```
+
+Additive `--json` fields, following the state-file-evolution doctrine
+(never bump schema, never rename):
+
+- `roadmap --json` and `plan --json`: each Mission object gains
+  `"step": {...Result...}`.
+- `status --json` / `stream`'s `snapshot` event: each project's
+  attention-relevant Mission (the one in `now`, if any) gains the same
+  object under `current_mission_step`, so the sidebar/Home can show the
+  glyph with zero extra round-trip.
+- `queue --json` / `activity --json`: each `AgentRun`/receipt entry gains
+  `mission_ref` (see Slice 2) so the client can look the step up without
+  a second call.
+
+Wire vocabulary additions to `contract/vocab.json` (asserted in lockstep
+by `contract_test.go` and Swift `WireVocabTests`, per CLAUDE.md's
+"Contract resilience" doctrine):
+
+```json
+"mission_steps": ["shape", "build", "verify", "land", "done"],
+"mission_trust": ["verified", "unverified", "integrity_warning", "failed", "unknown"]
+```
+
+Per the workbench lane rules, any type reachable from `internal/contract`
+(`project.Project`, the stream snapshot, API payloads) triggers
+`make generate-contract-schema generate-contract-ts generate-contract-kotlin
+generate-contract-cs generate-contract-swift-news` and
+`scripts/check_contract_clients.py` -- `mission_ref` on `AgentRun`/
+`Receipt` and `step`/`trust` on the Mission payload both qualify; this is
+scoped into the slice plan below, not left implicit.
+
+## Trust vocabulary: one shared glyph, two independent channels
+
+Single source: a new `TrustGlyph` helper beside `StatusPalette` (same
+file, `AppTheme.swift`, since it composes `StatusPalette.State` rather
+than replacing it) with one pure function:
+
+```swift
+enum TrustGlyph {
+    enum Shape { case filledCheck, hollowRing, amberRing, xmark, questionMark }
+    static func forTrust(_ trust: String) -> (shape: Shape, color: Color) {
+        switch trust {
+        case "verified":          return (.filledCheck, StatusPalette.good)
+        case "unverified":        return (.hollowRing,  .secondary)
+        case "integrity_warning": return (.amberRing,   StatusPalette.warn)
+        case "failed":            return (.xmark,       StatusPalette.bad)
+        default:                  return (.questionMark, .secondary)
+        }
+    }
+}
+```
+
+**Refinement of the owner's one-line brief, stated explicitly rather than
+silently narrowed:** the brief grouped "vacuous/failed/integrity warning"
+under one amber bucket. This design splits a genuine `rejected` gate
+result (the work was evaluated and found wanting -- a real failure) from
+`vacuous`/`tampered`/`inconclusive`/`infrastructure-error` (the check
+itself could not establish anything, which is a problem with the
+*evidence*, not necessarily the work). Lumping both under amber would
+teach the owner to read amber as "something broke" when half the time it
+means "we don't actually know" -- the exact ambiguity `rules.Reason` and
+`week.go`'s honest-grading precedent both already avoid by naming states
+separately. The shape carries the primary signal (filled = proven good,
+hollow = no proof either way, ring = a process problem, X = a real
+failure) so it survives grayscale/CVD; color is the reinforcement, reusing
+`StatusPalette`'s existing good/bad/warn/neutral mapping and its
+color-blind-safe / stoplight swaps unchanged. This mirrors the existing
+checkmark-vs-xmark CVD precedent already documented at
+`AppTheme.swift:141` ("the pass/fail glyphs ... already help too") and
+the inline `"✓check"` / `"✗check-FAILED"` colored glyph `RunTimelineDoc`
+already draws into its `AttributedString` (see Render-doctrine below).
+
+A Go-side mirror (`missionstep.Trust` -> the same five strings) means the
+CLI's plain-text `roadmap`/`plan` output can render the identical glyph
+with ASCII (`[x]` filled, `( )` hollow, `[!]` amber, `[X]` failed, `[?]`
+unknown) -- one semantic source, two renderers, matching the project's
+"the GUI is a view" positioning doctrine.
+
+## Progressive disclosure: always-visible vs. hover vs. context menu
+
+The glyph itself is the ONLY always-visible trust signal. Everything else
+is layered, generalizing the sidebar hover card
+(`docs/design-sidebar-hover-card.md`) rather than inventing a second
+mechanism:
+
+| Surface | Always visible | Hover (dwell card) | Context menu |
+|---|---|---|---|
+| Roadmap pane (`RoadmapView`) | 5-segment step track + glyph per Mission row | Full `Result` -- which run/receipt, gate claims, landed SHA, reasons | Show receipt / Replay / Re-run gate / Open landed commit |
+| Plan board/Table (`design-521`) | Glyph in the existing computed "Gate readiness" column (already spec'd there as missing/draft/preflighted/stale/failed -- this reuses that column, does not add a new one) | Same card as Roadmap, via the existing persistent inspector rather than a second hover surface | Same as Roadmap |
+| Home / Needs You | Glyph only on a Mission already shown for another reason (never a new row) | Same card | n/a (Home dispatches via existing actions) |
+| Sidebar hover card (`SidebarHoverCardModel`) | n/a at the project-row level | New optional section: "Working on: `<title>` `<glyph>`" appended only when a project's `now` Mission exists -- reuses the existing 0.6s dwell, bounded ledger-read pattern, and `nil`-callback-means-no-card contract already documented | n/a (the card is click-through by design) |
+| Chat header/transcript | A small receipt chip under an agent's completion message (reuses the existing bubble/tool-row machinery; no new per-message hover state) showing glyph + one word ("Verified") | Tapping the chip opens the Receipts detail for that run | Right-click the chip: Show receipt / Replay |
+| Receipts (`ReceiptsView`) | Glyph replaces today's `receiptReasonColor` dot (fixes the done/verified collapse directly) | Existing row expansion gains the gate claims list | Existing actions, no change |
+| Run timeline (`RunTimelineDoc`) | Glyph rendered as a colored Unicode character inline in the `AttributedString` document, exactly like the existing `"✓check"`/`"✗check-FAILED"` runs at `RunTimelineDoc.swift:167-172` -- this design extends that exact mechanism to all five trust states rather than adding a sixth ad hoc string | A link run (`AttributedString.Link`, already how `DiffDoc` makes ranges actionable) opens the receipt detail -- no new hover state in a document-rendered pane | n/a inside the document; the pane's existing toolbar gains "Show receipt" for the selected line |
+| Swarms (`SwarmListDoc`/`SwarmLiveDoc`) | Same inline glyph-in-document treatment per worker row | Link run to the worker's receipt | Existing swarm actions (stop/steer/budget) unchanged |
+| Web (`web/src`) | Glyph (an SVG icon + `aria-label`, not emoji, per the existing `labels.ts` plain-language discipline) in the row | **Tap** opens an expandable detail row (no hover on touch) | **Long-press** opens an action sheet with the same Show receipt / Replay options, mirroring the desktop context menu 1:1 so the contract stays one shape across clients |
+| iOS | Same glyph | Tap -> detail sheet | Long-press -> the same action set via a native context menu (`UIContextMenuInteraction`) |
+
+## Render-doctrine constraints (binding, not advisory)
+
+- **Document-rendered panes stay documents.** Run timeline and Swarms are
+  already `AttributedString`-over-one-`Text` per CLAUDE.md's "a scrolled
+  region renders as a document, never as a stack of composed rows." The
+  trust glyph in those panes is a colored character + a link run, exactly
+  like the existing check/xmark glyph already is -- never a per-row
+  SwiftUI view, never new per-row `@State` hover tracking. This is not a
+  new rule; it is this design refusing to be the regression that violates
+  an existing one.
+- **No new per-row hover state outside the sidebar's existing card.** The
+  Roadmap/Plan rows that DO render as SwiftUI views (not documents) get
+  the glyph as a plain, static `Image(systemName:)` + color -- no new
+  `.onHover`/`@State` per row. The one hover surface is the generalized
+  sidebar card (already built, already measured for the equatable-row/
+  dwell-debounce discipline); a second independent hover mechanism would
+  duplicate `SidebarCardHoverIntent`'s tuning for no reason.
+- **The chat receipt chip reuses the existing bubble row machinery**
+  (`ChatMessageRow`/`MissionStageRow` family, equatable child structs,
+  closures excluded from `==`) -- it is one more static leaf inside an
+  already-equatable row, not a new live-state subscriber.
+- **No AppStorage write on a per-render path.** The glyph/trust state is
+  computed Go-side and arrives via the existing stream/snapshot; nothing
+  about this design writes a preference on every message or poll tick.
+
+## Slice plan (each gate fails if the work is absent)
+
+1. **Go: `internal/missionstep` pure derivation + `LandEvidence` git
+   probe.** Non-vacuous gate: a new fixture Mission with (a) no linked
+   run, (b) a run but no gate, (c) a `passed` gate result, (d) a `done`
+   status with no Land evidence must each produce a DIFFERENT `Result`
+   (fails if any two collapse to the same step/trust pair). `go test
+   ./internal/missionstep/...` must show all four cases red before the
+   function exists and green after.
+2. **Plumb `mission_ref` onto `AgentRun`/`Receipt` at dispatch time**
+   (additive, `omitempty`) for `autopilot --worktree`/`conduct`/
+   `orchestrate --goal`/`enqueue` runs started from a Mission's "work on
+   it" action, alongside setting `userTurn.RoadmapRef` from
+   `RoadmapView.sendToChat` (today's call site that sets none). Gate: a
+   hermetic e2e case that dispatches a fixture Mission and asserts the
+   resulting queued `AgentRun.MissionRef` is non-empty and round-trips
+   through `queue --json` -- fails today (the field does not exist), must
+   pass after.
+3. **Wire `--json` additions + contract regen.** Gate:
+   `scripts/check_contract_clients.py` plus `go test
+   ./internal/contract/...` both fail on an intentionally stale generated
+   client (prove the check bites) before the real regen, then pass.
+4. **Swift: decode the new fields into `ReceiptJSON`/`RoadmapMission`,
+   build `TrustGlyph`, fix `receiptReasonColor` and `agentPhaseColor` to
+   route through it.** Gate: a golden-ish unit test asserting
+   `receiptReasonColor("done") != receiptReasonColor("verified")` once a
+   `Gate` with `Status: passed` is present -- fails on current code
+   (verified by reading `ReceiptsView.swift:415-418` above), passes after.
+5. **Roadmap pane step track + Receipts glyph swap.** Gate: `make
+   snapshots` renders the Roadmap row and Receipts row with the new glyph
+   present at a fixed pixel region (a snapshot-diff assertion, not just
+   "it compiles").
+6. **Sidebar hover-card "working on" section + chat receipt chip.** Gate:
+   `SidebarHoverCardControllerTests`/`SidebarHoverCardTests` gain a case
+   for a project WITH a `now` Mission vs. without, asserting the section
+   is present/absent respectively (fails if the card always/never shows
+   it).
+7. **Run timeline / Swarms document glyph.** Gate: `RunTimelineDocTests`/
+   `SwarmListDocTests` assert the rendered `AttributedString` contains the
+   expected colored run for each of the five trust states (extends the
+   existing check/xmark assertions rather than adding a parallel test
+   file).
+8. **Web + iOS tap/long-press parity.** Gate: `labels.test.ts` gains a
+   `formatMissionTrust` case per state (mirroring `formatMissionStatus`'s
+   existing pattern) asserting no raw enum string leaks to the label; an
+   iOS `UIContextMenuInteraction` snapshot/unit test asserts the same
+   three actions as the desktop context menu.
+9. **Make the whole chain visible in `make live-snapshots`.** Gate: add
+   one scripted state opening a Mission with a `verified` step and one
+   with `integrity_warning`; the CAPTURE SUMMARY must show both at >=80%
+   opaque fraction (per the existing completeness floor) -- this is the
+   assembled-window check CLAUDE.md requires before any window-level
+   change ships.
+
+## Measurement plan: proving it is NOT "in your face"
+
+The owner's ask was explicitly about restraint, not just coverage. Three
+concrete, falsifiable checks, reusing the existing `internal/ownereye`
+audit framework (`doctor --owner-eye`'s notification-budget /
+truthful-status / render-sentinel checks, `internal/ownereye/ownereye.go`)
+rather than inventing a parallel one:
+
+1. **A new `ownereye.Check` ("mission_trust_budget")**: counts, per
+   session, how many trust-related elements render ALWAYS-visible text
+   (not glyph) vs. how many stay behind hover/context-menu. Fails the
+   check if any surface in the per-surface table above shows gate claims,
+   reasons, or evidence text without a hover/tap/long-press gesture --
+   i.e., it mechanically enforces the table rather than trusting review.
+2. **A render-storm regression check** (`RenderStormGuardTests`, already
+   in the always-run smoke set per the lane rules): the new hover-card
+   section and chat chip must not add a hot-read subscriber; the existing
+   guard already fails on a reintroduced `chat.streaming`/`chat.thinking`
+   read outside `StreamingTail.swift`, so this is enforcement, not a new
+   instrument.
+3. **A before/after glyph-density count**: `grep -c` the rendered Roadmap
+   pane's accessibility tree (via the existing AX-verification harness,
+   `reference_ax_verification_infra`) for always-visible trust STRINGS
+   (not glyphs) before and after; the acceptance bar is zero new
+   always-visible trust PROSE anywhere outside a hover card/context menu/
+   detail sheet. A glyph (one character + color) is not prose and is
+   exempt by design -- that is the entire point of using a glyph.
+
+## Owner decisions
+
+- **Step-track scope at launch.** (A) Ship the full five-step track
+  everywhere in the per-surface table in Slice 5-8. (B) Ship it on
+  Roadmap + Receipts only first (Slices 1-5), defer chat chip/Swarms/web/
+  iOS to a follow-up Mission once the glyph semantics have been lived
+  with. *Recommended: B -- the glyph vocabulary is new and cheap to
+  revise before it is in six places at once.*
+- **Verify threshold strictness.** (A) Verify requires a `passed`
+  `GateResult` only (strict; most Missions today will sit at Build
+  forever since few use outcome gates yet). (B) Verify also accepts a
+  non-vacuous `Graded` check_command result as a WEAKER verified
+  (distinguished by trust sub-state, not the step itself). *Recommended:
+  A for the step calculation, with B surfaced only as a distinct trust
+  value (e.g. `verified_weak`) so the strict/loose distinction is never
+  hidden -- avoids exactly the `week.go` "`RunID != ""` == verified" trap
+  this design is correcting.*
+- **Land evidence cost.** The `git log --grep` probe is one subprocess
+  call per Mission per render; for a project with thousands of commits
+  this needs a cache (keyed by HEAD sha, invalidated on advance, mirroring
+  `push_audit`'s own reflog-based incremental read). (A) Build the cache
+  in Slice 1. (B) Ship uncached first, measure actual latency on the real
+  registry (some projects run `commandem health`-style full scans
+  already), add caching only if `doctor`'s existing timing instrumentation
+  shows it matters. *Recommended: B -- avoid speculative caching the
+  causal-design doctrine already discourages ("fix only what the evidence
+  convicts").*
+- **Mission-with-no-gate default trust.** (A) `unverified` (neutral
+  hollow ring) -- today's overwhelming majority case, renders as quiet as
+  possible. (B) A distinct `ungated` trust value with its own (still
+  quiet, non-amber) glyph, so "no one ever attached a gate" is
+  distinguishable from "a gate exists but hasn't run yet." *Recommended:
+  B if Plan's gate-readiness column (design-521) ships before this lands
+  (it already distinguishes `missing` from other readiness states, so
+  reusing that exact distinction costs nothing); otherwise A for the
+  first slice, revisit once Plan's gate composer exists.*
