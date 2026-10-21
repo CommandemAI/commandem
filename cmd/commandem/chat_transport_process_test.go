@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -231,6 +232,13 @@ func bridgeRoleHost(ctx context.Context, root string) error {
 		_ = bridgeWriteReceipt(root, "diagnostic-after.json", diagnosticIdentity)
 	}()
 	args := []string{"chat", "--mode=plan", "--no-seed", "--account=default", "--agent=" + os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT")}
+	if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_APPROVE") == "1" {
+		// t-5158b9d9's pending-approval fixture: "plan" mode never arms the
+		// interactive gate (chat.go only installs it for default/acceptEdits,
+		// or bypassPermissions with power/override). "default" + "--approve"
+		// is the real CLI path the desktop uses for a watched session.
+		args = []string{"chat", "--mode=default", "--approve", "--no-seed", "--account=default", "--agent=" + os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT")}
+	}
 	if os.Getenv("COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE") == chatTransportMode {
 		args = append(args, "--transport=unix-v1", "--transport-dir="+filepath.Join(root, "transport"), "--transport-tab=fixture-tab")
 	}
@@ -352,6 +360,14 @@ func bridgeRoleOwner(ctx context.Context, root, role string) error {
 	if err := bridgeSynchronize(ctx, client, attached); err != nil {
 		return err
 	}
+	// t-5158b9d9: a newly attaching owner must read through the exact same
+	// Floor..Barrier history bridgeSynchronize just paged through (nothing
+	// is pruned by Synced -- only Ack prunes). Record any `confirm` event
+	// found there so the test can prove THIS owner saw a pending approval
+	// that was raised before it ever attached, via replay.
+	if err := bridgeScanConfirmEvents(ctx, root, role, client, attached); err != nil {
+		return err
+	}
 	identity, err := bridgeActualIdentity(ctx, role)
 	if err != nil {
 		return err
@@ -375,6 +391,7 @@ func bridgeRoleOwner(ctx context.Context, root, role string) error {
 	}
 	offset := attached.Barrier
 	completedNonce, sawResult := false, false
+	submitted := map[string]bool{}
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -396,13 +413,21 @@ func bridgeRoleOwner(ctx context.Context, root, role string) error {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		if err := bridgeProcessOwnerSubmits(ctx, root, role, client, submitted); err != nil {
+			return err
+		}
 		events, err := client.Events(ctx, offset, 64)
 		if err != nil {
 			return err
 		}
 		for _, event := range events {
 			offset = event.Sequence
-			var payload struct{ Event, Text, Result string }
+			var payload struct {
+				Event     string `json:"event"`
+				Text      string `json:"text"`
+				Result    string `json:"result"`
+				ConfirmID string `json:"confirm_id"`
+			}
 			if err := json.Unmarshal(event.Payload, &payload); err != nil {
 				return err
 			}
@@ -419,6 +444,19 @@ func bridgeRoleOwner(ctx context.Context, root, role string) error {
 					return err
 				}
 			}
+			// t-5158b9d9: a pending tool approval is an ordinary journal event
+			// (chatperm.go's `confirm`), replayable to whichever owner attaches.
+			// Record every sighting so the test can prove owner B actually saw
+			// a request that was raised while a DIFFERENT owner (or no owner)
+			// was attached, rather than merely that B could answer blind.
+			if payload.Event == "confirm" && payload.ConfirmID != "" {
+				seen := identity
+				seen.Reason = "confirm-seen"
+				seen.Nonce = payload.ConfirmID
+				if err := bridgeWriteReceipt(root, role+"-confirm-seen."+payload.ConfirmID+".json", seen); err != nil {
+					return err
+				}
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -426,6 +464,110 @@ func bridgeRoleOwner(ctx context.Context, root, role string) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// bridgeSubmitRequest is a test-driven command the owner should Submit over
+// the real kernel path: an arbitrary ordinal + raw payload, so the test can
+// drive a tool-approval decision line (or a deliberate duplicate/conflicting
+// resubmission) through the exact same admission path a real turn uses,
+// without teaching bridgeRoleOwner about decision-line shape specifically.
+type bridgeSubmitRequest struct {
+	Ordinal uint64          `json:"ordinal"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// bridgeSubmitReceipt is the real chattransport.Receipt (or error) an owned
+// owner process observed for one bridgeSubmitRequest.
+type bridgeSubmitReceipt struct {
+	Ordinal   uint64 `json:"ordinal"`
+	Duplicate bool   `json:"duplicate"`
+	Error     string `json:"error,omitempty"`
+}
+
+// bridgeScanConfirmEvents walks the full currently-known journal history
+// (Floor..Barrier -- the exact range chattransport requires a newly
+// attaching owner to read through before it may Submit, the same range
+// bridgeSynchronize already pages through for the Synced handshake) looking
+// for chatperm.go's `confirm` events, recording a "<role>-confirm-seen.<id>.json"
+// receipt for each distinct confirm_id found. This is the direct evidence
+// for t-5158b9d9's invariant 1: a pending tool approval raised while a
+// DIFFERENT owner (or no owner) was attached is still visible, via replay,
+// to whichever owner attaches next -- not merely answerable blind.
+func bridgeScanConfirmEvents(ctx context.Context, root, role string, client *chattransport.Client, attached chattransport.AttachInfo) error {
+	offset := attached.Floor - 1
+	for offset < attached.Barrier {
+		events, err := client.Events(ctx, offset, 64)
+		if err != nil {
+			return err
+		}
+		if len(events) == 0 {
+			return errors.New("fixed attach barrier not delivered during confirm scan")
+		}
+		for _, event := range events {
+			offset = event.Sequence
+			var payload struct {
+				Event     string `json:"event"`
+				ConfirmID string `json:"confirm_id"`
+			}
+			if err := json.Unmarshal(event.Payload, &payload); err != nil {
+				return err
+			}
+			if payload.Event != "confirm" || payload.ConfirmID == "" {
+				continue
+			}
+			identity, err := bridgeActualIdentity(ctx, role)
+			if err != nil {
+				return err
+			}
+			identity.Reason = "confirm-seen-replay"
+			identity.Nonce = payload.ConfirmID
+			if err := bridgeWriteReceipt(root, role+"-confirm-seen."+payload.ConfirmID+".json", identity); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// bridgeProcessOwnerSubmits polls for "<role>.submit.<label>" trigger files
+// written by the test, submits each exactly once (tracked by submitted, kept
+// across ticks by the caller), and reports the real Submit() outcome back as
+// "<role>-submit.<label>.json". This is the generic mechanism t-5158b9d9
+// needs: an owner answering a pending tool approval is just submitting an
+// ordinary decisionLine command at the next ordinal, so no owner-role code
+// needs to know what a "decision" is.
+func bridgeProcessOwnerSubmits(ctx context.Context, root, role string, client *chattransport.Client, submitted map[string]bool) error {
+	matches, err := filepath.Glob(filepath.Join(root, role+".submit.*"))
+	if err != nil {
+		return err
+	}
+	for _, path := range matches {
+		label := strings.TrimPrefix(filepath.Base(path), role+".submit.")
+		if submitted[label] {
+			continue
+		}
+		submitted[label] = true
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var request bridgeSubmitRequest
+		if err := json.Unmarshal(data, &request); err != nil {
+			return err
+		}
+		receipt := bridgeSubmitReceipt{Ordinal: request.Ordinal}
+		result, submitErr := client.Submit(ctx, request.Ordinal, request.Payload)
+		if submitErr != nil {
+			receipt.Error = submitErr.Error()
+		} else {
+			receipt.Ordinal = result.Ordinal
+			receipt.Duplicate = result.Duplicate
+		}
+		if err := bridgeWriteReceipt(root, role+"-submit."+label+".json", receipt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func bridgeRoleSDK(ctx context.Context, root string) (returned error) {
@@ -578,6 +720,10 @@ type bridgeProcessFixture struct {
 	children []*bridgeOwnedChild
 	mode     string
 	agent    string
+	// approve arms the interactive tool-approval gate on the host's chat
+	// spawn (--mode=default --approve, vs. the default plan-mode fixtures
+	// that never construct a permGate at all). t-5158b9d9 only.
+	approve bool
 }
 
 func newBridgeProcessFixture(t *testing.T, mode string) *bridgeProcessFixture {
@@ -623,6 +769,10 @@ func (f *bridgeProcessFixture) start(role string, extra []*os.File, stdin, stdou
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	approveEnv := "COMMANDEM_CHAT_TRANSPORT_FIXTURE_APPROVE=0"
+	if f.approve {
+		approveEnv = "COMMANDEM_CHAT_TRANSPORT_FIXTURE_APPROVE=1"
+	}
 	command := exec.Command(executable)
 	command.Dir = filepath.Join(f.root, "project")
 	command.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + filepath.Join(f.root, "home"),
@@ -630,6 +780,7 @@ func (f *bridgeProcessFixture) start(role string, extra []*os.File, stdin, stdou
 		"COMMANDEM_SUPPORT_DIR=" + filepath.Join(f.root, "support", "commandem"),
 		bridgeFixtureRoleEnv + "=" + role, bridgeFixtureRootEnv + "=" + f.root,
 		"COMMANDEM_CHAT_TRANSPORT_FIXTURE_MODE=" + f.mode, "COMMANDEM_CHAT_TRANSPORT_FIXTURE_AGENT=" + f.agent, "COMMANDEM_CLAUDE_BIN=" + filepath.Join(f.root, "sdk-shim"),
+		approveEnv, "COMMANDEM_CHAT_PERMGATE_SOCK_FILE=" + f.permGateSockFile(),
 		"COMMANDEM_PRIVACY_MODE=standard", "COMMANDEM_LOG_LEVEL=warn", "COMMANDEM_CHAT_RECONNECT_MAX_ATTEMPTS=1", "COMMANDEM_CHAT_RECONNECT_PROBE=0"}
 	command.ExtraFiles = extra
 	command.Stdin = stdin
@@ -709,6 +860,141 @@ func (f *bridgeProcessFixture) trigger(name string) {
 	if err := os.WriteFile(filepath.Join(f.root, name), []byte("fixture treatment\n"), 0600); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// permGateSockFile is where the host's permGate (when f.approve armed it)
+// publishes its real hook socket path, via the COMMANDEM_CHAT_PERMGATE_SOCK_FILE
+// diagnostic seam (internal/agents/chatperm.go).
+func (f *bridgeProcessFixture) permGateSockFile() string {
+	return filepath.Join(f.root, "permgate.sock-path")
+}
+
+// awaitPermGateSock blocks until the host publishes its gate socket path
+// (proving the gate was actually constructed -- i.e. --approve/--mode=default
+// really armed it) and returns it.
+func (f *bridgeProcessFixture) awaitPermGateSock() string {
+	f.t.Helper()
+	path := f.permGateSockFile()
+	if err := bridgeAwaitFile(f.ctx, path); err != nil {
+		f.t.Fatalf("permGate never published its socket: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	sock := strings.TrimSpace(string(data))
+	if sock == "" {
+		f.t.Fatal("permGate published an empty socket path")
+	}
+	return sock
+}
+
+// submitAs writes a trigger file bridgeProcessOwnerSubmits (running inside
+// the owned owner process named by role) picks up, driving a real
+// client.Submit(ctx, ordinal, payload) for an arbitrary ordinal/payload --
+// used here to submit a decisionLine ({"confirm_id":...,"decision":...})
+// through the exact path a real chat window's stdin write does.
+func (f *bridgeProcessFixture) submitAs(role, label string, ordinal uint64, payload any) {
+	f.t.Helper()
+	encodedPayload, err := json.Marshal(payload)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	request := bridgeSubmitRequest{Ordinal: ordinal, Payload: encodedPayload}
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.root, role+".submit."+label), encoded, 0600); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// awaitSubmitReceipt blocks for the real Submit() outcome bridgeProcessOwnerSubmits
+// recorded for a prior submitAs call.
+func (f *bridgeProcessFixture) awaitSubmitReceipt(role, label string) bridgeSubmitReceipt {
+	f.t.Helper()
+	name := role + "-submit." + label + ".json"
+	if err := bridgeAwaitFile(f.ctx, filepath.Join(f.root, name)); err != nil {
+		f.t.Fatalf("missing actual submit receipt %s: %v", name, err)
+	}
+	data, err := os.ReadFile(filepath.Join(f.root, name))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var receipt bridgeSubmitReceipt
+	if err := json.Unmarshal(data, &receipt); err != nil {
+		f.t.Fatal(err)
+	}
+	return receipt
+}
+
+// awaitConfirmSeen blocks until the named owner role's event-poll loop has
+// observed a "confirm" journal event for confirmID -- proving that owner
+// (which may have attached AFTER the request was raised) actually saw the
+// pending approval via replay, not merely that it could blindly answer one.
+func (f *bridgeProcessFixture) awaitConfirmSeen(role, confirmID string) bridgeProcessReceipt {
+	f.t.Helper()
+	return f.awaitReceipt(role + "-confirm-seen." + confirmID + ".json")
+}
+
+// bridgeHookDecision is the one-line JSON reply chatperm.go's writeDecision
+// sends back over the hook socket -- the exact shape chathook.go's askProxy
+// (the production hook subprocess) parses.
+type bridgeHookDecision struct {
+	Decision string `json:"decision"`
+	Reason   string `json:"reason"`
+}
+
+// bridgeDialApprovalHook dials a live permGate socket and writes one
+// PreToolUse-shaped request, exactly as the real `commandem
+// __chat-permission-hook` subprocess does when claude invokes it (chathook.go's
+// askProxy is the production analog this mirrors). It stands in for real
+// claude's own hook invocation: this fixture's SDK bypasses claude entirely
+// (COMMANDEM_CLAUDE_BIN), so nothing else here can produce that call. The
+// connection is returned with the request already written and NOT yet read;
+// the caller decides when to block for the eventual decision, so a test can
+// first prove "not yet decided" before later reading the real answer on the
+// same connection.
+func bridgeDialApprovalHook(sock, toolUseID, command string) (net.Conn, error) {
+	conn, err := net.DialTimeout("unix", sock, 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := json.Marshal(map[string]any{
+		"cwd":         "/",
+		"tool_name":   "Bash",
+		"tool_input":  map[string]string{"command": command},
+		"tool_use_id": toolUseID,
+	})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if _, err := conn.Write(append(payload, '\n')); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// bridgeReadHookDecision blocks for the gate's one-line decision reply,
+// bounded by timeout (never the production permTimeout -- this fixture
+// bounds it far tighter so a bug that actually hangs fails the test instead
+// of the whole suite).
+func bridgeReadHookDecision(conn net.Conn, timeout time.Duration) (bridgeHookDecision, error) {
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+		return bridgeHookDecision{}, err
+	}
+	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	if err != nil && len(line) == 0 {
+		return bridgeHookDecision{}, err
+	}
+	var decision bridgeHookDecision
+	if jsonErr := json.Unmarshal(line, &decision); jsonErr != nil {
+		return bridgeHookDecision{}, jsonErr
+	}
+	return decision, nil
 }
 
 func (f *bridgeProcessFixture) wait(child *bridgeOwnedChild, timeout time.Duration) (error, bool) {
@@ -1035,6 +1321,215 @@ func TestChatTransportSecondOwnerRefusedWhileFirstIsLive(t *testing.T) {
 		t.Fatal("actual CLI adapter did not return cleanly")
 	}
 	t.Logf("actual concurrent refusal: proxy=%d provider=%d owner_a_generation=%d refusal=%q", proxy.PID, provider.PID, ownerA.Attach.Generation, refusal.Error)
+}
+
+// Mission m-60289f3a / t-5158b9d9, docs/design-chat-survive-app-recovery.md's
+// "Open gap": pending-approval continuity across an owner swap was
+// architecturally plausible (chatperm.go's `confirm` event rides the exact
+// same `emit` closure every other ChatEvent does, so it becomes an ordinary
+// replayable journal entry, and a human's decision arrives as an ordinary
+// inbound command on the same channel a turn does) but had never been
+// exercised with real processes. Per this project's own validate-before-
+// scaling directive, the RED control comes first: a genuinely pending
+// approval must never resolve on its own, and with NO reconnect ever
+// happening, the only way it can end is a fail-closed deny (never an
+// "allow", and never left silently unresolved once the session itself
+// ends). This is the "owner killed, no reconnect" half of the task; the
+// companion green test below is the "owner killed, B reconnects and
+// answers" half.
+func TestChatTransportPendingApprovalDeniedWithoutReconnect(t *testing.T) {
+	f := newBridgeProcessFixture(t, chatTransportMode)
+	f.agent = ""
+	f.approve = true
+	a, host := f.startAppPair("owner-a", "host")
+	ownerA := f.awaitReceipt("owner-a-ready.json")
+	proxy := f.awaitReceipt("host-ready.json")
+	provider := f.awaitReceipt("provider-active.json")
+	if ownerA.Attach == nil || provider.InputCount != 1 || provider.Nonce != bridgeFixtureNonce {
+		t.Fatal("original held-turn treatment not delivered")
+	}
+	sock := f.awaitPermGateSock()
+
+	const toolUseID = "approval-red-control-7a303804"
+	conn, err := bridgeDialApprovalHook(sock, toolUseID, "echo red-control-should-never-auto-allow")
+	if err != nil {
+		t.Fatalf("real hook dial against the live permGate failed: %v", err)
+	}
+	defer conn.Close()
+
+	decisions := make(chan bridgeHookDecision, 1)
+	dialErrs := make(chan error, 1)
+	go func() {
+		d, err := bridgeReadHookDecision(conn, 15*time.Second)
+		if err != nil {
+			dialErrs <- err
+			return
+		}
+		decisions <- d
+	}()
+
+	// Nobody has answered yet and the session is still fully alive: the
+	// pending request must still be genuinely pending, not auto-resolved.
+	select {
+	case d := <-decisions:
+		t.Fatalf("pending approval resolved on its own with no decision submitted: %+v", d)
+	case err := <-dialErrs:
+		t.Fatalf("hook dial failed before any decision or shutdown: %v", err)
+	case <-time.After(500 * time.Millisecond):
+		// Still pending, as required.
+	}
+
+	// Owner A is never asked to answer, and no owner-b ever attaches: end the
+	// session the only way left (stop the host) and require the real
+	// fail-closed path (chatperm.go's `case <-ctx.Done()`), never an allow.
+	if err := host.command.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case d := <-decisions:
+		if d.Decision == "allow" {
+			t.Fatalf("no-reconnect approval resolved to an ALLOW with no human decision: %+v", d)
+		}
+		// Any non-allow (the real path: "deny", "chat ended before you
+		// decided") is the required fail-closed outcome.
+	case err := <-dialErrs:
+		t.Fatalf("hook dial errored instead of receiving a decision: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("no-reconnect approval neither denied nor resolved within a bounded wait after session shutdown")
+	}
+	if _, joined := f.wait(host, 8*time.Second); !joined {
+		t.Fatal("host did not exit after SIGTERM")
+	}
+	// Owner A is deliberately left exactly as it was: never detached, never
+	// explicitly joined. That IS the "no reconnect" condition under test --
+	// f.cleanup()'s own teardown reaps it regardless of this test's outcome.
+	_ = a
+	t.Logf("actual no-reconnect fail-closed: proxy=%d provider=%d confirm_id=%s", proxy.PID, provider.PID, toolUseID)
+}
+
+// The green half of t-5158b9d9: a pending approval raised while owner A is
+// attached must (1) still be VISIBLE, via replay, to owner B after A is
+// killed and B reconnects; (2) be answerable by B exactly once; (3) actually
+// unblock the held hook dial with that exact decision (not a coincidental
+// timeout); and (4) never accept a second, conflicting decision for the
+// same confirm_id as a live override of the first.
+func TestChatTransportPendingApprovalSurvivesOwnerSwap(t *testing.T) {
+	f := newBridgeProcessFixture(t, chatTransportMode)
+	f.agent = ""
+	f.approve = true
+	a, host := f.startAppPair("owner-a", "host")
+	ownerA := f.awaitReceipt("owner-a-ready.json")
+	proxy := f.awaitReceipt("host-ready.json")
+	provider := f.awaitReceipt("provider-active.json")
+	if ownerA.Attach == nil || provider.InputCount != 1 || provider.Nonce != bridgeFixtureNonce {
+		t.Fatal("original held-turn treatment not delivered")
+	}
+	sock := f.awaitPermGateSock()
+
+	const toolUseID = "approval-green-swap-7a303804"
+	conn, err := bridgeDialApprovalHook(sock, toolUseID, "echo green-swap-should-survive")
+	if err != nil {
+		t.Fatalf("real hook dial against the live permGate failed: %v", err)
+	}
+	defer conn.Close()
+
+	decisions := make(chan bridgeHookDecision, 1)
+	dialErrs := make(chan error, 1)
+	go func() {
+		d, err := bridgeReadHookDecision(conn, 20*time.Second)
+		if err != nil {
+			dialErrs <- err
+			return
+		}
+		decisions <- d
+	}()
+
+	// Invariant 4a: never auto-answered, even while a live owner is attached
+	// and could in principle have answered immediately.
+	select {
+	case d := <-decisions:
+		t.Fatalf("pending approval resolved on its own before any decision: %+v", d)
+	case err := <-dialErrs:
+		t.Fatalf("hook dial failed before any decision: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	// Kill owner A outright (the forced-recovery case this whole Mission is
+	// about), exactly like the existing forced-owner-loss test. The host and
+	// provider -- and the gate's own pending state, which lives in the host's
+	// process memory -- must survive untouched.
+	f.forceAndJoin(a)
+	f.assertSameAlive(proxy)
+	f.assertSameAlive(provider)
+
+	// Invariant 1: owner B reconnects and must see the pending approval via
+	// replay (bridgeScanConfirmEvents records this from the real Floor..Barrier
+	// history B is required to read before it may Submit anything).
+	b := f.start("owner-b", nil, nil, nil, nil)
+	ownerB := f.awaitReceipt("owner-b-ready.json")
+	if ownerB.Attach == nil || ownerB.PID == ownerA.PID || ownerB.Attach.Generation != ownerA.Attach.Generation+1 {
+		t.Fatal("real authenticated new-owner synchronized handoff missing")
+	}
+	seen := f.awaitConfirmSeen("owner-b", toolUseID)
+	if seen.Nonce != toolUseID || seen.Reason != "confirm-seen-replay" {
+		t.Fatal("owner B did not see the pending approval via replay")
+	}
+
+	// Invariant 2+3: B answers it exactly once, through the real kernel
+	// Submit() path (ordinal 2 -- ordinal 1 was owner-a's automatic nonce
+	// turn), and the held hook dial must unblock with THAT exact decision.
+	f.submitAs("owner-b", "decide-allow", 2, map[string]string{"confirm_id": toolUseID, "decision": "allow"})
+	submitReceipt := f.awaitSubmitReceipt("owner-b", "decide-allow")
+	if submitReceipt.Error != "" || submitReceipt.Duplicate || submitReceipt.Ordinal != 2 {
+		t.Fatalf("owner B's decision was not newly admitted at ordinal 2: %+v", submitReceipt)
+	}
+	select {
+	case d := <-decisions:
+		if d.Decision != "allow" {
+			t.Fatalf("pending approval resolved to %q instead of B's allow: %+v", d.Decision, d)
+		}
+	case err := <-dialErrs:
+		t.Fatalf("hook dial errored instead of receiving B's decision: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("owner B's decision never reached the held hook dial")
+	}
+
+	// Invariant 4b: a second, conflicting decision for the SAME confirm_id
+	// (submitted at a fresh ordinal, since the kernel's own admission has no
+	// notion of "confirm_id" at all -- only chatperm.go's in-memory pending
+	// map does) must be accepted by the kernel as an ordinary command, and
+	// then have NO effect: chatperm.go's resolve() finds no live channel for
+	// an already-answered id and silently drops it. The already-delivered
+	// "allow" above is the only decision this approval will ever receive --
+	// there is no second reply to race it on the one hook connection, by
+	// construction (handle() replies exactly once, synchronously, and the
+	// test already consumed that single reply above).
+	f.submitAs("owner-b", "decide-deny-too-late", 3, map[string]string{"confirm_id": toolUseID, "decision": "deny"})
+	tooLateReceipt := f.awaitSubmitReceipt("owner-b", "decide-deny-too-late")
+	if tooLateReceipt.Error != "" || tooLateReceipt.Ordinal != 3 {
+		t.Fatalf("the late conflicting decision was not cleanly admitted as an ordinary command: %+v", tooLateReceipt)
+	}
+
+	f.trigger("owner-b.detach")
+	detached := f.awaitReceipt("owner-b-terminal.json")
+	if detached.Reason != "detached" || detached.PID != ownerB.PID || detached.Birth != ownerB.Birth {
+		t.Fatal("owner B did not detach gracefully")
+	}
+	if err, joined := f.wait(b, 5*time.Second); !joined || err != nil {
+		t.Fatalf("owner B direct join failed: %v", err)
+	}
+	if err := host.command.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err, joined := f.wait(host, 8*time.Second); !joined || err != nil {
+		t.Fatalf("actual CLI final join failed: %v, joined=%t", err, joined)
+	}
+	returned := f.awaitReceipt("host-return.json")
+	if returned.PID != proxy.PID || returned.Birth != proxy.Birth || returned.Error != "" {
+		t.Fatal("actual CLI adapter did not return cleanly")
+	}
+	t.Logf("actual pending-approval owner-swap continuity: proxy=%d provider=%d confirm_id=%s generation=%d->%d",
+		proxy.PID, provider.PID, toolUseID, ownerA.Attach.Generation, ownerB.Attach.Generation)
 }
 
 func TestChatTransportActualStdioOwnerEOFReachesOriginalSDK(t *testing.T) {

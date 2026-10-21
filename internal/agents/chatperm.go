@@ -171,10 +171,36 @@ func newPermGate(emit func(ChatEvent), project string, incognito bool) (*permGat
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("perm gate: listen: %w", err)
 	}
+	publishPermGateDiagSocket(sock)
 	return &permGate{
 		dir: dir, sock: sock, project: project, ln: ln, emit: emit, incognito: incognito,
 		pending: map[string]chan permDecision{},
 	}, nil
+}
+
+// permGateDiagSockEnv names a TEST-ONLY, env-gated diagnostic seam: when set,
+// a newly constructed permGate publishes its own hook socket path to this
+// file. Production code never reads this env var, and nothing in this
+// package consults it either -- it exists solely so a real-process test can
+// dial the socket exactly as the `commandem __chat-permission-hook`
+// subprocess does, without a real claude binary around to invoke that hook
+// for it (the fixture's stand-in SDK bypasses claude entirely, so it never
+// receives claude's own --settings argv carrying the socket path). See
+// Mission m-60289f3a / t-5158b9d9, docs/design-chat-survive-app-recovery.md's
+// "Open gap": pending-approval continuity across an owner swap was
+// architecturally plausible but had never been exercised with real
+// processes before this seam existed.
+const permGateDiagSockEnv = "COMMANDEM_CHAT_PERMGATE_SOCK_FILE"
+
+// publishPermGateDiagSocket is the seam's write side: a no-op unless the env
+// var above is set, and best-effort even then -- a failed write degrades to
+// "the test can't find the socket", never to a broken chat session.
+func publishPermGateDiagSocket(sock string) {
+	path := os.Getenv(permGateDiagSockEnv)
+	if path == "" {
+		return
+	}
+	_ = store.WriteAtomic(path, []byte(sock), 0o600)
 }
 
 // settingsJSON is the inline --settings value: a PreToolUse hook that
