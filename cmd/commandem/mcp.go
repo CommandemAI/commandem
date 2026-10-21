@@ -1605,6 +1605,7 @@ const (
 	mcpURIRoadmapPre = "commandem://roadmap/" // per-project: commandem://roadmap/<project>
 	mcpURIRecipes    = "commandem://recipes"  // the recipe library (also exposed as prompts)
 	mcpURISkills     = "commandem://skills"   // cross-fleet .claude/skills view
+	mcpURISwarms     = "commandem://swarms"   // recent swarms (S11; same shape as commandem_swarms)
 )
 
 // mcpResourceDefinitions lists the static resources plus one per-project roadmap
@@ -1647,6 +1648,12 @@ func mcpResourceDefinitions() []mcpResourceDef {
 			URI:         mcpURISkills,
 			Name:        "Fleet skills",
 			Description: "The .claude/skills capability packages carried per project plus the user-level set -- the cross-fleet skills view (which repos carry which skills, where copies drifted).",
+			MimeType:    "application/json",
+		},
+		{
+			URI:         mcpURISwarms,
+			Name:        "Swarms",
+			Description: "Recent swarms (bounded, newest first): id, name, origin, derived status, verdict, worker counts, goal. Read-only -- the same shape commandem_swarms returns with no `swarm` argument. Cannot launch, stop, kill or steer a swarm.",
 			MimeType:    "application/json",
 		},
 	}
@@ -1692,6 +1699,8 @@ func mcpReadResource(uri string) (mcpResourceRead, *rpcError) {
 		return mcpResourceJSON(uri, mcpRecipesResource())
 	case uri == mcpURISkills:
 		return mcpResourceJSON(uri, mcpSkillsResource())
+	case uri == mcpURISwarms:
+		return mcpResourceJSON(uri, mcpSwarmsResource())
 	case strings.HasPrefix(uri, mcpURIRoadmapPre):
 		project := strings.TrimPrefix(uri, mcpURIRoadmapPre)
 		payload, rerr := mcpProjectRoadmapResource(project)

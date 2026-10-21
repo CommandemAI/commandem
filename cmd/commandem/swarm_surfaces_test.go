@@ -185,6 +185,52 @@ func TestMCPSwarmsToolReadOnly(t *testing.T) {
 	}
 }
 
+// TestMCPSwarmsResourceMirrorsTool pins the commandem://swarms resource
+// (S11) to the commandem_swarms tool's own no-argument list: the resource
+// decodes the tool's result rather than re-deriving it (mcpSwarmsResource),
+// so the two can never drift -- and the resource must appear in the
+// catalog, matching the recipes/skills precedent.
+func TestMCPSwarmsResourceMirrorsTool(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", "")
+	t.Setenv("POLARIS_HOME", "")
+	s := swarm.New(swarm.OriginConduct, "resource parity check", time.Now())
+	if err := swarm.Open().Create(s); err != nil {
+		t.Fatal(err)
+	}
+
+	var found bool
+	for _, d := range mcpResourceDefinitions() {
+		if d.URI == mcpURISwarms {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("commandem://swarms not listed in the resource catalog")
+	}
+
+	res, rerr := mcpReadResource(mcpURISwarms)
+	if rerr != nil {
+		t.Fatalf("read commandem://swarms errored: %+v", rerr)
+	}
+	tool := mcpDispatchTool(context.Background(), "commandem_swarms", json.RawMessage(`{}`))
+	if tool.IsError {
+		t.Fatalf("commandem_swarms tool error: %s", tool.Content[0].Text)
+	}
+	var fromResource, fromTool struct {
+		Swarms []swarmListRow `json:"swarms"`
+	}
+	if err := json.Unmarshal([]byte(res.Contents[0].Text), &fromResource); err != nil {
+		t.Fatalf("decode resource: %v\n%s", err, res.Contents[0].Text)
+	}
+	if err := json.Unmarshal([]byte(tool.Content[0].Text), &fromTool); err != nil {
+		t.Fatalf("decode tool: %v\n%s", err, tool.Content[0].Text)
+	}
+	if len(fromResource.Swarms) != 1 || len(fromTool.Swarms) != 1 || fromResource.Swarms[0].ID != fromTool.Swarms[0].ID || fromResource.Swarms[0].ID != s.ID {
+		t.Errorf("resource = %+v, tool = %+v, want both to list the one seeded swarm %s", fromResource, fromTool, s.ID)
+	}
+}
+
 // A token straddling the 280-rune goal cut must be redacted before the cut:
 // cut first, the ghp_ body is too short for its 36-char pattern and leaks.
 func TestMCPSwarmsListRedactsGoalBeforeCut(t *testing.T) {
