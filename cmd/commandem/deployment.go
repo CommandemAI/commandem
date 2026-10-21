@@ -45,6 +45,20 @@ package main
 //     internal/managedagents ever calls UnpauseDeployment on its own --
 //     only this file's own `resume` subcommand does, and only when a human
 //     (or a script they explicitly run with --yes) typed it.
+//   - ENFORCEMENT MUST BE LIVE (coordinator review, 2026-10-21): a daily
+//     cap this package records but nothing ever checks is not a cap --
+//     EnforceDailyCap (internal/managedagents/deploymentguard.go) only
+//     has an effect when something calls it periodically, which is now
+//     `commandem daemon` (deploymentenforce.go, an always-on subsystem,
+//     never gated behind a flag). `create --execute` and `resume`
+//     therefore REFUSE outright unless that daemon is installed and
+//     running (deploymentEnforcementLive, checked the same way
+//     automations.go checks "service-armed" -- except this is a hard
+//     refusal, not a cosmetic label, so it requires a live PID, not
+//     merely a loaded-but-not-running job). The refusal names the exact
+//     fix: `commandem daemon --install`. `pause`/`show`/`ls` are
+//     unaffected -- pausing, and reading state, never depend on
+//     enforcement being live.
 //
 // SCOPE, DISCLOSED RATHER THAN SILENTLY NARROWED: this unit does not fold
 // deployment-fired sessions into `commandem queue`/`status`/`activity`
@@ -73,6 +87,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/managedagents"
 )
 
@@ -89,6 +104,39 @@ func deploymentSelfGate(action string) bool {
 		return true
 	}
 	return false
+}
+
+// deploymentDaemonStatus is a seam over launchd.Status (the daemon's own
+// job -- it carries the always-on enforcement subsystem, deploymentenforce.go)
+// so tests can simulate "daemon absent"/"daemon running" deterministically
+// instead of depending on whatever is actually installed on the machine
+// running the test. Production leaves this as launchd.Status; a test
+// reassigns it and restores the original via t.Cleanup.
+var deploymentDaemonStatus = launchd.Status
+
+// deploymentEnforcementLive reports whether `commandem daemon` is both
+// installed AND currently running -- the precondition for the daily-cap
+// guardrail to mean anything (see this file's package doc comment, the
+// "ENFORCEMENT MUST BE LIVE" bullet). Deliberately stricter than
+// automations.go's "loaded" check: that one renders a cosmetic label,
+// this one is a hard refusal gate, so a job that's loaded but between
+// KeepAlive respawns (pid 0) does not count as live.
+func deploymentEnforcementLive() bool {
+	loaded, pid, err := deploymentDaemonStatus()
+	return err == nil && loaded && pid > 0
+}
+
+// deploymentRequireLiveEnforcement is the shared refusal for `create
+// --execute` and `resume`: both arm or re-arm a standing, Anthropic-
+// scheduled spend commitment, so both require daily-cap enforcement to
+// actually be running, not merely configured. action names the
+// subcommand for the message (matching deploymentSelfGate's style).
+func deploymentRequireLiveEnforcement(action string) bool {
+	if deploymentEnforcementLive() {
+		return false
+	}
+	fmt.Fprintf(os.Stderr, "commandem: `deployment %s` is refused -- the daily budget cap is tracked but NOTHING enforces it unless `commandem daemon` is installed and running (D5: a cap nothing enforces is not a cap). Fix: `commandem daemon --install`, then retry.\n", action)
+	return true
 }
 
 func cmdDeployment(cmd *cobra.Command, args []string) int {
@@ -290,6 +338,13 @@ func deploymentCreate(cmd *cobra.Command, _ []string) int {
 	if execute && deploymentSelfGate("create --execute") {
 		return 1
 	}
+	// Enforcement-liveness check, same ordering reason as the self-gate
+	// above: cheap (one launchctl/systemctl status read), so it runs
+	// before any fleet resolution rather than after building a request
+	// that would only be refused at the end.
+	if execute && deploymentRequireLiveEnforcement("create --execute") {
+		return 1
+	}
 
 	c, defaults, code := deploymentClient()
 	if code != 0 {
@@ -325,12 +380,17 @@ func deploymentCreate(cmd *cobra.Command, _ []string) int {
 		Description:      description,
 	}
 
+	overshootMinutes := defaultDeploymentEnforceInterval.Minutes()
+	overshootUSD := overshootMinutes * budgetUSD
+
 	if !execute {
 		preview := map[string]any{
 			"dry_run": true,
 			"name":    name, "agent": agentID, "environment_id": environmentID,
 			"message": message, "cron": cron, "timezone": timezone,
 			"per_run_budget_usd": budgetUSD, "daily_budget_usd": dailyBudgetUSD,
+			"worst_case_overshoot_usd":      overshootUSD,
+			"enforcement_poll_interval_min": overshootMinutes,
 		}
 		if jsonOut {
 			return emitJSON(preview)
@@ -339,12 +399,14 @@ func deploymentCreate(cmd *cobra.Command, _ []string) int {
 		fmt.Printf("  schedule: %s %s\n", cron, timezone)
 		fmt.Printf("  per-run budget: $%.2f, daily cap: $%.2f\n", budgetUSD, dailyBudgetUSD)
 		fmt.Printf("  starts each run with: %q\n", message)
+		fmt.Printf("  daily-cap enforcement polls every %.0fm (commandem daemon); worst-case overshoot before a trip is caught: ~$%.2f (%.0f possible fires x the per-run cap -- Anthropic's cron minimum granularity is one minute).\n", overshootMinutes, overshootUSD, overshootMinutes)
 		fmt.Println("commandem: pass --execute to actually create it.")
 		return 0
 	}
 
 	if !yes {
 		fmt.Printf("commandem: this will ARM a standing Anthropic-hosted schedule %q (%s %s), capped at $%.2f per run and $%.2f/day.\n", name, cron, timezone, budgetUSD, dailyBudgetUSD)
+		fmt.Printf("  daily-cap enforcement is polled, not instant: worst-case overshoot before `commandem daemon` catches and pauses a trip is ~$%.2f (%.0f minutes x the per-run cap).\n", overshootUSD, overshootMinutes)
 		fmt.Print("Proceed? [y/N] ")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if ans := strings.ToLower(strings.TrimSpace(line)); ans != "y" && ans != "yes" {
@@ -382,6 +444,12 @@ func deploymentPauseResume(cmd *cobra.Command, args []string, pause bool) int {
 		return 2
 	}
 	if deploymentSelfGate(action) {
+		return 1
+	}
+	// `resume` only: re-arming a schedule without live enforcement would
+	// silently drop the daily cap's protection. `pause` never needs this
+	// -- pausing only removes exposure, it never (re-)creates it.
+	if !pause && deploymentRequireLiveEnforcement(action) {
 		return 1
 	}
 	yes, _ := cmd.Flags().GetBool("yes")

@@ -145,6 +145,134 @@ func TestCmdDeploymentPauseResumeRmSelfGate(t *testing.T) {
 	}
 }
 
+// stubDeploymentDaemonStatus replaces deploymentDaemonStatus (the seam
+// over launchd.Status) so a test can simulate "daemon absent"/"daemon
+// live" deterministically, independent of whatever is actually installed
+// on the machine running the test.
+func stubDeploymentDaemonStatus(t *testing.T, loaded bool, pid int) {
+	t.Helper()
+	original := deploymentDaemonStatus
+	deploymentDaemonStatus = func() (bool, int, error) { return loaded, pid, nil }
+	t.Cleanup(func() { deploymentDaemonStatus = original })
+}
+
+// TestCmdDeploymentCreateRefusesWhenDaemonAbsent is the coordinator's
+// required control: `create --execute` refuses outright when the daemon
+// isn't live, with ZERO network calls (the check runs before any fleet
+// resolution, same ordering as the self-gate). No surface needs to be
+// registered for this to hold.
+func TestCmdDeploymentCreateRefusesWhenDaemonAbsent(t *testing.T) {
+	deploymentTestIsolate(t, nil)
+	stubDeploymentDaemonStatus(t, false, 0)
+
+	code, out := execVerb(t, "deployment", "create",
+		"--name", "Weekly scan", "--message", "go", "--cron", "0 20 * * 5", "--timezone", "UTC",
+		"--budget-usd", "5", "--daily-budget-usd", "20", "--execute", "--yes")
+	if code != 1 {
+		t.Fatalf("create --execute with no live daemon = exit %d, want 1: %s", code, out)
+	}
+	if !strings.Contains(out, "commandem daemon --install") {
+		t.Errorf("refusal must name the exact fix command: %s", out)
+	}
+}
+
+// TestCmdDeploymentCreateLoadedButNotRunningIsNotLive pins the "running",
+// not merely "loaded", requirement: a job loaded but between KeepAlive
+// respawns (pid 0) must still refuse, the one way this check is
+// deliberately stricter than automations.go's cosmetic "service-armed"
+// label (that one only checks loaded).
+func TestCmdDeploymentCreateLoadedButNotRunningIsNotLive(t *testing.T) {
+	deploymentTestIsolate(t, nil)
+	stubDeploymentDaemonStatus(t, true, 0) // loaded, but pid 0 -- not currently running
+
+	code, out := execVerb(t, "deployment", "create",
+		"--name", "Weekly scan", "--message", "go", "--cron", "0 20 * * 5", "--timezone", "UTC",
+		"--budget-usd", "5", "--daily-budget-usd", "20", "--execute", "--yes")
+	if code != 1 {
+		t.Fatalf("create --execute with loaded-but-not-running daemon = exit %d, want 1: %s", code, out)
+	}
+}
+
+// TestCmdDeploymentCreateProceedsWhenDaemonLive is the discrimination
+// control's positive arm for the same gate: with the daemon reported
+// loaded AND running, `create --execute` proceeds past the gate and
+// reaches the (fake) API, succeeding.
+func TestCmdDeploymentCreateProceedsWhenDaemonLive(t *testing.T) {
+	deploymentTestIsolate(t, func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/deployments" {
+			return m4RegistrationResponse(r, 200, `{"id":"depl_new","status":"active"}`), nil
+		}
+		t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		return nil, fmt.Errorf("unexpected request")
+	})
+	deploymentTestRegisterSurface(t)
+	stubDeploymentDaemonStatus(t, true, 4242)
+
+	code, out := execVerb(t, "deployment", "create",
+		"--name", "Weekly scan", "--message", "go", "--cron", "0 20 * * 5", "--timezone", "UTC",
+		"--budget-usd", "5", "--daily-budget-usd", "20", "--execute", "--yes")
+	if code != 0 {
+		t.Fatalf("create --execute with a live daemon = exit %d, want 0: %s", code, out)
+	}
+	if !strings.Contains(out, "depl_new") {
+		t.Errorf("output = %s, want the created deployment id", out)
+	}
+}
+
+// TestCmdDeploymentResumeRefusesWhenDaemonAbsent is the resume half of
+// the same coordinator-required control.
+func TestCmdDeploymentResumeRefusesWhenDaemonAbsent(t *testing.T) {
+	deploymentTestIsolate(t, nil)
+	stubDeploymentDaemonStatus(t, false, 0)
+
+	code, out := execVerb(t, "deployment", "resume", "depl_fixture", "--yes")
+	if code != 1 {
+		t.Fatalf("resume with no live daemon = exit %d, want 1: %s", code, out)
+	}
+	if !strings.Contains(out, "commandem daemon --install") {
+		t.Errorf("refusal must name the exact fix command: %s", out)
+	}
+}
+
+// TestCmdDeploymentResumeProceedsWhenDaemonLive is resume's discrimination
+// control positive arm.
+func TestCmdDeploymentResumeProceedsWhenDaemonLive(t *testing.T) {
+	deploymentTestIsolate(t, func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/deployments/depl_fixture/unpause" {
+			return m4RegistrationResponse(r, 200, `{"id":"depl_fixture","status":"active"}`), nil
+		}
+		t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		return nil, fmt.Errorf("unexpected request")
+	})
+	deploymentTestRegisterSurface(t)
+	stubDeploymentDaemonStatus(t, true, 4242)
+
+	code, out := execVerb(t, "deployment", "resume", "depl_fixture", "--yes")
+	if code != 0 {
+		t.Fatalf("resume with a live daemon = exit %d, want 0: %s", code, out)
+	}
+}
+
+// TestCmdDeploymentPauseNotGatedByDaemonLiveness proves the liveness gate
+// is resume-only: `pause` succeeds even with the daemon reported absent,
+// since pausing only removes exposure, it never (re-)creates it.
+func TestCmdDeploymentPauseNotGatedByDaemonLiveness(t *testing.T) {
+	deploymentTestIsolate(t, func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/deployments/depl_fixture/pause" {
+			return m4RegistrationResponse(r, 200, `{"id":"depl_fixture","status":"paused"}`), nil
+		}
+		t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		return nil, fmt.Errorf("unexpected request")
+	})
+	deploymentTestRegisterSurface(t)
+	stubDeploymentDaemonStatus(t, false, 0)
+
+	code, out := execVerb(t, "deployment", "pause", "depl_fixture", "--yes")
+	if code != 0 {
+		t.Fatalf("pause with no live daemon = exit %d, want 0 (pause is never gated by enforcement liveness): %s", code, out)
+	}
+}
+
 // TestCmdDeploymentLsNotSelfGated proves the self-gate's scope is exactly
 // the mutating subcommands: `ls` (read-only) still runs under
 // COMMANDEM_AGENT_RUN=1, reaching (and succeeding against) the fixture
