@@ -45,6 +45,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	notify, _ := cmd.Flags().GetBool("notify")
 	notifyIntervalStr, _ := cmd.Flags().GetString("notify-interval")
+	deploymentEnforceIntervalStr, _ := cmd.Flags().GetString("deployment-enforce-interval")
 	web, _ := cmd.Flags().GetBool("web")
 	webListen, _ := cmd.Flags().GetString("web-listen")
 	webTokenFile, _ := cmd.Flags().GetString("web-token-file")
@@ -64,6 +65,18 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid --notify-interval %q: %v\n", notifyIntervalStr, err)
 		return 2
+	}
+	deploymentEnforceInterval, err := time.ParseDuration(deploymentEnforceIntervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --deployment-enforce-interval %q: %v\n", deploymentEnforceIntervalStr, err)
+		return 2
+	}
+	// Floored at the real API's own cron granularity (minute-level,
+	// scheduled-deployments.md): polling faster than that can never catch
+	// a trip any sooner, it only spends more of the Managed Agents rate
+	// budget for no benefit.
+	if deploymentEnforceInterval < time.Minute {
+		deploymentEnforceInterval = time.Minute
 	}
 
 	if install {
@@ -179,6 +192,14 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		watchManager := collabsync.NewLocalMarkdownWatchManager(
 			collabsync.DefaultOperationsStore(), collabsync.DefaultLocalMarkdownWatchHealthStore())
 		g.Go(func() error { return watchManager.Run(gctx) })
+
+		// Subsystem 2b: Managed Deployments daily-cap enforcement (D5,
+		// deploymentenforce.go). ALWAYS RUNS, never gated behind a flag --
+		// `deployment create --execute`/`resume` refuse unless this daemon
+		// is installed and running, so "the daemon is running" must
+		// actually imply enforcement is live. A no-op when no Managed
+		// Agents surface is registered.
+		g.Go(func() error { return runDeploymentDailyCapEnforcement(gctx, deploymentEnforceInterval, time.Now) })
 
 		// Subsystem 3: notification watcher (opt-in via --notify).
 		if notify {
