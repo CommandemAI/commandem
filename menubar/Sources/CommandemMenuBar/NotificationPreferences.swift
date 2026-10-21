@@ -67,7 +67,10 @@ enum NotificationPreferences {
     static func defaultDelivery(for kind: NotifKind) -> NotificationDelivery {
         switch kind {
         case .approval: .critical
-        case .plan, .fleet, .attention, .review, .blocked, .directiveSync: .alert
+        // reminder joins the .alert tier with plan/blocked/etc: a due,
+        // owner-authored reminder is actionable the moment it appears, like
+        // a plan awaiting approval -- not a passive completion (.silent).
+        case .plan, .fleet, .attention, .review, .blocked, .directiveSync, .reminder: .alert
         case .update, .run, .message: .silent
         // killed/system default OFF (the 2026-10-13 notification-center
         // redesign, docs/design-notification-center.md): every code path
@@ -169,6 +172,7 @@ extension NotifKind {
         case .blocked: "Blocked actions"
         case .system: "App diagnostics"
         case .directiveSync: "Directive sync"
+        case .reminder: "Reminders"
         }
     }
 
@@ -186,6 +190,7 @@ extension NotifKind {
         case .blocked: "A command was denied by policy."
         case .system: "Render stalls and other Commandem health warnings."
         case .directiveSync: "Your standing directives changed and projects are out of date."
+        case .reminder: "A due reminder an agent set for you is ready."
         }
     }
 
@@ -203,6 +208,7 @@ extension NotifKind {
         case .blocked: "nosign"
         case .system: "stethoscope"
         case .directiveSync: "arrow.triangle.2.circlepath"
+        case .reminder: "bell"
         }
     }
 }
