@@ -19275,6 +19275,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-04075665"
     title = "U1 (claude, Swift): AgentBuilderModel + sheet extending the Personas pane; WireVocab; snapshot + probe test"
+    done = true
 
   [[mission.task]]
     id = "t-761b418c"
@@ -19718,6 +19719,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Swift adoption (t-dde0b386's 'Swift notification-center adoption remains open'): NotificationCenterView.swift's NotifKind gained a .reminder case (bell.fill glyph, plan/killed/blocked amber tint) so a due D6 inbox reminder (kind=\"reminder\", t-54617d52) no longer falls back to .run at the merge site and mislabels as a completed run. Primary action dispatches the item's own 'reminders --disable <id>' through model.runCaptured. Added InboxKindVocab (WireVocab.swift) asserted by equality against contract/vocab.json's inbox_kinds, a snapshot fixture row, and an iOS MobileNeedsYou.swift glyph case. Commit 8f5a5c04 on agent/claude-swiftsmall (unlanded)."
     at = "2026-10-21T05:44:43Z"
+
+  [[mission.comment]]
+    text = "U1 (t-04075665) shipped on workbench agent/claude-builderu1, commit 49d0d625 (not landed to main yet -- coordinator lands). AgentBuilderModel.swift + AgentBuilderSheet.swift: a sheet reachable from the Personas pane (new 'Agent Builder...' button) that lists existing agents (reused from the Personas pane's own listing, no second CLI call) and creates one from a built-in template via 'agents <project> --create --template', then runs the CLI's real dry runs (--validate, --compile with no --apply) to preview validation + per-engine warnings. Found+fixed two real bugs while building: (1) Swift's synthesized Decodable does not honor a property's default value for a missing JSON key (only the memberwise init sees it) -- every omitempty Go field needed a hand-rolled init(from:); (2) LiveSnapshot's capture() only looked at mainWindow(), silently re-capturing the unchanged main window behind a sheet nested two levels deep -- fixed with an explicit window: override preferring NSApp.keyWindow for a stacked sheet-on-sheet. Added the 6 commandem.agent v1 WireVocab enums (vocab.json entries already existed from an earlier Go unit, never mirrored Swift-side) with WireVocabTests lockstep assertions. Tests: AgentBuilderModelTests (13, tolerant-decode + validate/compile/create wire shapes incl. realistic omitempty-sparse payloads + plain-language error translation), AgentTemplateRowBodyEvalTests (PaneRowBoundaryTests body-eval-probe pattern: typing in Name never changes the template row's own equatable identity, selecting it does), WireVocabTests -- 47-test focused run all green, full swift build --build-tests green. make snapshots (2 new off-screen cases, real template names, eyeballed) and make live-snapshots (the real assembled window through a real registered project, real CLI-returned templates, eyeballed) both confirm the sheet renders correctly 3 levels deep (Profiles -> Personas -> Agent Builder). Not done (explicitly U2/U3 scope): template gallery cards, Raw/Managed toggle, DiffDoc compile preview, import/export UI."
+    at = "2026-10-21T07:49:11Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
