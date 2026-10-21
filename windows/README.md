@@ -166,6 +166,70 @@ Inbox mutation and local Go-service lifecycle controls remain outside this slice
 See [the P3 parity record](../docs/windows-p3-parity.md) for the causal controls,
 refresh limits and synthetic-shell composition boundary.
 
+## Self-signed sideload package (owner's own machines only)
+
+Mission `m-eced4d8a` (2026-10-21). The project default build stays the
+unpackaged client described above (`WindowsPackageType=None`); packaging is an
+explicit, opt-in publish that changes no existing build or test path.
+`windows/Commandem.WinUI/Package.appxmanifest` and its `Assets/` images exist
+only to support this packaging; they are never loaded by the default
+`dotnet build`/`dotnet test` path (confirmed: the Debug ARM64 build stays zero
+warnings/errors with both files present).
+
+This produces an **unsigned sideload build for the owner's own PCs, never a
+distributed or published package.** There is no Store submission, no
+timestamp server call, and no publishing of any kind.
+
+```powershell
+# Create a self-signed code-signing certificate once, in the certificate
+# store (no exportable private key, no PFX file on disk):
+$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Scarcrux' `
+    -CertStoreLocation Cert:\CurrentUser\My -KeyUsage DigitalSignature `
+    -KeyAlgorithm RSA -KeyLength 2048 -NotAfter (Get-Date).AddYears(5)
+
+# Package.appxmanifest's Identity/Publisher ("CN=Scarcrux") must byte-match
+# this certificate's Subject, or Windows refuses to install the result.
+
+# Build + package (unsigned .msix):
+dotnet publish windows/Commandem.WinUI/Commandem.WinUI.csproj -c Release -r win-arm64 `
+    -p:WindowsPackageType=MSIX -p:SelfContained=true -p:AppxPackageSigningEnabled=false `
+    -p:GenerateAppxPackageOnBuild=true -p:AppxBundle=Never -p:UapAppxPackageBuildMode=SideloadOnly
+
+# Sign in place using the certificate's thumbprint directly from the store
+# (no PFX export needed for signing):
+$signtool = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\arm64\signtool.exe'
+$msix = 'windows\Commandem.WinUI\bin\Release\net9.0-windows10.0.19041.0\win-arm64\AppPackages\Commandem.WinUI_1.0.0.0_arm64_Test\Commandem.WinUI_1.0.0.0_arm64.msix'
+& $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $msix
+```
+
+### Install the self-signed build (on the owner's own PCs only)
+
+1. Export the certificate's **public** half only (`Export-Certificate`; never
+   the private key or a PFX) and copy the resulting `.cer` to the target PC.
+2. On the target PC, trust the certificate once, as an administrator:
+   ```powershell
+   Import-Certificate -FilePath .\commandem-winarm-selfsigned.cer `
+       -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+   ```
+3. Install the package:
+   ```powershell
+   Add-AppxPackage -Path .\Commandem.WinUI_1.0.0.0_arm64.msix
+   ```
+   If that reports an access-denied deployment error from a non-interactive
+   context (e.g. a script run over SSH/WinRM rather than at a real console),
+   use DISM's all-users provisioning path instead, which does not depend on
+   an interactive session to register the package for the signed-in user:
+   ```powershell
+   Add-AppxProvisionedPackage -Online -PackagePath .\Commandem.WinUI_1.0.0.0_arm64.msix -SkipLicense
+   ```
+
+This is sideload-only trust: the `.cer` is specific to this self-signed
+certificate and must never be installed on a machine outside the owner's own.
+Reinstalling a newer build re-signed with the same certificate replaces the
+package in place; a build signed with a *different* certificate must be
+uninstalled first (`Remove-AppxPackage`), since MSIX ties package identity to
+the signer.
+
 ## Verification
 
 Native build, HTTP/controller tests and window observation are separate claims.

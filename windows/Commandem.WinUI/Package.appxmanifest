@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mission m-eced4d8a: owner-authorized self-signed MSIX packaging for
+  Commandem's own machines (sideload only, never distributed/published).
+  This manifest is consumed ONLY via an explicit opt-in publish
+  (`-p:WindowsPackageType=MSIX`); the project's own default build stays
+  unpackaged (WindowsPackageType=None, see windows/README.md), so this file
+  changes no existing build or test path.
+
+  Identity/Publisher must byte-match the self-signed code-signing
+  certificate's Subject used to sign the resulting .msix, or Windows
+  refuses to install the package.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="Scarcrux.Commandem.Windows"
+    Publisher="CN=Scarcrux"
+    Version="1.0.0.0" />
+
+  <Properties>
+    <DisplayName>Commandem</DisplayName>
+    <PublisherDisplayName>Scarcrux</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="Commandem"
+        Description="Commandem Windows client (self-signed sideload build)"
+        BackgroundColor="#14285A"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
