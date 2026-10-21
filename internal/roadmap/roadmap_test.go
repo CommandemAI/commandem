@@ -53,6 +53,16 @@ func TestRollupAndBoard(t *testing.T) {
 	if rows[0].Project != "Active" || rows[0].Now != "go" {
 		t.Errorf("row[0] = %+v, want Active/now=go first", rows[0])
 	}
+	// "go" has no stamped id, so NowRef falls back to the legacy ordinal
+	// form -- it is the 2nd mission in Active's manifest.
+	if rows[0].NowRef != "Active#2" {
+		t.Errorf("row[0].NowRef = %q, want legacy ordinal Active#2", rows[0].NowRef)
+	}
+	// Idle has no "now" mission, so NowRef must stay empty rather than
+	// naming a stale/arbitrary mission.
+	if rows[1].Project != "Idle" || rows[1].NowRef != "" {
+		t.Errorf("row[1] = %+v, want Idle with empty NowRef", rows[1])
+	}
 	if done != 2 || total != 3 || active != 1 {
 		t.Errorf("aggregates = done %d total %d active %d, want 2/3/1", done, total, active)
 	}
@@ -80,6 +90,25 @@ func TestRollupAndBoard(t *testing.T) {
 	if got.Project != "Active" || got.Index != 1 || got.Title != "Launch" ||
 		got.MissionsDone != 1 || got.MissionsTotal != 2 {
 		t.Errorf("milestone = %+v, want Active M1 Launch with 1/2 phases done", got)
+	}
+}
+
+// TestRollupNowRefDurableID is the companion to TestRollupAndBoard's legacy-
+// ordinal assertion: when the manifest HAS stamped the "now" mission with a
+// stable id, NowRef must use the durable "Project@m-xxxxxxxx" form (the same
+// convention missionCardRef uses for the kanban board) rather than the
+// ordinal fallback -- the form a chat draft embeds so the turn anchors to
+// the durable Mission identity, not a position that reordering would break.
+func TestRollupNowRefDurableID(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	mkProject(t, "Durable", "[[phase]]\nid=\"m-fed79cd3\"\ntitle=\"Ship it\"\nstatus=\"now\"\n")
+
+	rows, _, _, _ := Rollup()
+	if len(rows) != 1 {
+		t.Fatalf("Rollup rows = %d, want 1: %+v", len(rows), rows)
+	}
+	if rows[0].Now != "Ship it" || rows[0].NowRef != "Durable@m-fed79cd3" {
+		t.Errorf("row = %+v, want now=%q now_ref=%q", rows[0], "Ship it", "Durable@m-fed79cd3")
 	}
 }
 

@@ -46,6 +46,9 @@ public sealed record RoadmapProject
     [JsonPropertyName("now")]
     public string? Now { get; init; }
 
+    [JsonPropertyName("now_ref")]
+    public string? NowRef { get; init; }
+
     [JsonPropertyName("missions_done")]
     public int MissionsDone { get; init; }
 

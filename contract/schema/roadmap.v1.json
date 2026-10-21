@@ -161,6 +161,9 @@
           "now": {
             "type": "string"
           },
+          "now_ref": {
+            "type": "string"
+          },
           "project": {
             "type": "string"
           }
