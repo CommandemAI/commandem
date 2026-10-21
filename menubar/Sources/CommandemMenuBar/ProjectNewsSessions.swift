@@ -111,3 +111,18 @@ final class ProjectNewsSessions {
         entry.phaseObservation = nil
     }
 }
+
+/// Plain-language per-reason copy for the region's top-level fallback state
+/// (no session acquired yet -- distinct from `ProjectNewsReader.Unavailable`,
+/// the richer per-refresh-failure enum the loaded card's `status` text
+/// already names in full). No raw case name/code ever reaches the user; no
+/// em dash (project style).
+extension ProjectNewsSessions.Unavailable {
+    var copy: String {
+        switch self {
+        case .missingExecutable: return "Commandem isn't available yet."
+        case .invalidRequest: return "This project can't be read right now."
+        case .busy: return "News reader is busy. Try again in a moment."
+        }
+    }
+}
