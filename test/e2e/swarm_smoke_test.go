@@ -95,7 +95,18 @@ func TestSwarmSmoke(t *testing.T) {
 	if slowRun == "" {
 		t.Fatalf("slow worker never reached executing\nstderr: %s", stderr.String())
 	}
-	time.Sleep(1500 * time.Millisecond) // let it take at least one real turn
+	// Executing is committed BEFORE the agent spawns (the crash-safe phase
+	// discipline), so it does not prove the slow worker's agent has run. Under
+	// the full pre-push suite a fixed 1.5s wait expired first and w5 was killed
+	// before its fake agent ever logged (4 distinct worktrees, want 5;
+	// 2026-10-21). Wait for the treatment to be delivered to every worker --
+	// five distinct worktrees in the fake agent's log -- then stop w5.
+	for distinctAgentDirs(agentLog) < 5 {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of 5 workers' agents ran before the deadline\nstderr: %s", distinctAgentDirs(agentLog), stderr.String())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 	if out, errOut, code := c.runEnv(env, "kill", "--run", slowRun); code != 0 {
 		t.Fatalf("kill --run %s exited %d: %s %s", slowRun, code, out, errOut)
 	}
@@ -319,4 +330,20 @@ func closeEnough(a, b float64) bool {
 func itoa(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+// distinctAgentDirs counts the distinct working directories the fake agent
+// has logged a run from (the first tab-separated field of each line).
+func distinctAgentDirs(logPath string) int {
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		return 0
+	}
+	dirs := map[string]bool{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if dir, _, ok := strings.Cut(line, "\t"); ok && dir != "" {
+			dirs[dir] = true
+		}
+	}
+	return len(dirs)
 }
