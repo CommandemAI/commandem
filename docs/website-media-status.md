@@ -175,3 +175,95 @@ pre-publication state. Git main remains behind these deployed candidate
 commits: integrate those commits normally before a future main-based release
 to avoid restoring older marketing images. No repository visibility change,
 source push, live contact submission or app installation occurred.
+
+## 2026-10-21 uniformity fix: the October 19 Home/Table bundle was not uniform
+
+**Trigger:** owner report -- "why are the screenshots not uniform? they
+should all use a dark theme and one of them says reconnecting."
+
+**Evidence:** a mean-luminance measurement (64x64 grayscale) over every
+published `gallery/shots/*.png` found two light outliers against ten
+clustered dark images: `01-command-center-current.png` 244.5 and
+`23-plan-current.png` 248.6, vs. 32.7-40.8 for the rest -- both from this
+section's own `57f66f86` bundle. Visual inspection confirmed
+`01-command-center-current.png` showed "reconnecting..." next to the title
+and "Loading role bindings..." in the Command inlet; `23-plan-current.png`
+showed a "Plan is partial" banner, an "Accounts" chip reading "Codex
+synthetic - unknown unknown", a "1 source issue" sidebar line, and
+truncated "synthetic-..." project names.
+
+**Mechanism (from code, not guesswork):** this section's own "Capture-only
+Swift fixture drafts are uncommitted" disclosure (the bundle manifest,
+`website-media-bundle-20261019.json`) meant the ACTUAL capture harness used
+on 2026-10-19 never entered this repo -- so whatever produced these two
+images bypassed `menubar/Sources/CommandemMenuBar/Snapshot.swift`'s real
+`shot()` helper (an `NSWindow`-hosted `NSHostingView`, which inherits the
+render host's ambient system appearance) and instead rendered the raw
+SwiftUI view tree with no AppKit window context, falling back to SwiftUI's
+light default. Three further, independently-confirmed mechanisms, each
+traced to a specific line: `Snapshot.reviewQueueFixtureModel` (the fixture
+behind the Home/Command-Center capture) builds its `CommandemModel` by
+calling `CommandemStream.handle(line:)` directly against a synthetic
+"snapshot" event, never spawning the real stream subprocess that is the
+ONLY place `model.streamConnected` is set `true`
+(`CommandemStream.swift:204`) -- so it stayed at its `false` default,
+rendering "reconnecting..." (`OverviewDialog.swift`'s header dot +
+`ConnectionStatusBar.text`). `CommandCenterRoleCaption`'s `reload()`
+no-ops on a nil `commandemPath` (`RolesSettings.swift`, the
+"dispatch inert" fixture convention), and had no way to inject a fixture
+payload, so it was stuck on "Loading role bindings..." forever. The Plan
+table's capacity/account data was fabricated placeholder content ("synthetic"
+provider/account names, no numeric usage) instead of the complete, honest
+fixture rows (`planCapacity`, real provider names and usage percentages)
+already defined and used by this file's OWN `23-roadmap-board` case.
+
+**Change:** added `previewPayload`/`previewRolePayload` fixture-injection
+parameters to `CommandCenterRoleCaption`/`HomeCommandBar`/`OverviewView`
+(mirroring the existing `RolesSettingsPane` convention), fixed
+`reviewQueueFixtureModel` to mark the stream connected, and added TWO new,
+committed, reviewable `Snapshot.swift` cases --
+`"01-command-center-current"` and `"23-plan-current"` -- each with an
+explicit `.preferredColorScheme(.dark)` (not dependent on the render host's
+ambient appearance) and the complete, already-reviewed fixture data this
+file's other cases use. This closes the "uncommitted ad hoc harness" gap
+`docs/website-screenshot-audit-2026-10-12.md` already flagged ("a second,
+dedicated case should be added"). The SAME "Loading role bindings..."
+mechanism was also found, independently, in the already-published
+`01-overview.png` (a different, orphaned legacy asset, not linked from any
+gallery page); fixed in the same case with the same fixture, since it is
+trivially the same pipeline. A third, adjacent defect was found and NOT
+fixed: `03-detail.png` (also orphaned, not live on any page) shows
+"Connecting... (resolving the commandem binary)" -- the same class of
+perpetually-unresolved-CLI-state bug, but a different, unrelated
+Snapshot.swift render path with no source capture in this repo to amend.
+
+**Gate added:** `scripts/test_site_screenshots.py`'s
+`ScreenshotAppearanceTests` (backed by a dependency-free
+`scripts/png_luminance.py` PNG reader and
+`docs/website-screenshot-capture.json` capture-metadata, since no
+OCR/Vision text-recognition path is committed to this repo) now gates
+every published `gallery/shots/*.png` on real-pixel darkness
+(threshold 100, grounded in the measured 32.7-40.8 vs. 244.5-248.6 split)
+and on a disclosed absence of a "reconnecting"/"loading" connection state.
+Confirmed red against the original two images, green after regeneration.
+
+**Effect:** `01-command-center-current.png`/`.webp` and
+`23-plan-current.png`/`.webp` (same reviewed dimensions, 760x760/980x620)
+and `01-overview.png`/`.webp` (legacy 2x, 1440x1520) were regenerated via
+`make snapshots`'s real harness and are committed in this change, along
+with lossless-WebP re-encodes for the two `VP8L`-convention assets and a
+lossy re-encode for `01-overview.webp` (matching ITS prior convention).
+`gallery/index.html`'s Home caption date and Plan caption ("unmeasured
+quota" -> "account capacity (Gemini usage unmeasured)", now that two of
+three accounts show real numbers) were updated to match.
+
+**Confidence / not done:** this is a WORKBENCH-ONLY fix. Nothing here was
+deployed to commandem.app, scarcrux.com, or scarpelli.ai, and the portfolio
+sites still serve the October 19 bytes (their own Git-main-integration gap,
+recorded above, is unchanged). `make site-verify` passes for everything
+this change touches; its one current failure
+(`test_reference_inventory.py::test_reviewed_declarations_match`, flagging
+undocumented `ProjectNewsRegion`/`workspace:fleet` app surfaces) is
+pre-existing, unrelated drift from a different, already-landed commit
+(`174db659`), confirmed by `git log`/`git blame` before this section was
+written.

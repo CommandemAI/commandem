@@ -17,6 +17,9 @@ struct OverviewView: View {
     let onMonitor: () -> Void
     let onBoard: () -> Void
     var onReviewQueue: () -> Void = {}
+    // Injected fixture for the snapshot harness: threaded to the embedded
+    // HomeCommandBar's role-binding caption (see its own doc comment).
+    var previewRolePayload: RolesSettingsPayload? = nil
 
     @State private var usageReport: CommandemUsage.Report?
     private var usage: CommandemUsage.Totals? { usageReport?.total }
@@ -118,7 +121,8 @@ struct OverviewView: View {
 
                     // The one place to act from home -- BELOW what needs you
                     // (attention outranks dispatch on a command center).
-                    HomeCommandBar(model: model, onSelect: onSelect)
+                    HomeCommandBar(model: model, onSelect: onSelect,
+                                   previewRolePayload: previewRolePayload)
 
                     // Connect your phone: the first-class mobile-pairing flow
                     // (starts the app-supervised web server, shows the QR +

@@ -359,7 +359,24 @@ struct RolesSettingsPane: View {
 
 struct CommandCenterRoleCaption: View {
     let commandemPath: String?
-    @State private var model = RolesSettingsModel()
+    @State private var model: RolesSettingsModel
+
+    // Injected fixture for the snapshot harness (same convention as
+    // RolesSettingsPane's init below): `reload` no-ops on a nil
+    // `commandemPath` (its own `guard let path else { return }`), so a
+    // caller that seeds a fixture AND passes a nil commandemPath (the
+    // fixtureModel()/reviewQueueFixtureModel() "dispatch inert"
+    // convention) gets the fixture's payload rendered immediately and the
+    // unconditional `.task` below is a harmless no-op. Without a seeded
+    // fixture, a nil commandemPath otherwise left this stuck on "Loading
+    // role bindings..." forever -- exactly what a bare off-screen capture
+    // with no real CLI showed in the published 01-command-center-
+    // current.png regression (Mission 697).
+    init(commandemPath: String?, previewPayload: RolesSettingsPayload? = nil) {
+        self.commandemPath = commandemPath
+        _model = State(initialValue: RolesSettingsModel(fixture: previewPayload))
+    }
+
     var body: some View {
         Text(model.payload.map { $0.commandCenterCaption + " (global defaults; projects may override)" }
              ?? (model.error.isEmpty ? "Loading role bindings…" : "Role bindings unavailable"))

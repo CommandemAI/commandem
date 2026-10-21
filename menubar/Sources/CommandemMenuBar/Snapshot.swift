@@ -262,6 +262,17 @@ enum Snapshot {
         ]
         if let count { event["review_total"] = count }
         stream.handle(line: try! JSONSerialization.data(withJSONObject: event))
+        // This fixture never spawns the real `CommandemStream` subprocess (it
+        // calls `handle(line:)` directly against a synthetic event), so
+        // `model.streamConnected` -- set true only on a real successful
+        // process.run() (CommandemStream.swift) -- stayed at its `false`
+        // default. Every render of this fixture therefore showed
+        // "reconnecting..." (OverviewDialog's header dot + ConnectionStatusBar
+        // text), which is exactly what the published 01-command-center-
+        // current.png regression showed (Mission 697): a healthy-dashboard
+        // marketing fixture that never actually marked itself connected.
+        model.streamConnected = true
+        model.lastUpdated = Date(timeIntervalSince1970: 1_747_400_000)
         let approvals: [[String: Any]] = (1...3).map {
             ["id": "synthetic-\($0)", "project": "alpha", "tool": "Read", "preview": "Synthetic request \($0)"]
         }
@@ -979,9 +990,19 @@ enum Snapshot {
 
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
+            // previewRolePayload: fixtureModel()'s commandemPath is deliberately
+            // nil ("dispatch inert"; see its own doc comment), which otherwise
+            // leaves the embedded Command inlet's role caption stuck on
+            // "Loading role bindings..." forever (CommandCenterRoleCaption's
+            // reload no-ops on a nil path) -- a real, pre-existing defect in
+            // this already-published legacy asset, found while investigating
+            // the same "Loading..." text in the 01-command-center-current.png
+            // regression (Mission 697). Same mechanism, same fixture, trivial
+            // to also fix here.
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
-                         onHealth: {}, onMonitor: {}, onBoard: {})
+                         onHealth: {}, onMonitor: {}, onBoard: {},
+                         previewRolePayload: RolesSettingsPayload.fixture)
         }
         for (name, count, width) in [
             ("01r-review-counts", Optional(7), CGFloat(760)),
@@ -993,6 +1014,30 @@ enum Snapshot {
             shot(name, into: dir, size: CGSize(width: width, height: 760)) {
                 ReviewQueueSnapshotFixture(model: counts)
             }
+        }
+
+        // The published gallery/shots/01-command-center-current.png (website
+        // "Command Center" vocabulary; docs/website-screenshot-audit-2026-10-12.md
+        // calls this "the same render as 01-overview ... published under the
+        // site's Command Center vocabulary"). A dedicated, committed case,
+        // replacing an uncommitted ad hoc capture (Mission 697, commit
+        // 57f66f86) that rendered light with a perpetual "reconnecting..." /
+        // "Loading role bindings..." state: that capture used a bare
+        // CommandemModel with no real CLI and never marked itself connected
+        // (see reviewQueueFixtureModel's and CommandCenterRoleCaption's own
+        // doc comments for the exact mechanism), and -- per the bundle's own
+        // disclosure in docs/website-media-bundle-20261019.json ("Offscreen
+        // production component ... not a full installed application window")
+        // -- was not rendered through this file's real NSWindow-hosted shot()
+        // helper, so it had no ambient appearance to inherit and fell back to
+        // SwiftUI's light default. .preferredColorScheme(.dark) here makes
+        // this case's appearance explicit rather than dependent on the host
+        // machine's system appearance (unlike 01-overview above).
+        trace("01-command-center-current")
+        shot("01-command-center-current", into: dir, size: CGSize(width: 760, height: 760)) {
+            ReviewQueueSnapshotFixture(model: reviewQueueFixtureModel(count: 7),
+                                       previewRolePayload: RolesSettingsPayload.fixture)
+                .preferredColorScheme(.dark)
         }
         // Themed variant: light mode + a CB-vermilion accent, to verify the
         // app-wide theme modifiers (.preferredColorScheme / .tint) take effect.
@@ -2769,7 +2814,7 @@ enum Snapshot {
         // Forces the Board (kanban) tab via previewPlanMode: the Plan
         // workspace's DEFAULT tab is now Table (renamed from Roadmap's
         // Kanban default, Mission 532), so leaving this unset would render
-        // the same table the "23-plan-current" case already captures --
+        // the same table the "23-plan-current" case below captures --
         // not what this case's own name, or docs/img/roadmap-board.png's
         // README caption ("cross-project kanban of Missions ... Later /
         // Next / Now / Done"), promise. Mission 697 task t-95228c10 left
@@ -2783,6 +2828,36 @@ enum Snapshot {
                              previewCapacity: planCapacity,
                              previewTasks: boardTasks,
                              previewGateEntries: ["commandem\tm-12345678": planGate])
+        }
+
+        // The published gallery/shots/23-plan-current.png: the Plan
+        // workspace's default Table tab (docs/website-screenshot-audit-
+        // 2026-10-12.md names this gap -- "a second, dedicated case should be
+        // added if the two states need to be captured in the same `make
+        // snapshots` run"). This REPLACES an uncommitted ad hoc capture
+        // (Mission 697, commit 57f66f86) that showed a light background, a
+        // "Plan is partial" banner, "Codex synthetic - unknown unknown" and
+        // "1 source issue": that harness fabricated incomplete placeholder
+        // capacity/account rows instead of supplying real data, which made
+        // every one of those banners the view's HONEST, truthful reaction to
+        // a deliberately-impoverished fixture, not a product defect. The fix
+        // is therefore in the fixture, not the view: reuse the SAME complete
+        // `boardCards`/`planCapacity`/`boardTasks`/`planGate` fixtures the
+        // "23-roadmap-board" case above already uses (real provider names,
+        // numeric usage, a preflighted gate, short project names that never
+        // truncate) and omit `previewSourceErrors` entirely, so no partial-
+        // plan banner or "source issue" line has anything honest to report.
+        // No `previewPlanMode` -- the Plan workspace's own default (Table)
+        // is exactly what "current" should show. `.preferredColorScheme(.dark)`
+        // for the same reason as "01-command-center-current" above: explicit,
+        // not dependent on the host machine's ambient system appearance.
+        trace("23-plan-current")
+        shot("23-plan-current", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewCapacity: planCapacity,
+                             previewTasks: boardTasks,
+                             previewGateEntries: ["commandem\tm-12345678": planGate])
+                .preferredColorScheme(.dark)
         }
 
         trace("23b-roadmap-search")
@@ -5949,6 +6024,12 @@ enum Snapshot {
 // Overview. It is synthetic evidence, not a full application-window capture.
 struct ReviewQueueSnapshotFixture: View {
     let model: CommandemModel
+    // Injected fixture for the snapshot harness: threaded to the embedded
+    // Command inlet's role-binding caption (see CommandCenterRoleCaption's
+    // own doc comment). Nil reproduces the prior (buggy, perpetual
+    // "Loading role bindings...") behavior unchanged for callers that don't
+    // set it.
+    var previewRolePayload: RolesSettingsPayload? = nil
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -5961,7 +6042,8 @@ struct ReviewQueueSnapshotFixture: View {
             Divider()
             OverviewView(model: model, chatRegistry: ChatRegistry.shared,
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
-                         onHealth: {}, onMonitor: {}, onBoard: {})
+                         onHealth: {}, onMonitor: {}, onBoard: {},
+                         previewRolePayload: previewRolePayload)
         }
     }
 }

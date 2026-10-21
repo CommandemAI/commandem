@@ -1,8 +1,10 @@
 """Byte identity, bounded publication and offline screenshot regression controls."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
 import site_screenshots as shots
+import png_luminance
 
 
 class ScreenshotTests(unittest.TestCase):
@@ -154,6 +156,80 @@ class ScreenshotTests(unittest.TestCase):
             html = '<p>Unchanged prefix</p>' + separator + '<img src="./shots/' + self.png + '">'
             self.assertEqual(shots.version_screenshots(self.root, html),
                              '<p>Unchanged prefix</p>' + separator + '<img src="' + self.urls[self.png] + '">')
+
+
+# Uniformity gate (Mission m-914cd4b5): every PUBLISHED gallery/shots/*.png
+# must render the same dark theme and must never show a perpetually-
+# unresolved connection/loading state. Added after an owner report
+# (2026-10-21) that 01-command-center-current.png and 23-plan-current.png
+# (from commit 57f66f86) were light and showed "reconnecting...".
+#
+# This operates on the REAL repository tree (unlike the fixture-based tests
+# above, which exercise site_screenshots.py's logic against synthetic
+# bytes in a tmp dir) -- it is a content gate on the actual committed
+# images, not a publication-pipeline gate.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SHOTS_DIR = REPO_ROOT / "gallery/shots"
+CAPTURE_METADATA_PATH = REPO_ROOT / "docs/website-screenshot-capture.json"
+
+# Darkness threshold, grounded in a real measurement (2026-10-21, 64x64
+# grayscale mean over every then-published gallery/shots/*.png): the ten
+# correctly-dark images clustered at 32.7-40.8, and the two broken light
+# ones measured 244.5/248.6 -- a 203.7-point gap with no overlap. 100 sits
+# comfortably inside that gap: >59 points above the darkest dark observed,
+# >144 points below the lightest light observed, so it cannot be tripped by
+# ordinary anti-aliasing/compression noise on a real dark render, and it
+# cannot be satisfied by a light one. See scripts/png_luminance.py for the
+# (dependency-free) pixel reader and docs/website-screenshot-capture.json
+# for the per-asset provenance the text half of this gate reads.
+DARK_LUMINANCE_MAX = 100.0
+
+# Text half of the gate: no OCR/Vision text-recognition path is committed to
+# this repo to read pixels back into words (docs/website-media-status.md
+# records that the one used to CAPTURE the 2026-10-19 regression was an ad
+# hoc, uncommitted Swift harness using Vision -- "Early direct Swift
+# invocations..."; it was never checked in, so there is nothing offline and
+# reviewable to call here). Per the task's own fallback, this gates on a
+# CAPTURE-TIME METADATA field instead: docs/website-screenshot-capture.json,
+# authored from the Snapshot.swift source for each regenerated case (the
+# fixture's `stream_connected`/forced-appearance facts) and from direct
+# visual inspection for every other currently-published asset (recorded
+# 2026-10-21). A metadata claim is not a pixel proof, which is exactly why
+# the darkness half above is a REAL per-pixel measurement instead.
+FORBIDDEN_TERMS = ("reconnecting", "loading")
+
+
+class ScreenshotAppearanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.metadata = json.loads(CAPTURE_METADATA_PATH.read_text())["assets"]
+        cls.published = sorted(p.name for p in SHOTS_DIR.glob("*.png"))
+
+    def test_metadata_covers_exactly_the_published_png_set(self):
+        # A non-vacuous gate needs an entry for every real file -- a missing
+        # entry must fail loudly, never be silently treated as clean.
+        self.assertEqual(sorted(self.metadata.keys()), self.published)
+
+    def test_every_published_png_is_dark(self):
+        failures = []
+        for name in self.published:
+            luminance = png_luminance.mean_luminance(SHOTS_DIR / name)
+            if luminance > DARK_LUMINANCE_MAX:
+                failures.append(f"{name}: mean luminance {luminance:.1f} > {DARK_LUMINANCE_MAX}")
+        self.assertEqual(failures, [], "light (non-dark) published screenshot(s):\n" + "\n".join(failures))
+
+    def test_every_published_png_declares_dark_appearance(self):
+        failures = [name for name in self.published if self.metadata[name]["appearance"] != "dark"]
+        self.assertEqual(failures, [], "screenshot(s) not declared dark in capture metadata: " + ", ".join(failures))
+
+    def test_no_published_png_shows_a_forbidden_connection_state(self):
+        failures = []
+        for name in self.published:
+            entry = self.metadata[name]
+            for term in FORBIDDEN_TERMS:
+                if entry.get(f"contains_{term}"):
+                    failures.append(f"{name}: declares contains_{term}=true")
+        self.assertEqual(failures, [], "screenshot(s) with a disclosed forbidden state:\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":
