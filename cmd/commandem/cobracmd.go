@@ -187,7 +187,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -1002,6 +1002,23 @@ func subcommands() []*cobra.Command {
 				fs.String("agent-id", "", "Existing Managed Agent id this surface creates sessions against; optional while undeployed. Explicit `agents --deploy --execute` links the returned id as this surface's default.")
 				fs.Float64("max-budget-usd", 0, "Default per-session spend cap in US dollars for a Managed Agents surface (fleet add --kind managed-agents; 0 = commandem's conservative default, currently $2).")
 			}, cmdFleet),
+		leafCobra("deployment", "Managed Deployments (hosted cron) for a linked Managed Agent: ls|show|create|pause|resume|rm. D5 guardrails: both a per-run AND a daily budget cap are required to create one; create/pause/resume/rm are refused inside an unattended run or a plugin; create is dry-run until --execute; rm ARCHIVES (there is no delete).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a JSON object (ls, show, create preview/result).")
+				fs.String("status", "", "Filter by status: active or paused (ls).")
+				fs.Bool("include-archived", false, "Include archived deployments (ls).")
+				fs.String("name", "", "Human-readable deployment name (create; required).")
+				fs.String("message", "", "The user.message text each fired session starts with (create; required).")
+				fs.String("cron", "", "5-field POSIX cron expression, e.g. \"0 20 * * 5\" (create; required).")
+				fs.String("timezone", "", "IANA timezone identifier, e.g. America/New_York (create; required).")
+				fs.String("description", "", "Optional deployment description (create).")
+				fs.String("agent", "", "Managed Agent id to deploy (create; defaults to the registered surface's own linked agent).")
+				fs.String("environment", "", "Managed environment id sessions run in (create; defaults to the registered surface's own environment_id).")
+				fs.Float64("budget-usd", 0, "PER-RUN spend cap in US dollars, copied onto each fired session (create; required > 0 -- D5 refuses an uncapped schedule).")
+				fs.Float64("daily-budget-usd", 0, "DAILY spend cap in US dollars, tracked and enforced by commandem itself -- the real API has no such field (create; required > 0 -- D5 refuses a schedule with no daily cap).")
+				fs.Bool("execute", false, "Actually create the deployment (spends -- default is a dry-run preview).")
+				fs.Bool("yes", false, "Skip the confirmation prompt (create --execute, pause, resume; rm still needs a literal typed \"yes\" unless this is set).")
+			}, cmdDeployment),
 		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
