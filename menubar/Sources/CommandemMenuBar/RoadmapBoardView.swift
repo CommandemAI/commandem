@@ -7,6 +7,16 @@ import SwiftUI
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
 // roadmap -- see the scope-evolution note in CLAUDE.md.
 struct RoadmapBoardView: View {
+    // The Table tab's Project column width, shared by the header and every
+    // row so they can never drift out of alignment. Was a bare 72 (trigger:
+    // owner visual review of gallery/shots/23-plan-current.png, 2026-10-21):
+    // "commandem" -- this very project's own fixture project name, and a
+    // realistic length for a real registered project -- truncated to
+    // "command..." on EVERY row, in the real product, not only the fixture
+    // (`.fixedSize(horizontal: true)` forces the frame regardless of window
+    // width). 92 gives a 9-character name like "commandem" headroom without
+    // meaningfully starving the Work/title column in a normal-width window.
+    static let planProjectColumnWidth: CGFloat = 92
     let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     // embedded = rendered inside the command center (no Done/dismiss, no fixed
@@ -883,7 +893,7 @@ struct RoadmapBoardView: View {
     private var planTableHeader: some View {
         HStack(spacing: Space.sm) {
             Text("").frame(width: 7)
-            Text("Project").frame(width: 72, alignment: .leading)
+            Text("Project").frame(width: RoadmapBoardView.planProjectColumnWidth, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: false)
             Text("#").frame(width: 32, alignment: .leading)
             Text("Status").frame(width: 40, alignment: .leading)
@@ -1458,7 +1468,7 @@ private struct PlanTableRow: View {
                 HStack(spacing: Space.sm) {
                 Circle().fill(statusColor(card.status)).frame(width: 7, height: 7)
                 Text(card.project).font(.callout).foregroundStyle(.secondary)
-                    .frame(width: 72, alignment: .leading).lineLimit(1)
+                    .frame(width: RoadmapBoardView.planProjectColumnWidth, alignment: .leading).lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Text("#\(card.index)").font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary).frame(width: 32, alignment: .leading)
