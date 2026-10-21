@@ -3,6 +3,7 @@ package gemini
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -140,5 +141,102 @@ func TestSearchSessionsAtKeepsNamedProfileIsolated(t *testing.T) {
 	}
 	if defaultGot, err := SearchSessions(wd); err != nil || len(defaultGot) != 0 {
 		t.Fatalf("default Profile leaked named history: %+v, %v", defaultGot, err)
+	}
+}
+
+// writeGeminiFixtures seeds two sessions under wd's gemini project: one whose
+// ONLY "user" turn is the <session_context> setup injection gemini-cli writes
+// at the start of every session (no resumable content by gemini's own
+// isIgnoredUserContent, aaf04ef2), and one with that same injection followed
+// by a real exchange.
+func writeGeminiFixtures(t *testing.T, home, wd string) {
+	t.Helper()
+	hist := filepath.Join(home, ".gemini", "history", "myproj")
+	if err := os.MkdirAll(hist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hist, ".project_root"), []byte(wd+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
+	if err := os.MkdirAll(chats, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	contextOnly := `{"sessionId":"empty-g"}
+{"$set":{"messages":[{"timestamp":"2026-09-15T00:00:00Z","type":"user","content":[{"text":"<session_context>\nThis is the Gemini CLI. We are setting up the context for our chat.\n...\n</session_context>"}]}]}}
+`
+	real := `{"sessionId":"real-g"}
+{"$set":{"messages":[{"timestamp":"2026-09-15T01:00:00Z","type":"user","content":[{"text":"<session_context>\nThis is the Gemini CLI. We are setting up the context for our chat.\n...\n</session_context>"}]},{"timestamp":"2026-09-15T01:00:03Z","type":"user","content":[{"text":"what does this repo do"}]},{"timestamp":"2026-09-15T01:00:05Z","type":"model","content":[{"text":"It's a command center."}]}]}}
+`
+	if err := os.WriteFile(filepath.Join(chats, "session-empty.jsonl"), []byte(contextOnly), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(chats, "session-real.jsonl"), []byte(real), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSessionContextInjectionExcludedFromGraph is a RED-first regression test
+// for the residual half of Mission m-ac920c5c task t-e7e59015: aaf04ef2 fixed
+// history.go's resume path but explicitly left this session-graph reader (the
+// one Sessions()/commandem's cross-agent graph uses) untouched. Without the
+// same isIgnoredGeminiUserContent filter, a session whose only turn is the
+// setup injection is still counted as a real turn here (turns=1) and included
+// in the graph with a blank "(untitled gemini session)" placeholder instead
+// of being excluded entirely to match gemini's own hasResumableContent.
+func TestSessionContextInjectionExcludedFromGraph(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	wd := filepath.Join(home, "Code", "proj")
+	writeGeminiFixtures(t, home, wd)
+
+	got, err := Sessions(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d sessions, want 1 (the context-only session has no resumable content and must be excluded): %+v", len(got), got)
+	}
+	if got[0].ID != "real-g" {
+		t.Fatalf("kept the wrong session: %+v", got[0])
+	}
+	if got[0].Title != "what does this repo do" {
+		t.Fatalf("title = %q, want the real first question", got[0].Title)
+	}
+}
+
+// TestSearchSessionsExcludesSessionContextTurn is the chatsearch-side half of
+// the same regression: parseConvReader appended the RAW session_context block
+// to ConvSession.Turns as a literal "user" turn, so a chatsearch snippet could
+// show gemini's internal setup blob instead of the user's real question, and
+// a content-less session would surface in results at all.
+func TestSearchSessionsExcludesSessionContextTurn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wd := filepath.Join(home, "Code", "proj")
+	writeGeminiFixtures(t, home, wd)
+
+	got, err := SearchSessions(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d sessions, want 1 (the context-only session has no searchable content): %+v", len(got), got)
+	}
+	s := got[0]
+	if s.ID != "real-g" {
+		t.Fatalf("kept the wrong session: %+v", s)
+	}
+	if len(s.Turns) != 2 {
+		t.Fatalf("got %d turns, want 2 (the session_context injection must not appear as a turn): %+v", len(s.Turns), s.Turns)
+	}
+	for _, turn := range s.Turns {
+		if strings.Contains(turn.Text, "session_context") {
+			t.Fatalf("a turn leaked the session_context injection as a snippet: %+v", turn)
+		}
+	}
+	if s.Title != "what does this repo do" {
+		t.Fatalf("title = %q, want the real first question", s.Title)
 	}
 }

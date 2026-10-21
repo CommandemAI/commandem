@@ -259,14 +259,20 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, bool
 		if t != "user" && t != "gemini" && t != "model" {
 			continue // skip system/context entries
 		}
+		text := messageText(m)
+		if isIgnoredGeminiTurn(t, text) {
+			continue // e.g. the <session_context> setup injection: no resumable content by gemini's own definition
+		}
 		turns++
 		if ts, err := time.Parse(time.RFC3339Nano, m.Timestamp); err == nil {
 			sd.Times = append(sd.Times, ts)
 		}
 		if t == "user" && firstUser == "" {
-			// Strip the "<session_context>..." setup injection so the title is
-			// the first real question (shared cleaner across all parsers).
-			if mp := sessiongraph.MeaningfulPrompt(messageText(m)); mp != "" {
+			// Strip any OTHER leading wrapper tag (e.g. <ide_opened_file>) so
+			// the title is the first real question (shared cleaner across all
+			// parsers). The session_context/hook_context injection itself is
+			// already excluded above.
+			if mp := sessiongraph.MeaningfulPrompt(text); mp != "" {
 				firstUser = mp
 			}
 		}
@@ -280,6 +286,21 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, bool
 	}
 	sd.Summary = strings.TrimSpace(sd.Title + " " + trunc(firstUser, 400))
 	return sd, true
+}
+
+// isIgnoredGeminiTurn mirrors history.go's displayMessage content filter
+// (isIgnoredGeminiUserContent) for the other two gemini readers in this
+// package: the session-graph reader (parseReader, feeds Sessions()/the
+// cross-agent graph) and the chatsearch reader (parseConvReader, feeds
+// SearchSessions()). All three must agree on what counts as a real turn, or
+// a session whose only "user" message is the <session_context> setup
+// injection (no resumable content by gemini-cli's own definition) is
+// excluded from resume but still surfaces -- untitled, or with the raw setup
+// blob leaking into a chatsearch snippet -- from the graph/search readers
+// (Mission m-ac920c5c task t-e7e59015, the residual half aaf04ef2 left out
+// of scope). text is assumed already trimmed (messageText does this).
+func isIgnoredGeminiTurn(role, text string) bool {
+	return text == "" || (role == "user" && isIgnoredGeminiUserContent(text))
 }
 
 func messageText(m geminiMessage) string {
@@ -394,7 +415,10 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			continue
 		}
 		text := messageText(m)
-		if text == "" {
+		if isIgnoredGeminiTurn(role, text) {
+			// e.g. the <session_context> setup injection: not real, searchable
+			// content by gemini's own definition, so it must not leak into a
+			// chatsearch snippet or count toward hasResumableContent below.
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, m.Timestamp)
