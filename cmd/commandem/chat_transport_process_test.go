@@ -951,6 +951,92 @@ func TestChatTransportActualCLIOriginalSDKTurnSurvivesForcedOwnerLoss(t *testing
 	t.Logf("actual continuation: proxy=%d provider=%d original_request_count=1 original_spawn_count=1 generation=%d->%d nonce=%s", proxy.PID, provider.PID, ownerA.Attach.Generation, ownerB.Attach.Generation, bridgeFixtureNonce)
 }
 
+// Mission m-60289f3a / t-5158b9d9: the kernel's own package tests
+// (TestDisconnectedLiveOrUnknownOwnerIsNotReplaced) prove owner-live refusal
+// against injected fakes; nothing previously exercised it between two REAL,
+// simultaneously live OS processes talking to a real CLI host over the real
+// socket. This closes that gap: owner A is never killed here, and a second,
+// genuinely concurrent owner B must be refused while A keeps its original
+// turn running, untouched.
+func TestChatTransportSecondOwnerRefusedWhileFirstIsLive(t *testing.T) {
+	f := newBridgeProcessFixture(t, chatTransportMode)
+	f.agent = ""
+	a, host := f.startAppPair("owner-a", "host")
+	ownerA := f.awaitReceipt("owner-a-ready.json")
+	proxy := f.awaitReceipt("host-ready.json")
+	provider := f.awaitReceipt("provider-active.json")
+	if ownerA.Attach == nil || provider.InputCount != 1 || provider.Nonce != bridgeFixtureNonce || provider.ForbiddenResume {
+		t.Fatal("original held-turn treatment not delivered")
+	}
+	if len(f.providerSpawns()) != 1 {
+		t.Fatal("provider was replaced before the concurrent-attach treatment")
+	}
+	// Owner A is deliberately left running for the entire test: the refusal
+	// below must hold against a genuinely live owner, not one merely slow to
+	// notice its own death (that sequential case is the OTHER test above).
+	if _, joined := f.wait(a, 50*time.Millisecond); joined {
+		t.Fatal("owner A exited before the concurrent-attach treatment")
+	}
+	// bridgeRoleOwner's own "owner-b" branch reads owner-a-ready.json for its
+	// ExpectedGeneration and dials unconditionally; with A still attached,
+	// that dial must fail, and init() turns the failure into a terminal
+	// owner-b-error.json plus a non-zero exit, both asserted below.
+	b := f.start("owner-b", nil, nil, nil, nil)
+	errPath := filepath.Join(f.root, "owner-b-error.json")
+	if err := bridgeAwaitFile(f.ctx, errPath); err != nil {
+		t.Fatalf("second, concurrent owner did not receive a terminal refusal: %v", err)
+	}
+	data, err := os.ReadFile(errPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refusal bridgeProcessReceipt
+	if err := json.Unmarshal(data, &refusal); err != nil {
+		t.Fatal(err)
+	}
+	if refusal.Role != "owner-b" || !strings.Contains(refusal.Error, chattransport.ErrOwnerLive) {
+		t.Fatalf("second owner was not refused with owner_live: %q", refusal.Error)
+	}
+	if refusalErr, joined := f.wait(b, 5*time.Second); !joined || refusalErr == nil {
+		t.Fatalf("second owner process did not exit with its refusal: joined=%t err=%v", joined, refusalErr)
+	}
+	// A's lease and the provider's original turn must be completely
+	// unaffected by B's refused, concurrent attempt.
+	f.assertSameAlive(proxy)
+	f.assertSameAlive(provider)
+	if _, err := os.Lstat(filepath.Join(f.root, "owner-a-completed.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("original turn had already completed before the refusal was exercised")
+	}
+	f.trigger("provider.release")
+	completed := f.awaitReceipt("owner-a-completed.json")
+	terminal := f.awaitReceipt("provider-terminal.json")
+	if completed.Nonce != bridgeFixtureNonce || terminal.Reason != "completed" {
+		t.Fatal("refused concurrent attach disrupted the live owner's original turn")
+	}
+	if err := bridgeVerifyContinuation(provider, terminal, f.providerSpawns()); err != nil {
+		t.Fatalf("continuity changed across the refused concurrent attach: %v", err)
+	}
+	f.trigger("owner-a.detach")
+	detached := f.awaitReceipt("owner-a-terminal.json")
+	if detached.Reason != "detached" || detached.PID != ownerA.PID || detached.Birth != ownerA.Birth {
+		t.Fatal("original owner did not detach gracefully after the refusal")
+	}
+	if err, joined := f.wait(a, 5*time.Second); !joined || err != nil {
+		t.Fatalf("original owner direct join failed: %v", err)
+	}
+	if err := host.command.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err, joined := f.wait(host, 8*time.Second); !joined || err != nil {
+		t.Fatalf("actual CLI final join failed: %v, joined=%t", err, joined)
+	}
+	returned := f.awaitReceipt("host-return.json")
+	if returned.PID != proxy.PID || returned.Birth != proxy.Birth || returned.Error != "" {
+		t.Fatal("actual CLI adapter did not return cleanly")
+	}
+	t.Logf("actual concurrent refusal: proxy=%d provider=%d owner_a_generation=%d refusal=%q", proxy.PID, provider.PID, ownerA.Attach.Generation, refusal.Error)
+}
+
 func TestChatTransportActualStdioOwnerEOFReachesOriginalSDK(t *testing.T) {
 	f := newBridgeProcessFixture(t, "stdio")
 	a, host := f.startAppPair("stdio-owner", "host")
