@@ -207,6 +207,18 @@ func Payloads() []PayloadSpec {
 			Description: "Body of GET /api/project/diff: one project's uncommitted changes, redacted and capped, as a per-file list (file list first, then that file's hunks). Generated from internal/contract.ProjectDiffResponse by `go generate ./internal/contract/...`; do not hand-edit.",
 			Type:        reflect.TypeOf(ProjectDiffResponse{}),
 		},
+		{
+			ID:          "swarms",
+			Title:       "commandem /api/swarms v1",
+			Description: "Body of GET /api/swarms: the bounded, newest-first swarm list (S11). Generated from internal/contract.SwarmListResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(SwarmListResponse{}),
+		},
+		{
+			ID:          "swarm",
+			Title:       "commandem /api/swarm v1",
+			Description: "Body of GET /api/swarm?id=<ref>: one swarm's bounded, redacted report (S11). Generated from internal/contract.SwarmDetailResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(SwarmDetailResponse{}),
+		},
 	}
 }
 

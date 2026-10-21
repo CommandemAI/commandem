@@ -1,0 +1,355 @@
+{
+  "$id": "https://commandem.app/contract/swarm.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/swarm?id=\u003cref\u003e: one swarm's bounded, redacted report (S11). Generated from internal/contract.SwarmDetailResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "swarm": {
+      "properties": {
+        "events_total": {
+          "type": "integer"
+        },
+        "items_total": {
+          "type": "integer"
+        },
+        "report": {
+          "properties": {
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "ended_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "events": {
+              "items": {
+                "properties": {
+                  "actor": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "worker": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "at",
+                  "kind"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "goal": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "origin": {
+              "type": "string"
+            },
+            "plan_revision": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "stop_requested": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "synthesis": {
+              "type": "string"
+            },
+            "template": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "revision",
+                "version"
+              ],
+              "type": "object"
+            },
+            "totals": {
+              "properties": {
+                "by_phase": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "by_state": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "cost_label": {
+                  "type": "string"
+                },
+                "cost_usd": {
+                  "type": "number"
+                },
+                "duration_s": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "in_tokens": {
+                  "type": "integer"
+                },
+                "killed": {
+                  "type": "integer"
+                },
+                "out_tokens": {
+                  "type": "integer"
+                },
+                "passed": {
+                  "type": "integer"
+                },
+                "pending": {
+                  "type": "integer"
+                },
+                "removed": {
+                  "type": "integer"
+                },
+                "turns": {
+                  "type": "integer"
+                },
+                "ungraded": {
+                  "type": "integer"
+                },
+                "unverified": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "by_phase",
+                "by_state",
+                "cost_label",
+                "cost_usd",
+                "duration_s",
+                "failed",
+                "in_tokens",
+                "killed",
+                "out_tokens",
+                "passed",
+                "pending",
+                "removed",
+                "turns",
+                "ungraded",
+                "unverified"
+              ],
+              "type": "object"
+            },
+            "verdict": {
+              "type": "string"
+            },
+            "wall_time_s": {
+              "type": "integer"
+            },
+            "workers": {
+              "items": {
+                "properties": {
+                  "account": {
+                    "type": "string"
+                  },
+                  "added_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "agent": {
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "cost_usd": {
+                    "type": "number"
+                  },
+                  "diff_stat": {
+                    "type": "string"
+                  },
+                  "duration_s": {
+                    "type": "integer"
+                  },
+                  "effort": {
+                    "type": "string"
+                  },
+                  "err": {
+                    "type": "string"
+                  },
+                  "finished_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "grade_detail": {
+                    "type": "string"
+                  },
+                  "graded": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "in_tokens": {
+                    "type": "integer"
+                  },
+                  "loadout": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "out_tokens": {
+                    "type": "integer"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  },
+                  "phase": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "surface": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "turns": {
+                    "type": "integer"
+                  },
+                  "ungraded": {
+                    "type": "boolean"
+                  },
+                  "unverified": {
+                    "type": "boolean"
+                  },
+                  "vacuous_verify": {
+                    "type": "boolean"
+                  },
+                  "verify": {
+                    "type": "string"
+                  },
+                  "verify_fails": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "added_at",
+                  "finished_at",
+                  "id",
+                  "passed",
+                  "phase",
+                  "project",
+                  "state",
+                  "surface",
+                  "task",
+                  "ungraded",
+                  "unverified"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "created_at",
+            "events",
+            "goal",
+            "id",
+            "items",
+            "name",
+            "notes",
+            "origin",
+            "status",
+            "totals",
+            "verdict",
+            "wall_time_s",
+            "workers"
+          ],
+          "type": "object"
+        },
+        "workers_total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events_total",
+        "items_total",
+        "report",
+        "workers_total"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "swarm"
+  ],
+  "title": "commandem /api/swarm v1",
+  "type": "object"
+}
