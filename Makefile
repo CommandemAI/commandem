@@ -404,15 +404,18 @@ snapshots:
 #
 # The debug binary is codesigned here (mirroring build.sh's rationale in
 # signing-identity.sh): `swift build` alone leaves it ad-hoc, and TCC's
-# Screen Recording grant (needed for COMMANDEM_LIVE_COMPOSITE=1's full
-# composited capture) is keyed to the code identity -- an ad-hoc identifier
-# embeds a changing content hash, so a grant made against one debug build
-# stops matching the very next rebuild. Signing with the same persistent
-# "Commandem Local Development" (or Apple Development) identity build.sh
-# uses gives the debug binary a STABLE designated requirement, so granting
-# Screen Recording to it once keeps working across rebuilds. Falls back to
-# ad-hoc (today's behavior) when no persistent identity exists yet; the
-# cacheDisplay fallback in LiveSnapshot.swift needs no permission regardless.
+# Screen Recording grant (needed for the compositor-level composited
+# capture LiveSnapshot.swift now tries FIRST on every capture, with no
+# opt-in -- see its header comment, corrected 2026-10-21) is keyed to the
+# code identity -- an ad-hoc identifier embeds a changing content hash, so
+# a grant made against one debug build stops matching the very next
+# rebuild. Signing with the same persistent "Commandem Local Development"
+# (or Apple Development) identity build.sh uses gives the debug binary a
+# STABLE designated requirement, so granting Screen Recording to it once
+# keeps working across rebuilds. Falls back to ad-hoc (today's behavior)
+# when no persistent identity exists yet; the cacheDisplay fallback in
+# LiveSnapshot.swift needs no permission regardless, but may leave some
+# states below the completeness floor until the grant exists.
 LIVEDIR ?= menubar/.live-snapshots
 live-snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
@@ -425,16 +428,30 @@ live-snapshots:
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
 	@livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
-	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
+	logfile="$$livedir_abs/live-snapshots.log"; \
+	: > "$$logfile"; \
+	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
+	status=0; \
+	if [ $$killed = 0 ]; then wait $$pid; status=$$?; fi; \
 	n=$$(ls -1 "$(LIVEDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
+	echo "commandem: --- CAPTURE SUMMARY ($$logfile) ---"; \
+	grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:" "$$logfile" || echo "commandem: no CAPTURE SUMMARY line found in $$logfile (did the app exit before reaching it?)"; \
 	if [ $$killed = 1 ]; then \
-	  echo "commandem: TRUNCATED -- killed after $(LIVEHANG)s with $$n state(s) in $(LIVEDIR)."; \
+	  echo "commandem: TRUNCATED -- killed after $(LIVEHANG)s with $$n state(s) in $(LIVEDIR). See $$logfile."; \
 	  exit 1; \
 	fi; \
-	echo "commandem: captured $$n live window state(s) to $(LIVEDIR)"
+	echo "commandem: captured $$n live window state(s) to $(LIVEDIR)"; \
+	if [ $$status -ne 0 ]; then \
+	  echo "commandem: live-snapshots FAILED (exit $$status) -- at least one assembled-window"; \
+	  echo "  capture this doctrine relies on came out incomplete (below the opaque-content"; \
+	  echo "  floor). See the INCOMPLETE line(s) above and $$logfile for detail. Grant this"; \
+	  echo "  debug build Screen Recording (see signing-identity.sh), or re-run with"; \
+	  echo "  COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap."; \
+	  exit $$status; \
+	fi
 # `make soak` -- the INTERACTION soak, the third harness and the REQUIRED bar
 # for UI-perf changes. Doctrine: idle-clean is not evidence for typing-driven
 # classes; a UI-perf change ships only after soak passes. It launches the real

@@ -20253,6 +20253,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Show each owner-eye health finding and its JSON fix in human output (bounded notification-budget projection)"
     done = true
 
+  [[mission.task]]
+    id = "t-af20c963"
+    title = "Fix live-snapshots auto-selecting the compositor capture (was opt-in-gated, silently floored on cacheDisplay) and make an incomplete capture a loud, non-zero make failure with a CAPTURE SUMMARY and an explicit opt-out"
+    done = true
+
   [[mission.comment]]
     text = "Landed 2026-10-14 (17c1ebc7): doctor --owner-eye (notification budget, truthful status, render sentinels incl. count consistency; each check names its fix) + owner_eye health signal + docs/owners-eye.md + Owner's Eye persona draft. Baseline on real state FAILS as intended: board:note 738/7d, board:status 657/7d, inbox:killed 31/7d; 174/468 ordinary exits read as failures in trace/sessiontrace; 55 zero-time hits in status, 94 in queue. Remaining: assembled-window review automation, class regression tests (ux-swift-b lane)."
     at = "2026-10-14T09:45:39Z"
@@ -20296,6 +20301,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "claude-harnessfix (6fb9c7d8): LiveSnapshot nested-sheet capture bug for the Agent Builder sheet (t-374787bf's assembled-window review) fixed/diagnosed. 3 convicted mechanisms: (1) wrong-window selection (old logic broke on the first non-main window, not the second/inner one) - fixed by polling for a window COUNT of 2; (2) layout timing (needsLayout=true at capture) - fixed with layoutSubtreeIfNeeded(); (3) cacheDisplay cannot composite CA-hosted SwiftUI content at all (measured opaqueSampleFraction=0.0 on the Agent Builder sheet even with 1+2 fixed) - this is NOT fixable without Screen Recording permission; LiveSnapshot.capture now measures + logs this honestly instead of silently writing a misleading blank-looking PNG. Documented in LiveSnapshot.swift + CLAUDE.md's live-snapshot section. Also surfaced an unexplained wider low-opacity reading on several other panes (chat document, project switcher, activity tabs) -- recorded as an open follow-up, not fixed. Left on branch agent/claude-harnessfix, not landed."
     at = "2026-10-21T12:04:55Z"
+
+  [[mission.comment]]
+    text = "live-snapshots composite fix (t-af20c963, claude-livecomposite lane): convicted the mechanism as a default-never-tries-composite opt-in gate in LiveSnapshot.capture (distinct from WindowSelfCapture.captureLatest, which already auto-tried composite); made capture() try compositor first unconditionally (measured via opaqueSampleFraction, no permission prompt), added a CAPTURE SUMMARY + non-zero exit on any sub-floor state (COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 opt-out), and propagated the exit code through make live-snapshots. Verified: LIVEDIR=/tmp/livecomposite-live make live-snapshots with NO env var set captured all 24 states at 100% opaque via the composited source (CAPTURE SUMMARY: 24 state(s) captured, 0 below the 80% opaque floor); eyeballed live-11-fleet-overview, live-10-agent-builder, live-07-chat-document, live-08-project-switcher, live-01c-activity-files -- all fully rendered, resolving the OPEN FOLLOW-UP note on the same low-opacity states. CLAUDE.md live-snapshot section updated."
+    at = "2026-10-21T12:56:47Z"
 
 [[mission]]
   id = "m-262fa915"

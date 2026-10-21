@@ -30,23 +30,39 @@ import SwiftUI
 ///    reported `effectiveAppearance == NSAppearanceNameDarkAqua` correctly
 ///    even without this guard, so appearance was NOT this bug's cause.
 /// 3) COMPOSITING (CONVICTED as the Agent Builder sheet's REMAINING,
-///    UNFIXABLE-without-Screen-Recording cause): `cacheDisplay` cannot
+///    UNFIXABLE-WITHOUT-COMPOSITING cause): `cacheDisplay` cannot
 ///    composite Core-Animation-hosted SwiftUI content AT ALL -- the
 ///    limitation this file's header comment already named before either
 ///    fix above existed. Measured on `live-10-agent-builder.png` with
 ///    BOTH fixes above applied and `needsLayout == false`: an
 ///    `opaqueSampleFraction` of 0.0 (vs the `WindowSelfCapture.
-///    captureViewHierarchy` popover path's 0.80 completeness floor) --
+///    captureViewHierarchy` popover path's `completenessFloor`) --
 ///    `cacheDisplay` wrote an almost entirely TRANSPARENT bitmap, which an
 ///    image viewer renders as a misleading plain white field rather than
-///    visibly "missing". `LiveSnapshot.capture` now measures and LOGS this
-///    (see its own cacheDisplay call site) instead of silently claiming a
-///    faithful capture; getting a true one needs `COMMANDEM_LIVE_COMPOSITE=1`
-///    (the Screen-Recording-gated `CGWindowListCreateImage` path already in
-///    this file) or the macOS Screen Recording permission grant -- neither
-///    of which a sandboxed/headless CI-style run can obtain. This is the
-///    honest, documented stopping point: see "How the ASSEMBLED window is
-///    tested visually" in CLAUDE.md for the durable record.
+///    visibly "missing".
+///
+///    CORRECTED 2026-10-21 (Mission m-59b6972f, coordinator finding): this
+///    comment used to say a true capture needed an explicit
+///    `COMMANDEM_LIVE_COMPOSITE=1` opt-in. That described
+///    `WindowSelfCapture.captureLatest`'s own behavior (it already tried
+///    the compositor FIRST, unconditionally) but was never actually true
+///    of `LiveSnapshot.capture` -- that function required the env var
+///    before even ATTEMPTING the compositor-level
+///    `CGWindowListCreateImage` path, so a bare `make live-snapshots` run
+///    silently stayed on the `cacheDisplay` floor even on a machine that
+///    already held the Screen Recording grant. `LiveSnapshot.capture` now
+///    tries the compositor first, every time, with no opt-in: it costs
+///    nothing extra (`CGWindowListCreateImage` never prompts for the
+///    permission -- absent it, it silently returns a blank/nil image,
+///    which the same `opaqueSampleFraction` gate below detects) and only
+///    falls back to this permission-free `cacheDisplay` path when the
+///    composited image is unavailable or itself incomplete. A
+///    `cacheDisplay`-sourced capture that still logs below
+///    `completenessFloor` means the compositor path was unavailable (no
+///    Screen Recording grant, or an off-screen/invalid window) -- see
+///    "How the ASSEMBLED window is tested visually" in CLAUDE.md for the
+///    durable record and `make live-snapshots`'s end-of-run CAPTURE
+///    SUMMARY for which states that applied to on the run in question.
 @MainActor
 func cacheDisplayCorrectly(_ view: NSView, in rect: NSRect,
                            to bitmap: NSBitmapImageRep, window: NSWindow) {
@@ -82,6 +98,13 @@ enum WindowSelfCapture {
         let source: Source
         let opaqueFraction: Double
     }
+
+    /// Shared completeness gate: below this sampled-opaque fraction, a
+    /// capture is treated as missing composited content rather than a
+    /// faithful render. One named constant so `captureLatest`/
+    /// `captureViewHierarchy` and `LiveSnapshot.capture` can't drift to
+    /// different floors by accident.
+    static let completenessFloor: Double = 0.80
 
     enum CaptureError: LocalizedError {
         case noMainWindow
@@ -119,7 +142,7 @@ enum WindowSelfCapture {
             if let image = compositeImage(window) {
                 let bitmap = NSBitmapImageRep(cgImage: image)
                 let fraction = opaqueSampleFraction(bitmap)
-                if fraction >= 0.80 {
+                if fraction >= completenessFloor {
                     try write(bitmap: bitmap, to: destination)
                     return Result(url: destination, source: .windowServer,
                                   opaqueFraction: fraction)
@@ -165,7 +188,7 @@ enum WindowSelfCapture {
         // A Commandem content window is opaque; reject a sparse render rather
         // than presenting it as the pixels the user saw.
         let fraction = opaqueSampleFraction(bitmap)
-        guard fraction >= 0.80 else {
+        guard fraction >= completenessFloor else {
             throw CaptureError.incompleteViewHierarchy(opaqueFraction: fraction)
         }
         try write(bitmap: bitmap, to: destination)
@@ -266,6 +289,30 @@ enum LiveSnapshot {
 
     private static var hasRun = false
 
+    /// Explicit, named opt-out (Mission m-59b6972f): when an incomplete
+    /// capture is found at the end of a run, the default is a loud,
+    /// non-zero exit (see `run`'s CAPTURE SUMMARY). Set this to accept the
+    /// gap and let the run report success anyway -- e.g. deliberately
+    /// probing a state on a machine with no Screen Recording grant.
+    private static var allowIncompleteCaptures: Bool {
+        ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT_ALLOW_INCOMPLETE") == "1"
+    }
+
+    /// One entry per `capture()` call this run, so the end-of-run summary
+    /// can name every state and whether it met `WindowSelfCapture.
+    /// completenessFloor` -- the loud-incompleteness half of Mission
+    /// m-59b6972f (a human had to notice a near-white PNG by eye before).
+    private struct CaptureOutcome {
+        let name: String
+        let source: String
+        let fraction: Double
+    }
+    private static var outcomes: [CaptureOutcome] = []
+
+    private static func record(_ name: String, source: String, fraction: Double) {
+        outcomes.append(CaptureOutcome(name: name, source: source, fraction: fraction))
+    }
+
     private static func log(_ s: String) {
         let ts = ISO8601DateFormatter().string(from: Date())
         FileHandle.standardError.write("commandem-livesnapshot: \(ts) \(s)\n".data(using: .utf8) ?? Data())
@@ -327,15 +374,27 @@ enum LiveSnapshot {
 
     // Render the main window to <dir>/<name>.png.
     //
-    // Two capture paths, best-first:
+    // Two capture paths, tried BEST-FIRST, EVERY call, with no opt-in
+    // (Mission m-59b6972f, coordinator finding 2026-10-21 -- see this
+    // file's header comment for the full correction):
     //  1) CGWindowListCreateImage of the window -- captures the COMPOSITED
-    //     window exactly as shown, INCLUDING layer-hosted content the next path
-    //     misses (the NavigationSplitView sidebar). Needs the Screen Recording
-    //     permission; returns nil/blank without it, so it's guarded by a
-    //     content check + falls back.
-    //  2) cacheDisplay on the content view -- no permission needed, renders the
-    //     laid-out NSView hierarchy, but scroll/table split panes (the sidebar)
-    //     come out blank. Always available; the reliable floor.
+    //     window exactly as shown, INCLUDING layer-hosted content the next
+    //     path misses (the NavigationSplitView sidebar, and any other
+    //     Core-Animation-hosted SwiftUI surface). Needs the Screen Recording
+    //     permission; absent it, the call silently returns a blank/nil
+    //     image rather than prompting, which `opaqueSampleFraction` catches
+    //     below `completenessFloor` -- so attempting it unconditionally
+    //     costs nothing and never surfaces a TCC consent dialog.
+    //  2) cacheDisplay on the content view -- no permission needed, renders
+    //     the laid-out NSView hierarchy, but cannot composite CA-hosted
+    //     content (the sidebar, and apparently more than just the sidebar --
+    //     see the "OPEN FOLLOW-UP" note in CLAUDE.md). Used only when (1)
+    //     was unavailable or itself came out incomplete.
+    // Every call is recorded in `outcomes` (name/source/fraction) for the
+    // end-of-run CAPTURE SUMMARY in `run`, which is how an incomplete state
+    // becomes a loud failure instead of something a human has to notice by
+    // eye in a PNG viewer.
+    //
     // `window` overrides the default main-window lookup -- needed for any
     // state presented as a REAL attached NSWindow (a `.sheet`, a popover)
     // rather than an in-window "super-pane" overlay: `mainWindow()` matches
@@ -349,100 +408,94 @@ enum LiveSnapshot {
     static func capture(_ name: String, window: NSWindow? = nil) {
         guard let dir, let win = window ?? mainWindow(), let cv = win.contentView else {
             log("no window yet for \(name)")
+            record(name, source: "none", fraction: 0)
             return
         }
         let out = URL(fileURLWithPath: dir)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let dst = out.appendingPathComponent("\(name).png")
 
-        // Composite capture is OPT-IN (COMMANDEM_LIVE_COMPOSITE=1): it calls the
-        // Screen-Recording-gated CGWindowListCreateImage. Certificate-backed
-        // local builds now keep one designated code requirement, so their grant
-        // survives rebuilds; explicitly disposable ad-hoc builds do not.
-        // cacheDisplay (below) needs no permission and is the documented
-        // reliable floor; ask for the composite only when its sidebar fidelity
-        // is actually wanted.
-        if ProcessInfo.processInfo.commandemEnv("LIVE_COMPOSITE") == "1",
-           let png = compositedWindowPNG(win) {
-            try? png.write(to: dst)
-            log("wrote \(name).png (composited)")
-            return
+        if let cg = compositedImage(win) {
+            let bitmap = NSBitmapImageRep(cgImage: cg)
+            let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
+            if fraction >= WindowSelfCapture.completenessFloor,
+               let png = bitmap.representation(using: .png, properties: [:]) {
+                try? png.write(to: dst)
+                record(name, source: "composited", fraction: fraction)
+                log("wrote \(name).png (composited, opaque=\(pct(fraction))%)")
+                return
+            }
+            log("composited capture for \(name) incomplete (opaque=\(pct(fraction))%); "
+                + "falling back to cacheDisplay")
+        } else {
+            log("composited capture for \(name) unavailable (no Screen Recording grant, "
+                + "or an invalid/off-screen window id); falling back to cacheDisplay")
         }
-        // Fallback: cacheDisplay (no Screen Recording permission).
+
+        // Fallback: cacheDisplay (no Screen Recording permission needed).
         let b = cv.bounds
         guard b.width > 1, b.height > 1,
               let rep = cv.bitmapImageRepForCachingDisplay(in: b) else {
             log("no bitmap rep for \(name)")
+            record(name, source: "cacheDisplay", fraction: 0)
             return
         }
         rep.size = b.size
         cacheDisplayCorrectly(cv, in: b, to: rep, window: win)
         guard let png = rep.representation(using: .png, properties: [:]) else {
             log("png encode failed for \(name)")
+            record(name, source: "cacheDisplay", fraction: 0)
             return
         }
         do {
             try png.write(to: dst)
-            // THIRD mechanism this file now convicts for a cacheDisplay
-            // fallback capture, distinct from layout timing and appearance
-            // resolution (both fixed above): `cacheDisplay` cannot
-            // COMPOSITE Core-Animation-hosted SwiftUI content at all --
-            // the limitation this file's own header comment already names
-            // ("cacheDisplay cannot see every Core Animation-hosted SwiftUI
-            // surface"), reused here via the SAME `opaqueSampleFraction`
-            // gate `WindowSelfCapture.captureViewHierarchy` already throws
-            // on. Proven on live-10-agent-builder.png (Mission m-59b6972f):
-            // a heavily SwiftUI-native sheet (template gallery, DiffDoc
-            // preview) sampled at 0.0 opaque fraction -- cacheDisplay wrote
-            // an almost entirely TRANSPARENT bitmap (alpha near 0 nearly
-            // everywhere), which an image viewer renders as a misleading
-            // plain white field rather than visibly "missing". Unlike the
-            // popover path, LiveSnapshot.capture must keep running the rest
-            // of the scripted sequence, so this LOGS the measured fraction
-            // instead of throwing -- but it logs loudly and names the fix
-            // (COMMANDEM_LIVE_COMPOSITE=1, this file's existing
-            // Screen-Recording-gated composite path) rather than silently
-            // claiming a faithful capture the way the old one-line "grant
-            // Screen Recording for a full-fidelity sidebar" note did for
-            // every capture alike, regardless of how incomplete it was.
+            // `cacheDisplay` cannot COMPOSITE Core-Animation-hosted SwiftUI
+            // content at all (this file's header comment names the
+            // mechanism); proven on live-10-agent-builder.png (Mission
+            // m-59b6972f) at a measured 0.0 opaque fraction -- an almost
+            // entirely TRANSPARENT bitmap, which an image viewer renders as
+            // a misleading plain white field rather than visibly "missing".
+            // Reaching this fallback at all now means the compositor path
+            // above was unavailable or incomplete FOR THIS CAPTURE (logged
+            // above); record + log the measured fraction either way instead
+            // of silently claiming a faithful capture.
             let fraction = WindowSelfCapture.opaqueSampleFraction(rep)
-            if fraction < 0.80 {
+            record(name, source: "cacheDisplay", fraction: fraction)
+            if fraction < WindowSelfCapture.completenessFloor {
                 log("wrote \(name).png (cacheDisplay) -- INCOMPLETE: only "
-                    + "\(Int(fraction * 100))% of the sampled grid is opaque. "
+                    + "\(pct(fraction))% of the sampled grid is opaque. "
                     + "This view is likely Core-Animation-hosted SwiftUI content "
-                    + "cacheDisplay cannot composite without Screen Recording "
-                    + "permission (COMMANDEM_LIVE_COMPOSITE=1 for a faithful capture).")
+                    + "cacheDisplay cannot composite, and the compositor path above "
+                    + "was unavailable -- grant this debug build Screen Recording "
+                    + "(see signing-identity.sh for the persistent-identity setup "
+                    + "that keeps the grant across rebuilds).")
             } else {
-                log("wrote \(name).png (cacheDisplay; grant Screen Recording for a full-fidelity sidebar)")
+                log("wrote \(name).png (cacheDisplay, opaque=\(pct(fraction))%)")
             }
         } catch {
             log("write failed for \(name): \(error)")
+            record(name, source: "cacheDisplay", fraction: 0)
         }
     }
 
-    // compositedWindowPNG grabs the fully-composited window via the window
-    // server. Returns nil when Screen Recording permission is absent (the image
-    // is nil or all-transparent), so the caller falls back to cacheDisplay.
+    private static func pct(_ fraction: Double) -> Int { Int((fraction * 100).rounded()) }
+
+    // compositedImage grabs the fully-composited window via the window
+    // server. Returns nil when Screen Recording permission is absent (the
+    // call itself returns nil/a degenerate image rather than prompting) or
+    // the window id is invalid; the caller measures `opaqueSampleFraction`
+    // on whatever comes back rather than trusting a cheap few-pixel sniff,
+    // since a window that composites SOME but not all of its content (seen
+    // on the Fleet/Settings windows before this file's other fixes) must
+    // not be mistaken for a complete capture.
     @MainActor
-    private static func compositedWindowPNG(_ win: NSWindow) -> Data? {
+    private static func compositedImage(_ win: NSWindow) -> CGImage? {
         let wid = CGWindowID(win.windowNumber)
         guard wid != 0,
               let cg = CGWindowListCreateImage(.null, .optionIncludingWindow, wid,
                                                [.boundsIgnoreFraming, .bestResolution]),
               cg.width > 1, cg.height > 1 else { return nil }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        // Permission-denied yields a blank/transparent image; sniff a few pixels.
-        guard imageHasContent(rep) else { return nil }
-        return rep.representation(using: .png, properties: [:])
-    }
-
-    private static func imageHasContent(_ rep: NSBitmapImageRep) -> Bool {
-        let xs = [rep.pixelsWide / 4, rep.pixelsWide / 2, rep.pixelsWide * 3 / 4]
-        let ys = [rep.pixelsHigh / 4, rep.pixelsHigh / 2, rep.pixelsHigh * 3 / 4]
-        for x in xs { for y in ys {
-            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.01 { return true }
-        } }
-        return false
+        return cg
     }
 
     // seedFixtureChats registers synthetic live chats so the assembled home's
@@ -880,9 +933,9 @@ enum LiveSnapshot {
             //      .tint/.themedForeground, which this window previously
             //      lacked entirely -- a real, independent correctness fix,
             //      kept below) -- no change to the capture either.
-            //   4. COMMANDEM_LIVE_COMPOSITE=1 (CGWindowListCreateImage,
-            //      compositor-level) -- renders EVERY element correctly,
-            //      every time, confirmed against this exact window state.
+            //   4. the compositor-level CGWindowListCreateImage capture --
+            //      renders EVERY element correctly, every time, confirmed
+            //      against this exact window state.
             // Four fixes converging on "only the compositor-level capture
             // works" rules out a color/appearance/layout BUG in the view
             // (hypothesis b; already independently ruled out by the
@@ -896,10 +949,16 @@ enum LiveSnapshot {
             // cycle a human (or CGWindowListCreateImage) would see. This is
             // the SAME documented class as the sidebar's blank cacheDisplay
             // capture (LiveSnapshot.swift's capture() doc comment) -- an
-            // ACCEPTED harness gap, not a product bug, and covered by the
-            // off-screen + composited evidence above. A human verifying
-            // THIS specific capture should grant Screen Recording once or
-            // set COMMANDEM_LIVE_COMPOSITE=1 for a one-off composited run.
+            // ACCEPTED cacheDisplay-fallback gap, not a product bug, and
+            // covered by the off-screen + composited evidence above.
+            // CORRECTED 2026-10-21: `capture()` tries the compositor path
+            // FIRST, automatically, on every call (no opt-in) -- so on a
+            // machine that already holds the Screen Recording grant for
+            // this debug build (per signing-identity.sh's persistent
+            // identity), this specific capture is fixed by construction and
+            // needs no manual flag or one-off re-run. The four measurements
+            // above stay as the causal record of WHY cacheDisplay alone
+            // cannot capture this window, not as a manual workaround.
             fleetWindow?.contentView?.layoutSubtreeIfNeeded()
             fleetWindow?.display()
             capture("live-11-fleet-overview", window: fleetWindow)
@@ -942,6 +1001,31 @@ enum LiveSnapshot {
             fleetSwarmsWindow.close()
 
             UserDefaults.standard.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
+
+            // CAPTURE SUMMARY (Mission m-59b6972f): printed EVERY run, not
+            // only on failure, so `make live-snapshots`'s captured log
+            // always has a durable, scannable record of what was actually
+            // produced. This is the direct answer to the trigger that
+            // opened this Mission -- Fleet panes, the Agent Builder sheet,
+            // and several other states came out blank/mostly-transparent
+            // with nobody told until a human happened to notice a
+            // suspiciously plain PNG. An incomplete capture is now a build
+            // failure by default, not a silent gap.
+            let incomplete = outcomes.filter { $0.fraction < WindowSelfCapture.completenessFloor }
+            log("CAPTURE SUMMARY: \(outcomes.count) state(s) captured, "
+                + "\(incomplete.count) below the \(pct(WindowSelfCapture.completenessFloor))% opaque floor")
+            for o in outcomes.sorted(by: { $0.fraction < $1.fraction }) {
+                let tag = o.fraction < WindowSelfCapture.completenessFloor ? "INCOMPLETE" : "ok        "
+                log("  \(tag) \(pct(o.fraction))% \(o.source.padding(toLength: 11, withPad: " ", startingAt: 0)) \(o.name)")
+            }
+            if !incomplete.isEmpty, !allowIncompleteCaptures {
+                log("FAILING: \(incomplete.count) capture(s) this doctrine relies on came out "
+                    + "incomplete: \(incomplete.map(\.name).joined(separator: ", ")). "
+                    + "Grant this debug build Screen Recording (see signing-identity.sh for the "
+                    + "persistent-identity setup that keeps the grant across rebuilds), or set "
+                    + "COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1 to accept the gap and exit 0 anyway.")
+                exit(1)
+            }
             log("done")
             NSApp.terminate(nil)
         }

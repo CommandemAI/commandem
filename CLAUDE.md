@@ -4260,18 +4260,56 @@ key; ...), captures each, and quits. Run with **`make live-snapshots`**
 (debug build, briefly opens a window, self-quits, writes to
 `menubar/.live-snapshots/`).
 
-Two capture paths, best-first: (1) `CGWindowListCreateImage` of the window --
-the fully-COMPOSITED window including the layer-hosted sidebar, but needs the
-Screen Recording permission (grant the binary once); (2) `cacheDisplay` on the
-content view -- no permission, renders the laid-out hierarchy, but the
-`NavigationSplitView` sidebar column comes out BLANK (its table layer isn't
-traversed). It auto-selects: composite when permitted, else the reliable
-`cacheDisplay` floor. The blank-sidebar case is fine because the sidebar IS
-covered in isolation by the off-screen `07-sidebar` -- the two harnesses are
-COMPLEMENTARY: off-screen = each pane's pixels; live = the assembly, the
-overlays, the tab filtering, and any active `RenderWatch` storm. (Its first
-real run immediately surfaced a live `ActivityEventRow` render storm the
-off-screen set could never show.)
+Two capture paths, tried best-first on EVERY capture, no opt-in required:
+(1) `CGWindowListCreateImage` of the window -- the fully-COMPOSITED window
+including the layer-hosted sidebar and any other Core-Animation-hosted
+SwiftUI surface, needing the Screen Recording permission; absent it, the
+call silently returns a blank/nil image rather than prompting, so trying
+it unconditionally never triggers TCC's consent dialog -- (2) `cacheDisplay`
+on the content view -- no permission, renders the laid-out hierarchy, but
+cannot composite CA-hosted content (the `NavigationSplitView` sidebar
+column, and apparently more, see the OPEN FOLLOW-UP note below) and comes
+out BLANK there (its table layer isn't traversed).
+
+**CORRECTED 2026-10-21 (Mission m-59b6972f, coordinator finding):** this
+section used to say the harness "auto-selects: composite when permitted,
+else the reliable cacheDisplay floor" -- true of `WindowSelfCapture.
+captureLatest` (the separate diagnostics "capture window" route, which
+always tried the compositor first), but NOT true of `LiveSnapshot.capture`,
+the function this harness actually calls. It required an explicit
+`COMMANDEM_LIVE_COMPOSITE=1` opt-in before even ATTEMPTING the compositor
+path, so a bare `make live-snapshots` silently stayed on the `cacheDisplay`
+floor for every state -- even on a machine that already held the Screen
+Recording grant for the signed debug binary. The trigger: a night of lanes
+found Fleet panes rendering white with only colored text, the Agent
+Builder sheet measuring 0% opaque, and several other panes (chat document,
+project switcher, activity tabs) at only ~20-30% opaque, while an
+explicit `COMMANDEM_LIVE_COMPOSITE=1` run on the same machine produced
+complete, correct captures of the same states. The mechanism was the
+opt-in gate itself, not a wrong permission probe or a missing grant.
+`LiveSnapshot.capture` now tries the compositor FIRST on every call, with
+no opt-in or env var: it measures `WindowSelfCapture.opaqueSampleFraction`
+on whatever comes back and only falls back to `cacheDisplay` when that
+measurement is below `WindowSelfCapture.completenessFloor` (0.80). The
+blank-sidebar case from `cacheDisplay` alone is fine in isolation because
+the sidebar IS covered by the off-screen `07-sidebar` case -- the two
+harnesses are COMPLEMENTARY: off-screen = each pane's pixels; live = the
+assembly, the overlays, the tab filtering, and any active `RenderWatch`
+storm. (Its first real run immediately surfaced a live `ActivityEventRow`
+render storm the off-screen set could never show.)
+
+**Incompleteness is now LOUD, not something a human has to notice in a PNG
+viewer.** Every `capture()` call is recorded (name, source used, measured
+opaque fraction); at the end of the run `LiveSnapshot.run` prints a CAPTURE
+SUMMARY naming every state and flagging any below the completeness floor,
+and -- unless `COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1` is set -- calls
+`exit(1)` when one exists. `make live-snapshots` captures the app's own
+stdout/stderr to `<dir>/live-snapshots.log`, greps the CAPTURE SUMMARY +
+INCOMPLETE/FAILING lines to the terminal, and propagates that exit code as
+its own, so a regression to the cacheDisplay-only floor (a dropped Screen
+Recording grant after a rebuild with no persistent signing identity, say)
+fails the `make` target instead of shipping an unverified claim that the
+assembled window was checked.
 
 Doctrine: a change to WINDOW-LEVEL structure (the split, an overlay/super-pane,
 Settings tab filtering, themed chrome) gets driven + eyeballed here before
@@ -4315,17 +4353,19 @@ handled in `LiveSnapshot.cacheDisplayCorrectly` + `LiveSnapshot.capture`:
    file's own header comment already named before either fix above existed.
    A transparent region renders as a plain, misleading WHITE field in an
    image viewer rather than visibly "missing", which is why it read as
-   "blank" rather than "obviously broken". `LiveSnapshot.capture` now
-   measures this on every cacheDisplay-path write and LOGS it loudly
-   (naming the fraction and `COMMANDEM_LIVE_COMPOSITE=1` as the fix) instead
-   of silently claiming a faithful capture. **There is no further code fix
-   available here**: a faithful capture of this specific sheet needs either
-   `COMMANDEM_LIVE_COMPOSITE=1` (this file's existing
-   `CGWindowListCreateImage` path) or the Screen Recording permission grant
-   it requires -- neither obtainable in a headless/CI-style run. Do not
-   re-attempt a code-only fix for a view that logs this; grant Screen
-   Recording on a dev machine and re-run with `COMMANDEM_LIVE_COMPOSITE=1`
-   instead.
+   "blank" rather than "obviously broken". `LiveSnapshot.capture` measures
+   this on every cacheDisplay-path write and LOGS it loudly. **There is no
+   code fix for `cacheDisplay` itself**: a faithful capture of this specific
+   sheet needs either the compositor path (`CGWindowListCreateImage`) or
+   the Screen Recording permission grant it requires -- neither obtainable
+   in a headless/CI-style run. CORRECTED 2026-10-21: `capture()` now tries
+   the compositor path FIRST, automatically, on every call, so on a
+   machine that already holds the grant (as this project's dev machine
+   does, per signing-identity.sh's persistent identity) this sheet is
+   captured faithfully with no manual flag or re-run. Reaching the
+   cacheDisplay fallback with a sub-floor fraction logged is itself the
+   signal that the grant is missing on THAT machine, not a code bug to
+   re-chase.
 
 An APPEARANCE-resolution mechanism (`cacheDisplay` resolving dynamic
 system/theme colors against whatever `NSAppearance` is ambient rather than
@@ -4339,22 +4379,25 @@ NOT independently reproduced against the Agent Builder sheet -- that
 sheet's own window already reported `effectiveAppearance ==
 NSAppearanceNameDarkAqua` correctly even without the guard.
 
-**OPEN FOLLOW-UP surfaced by the new opaque-fraction logging, not yet
-explained or fixed:** once every cacheDisplay-path capture started logging
-its measured opaque fraction, several captures that were never previously
-flagged as broken logged well under 80% -- not just the documented blank
-NavigationSplitView sidebar column, but captures of panes this document
-elsewhere calls TextKit-DOCUMENT-hosted (`live-07-chat-document` at ~25%,
-`live-08-project-switcher` at ~30%, the `live-01c-activity-*` set at
-~22-23%), which should be ordinary AppKit `NSTextView`/`NSView` drawing and
-not subject to the CA-compositing gap. Whether this is the SAME mechanism
-at a wider scope than previously known, a measurement artifact of the 24x18
-sampling grid landing disproportionately on real blank chrome, or something
-else entirely has not been investigated -- it is reported here as a new,
-evidence-backed observation (the exact fractions are in each run's
-`commandem-livesnapshot:` log) for a future session to pick up, not
-silently treated as expected. Do not assume it is "just the sidebar again"
-without re-measuring.
+**RESOLVED 2026-10-21 (Mission m-59b6972f) -- the OPEN FOLLOW-UP above was
+the same opt-in-gate mechanism, at wider scope, not a new AppKit bug.**
+Once `LiveSnapshot.capture` started trying the compositor path FIRST on
+every call (no opt-in), a verification run with NO env var set
+(`LIVEDIR=/tmp/livecomposite-live make live-snapshots`) captured all 24
+scripted states -- including every one named above
+(`live-07-chat-document`, `live-08-project-switcher`, the
+`live-01c-activity-*` set) plus `live-10-agent-builder` and
+`live-11-fleet-overview` -- at a measured 100% opaque fraction via the
+`composited` source, confirmed by eye against the PNGs. So the ~20-30%
+cacheDisplay fractions previously logged for these "should be ordinary
+AppKit" panes were real measurements of a real gap, just not a NEW
+mechanism: they were cacheDisplay's documented inability to composite
+CA-hosted content, hit far more often than the single sidebar column
+because `LiveSnapshot.capture` was defaulting to the cacheDisplay-only
+path for every state, every run, until this fix. Re-open this only if a
+future `make live-snapshots` CAPTURE SUMMARY reports an INCOMPLETE state
+again -- the log will name the source used (`composited` vs
+`cacheDisplay`) and the exact fraction for that state.
 
 ## How the app is tested under interaction (`make soak`)
 
