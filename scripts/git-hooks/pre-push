@@ -43,13 +43,24 @@ set -uo pipefail
 # the repo (or worktree) top level, where normal discovery is correct.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# Read the stdin ref list ONCE, up front, into a variable. git's pre-push
+# protocol feeds the ref list over a pipe (fd 0), which can only be
+# consumed once -- so both the push-audit line below (which now records
+# which refs are moving) and the roadmap-binding loop further down read
+# from this saved copy instead of fd 0 directly.
+push_stdin="$(cat)"
+
 # PUSH AUDIT (2026-10-20): origin/main twice advanced, seconds after one of
 # this repo's own pushes, to a newer local main with NO "update by push" in
 # the shared reflog, and the source is unknown. Every `git push` from this
 # repo or any worktree runs this hook whatever remote or URL it targets, so
-# one content-free line per push (time, remote, url, cwd, process chain) names
-# the pusher next time; a mystery push WITHOUT a line here bypassed local git
-# entirely. stdin (the ref list) is deliberately not read here.
+# one content-free line per push (time, remote, url, cwd, process chain,
+# refs) names the pusher next time; a mystery push WITHOUT a line here
+# bypassed local git entirely. The refs field (added once stdin capture
+# landed, above) is what lets a later detector (internal/pushaudit,
+# `commandem doctor`) tell "this sha was pushed from here" apart from "it
+# only ever showed up via fetch" -- a bare remote/url/cwd/chain line names
+# the PUSHER but not WHAT moved.
 {
     audit_dir="$(git rev-parse --git-common-dir 2>/dev/null)/commandem-hook"
     mkdir -p "$audit_dir" 2>/dev/null
@@ -58,7 +69,13 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
         chain="$chain | $p:$(ps -o comm= -p "$p" 2>/dev/null | tr -d '\n')"
         p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"; n=$((n+1))
     done
-    printf '%s remote=%s url=%s cwd=%s chain=%s\n' "$(date -u +%FT%TZ)" "${1:-}" "${2:-}" "$(pwd)" "$chain" >> "$audit_dir/push-audit.log"
+    refs=""
+    while IFS=' ' read -r rl_ref rl_sha rr_ref rr_sha; do
+        [ -z "${rl_ref:-}" ] && continue
+        [ -n "$refs" ] && refs="$refs,"
+        refs="$refs$rl_sha:$rr_ref"
+    done <<<"$push_stdin"
+    printf '%s remote=%s url=%s cwd=%s chain=%s refs=%s\n' "$(date -u +%FT%TZ)" "${1:-}" "${2:-}" "$(pwd)" "$chain" "$refs" >> "$audit_dir/push-audit.log"
 } 2>/dev/null || true
 
 if [ "${COMMANDEM_SKIP_ROADMAP_CHECK:-}" = "1" ]; then
@@ -80,7 +97,9 @@ block_of() {
 
 fail=0
 
-# stdin protocol: one line per ref being pushed.
+# stdin protocol: one line per ref being pushed. Reads from the saved
+# copy (push_stdin, captured once above) rather than fd 0 -- the pipe
+# itself was already drained by the audit block.
 while read -r local_ref local_sha remote_ref remote_sha; do
     [ -z "${local_ref:-}" ] && continue
     # Deletion: nothing outgoing to bind.
@@ -202,7 +221,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         echo "  git commit --amend                              # add a trailer: Mission: <N>, or Ticket: <repo>#<issue>"
         echo "  COMMANDEM_SKIP_ROADMAP_CHECK=1 git push ...     # escape hatch (disclosed on stderr)"
     } >&2
-done
+done <<<"$push_stdin"
 
 [ "$fail" != 0 ] && exit "$fail"
 

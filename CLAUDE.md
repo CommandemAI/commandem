@@ -2732,6 +2732,21 @@ still durably queued, never silently dropped, and never auto-releases. The
 pre-commit framework manages only the pre-commit hook, so the two never
 collide.
 
+**Push-audit detector (2026-10-20, `internal/pushaudit`).** The pre-push
+hook's audit line (see "PUSH AUDIT" in scripts/git-hooks/pre-push) now also
+records the exact refs it pushed (`refs=<local_sha>:<remote_ref>` pairs;
+stdin is read once into a variable so both that line and the existing
+roadmap-binding loop below it consume the same saved copy). `commandem
+doctor`'s non-failing `push_audit` signal (`--json`, like the idle-workbench
+row) cross-checks that log against `git reflog show origin/main`: an
+advance not tagged "update by push" and not covered by any recorded push
+(an exact match, or a later push whose tip has it as an ancestor) is
+flagged as not pushed from this machine. A reflog entry older than the
+audit log's first line predates the instrument and is counted as ignored,
+never silently treated as clean; a project with no audit log at all is
+simply absent from `push_audit`, which is its own disclosed "not watched
+yet" state, not a false "clean".
+
 ## How the agent runtime works (phase 15b)
 
 Deliberate, user-approved product-shape extension: commandem can run

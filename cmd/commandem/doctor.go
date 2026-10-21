@@ -475,6 +475,11 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		staleFleetNodes = fleet.StaleNodes(fleetNodes)
 	}
 
+	// Push-audit: origin/main advancing with no local push on record
+	// (internal/pushaudit; the 2026-10-15/10-20 "who pushed this" shape).
+	// Never touches the network -- both inputs are already-local history.
+	pushAuditResults := sweepPushAudit(projects)
+
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		jsonBuildFails := sweepHookBuildFailures(projects)
@@ -483,6 +488,9 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		}
 		if staleFleetNodes == nil {
 			staleFleetNodes = []string{}
+		}
+		if pushAuditResults == nil {
+			pushAuditResults = []pushAuditFinding{}
 		}
 		out, _ := json.MarshalIndent(map[string]any{
 			"checked":             len(projects),
@@ -497,6 +505,7 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 				"checked": idleWB.Checked,
 			},
 			"stale_fleet_nodes": staleFleetNodes,
+			"push_audit":        pushAuditResults,
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -607,6 +616,8 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 			fmt.Printf("!  %-26s  fix:  commandem fleet rm %s\n", name, name)
 		}
 	}
+
+	printPushAuditFindings(pushAuditResults)
 
 	if !apply && (len(issues) > 0 || len(conflicts) > 0 || len(brokenHooks) > 0) {
 		fmt.Println()
