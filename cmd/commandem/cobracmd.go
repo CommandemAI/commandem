@@ -224,11 +224,11 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("setup", "Read-only agent-profile inventory, or opt-in GitHub active-host status with --only gh. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
+		leafCobra("setup", "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the selected read-only setup inventory as JSON.")
 				fs.Bool("check", false, "Exit 1 if any selected item is not confirmed ready.")
-				fs.String("only", "", "Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or gh alone.")
+				fs.String("only", "", "Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear.")
 			}, cmdSetup),
 		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
 			func(fs *pflag.FlagSet) {

@@ -19,9 +19,16 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 	}
 	var report setupstate.InventoryReport
 	var err error
-	if only == "gh" {
+	switch only {
+	case "gh":
 		report = collectSetupGHInventory(cmd.Context())
-	} else {
+	case "wrangler":
+		report = collectSetupWranglerInventory(cmd.Context())
+	case "notion":
+		report = collectSetupNotionInventory(cmd.Context())
+	case "linear":
+		report = collectSetupLinearInventory(cmd.Context())
+	default:
 		report, err = collectSetupAgentInventory(cmd.Context(), only)
 	}
 	if err != nil {
@@ -35,10 +42,15 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 		if code := emitJSON(report); code != 0 {
 			return code
 		}
-	} else if only == "gh" {
-		fmt.Print(setupGHInventoryText(report))
 	} else {
-		fmt.Print(report.Text())
+		switch only {
+		case "gh":
+			fmt.Print(setupGHInventoryText(report))
+		case "wrangler", "notion", "linear":
+			fmt.Print(setupVendorInventoryText(only, report))
+		default:
+			fmt.Print(report.Text())
+		}
 	}
 	if check && report.NeedsAttention() {
 		return 1

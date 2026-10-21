@@ -2266,13 +2266,13 @@ List snoozes/focus; --include-owned lists agent reminders; Project --add creates
 
 ### `commandem setup`
 
-Read-only agent-profile inventory, or opt-in GitHub active-host status with --only gh. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.
+Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.
 
 | flag | meaning |
 |---|---|
 | `--check` | Exit 1 if any selected item is not confirmed ready. |
 | `--json` | Emit the selected read-only setup inventory as JSON. |
-| `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or gh alone. |
+| `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear. |
 
 ### `commandem statusline`
 
