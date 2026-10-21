@@ -171,6 +171,50 @@ func TestRemainingTemplateGateControls(t *testing.T) {
 			},
 			script: weeklyRetroCheckScript,
 		},
+		{
+			slug:      "feedback-triager",
+			fixtureID: "ledger",
+			ext:       "md",
+			goal:      "Every new owner decision or feedback item since the ledger's last update is recorded exactly once, and every repeated ask is flagged against its earlier entry rather than duplicated.",
+			mutate:    "feedback-triager/ledger.md",
+			limits: []string{
+				"Repeat detection matches on normalized ask text up to the first '->'; it does not understand paraphrased duplicates or verify the named earlier date actually exists.",
+			},
+			script: feedbackTriagerCheckScript,
+		},
+		{
+			slug:      "release-manager",
+			fixtureID: "report",
+			ext:       "json",
+			goal:      "The merge queue lands in order with the full suite green against each new main HEAD, the installed release binary's commit matches main HEAD, and nothing ships past a failing gate.",
+			mutate:    "release-manager/report.json",
+			limits: []string{
+				"Trusts the report's own suite_passed/merged_past_failure flags; does not independently re-run the suite or inspect the installed binary.",
+			},
+			script: releaseManagerCheckScript,
+		},
+		{
+			slug:      "research-lead",
+			fixtureID: "writeup",
+			ext:       "md",
+			goal:      "A preregistered criteria file exists before any run, a discrimination control was exercised through the real pipeline and produced the differentiated result it was built to prove, and the write-up states a verdict per criterion with its evidence.",
+			mutate:    "research-lead/writeup.md",
+			limits: []string{
+				"Checks only for the three required section headers, the phrase \"as designed\" in the discrimination-control section, and an explicit PASS/FAIL token in the verdict section; it does not verify the preregistration actually predates the run or that the cited evidence exists.",
+			},
+			script: researchLeadCheckScript,
+		},
+		{
+			slug:      "fable",
+			fixtureID: "audit",
+			ext:       "md",
+			goal:      "The audit report grades every item SOLID, SOFT, or UNSUPPORTED with a one-line reason, ranks 5-10 top findings each citing an exact file:line with a corrective action, and names exactly one highest-leverage fix; nothing is praised without evidence.",
+			mutate:    "fable/audit.md",
+			limits: []string{
+				"Checks only for the three required section headers, at least one SOLID/SOFT/UNSUPPORTED grade, and a file:line citation per finding line; it does not verify a cited file:line actually exists at HEAD or that the grade is accurate.",
+			},
+			script: fableCheckScript,
+		},
 	}
 
 	for _, tc := range cases {
@@ -257,7 +301,9 @@ func pythonHeredoc(body string) string {
 // outcome gate is actually run through gatecontract.Preflight with a real
 // red control and a real green fixture somewhere in this package:
 // deep-researcher and bug-hunter-auditor in templates_test.go,
-// owners-eye-doctor in owners_eye_doctor_test.go, and the rest in
+// owners-eye-doctor in owners_eye_doctor_test.go, and the rest (including
+// the four TEAM PERSONAS gates added for Mission 778 t-33230cfa:
+// feedback-triager, release-manager, research-lead, fable) in
 // TestRemainingTemplateGateControls above.
 var slugsWithDiscriminationCoverage = map[string]bool{
 	"deep-researcher":           true,
@@ -274,16 +320,35 @@ var slugsWithDiscriminationCoverage = map[string]bool{
 	"swarm-lead":                true,
 	"upstream-watchlist":        true,
 	"weekly-retro":              true,
+	"feedback-triager":          true,
+	"release-manager":           true,
+	"research-lead":             true,
+	"fable":                     true,
+}
+
+// knownUngatedTemplates names every built-in template deliberately shipped
+// with NO properties.outcome because there is nothing a single gate could
+// discriminate without misrepresenting the role: Blank (section 3.2 row 0,
+// a bare starting point) and Commander (an open-ended, ongoing fleet
+// orchestrator persona, not a task-bounded worker with one deliverable --
+// see commander.toml's header comment). Both are asserted by their own
+// dedicated tests too (TestBlankTemplateHasNoGateOrMultiagent,
+// TestCommanderTemplateHasNoGate); this map is only the drift guard below's
+// closed exception list, so a THIRD ungated template added without a
+// matching entry here fails loudly instead of silently passing.
+var knownUngatedTemplates = map[string]bool{
+	"blank":     true,
+	"commander": true,
 }
 
 // TestEveryTemplateGateIsDiscriminationTested is a drift guard: it loads
 // every shipped template and asserts that any template declaring an
 // outcome gate appears in slugsWithDiscriminationCoverage, and that any
-// slug NOT declaring a gate is the one case known to have none (blank, row
-// 0 of section 3.2). A future template added to this package without a
-// matching red/green discrimination test fails this, rather than silently
-// shipping an unverified gate -- the same "a gate never seen red is not
-// known to work" standard the rest of this file holds itself to.
+// slug NOT declaring a gate is one of the known exceptions
+// (knownUngatedTemplates). A future template added to this package without
+// a matching red/green discrimination test fails this, rather than
+// silently shipping an unverified gate -- the same "a gate never seen red
+// is not known to work" standard the rest of this file holds itself to.
 //
 // Red-before: before slugsWithDiscriminationCoverage existed, this test did
 // not exist either, so a gated template could ship with zero discrimination
@@ -291,7 +356,10 @@ var slugsWithDiscriminationCoverage = map[string]bool{
 // matching entry here (confirmed by hand by temporarily adding "fake-slug":
 // true to the embedded template set's expectations) makes this fail with
 // "declares an outcome gate but has no discrimination test", proving the
-// guard actually checks membership rather than vacuously passing.
+// guard actually checks membership rather than vacuously passing. The same
+// check was re-confirmed red when commander.toml was briefly added without
+// an entry in knownUngatedTemplates (failed with "declares no outcome gate
+// and is not a known exception"), then green once the entry was added.
 func TestEveryTemplateGateIsDiscriminationTested(t *testing.T) {
 	slugs, err := Store().ListTemplates()
 	if err != nil {
@@ -308,8 +376,8 @@ func TestEveryTemplateGateIsDiscriminationTested(t *testing.T) {
 		}
 		if doc.Definition.Properties.Outcome == nil {
 			sawUngated++
-			if slug != "blank" {
-				t.Errorf("template %q declares no outcome gate and is not the known blank exception", slug)
+			if !knownUngatedTemplates[slug] {
+				t.Errorf("template %q declares no outcome gate and is not a known exception", slug)
 			}
 			continue
 		}
@@ -317,8 +385,8 @@ func TestEveryTemplateGateIsDiscriminationTested(t *testing.T) {
 			t.Errorf("template %q declares an outcome gate but has no discrimination test; add a case to TestRemainingTemplateGateControls (or an equivalent dedicated test) and list it in slugsWithDiscriminationCoverage", slug)
 		}
 	}
-	if sawUngated != 1 {
-		t.Fatalf("expected exactly one ungated template (blank), saw %d", sawUngated)
+	if sawUngated != len(knownUngatedTemplates) {
+		t.Fatalf("expected exactly %d ungated templates (%v), saw %d", len(knownUngatedTemplates), knownUngatedTemplates, sawUngated)
 	}
 }
 
@@ -566,6 +634,156 @@ if missing:
     sys.exit(1)
 if re.search(r"(?i)\bassignee\b", text):
     print("retro doc carries an Assignee field; this stays single-user")
+    sys.exit(1)
+print("ok")
+`
+
+// feedbackTriagerCheckScript parses the ledger's "- [YYYY-MM-DD] <ask> ->
+// <decision>" lines and fails when the SAME ask (normalized, suffix
+// stripped) repeats without a "(REPEAT of ...)" marker on the later entry --
+// the exact "flagged against its earlier entry rather than duplicated" half
+// of the template's outcome goal.
+const feedbackTriagerCheckScript = `import os, re, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "ledger.md")
+try:
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+except Exception as e:
+    print("feedback ledger could not be read: " + str(e))
+    sys.exit(1)
+entry_re = re.compile(r"^- \[(\d{4}-\d{2}-\d{2})\] (.+)$", re.MULTILINE)
+entries = entry_re.findall(text)
+if not entries:
+    print("feedback ledger has no entries in the required '- [YYYY-MM-DD] ask -> decision' format")
+    sys.exit(1)
+seen = {}
+for date, rest in entries:
+    is_repeat = "(repeat of" in rest.lower()
+    ask = rest.split("->", 1)[0]
+    ask = re.sub(r"\(repeat of[^)]*\)", "", ask, flags=re.IGNORECASE).strip().lower()
+    if not ask:
+        print("entry dated " + date + " has no ask text before '->'")
+        sys.exit(1)
+    if ask in seen and not is_repeat:
+        print("ask " + repr(ask) + " repeats the entry dated " + seen[ask] + " without a REPEAT flag")
+        sys.exit(1)
+    if ask not in seen:
+        seen[ask] = date
+print("ok")
+`
+
+// releaseManagerCheckScript checks the release report's own JSON claims
+// against the template's outcome goal: the suite passed, the installed
+// binary's commit matches the main HEAD it claims to ship, and nothing
+// merged past a failing gate.
+const releaseManagerCheckScript = `import json, os, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "report.json")
+try:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+except Exception as e:
+    print("release report does not parse: " + str(e))
+    sys.exit(1)
+if not isinstance(data, dict):
+    print("release report must be a JSON object")
+    sys.exit(1)
+suite_passed = data.get("suite_passed")
+head_commit = data.get("head_commit")
+installed_commit = data.get("installed_commit")
+merged_past_failure = data.get("merged_past_failure")
+if suite_passed is not True:
+    print("release report does not confirm the full suite passed: " + repr(suite_passed))
+    sys.exit(1)
+if not isinstance(head_commit, str) or not head_commit:
+    print("release report is missing head_commit")
+    sys.exit(1)
+if installed_commit != head_commit:
+    print("installed_commit " + repr(installed_commit) + " does not match head_commit " + repr(head_commit))
+    sys.exit(1)
+if merged_past_failure is not False:
+    print("release report does not explicitly disclaim merging past a failing gate: " + repr(merged_past_failure))
+    sys.exit(1)
+print("ok")
+`
+
+// researchLeadCheckScript checks the three required sections and, within
+// Discrimination control, that the control is confirmed to have behaved
+// "as designed" (not merely that it ran), and within Verdict per criterion,
+// that an explicit PASS/FAIL token appears -- "matches the pattern I
+// expected" is not a verdict, per the persona's own system prompt.
+const researchLeadCheckScript = `import os, re, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "writeup.md")
+try:
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+except Exception as e:
+    print("research write-up could not be read: " + str(e))
+    sys.exit(1)
+required = ["## Preregistration", "## Discrimination control", "## Verdict per criterion"]
+missing = [h for h in required if h not in text]
+if missing:
+    print("write-up missing section(s): " + ", ".join(missing))
+    sys.exit(1)
+sections = re.split(r"(?m)^## ", text)[1:]
+control_body = ""
+verdict_body = ""
+for sec in sections:
+    name, _, body = sec.partition("\n")
+    name = name.strip()
+    if name == "Discrimination control":
+        control_body = body
+    elif name == "Verdict per criterion":
+        verdict_body = body
+if "as designed" not in control_body.lower():
+    print("discrimination control section does not confirm the control behaved as designed")
+    sys.exit(1)
+if not re.search(r"\b(PASS|FAIL)\b", verdict_body):
+    print("verdict section states no explicit PASS/FAIL per criterion")
+    sys.exit(1)
+print("ok")
+`
+
+// fableCheckScript checks the three required sections and the structural
+// shape of fable's own output contract: at least one SOLID/SOFT/UNSUPPORTED
+// grade, and every finding line citing an exact file:line.
+const fableCheckScript = `import os, re, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "audit.md")
+try:
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+except Exception as e:
+    print("audit report could not be read: " + str(e))
+    sys.exit(1)
+required = ["## Verdict per item", "## Top findings", "## What to fix first"]
+missing = [h for h in required if h not in text]
+if missing:
+    print("audit report missing section(s): " + ", ".join(missing))
+    sys.exit(1)
+sections = re.split(r"(?m)^## ", text)[1:]
+verdict_body = findings_body = fix_body = ""
+for sec in sections:
+    name, _, body = sec.partition("\n")
+    name = name.strip()
+    if name == "Verdict per item":
+        verdict_body = body
+    elif name == "Top findings":
+        findings_body = body
+    elif name == "What to fix first":
+        fix_body = body
+if not re.search(r"\b(SOLID|SOFT|UNSUPPORTED)\b", verdict_body):
+    print("verdict section grades nothing SOLID/SOFT/UNSUPPORTED")
+    sys.exit(1)
+cite_re = re.compile(r"[\w./-]+\.\w+:\d+")
+findings = [ln for ln in findings_body.splitlines() if ln.strip().startswith("-")]
+if not findings:
+    print("top findings section lists no findings")
+    sys.exit(1)
+for ln in findings:
+    if not cite_re.search(ln):
+        print("finding cites no file:line: " + ln.strip())
+        sys.exit(1)
+if not fix_body.strip():
+    print("what-to-fix-first section is empty")
     sys.exit(1)
 print("ok")
 `
