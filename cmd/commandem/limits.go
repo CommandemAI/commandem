@@ -100,6 +100,10 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 			prefs.Limits = desired
 		} else {
 			p, _ := resolveProject(projectName)
+			primary, _ := cmd.Flags().GetBool("primary")
+			if code := guardWriteTarget(p.WorkingDir, p.Name, primary); code != 0 {
+				return code
+			}
 			fields, err := registry.ReadManifestFields(p.WorkingDir)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "commandem: limits:", err)

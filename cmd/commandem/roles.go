@@ -117,6 +117,10 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if set {
+			primary, _ := cmd.Flags().GetBool("primary")
+			if code := guardWriteTarget(p.WorkingDir, p.Name, primary); code != 0 {
+				return code
+			}
 			fields, err := registry.ReadManifestFields(p.WorkingDir)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)

@@ -1120,6 +1120,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
 				fs.String("account", "", "With roles set: bind this provider Profile (non-secret name; empty clears).")
 				fs.String("fallback-account", "", "With roles set: declared quota fallback Profile (empty clears; never used silently).")
+				fs.Bool("primary", false, "With roles set [<pattern>]: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 			}, cmdRoles),
 		leafCobra("hooks [flags]", "Install, inspect, or remove Commandem token tiering for raw Claude sessions.",
 			func(fs *pflag.FlagSet) {
@@ -1134,6 +1135,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("edit", false, "Open settings.toml in $EDITOR (seeds a documented template if absent).")
 				fs.Bool("set", false, "Set the supplied preference key and value (also accepted without --set).")
 				fs.Bool("json", false, "Emit the effective settings as JSON (the wire form the app reads).")
+				fs.Bool("primary", false, "With a trailing project pattern on roles.*: proceed even though cwd is a different git worktree of the same repository than that project.")
 			}, cmdPrefs),
 		withProjectCompletion(leafCobra("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
 			func(fs *pflag.FlagSet) {
@@ -1554,6 +1556,7 @@ func subcommands() []*cobra.Command {
 				fs.String("account", "", "With test: Profile identity to display.")
 				fs.String("on-limit", "", "Session override: wait, failover, queue, or stop.")
 				fs.Duration("wait-quota", 6*time.Hour, "Session override: wait for a known reset, at most this long.")
+				fs.Bool("primary", false, "With set [<project>]: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 			}, cmdLimits)),
 		withProjectCompletion(leafCobra("privacy [show|scan|evaluate] <project>",
 			"Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.",
@@ -1744,6 +1747,7 @@ func subcommands() []*cobra.Command {
 				fs.String("side", "", "With --resolve-conflict: which side wins -- app or github.")
 				fs.Bool("remember", false, "With --resolve-conflict: remember this choice for every future conflict of the same field kind (so it is never asked again).")
 				fs.Bool("yes", false, "Skip the --promote confirmation.")
+				fs.Bool("primary", false, "Write even though cwd is a different git worktree of the same repository than the resolved project (the workbench write-footgun guard); use when you deliberately mean to edit that worktree from here.")
 				fs.String("add-task", "", "With --set N: add a checklist task to Mission N.")
 				fs.Int("toggle-task", 0, "With --set N: toggle task M of Mission N done/undone.")
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
@@ -1779,6 +1783,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the convention fields as JSON.")
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")
+				fs.Bool("primary", false, "With --write: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 			}, cmdManifest)),
 		leafCobra("redact [flags] [<file>...]",
 			"Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.",
@@ -1977,6 +1982,7 @@ func subcommands() []*cobra.Command {
 				fs.String("project", "", "With `audit`: only decisions for this project.")
 				fs.Bool("md", false, "With `audit`: emit an exportable Markdown decision log (what the agent did + why each call was allowed/denied).")
 				fs.String("revoke", "", "With `grants`: revoke this exact grant ID.")
+				fs.Bool("primary", false, "With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project.")
 			}, cmdPolicy),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 		hidden("__resolve-claude-bin", cmdResolveClaudeBin),

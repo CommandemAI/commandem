@@ -36,6 +36,10 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	write, _ := cmd.Flags().GetBool("write")
 
 	if write {
+		primary, _ := cmd.Flags().GetBool("primary")
+		if code := guardWriteTarget(repo, p.Name, primary); code != 0 {
+			return code
+		}
 		var patch registry.ManifestFields
 		if err := json.NewDecoder(os.Stdin).Decode(&patch); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: read JSON patch from stdin: %v\n", err)

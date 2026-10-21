@@ -114,6 +114,10 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	// old snapshot and then replacing each other's changes. Hold one per-manifest
 	// lock from BEFORE the load below through the final write/response.
 	if roadmapMutationRequested(cmd) {
+		primary, _ := cmd.Flags().GetBool("primary")
+		if code := guardWriteTarget(wd, p.Name, primary); code != 0 {
+			return code
+		}
 		release, err := registry.LockRoadmap(wd)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
