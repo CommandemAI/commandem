@@ -4858,6 +4858,85 @@ enum Snapshot {
                     chooseSourceRoot: {}, chooseArchiveRoot: {}, chooseFiles: {}, preview: {}, close: {})
             }
         }
+        // 65: the Swarms workspace (Mission m-7aaf3a41, S13) -- the Fleet
+        // area's Swarms tab, swarm list as one document (name/status/
+        // verdict/counts/age) alongside the selected swarm's read-only
+        // detail. Fixture rows mirror REAL `swarm ls --json` output shapes
+        // (captured from a seeded internal/swarm record via the CLI, not
+        // hand-guessed), covering a still-running swarm, a finished
+        // mixed-verdict one, and an abandoned one -- never shells the real
+        // CLI (previewRows/previewNodes bypass the .task poll entirely).
+        let swarmFixtureRows: [SwarmsModel.ListRow] = {
+            let decoder = JSONDecoder()
+            let json = """
+            [
+              {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","status":"running","verdict":"incomplete","worker_counts":{"by_state":{"launched":2,"pending":1,"removed":0},"by_phase":{"executing":2},"passed":0,"failed":0,"killed":0,"pending":1,"removed":0,"ungraded":0,"unverified":0,"cost_usd":0,"cost_label":"estimate","turns":0,"in_tokens":0,"out_tokens":0,"duration_s":0},"created_at":"2026-10-21T08:37:56Z","goal":"Audit dependencies across the payments group and fix one high finding each"},
+              {"id":"sw-2-bbbbbbbbbbbb","name":"security-header-broadcast","origin":"broadcast","status":"finished","verdict":"partial","worker_counts":{"by_state":{"launched":3,"pending":0,"removed":1},"by_phase":{"done":2,"killed":1},"passed":1,"failed":1,"killed":1,"pending":0,"removed":1,"ungraded":0,"unverified":0,"cost_usd":2.17,"cost_label":"estimate","turns":11,"in_tokens":18000,"out_tokens":4200,"duration_s":295},"created_at":"2026-10-21T05:57:56Z","ended_at":"2026-10-21T06:57:56Z","goal":"Add a security header to every project in the oss-launch group"},
+              {"id":"sw-3-cccccccccccc","name":"dep-audit-run","origin":"template","status":"abandoned","verdict":"fail","worker_counts":{"by_state":{"launched":0,"pending":1,"removed":0},"by_phase":{},"passed":0,"failed":0,"killed":0,"pending":1,"removed":0,"ungraded":0,"unverified":0,"cost_usd":0,"cost_label":"estimate","turns":0,"in_tokens":0,"out_tokens":0,"duration_s":0},"created_at":"2026-10-21T02:57:56Z","goal":"Run the dep-audit template against the oss-launch group"}
+            ]
+            """
+            return (try? decoder.decode([SwarmsModel.ListRow].self, from: Data(json.utf8))) ?? []
+        }()
+        let swarmFixtureRecord: SwarmsModel.Record? = {
+            let json = """
+            {"id":"sw-2-bbbbbbbbbbbb","name":"security-header-broadcast","origin":"broadcast","goal":"Add a security header to every project in the oss-launch group","status":"finished","verdict":"partial","caps":{"max_turns":25,"max_budget_usd":5,"fanout":3},"workers":[{"id":"w1","project":"Commandem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"go test ./...","state":"launched","run_id":"r-b1","branch":"agent/swarm-b-w1","added_at":"2026-10-21T05:57:56Z"}],"created_at":"2026-10-21T05:57:56Z","ended_at":"2026-10-21T06:57:56Z","live_workers":[]}
+            """
+            return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
+        }()
+        let swarmFixtureReport: SwarmsModel.Report? = {
+            let json = """
+            {"id":"sw-2-bbbbbbbbbbbb","name":"security-header-broadcast","origin":"broadcast","goal":"Add a security header to every project in the oss-launch group","status":"finished","verdict":"partial","created_at":"2026-10-21T05:57:56Z","ended_at":"2026-10-21T06:57:56Z","wall_time_s":3600,"notes":[],"totals":{"by_state":{"launched":3,"pending":0,"removed":1},"by_phase":{"done":2,"killed":1},"passed":1,"failed":1,"killed":1,"pending":0,"removed":1,"ungraded":0,"unverified":0,"cost_usd":2.17,"cost_label":"estimate","turns":11,"in_tokens":18000,"out_tokens":4200,"duration_s":295},"workers":[{"id":"w1","project":"Commandem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"go test ./...","state":"launched","run_id":"r-b1","branch":"agent/swarm-b-w1","added_at":"2026-10-21T05:57:56Z","phase":"done","reason":"verified","cost_usd":1.42,"turns":6,"duration_s":180,"in_tokens":12000,"out_tokens":3000,"graded":"pass","diff_stat":"+12 -3","finished_at":"2026-10-21T06:57:56Z","passed":true,"ungraded":false,"unverified":false},{"id":"w2","project":"Pathem","surface":"local","role":"worker","agent":"gemini","model":"gemini-2.5-pro","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"npm test","state":"launched","run_id":"r-b2","branch":"agent/swarm-b-w2","added_at":"2026-10-21T05:57:56Z","phase":"done","reason":"","cost_usd":0.65,"turns":4,"duration_s":95,"in_tokens":6000,"out_tokens":1200,"graded":"fail","grade_detail":"npm test failed: 2 tests","diff_stat":"+4 -1","finished_at":"2026-10-21T06:57:56Z","passed":false,"ungraded":false,"unverified":false},{"id":"w3","project":"beacon","surface":"local","role":"worker","agent":"claude","model":"haiku","effort":"low","task":"Add Content-Security-Policy header to the web server","state":"launched","run_id":"r-b3","added_at":"2026-10-21T05:57:56Z","phase":"killed","reason":"killed","cost_usd":0.10,"turns":1,"duration_s":20,"finished_at":"2026-10-21T07:47:56Z","passed":false,"ungraded":false,"unverified":false}],"items":["w2: gate needs review (grade fail, verify failures 0)"],"events":[]}
+            """
+            return try? JSONDecoder().decode(SwarmsModel.Report.self, from: Data(json.utf8))
+        }()
+        trace("65-fleet-swarms")
+        shot("65-fleet-swarms", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: swarmFixtureRows, previewNodes: [],
+                         previewTab: .swarms, previewSelectedID: "sw-2-bbbbbbbbbbbb",
+                         previewRecord: swarmFixtureRecord, previewReport: swarmFixtureReport)
+        }
+        trace("65b-fleet-overview")
+        shot("65b-fleet-overview", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: swarmFixtureRows, previewNodes: [
+                FleetAreaNode(name: "studio", kind: nil, reachable: true, runs: 2, error: nil),
+                FleetAreaNode(name: "api-fleet", kind: "managed-agents", reachable: false, runs: 0, error: "token expired"),
+            ], previewActiveSwarms: [
+                FleetAreaActiveSwarm(surface: "local", swarm_id: "sw-1-aaaaaaaaaaaa", name: "dep-audit-payments", workers: 2),
+            ])
+        }
+        // Coordinator review (2026-10-21): the LIVE cacheDisplay capture of a
+        // real "outpost-rehearsal" node in the unauthorized state showed an
+        // almost-blank pane (red dot + the error text far right, no node
+        // name or any other row text). Reproducing the EXACT same fixture
+        // off-screen, forced to BOTH color schemes, is the discriminator:
+        // if this renders fully correct here (as it does -- verified by
+        // eye), the live blank pane is a capture-method artifact (cacheDisplay
+        // on a brand-new top-level NSWindow, not a layout/color bug in the
+        // view itself -- the same documented class as the NavigationSplit
+        // sidebar's blank cacheDisplay capture), NOT a real app bug. Kept as
+        // a permanent regression guard either way: if a future change DOES
+        // introduce a real light/dark color bug here, one of these two cases
+        // will show it.
+        let unauthorizedNode = [FleetAreaNode(name: "outpost-rehearsal", kind: nil,
+            base_url: "https://outpost.tailnet.test:7375", reachable: false, runs: 0,
+            error: "unauthorized (check the node token)")]
+        trace("65c-fleet-overview-unauthorized-dark")
+        shot("65c-fleet-overview-unauthorized-dark", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: [], previewNodes: unauthorizedNode)
+                .preferredColorScheme(.dark)
+        }
+        trace("65e-fleet-overview-unauthorized-light")
+        shot("65e-fleet-overview-unauthorized-light", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: [], previewNodes: unauthorizedNode)
+                .preferredColorScheme(.light)
+        }
+        // The Swarms tab's REAL empty state (no swarms registered -- the
+        // common case for most installs): must explain what a swarm IS, not
+        // just "none found" (coordinator review).
+        trace("65f-fleet-swarms-empty")
+        shot("65f-fleet-swarms-empty", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: [], previewNodes: [], previewTab: .swarms)
+        }
     }
 
     private static func cursorImportReviewSnapshotFixture() -> CursorImportReviewedPreview? {

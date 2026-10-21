@@ -28,6 +28,12 @@ final class WireVocabTests: XCTestCase {
         let agentdef_artifact_kinds: [String]
         let agentdef_compile_targets: [String]
         let agentdef_mapping_classes: [String]
+        // Swarms workspace (Mission m-7aaf3a41) additions.
+        let swarm_statuses: [String]
+        let swarm_verdicts: [String]
+        let swarm_worker_states: [String]
+        let swarm_origins: [String]
+        let swarm_events: [String]
     }
 
     private func loadFixture() throws -> Vocab {
@@ -146,6 +152,28 @@ extension WireVocabTests {
             AgentDefCompileTargetVocab.allCases.map(\.rawValue), v.agentdef_compile_targets)
         assertSetForExtension("agentdef_mapping_classes",
             AgentDefMappingClassVocab.allCases.map(\.rawValue), v.agentdef_mapping_classes)
+    }
+
+    // Swarms workspace (Mission m-7aaf3a41 task t-77f37ae5, S13): the five
+    // internal/swarm closed vocabularies, mirrored against the SAME fixture
+    // cmd/commandem/contract_test.go's TestSwarmVocabMatchesContract asserts
+    // Go-side. Equality (not subset) -- each is a small, fully-declared set.
+    func testSwarmVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("swarm_statuses", SwarmStatusVocab.allCases.map(\.rawValue), v.swarm_statuses)
+        assertSetForExtension("swarm_verdicts", SwarmVerdictVocab.allCases.map(\.rawValue), v.swarm_verdicts)
+        assertSetForExtension("swarm_worker_states", SwarmWorkerStateVocab.allCases.map(\.rawValue), v.swarm_worker_states)
+        assertSetForExtension("swarm_origins", SwarmOriginVocab.allCases.map(\.rawValue), v.swarm_origins)
+        assertSetForExtension("swarm_events", SwarmEventKindVocab.allCases.map(\.rawValue), v.swarm_events)
+    }
+
+    // Pins the terminal-status set used to decide when a detail poll stops
+    // (SwarmsModel/FleetArea): a status outside this set must keep polling.
+    func testSwarmStatusTerminalSet() {
+        XCTAssertEqual(SwarmStatusVocab.terminal, [.finished, .stopped, .abandoned])
+        XCTAssertFalse(SwarmStatusVocab.terminal.contains(.running))
+        XCTAssertFalse(SwarmStatusVocab.terminal.contains(.launching))
+        XCTAssertFalse(SwarmStatusVocab.terminal.contains(.stopping))
     }
 
     // Regression for the exact drift this guards: a "reminder" inbox item

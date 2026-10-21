@@ -1092,6 +1092,9 @@ struct CommandemWindowView: View {
             PaletteCommand(title: ProductWorkspace.monitor.title) { showMonitor = true },
             PaletteCommand(title: ProductWorkspace.automations.title) { showAutomations = true },
             PaletteCommand(title: ProductWorkspace.experiments.title) { showExperiments = true },
+            PaletteCommand(title: ProductWorkspace.fleet.title + " (nodes, swarms)") {
+                FleetWindow.show(model: model)
+            },
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
                 showAllGraph = true
             },
@@ -3885,6 +3888,11 @@ struct CommandemWindowView: View {
 			case "monitor:services": openMonitor(.services)
 			case "experiments": showExperiments = true
 			case "automations": showAutomations = true
+            // Fleet area (Mission m-7aaf3a41, S13): its own standalone
+            // NSWindow (FleetArea.swift), not a sheet on THIS body -- see
+            // the documented type-check ceiling note there.
+            case "fleet": FleetWindow.show(model: model)
+            case "fleet:swarms": FleetWindow.show(model: model, initialTab: .swarms)
             case "replay":
                 replayRunID = model.pendingReplayRunID
                 replayCompareRunID = model.pendingReplayCompareID

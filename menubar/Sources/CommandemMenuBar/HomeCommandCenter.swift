@@ -1326,6 +1326,12 @@ struct HomeFleetFeed: View {
                 // header.
                 if let po = posture { PostureChip(posture: po) }
                 Spacer()
+                // Mission m-7aaf3a41 (Swarms workspace, S13): the Fleet
+                // workspace's own entry point, same discoverability as
+                // "Stop all" -- a standalone window (FleetWindow.show), so
+                // this adds no modifier to CommandemWindow.body.
+                Button("Workspace…") { FleetWindow.show(model: model) }
+                    .controlSize(.small)
                 if !running.isEmpty || !queued.isEmpty {
                     Button("Stop all", role: .destructive) { Task { await killAll() } }
                         .controlSize(.small)
