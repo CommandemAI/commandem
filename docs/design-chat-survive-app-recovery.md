@@ -377,6 +377,31 @@ additive; none requires revisiting the Go kernel's contract):
    `AppUpdateWatch`'s "Relaunch to update" ends the app the same way from
    the proxy's point of view; the adoption path should not be
    special-cased to the freeze-recovery caller.
+   **DONE (lane claude-relaunchchat, 2026-10-21, task 768.9):**
+   `AppUpdateWatch.relaunch()` now threads `forRelaunch: true` through
+   `ChatRegistry.stopAllForQuit` -> `CommandemChat.pauseForQuit` to a new
+   `detachForRelaunchIfTransportCapable()`, which closes only this
+   instance's own stdin (a plain EOF -- `chat_transport_attach.go`'s
+   documented "detach, don't stop" path) and deliberately never calls
+   `process.terminate()`, the SIGTERM that bridge's `ctx.Done()` branch
+   turns into a full `client.Stop()`. The ledger binding is left untouched
+   so the `transportDir`/`transportGeneration` row survives for the
+   relaunched instance's `ChatTransportAdoption.reserveAdoptableEntries`.
+   Scoped deliberately to this one caller: the plain Cmd-Q quit path
+   (`Snapshot.swift`'s `applicationShouldTerminate`) still calls
+   `stopAllForQuit` with the default `forRelaunch: false` and keeps fully
+   stopping every chat, since an ordinary quit has no relaunching instance
+   waiting to adopt anything (this document's own "three real app-death
+   paths" list never named it). Proven with real, unsignalled `Process`
+   children (`ChatTransportRelaunchDetachTests.swift`): an eligible chat's
+   child survives the call untouched; a feature-disabled, no-transport-dir,
+   or forRelaunch:false case still ends it, including threaded through the
+   bounded-wait/second-press (`forceFinishPauseForQuit`) paths. Does NOT
+   change: `recoverFromFreeze`'s own, already-landed exclusion in
+   `ChatProcessLedger.reapOwnChatProxies`, or anything about actual
+   adoption/reattachment, which remains covered by items 1-6/8 above and
+   the still-open "real forced-recovery stress test before default-on"
+   requirement on task t-cd0c1c50.
 8. **Respect Incognito/private retention.** `resolveChatTransportScope`
    already refuses non-`standard` privacy on the Go side (private-mode
    reconnect retention is explicitly not implemented); Swift must not

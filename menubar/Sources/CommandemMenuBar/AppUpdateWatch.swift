@@ -86,7 +86,15 @@ enum AppUpdateWatch {
             return
         }
         progress.inProgress = true
+        // Mission m-60289f3a, task 768.9: forRelaunch: true is what makes
+        // this teardown DETACH a transport-capable chat instead of fully
+        // stopping it (ChatTransportAdoption.reserveAdoptableEntries then
+        // reattaches it at the relaunched instance's next launch) -- see
+        // CommandemChat.detachForRelaunchIfTransportCapable's doc comment for
+        // why this is the one caller that opts in, and docs/design-chat-
+        // survive-app-recovery.md's "Swift follow-up" item 7 for the trigger.
         ChatRegistry.shared.stopAllForQuit(boundSeconds: relaunchWaitSeconds,
+                                           forRelaunch: true,
                                            onWaiting: { progress.waitingChats = $0 }) {
             progress.waitingChats = 0
             RunLoop.main.perform(inModes: [.common]) {

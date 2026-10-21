@@ -4193,6 +4193,73 @@ final class CommandemChat {
         interruptedNotice = false
     }
 
+    /// Mission m-60289f3a, task 768.9: `AppUpdateWatch.relaunch()` ends the
+    /// app the same way `RenderWatch.recoverFromFreeze` does (from the
+    /// proxy's point of view -- see the design doc's "What breaks today"
+    /// section), so a transport-capable chat needs the SAME detach-not-reap
+    /// treatment `ChatProcessLedger.reapOwnChatProxies` already gives
+    /// `recoverFromFreeze`, here at the `ChatRegistry`/`CommandemChat` level
+    /// instead of the ledger-reap level (this path tears down live, in-memory
+    /// `CommandemChat` instances via `pauseForQuit`, not a ledger rescan).
+    ///
+    /// Returns `true` when a detach was performed (the caller must not also
+    /// call `stop()`); `false` when this chat is not eligible -- the feature
+    /// is off, no transport directory was ever recorded, or nothing is
+    /// currently running -- in which case the caller falls through to the
+    /// ordinary `stop()` path, UNCHANGED. With `ChatTransportPrefs.enabled`
+    /// off (the shipped default), this guard always fails and every relaunch
+    /// is byte-for-byte what it was before this task (see
+    /// `testForRelaunchFalseWhenFeatureDisabled...` et al.).
+    ///
+    /// Mechanism: closes only OUR end of stdin (a plain EOF) and never
+    /// signals the process. `cmd/commandem/chat_transport_attach.go`'s
+    /// `bridgeChatTransportAttach` treats a plain stdin EOF as "detach,
+    /// don't stop" (closing its own connection and letting the kernel's
+    /// `DetachedTTL` countdown start so a later owner can reattach), but an
+    /// explicit SIGTERM reaches its `ctx.Done()` branch and calls
+    /// `client.Stop()`, which ends the SESSION outright -- the exact
+    /// `stop()`-via-`process?.terminate()` behavior this method exists to
+    /// avoid for a transport-capable chat. Deliberately does NOT touch
+    /// `laneLedgerBinding`/`laneLifecycle`: closing that binding would
+    /// remove the ledger row carrying `transportDir`/`transportGeneration`
+    /// that the relaunched instance's `ChatTransportAdoption.
+    /// reserveAdoptableEntries` reservation step depends on finding (it
+    /// reads every ledger entry with a non-nil `transportDir`, regardless
+    /// of which app instance owns it).
+    @discardableResult
+    private func detachForRelaunchIfTransportCapable() -> Bool {
+        guard ChatTransportPrefs.enabled, let dir = transportDir, !dir.isEmpty,
+              let proc = process, proc.isRunning else { return false }
+        ChatTrace.note("TRANSPORT-DETACHED-FOR-RELAUNCH pid=\(proc.processIdentifier) "
+            + "project=\(registryProject) agent=\(registryAgent) transportDir=\(dir) "
+            + "(AppUpdateWatch relaunch; closing only our stdin -- a plain EOF, "
+            + "never a signal -- so the bridge detaches rather than stops, "
+            + "leaving the session for the relaunched instance to reattach)")
+        persistUnsentForQuit()
+        for id in Array(modelSwitchWaiters.keys) { resolveModelSwitch(id, ok: false) }
+        abandonMatrixBridgeWriteForStop()
+        readTask?.cancel()
+        readTask = nil
+        fallbackTask?.cancel()
+        fallbackTask = nil
+        // Order matters: close OUR stdin write end (plain EOF on the bridge's
+        // read side) and never call process.terminate() -- that is the whole
+        // difference between this method and stop().
+        try? stdin?.close()
+        stdin = nil
+        try? stdoutRead?.close()
+        stdoutRead = nil
+        process = nil  // left running/detaching on its own; never signalled
+        connected = false
+        busy = false
+        loading = false
+        streamingBuf = ""
+        thinkingBuf = ""
+        flushRender()
+        reconnectStatus = nil  // this instance is no longer the one reconnecting
+        return true
+    }
+
     /// Graceful teardown for app quit/relaunch. Persists unsent/held text
     /// first (survives whichever branch runs below), then either stops at
     /// once (an idle chat, or `policy == .never`), waits up to
@@ -4201,28 +4268,48 @@ final class CommandemChat {
     /// wait is event-driven off `busy`'s false edge plus (for `.bounded`) an
     /// async timer, never a run-loop spin -- so a bound is an ACTUAL bound
     /// and an unbounded drain never wedges the app, it only delays when
-    /// `completion` fires. `completion` runs exactly once, after stop() has
-    /// actually torn the proxy down -- ChatRegistry.stopAllForQuit uses it
-    /// to know when every chat is done so app termination can proceed
+    /// `completion` fires. `completion` runs exactly once, after stop() (or,
+    /// for a transport-capable chat during `forRelaunch`, the detach above)
+    /// has actually torn the proxy down -- ChatRegistry.stopAllForQuit uses
+    /// it to know when every chat is done so app termination can proceed
     /// (NSApp.reply(toApplicationShouldTerminate:)). Gates on `busy` alone
     /// (not `isRunning` too): every path that sets busy=true already
     /// requires a live process (send()'s process?.isRunning guard,
     /// advanceQueue()), so busy is sufficient, and gating on it alone keeps
     /// this testable without spawning a real subprocess.
+    ///
+    /// `forRelaunch` (Mission m-60289f3a, task 768.9) is the one difference
+    /// from an ordinary quit: it is threaded in only by
+    /// `AppUpdateWatch.relaunch()` (via `ChatRegistry.stopAllForQuit`), never
+    /// by the plain Cmd-Q path (`Snapshot.swift`'s `applicationShouldTerminate`
+    /// calls `stopAllForQuit` with the default `false`) -- a deliberate,
+    /// evidence-scoped choice: the design doc's own "three real app-death
+    /// paths" list names `recoverFromFreeze`, this relaunch path, and a crash
+    /// as the paths a forced RESTART expects to reconnect from; an ordinary,
+    /// user-chosen Quit has no relaunching instance waiting to adopt
+    /// anything, so it keeps ending every chat outright, exactly as before.
+    /// It changes ONLY which teardown call each busy/idle branch below makes
+    /// (detach-if-eligible-else-stop vs. always-stop); the busy-wait policy,
+    /// bounded timer, and completion plumbing are untouched.
     func pauseForQuit(
         policy: ChatLifecyclePrefs.PauseOnQuit = ChatLifecyclePrefs.pauseOnQuit,
         boundSeconds: TimeInterval = ChatLifecyclePrefs.boundedWaitSeconds,
+        forRelaunch: Bool = false,
         completion: @escaping () -> Void
     ) {
         persistUnsentForQuit()
         guard busy, policy != .never else {
-            stop()
+            teardownForQuit(forRelaunch: forRelaunch)
             completion()
             return
         }
-        busyClearedForQuit = { [weak self] in self?.finishPauseForQuit(completion: completion) }
+        busyClearedForQuit = { [weak self] in
+            self?.finishPauseForQuit(forRelaunch: forRelaunch, completion: completion)
+        }
         if policy == .bounded {
-            let item = DispatchWorkItem { [weak self] in self?.finishPauseForQuit(completion: completion) }
+            let item = DispatchWorkItem { [weak self] in
+                self?.finishPauseForQuit(forRelaunch: forRelaunch, completion: completion)
+            }
             quitBoundedTimer = item
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, boundSeconds), execute: item)
         }
@@ -4232,10 +4319,23 @@ final class CommandemChat {
     }
 
     /// Ends a quit-pause NOW (a second Relaunch press): the same idempotent
-    /// finish the busy-cleared edge and the bounded timer use.
+    /// finish the busy-cleared edge and the bounded timer use. `forRelaunch`
+    /// travels with the closure captured in `pauseForQuit` above, so a
+    /// forced second press still detaches rather than stops a
+    /// transport-capable chat.
     func forceFinishPauseForQuit() { busyClearedForQuit?() }
 
-    private func finishPauseForQuit(completion: @escaping () -> Void) {
+    /// The one call site for "this chat's quit-pause is actually ending now":
+    /// detach a transport-capable chat during a relaunch, else the ordinary
+    /// full stop. `forRelaunch: false` makes this identical to calling
+    /// `stop()` directly -- the behavior every existing caller/test had
+    /// before this task.
+    private func teardownForQuit(forRelaunch: Bool) {
+        if forRelaunch, detachForRelaunchIfTransportCapable() { return }
+        stop()
+    }
+
+    private func finishPauseForQuit(forRelaunch: Bool = false, completion: @escaping () -> Void) {
         // Idempotent: whichever of (the busy-cleared edge, the bounded
         // timer) fires first wins; the other is a no-op against a nil slot.
         guard busyClearedForQuit != nil else { return }
@@ -4246,7 +4346,7 @@ final class CommandemChat {
         // between the initial persistUnsentForQuit() call and now (e.g. a
         // limit hit mid-wait) -- capture the final state, not the stale one.
         persistUnsentForQuit()
-        stop()
+        teardownForQuit(forRelaunch: forRelaunch)
         completion()
     }
 
@@ -6364,7 +6464,15 @@ final class ChatRegistry: ObservableObject {
     // `boundSeconds` lets Relaunch use a shorter wait than Quit, and
     // `onWaiting` reports how many BUSY chats are still being waited on, so
     // the wait is visible instead of reading as a press that did nothing.
+    //
+    // `forRelaunch` (Mission m-60289f3a, task 768.9): passed `true` only by
+    // `AppUpdateWatch.relaunch()`, so a transport-capable chat DETACHES
+    // instead of fully stopping -- the relaunched instance's reservation
+    // step can then reattach it. The default `false` is what
+    // `Snapshot.swift`'s plain-Quit `applicationShouldTerminate` still
+    // calls, unchanged.
     func stopAllForQuit(boundSeconds: TimeInterval = ChatLifecyclePrefs.boundedWaitSeconds,
+                        forRelaunch: Bool = false,
                         onWaiting: ((Int) -> Void)? = nil,
                         completion: @escaping () -> Void) {
         let policy = ChatLifecyclePrefs.pauseOnQuit
@@ -6377,7 +6485,7 @@ final class ChatRegistry: ObservableObject {
         onWaiting?(waiting.count)
         for c in live {
             c.evidenceStopReason = "quit"
-            c.pauseForQuit(policy: policy, boundSeconds: boundSeconds) { [weak self] in
+            c.pauseForQuit(policy: policy, boundSeconds: boundSeconds, forRelaunch: forRelaunch) { [weak self] in
                 if let i = waiting.firstIndex(where: { $0 === c }) {
                     waiting.remove(at: i)
                     self?.pausingForQuit = waiting
@@ -6436,5 +6544,20 @@ extension CommandemChat {
     func testObserveMessages(_ cb: @escaping ([ChatMessage]) -> Void) {
         messagesObserverForTesting = cb
     }
+
+    // Mission m-60289f3a, task 768.9: detach-vs-stop relaunch-teardown seams.
+    // Seeds the fields `detachForRelaunchIfTransportCapable`'s guard reads,
+    // without a real `start()` spawn (a transport host + bridge pair), so
+    // the decision itself -- and the real-process proof that no signal ever
+    // reaches a transport-capable chat's bridge -- can be driven directly.
+    func testSeedTransportCapableProcess(_ process: Process, transportDir: String,
+                                         stdin: FileHandle? = nil, stdoutRead: FileHandle? = nil) {
+        self.process = process
+        self.transportDir = transportDir
+        self.stdin = stdin
+        self.stdoutRead = stdoutRead
+    }
+    var testTransportDir: String? { transportDir }
+    var testProcessIsSet: Bool { process != nil }
 }
 #endif
