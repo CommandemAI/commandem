@@ -371,3 +371,69 @@ review the affected contracts," per that script's own doctrine comment, not
 a mechanical restamp) -- flagged here as a follow-up for the coordinator
 rather than attempted, since doing it superficially would be exactly the
 restamp-without-review the mechanism exists to prevent.
+
+## 2026-10-21 same-day coordinator follow-up: the 72->92 fix squeezed Work
+
+**Trigger:** coordinator review of this lane's branch found the Project-
+column fix above had a side effect: at the 980pt capture width, widening
+Project from 72 to 92 took 20pt from the Work/title column, which was
+already at this view's own minimum legal width -- Work titles now truncated
+*worse* than before ("Roadmap PM board" -> "R...", "Secrets masking" ->
+"Secrets..."). Asked to (1) capture at a width wide enough for every Work
+title to read in full, (2) confirm the detail pane still looks right there,
+and (3) measure -- not guess -- whether the 72->92 change is materially
+worse for Work titles at the real app's default width, proposing a
+trade-off rather than silently shipping if so.
+
+**Evidence:** `RoadmapBoardView.swift`'s own non-embedded frame modifier
+reads `.frame(minWidth: 980, idealWidth: 1160, minHeight: 560, idealHeight:
+620, ...)` -- the prior capture used `minWidth` (980), never this view's
+real default (`idealWidth`, 1160). Re-captured at 1160x620 (the measured
+real default, not a guessed round number like 1200): every Work title in
+this fixture (longest 16 characters) reads in full, and the detail
+inspector (a separately fixed 278pt column, independent of table width) is
+unchanged -- confirmed by eye against the rendered PNG.
+
+For the "materially worse?" question, two 1160pt renders differing only in
+`planProjectColumnWidth` (72 vs. 92, the second a throwaway uncommitted
+edit used only for this measurement) showed every column after Work
+(Pri/Size/Gate/Tasks/Due) at the IDENTICAL pixel x-position in both --
+confirming the 20pt Project delta is absorbed entirely by Work's available
+span, regardless of overall capture width. Cross-checked against two
+titles that render unclipped at both column widths ("Response caching"
+92px/16 chars, "Secrets masking" 92px/15 chars, ~6.2px/char for this font):
+Work's character budget at 1160pt narrows from roughly 46 to roughly 43
+characters -- about 3 fewer characters before truncation. Every title in
+this fixture is far under either number, so nothing here newly truncates;
+a real Mission title in the ~43-46 character range would.
+
+**Verdict:** NOT materially worse at the real default width for realistic
+title lengths (titles observed in this project's own roadmap cluster either
+well under ~40 characters or well over 80 -- a 3-character difference in an
+already-truncated 80+ character title is not perceptible). It IS a real,
+disclosed, non-zero cost for a title that happens to fall in that narrow
+~43-46 character band, traded for "commandem" (and any real registered
+project name of similar length) no longer reading as "command..." on every
+row. The trade-off is recorded here and in the case's own Snapshot.swift
+doc comment rather than left silent, per the ask; no further action taken
+since the fixture itself is unaffected and the typical-title-length
+evidence does not support treating 3 characters of headroom as a real
+regression.
+
+**Change:** `23-plan-current` capture width 980 -> 1160 (this view's own
+`idealWidth`). HTML `width` attributes on every page referencing this
+asset (`gallery/index.html`, `gallery/reference-planning.html`,
+`gallery/reference-project.html`) updated 980 -> 1160 to match the new
+intrinsic size. `gallery/index.html`'s caption carried a now-stale "Gemini
+usage unmeasured" parenthetical from the FIRST pass (accurate when Gemini
+was shown-but-unknown; inaccurate once Gemini was omitted entirely in that
+same first pass) -- corrected to "account capacity for two providers."
+`gallery/docs-review.json` sha256 pins updated for `reference-planning.html`
+and `reference-project.html` (re-touched by the width-attribute fix) and
+`reference-project.html` again on top of its prior pass-4 update.
+
+**Confidence:** workbench-only, nothing landed. `scripts/test_site_screenshots.py`
+(15/15), `test_reference_inventory.py` (7/7) and `test_verify_docs_freshness.py`
+pytest fixtures (16/16) re-verified after this change. Full `make site-verify`
+re-run; the only failure remains the same pre-existing, out-of-scope
+`verify_docs_freshness.py` handbook drift disclosed in the section above.

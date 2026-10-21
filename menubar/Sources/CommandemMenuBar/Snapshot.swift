@@ -2986,8 +2986,42 @@ enum Snapshot {
             return card
         }
         let planCapacityClean = planCapacity.filter { $0.provider != "gemini" }
+        // WIDTH, measured not guessed (coordinator follow-up, same review,
+        // 2026-10-21): the prior 980pt capture was this view's own
+        // MINIMUM width (`.frame(minWidth: 980, idealWidth: 1160, ...)`
+        // above, the standalone sheet's non-embedded branch -- this case
+        // has always captured that non-embedded sheet, never the main
+        // window), not its real default presentation width. Widening the
+        // Project column (72 -> 92, same review) to fix "commandem"
+        // truncation ate into the Work/title column's share of a table
+        // that was already at its narrowest legal width, worsening ITS
+        // truncation ("Roadmap PM board" -> "R...", "Secrets masking" ->
+        // "Secrets..."). The real fix is to capture this view at the width
+        // it actually asks for by default -- 1160pt, this file's own
+        // `idealWidth` -- rather than its floor. At 1160 every Work title
+        // in this fixture reads in full and the detail inspector (a fixed
+        // 278pt column, unaffected by table width) is unchanged.
+        //
+        // IMPACT OF 72->92 AT THE REAL DEFAULT WIDTH, measured (not
+        // guessed) via two 1160pt renders differing only in
+        // planProjectColumnWidth: every column after Work (Pri/Size/Gate/
+        // Tasks/Due) sits at the IDENTICAL pixel x-position in both
+        // renders (e.g. the "Response caching" row's Pri value "P3" at
+        // x=670 in both) -- only Work's available span shrinks, by
+        // exactly the 20pt the Project column grew. Cross-checked against
+        // two titles that render unclipped at both widths ("Response
+        // caching" 92px/16 chars, "Secrets masking" 92px/15 chars -> ~6.2
+        // px/char for this font), that is a budget of roughly 46 characters
+        // at 72pt narrowing to roughly 43 at 92pt -- about 3 fewer
+        // characters before truncation, not the "worse" truncation this
+        // fixture showed at the 980pt floor (where the same 20pt delta is
+        // a much larger fraction of a much smaller budget). Every title in
+        // this fixture (longest 16 characters) is far under either budget,
+        // so nothing here is newly truncated; a real Mission title between
+        // ~43 and ~46 characters would be, trading a few characters of
+        // Work headroom for commandem no longer reading as "command...".
         trace("23-plan-current")
-        shot("23-plan-current", into: dir, size: CGSize(width: 980, height: 620)) {
+        shot("23-plan-current", into: dir, size: CGSize(width: 1160, height: 620)) {
             RoadmapBoardView(model: m, previewCards: planCurrentCards,
                              previewCapacity: planCapacityClean,
                              previewTasks: boardTasks,
