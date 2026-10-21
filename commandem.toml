@@ -22146,6 +22146,15 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
     title = "push_audit: dedupe workbench lanes by internal/pushaudit.GitCommonDir (EvalSymlinks-canonicalized), reporting once per physical repo under the base project's name"
     done = true
 
+  [[mission.task]]
+    id = "t-4e023040"
+    title = "post-commit/post-merge: fix the MERGE_HEAD-still-present race so a real non-fast-forward merge on main installs/reinstalls (the quirk this Mission's own note flagged as pre-existing and unfixed)"
+    done = true
+
+  [[mission.comment]]
+    text = "Follow-up to this Mission's own flagged gap (t-b7db6946's note: 'proven false on first --no-ff test (MERGE_HEAD still present during post-merge, a pre-existing unrelated quirk)'). TRIGGER: hooks lane reported (commits 2633bb7e/efc1a2ff) that post-commit's top-of-file MERGE_HEAD/rebase-merge/rebase-apply guard, meant to skip N-build-storms during a mid-rebase replay, also trips when post-merge delegates a real non-fast-forward merge commit's range to post-commit, because MERGE_HEAD is still on disk the instant post-merge fires. EVIDENCE: reproduced with a standalone bash probe (git merge -m on diverged histories; post-merge saw MERGE_HEAD=YES) and red-first in test/e2e/posthooks_test.go's new TestPostMergeNonFastForwardMergeInstallsForLandedRange (asserted failing against the pre-fix scripts, restored and reran to confirm). MECHANISM: post-merge only ever fires AFTER the merge commit already exists, so a lingering MERGE_HEAD there is git's own cleanup-ordering artifact, not an in-progress merge; the guard could not tell the difference. FIX: scripts/git-hooks/post-merge now sets COMMANDEM_HOOK_VIA_POST_MERGE=1 on its delegated exec; scripts/git-hooks/post-commit's guard honors that marker to skip only the MERGE_HEAD check (never the rebase-merge/rebase-apply check, which stays unconditional -- verified real during a merge-strategy rebase replay, where the dir is present and post-merge never fires). Added TestPostCommitMidOperationGuard (4 subtests, direct invocation against crafted .git state) pinning: mid-merge-no-marker still skips, mid-merge-with-marker no longer skips, mid-rebase skips regardless of the marker (defense in depth). EFFECT: a plain 'git pull' producing a true 3-way merge on main with a cmd/ change now reports go_changed=1 / would-install under COMMANDEM_HOOK_DRYRUN=1, instead of silently skipping both the Go/Swift install and the hooks-reinstall step. CONFIDENCE: high for the fix mechanism (reproduced red, fixed, reproduced green, by hand-reverting the fix and rerunning); the --ff-only land path (what commandem workbench land actually uses) was already correct and is untouched. internal/health/prepush_hook.sh and pre-push were not touched. Focused tests only (go vet + go test ./test/e2e/... -run TestPost); the coordinator's own go test ./... still gates at push per lane rules."
+    at = "2026-10-21T04:03:48Z"
+
 [[mission]]
   id = "m-2b2eb080"
   title = "Roadmap and manifest writes from inside a workbench must not silently edit the primary checkout"
