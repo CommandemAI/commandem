@@ -72,6 +72,97 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
+// agentsModeFlag describes one of the `agents` verb's top-level, mutually
+// exclusive MODES: a flag whose presence (string: non-empty; bool: true --
+// exactly the test each mode's own dispatch branch below already uses to
+// decide "was I asked for") selects one whole action for the invocation.
+type agentsModeFlag struct {
+	name   string
+	isBool bool
+}
+
+// agentsModes is the full mode-flag inventory, ONE table rather than
+// scattered ifs, in the SAME order the flags are declared on the command
+// (cobracmd.go's `agents` leaf) -- which is also the order a conflict names
+// the first offender in, so "--source and --export" (source declared
+// before export) rather than an arbitrary or alphabetical pairing.
+//
+// --check-findings and --template-gate are deliberately NOT listed: both
+// dispatch to their own handler unconditionally on mere flag PRESENCE
+// (cmdAgentsDispatch below, and for --check-findings the even-earlier
+// tryAgentFindingsCheck fast path in main()/execute()), and each of those
+// handlers already Visits every OTHER changed flag and refuses it with its
+// own precise, pinned wording (agentsdef_findings.go, agentsdef_template_gate.go).
+// Listing them here would be dead code at best (dispatch already returned
+// by the time this table runs) and would race those pinned diagnostics at
+// worst. The same holds for `--export --to outcome-gate` and `--export --to
+// schedule-rule`: those two sub-targets are dispatched, and Visit-protected,
+// before this table ever runs (see cmdAgentsDispatch's ordering) -- a plain
+// `--export ... --to managed-agents` (or any other --to) is what reaches
+// this table as the generic "export" mode.
+//
+// --template, --evidence-path, and --to are modifiers, never modes: --template
+// only ever qualifies --create (cmdAgentsCreateFromTemplate); --evidence-path
+// only ever qualifies --template-gate; --to is required by both --rename
+// (the new name) and --export (the target), but never selects a mode on its
+// own.
+var agentsModes = []agentsModeFlag{
+	{name: "rename"},
+	{name: "show"},
+	{name: "create"},
+	{name: "edit"},
+	{name: "delete"},
+	{name: "templates", isBool: true},
+	{name: "validate"},
+	{name: "source"},
+	{name: "compile"},
+	{name: "check", isBool: true},
+	{name: "import"},
+	{name: "export"},
+	{name: "convert"},
+}
+
+// agentsSelectedModes returns the flag names, in agentsModes order, of every
+// mode actually selected per its OWN existing selection rule (a bool flag
+// true, or a string flag non-empty) -- this adds no new "is this mode on"
+// test, it only centralizes the ones that already existed, scattered, in
+// cmdAgentsDispatch and cmdAgents.
+func agentsSelectedModes(cmd *cobra.Command) []string {
+	var selected []string
+	for _, m := range agentsModes {
+		if m.isBool {
+			if on, _ := cmd.Flags().GetBool(m.name); on {
+				selected = append(selected, m.name)
+			}
+			continue
+		}
+		if v, _ := cmd.Flags().GetString(m.name); v != "" {
+			selected = append(selected, m.name)
+		}
+	}
+	return selected
+}
+
+// agentsModeConflict reports the first two agentsModes entries simultaneously
+// selected, if any. TRIGGER/EVIDENCE (coordinator probe, 2026-10-21):
+// `agents <project> --source x --export y --to managed-agents` silently ran
+// only --source, and `--validate y --compile y` silently ran only
+// --validate -- cmdAgentsDispatch picked whichever mode flag its first
+// matching `if` happened to see, exit 0, no warning. MECHANISM: each mode
+// branch tested only its OWN flag, never the others. FIX: one admission
+// gate, checked before any mode branch runs, refusing two-or-more with a
+// usage error naming the conflicting pair -- the precedent already proven
+// by the schedule-rule/outcome-gate/template-gate/check-findings handlers'
+// own Visit-based refusals (agentsdef_schedule_rule.go et al.), generalized
+// here for the modes that had no such guard.
+func agentsModeConflict(cmd *cobra.Command) (first, second string, conflict bool) {
+	selected := agentsSelectedModes(cmd)
+	if len(selected) < 2 {
+		return "", "", false
+	}
+	return selected[0], selected[1], true
+}
+
 // cmdAgentsDispatch is what cobracmd.go now registers for the `agents` verb.
 // It owns only the NEW Agent Builder modes; every other combination of flags
 // (including a bare --create with no --template) delegates to the original
@@ -88,6 +179,10 @@ func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
 	}
 	if to, _ := cmd.Flags().GetString("to"); cmd.Flags().Changed("export") && to == "schedule-rule" {
 		return cmdAgentsScheduleRuleExport(cmd, args)
+	}
+	if first, second, conflict := agentsModeConflict(cmd); conflict {
+		fmt.Fprintf(os.Stderr, "commandem: --%s and --%s are separate modes; run them one at a time.\n", first, second)
+		return 2
 	}
 	if on, _ := cmd.Flags().GetBool("templates"); on {
 		return cmdAgentsTemplates(cmd)
