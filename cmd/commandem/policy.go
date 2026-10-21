@@ -43,6 +43,7 @@ var policyTiers = map[string]string{
 
 func cmdPolicy(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	primary, _ := cmd.Flags().GetBool("primary")
 
 	// Project scoping is POSITIONAL per the CLI convention (never --project):
 	//   policy [ls] [<pattern>]                  effective policy for a project
@@ -177,6 +178,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 			if code != 0 {
 				return code
 			}
+			if code := guardWriteTarget(wd, name, primary); code != 0 {
+				return code
+			}
 			return withPolicyLock(func() int { return policyEditProject(tier, pattern, wd, name, args[0] == "add") })
 		}
 		return withPolicyLock(func() int { return policyEditGlobal(tier, pattern, args[0] == "add") })
@@ -217,6 +221,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 		if projPat != "" {
 			wd, name, code := resolve(projPat)
 			if code != 0 {
+				return code
+			}
+			if code := guardWriteTarget(wd, name, primary); code != 0 {
 				return code
 			}
 			return withPolicyLock(func() int { return policyFloorProject(wd, name, disable) })

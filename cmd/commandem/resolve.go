@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/match"
 	"github.com/Scarcrux/commandem/internal/project"
 	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 func matchProject(pattern string, projects []project.Project) *project.Project {
@@ -76,4 +77,61 @@ func resolveProject(pattern string) (*project.Project, int) {
 		return nil, 1
 	}
 	return match, 0
+}
+
+// guardWriteTarget is the single shared choke point for the roadmap/
+// manifest-write footgun (trigger, 2026-10-20 23:10-23:35): three
+// coordinator-dispatched lanes, each working in its own `commandem
+// workbench` (a linked git worktree registered as a DISTINCT project),
+// ran `commandem roadmap Commandem --add ...`. resolveProject correctly
+// resolved "Commandem" to the PRIMARY checkout's registered working_dir,
+// and the verb silently wrote THAT directory's commandem.toml -- not the
+// workbench the lane's cwd actually sat in. A pattern names a project by
+// NAME; resolution has no way to notice cwd disagrees with the resolved
+// target, and nothing refused the write.
+//
+// Call this once, right after resolveProject, from every verb that WRITES
+// into workingDir (roadmap mutations, `manifest --write`, `policy add/rm`
+// on a project, `roles set`/`limits set`/`prefs --set` with a trailing
+// project pattern, ...) -- never from a read-only path, which this guard
+// must not touch. override is the verb's own --primary flag: an operator
+// who genuinely means to write a different worktree than the one their
+// cwd sits in says so explicitly, and the write proceeds, disclosed on
+// stderr so it is never silent either way.
+//
+// Returns 0 when the write may proceed. A nonzero return means the
+// refusal is ALREADY printed to stderr; the caller just propagates the
+// exit code.
+func guardWriteTarget(workingDir, projectName string, override bool) int {
+	if override {
+		fmt.Fprintf(os.Stderr,
+			"commandem: --primary given; writing %s for %s even though cwd may be a different git worktree.\n",
+			workingDir, projectName)
+		return 0
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		// Can't determine cwd at all; this guard has nothing to compare
+		// against, so fail open (same posture as DetectCrossWorktreeWrite
+		// itself) rather than block a write over an unrelated failure.
+		return 0
+	}
+	v := workbench.DetectCrossWorktreeWrite(cwd, workingDir)
+	if v == nil {
+		return 0
+	}
+	fmt.Fprintf(os.Stderr, "commandem: refusing to write %s (project %q).\n", v.TargetDir, projectName)
+	if v.CallerProject != "" {
+		fmt.Fprintf(os.Stderr,
+			"commandem: you are in workbench %s (%s); this would edit a DIFFERENT worktree of the same repository.\n",
+			v.CallerProject, v.CallerDir)
+		fmt.Fprintf(os.Stderr, "commandem: target your own workbench instead, e.g. with %q in place of %q.\n",
+			v.CallerProject, projectName)
+	} else {
+		fmt.Fprintf(os.Stderr,
+			"commandem: your cwd (%s) is a DIFFERENT git worktree of the same repository as %s.\n",
+			v.CallerDir, v.TargetDir)
+	}
+	fmt.Fprintln(os.Stderr, "commandem: pass --primary if you really mean to write that worktree from here.")
+	return 1
 }
