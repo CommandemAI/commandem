@@ -97,4 +97,59 @@ final class AgentBuilderCompileViewTests: XCTestCase {
         ])
         XCTAssertNotEqual(AgentCompileDoc.docKey(before), AgentCompileDoc.docKey(after))
     }
+
+    // MARK: - Apply semantics (owner review, same-day follow-up)
+    //
+    // Trigger: the shipped preview could show claude "unchanged" and codex
+    // "would be refused (hand-authored)" while the Apply button sat enabled
+    // -- a click would write nothing and partially fail, with no stated
+    // outcome telling the user that first. These pin the fix: Apply is only
+    // ever "enabled" when it would actually write something, the outcome is
+    // always stated in plain words, and `--force` never rides along with a
+    // plain Apply (it only ever reaches a SEPARATE Overwrite action).
+
+    func testWritableFilesEmptyWhenEverythingIsUnchangedOrUnmarked() {
+        // The exact reported scenario: claude already current, codex
+        // hand-authored. Nothing a plain Apply could write.
+        let result = AgentCompileResult(slug: "code-reviewer", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/code-reviewer.md", status: "current")]),
+            .init(target: "codex", files: [.init(path: ".codex/agents/code-reviewer.toml", status: "unmarked")]),
+        ])
+        XCTAssertTrue(AgentCompilePreviewView.writableFiles(result).isEmpty,
+            "a plain Apply must have nothing to write here -- the exact case that shipped with Apply wrongly enabled")
+        XCTAssertEqual(AgentCompilePreviewView.refusedPaths(result), ["codex: .codex/agents/code-reviewer.toml"])
+        XCTAssertEqual(AgentCompilePreviewView.outcomeText(result),
+            "Apply writes 0 files. 1 file is hand-authored and stays as is, unless you choose Overwrite.")
+    }
+
+    func testWritableFilesCountsNewAndDrifted() {
+        let result = AgentCompileResult(slug: "x", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "a", status: "new")]),
+            .init(target: "codex", files: [.init(path: "b", status: "drifted")]),
+            .init(target: "gemini", files: [.init(path: "c", status: "current")]),
+        ])
+        XCTAssertEqual(AgentCompilePreviewView.writableFiles(result).map(\.path).sorted(), ["a", "b"])
+        XCTAssertEqual(AgentCompilePreviewView.outcomeText(result), "Apply writes 2 files.")
+    }
+
+    func testOutcomeTextEverythingUpToDateNoRefusals() {
+        let result = AgentCompileResult(slug: "x", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "a", status: "current")]),
+        ])
+        XCTAssertTrue(AgentCompilePreviewView.writableFiles(result).isEmpty)
+        XCTAssertTrue(AgentCompilePreviewView.refusedPaths(result).isEmpty)
+        XCTAssertEqual(AgentCompilePreviewView.outcomeText(result),
+            "Nothing to apply; every file is already up to date.")
+    }
+
+    func testOutcomeTextAfterApplyReportsWrittenAndStillRefused() {
+        let result = AgentCompileResult(slug: "x", applied: true, targets: [
+            .init(target: "claude", files: [.init(path: "a", status: "new", written: true)]),
+            .init(target: "codex", files: [.init(path: "b", status: "unmarked", refused: true)]),
+        ])
+        XCTAssertEqual(AgentCompilePreviewView.writableFiles(result).map(\.path), ["a"])
+        XCTAssertEqual(AgentCompilePreviewView.refusedPaths(result), ["codex: b"])
+        XCTAssertEqual(AgentCompilePreviewView.outcomeText(result),
+            "Apply wrote 1 file. 1 file is hand-authored and stayed as is, unless you choose Overwrite.")
+    }
 }

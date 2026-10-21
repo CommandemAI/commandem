@@ -186,8 +186,57 @@ struct AgentBuilderSheet: View {
         selectedTemplate != nil && !trimmedName.isEmpty && !nameTaken && !model.creating
     }
 
+    // Owner review (coordinator follow-up, same day): the Inspector's added
+    // height was squeezing the VStack above it -- a plain VStack has no
+    // notion of "this part is fixed, that part scrolls," so once total
+    // content exceeded the sheet's fixed 760pt frame, the title/subtitle at
+    // the TOP got pushed off-screen and overlapped the "Existing" label
+    // instead of the BOTTOM simply clipping. The fix is a stable two-region
+    // layout: a FIXED header (title, Done, subtitle -- never inside a
+    // scroller, so it can never move) and a ScrollView for everything whose
+    // height varies with state (the create form AND the Inspector). This is
+    // the render doctrine's "fixed heights / no flexible frames inside
+    // nested stacks" rule applied at the SHEET level, not just per-document.
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HSplitView {
+                        existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
+                        newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
+                    }
+                    // A FIXED height, not a `minHeight` floor: inside a
+                    // vertical ScrollView the parent offers unbounded
+                    // height, so a bare floor has nothing to measure
+                    // against and the split can collapse unpredictably.
+                    .frame(height: 360)
+
+                    if let created = model.created {
+                        createdSummary(created)
+                    }
+                    if !model.createError.isEmpty {
+                        Text(model.createError).font(.caption).foregroundStyle(.red)
+                    }
+
+                    if let focus {
+                        Divider()
+                        inspectorSection(focus)
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .frame(width: 880, height: 760)
+        .task {
+            guard !fixture else { return }
+            await model.loadTemplates(path: commandemPath)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Agent Builder").font(.headline)
                 Spacer()
@@ -196,31 +245,9 @@ struct AgentBuilderSheet: View {
             Text(project.isEmpty ? "Create an agent from a template."
                 : "Create an agent for \(project) from a template.")
                 .font(.caption).foregroundStyle(.secondary)
-
-            HSplitView {
-                existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
-                newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
-            }
-            .frame(minHeight: 360)
-
-            if let created = model.created {
-                createdSummary(created)
-            }
-            if !model.createError.isEmpty {
-                Text(model.createError).font(.caption).foregroundStyle(.red)
-            }
-
-            if let focus {
-                Divider()
-                inspectorSection(focus)
-            }
         }
         .padding(20)
-        .frame(width: 880, height: 760)
-        .task {
-            guard !fixture else { return }
-            await model.loadTemplates(path: commandemPath)
-        }
+        .padding(.bottom, 12)
     }
 
     private func isFocused(_ agent: AgentPersonaFile) -> Bool {
