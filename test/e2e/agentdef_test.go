@@ -42,17 +42,21 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"blank", "bug-hunter-auditor", "bug-repro", "contract-deadline-tracker",
+		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
 		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"incident-responder", "owners-eye-doctor", "spec-extractor", "stack-monitor", "swarm-lead",
+		"fable", "feedback-triager", "incident-responder", "owners-eye-doctor", "release-manager",
+		"research-lead", "spec-extractor", "stack-monitor", "swarm-lead",
 		"upstream-watchlist", "weekly-retro",
 	} {
 		if !found[want] {
-			t.Errorf("--templates is missing the T1 template %q: %+v", want, resp.Templates)
+			t.Errorf("--templates is missing template %q: %+v", want, resp.Templates)
 		}
 	}
-	if len(resp.Templates) != 15 {
-		t.Errorf("--templates returned %d templates, want 14 original templates plus the bounded doctor reporter: %+v", len(resp.Templates), resp.Templates)
+	// 14 original T1 templates + the bounded owners-eye-doctor reporter + the
+	// five TEAM PERSONAS additions (Mission 778 t-33230cfa): feedback-triager,
+	// release-manager, research-lead, and the ported commander/fable.
+	if len(resp.Templates) != 20 {
+		t.Errorf("--templates returned %d templates, want 20: %+v", len(resp.Templates), resp.Templates)
 	}
 	// --templates needs no project pattern.
 	if _, stderr, code := c.run("agents", "--templates"); code != 0 {
@@ -443,4 +447,73 @@ func TestAgentdefValidateExportConvert(t *testing.T) {
 	if _, stderr, code := c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "agents", "agentdef-vec", "--convert", "valid-bot", "--to", "json"); code != 1 {
 		t.Fatalf("expected the self-gate to refuse --convert, got %d: %s", code, stderr)
 	}
+}
+
+// TestAgentdefTeamPersonaTemplatesCompileAllEngines drives the real shipped
+// binary's `--compile <name> --engine all` dry-run for every TEAM PERSONAS
+// template added by Mission 778 task t-33230cfa, the same CLI path
+// TestAgentdefCreateCompileCheckLifecycle already proves for blank. It
+// closes the loop internal/agentdef/compile's TestAllTemplatesValidateCompileAndGate
+// proves at the package level: that compile.CompileMany logic is reachable,
+// end to end, through the actual `agents --create --template` / `--compile`
+// verb dispatch.
+//
+// release-manager is routed by role (not a pinned model), so --engine all
+// must succeed cleanly on every one of the 5 engine targets -- the design
+// doc's own named example ("compile per engine, e.g. Release Manager on
+// codex"). fable pins model.id="fable" (the project's own auditor model
+// alias, not a claude-prefixed id), so it also compiles cleanly everywhere.
+// commander pins model.id="claude-opus-4-8" (ported verbatim from its
+// source .claude/agents/commander.md), so --engine all must FAIL with the
+// documented codex engine-mismatch refusal -- the same class
+// agentdef_check_truth_test.go already names for a different fixture.
+func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("agentdef-personas")
+
+	for _, tc := range []struct {
+		template string
+		name     string
+		wantCode int
+	}{
+		{"release-manager", "Release Czar", 0},
+		{"fable", "Audit Bot", 0},
+		{"commander", "Fleet Boss", 1},
+	} {
+		t.Run(tc.template, func(t *testing.T) {
+			if _, stderr, code := c.run("agents", "agentdef-personas", "--create", tc.name, "--template", tc.template); code != 0 {
+				t.Fatalf("create --template %s: exit %d: %s", tc.template, code, stderr)
+			}
+			slug := agentdefNormalizeSlugForTest(tc.name)
+			out, stderr, code := c.run("agents", "agentdef-personas", "--compile", slug, "--engine", "all", "--json")
+			if code != tc.wantCode {
+				t.Fatalf("compile --engine all for %s: exit %d (want %d): stdout=%s stderr=%s", tc.template, code, tc.wantCode, out, stderr)
+			}
+			if tc.wantCode == 1 && !strings.Contains(stderr, "engine mismatch") {
+				t.Fatalf("expected an engine-mismatch refusal for %s, got: %s", tc.template, stderr)
+			}
+		})
+	}
+}
+
+// agentdefNormalizeSlugForTest mirrors agentdef.NormalizeSlug without
+// importing the internal package from an e2e test that otherwise only
+// drives the compiled binary.
+func agentdefNormalizeSlugForTest(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			dash = false
+		case r == ' ' || r == '-' || r == '_':
+			if !dash && b.Len() > 0 {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	return strings.Trim(b.String(), "-")
 }

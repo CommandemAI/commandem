@@ -6,13 +6,23 @@
 // T1 shipped in two slices (Mission 778 task t-facb3efd). The flagship slice
 // (D3, coordinator decision 2026-10-13) landed Blank, Deep researcher, and
 // Bug hunter auditor (a single claude subagent standing in for the full
-// swarm-lead row -- see bug-hunter-auditor.toml's header). This unit ships
+// swarm-lead row -- see bug-hunter-auditor.toml's header). A later unit shipped
 // the remaining eleven: the ten other Console-derived templates (section
 // 3.2 rows 2-7, 9-12) and the Commandem-native Swarm lead (row 13), for the
-// original 14-template set the design doc names. A separate bounded
-// Owner's Eye doctor reporter adds one declaration (t-33230cfa); the broader
-// team-personas task and runtime audit readiness remain open. The full Bug hunter LEAD +
+// original 14-template set the design doc names. The full Bug hunter LEAD +
 // swarm-template fan-out (the rest of row 8) is T2, gated on Mission 772 S8.
+//
+// TEAM PERSONAS (Mission 778 task t-33230cfa) are a separate axis: not
+// Console-derived templates, but Commandem's own standing fleet roles, made
+// portable. owners-eye-doctor shipped first (a bounded, narrower stand-in
+// for the full Owner's Eye role drafted in docs/agent-team-personas.md).
+// feedback-triager, release-manager, and research-lead ship the other three
+// personas that document named, each carrying its drafted system prompt
+// plus one added paragraph naming the exact machine-checkable shape its
+// outcome gate needs. commander and fable port the pre-existing
+// .claude/agents/commander.md and fable.md subagents into this schema, so
+// they compile to every engine instead of staying claude-only files. The
+// runtime team-status surface (a Swift UI concern) remains open.
 package templates
 
 import (

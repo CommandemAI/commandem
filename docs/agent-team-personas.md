@@ -293,12 +293,32 @@ inline  = false
 
 ## Status and next steps
 
-These four blocks are data, not product surface yet: no verb reads this
-file, no compile target exists for any of them, and none has an outcome
-gate wired to a real `.commandem/gates/*.json` contract. Turning one into
-a shipped built-in (the `internal/agentdef/templates/` path T1's flagship
-slice uses) or a per-project instance (`.commandem/agents/<slug>.toml`,
-written via `agents --create --template`) is future work; this document
-and its test only establish that the shape is valid against the real
-schema, so that future work starts from a parseable, validated draft
-rather than prose.
+These four blocks remain the immutable research record this document was
+written to preserve: no verb reads this file, and the blocks above are
+never themselves wired to a gate or a compile target. That "future work"
+has since happened, as a DISTINCT, narrower or extended built-in rather
+than an edit to these blocks (the same pattern Owner's Eye set when it
+shipped as `owners-eye-doctor.toml`, deliberately narrower than its own
+immutable `docs/owners-eye-persona.toml` draft):
+
+- **Owner's Eye** shipped narrower, as `internal/agentdef/templates/
+  owners-eye-doctor.toml` -- a bounded doctor-stdout reporter, not the full
+  UX-testing role drafted above (no live snapshots, no desktop capture, no
+  artifact writer).
+- **Feedback Triager**, **Release Manager**, and **Research Lead** shipped
+  as built-in templates (`internal/agentdef/templates/feedback-triager
+  .toml`, `release-manager.toml`, `research-lead.toml`), each carrying the
+  system prompt above (plus one added paragraph per persona naming the
+  exact machine-checkable shape its outcome gate needs) and a real
+  `properties.outcome` gate proven red/green through `gatecontract
+  .Preflight` (`internal/agentdef/templates/gate_discrimination_test.go`,
+  `internal/agentdef/compile/all_templates_test.go`).
+- `commander.toml` and `fable.toml` (same directory) port the pre-existing
+  `.claude/agents/commander.md` / `fable.md` subagents into the same
+  schema, so they compile to every engine instead of staying claude-only
+  files -- the other half of t-33230cfa's "port the existing commander and
+  fable definitions".
+
+A per-project instance (`.commandem/agents/<slug>.toml`, written via
+`agents --create --template`) and a Swift team-status surface remain
+future work.

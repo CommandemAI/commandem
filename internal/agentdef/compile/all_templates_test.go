@@ -55,9 +55,10 @@ func TestAllTemplatesValidateCompileAndGate(t *testing.T) {
 		t.Fatalf("list templates: %v", err)
 	}
 	want := []string{
-		"blank", "bug-hunter-auditor", "bug-repro", "contract-deadline-tracker",
+		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
 		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"incident-responder", "owners-eye-doctor", "spec-extractor", "stack-monitor", "swarm-lead",
+		"fable", "feedback-triager", "incident-responder", "owners-eye-doctor", "release-manager",
+		"research-lead", "spec-extractor", "stack-monitor", "swarm-lead",
 		"upstream-watchlist", "weekly-retro",
 	}
 	if len(slugs) != len(want) {
@@ -71,8 +72,14 @@ func TestAllTemplatesValidateCompileAndGate(t *testing.T) {
 
 	// codexModelPinned: see the function doc above. Pre-existing, landed
 	// before this unit; recorded here so the exception is explicit rather
-	// than a silently-skipped failure.
-	codexModelPinned := map[string]bool{"bug-hunter-auditor": true, "deep-researcher": true, "owners-eye-doctor": true}
+	// than a silently-skipped failure. commander (TEAM PERSONAS, Mission 778
+	// t-33230cfa) joins the set: it ports its source .claude/agents/
+	// commander.md's pinned "claude-opus-4-8" model verbatim, which is the
+	// same guaranteed codex engine-mismatch as the three above. fable (same
+	// task) does NOT join it: its ported model.id is "fable" (the project's
+	// own adversarial-auditor model alias), which does not match the
+	// "claude"-prefix refusal, so it compiles on every engine.
+	codexModelPinned := map[string]bool{"bug-hunter-auditor": true, "deep-researcher": true, "owners-eye-doctor": true, "commander": true}
 
 	for _, slug := range slugs {
 		t.Run(slug, func(t *testing.T) {
@@ -198,6 +205,28 @@ var gateCases = map[string]gateCase{
 	"swarm-lead": {
 		ext: "json", evidencePath: "swarm/report.json", mutationAdd: []string{"swarm/**"},
 		script: swarmLeadCheckScript,
+	},
+	// TEAM PERSONAS (Mission 778 t-33230cfa): feedback-triager, release-manager,
+	// research-lead, and fable. commander is deliberately absent from this map
+	// (it has no outcome gate; see commander.toml's header comment and
+	// TestCommanderTemplateHasNoGate in ../templates/templates_test.go), and the
+	// guard above (a gated template with no gateCases entry fails loudly) would
+	// catch it if that status ever drifted.
+	"feedback-triager": {
+		ext: "md", evidencePath: "feedback-triager/ledger.md", mutationAdd: []string{"feedback-triager/**"},
+		script: feedbackTriagerAllTemplatesCheckScript,
+	},
+	"release-manager": {
+		ext: "json", evidencePath: "release-manager/report.json", mutationAdd: []string{"release-manager/**"},
+		script: releaseManagerAllTemplatesCheckScript,
+	},
+	"research-lead": {
+		ext: "md", evidencePath: "research-lead/writeup.md", mutationAdd: []string{"research-lead/**"},
+		script: researchLeadAllTemplatesCheckScript,
+	},
+	"fable": {
+		ext: "md", evidencePath: "fable/audit.md", mutationAdd: []string{"fable/**"},
+		script: fableAllTemplatesCheckScript,
 	},
 }
 
@@ -576,6 +605,131 @@ if not isinstance(verdict, str) or not verdict.strip():
     sys.exit(1)
 if executed is not False:
     print("lead claims to have executed the fan-out itself: " + repr(executed))
+    sys.exit(1)
+print("ok")
+PY
+`
+
+const feedbackTriagerAllTemplatesCheckScript = `python3 - <<'PY'
+import os, re, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "feedback-triager/ledger.md")
+if not os.path.isfile(path):
+    print("missing ledger: " + path)
+    sys.exit(1)
+text = open(path, encoding="utf-8").read()
+entry_re = re.compile(r"^- \[(\d{4}-\d{2}-\d{2})\] (.+)$", re.MULTILINE)
+entries = entry_re.findall(text)
+if not entries:
+    print("ledger has no entries in the required format")
+    sys.exit(1)
+seen = {}
+for date, rest in entries:
+    is_repeat = "(repeat of" in rest.lower()
+    ask = rest.split("->", 1)[0]
+    ask = re.sub(r"\(repeat of[^)]*\)", "", ask, flags=re.IGNORECASE).strip().lower()
+    if ask in seen and not is_repeat:
+        print("ask " + repr(ask) + " repeats entry dated " + seen[ask] + " without a REPEAT flag")
+        sys.exit(1)
+    if ask not in seen:
+        seen[ask] = date
+print("ok")
+PY
+`
+
+const releaseManagerAllTemplatesCheckScript = `python3 - <<'PY'
+import json, os, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "release-manager/report.json")
+try:
+    data = json.load(open(path, encoding="utf-8"))
+except Exception as e:
+    print("release report does not parse: " + str(e))
+    sys.exit(1)
+if data.get("suite_passed") is not True:
+    print("suite_passed is not true: " + repr(data.get("suite_passed")))
+    sys.exit(1)
+head = data.get("head_commit")
+installed = data.get("installed_commit")
+if not isinstance(head, str) or not head:
+    print("missing head_commit")
+    sys.exit(1)
+if installed != head:
+    print("installed_commit " + repr(installed) + " != head_commit " + repr(head))
+    sys.exit(1)
+if data.get("merged_past_failure") is not False:
+    print("merged_past_failure not explicitly false: " + repr(data.get("merged_past_failure")))
+    sys.exit(1)
+print("ok")
+PY
+`
+
+const researchLeadAllTemplatesCheckScript = `python3 - <<'PY'
+import os, re, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "research-lead/writeup.md")
+if not os.path.isfile(path):
+    print("missing write-up: " + path)
+    sys.exit(1)
+text = open(path, encoding="utf-8").read()
+required = ["## Preregistration", "## Discrimination control", "## Verdict per criterion"]
+missing = [h for h in required if h not in text]
+if missing:
+    print("missing sections: " + ", ".join(missing))
+    sys.exit(1)
+sections = re.split(r"(?m)^## ", text)[1:]
+control_body = verdict_body = ""
+for sec in sections:
+    name, _, body = sec.partition("\n")
+    name = name.strip()
+    if name == "Discrimination control":
+        control_body = body
+    elif name == "Verdict per criterion":
+        verdict_body = body
+if "as designed" not in control_body.lower():
+    print("discrimination control does not confirm it behaved as designed")
+    sys.exit(1)
+if not re.search(r"\b(PASS|FAIL)\b", verdict_body):
+    print("verdict section has no explicit PASS/FAIL")
+    sys.exit(1)
+print("ok")
+PY
+`
+
+const fableAllTemplatesCheckScript = `python3 - <<'PY'
+import os, re, sys
+path = os.environ.get("COMMANDEM_GATE_FIXTURE", "fable/audit.md")
+if not os.path.isfile(path):
+    print("missing audit report: " + path)
+    sys.exit(1)
+text = open(path, encoding="utf-8").read()
+required = ["## Verdict per item", "## Top findings", "## What to fix first"]
+missing = [h for h in required if h not in text]
+if missing:
+    print("missing sections: " + ", ".join(missing))
+    sys.exit(1)
+sections = re.split(r"(?m)^## ", text)[1:]
+verdict_body = findings_body = fix_body = ""
+for sec in sections:
+    name, _, body = sec.partition("\n")
+    name = name.strip()
+    if name == "Verdict per item":
+        verdict_body = body
+    elif name == "Top findings":
+        findings_body = body
+    elif name == "What to fix first":
+        fix_body = body
+if not re.search(r"\b(SOLID|SOFT|UNSUPPORTED)\b", verdict_body):
+    print("verdict grades nothing SOLID/SOFT/UNSUPPORTED")
+    sys.exit(1)
+cite_re = re.compile(r"[\w./-]+\.\w+:\d+")
+findings = [ln for ln in findings_body.splitlines() if ln.strip().startswith("-")]
+if not findings:
+    print("top findings lists no findings")
+    sys.exit(1)
+for ln in findings:
+    if not cite_re.search(ln):
+        print("finding cites no file:line: " + ln.strip())
+        sys.exit(1)
+if not fix_body.strip():
+    print("what-to-fix-first is empty")
     sys.exit(1)
 print("ok")
 PY
