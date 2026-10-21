@@ -19776,6 +19776,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "claude-harnessfix (fea1e381): closed the 'conflict is a known, separate, pre-existing gap' note from 8f5a5c04 (t-dde0b386's Swift notification-center adoption) -- NotifKind.conflict added with its own label/icon/tint/default-delivery and a new openConflict primary action (opens the project's Roadmap tab when scoped to one project, else runs the batched card's own 'roadmap --conflicts' action via model.runCaptured). Added a generalized testEveryInboxKindHasItsOwnNotifKind regression (iterates InboxKindVocab.allCases) so a future inbox_kinds addition with no NotifKind case fails immediately. Verified: 102 focused tests pass; eyeballed the 43-notification-center off-screen snapshot fixture PNG (amber CONFLICT row renders correctly). Left on branch agent/claude-harnessfix, not landed."
     at = "2026-10-21T12:05:05Z"
 
+  [[mission.comment]]
+    text = "Coordinator verification of U3 (4ba4411a, landed 2026-10-21): composited live capture of the real app (COMMANDEM_LIVE_COMPOSITE=1, live-10-agent-builder, real project BGCCGB, 20 real templates) shows the sheet top intact on open. NOT verified: the tallest Inspector state (58q). The off-screen snapshot harness still renders it scrolled under the header because the fix (scrollTo top in .task) does not run there, and no real project with agents was available to drive the Inspector in a live capture. The lane's claim that 58q renders clean was not reproduced by the coordinator. Open item: verify the tallest Inspector state in a composited live capture against a project with agents, and re-pin scroll on in-session Inspector switches."
+    at = "2026-10-21T12:36:49Z"
+
 [[mission]]
   id = "m-e5f4c9f7"
   title = "Per-check acknowledge for known failing health checks"
