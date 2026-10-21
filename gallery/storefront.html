@@ -11,7 +11,9 @@
   Design principle mirrored in the UI: one discovery surface, but the per-kind
   install command + trust framing stay distinct -- a recipe renders+dispatches,
   a plugin installs+sandbox-runs, a skill is written into .claude/skills and
-  loaded natively by the agent.
+  loaded natively by the agent. See docs/design-marketplace-preview.md for the
+  information architecture (sections, the preview dialog, the title/capability
+  disclosure rules) this page implements.
 -->
 <html lang="en">
 <head>
@@ -19,7 +21,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="canonical" href="https://commandem.app/storefront" />
-<meta name="description" content="Browse Commandem recipes, plugins and skills with explicit trust boundaries and community freshness." />
+<meta name="description" content="Browse and preview Commandem recipes, plugins and skills with explicit trust boundaries before you install anything." />
 <title>Commandem Marketplace</title>
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://commandem.app/storefront" />
@@ -38,6 +40,7 @@
     --radius: 10px; --space: 16px;
     /* per-kind accents (AA on the light bg) */
     --k-recipe: #2b57d4; --k-plugin: #b5560f; --k-skill: #1a7f4b;
+    --caution: #9a5b00; --caution-bg: #f7ecd9;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -46,45 +49,38 @@
       --chip: #232932; --chip-on: #5b86f7; --chip-on-fg: #0f1216; --ok: #52c98b;
       --code-bg: #10141a; --shadow: none;
       --k-recipe: #5b86f7; --k-plugin: #e2925a; --k-skill: #52c98b;
+      --caution: #e2b65a; --caution-bg: #2c2412;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
+  body { margin: 0; background: var(--bg); color: var(--fg); overflow-x: hidden;
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   a { color: var(--accent); }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
-  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
-  header p { margin: 0; color: var(--muted); }
+  /* Page-header pattern, matching docs.html / reference.html (breadcrumb,
+     eyebrow, h1, lead) -- scoped here (every page defines its own copy; see
+     "What did not change" in docs/design-marketplace-preview.md). */
+  .breadcrumb { font-size: 13px; color: var(--muted); margin: 24px 0 0; }
+  .eyebrow { color: var(--accent); font-size: 12px; letter-spacing: .07em;
+    text-transform: uppercase; font-weight: 800; }
+  header { padding: 10px 0 20px; }
+  header h1 { letter-spacing: -.025em; line-height: 1.2;
+    font-size: clamp(28px, 7vw, 40px); margin: 0; min-width: 0; overflow-wrap: break-word; }
+  .lead { font-size: 17px; color: var(--muted); max-width: 64ch; margin: 10px 0 0; }
   header .count { font-variant-numeric: tabular-nums; }
-  /* Shared top nav (matches the homepage so the marketplace isn't a stranger). */
-  /* Use the shared 1040px content alignment. Narrow navigation wraps instead
-     of pushing Docs and the current-page entry outside the viewport. */
-  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; position: sticky; top: 0; z-index: 30;
-    background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(12px);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--border); }
-  nav .navwrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; width: 100%;
-    display: flex; align-items: center; gap: 20px; }
-  nav .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg);
-    display: flex; align-items: center; gap: 9px; text-decoration: none; }
-  nav .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none; }
-  nav .brand .em { color: var(--accent); }
-  nav .spacer { flex: 1; }
-  nav a.link { color: var(--muted); font-weight: 600; font-size: 14.5px; text-decoration: none; }
-  nav a.link:hover { color: var(--fg); }
-  nav a.link[aria-current] { color: var(--fg); }
-  nav .gh { font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 9px;
-    border: 1px solid var(--border); color: var(--fg); background: var(--card); text-decoration: none; }
-  nav .gh:hover { border-color: var(--accent); }
-  @media (max-width: 640px) {
-    nav a.hide-mobile, nav .gh { display: none; }
-    nav .navwrap { flex-wrap: wrap; gap: 12px; padding: 0 16px; }
-    nav .brand { white-space: nowrap; }
+  /* Header hero: the mascot beside the title so the shelf isn't bare. Wraps
+     to its own row at narrow widths instead of forcing horizontal overflow
+     (the h1 has no fixed/min width to fight the mascot for). */
+  .hero-row { display: flex; align-items: center; gap: 16px; margin-top: 8px; min-width: 0; }
+  .hero-row .mascot { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: var(--shadow); }
+  @media (max-width: 560px) {
+    .hero-row { flex-wrap: wrap; }
+    .hero-row .mascot { width: 42px; height: 42px; }
   }
-  /* Header hero: the mascot beside the title so the shelf isn't bare. */
-  .hero-row { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
-  .hero-row .mascot { width: 60px; height: 60px; border-radius: 15px; flex: none; box-shadow: var(--shadow); }
-  @media (max-width: 560px) { .hero-row .mascot { width: 46px; height: 46px; } }
-  .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+  .kindsplit { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
+  .kindsplit .kb { font-size: 13px; color: var(--muted); display: flex; align-items: baseline; gap: 7px; }
+  .kindsplit .kb b { color: var(--fg); }
+  .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex: none; }
   .dot.recipe { background: var(--k-recipe); } .dot.plugin { background: var(--k-plugin); } .dot.skill { background: var(--k-skill); }
   .controls { position: sticky; top: 0; background: var(--bg); padding: 18px 0 12px; z-index: 5; }
   .search { width: 100%; padding: 12px 14px; font-size: 15px; color: var(--fg);
@@ -97,21 +93,36 @@
     background: var(--chip); color: var(--fg); border: 1px solid transparent; }
   .chip[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); }
   .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 8px; }
+
+  /* Featured quick-picks: a FEW named items, not a ranking (see design doc). */
+  .featured-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 4px; }
+  .featured-chip { font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 13px;
+    border-radius: 999px; cursor: pointer; background: var(--card); color: var(--fg);
+    border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 7px; }
+  .featured-chip:hover { border-color: var(--accent); }
+  .featured-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .featured-label { color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: .04em; margin: 20px 0 -2px; }
+
+  .section-block { margin-top: 30px; }
+  .section-title { font-size: 19px; margin: 0 0 12px; letter-spacing: -.01em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 16px; box-shadow: var(--shadow); cursor: pointer; text-align: left; font: inherit; color: inherit;
-    display: flex; flex-direction: column; gap: 8px; border-left: 3px solid var(--border); }
+    display: flex; flex-direction: column; gap: 8px; border-left: 3px solid var(--border); min-width: 0; }
   .card.k-recipe { border-left-color: var(--k-recipe); }
   .card.k-plugin { border-left-color: var(--k-plugin); }
   .card.k-skill { border-left-color: var(--k-skill); }
 
   .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .card h2 { margin: 0; font-size: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
+  .card h2 { margin: 0; font-size: 16px; letter-spacing: -.01em; word-break: break-word; }
+  .card .slug { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+    color: var(--muted); word-break: break-all; margin-top: 1px; }
   .card .desc { color: var(--muted); font-size: 14px; }
   /* Per-item graphic: a kind-colored icon tile so every card says at a glance
      what it is (recipe / plugin / skill). */
   .card-head { display: flex; gap: 12px; align-items: flex-start; }
-  .card-head .tw { min-width: 0; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .card-head .tw { min-width: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .thumb { width: 42px; height: 42px; border-radius: 11px; flex: none;
     display: flex; align-items: center; justify-content: center; }
   .thumb svg { width: 23px; height: 23px; display: block; }
@@ -130,23 +141,52 @@
   .badge.verdict-helps { background: color-mix(in srgb, var(--ok) 26%, transparent); color: var(--ok); font-weight: 700; }
   .badge.verdict-hurts { background: color-mix(in srgb, var(--k-plugin) 26%, transparent); color: var(--k-plugin); font-weight: 700; }
   .badge.verdict-weak { background: var(--chip); color: var(--muted); font-weight: 600; }
+  /* The one quiet, on-card disclosure for a plugin that touches the network
+     or writes files -- everything else about capabilities lives in the
+     preview, not the grid (see "Capability marker" in the design doc). */
+  .badge.caution { background: var(--caution-bg); color: var(--caution); font-weight: 600; }
   .empty { color: var(--muted); text-align: center; padding: 48px 0; }
   dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg);
     max-width: 760px; width: calc(100% - 40px); padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
   dialog::backdrop { background: rgba(0,0,0,.45); }
   .dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 20px 12px; }
-  .dlg-head h2 { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; }
+  .dlg-headtext { min-width: 0; }
+  .dlg-head h2 { margin: 0; font-size: 19px; letter-spacing: -.01em; word-break: break-word; }
+  .dlg-head .slug { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
   .dlg-body { padding: 0 20px 20px; }
+  .dlg-desc { color: var(--muted); font-size: 14px; margin: 2px 0 12px; }
   .dlg-hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
   .cmd { display: flex; gap: 8px; align-items: center; margin: 12px 0; padding: 10px 12px;
     background: var(--code-bg); border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow-x: auto; }
-  .body-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0; }
+  .body-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 4px; }
   pre { background: var(--code-bg); border-radius: 8px; padding: 14px; overflow-x: auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; margin: 0; max-height: 44vh; }
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; margin: 0; max-height: 38vh; }
+  pre.example { max-height: 30vh; }
+  mark.ph { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit;
+    border-radius: 3px; padding: 0 1px; }
+  /* Minimal in-house shell token colors (no CDN, no library -- see the design
+     doc's "lightweight, in-house" requirement). */
+  .tok-c { color: var(--muted); font-style: italic; }
+  .tok-s { color: var(--k-skill); }
+  .tok-v { color: var(--accent); }
+  .tok-k { color: var(--k-plugin); font-weight: 600; }
+  .cap-box { border: 1px solid var(--border); border-radius: 8px; padding: 2px 12px; margin: 10px 0; }
+  .cap-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 6px 0;
+    border-top: 1px solid var(--border); font-size: 13px; }
+  .cap-row:first-child { border-top: none; }
+  .cap-label { font-weight: 600; min-width: 10ch; }
+  .cap-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .cap-note { color: var(--muted); font-size: 12px; }
+  .eval-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .eval-list li { border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font-size: 13px; }
+  .eval-list code { background: var(--code-bg); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  .eval-expect { display: block; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
   .btn { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
     background: var(--accent); color: var(--accent-fg); border: none; white-space: nowrap; }
   .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
   .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #catalog-status:empty { display: none; }
+  @media (max-width: 520px) { .wrap { padding: 28px 16px 48px; } }
 </style>
 <link rel="stylesheet" href="./site.css" />
 <script src="./site.js"></script>
@@ -154,12 +194,14 @@
 <body><a class="site-skip" href="#main">Skip to content</a>
 <nav class="site-nav" aria-label="Primary navigation"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="26" height="26">Commandem</a><div class="site-links"><a href="./docs.html">Docs</a><a href="./reference.html">Reference</a><a href="./releases.html">Releases</a><a href="./capabilities.html">Capabilities</a><a href="./research.html">Research</a><a href="./journal.html">Journal</a><a href="./storefront.html" aria-current="page">Marketplace</a></div></nav>
 <main id="main" class="wrap" tabindex="-1">
+  <p class="breadcrumb"><a href="./index.html">Home</a> / Marketplace</p>
   <header>
+    <p class="eyebrow">Recipes, plugins, and skills</p>
     <div class="hero-row">
       <svg class="mascot" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg>
-      <h1 style="margin:0">Commandem <span style="color:var(--accent)">Marketplace</span></h1>
+      <h1>Commandem <span style="color:var(--accent)">Marketplace</span></h1>
     </div>
-    <p>One storefront for your fleet's capabilities. <span class="count" id="count"></span></p>
+    <p class="lead">One storefront for your fleet's capabilities, with a real preview before you install anything. <span class="count" id="count"></span></p>
     <div class="kindsplit">
       <span class="kb"><span class="dot recipe"></span><b>Recipes</b>: prompt templates, rendered with project context, then dispatched.</span>
       <span class="kb"><span class="dot plugin"></span><b>Plugins</b>: sandboxed executables the CLI runs.</span>
@@ -172,24 +214,29 @@
     <div class="facets" id="facets" role="group" aria-label="Filters"></div>
   </div>
 
-  <p id="catalog-status" role="status">Showing the bundled catalog. Community freshness is unknown.</p>
+  <p id="catalog-status" role="status" aria-live="polite"></p>
   <noscript><p class="notice">Catalog search needs JavaScript. Use <code>commandem recipe ls</code>, <code>commandem plugins --help</code> or <code>commandem skills --help</code> to inspect your installed capabilities. No installation occurs on this page.</p></noscript>
-  <div id="grid" class="grid" aria-live="polite"></div>
+
+  <div id="featured-wrap"></div>
+  <div id="sections" aria-live="polite"></div>
   <p class="empty" id="empty" hidden></p>
 </main>
 
 <dialog id="detail" aria-labelledby="dlg-title">
   <div class="dlg-head">
-    <h2 id="dlg-title"></h2>
+    <div class="dlg-headtext">
+      <h2 id="dlg-title"></h2>
+      <div class="slug" id="dlg-slug"></div>
+    </div>
     <button class="btn ghost" id="dlg-close" aria-label="Close">Close</button>
   </div>
   <div class="dlg-body">
     <div class="badges" id="dlg-badges"></div>
+    <p class="dlg-desc" id="dlg-desc" hidden></p>
     <div class="cmd"><code id="dlg-cmd"></code><button class="btn" id="copy-cmd">Copy</button></div>
     <p class="dlg-hint" id="dlg-hint" hidden></p>
-    <div class="body-label" id="dlg-body-label"></div>
-    <pre id="dlg-body"></pre>
-    <div style="margin-top:10px"><button class="btn ghost" id="copy-body">Copy</button></div>
+    <div id="dlg-content"></div>
+    <div style="margin-top:14px"><button class="btn ghost" id="copy-body">Copy source</button></div>
   </div>
 </dialog>
 
@@ -199,8 +246,49 @@
 (function () {
   "use strict";
   var KIND_LABEL = { recipe: "Recipe", plugin: "Plugin", skill: "Skill" };
-  var BODY_LABEL = { recipe: "Prompt template", plugin: "Source (review before install)", skill: "SKILL.md" };
+  var SECTION_ORDER = ["Start a project", "Review & quality", "Fleet operations", "Research"];
+  // Mirrors build-gallery.py's SKILL_SECTION -- a small, explicit map (only 4
+  // builtin skills today) so a live registry-merged skill without a baked
+  // `section` still buckets sensibly. See docs/design-marketplace-preview.md.
+  var SKILL_SECTION = {
+    "commandem-fleet": "Fleet operations", "frontend-design": "Start a project",
+    "causal-debugging": "Review & quality", "swiftui-render-doctrine": "Review & quality"
+  };
+  // A few representative items shown as quick picks above the sections --
+  // curation, not a ranking (see the design doc's "Featured row" section).
+  var FEATURED = ["recipe:site-landing", "recipe:review-diff", "plugin:commandem-deploy", "skill:commandem-fleet"];
+  var ACRONYMS = { api: "API", cli: "CLI", ui: "UI", id: "ID", pr: "PR", sql: "SQL" };
+
   var state = { q: "", kind: "", category: "", source: "", items: [] };
+  var lastTrigger = null;
+
+  function escapeHTML(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // Humanizes a slug into a display title when the item carries no explicit
+  // `title` -- a disclosed FALLBACK, not a feature (an oddly-cased or
+  // acronym-heavy community name still looks a little off; see the design
+  // doc's "Title fallback" section).
+  function humanizeTitle(name) {
+    return (name || "").split(/[-_]/).map(function (w) {
+      var lw = w.toLowerCase();
+      if (ACRONYMS[lw]) return ACRONYMS[lw];
+      return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w;
+    }).join(" ");
+  }
+  function displayTitle(a) { return a.title || humanizeTitle(a.name); }
+
+  function sectionFor(a) {
+    if (a.section) return a.section;
+    if (a.kind === "plugin") return "Fleet operations";
+    if (a.kind === "skill") return SKILL_SECTION[a.name] || "Review & quality";
+    if ((a.name || "").indexOf("research-") === 0) return "Research";
+    if (a.category === "starter") return "Start a project";
+    return "Review & quality";
+  }
 
   function loadInline() {
     try {
@@ -212,8 +300,11 @@
 
   function boot(items) {
     if (!items) { showEmpty("Could not load the marketplace. Run `make gallery`, or serve this dir alongside storefront.json."); return; }
-    state.items = items.slice().sort(function (a, b) { return (a.kind + a.name) < (b.kind + b.name) ? -1 : 1; });
+    state.items = items.slice().sort(function (a, b) {
+      return (a.kind + displayTitle(a)) < (b.kind + displayTitle(b)) ? -1 : 1;
+    });
     buildFacets(); wire(); render();
+    openFromHash();
   }
 
   function uniq(vals) {
@@ -252,22 +343,76 @@
     });
   }
 
+  function filtersActive() { return !!(state.q || state.kind || state.category || state.source); }
+
   function matches(a) {
     if (state.kind && a.kind !== state.kind) return false;
     if (state.category && a.category !== state.category) return false;
     if (state.source && a.source !== state.source) return false;
     if (state.q) {
-      var hay = (a.name + " " + (a.description || "") + " " + (a.tags || []).join(" ") + " " + (a.body || "")).toLowerCase();
+      var hay = (a.name + " " + displayTitle(a) + " " + (a.description || "") + " " +
+        (a.tags || []).join(" ") + " " + (a.body || "")).toLowerCase();
       if (hay.indexOf(state.q) === -1) return false;
     }
     return true;
   }
 
+  function findItem(kind, name) {
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].kind === kind && state.items[i].name === name) return state.items[i];
+    }
+    return null;
+  }
+
+  function renderFeatured() {
+    var wrap = document.getElementById("featured-wrap");
+    wrap.innerHTML = "";
+    if (filtersActive()) return; // a convenience for browsing, not a filter result
+    var found = [];
+    FEATURED.forEach(function (key) {
+      var parts = key.split(":");
+      var item = findItem(parts[0], parts[1]);
+      if (item) found.push(item);
+    });
+    if (!found.length) return;
+    var label = document.createElement("p"); label.className = "featured-label"; label.textContent = "Quick picks";
+    wrap.appendChild(label);
+    var row = document.createElement("div"); row.className = "featured-row";
+    found.forEach(function (a) {
+      var b = document.createElement("button");
+      b.className = "featured-chip"; b.type = "button";
+      var dot = document.createElement("span"); dot.className = "dot " + a.kind; b.appendChild(dot);
+      b.appendChild(document.createTextNode(displayTitle(a)));
+      b.addEventListener("click", function (ev) { openDetail(a, ev.currentTarget); });
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+  }
+
   function render() {
-    var grid = document.getElementById("grid");
+    renderFeatured();
+    var host = document.getElementById("sections");
     var shown = state.items.filter(matches);
-    grid.innerHTML = "";
-    shown.forEach(function (a) { grid.appendChild(card(a)); });
+    host.innerHTML = "";
+    var bySection = {};
+    shown.forEach(function (a) {
+      var s = sectionFor(a);
+      (bySection[s] = bySection[s] || []).push(a);
+    });
+    var order = SECTION_ORDER.concat(Object.keys(bySection).filter(function (s) { return SECTION_ORDER.indexOf(s) === -1; }));
+    order.forEach(function (name) {
+      var list = bySection[name];
+      if (!list || !list.length) return;
+      var block = document.createElement("section");
+      block.className = "section-block";
+      var h = document.createElement("h2"); h.className = "section-title";
+      h.textContent = name + " (" + list.length + ")";
+      block.appendChild(h);
+      var grid = document.createElement("div"); grid.className = "grid";
+      list.forEach(function (a) { grid.appendChild(card(a)); });
+      block.appendChild(grid);
+      host.appendChild(block);
+    });
     document.getElementById("count").textContent =
       shown.length === state.items.length ? (state.items.length + " items") : (shown.length + " of " + state.items.length);
     var empty = document.getElementById("empty");
@@ -283,12 +428,22 @@
 
   // A measured verdict badge (registry skills carry one). HELPS is the earned
   // green; INERT/UNDERPOWERED read as honest gray -- the marketplace never
-  // dresses up an unproven skill.
+  // dresses up an unproven skill. Detail-only (see the design doc).
   function verdictBadge(v) {
     var d = (v.delta_pts >= 0 ? "+" : "") + Math.round(v.delta_pts || 0) + "pt";
     if (v.verdict === "HELPS") return badge("✓ HELPS " + d, "verdict-helps");
     if (v.verdict === "HURTS") return badge("✗ HURTS " + d, "verdict-hurts");
     return badge(v.verdict, "verdict-weak");
+  }
+
+  // A plugin whose declared capabilities touch the network or write outside
+  // its own run -- the ONE on-card disclosure beyond kind+source, so a risky
+  // plugin does not render identically to a harmless one (the owner's
+  // commandem-deploy vs commandem-standup example).
+  function isRiskyPlugin(a) {
+    if (a.kind !== "plugin") return false;
+    var c = a.capabilities || {};
+    return !!(c.network || c.write_project || c.write_support || c.write_home);
   }
 
   // Topic glyphs: a per-CATEGORY mark so a card says what it's about, not just
@@ -341,60 +496,217 @@
     var thumb = document.createElement("div"); thumb.className = "thumb k-" + a.kind;
     thumb.innerHTML = itemIcon(a); head.appendChild(thumb);
     var tw = document.createElement("div"); tw.className = "tw";
-    var h = document.createElement("h2"); h.textContent = a.name; tw.appendChild(h);
+    var h = document.createElement("h2"); h.textContent = displayTitle(a); tw.appendChild(h);
+    var slug = document.createElement("div"); slug.className = "slug"; slug.textContent = a.name; tw.appendChild(slug);
     var badges = document.createElement("div"); badges.className = "badges";
     badges.appendChild(badge(KIND_LABEL[a.kind] || a.kind, "kind " + a.kind));
-    if (a.category && a.category !== "analysis") badges.appendChild(badge(a.category));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
-    if (a.eval_cases) badges.appendChild(badge("◆ measurable · " + a.eval_cases + " cases", "measured"));
-    if (a.verdict && a.verdict.verdict) badges.appendChild(verdictBadge(a.verdict));
+    if (isRiskyPlugin(a)) badges.appendChild(badge("● network/writes", "caution"));
     tw.appendChild(badges);
     head.appendChild(tw); c.appendChild(head);
 
     if (a.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = a.description; c.appendChild(d); }
-    if (a.tags && a.tags.length) {
-      var tg = document.createElement("div"); tg.className = "badges";
-      a.tags.forEach(function (t) { tg.appendChild(badge("#" + t, "tag")); });
-      c.appendChild(tg);
-    }
-    c.addEventListener("click", function () { openDetail(a); });
+    c.addEventListener("click", function (ev) { openDetail(a, ev.currentTarget); });
     return c;
   }
 
-  function openDetail(a) {
-    document.getElementById("dlg-title").textContent = a.name;
+  // --- preview content, per kind ------------------------------------------
+
+  function highlightPlaceholders(text) {
+    return escapeHTML(text).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, '<mark class="ph">{{$1}}</mark>');
+  }
+
+  var SAMPLE_VARS = {
+    project: "acme-api",
+    cwd: "/Users/you/Code/acme-api",
+    input: "<your brief>",
+    diff: "diff --git a/internal/handler.go b/internal/handler.go\n" +
+      "+func validateInput(req *Request) error {\n" +
+      '+\tif req.Name == "" {\n' +
+      '+\t\treturn errors.New("name is required")\n' +
+      "+\t}\n+\treturn nil\n+}",
+    staged: "diff --git a/internal/handler.go b/internal/handler.go\n(same shape as {{diff}}, staged only)",
+    status: " M internal/handler.go\n?? internal/handler_test.go",
+    files: "internal/handler.go\ninternal/handler_test.go"
+  };
+
+  // A fictional, static example -- no git shell-out from a static page, and
+  // an unknown/custom placeholder renders empty, matching Render()'s real
+  // behavior (internal/recipe/recipe.go).
+  function renderExample(tmpl) {
+    return escapeHTML(tmpl).replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, function (m, key) {
+      return SAMPLE_VARS.hasOwnProperty(key) ? escapeHTML(SAMPLE_VARS[key]) : "";
+    });
+  }
+
+  function recipeDetail(a) {
+    var tmpl = a.body || "";
+    return (
+      '<div class="body-label">Prompt template</div><pre>' + highlightPlaceholders(tmpl) + "</pre>" +
+      '<div class="body-label">Example with sample project values</div>' +
+      '<pre class="example">' + renderExample(tmpl) + "</pre>"
+    );
+  }
+
+  // Minimal, in-house shell tokenizer (comments / quoted strings / $vars /
+  // a fixed keyword list) -- a handful of regex passes, not a real parser,
+  // matching the site's no-framework/no-CDN doctrine. Every character is
+  // escaped before insertion; only the wrapping <span> tags are trusted.
+  var SHELL_TOKEN_RE = /(#.*$)|("(?:[^"\\]|\\.)*"|'[^']*')|(\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?!$-])|\b(if|then|elif|else|fi|for|in|do|done|while|case|esac|function|return|exit|local|export|set)\b/gm;
+  function highlightShell(code) {
+    var out = [], last = 0, m;
+    SHELL_TOKEN_RE.lastIndex = 0;
+    while ((m = SHELL_TOKEN_RE.exec(code))) {
+      if (m.index > last) out.push(escapeHTML(code.slice(last, m.index)));
+      var cls = m[1] ? "tok-c" : m[2] ? "tok-s" : m[3] ? "tok-v" : "tok-k";
+      out.push('<span class="' + cls + '">' + escapeHTML(m[0]) + "</span>");
+      last = SHELL_TOKEN_RE.lastIndex;
+    }
+    out.push(escapeHTML(code.slice(last)));
+    return out.join("");
+  }
+
+  function capRow(label, valueText, note) {
+    return '<div class="cap-row"><span class="cap-label">' + escapeHTML(label) + ':</span> ' +
+      '<span class="cap-val">' + escapeHTML(valueText) + "</span> " +
+      '<span class="cap-note">' + escapeHTML(note) + "</span></div>";
+  }
+
+  // Mirrors cmd/commandem/pluginmarket.go's printCapabilityBox wording
+  // EXACTLY for the network row's enforced phrasing, because that wording is
+  // only honest for a plugin actually run through the moderated marketplace
+  // rail (internal/recipehub/plugin.go) under its deny-network sandbox. The
+  // catalog's example plugins never go through that rail (see
+  // docs/plugin-security.md + the design doc's safety disclosure), so every
+  // row here reads "(declared, not enforced)" -- including network.
+  function capabilityBox(a) {
+    var c = a.capabilities || {};
+    var rows = [];
+    rows.push(capRow("network", c.network ? "yes" : "no", "(declared, not enforced)"));
+    [["read_project", "read project"], ["write_project", "write project"], ["read_support", "read support"],
+     ["write_support", "write support"], ["read_home", "read home"], ["write_home", "write home"]].forEach(function (pair) {
+      if (c[pair[0]] === undefined) return;
+      rows.push(capRow(pair[1], c[pair[0]] ? "yes" : "no", "(declared, not enforced)"));
+    });
+    if (c.exec && c.exec.length) rows.push(capRow("exec", c.exec.join(", "), "(declared, not enforced)"));
+    if (c.env && c.env.length) rows.push(capRow("env", c.env.join(", "), "(declared, not enforced)"));
+    return '<div class="cap-box">' + rows.join("") + "</div>";
+  }
+
+  function pluginDetail(a) {
+    var html = "";
+    if (a.example_plugin) {
+      html += '<p class="dlg-hint">Example plugin -- hand-dropped per <code>examples/plugins/README.md</code>, ' +
+        "never moderated or run through the sandboxed marketplace rail (see docs/plugin-security.md). " +
+        "The capabilities below are what the catalog declares for legibility; even &quot;no&quot; here is " +
+        "not enforced by any sandbox -- that enforcement exists only for a plugin installed off the " +
+        "moderated registry.</p>";
+    } else if (a.sourceUnavailable) {
+      html += '<p class="dlg-hint">Source is unavailable in this catalog response. Inspect the package ' +
+        "source and declared permissions before installing. No source review is certified here.</p>";
+    }
+    if (a.interpreter) html += '<p class="dlg-hint">Interpreter: <code>' + escapeHTML(a.interpreter) + "</code></p>";
+    html += capabilityBox(a);
+    html += '<div class="body-label">Source (review before install)</div>' +
+      "<pre>" + (a.body ? highlightShell(a.body) : escapeHTML("No source supplied by this catalog entry.")) + "</pre>";
+    return html;
+  }
+
+  function evalCasesBlock(a) {
+    var list = a.eval_case_list;
+    if (!list || !list.length) return "";
+    var items = list.map(function (c) {
+      var expect = (c.expect_contains || []).map(function (s) { return "<code>" + escapeHTML(s) + "</code>"; }).join(", ");
+      return "<li><code>" + escapeHTML(c.prompt) + "</code>" +
+        (expect ? '<span class="eval-expect">Pass requires mentioning: ' + expect + "</span>" : "") + "</li>";
+    }).join("");
+    return '<div class="body-label">Eval cases (<code>commandem measure --skill</code>)</div>' +
+      '<ul class="eval-list">' + items + "</ul>";
+  }
+
+  function skillDetail(a) {
+    var html = "";
+    if (a.sourceUnavailable) {
+      html += '<p class="dlg-hint">Skill contents are unavailable in this catalog response. Inspect the ' +
+        "package before installing; its displayed verdict does not certify your use case.</p>";
+    }
+    html += evalCasesBlock(a);
+    html += '<div class="body-label">SKILL.md</div>' +
+      "<pre>" + escapeHTML(a.body || "No source supplied by this catalog entry.") + "</pre>";
+    return html;
+  }
+
+  function detailKey(a) { return a.kind + "-" + a.name; }
+
+  function openDetail(a, triggerEl) {
+    var dlg = document.getElementById("detail");
+    if (dlg.open && dlg.dataset.current === detailKey(a)) return; // already showing this item
+    lastTrigger = triggerEl || null;
+    dlg.dataset.current = detailKey(a);
+
+    document.getElementById("dlg-title").textContent = displayTitle(a);
+    document.getElementById("dlg-slug").textContent = a.name;
     var badges = document.getElementById("dlg-badges");
     badges.innerHTML = "";
     badges.appendChild(badge(KIND_LABEL[a.kind] || a.kind, "kind " + a.kind));
     if (a.category && a.category !== "analysis") badges.appendChild(badge(a.category));
     if (a.source === "community") badges.appendChild(badge("community", "community"));
+    if (a.eval_cases) badges.appendChild(badge("◆ measurable · " + a.eval_cases + " cases", "measured"));
+    if (a.verdict && a.verdict.verdict) badges.appendChild(verdictBadge(a.verdict));
     (a.tags || []).forEach(function (t) { badges.appendChild(badge("#" + t, "tag")); });
+
+    var desc = document.getElementById("dlg-desc");
+    if (a.description) { desc.textContent = a.description; desc.hidden = false; } else { desc.hidden = true; }
+
     var cmd = a.install || "";
     var hint = document.getElementById("dlg-hint");
-    if (a.kind === "plugin") {
-      hint.textContent = a.sourceUnavailable ? "Source is unavailable in this catalog response. Inspect the package source and declared permissions before installing. No source review is certified here." : "A plugin is executable code. Inspect its source and permissions before installing. Managed network-off confinement is platform-specific; a disclosed unconfined override is not a sandbox.";
-      hint.hidden = false;
-    } else if (a.kind === "skill") {
-      hint.textContent = a.sourceUnavailable ? "Skill contents are unavailable in this catalog response. Inspect the package before installing; its displayed verdict does not certify your use case." : "A skill supplies agent instructions. This catalog does not certify provider compatibility, tool permissions or effectiveness for your task.";
-      hint.hidden = false;
-    } else if (a.source === "community") {
+    if (a.source === "community" && a.kind === "recipe") {
       hint.textContent = "Community recipe. Save the template below as " + a.name + ".md, then import it.";
       hint.hidden = false;
-    } else { hint.hidden = true; }
+    } else {
+      hint.hidden = true; // kind-specific hints render inside dlg-content for plugin/skill
+    }
     document.getElementById("dlg-cmd").textContent = cmd;
-    document.getElementById("dlg-body-label").textContent = BODY_LABEL[a.kind] || "";
-    document.getElementById("dlg-body").textContent = a.body || "No source supplied by this catalog entry.";
-    document.getElementById("copy-body").disabled = !a.body;
     document.getElementById("copy-cmd").onclick = function () { copy(cmd, this); };
+
+    var content = document.getElementById("dlg-content");
+    content.innerHTML = a.kind === "recipe" ? recipeDetail(a) : a.kind === "plugin" ? pluginDetail(a) : skillDetail(a);
+
+    document.getElementById("copy-body").disabled = !a.body;
     document.getElementById("copy-body").onclick = function () { copy(a.body || "", this); };
-    document.getElementById("detail").showModal();
+
+    if (!dlg.open) dlg.showModal();
+    history.replaceState(null, "", "#" + detailKey(a));
+  }
+
+  function closeDetail() {
+    var dlg = document.getElementById("detail");
+    if (dlg.open) dlg.close();
   }
 
   function copy(text, btn) { return CommandemSite.copy(text, btn); }
 
+  function openFromHash() {
+    var hash = (location.hash || "").replace(/^#/, "");
+    if (!hash) return;
+    var sep = hash.indexOf("-");
+    if (sep < 0) return;
+    var item = findItem(hash.slice(0, sep), hash.slice(sep + 1));
+    if (item) openDetail(item, null);
+  }
+
   function wire() {
     document.getElementById("search").addEventListener("input", function () { state.q = this.value.trim().toLowerCase(); render(); });
-    document.getElementById("dlg-close").addEventListener("click", function () { document.getElementById("detail").close(); });
+    document.getElementById("dlg-close").addEventListener("click", closeDetail);
+    // The native <dialog> fires "close" for BOTH the close button above and
+    // the browser's own Esc handling -- one place to restore focus and clear
+    // the deep-link hash, so Esc isn't a second, divergent code path.
+    document.getElementById("detail").addEventListener("close", function () {
+      this.dataset.current = "";
+      history.replaceState(null, "", location.pathname + location.search);
+      if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus();
+      lastTrigger = null;
+    });
   }
 
   // The live registry (build-gallery.py injects the URL; empty disables the
@@ -405,6 +717,14 @@
   // the baked set (never shadowing a builtin, keyed by kind:name), so the
   // storefront reflects the deployed marketplace without a rebuild -- including
   // each skill's measured VERDICT. A registry that is down is a no-op.
+  //
+  // Status line: CommandemSite.registry() (site.js, shared) already writes
+  // in-flight / early-exit messages to #catalog-status; this ONLY overrides
+  // the post-fetch wording for the real 3-path registry call (never the
+  // early-return offline/misconfigured cases, which are already a complete,
+  // resolved statement) so a successful check clears to nothing rather than
+  // leaving a permanent, uninformative sentence on screen (the owner's
+  // "permanent fake loading line" finding).
   function mergeRegistry(baked, done) {
     var url = (REGISTRY_URL || "").replace(/\/+$/, "");
     if (!url || url.indexOf("__") === 0) { done(baked); return; }
@@ -416,21 +736,27 @@
         if (a.name && !seen[k]) { seen[k] = 1; baked.push(a); }
       });
     }
-    CommandemSite.registry(url, ["/v1/recipes", "/v1/plugins", "/v1/skills"]).then(function (rows) {
+    var paths = ["/v1/recipes", "/v1/plugins", "/v1/skills"];
+    CommandemSite.registry(url, paths).then(function (rows) {
       (rows[0] && rows[0].recipes || []).forEach(function (e) {
         var rc = e.recipe || {};
-        add([{kind: "recipe", name: rc.name || e.slug, description: rc.description || "",
+        add([{kind: "recipe", name: rc.name || e.slug, title: rc.title || "", description: rc.description || "",
           category: rc.category || "community", tags: rc.tags || [], source: "community",
           install: "commandem recipe import " + (rc.name || e.slug) + ".md", body: rc.template || ""}]);
       });
       (rows[1] && rows[1].plugins || []).forEach(function (e) {
-        add([{kind: "plugin", name: e.slug, description: e.description || "", source: "community",
+        add([{kind: "plugin", name: e.slug, title: e.title || "", description: e.description || "", source: "community",
           install: "commandem plugins install " + e.slug, body: "", sourceUnavailable: true}]);
       });
       (rows[2] && rows[2].skills || []).forEach(function (e) {
-        add([{kind: "skill", name: e.slug, description: e.description || "", source: "community",
+        add([{kind: "skill", name: e.slug, title: e.title || "", description: e.description || "", source: "community",
           install: "commandem skills install " + e.slug, body: "", sourceUnavailable: true, verdict: e.verdict}]);
       });
+      if (rows.length === paths.length) {
+        var status = document.getElementById("catalog-status");
+        var ok = rows.every(function (r) { return r && Object.keys(r).length > 0; });
+        if (status) status.textContent = ok ? "" : "Community catalog unavailable right now; showing the bundled set.";
+      }
       done(baked);
     });
   }
