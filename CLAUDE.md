@@ -2696,12 +2696,21 @@ stripped, e.g. `RoadmapView.swift` -> stem `Roadmap` -> every `Roadmap*Tests`
 class); and a small always-run smoke set (`WireVocabTests`,
 `StreamArgumentsTests`, `RenderStormGuardTests` -- the wire-vocabulary
 contract, the stream decode contract, and the hot-read render-discipline
-regression gate, 21 methods total). An empty selection never means zero
-tests: the smoke set runs alone and the hook says so explicitly.
-`COMMANDEM_FULL_SWIFT_TEST=1` is the named escape hatch back to the full
-suite at commit time. The full, unfiltered suite now lives at the MERGE
-BATCH instead: the integration lane runs `make swift-test-full` once before
-landing a batch of workbench commits, not on every individual commit.
+regression gate -- plus, since 2026-10-21, `AgentCopyGuardTests` and
+`ResetCompletenessTests`, two REPO-WIDE scanners that any file can break
+regardless of its own stem/test coverage: no hardcoded selected-agent copy
+anywhere under Sources/, and every live @AppStorage key classified for
+Settings reset. A full `make swift-test-full` run on main found 15 real
+findings across both that had shipped through several commits' focused,
+stem-matched runs -- neither scanner's own file had changed, and no touched
+file's stem matched either class, so the old 3-class set never caught them.
+25 methods total, ~16s added by the two new classes' real-file/key scan.
+An empty selection never means zero tests: the smoke set runs alone and the
+hook says so explicitly. `COMMANDEM_FULL_SWIFT_TEST=1` is the named escape
+hatch back to the full suite at commit time. The full, unfiltered suite now
+lives at the MERGE BATCH instead: the integration lane runs `make
+swift-test-full` once before landing a batch of workbench commits, not on
+every individual commit.
 
 **Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
 SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
