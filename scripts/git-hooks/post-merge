@@ -21,6 +21,15 @@
 # merge and installs. `git pull --rebase` does not: a rebase replays commits
 # via post-commit (not post-merge) and creates no merge, so nothing here
 # runs for it -- each replayed commit's own post-commit fires individually.
+#
+# COMMANDEM_HOOK_VIA_POST_MERGE=1 tells the delegated post-commit call that
+# the merge commit it's building the range from ALREADY EXISTS (post-merge
+# never fires otherwise), so post-commit's own mid-merge MERGE_HEAD guard
+# doesn't apply here even if MERGE_HEAD is still on disk -- a real
+# non-fast-forward `git merge` on main leaves it there for a moment past
+# when this hook runs (verified empirically), and without this marker that
+# guard swallowed the install/hooks-reinstall for every such merge
+# (2026-10-20; see test/e2e/posthooks_test.go).
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
@@ -36,4 +45,4 @@ git rev-parse -q --verify ORIG_HEAD >/dev/null 2>&1 || exit 0
 
 hookdir="$(git rev-parse --git-path hooks)"
 [ -x "$hookdir/post-commit" ] || exit 0
-COMMANDEM_HOOK_RANGE="ORIG_HEAD..HEAD" exec "$hookdir/post-commit"
+COMMANDEM_HOOK_RANGE="ORIG_HEAD..HEAD" COMMANDEM_HOOK_VIA_POST_MERGE=1 exec "$hookdir/post-commit"
