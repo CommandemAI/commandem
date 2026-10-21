@@ -380,7 +380,7 @@ func TestStatusJSONCarriesSummaryAdditively(t *testing.T) {
 		Attention: 2, Active: 1, Quiet: 3,
 		AttentionProjects: []string{"API", "Web"}, StateAvailable: true,
 	}
-	out, err := wrapStatusJSON(nil, nil, nil, nil, summary)
+	out, err := wrapStatusJSON(nil, nil, nil, nil, nil, summary)
 	if err != nil {
 		t.Fatal(err)
 	}
