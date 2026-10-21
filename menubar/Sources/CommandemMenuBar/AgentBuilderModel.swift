@@ -247,6 +247,23 @@ private struct AgentCompileWire: Decodable {
     let compile: AgentCompileResult
 }
 
+/// `agents <project> --source <name> --json`'s `source` object
+/// (cmd/commandem/agentsdef.go's `agentSourceResult`, U2's Raw-toggle
+/// backend). The EXACT stored bytes of the definition -- whichever of the
+/// three encodings it actually lives in -- never a re-encode. Swift never
+/// parses `data`; it is only ever displayed, read-only, in
+/// `CommandemSourceEditor`.
+struct AgentSourceResult: Decodable, Equatable {
+    let slug: String
+    let path: String
+    let format: String
+    let data: String
+}
+
+private struct AgentSourceWire: Decodable {
+    let source: AgentSourceResult
+}
+
 @MainActor @Observable
 final class AgentBuilderModel {
     private(set) var templates: [AgentTemplateInfo] = []
@@ -259,7 +276,28 @@ final class AgentBuilderModel {
     private(set) var validation: AgentValidateResult? = nil
     private(set) var compilePreview: AgentCompileResult? = nil
 
+    // U2: the Raw toggle (local source + Managed Agents export preview) and
+    // the explicit, separate Apply action over a compile preview that was
+    // already shown. Each has its own loading/error pair (not folded into
+    // `creating`/`createError`) because they're triggered independently --
+    // flipping to the Raw tab must never block on, or clear, the create
+    // flow's own state.
+    private(set) var loadingSource = false
+    private(set) var source: AgentSourceResult? = nil
+    private(set) var sourceError = ""
+
+    private(set) var loadingManagedExport = false
+    private(set) var managedExport = ""
+    private(set) var managedExportError = ""
+
+    private(set) var applying = false
+    private(set) var applyError = ""
+    private(set) var applyResult: AgentCompileResult? = nil
+
     private var generation = 0
+    private var sourceGeneration = 0
+    private var managedExportGeneration = 0
+    private var compileGeneration = 0
 
     /// Snapshot-harness seeding: a loaded template list with no CLI round trip.
     func seedFixture(templates: [AgentTemplateInfo]) {
@@ -276,6 +314,21 @@ final class AgentBuilderModel {
         self.created = created
         self.validation = validation
         self.compilePreview = compilePreview
+    }
+
+    /// Snapshot-harness seeding: the Raw tab's two read-only texts, with no
+    /// CLI round trip.
+    func seedSource(_ source: AgentSourceResult) {
+        self.source = source
+    }
+    func seedManagedExport(_ text: String) {
+        managedExport = text
+    }
+    /// Snapshot-harness seeding: the Compile tab's preview for an EXISTING
+    /// agent being inspected (not one just created -- `seedCreated` already
+    /// covers that case), with no CLI round trip.
+    func seedCompilePreview(_ preview: AgentCompileResult) {
+        compilePreview = preview
     }
 
     func loadTemplates(path: String?) async {
@@ -362,6 +415,98 @@ final class AgentBuilderModel {
             return nil
         }
         return wire.compile
+    }
+
+    /// Loads the Raw tab's LOCAL definition text: the exact on-disk bytes of
+    /// `slug`, in whichever encoding it actually lives in. `generation`-
+    /// guarded the same way `loadTemplates` is, so flipping between two
+    /// agents quickly can't have a slow first load overwrite a faster
+    /// second one.
+    func loadSource(path: String?, project: String, slug: String) async {
+        guard let path else { source = nil; return }
+        sourceGeneration += 1
+        let request = sourceGeneration
+        loadingSource = true
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--source", slug, "--json"])
+        guard request == sourceGeneration else { return }
+        loadingSource = false
+        guard let data = result.output.data(using: .utf8),
+              let wire = decodeJSON(AgentSourceWire.self, from: data, context: "agent-source") else {
+            source = nil
+            sourceError = Self.plainLanguageError(result, fallback: "Reading this agent's definition failed.")
+            return
+        }
+        source = wire.source
+        sourceError = ""
+    }
+
+    /// Loads the Raw tab's SECOND, Managed-Agents-export preview: `--export
+    /// --to managed-agents` prints the canonical wire object directly (no
+    /// `--json` envelope -- that flag means something different elsewhere on
+    /// this verb, see cmdAgentsExport), so this captures stdout as-is rather
+    /// than decoding a typed shape.
+    func loadManagedExport(path: String?, project: String, slug: String) async {
+        guard let path else { managedExport = ""; return }
+        managedExportGeneration += 1
+        let request = managedExportGeneration
+        loadingManagedExport = true
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--export", slug, "--to", "managed-agents"])
+        guard request == managedExportGeneration else { return }
+        loadingManagedExport = false
+        guard result.ok else {
+            managedExport = ""
+            managedExportError = Self.plainLanguageError(result,
+                fallback: "Previewing the Managed Agents export failed.")
+            return
+        }
+        managedExport = result.output
+        managedExportError = ""
+    }
+
+    /// Loads (or refreshes) the Compile tab's dry-run preview for an
+    /// arbitrary slug -- used when the Inspector is showing an EXISTING
+    /// agent (a template-created one already gets its first preview inline
+    /// from `createFromTemplate`; this re-fetches the same thing, which is
+    /// idempotent). Generation-guarded like `loadSource`.
+    func loadCompilePreview(path: String?, project: String, slug: String, engine: String = "all") async {
+        compileGeneration += 1
+        let request = compileGeneration
+        let result = await compile(path: path, project: project, slug: slug, engine: engine)
+        guard request == compileGeneration else { return }
+        compilePreview = result
+    }
+
+    /// The explicit, separate write action a compile PREVIEW (dry-run,
+    /// already shown to the user) graduates into: `--compile --apply`, with
+    /// `--force` only ever sent when the caller passed it, which the sheet
+    /// only does after the user has seen the hand-authored-file warning and
+    /// opted in. Never implicit -- nothing here runs unless this method is
+    /// called, and it is only ever called from an explicit "Apply" tap.
+    @discardableResult
+    func applyCompile(path: String?, project: String, slug: String,
+                      engine: String = "all", force: Bool = false) async -> Bool {
+        guard let path, !applying else { return false }
+        applying = true
+        applyError = ""
+        defer { applying = false }
+        var args = ["agents", project, "--compile", slug, "--engine", engine, "--apply", "--json"]
+        if force { args.append("--force") }
+        let result = await CommandemExec.capture(commandemPath: path, args)
+        guard let data = result.output.data(using: .utf8),
+              let wire = decodeJSON(AgentCompileWire.self, from: data, context: "agent-compile-apply") else {
+            applyError = Self.plainLanguageError(result, fallback: "Writing the compiled files failed.")
+            return false
+        }
+        applyResult = wire.compile
+        compilePreview = wire.compile
+        let stillRefused = wire.compile.targets.contains { $0.files.contains { $0.refused } }
+        if stillRefused {
+            applyError = "Some files are hand-authored (no commandem marker) and were left untouched."
+            return false
+        }
+        return true
     }
 
     /// Translates a few known CLI refusals into plain language; everything

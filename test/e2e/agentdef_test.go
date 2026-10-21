@@ -449,6 +449,101 @@ func TestAgentdefValidateExportConvert(t *testing.T) {
 	}
 }
 
+// TestAgentdefSourceShowsRawDefinition drives the Agent Builder U2 Raw-toggle
+// backend end to end: `--source <name>` must print the EXACT bytes stored on
+// disk (never a re-encode -- Document.Data, not a typed round-trip through
+// Encode), in whichever of the three encodings the definition actually
+// lives in, and must refuse cleanly for a name with no commandem.agent
+// definition at all (a legacy .claude/agents/*.md-only persona, say).
+func TestAgentdefSourceShowsRawDefinition(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := c.gitRepo("agentdef-source")
+	if _, stderr, code := c.run("agents", "agentdef-source", "--create", "Raw Bot", "--template", "blank"); code != 0 {
+		t.Fatalf("create: exit %d: %s", code, stderr)
+	}
+
+	tomlPath := filepath.Join(dir, ".commandem", "agents", "raw-bot.toml")
+	want, err := os.ReadFile(tomlPath)
+	if err != nil {
+		t.Fatalf("read the definition this test is about to ask the CLI for: %v", err)
+	}
+
+	out, stderr, code := c.run("agents", "agentdef-source", "--source", "raw-bot", "--json")
+	if code != 0 {
+		t.Fatalf("--source --json: exit %d: %s", code, stderr)
+	}
+	var resp struct {
+		Source struct {
+			Slug   string `json:"slug"`
+			Path   string `json:"path"`
+			Format string `json:"format"`
+			Data   string `json:"data"`
+		} `json:"source"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("decode --source --json: %v\n%s", err, out)
+	}
+	if resp.Source.Slug != "raw-bot" {
+		t.Errorf("expected slug raw-bot, got %q", resp.Source.Slug)
+	}
+	if resp.Source.Format != "toml" {
+		t.Errorf("expected format toml, got %q", resp.Source.Format)
+	}
+	if resp.Source.Path != filepath.Join(".commandem", "agents", "raw-bot.toml") {
+		t.Errorf("expected a project-relative path, got %q", resp.Source.Path)
+	}
+	if resp.Source.Data != string(want) {
+		t.Fatalf("--source did not print the exact on-disk bytes.\nwant:\n%s\ngot:\n%s", want, resp.Source.Data)
+	}
+
+	// Plain (non-JSON) mode prints just the raw bytes to stdout.
+	plain, stderr, code := c.run("agents", "agentdef-source", "--source", "raw-bot")
+	if code != 0 {
+		t.Fatalf("--source (plain): exit %d: %s", code, stderr)
+	}
+	if plain != string(want) {
+		t.Fatalf("plain --source did not print the exact on-disk bytes.\nwant:\n%s\ngot:\n%s", want, plain)
+	}
+
+	// A name with no commandem.agent definition (a legacy-only persona, or a
+	// typo) refuses cleanly rather than printing something misleading.
+	if _, stderr, code := c.run("agents", "agentdef-source", "--source", "no-such-agent", "--json"); code != 1 {
+		t.Fatalf("expected --source for an absent definition to exit 1, got %d: %s", code, stderr)
+	}
+
+	// --convert to YAML, then --source must report the NEW encoding and the
+	// NEW exact bytes -- proving this reads the resolved source, not a
+	// cached TOML assumption.
+	if _, stderr, code := c.run("agents", "agentdef-source", "--convert", "raw-bot", "--to", "yaml"); code != 0 {
+		t.Fatalf("convert to yaml: exit %d: %s", code, stderr)
+	}
+	yamlPath := filepath.Join(dir, ".commandem", "agents", "raw-bot.yaml")
+	wantYAML, err := os.ReadFile(yamlPath)
+	if err != nil {
+		t.Fatalf("read the converted yaml definition: %v", err)
+	}
+	out2, stderr, code := c.run("agents", "agentdef-source", "--source", "raw-bot", "--json")
+	if code != 0 {
+		t.Fatalf("--source --json after convert: exit %d: %s", code, stderr)
+	}
+	var resp2 struct {
+		Source struct {
+			Format string `json:"format"`
+			Data   string `json:"data"`
+		} `json:"source"`
+	}
+	if err := json.Unmarshal([]byte(out2), &resp2); err != nil {
+		t.Fatalf("decode --source --json after convert: %v\n%s", err, out2)
+	}
+	if resp2.Source.Format != "yaml" {
+		t.Errorf("expected format yaml after convert, got %q", resp2.Source.Format)
+	}
+	if resp2.Source.Data != string(wantYAML) {
+		t.Fatalf("--source after convert did not follow the resolved yaml source")
+	}
+}
+
 // TestAgentdefTeamPersonaTemplatesCompileAllEngines drives the real shipped
 // binary's `--compile <name> --engine all` dry-run for every TEAM PERSONAS
 // template added by Mission 778 task t-33230cfa, the same CLI path

@@ -4537,7 +4537,10 @@ enum Snapshot {
         // alongside a template picked from the real built-in set, before and
         // after a create. Real template names/descriptions (not placeholder
         // text) so the gallery-to-be (U2) has an honest row shape to design
-        // against.
+        // against. U2 expands this to the gallery (search + category
+        // sections over a representative slice of all 20 real templates,
+        // spanning Recurring/Claude/Codex/General purpose), the Raw toggle,
+        // and the DiffDoc-style compile preview.
         let builderTemplates = [
             AgentTemplateInfo(slug: "blank", name: "Blank",
                               description: "A blank starting point with the core toolset, under the fleet policy.",
@@ -4554,15 +4557,44 @@ enum Snapshot {
             AgentTemplateInfo(slug: "feedback-triager", name: "Feedback Triager",
                               description: "Keeps the owner feedback ledger current: files new feedback, flags repeated asks, and never lets a decision go unrecorded.",
                               engine: "claude", hasSchedule: true),
+            AgentTemplateInfo(slug: "bug-repro", name: "Bug repro",
+                              description: "Reproduces a reported bug as a new failing test, with repro steps and a linked issue draft. Never fixes it.",
+                              hasOutcome: true, hasArtifact: true),
+            AgentTemplateInfo(slug: "spec-extractor", name: "Spec extractor",
+                              description: "Extracts typed tasks from issues, notes and chats into a JSON array the owner reviews before applying.",
+                              hasOutcome: true, hasArtifact: true),
+            AgentTemplateInfo(slug: "stack-monitor", name: "Stack monitor",
+                              description: "Weekly what-changed brief over dependencies, agent CLI versions, vulnerabilities, and release notes. Never fixes.",
+                              hasOutcome: true, hasSchedule: true, hasArtifact: true),
+            AgentTemplateInfo(slug: "weekly-retro", name: "Weekly retro",
+                              description: "Synthesizes the week's roadmap Missions, receipts and merges into a single-user retro doc.",
+                              hasOutcome: true, hasSchedule: true, hasArtifact: true),
         ]
         trace("58i-agent-builder")
-        shot("58i-agent-builder", into: dir, size: CGSize(width: 700, height: 540)) {
+        shot("58i-agent-builder", into: dir, size: CGSize(width: 880, height: 760)) {
             AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
                               templates: builderTemplates, preselect: builderTemplates[1],
                               name: "Deep researcher")
         }
+        let deepResearcherCompile = AgentCompileResult(slug: "deep-researcher", applied: false, targets: [
+            .init(target: "claude", files: [
+                .init(path: ".claude/agents/deep-researcher.md", status: "current"),
+            ]),
+            .init(target: "codex", files: [
+                .init(path: ".codex/agents/deep-researcher.toml", status: "new"),
+            ], warnings: [
+                .init(field: "mcp_servers", message: "not settable per-agent; configure ~/.codex/config.toml instead"),
+            ]),
+            .init(target: "gemini", files: [
+                .init(path: ".gemini/agents/deep-researcher.md", status: "new"),
+            ]),
+            .init(target: "antigravity", files: [
+                .init(path: ".agents/agents/deep-researcher/agent.md", status: "unmarked"),
+            ]),
+            .init(target: "local", files: []),
+        ])
         trace("58j-agent-builder-created")
-        shot("58j-agent-builder-created", into: dir, size: CGSize(width: 700, height: 540)) {
+        shot("58j-agent-builder-created", into: dir, size: CGSize(width: 880, height: 760)) {
             AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
                               templates: builderTemplates, preselect: builderTemplates[1],
                               name: "Deep researcher",
@@ -4571,17 +4603,73 @@ enum Snapshot {
                                                        template: "deep-researcher", project: "Commandem"),
                                 AgentValidateResult(slug: "deep-researcher", valid: true,
                                     gate: .init(path: ".commandem/gates/deep-researcher.json", valid: true, claims: 2)),
-                                AgentCompileResult(slug: "deep-researcher", applied: false, targets: [
-                                    .init(target: "claude", files: [
-                                        .init(path: ".claude/agents/deep-researcher.md", status: "new"),
-                                    ]),
-                                    .init(target: "codex", files: [
-                                        .init(path: ".codex/agents/deep-researcher.toml", status: "new"),
-                                    ], warnings: [
-                                        .init(field: "mcp_servers", message: "not settable per-agent; configure ~/.codex/config.toml instead"),
-                                    ]),
-                                ])
-                              ))
+                                deepResearcherCompile
+                              ),
+                              inspectorTab: .compile)
+        }
+        // U2: the gallery search box narrowed to "research" (one match
+        // across the representative slice above), proving the search +
+        // category-section shell renders with a real, non-trivial filter.
+        trace("58k-agent-builder-gallery-search")
+        shot("58k-agent-builder-gallery-search", into: dir, size: CGSize(width: 580, height: 440)) {
+            AgentTemplateGallery(templates: builderTemplates, selected: builderTemplates[1],
+                                 initialQuery: "research")
+                .padding()
+        }
+        // U2: the Raw toggle on the local definition -- real TOML text (not
+        // placeholder), read-only in CommandemSourceEditor.
+        let deepResearcherRaw = AgentSourceResult(
+            slug: "deep-researcher", path: ".commandem/agents/deep-researcher.toml", format: "toml",
+            data: """
+            schema  = "commandem.agent"
+            version = 1
+            name        = "Deep researcher"
+            slug        = "deep-researcher"
+            description = "Conducts multi-step web research with source synthesis and citations."
+            system      = '''
+            You are a Deep Researcher. Decompose the question into 3-5
+            sub-questions, read primary sources in full, and cite inline.
+            '''
+
+            [routing]
+            role = "worker"
+
+            [permissions]
+            mode = "edit"
+            allow_web = true
+
+            [[tools]]
+            name = "web_fetch"
+            """)
+        trace("58l-agent-builder-raw")
+        shot("58l-agent-builder-raw", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Deep researcher",
+                              created: (
+                                AgentCreatedDefinition(slug: "deep-researcher", name: "Deep researcher",
+                                                       template: "deep-researcher", project: "Commandem"),
+                                AgentValidateResult(slug: "deep-researcher", valid: true),
+                                deepResearcherCompile
+                              ),
+                              inspectorTab: .raw, rawMode: .local,
+                              rawSource: deepResearcherRaw)
+        }
+        // U2: the compile preview as one document, reached by tapping an
+        // EXISTING agent in the left list (not one just created) -- every
+        // engine target, a `new`/`current`/`unmarked` status per file, and
+        // a warning line, never a per-file SwiftUI row.
+        let codeReviewerCompile = AgentCompileResult(slug: "code-reviewer", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/code-reviewer.md", status: "current")]),
+            .init(target: "codex", files: [.init(path: ".codex/agents/code-reviewer.toml", status: "unmarked")]),
+        ])
+        trace("58m-agent-builder-compile-preview")
+        shot("58m-agent-builder-compile-preview", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .compile,
+                              compilePreview: codeReviewerCompile)
         }
         // Mission 662: realistic long titles must remain one compact row. The
         // pane's own tab has no close button; overflow never hides the add control.

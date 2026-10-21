@@ -1,0 +1,100 @@
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+// Agent Builder compile preview (Mission m-ad137ec2 task t-761b418c, U2
+// slice). Covers `AgentCompileDoc.build`'s pure document-text contract --
+// the ONE-document render the design doc's affordance ledger calls for
+// ("Compile preview | Compile | `DiffDoc` (one document) | per-file
+// collapse becomes headers in one document") -- without mounting a view:
+// every assertion reads the built `AttributedString`'s plain-text content
+// (`String(attributed.characters)`), the same way DiffDocTests would.
+final class AgentBuilderCompileViewTests: XCTestCase {
+
+    private func plain(_ a: AttributedString) -> String { String(a.characters) }
+
+    func testEmptyTargetsReportsNoCompileTargets() {
+        let result = AgentCompileResult(slug: "blank", applied: false, targets: [])
+        XCTAssertTrue(plain(AgentCompileDoc.build(result)).contains("No compile targets"))
+    }
+
+    func testDryRunListsEveryTargetHeaderAndFile() {
+        let result = AgentCompileResult(slug: "deep-researcher", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/deep-researcher.md", status: "new")]),
+            .init(target: "codex", files: [.init(path: ".codex/agents/deep-researcher.toml", status: "current")]),
+        ])
+        let text = plain(AgentCompileDoc.build(result))
+        XCTAssertTrue(text.contains("[claude]"))
+        XCTAssertTrue(text.contains(".claude/agents/deep-researcher.md"))
+        XCTAssertTrue(text.contains("would create"), "a \"new\" dry-run file reads as a plain English verb, not a raw status code")
+        XCTAssertTrue(text.contains("[codex]"))
+        XCTAssertTrue(text.contains("unchanged"))
+        XCTAssertFalse(text.contains("These files have been written"),
+            "a dry run (applied=false) must never claim anything was written")
+        XCTAssertTrue(text.contains("Nothing has been written yet"))
+    }
+
+    func testAppliedResultReportsWrittenAndRefused() {
+        let result = AgentCompileResult(slug: "deep-researcher", applied: true, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/x.md", status: "new", written: true)]),
+            .init(target: "codex", files: [.init(path: ".codex/agents/x.toml", status: "unmarked", refused: true)]),
+        ])
+        let text = plain(AgentCompileDoc.build(result))
+        XCTAssertTrue(text.contains("written"))
+        XCTAssertTrue(text.contains("refused (hand-authored)"))
+        XCTAssertTrue(text.contains("have been written"))
+        XCTAssertFalse(text.contains("Nothing has been written yet"))
+    }
+
+    func testWarningsAreListedUnderTheirTarget() {
+        let result = AgentCompileResult(slug: "release-manager", applied: false, targets: [
+            .init(target: "codex",
+                  files: [.init(path: ".codex/agents/release-manager.toml", status: "new")],
+                  warnings: [.init(field: "mcp_servers", message: "not settable per-agent")]),
+        ])
+        let text = plain(AgentCompileDoc.build(result))
+        XCTAssertTrue(text.contains("mcp_servers"))
+        XCTAssertTrue(text.contains("not settable per-agent"))
+    }
+
+    func testWarningsBeyondTheCapCollapseIntoAMoreLine() {
+        let many = (0..<(AgentCompileDoc.maxWarnings + 5)).map {
+            AgentCompileResult.Warning(field: "f\($0)", message: "m\($0)")
+        }
+        let result = AgentCompileResult(slug: "x", applied: false, targets: [
+            .init(target: "codex", files: [], warnings: many),
+        ])
+        let text = plain(AgentCompileDoc.build(result))
+        XCTAssertTrue(text.contains("5 more warning(s) not shown"))
+        // Every warning past the cap must be a HIDE, not a silent drop of an
+        // earlier one: the first warning is still present.
+        XCTAssertTrue(text.contains("f0"))
+    }
+
+    func testNoFileForTargetIsDisclosedNotBlank() {
+        let result = AgentCompileResult(slug: "blank", applied: false, targets: [
+            .init(target: "local", files: [], warnings: []),
+        ])
+        let text = plain(AgentCompileDoc.build(result))
+        XCTAssertTrue(text.contains("(no file for this target)"))
+    }
+
+    // MARK: - docKey (content-change detection, the DiffDoc.docKey precedent)
+
+    func testDocKeyStableForIdenticalResult() {
+        let result = AgentCompileResult(slug: "x", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "a", status: "new")]),
+        ])
+        XCTAssertEqual(AgentCompileDoc.docKey(result), AgentCompileDoc.docKey(result))
+    }
+
+    func testDocKeyChangesWhenAFileStatusChanges() {
+        let before = AgentCompileResult(slug: "x", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "a", status: "new")]),
+        ])
+        let after = AgentCompileResult(slug: "x", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "a", status: "current")]),
+        ])
+        XCTAssertNotEqual(AgentCompileDoc.docKey(before), AgentCompileDoc.docKey(after))
+    }
+}
