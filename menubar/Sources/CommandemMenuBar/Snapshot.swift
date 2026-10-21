@@ -479,12 +479,12 @@ enum Snapshot {
         // id ("gpt-5.6-sol") the project's other codex fixtures already use
         // (e.g. "21i-chat-context-header" below).
         func pane(chat: CommandemChat, agent: String = "claude",
-                  model modelID: String? = nil) -> ChatPaneView {
+                  model modelID: String? = nil, effort: String = "high") -> ChatPaneView {
             let resolvedModel = modelID ?? (agent == "codex" ? "gpt-5.6-sol" : "opus")
             return ChatPaneView(
                 project: "Composer redesign fixture", model: m, chat: chat,
                 mode: .constant("default"), chatModel: .constant(resolvedModel),
-                chatEffort: .constant("high"), chatAgent: .constant(agent),
+                chatEffort: .constant(effort), chatAgent: .constant(agent),
                 chatWorkbench: .constant(false), pick: .constant(.auto),
                 reloadNonce: .constant(0), findRequest: .constant(0))
         }
@@ -540,6 +540,19 @@ enum Snapshot {
         trace("composer-00f-codex-agent")
         shot("composer-00f-codex-agent", into: dir, size: CGSize(width: 820, height: 220)) {
             pane(chat: CommandemChat(), agent: "codex").composerBox
+        }
+
+        // Coordinator review round 4 (2026-10-21): every fixture above
+        // picks an explicit non-default model/effort, so none of them ever
+        // exercised the real, mostly-default state the owner's actual app
+        // is in most of the time -- exactly the gap that let the
+        // "Claude · Claude's default · Provi…" truncation reach a live
+        // capture unnoticed through three rounds of off-screen review.
+        // This fixture uses the real defaults (model "default", effort
+        // "default") so the chip-collapse fix has permanent coverage.
+        trace("composer-00g-default-values")
+        shot("composer-00g-default-values", into: dir, size: CGSize(width: 820, height: 220)) {
+            pane(chat: CommandemChat(), model: "default", effort: "default").composerBox
         }
     }
 
