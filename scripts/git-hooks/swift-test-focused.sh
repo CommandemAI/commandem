@@ -26,12 +26,24 @@
 #      "Roadmap", so every Roadmap*Tests.swift class runs (RoadmapDoneDocTests,
 #      RoadmapSearchTests, RoadmapGlanceProbeTests, ...).
 #   3. A fixed SMOKE set always runs, regardless of what changed: see
-#      SMOKE_CLASSES below. These are cheap (21 XCTest methods total) and
-#      guard the two classes of breakage a localized diff would not
-#      otherwise surface: the Go<->Swift wire-vocabulary contract
-#      (WireVocabTests), the stream decode contract (StreamArgumentsTests),
-#      and the hot-read render-discipline regression gate documented in
-#      CLAUDE.md's render-performance doctrine (RenderStormGuardTests).
+#      SMOKE_CLASSES below. These are cheap (25 XCTest methods total) and
+#      guard breakage a localized diff would not otherwise surface: the
+#      Go<->Swift wire-vocabulary contract (WireVocabTests), the stream
+#      decode contract (StreamArgumentsTests), the hot-read render-
+#      discipline regression gate documented in CLAUDE.md's
+#      render-performance doctrine (RenderStormGuardTests), and two
+#      REPO-WIDE scanners that any file can break regardless of its own
+#      stem/test coverage -- AgentCopyGuardTests (no hardcoded
+#      selected-agent copy anywhere under Sources/) and
+#      ResetCompletenessTests (every live @AppStorage key classified for
+#      Settings reset). Added 2026-10-21 after a full `make
+#      swift-test-full` run on main found 15 real issues across both (10
+#      hardcoded-"Claude"-copy sites in AgentBuilderSheet/LiveSnapshot/
+#      Snapshot.swift; 5 unclassified commandem.feed/news @AppStorage
+#      keys) that had shipped through several commits' focused,
+#      stem-matched runs -- neither scanner's own file changed, and no
+#      touched file's stem matched either test class, so rule 1/2
+#      selected neither.
 #   4. If rules 1-2 together select nothing (a change with no obviously
 #      related test -- e.g. a build script or a brand-new file with no
 #      sibling test yet), the smoke set runs ALONE and the hook says so
@@ -74,7 +86,8 @@ cd menubar || exit 1
 
 # Always-run smoke set -- see rule 3 above. Kept here, not in a separate
 # config file, so the list and its rationale never drift apart.
-SMOKE_CLASSES=(WireVocabTests StreamArgumentsTests RenderStormGuardTests)
+SMOKE_CLASSES=(WireVocabTests StreamArgumentsTests RenderStormGuardTests
+               AgentCopyGuardTests ResetCompletenessTests)
 
 if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
     if [ "$DRYRUN" = "1" ]; then
@@ -103,14 +116,32 @@ done
 # subclasses of ProjectPaneFindFixture and accepted XCTestCaseLike prefixes.
 # This is a static class selector, not a Swift type checker. Unknown/ambiguous
 # ancestors and cycles remain excluded; package+test compilation stays below.
-ALL_TEST_FILES="$(find Tests GestureSupport/Tests RelaunchSupport/Tests -name '*.swift' 2>/dev/null)"
+#
+# LOCALE: the awk scanner below walks source BYTE BY BYTE via substr(line, i,
+# 1) -- it wants a byte-oriented scan, not a locale-aware character one. A
+# Codex lane found that under an inherited UTF-8 locale (e.g.
+# LC_ALL=en_US.UTF-8, or an odd/unset LANG in some CI-shaped environments)
+# that same per-byte substr() walk makes awk attempt a multibyte-aware towc()
+# conversion, which dies outright on real non-ASCII content already in the
+# tree (ChatInteractionEvidenceTests.swift's arrow glyph: "awk: towc:
+# multibyte conversion failure") -- aborting the hook before any test runs,
+# with NO test executed at all (not even the smoke set). `./swiftpm.sh`
+# itself is a Swift invocation with its own, unrelated locale needs, so this
+# pins LC_ALL=C only on the text-processing commands in this selection
+# pipeline (find/awk/sort below), via a per-command `LC_ALL=C cmd...`
+# assignment prefix rather than exporting it process-wide -- swiftpm.sh's
+# later invocations keep whatever locale the caller/environment set. Verified: this exact selector exits 1
+# under en_US.UTF-8 before this fix and 0 with identical selection after,
+# both without and with LC_ALL/LANG explicitly unset (the described "odd/
+# unset LANG" shape) -- see the commit message for the exact repro.
+ALL_TEST_FILES="$(LC_ALL=C find Tests GestureSupport/Tests RelaunchSupport/Tests -name '*.swift' 2>/dev/null)"
 TEST_FILES=()
 while IFS= read -r tf; do
     [ -n "$tf" ] && TEST_FILES+=("$tf")
 done <<< "$ALL_TEST_FILES"
 CLASS_INDEX=""
 if [ -n "$ALL_TEST_FILES" ]; then
-    CLASS_INDEX="$(awk '
+    CLASS_INDEX="$(LC_ALL=C awk '
         function target(path, pieces, n, i, prefix) {
             n = split(path, pieces, "/")
             for (i = 1; i <= n; i++) {
@@ -231,7 +262,7 @@ if [ -n "$ALL_TEST_FILES" ]; then
 fi
 
 extract_classes() {
-    printf '%s\n' "$CLASS_INDEX" | awk -F '\t' -v file="$1" '$1 == file { print $2 }'
+    printf '%s\n' "$CLASS_INDEX" | LC_ALL=C awk -F '\t' -v file="$1" '$1 == file { print $2 }'
 }
 
 SELECTED=("${SMOKE_CLASSES[@]}")
@@ -302,12 +333,12 @@ UNIQUE_SELECTED=()
 while IFS= read -r line; do
     [ -n "$line" ] || continue
     UNIQUE_SELECTED+=("$line")
-done < <(printf '%s\n' "${SELECTED[@]+"${SELECTED[@]}"}" | sort -u)
+done < <(printf '%s\n' "${SELECTED[@]+"${SELECTED[@]}"}" | LC_ALL=C sort -u)
 UNIQUE_FOCUSED=()
 while IFS= read -r line; do
     [ -n "$line" ] || continue
     UNIQUE_FOCUSED+=("$line")
-done < <(printf '%s\n' "${FOCUSED[@]+"${FOCUSED[@]}"}" | sort -u)
+done < <(printf '%s\n' "${FOCUSED[@]+"${FOCUSED[@]}"}" | LC_ALL=C sort -u)
 
 if [ "$DRYRUN" != "1" ]; then
     echo "swift-test-focused: building (package + test targets)..."
@@ -320,7 +351,7 @@ if [ "${#FOCUSED[@]}" -eq 0 ]; then
          "${SMOKE_CLASSES[*]}). Full suite runs at the merge batch" \
          "(make swift-test-full)."
 else
-    n_files=$(printf '%s\n' "${CHANGED[@]+"${CHANGED[@]}"}" | sort -u | wc -l | tr -d ' ')
+    n_files=$(printf '%s\n' "${CHANGED[@]+"${CHANGED[@]}"}" | LC_ALL=C sort -u | wc -l | tr -d ' ')
     echo "swift-test-focused: focused: ${#UNIQUE_SELECTED[@]} classes" \
          "(${#UNIQUE_FOCUSED[@]} from $n_files changed file(s), plus" \
          "${#SMOKE_CLASSES[@]} always-run smoke classes). Full suite runs" \
