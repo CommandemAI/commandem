@@ -353,3 +353,39 @@ func TestReadChatTransportAttachDescriptor(t *testing.T) {
 		t.Fatalf("descriptor fields did not round-trip: %+v", descriptor)
 	}
 }
+
+// TestAwaitChatTransportAttachDescriptorRetriesUntilPublished proves the
+// fresh-spawn race this exists for: the desktop launches a host and its
+// first attacher back-to-back with no synchronous wait of its own, so the
+// attacher must retry until the host finishes publishing descriptor.json
+// rather than erroring on the very first, likely-too-early, read.
+func TestAwaitChatTransportAttachDescriptorRetriesUntilPublished(t *testing.T) {
+	dir := t.TempDir()
+	done := make(chan error, 1)
+	go func() {
+		_, err := awaitChatTransportAttachDescriptor(context.Background(), dir)
+		done <- err
+	}()
+	time.Sleep(80 * time.Millisecond) // give it a couple of failed polls first
+	body := `{"protocol_version":1,"transport":"unix-v1","descriptor":{"socket_path":"/tmp/x.sock"}}`
+	if err := os.WriteFile(filepath.Join(dir, chatTransportDescriptorName), []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("expected the retry to pick up the late-published descriptor, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("await never noticed the published descriptor")
+	}
+}
+
+func TestAwaitChatTransportAttachDescriptorGivesUpAfterDeadline(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := awaitChatTransportAttachDescriptor(ctx, dir); err == nil {
+		t.Fatal("expected an error when the descriptor never appears and the context expires")
+	}
+}
