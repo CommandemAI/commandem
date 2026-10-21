@@ -4279,6 +4279,83 @@ shipping -- "the off-screen snapshot looks right" is NOT evidence the assembled
 window does. Add a scripted state to `LiveSnapshot.run` the same way a new pane
 gets an off-screen case. Dev-only, macOS-only, never in `go test`.
 
+**A SHEET STACKED ON A SHEET needs a window-identity fix, and its content can
+still be unfaithful under the `cacheDisplay` floor for a THIRD, separate
+reason (Mission m-59b6972f).** Two lanes found the Agent Builder sheet
+(Profiles -> Personas -> Agent Builder, a `.sheet()` presented from inside
+another `.sheet()`'s content) captured mostly blank. Investigated with
+`logWindowDiagnostics`/`logAllWindows` (dump every `NSApp.windows` entry's
+class/frame/`isSheet`/`sheetParent`/`appearance`/`effectiveAppearance` and
+its content view's `needsLayout`/subtree, right before capture) and
+`WindowSelfCapture.opaqueSampleFraction` (the existing popover completeness
+gate, reused as a measurement). Three convicted/ruled-out mechanisms, all now
+handled in `LiveSnapshot.cacheDisplayCorrectly` + `LiveSnapshot.capture`:
+
+1. **WRONG WINDOW (the actual original bug).** AppKit genuinely supports a
+   sheet attached to a sheet (`window.sheetParent` chains two levels deep,
+   confirmed live: a `SheetPresentationWindow` whose own `sheetParent` is
+   another `SheetPresentationWindow`), but the old capture logic broke on the
+   FIRST non-main window it found -- the OUTER Profiles sheet, which becomes
+   key within ~0.3s, well before the INNER Agent Builder sheet (opened from
+   an async `model.reload` inside the pane's own `.task`) ever presents. Fix:
+   poll for the non-main window COUNT to reach 2, not just >0, before
+   capturing (see the "AGENT BUILDER sheet" block in `LiveSnapshot.run`).
+2. **LAYOUT TIMING (CONVICTED).** `cacheDisplay` does not itself trigger
+   `-layout`; the newly-presented sheet's content view logged
+   `needsLayout=true` at the exact moment of the old capture. Fix:
+   `view.layoutSubtreeIfNeeded()` before `cacheDisplay`.
+3. **CA COMPOSITING (CONVICTED as the Agent Builder sheet's remaining,
+   UNFIXABLE-without-Screen-Recording cause).** Even with the window-identity
+   and layout fixes both applied (`needsLayout == false` at capture time),
+   `live-10-agent-builder.png` measured an `opaqueSampleFraction` of **0.0**
+   -- `cacheDisplay` wrote an almost entirely TRANSPARENT bitmap, because the
+   sheet's content is heavily Core-Animation-hosted SwiftUI (a template
+   gallery grid, a `DiffDoc` compile preview) that the no-permission
+   `cacheDisplay` path cannot composite at all -- the exact limitation this
+   file's own header comment already named before either fix above existed.
+   A transparent region renders as a plain, misleading WHITE field in an
+   image viewer rather than visibly "missing", which is why it read as
+   "blank" rather than "obviously broken". `LiveSnapshot.capture` now
+   measures this on every cacheDisplay-path write and LOGS it loudly
+   (naming the fraction and `COMMANDEM_LIVE_COMPOSITE=1` as the fix) instead
+   of silently claiming a faithful capture. **There is no further code fix
+   available here**: a faithful capture of this specific sheet needs either
+   `COMMANDEM_LIVE_COMPOSITE=1` (this file's existing
+   `CGWindowListCreateImage` path) or the Screen Recording permission grant
+   it requires -- neither obtainable in a headless/CI-style run. Do not
+   re-attempt a code-only fix for a view that logs this; grant Screen
+   Recording on a dev machine and re-run with `COMMANDEM_LIVE_COMPOSITE=1`
+   instead.
+
+An APPEARANCE-resolution mechanism (`cacheDisplay` resolving dynamic
+system/theme colors against whatever `NSAppearance` is ambient rather than
+the captured window's own -- the same "must not depend on ambient Aqua"
+class `ChromePalette.resolve` already guards for layer colors) was
+hardened defensively in the same helper after a DIFFERENT lane (Swarms)
+reported a white-background-with-only-hardcoded-colors symptom on
+`live-11`/`live-12`; it is cheap insurance (`NSAppearance.
+performAsCurrentDrawingAppearance` around the `cacheDisplay` call) but was
+NOT independently reproduced against the Agent Builder sheet -- that
+sheet's own window already reported `effectiveAppearance ==
+NSAppearanceNameDarkAqua` correctly even without the guard.
+
+**OPEN FOLLOW-UP surfaced by the new opaque-fraction logging, not yet
+explained or fixed:** once every cacheDisplay-path capture started logging
+its measured opaque fraction, several captures that were never previously
+flagged as broken logged well under 80% -- not just the documented blank
+NavigationSplitView sidebar column, but captures of panes this document
+elsewhere calls TextKit-DOCUMENT-hosted (`live-07-chat-document` at ~25%,
+`live-08-project-switcher` at ~30%, the `live-01c-activity-*` set at
+~22-23%), which should be ordinary AppKit `NSTextView`/`NSView` drawing and
+not subject to the CA-compositing gap. Whether this is the SAME mechanism
+at a wider scope than previously known, a measurement artifact of the 24x18
+sampling grid landing disproportionately on real blank chrome, or something
+else entirely has not been investigated -- it is reported here as a new,
+evidence-backed observation (the exact fractions are in each run's
+`commandem-livesnapshot:` log) for a future session to pick up, not
+silently treated as expected. Do not assume it is "just the sidebar again"
+without re-measuring.
+
 ## How the app is tested under interaction (`make soak`)
 
 The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
