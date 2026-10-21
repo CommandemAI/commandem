@@ -17,6 +17,12 @@ final class ChatLaneLifecycle {
     private var awaitingApproval = false
     private var completedTurn = false
     private var lastTurnEnd: String?
+    // Mission m-60289f3a: set once at adoption-capable spawn time and on every
+    // bridge-reported generation bump thereafter; never cleared. Carried
+    // through every publish (the same always-resend discipline sessionID
+    // already uses) so an ordinary turn-boundary event never wipes it.
+    private var transportDir: String?
+    private var transportGeneration: UInt64?
     private var published = ChatLaneLifecycle.initialMetadata
 
     init(ephemeral: Bool, now: @escaping () -> Date = Date.init,
@@ -55,6 +61,19 @@ final class ChatLaneLifecycle {
         if !busy { publishIfChanged() }
     }
 
+    /// Called once right after a transport-capable spawn (dir known, generation
+    /// 0 or whatever the host reported for the first attach) and again every
+    /// time the bridge's own "attached"/"ready"/"offset" control line reports
+    /// a new generation (an owner swap, including THIS instance adopting a
+    /// surviving proxy). dir is write-once in practice -- a transport-capable
+    /// proxy never changes which directory it lives in.
+    func observedTransport(dir: String?, generation: UInt64?) {
+        guard transportDir != dir || transportGeneration != generation else { return }
+        transportDir = dir
+        transportGeneration = generation
+        publishIfChanged()
+    }
+
     func observedPrivacy(ephemeral: Bool) {
         guard ephemeral, !omitSessionID else { return }
         // A negotiated incognito hello can strengthen the requested mode.
@@ -85,7 +104,8 @@ final class ChatLaneLifecycle {
         // characters. User text, tool arguments and provider output are absent.
         let metadata = ChatProcessLedger.Metadata(
             sessionID: sessionID, state: state?.rawValue,
-            lastTurnEnd: lastTurnEnd, preview: preview)
+            lastTurnEnd: lastTurnEnd, preview: preview,
+            transportDir: transportDir, transportGeneration: transportGeneration)
         guard metadata != published else { return }
         published = metadata
         publish(metadata)
