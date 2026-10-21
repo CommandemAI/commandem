@@ -52,7 +52,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
     setError("");
     try {
       await api.dispatch("enqueue", selectedProject, { task: trimmedTask });
-      showToast(`Staged for ${selectedProject}. Review it in Fleet before it runs.`);
+      showToast(`Added to queue for ${selectedProject}. Review it in Fleet before it runs.`);
       navigate({ screen: "queue" });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not reach the server.");
@@ -66,10 +66,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
       <div className="screen-header">
         <h1>Share to Commandem</h1>
       </div>
-      <p className="muted">
-        This stages a queued task. Nothing runs until you (or the runner) start it from Fleet -- review the draft
-        below first.
-      </p>
+      <p className="muted">Nothing runs until you start it from Fleet.</p>
 
       <label htmlFor="share-task" className="sr-only">
         Task draft
@@ -115,7 +112,7 @@ export function ShareScreen(props: { api: ApiClient; route: ShareRoute; projects
         disabled={staging || !selectedProject || !task.trim()}
         onClick={() => void stage()}
       >
-        {staging ? "Staging..." : "Stage as a queued task"}
+        {staging ? "Adding..." : "Add to queue"}
       </button>
       <div className="auth-error" role="alert">
         {error}

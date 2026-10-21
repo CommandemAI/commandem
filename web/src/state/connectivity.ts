@@ -37,7 +37,7 @@ export interface DiagResult {
  * user to the same actionable steps, since the sub-cause isn't knowable
  * from script (see the module doc comment above). */
 const UNREACHABLE_FIX =
-  "Check that Tailscale is connected on this phone -- Android only allows one VPN app to hold the connection slot at a time, so another VPN or privacy app can silently disconnect Tailscale. Also confirm the host/address you're pairing to is correct and that the Mac or server is powered on and reachable.";
+  "Check that Tailscale is connected on this phone. Android only allows one VPN app to hold the connection slot at a time, so another VPN or privacy app can silently disconnect Tailscale. Also confirm the host or address you're pairing to is correct, and that the Mac or server is powered on and reachable.";
 
 /** Result of attempting to reach the configured host, gathered by the
  * (impure, DOM-dependent) caller and classified here. */
@@ -70,7 +70,7 @@ export function classifyHostProbe(input: HostProbeInput): DiagResult {
       id,
       label,
       status: "fail",
-      detail: "The request to the server timed out -- it never answered.",
+      detail: "The request to the server timed out. It never answered.",
       fix: UNREACHABLE_FIX,
     };
   }
@@ -80,7 +80,7 @@ export function classifyHostProbe(input: HostProbeInput): DiagResult {
       label,
       status: "fail",
       detail:
-        "Could not reach the server. Your browser doesn't expose whether this was a wrong address, a refused connection, or a certificate problem -- all three look identical from here.",
+        "Could not reach the server. Your browser doesn't expose whether this was a wrong address, a refused connection, or a certificate problem. All three look identical from here.",
       fix: UNREACHABLE_FIX,
     };
   }
@@ -91,7 +91,7 @@ export function classifyHostProbe(input: HostProbeInput): DiagResult {
         label,
         status: "warn",
         detail: "Reached a server at this address, but its response doesn't look like Commandem.",
-        fix: "Double-check the host or address you're pairing to -- something else may be answering on it.",
+        fix: "Double-check the host or address you're pairing to. Something else may be answering on it.",
       };
     }
     return { id, label, status: "pass", detail: "Reached the Commandem server." };
@@ -119,7 +119,7 @@ export function classifyTokenProbe(input: {
     return { id, label, status: "skip", detail: "This device isn't paired yet, so there's no token to check." };
   }
   if (!input.hostReachable) {
-    return { id, label, status: "skip", detail: "Skipped -- the server wasn't reachable (see the check above)." };
+    return { id, label, status: "skip", detail: "Skipped. The server wasn't reachable (see the check above)." };
   }
   if (input.httpStatus !== null && input.httpStatus >= 200 && input.httpStatus < 300) {
     return { id, label, status: "pass", detail: "The server accepted this device's token." };
@@ -129,7 +129,7 @@ export function classifyTokenProbe(input: {
       id,
       label,
       status: "fail",
-      detail: "The server rejected this device's token -- it may have been revoked or never was valid.",
+      detail: "The server rejected this device's token. It may have been revoked, or it was never valid.",
       fix: "Unpair this device in Settings, then pair again with `commandem pair`.",
     };
   }
@@ -148,7 +148,7 @@ export function classifyScope(input: { hostReachable: boolean; deviceScope: stri
   const id = "scope";
   const label = "This device's scope";
   if (!input.hostReachable || input.deviceScope === null) {
-    return { id, label, status: "skip", detail: "Not available yet -- pair and reach the server first." };
+    return { id, label, status: "skip", detail: "Not available yet. Pair and reach the server first." };
   }
   if (input.deviceScope === "dispatch") {
     return { id, label, status: "pass", detail: "This device can dispatch: approve, send chat messages, and stop runs." };
@@ -183,7 +183,7 @@ export function classifyPushSupport(input: {
       label,
       status: "fail",
       detail: "Push notifications require a secure (HTTPS) connection, and this page was loaded over plain HTTP.",
-      fix: "Front commandem web with TLS -- e.g. `tailscale cert` on your tailnet, or a reverse proxy -- to enable push. Chrome disables the Push API outside a secure context (localhost is the only exception).",
+      fix: "Front commandem web with TLS to enable push, for example `tailscale cert` on your tailnet or a reverse proxy. Chrome disables the Push API outside a secure context (localhost is the only exception).",
     };
   }
   if (!input.hasServiceWorker || !input.hasPushManager || input.permission === "unsupported") {
