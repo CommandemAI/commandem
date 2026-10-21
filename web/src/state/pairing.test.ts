@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearPairingLocation, pairedSummary, parsePairingCode } from "./pairing";
+import { clearPairingLocation, friendlyPairingError, pairedSummary, parsePairingCode } from "./pairing";
 
 test("parsePairingCode: extracts the code from a /pair?c=... magic link", () => {
   assert.equal(parsePairingCode("/pair", "?c=123456789"), "123456789");
@@ -38,6 +38,14 @@ test("pairedSummary: read scope reads 'read-only'", () => {
 
 test("pairedSummary: an unrecognized scope degrades to read-only, never a raw/unknown value", () => {
   assert.equal(pairedSummary("iPhone", "weird-future-scope"), "Paired as iPhone (read-only).");
+});
+
+test("friendlyPairingError: rewrites the server's terse 'pairing failed' into a clear, actionable sentence", () => {
+  assert.equal(friendlyPairingError("pairing failed"), "Pairing failed. Check the code and try again.");
+});
+
+test("friendlyPairingError: an unrecognized message passes through unchanged", () => {
+  assert.equal(friendlyPairingError("rate limit exceeded"), "rate limit exceeded");
 });
 
 test("clearPairingLocation: replaces the URL with '/' via history.replaceState, never pushes a new entry", () => {

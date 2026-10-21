@@ -21,7 +21,7 @@ test("ShareScreen: visiting #/share directly with no shared content shows the em
     }),
   );
   assert.match(html, /Nothing was shared/);
-  assert.doesNotMatch(html, /Stage as a queued task/);
+  assert.doesNotMatch(html, /Add to queue/);
 });
 
 test("ShareScreen: a real share pre-fills the draft from title/text/url and lists projects to choose from", () => {
@@ -37,7 +37,7 @@ test("ShareScreen: a real share pre-fills the draft from title/text/url and list
   assert.match(html, /https:\/\/example\.com/);
   assert.match(html, />Commandem</);
   assert.match(html, />Pathem</);
-  assert.match(html, /Stage as a queued task/);
+  assert.match(html, /Add to queue/);
   // Nothing is staged on mere render -- there is no dispatch call wired to
   // an effect, only a click handler, so a render alone must never spend a
   // dispatch request.

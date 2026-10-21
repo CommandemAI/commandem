@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ApiError, pairExchange, storeToken } from "../api/client";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
-import { clearPairingLocation, pairedSummary } from "../state/pairing";
+import { clearPairingLocation, friendlyPairingError, pairedSummary } from "../state/pairing";
 import { showToast } from "../state/toast";
 
 /** Full-screen "exchanging your pairing code" step -- the automatic half of
@@ -36,7 +36,7 @@ export function PairScreen(props: {
       .catch((err: unknown) => {
         if (cancelled) return;
         clearPairingLocation();
-        setError(err instanceof ApiError ? err.message : "Could not reach the server.");
+        setError(err instanceof ApiError ? friendlyPairingError(err.message) : "Could not reach the server.");
       });
     return () => {
       cancelled = true;
@@ -51,9 +51,9 @@ export function PairScreen(props: {
       <div className="auth-screen">
         <h1>Commandem</h1>
         <p role="alert" className="auth-error-message">
-          Could not pair this device: {error}
+          {error}
         </p>
-        <button type="button" onClick={onDismiss}>
+        <button type="button" className="auth-submit-btn" onClick={onDismiss}>
           Try again
         </button>
         <ConnectivityDiagnostics />

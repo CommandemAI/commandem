@@ -34,12 +34,9 @@ export function ConnectivityDiagnostics(): React.ReactElement {
 
   return (
     <div className="diag-panel">
-      <p className="muted">
-        Checks whether this device can reach the server, whether its stored token still works, its current scope,
-        and whether this browser can receive push notifications. Every check runs from this device only -- nothing
-        is sent anywhere beyond the server itself, and no token is ever shown.
-      </p>
-      <button type="button" className="btn" disabled={running} onClick={() => void run()}>
+      <p className="muted">Checks whether this device can reach the server, its token, scope, and push support.</p>
+      <p className="muted">No token is ever shown.</p>
+      <button type="button" className="btn btn-secondary" disabled={running} onClick={() => void run()}>
         {running ? "Checking..." : "Run diagnostics"}
       </button>
       {results && (
