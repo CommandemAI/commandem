@@ -268,13 +268,33 @@ func TestWebWrongToken(t *testing.T) {
 func TestWebPublicAssetsNoToken(t *testing.T) {
 	s := newTestWebServer(t)
 	for _, path := range []string{
-		"/", "/manifest.json", "/sw.js", "/app.js", "/app.css",
+		"/", "/pair", "/manifest.json", "/sw.js", "/app.js", "/app.css",
 		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
 	} {
 		w := webReq(t, s, "GET", path, "", "") // no token
 		if w.Code != http.StatusOK {
 			t.Errorf("%s (no token): status = %d, want 200 (public)", path, w.Code)
 		}
+	}
+}
+
+// "/pair" is the web-native pairing landing page's path (docs/design-web-
+// client.md section 4.2): it must serve the SAME SPA shell "/" does (the
+// client-side router reads ?c= itself), not a 404 or a distinct document --
+// that's what lets `commandem pair --web`'s QR encode a plain https:// URL
+// a bare phone camera can open.
+func TestWebPairPathServesSameShellAsRoot(t *testing.T) {
+	s := newTestWebServer(t)
+	root := webReq(t, s, "GET", "/", "", "")
+	pair := webReq(t, s, "GET", "/pair?c=123456789", "", "")
+	if pair.Code != http.StatusOK {
+		t.Fatalf("GET /pair?c=... = %d, want 200", pair.Code)
+	}
+	if ct := pair.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Errorf("/pair Content-Type = %q, want text/html", ct)
+	}
+	if pair.Body.String() != root.Body.String() {
+		t.Error("/pair served a different document than / -- it must be the identical embedded SPA shell")
 	}
 }
 

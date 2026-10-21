@@ -9,6 +9,7 @@ import type {
   HealthResponse,
   InboxResponse,
   PairDevicesResponse,
+  PairResponse,
   ProjectDetail,
   QueueResponse,
   RoadmapResponse,
@@ -60,6 +61,34 @@ export class ApiError extends Error {
     this.status = status;
     this.name = "ApiError";
   }
+}
+
+/** Exchanges a one-time pairing code for a revocable per-device token
+ * (POST /api/pair) -- the web-native pairing flow (docs/design-web-client.md
+ * section 4.2). A standalone function, not an ApiClient method, because
+ * this is the ONE call a browser makes before it has any token at all: the
+ * code itself is the credential (single-use, 5-minute TTL, 3-strike voided,
+ * server-rate-limited -- see cmd/commandem/devices.go), so no Authorization
+ * header is sent. Used by both the magic-link auto-exchange
+ * (screens/PairScreen.tsx, reached via `commandem pair --web`'s QR) and the
+ * manual code-entry fallback on AuthScreen (no camera available). */
+export async function pairExchange(code: string, name?: string): Promise<PairResponse> {
+  const resp = await fetch("/api/pair", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, name }),
+  });
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const body = await resp.json();
+      detail = typeof body?.error === "string" ? body.error : "";
+    } catch {
+      // non-JSON error body; fall through with the bare status
+    }
+    throw new ApiError(resp.status, detail || `${resp.status} ${resp.statusText}`);
+  }
+  return (await resp.json()) as PairResponse;
 }
 
 /** A thin, typed wrapper around fetch() carrying the bearer token. Each

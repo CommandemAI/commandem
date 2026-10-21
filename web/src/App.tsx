@@ -3,6 +3,7 @@ import { ApiClient, loadStoredToken } from "./api/client";
 import type { HealthResponse, InboxResponse, ProjectDetail, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
 import { NavTabs } from "./components/NavTabs";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
+import { parsePairingCode } from "./state/pairing";
 import { PolledResource } from "./state/resource";
 import { installRouter, navigate, routeSignal } from "./state/router";
 import { toastSignal } from "./state/toast";
@@ -10,6 +11,7 @@ import { useIsWide } from "./state/useIsWide";
 import { AuthScreen } from "./screens/AuthScreen";
 import { ChatScreen } from "./screens/ChatScreen";
 import { InboxScreen } from "./screens/InboxScreen";
+import { PairScreen } from "./screens/PairScreen";
 import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 import { createQueueLimitSignal, QueueScreen } from "./screens/QueueScreen";
 import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
@@ -47,9 +49,31 @@ function useToast() {
 
 export function App(): React.ReactElement {
   const [token, setToken] = useState<string>(() => loadStoredToken());
+  // Captured ONCE at mount, from the URL the page actually loaded with --
+  // see state/pairing.ts's doc comment. PairScreen (below) is the one place
+  // that consumes it; once it's done (paired or dismissed) this state drops
+  // back to null and every later render falls through to the normal
+  // token-gated flow, even if the user reloads with the same stale URL
+  // (PairScreen always scrubs `/pair?c=...` from the address bar first).
+  const [pairingCode, setPairingCode] = useState<string | null>(() =>
+    typeof window !== "undefined" ? parsePairingCode(window.location.pathname, window.location.search) : null,
+  );
   const route = useRoute();
   const isWide = useIsWide();
   const toast = useToast();
+
+  if (pairingCode) {
+    return (
+      <PairScreen
+        code={pairingCode}
+        onPaired={(tok) => {
+          setToken(tok);
+          setPairingCode(null);
+        }}
+        onDismiss={() => setPairingCode(null)}
+      />
+    );
+  }
 
   if (!token) {
     return <AuthScreen onAuthenticated={setToken} />;
