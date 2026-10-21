@@ -1234,6 +1234,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 				fs.Bool("notify", false, "Also run the attention notification watcher in-process.")
 				fs.String("notify-interval", "30s", "Notification watcher polling interval (floor 5s).")
+				fs.String("deployment-enforce-interval", "3m", "Managed Deployments daily-cap enforcement polling interval (floor 1m, the real API's own cron granularity). Always runs; bounds the worst-case overshoot `deployment create` discloses.")
 				fs.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
 				fs.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
 				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
