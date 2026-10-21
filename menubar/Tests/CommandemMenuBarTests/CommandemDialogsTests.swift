@@ -61,8 +61,20 @@ final class CommandemDialogsTests: XCTestCase {
         XCTAssertEqual(agentPhaseColor("planned"), .orange)
     }
 
-    func testAgentPhaseColorDone() {
-        XCTAssertEqual(agentPhaseColor("done"), .green)
+    // Mission m-fed79cd3 fix: a bare `.done` phase carries no verification
+    // evidence, so it must NOT presume the confident green a receipt's
+    // actual gate/test result earns -- the exact done/verified collapse
+    // this Mission's design doc convicted. Updated from the old
+    // `XCTAssertEqual(agentPhaseColor("done"), .green)` (which pinned the
+    // bug: EVERY `.done` run rendered the same green regardless of whether
+    // anything was ever evaluated).
+    func testAgentPhaseColorDoneWithNoTrustIsQuietNotGreen() {
+        XCTAssertEqual(agentPhaseColor("done"), TrustGlyph.forTrust(MissionTrustVocab.ungated.rawValue).color)
+        XCTAssertNotEqual(agentPhaseColor("done"), .green)
+    }
+
+    func testAgentPhaseColorDoneWithVerifiedTrustIsGreen() {
+        XCTAssertEqual(agentPhaseColor("done", trust: MissionTrustVocab.verified.rawValue), StatusPalette.good)
     }
 
     func testAgentPhaseColorTerminalFailure() {

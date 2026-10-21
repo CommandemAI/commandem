@@ -288,3 +288,49 @@ enum SwarmEventKindVocab: String, CaseIterable {
     case mergeConflict = "merge_conflict"
     case mergeAssist = "merge_assist"
 }
+
+// Mission trust glyph (Mission m-fed79cd3, Slice 4): mirrors
+// internal/missionstep's three closed vocabularies -- Steps()/Trusts()/
+// Sources() -- asserted against contract/vocab.json's mission_steps/
+// mission_trust/mission_verify_sources by WireVocabTests, the same
+// lockstep contract as every other wire vocabulary above. See
+// docs/design-mission-phase-trust.md: `step` is scheduling-independent
+// progress (shape->build->verify->land->done), `trust` is the quiet,
+// progressive-disclosure glyph vocabulary (TrustGlyph, AppTheme.swift),
+// `source` names what established a Verify-level trust so the hover card
+// never collapses "verified by project tests" into "verified by outcome
+// gate".
+
+/// Mirrors missionstep.Steps(). How far a Mission's REAL work has
+/// gotten, independent of registry.Mission.Status's scheduling intent.
+enum MissionStepVocab: String, CaseIterable {
+    case shape, build, verify, land, done
+}
+
+/// Mirrors missionstep.Trusts(). `legacy` is a 2026-10-21 design
+/// amendment (docs/design-mission-phase-trust.md "Coordinator
+/// real-output review amendments"): a done Mission whose own recorded
+/// activity predates this project's earliest Mission-trailer commit (or
+/// that carries no comments at all) reads as `legacy`, not `unverified`
+/// -- it is unfair to call a pre-convention completion "declared done
+/// with no evidence" when the evidence convention itself did not exist
+/// yet. `unverified` stays reserved for the genuinely recent mismatch.
+enum MissionTrustVocab: String, CaseIterable {
+    case verified
+    case unverified
+    case integrityWarning = "integrity_warning"
+    case failed
+    case ungated
+    case unknown
+    case legacy
+}
+
+/// Mirrors missionstep.Sources(): what established a Verify-level Trust
+/// (owner decision 2, docs/design-mission-phase-trust.md -- a passing
+/// project test and a passed outcome gate both render the same filled
+/// `verified` glyph, but the hover card/context menu always name which).
+enum MissionVerifySourceVocab: String, CaseIterable {
+    case gate
+    case projectTests = "project_tests"
+    case none
+}

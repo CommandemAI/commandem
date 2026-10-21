@@ -35,6 +35,12 @@ enum CommandemRoadmapBoard {
         var lastComment: String? = nil
         var lastCommentAt: String? = nil
         var localCommentCount: Int? = nil
+        // Mission m-fed79cd3 Slice 4: the board-card analog of
+        // RoadmapMission.step (same MissionStepJSON shape, attached by
+        // cmd/commandem's attachCardSteps). nil on an older CLI or a
+        // workbench-lane/un-derivable card -- read as "no evidence
+        // computed", never fabricated.
+        var step: MissionStepJSON? = nil
 
         var id: String { "\(project)\t\(missionID ?? String(index))" }
         var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
@@ -55,6 +61,7 @@ enum CommandemRoadmapBoard {
             case lastComment = "last_comment"
             case lastCommentAt = "last_comment_at"
             case localCommentCount = "local_comment_count"
+            case step
         }
     }
 

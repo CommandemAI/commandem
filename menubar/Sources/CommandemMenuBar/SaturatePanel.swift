@@ -99,9 +99,13 @@ struct SaturateProposalRow: View, Equatable {
     let p: SaturateProposal
     var body: some View {
         HStack(spacing: Space.sm) {
+            // Routes through the ONE shared MissionStatusPalette
+            // (AppTheme.swift, Mission m-fed79cd3) -- this view used to
+            // special-case only "now", one of five mutually inconsistent
+            // per-view mappings the design doc's audit found.
             Text(p.status.uppercased())
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(p.status == "now" ? StatusPalette.info : .secondary)
+                .foregroundStyle(MissionStatusPalette.color(p.status))
                 .frame(width: 34, alignment: .leading)
             Text(p.project).font(.caption.weight(.semibold))
             Text(p.mission).font(.caption).foregroundStyle(.secondary)

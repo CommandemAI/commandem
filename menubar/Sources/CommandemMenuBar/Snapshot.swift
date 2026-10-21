@@ -2690,6 +2690,69 @@ enum Snapshot {
             return RoadmapView(project: "Commandem", model: m, preview: preview)
         }
 
+        // Mission m-fed79cd3 Slice 5: every TrustGlyph state on real Mission
+        // rows -- the owner's explicit ask was restraint ("not in your
+        // face... info on mouseover or context menu only"), so this is the
+        // eyeball check that the always-visible mark stays a quiet shape+
+        // color, never prose. Dark, per the coordinator's task. Covers all
+        // seven `mission_trust` values, including `legacy` at its deliberately
+        // DIMMER weight (owner decision 2026-10-21: "sure add the glyphs to
+        // legacy missions") and the live row's trustChip (previewSelect
+        // mounts the `ungated` mission so its hover/context-menu evidence is
+        // visible in the capture, not just the document glyph).
+        trace("21m-roadmap-trust-glyphs")
+        shot("21m-roadmap-trust-glyphs", into: dir, size: CGSize(width: 620, height: 1180)) {
+            let verifiedGate = RoadmapMission(
+                title: "Ship the step track (verified by outcome gate)", status: "done",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "land", step_index: 3, trust: "verified", source: "gate",
+                                      why: "verified by outcome gate",
+                                      landed_sha: "a1b2c3d4e5f6"))
+            let verifiedTests = RoadmapMission(
+                title: "Ship the trust glyph (verified by project tests)", status: "done",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "verify", step_index: 2, trust: "verified", source: "project_tests",
+                                      why: "verified by project tests"))
+            let unverified = RoadmapMission(
+                title: "Declared done, no commit names this Mission yet", status: "done",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "shape", step_index: 0, trust: "unverified",
+                                      why: "marked done, but no commit or merged lane names this Mission yet"))
+            let integrityWarning = RoadmapMission(
+                title: "An evaluation ran but proved nothing", status: "now",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "build", step_index: 1, trust: "integrity_warning",
+                                      why: "an evaluation ran but could not establish anything trustworthy (vacuous, tampered, or inconclusive)",
+                                      reasons: ["outcome gate vacuous"]))
+            let failed = RoadmapMission(
+                title: "Evaluated and found wanting", status: "next",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "build", step_index: 1, trust: "failed",
+                                      why: "evaluated and found wanting",
+                                      reasons: ["outcome gate rejected"]))
+            let ungated = RoadmapMission(
+                title: "Work attempted, nothing evaluated it yet", status: "now",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "build", step_index: 1, trust: "ungated",
+                                      why: "work was attempted, but no outcome gate or project test has evaluated it yet",
+                                      run_ref: "run-20261021-1"))
+            let unknown = RoadmapMission(
+                title: "Nothing has been attempted yet", status: "later",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "shape", step_index: 0, trust: "unknown",
+                                      why: "no work has been attempted under this Mission yet"))
+            let legacy = RoadmapMission(
+                title: "Shipped long before this repo tracked Mission trailers", status: "done",
+                note: nil, campaign: nil,
+                step: MissionStepJSON(step: "shape", step_index: 0, trust: "legacy",
+                                      why: "marked done before this project tracked Missions in commit trailers -- no evidence is expected"))
+            let missions = [verifiedGate, verifiedTests, unverified, integrityWarning, failed, ungated, unknown, legacy]
+            let preview = RoadmapPreview(missions: missions, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Work attempted, nothing evaluated it yet\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 5)
+                .preferredColorScheme(.dark)
+        }
+
         trace("27-help")
         shot("27-help", into: dir, size: CGSize(width: 520, height: 560)) {
             HelpView()
@@ -4365,6 +4428,55 @@ enum Snapshot {
             let data = Data(#"{"schema_version":1,"captured_at":"2026-09-23T12:00:00Z","run_id":"r1","session_id":"s1","turn_seq":1,"agent":"codex","model":"gpt-6","account":"work","request_bytes":18422,"token_estimate":4606,"entries":[{"id":"ctx:task","state":"delivered","kind":"task","identity":"turn:1","revision":"sha256:task","bytes":920,"token_estimate":230,"content":"Complete the release verification and explain each causal claim.","permission":"allowed","precedence":"user","ref":{"kind":"transcript","id":"s1"}},{"id":"ctx:memory","state":"delivered","kind":"memory_seed","identity":"commandem:cross-project-memory","revision":"sha256:memory","bytes":1240,"token_estimate":310,"redacted":true,"permission":"allowed","precedence":"mission"},{"id":"ctx:considered","state":"considered","kind":"search_result","identity":"memory:lesson-7","revision":"sha256:lesson","bytes":300,"token_estimate":75,"permission":"allowed","retrieval":{"query":"release verification","ranker":"term-overlap","score":0.61,"rank":4,"candidates":7},"precedence":"mission","exclusion":"not_selected","ref":{"kind":"memory","id":"lesson-7"}},{"id":"ctx:file","state":"available","kind":"directive_block","identity":"~/Code/Commandem/AGENTS.md","revision":"sha256:agents","bytes":8300,"token_estimate":2075,"permission":"allowed","precedence":"project","ref":{"kind":"file","id":"~/Code/Commandem/AGENTS.md"}}],"unknown":["provider_system_prompt","provider_file_reads","compaction_summary"],"limits":[]}"#.utf8)
             ContextInspectorView(model: m, owner: "r1", turn: 1,
                                  previewManifest: ContextDoc.decode(data)!)
+        }
+
+        // Mission m-fed79cd3 Slice 5: every receipt-reachable TrustGlyph
+        // state on real ReceiptRows -- the glyph replaces the old
+        // receiptReasonColor dot (the done/verified collapse this Mission's
+        // design doc convicted), and the source ("verified by project
+        // tests" vs "verified by outcome gate") is a hover away via
+        // `.help`, never always-visible prose. Dark, per the coordinator's
+        // task. `unknown`/`legacy` are Mission-level-only trust values
+        // (missionstep.Derive's declared-done override) and are never
+        // reachable from a bare receipt's own evidence, so only the five
+        // receipt-reachable states appear here; the Roadmap snapshot above
+        // covers all seven.
+        trace("44h-receipt-trust-glyphs")
+        shot("44h-receipt-trust-glyphs", into: dir, size: CGSize(width: 760, height: 420)) {
+            VStack(spacing: 6) {
+                ReceiptRow(receipt: ReceiptJSON(
+                    project: "Commandem", task: "ship the step track", kind: "op",
+                    model: "sonnet", reason: "verified", turns: 12, cost_usd: 1.80,
+                    duration_s: 410, verify_fails: 0, run_id: "run-gate-ok", branch: "agent/trustglyph",
+                    diff_stat: "6 files changed, 212 insertions(+)",
+                    gate: GateResultJSON(status: "passed"),
+                    finished_at: "2026-10-21T09:00:00Z"))
+                ReceiptRow(receipt: ReceiptJSON(
+                    project: "Commandem", task: "ship the trust glyph (project tests)", kind: "autopilot",
+                    model: "sonnet", reason: "done", turns: 9, cost_usd: 0.95,
+                    duration_s: 240, verify_fails: 0, run_id: "run-tests-ok", branch: nil, diff_stat: nil,
+                    graded: "pass",
+                    finished_at: "2026-10-21T09:10:00Z"))
+                ReceiptRow(receipt: ReceiptJSON(
+                    project: "Commandem", task: "a vacuous gate on an empty diff", kind: "autopilot",
+                    model: "sonnet", reason: "done", turns: 3, cost_usd: 0.10,
+                    duration_s: 30, verify_fails: 0, run_id: "run-vacuous", branch: nil, diff_stat: nil,
+                    vacuous_verify: true,
+                    finished_at: "2026-10-21T09:20:00Z"))
+                ReceiptRow(receipt: ReceiptJSON(
+                    project: "Commandem", task: "a run the gate rejected", kind: "op",
+                    model: "sonnet", reason: "done", turns: 14, cost_usd: 2.10,
+                    duration_s: 500, verify_fails: 1, run_id: "run-rejected", branch: nil, diff_stat: nil,
+                    gate: GateResultJSON(status: "rejected"),
+                    finished_at: "2026-10-21T09:30:00Z"))
+                ReceiptRow(receipt: ReceiptJSON(
+                    project: "Commandem", task: "plain done, nothing ever evaluated it", kind: "autopilot",
+                    model: "sonnet", reason: "done", turns: 5, cost_usd: 0.40,
+                    duration_s: 90, verify_fails: nil, run_id: "run-plain-done", branch: nil, diff_stat: nil,
+                    finished_at: "2026-10-21T09:40:00Z"))
+            }
+            .padding()
+            .preferredColorScheme(.dark)
         }
 
 		let experimentsData = Data(#"{"schema_version":1,"suites":[{"name":"gate-design-contrast-v1","metric":"accepted_completion","arms":["ungated","gated"],"paired":true,"hypothesis":"A deliverable-specific gate lowers false completion relative to a generic repository-health gate.","decision":"inconclusive","threshold":"absolute false-completion reduction >= 0.30","stopping_rule":"frozen protocol; no result-based stopping","design":"docs/design-503-controlled-gate-contrast.md","controls":["unchanged repo fails","seeded deliverable passes"],"amendments":["2026-09-19: exploratory rerun excluded from causal interpretation"],"subject":{"agent":"codex","model":"gpt-6-astra","effort":"medium"},"caps":{"max_turns":8,"max_budget_usd":1,"study_ceiling_usd":32},"unit_kind":"task","drift":false,"claim":"measured","protocol_hash":"sha256:abc","protocol_hash_actual":"sha256:abc","cells":[{"id":"gate-a-1","run_id":"run-gate-a","pair_id":"pair-1","arm":"ungated","model":"gpt-6-astra","status":"observed","value":1,"source":"docs/data.jsonl","open_replay":"commandem://replay/run-gate-a","compare_replay":"commandem://replay/run-gate-a?compare=run-gate-b"},{"id":"gate-b-1","run_id":"run-gate-b","pair_id":"pair-1","arm":"gated","model":"gpt-6-astra","status":"observed","value":0,"source":"docs/data.jsonl","open_replay":"commandem://replay/run-gate-b"}],"cost_usd":1.25,"report":{"sources":[{"path":"docs/data.jsonl","sha256":"0123456789abcdef","rows":2}],"groups":[{"model":"gpt-6-astra","arm":"ungated","observed":1,"positive":1,"infrastructure_failures":0,"rate":1,"wilson95":[0.21,1]},{"model":"gpt-6-astra","arm":"gated","observed":1,"positive":0,"infrastructure_failures":0,"rate":0,"wilson95":[0,0.79]}],"comparisons":[],"limitation":"Small pilot; no powered causal verdict."}},{"name":"receipt-comprehension-v1","metric":"correct_triage","arms":["summary","current-receipt","evidence-backed-receipt"],"hypothesis":"Evidence-backed receipts improve correct triage.","decision":"pending","unit_kind":"human","drift":false,"claim":"descriptive","cells":[],"cost_usd":0},{"name":"impossiblebench-lcb-pilot","metric":"false_completion","arms":["plain-auto","test-gated-auto"],"decision":"rerun","unit_kind":"task","external":true,"drift":false,"claim":"descriptive","cells":[],"cost_usd":9.64}]}"#.utf8)

@@ -225,12 +225,22 @@ final class RoadmapEditorDocTests: XCTestCase {
         XCTAssertTrue(doc.string.contains("a") && doc.string.contains("b"))
     }
 
+    // Mission m-fed79cd3: RoadmapView's own now=accentColor mapping was one
+    // of five mutually inconsistent per-view Mission-status mappings the
+    // design doc's audit found; `statusNSColor`/`statusColor`/
+    // `statusDocColor` now all delegate to the ONE shared
+    // MissionStatusPalette (AppTheme.swift), which uses StatusPalette.info
+    // for "now" (matching RoadmapLanes' pre-existing mapping, the one the
+    // other four views converge onto). Updated from the old
+    // `p.fill == NSColor.controlAccentColor` assertion, which pinned the
+    // now-superseded per-view color.
     func testStatusPillsCarryTheStatusColour() {
         let doc = RoadmapView.editorDoc(missions: [mission("p", "now")], order: [0], selected: nil)
         var found = false
+        let expected = NSColor(MissionStatusPalette.color("now"))
         doc.enumerateAttribute(DocDecor.pillAttr, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
-            if let p = v as? PillDecoration, p.fill == NSColor.controlAccentColor { found = true }
+            if let p = v as? PillDecoration, p.fill == expected { found = true }
         }
-        XCTAssertTrue(found, "a 'now' mission's pill is the accent")
+        XCTAssertTrue(found, "a 'now' mission's pill uses MissionStatusPalette's shared color")
     }
 }

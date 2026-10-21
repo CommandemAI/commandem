@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Rejects roadmap reads that no longer belong to the selected project.
@@ -226,6 +227,9 @@ extension RoadmapView {
                 .link: URL(string: "commandem://mission/\(idx)")!,
             ])
             out.append(num)
+            // Mission m-fed79cd3 Slice 5: the step track + trust glyph (same
+            // helper editorDoc uses), with a real hover tooltip.
+            out.append(Self.missionProgressRunNS(mission.step))
             // ONE LINE, with a HANGING INDENT for the rare title that still
             // wraps. Before this a long title wrapped back to column zero,
             // under the status pill, so a three-line title looked like three
@@ -376,6 +380,9 @@ extension RoadmapView {
 
             out.append(run("  #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
                            .controlAccentColor, link: glanceLink("mission", idx)))
+            // Mission m-fed79cd3 Slice 5: the step track + trust glyph, with
+            // a real hover tooltip (see missionProgressRunNS's doc comment).
+            out.append(Self.missionProgressRunNS(mission.step))
             // The TITLE opens the PHASE DETAIL (owner: "being able to double
             // click on a roadmap item to view a more detailed mission"). The
             // NUMBER keeps toggling the inline live row, so the existing
@@ -819,11 +826,15 @@ extension RoadmapView {
         return result
     }
 
+    // Mission m-fed79cd3: routes through the ONE shared MissionStatusPalette
+    // (AppTheme.swift) instead of its own now/next/done mapping -- this was
+    // one of the five ad hoc, mutually inconsistent per-view mappings the
+    // design doc's audit found. The "later"/unrecognized fallback keeps its
+    // own faded alpha (a document-rendering nuance MissionStatusPalette's
+    // plain Color doesn't carry) rather than delegating that one case.
     static func statusNSColor(_ s: String) -> NSColor {
         switch s {
-        case "done": return .systemGreen
-        case "now": return .controlAccentColor
-        case "next": return .systemOrange
+        case "done", "now", "next": return NSColor(MissionStatusPalette.color(s))
         default: return NSColor.secondaryLabelColor.withAlphaComponent(0.35)
         }
     }
@@ -2460,6 +2471,94 @@ struct RoadmapView: View {
         missionQueryFocused = false
     }
 
+    /// The compact step-track + trust glyph for a document-rendered Mission
+    /// row (Mission m-fed79cd3 Slice 5): a small 5-dot track (filled up to
+    /// the derived step index, open beyond it) followed by ONE colored
+    /// trust character -- the SAME progressive-disclosure contract as
+    /// RunTimelineDoc's existing check/xmark glyphs, an AttributedString
+    /// run inside the document, never a per-row SwiftUI view. Pure, so the
+    /// exact characters are unit-testable without mounting a view (the
+    /// `doneDocText`/`openDocText` precedent). `nil` step (an older CLI, or
+    /// an un-derivable Mission with no durable id) draws nothing at all --
+    /// absence of evidence is not itself a problem to flag. A `legacy`
+    /// trust (a done Mission predating this project's own evidence
+    /// convention) DOES draw a glyph -- the owner's 2026-10-21 decision,
+    /// reversing this design's earlier "no glyph at all" -- but at
+    /// `TrustGlyph`'s dimmest, lowest-weight tone of every trust state, so
+    /// it reads as informational rather than a mismatch to flag.
+    ///
+    /// USED BY `doneDocText` (the live Done-tail document) and by
+    /// `openDocText`/`openDocSegment` (kept in lockstep and unit-tested,
+    /// but confirmed DEAD at runtime -- see `missionProgressRunNS`'s doc
+    /// comment below for how that was found and what the actual live
+    /// open-missions surface is).
+    static func missionProgressRun(_ step: MissionStepJSON?) -> AttributedString {
+        guard let step else { return AttributedString() }
+        let total = MissionStepVocab.allCases.count
+        var track = ""
+        for i in 0..<total {
+            track += i <= step.step_index ? "\u{25CF}" : "\u{00B7}"
+        }
+        var out = AttributedString(track + " ")
+        out.foregroundColor = .secondary
+
+        let (shape, color) = TrustGlyph.forTrust(step.trust)
+        var glyphRun = AttributedString(TrustGlyph.character(for: shape) + " ")
+        glyphRun.foregroundColor = color
+        out += glyphRun
+        return out
+    }
+
+    /// NSAttributedString analog of `missionProgressRun`, for the surfaces
+    /// that ACTUALLY render the open-missions list live: `editorDoc` (the
+    /// main Roadmap pane's per-mission document, pills + per-item actions)
+    /// and `glanceDoc` (the companion pane "mounted beside chat all day").
+    ///
+    /// Found via the Slice-5 snapshot eyeball check this Mission's own
+    /// doctrine requires (CLAUDE.md "look at the PNGs"): `21m-roadmap-
+    /// trust-glyphs.png` rendered the step track for ZERO open missions,
+    /// because `openDocText` -- the SwiftUI-`AttributedString` builder
+    /// `missionProgressRun` above targets -- has NO live call site at all.
+    /// `openDocSegment` (its only caller) is itself never invoked from the
+    /// view body; the real open-missions document went through `editorDoc`
+    /// (and the companion's `glanceDoc`) instead, both built on the older
+    /// `NSMutableAttributedString`/`NSColor`/`NSFont` idiom with pills and
+    /// per-item link runs, which evidently superseded `openDocText` at some
+    /// point without that earlier builder's call site ever being removed.
+    /// `openDocText` stays (it is still unit-tested and costs nothing idle)
+    /// but is no longer the thing to trust for "is this visible" claims.
+    ///
+    /// This function carries a REAL `.toolTip` attribute (AppKit honors it
+    /// on an NSTextView run -- see ProjectNewsRegion.swift's precedent),
+    /// which a SwiftUI `AttributedString` run cannot carry at all -- so
+    /// THIS surface gets the `why`/reasons evidence directly on the glyph
+    /// as a native hover tooltip, no live-row fallback required.
+    static func missionProgressRunNS(_ step: MissionStepJSON?) -> NSAttributedString {
+        guard let step else { return NSAttributedString() }
+        let total = MissionStepVocab.allCases.count
+        var track = ""
+        for i in 0..<total {
+            track += i <= step.step_index ? "\u{25CF}" : "\u{00B7}"
+        }
+        let (shape, color) = TrustGlyph.forTrust(step.trust)
+        var tip = step.why
+        if let reasons = step.reasons, !reasons.isEmpty {
+            tip += "\n" + reasons.joined(separator: "; ")
+        }
+        let out = NSMutableAttributedString()
+        out.append(NSAttributedString(string: "  " + track, attributes: [
+            .font: NSFont.systemFont(ofSize: 10),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .toolTip: tip,
+        ]))
+        out.append(NSAttributedString(string: " " + TrustGlyph.character(for: shape), attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor(color),
+            .toolTip: tip,
+        ]))
+        return out
+    }
+
     /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
     /// per mission; the stored 1-based number stays visible so the CLI address
     /// ("roadmap --set N") survives the compression.
@@ -2474,6 +2573,7 @@ struct RoadmapView: View {
             var glyph = AttributedString("\u{2713} ")
             glyph.foregroundColor = StatusPalette.good
             out += glyph
+            out += Self.missionProgressRun(missions[idx].step)
             var num = AttributedString("#\(idx + 1)  ")
             num.foregroundColor = .secondary
             out += num
@@ -2601,6 +2701,7 @@ struct RoadmapView: View {
             var glyph = AttributedString(statusGlyph(mission.status) + " ")
             glyph.foregroundColor = statusDocColor(mission.status)
             out += glyph
+            out += Self.missionProgressRun(mission.step)
 
             // THE WHOLE TITLE LINE IS THE TAP TARGET, not just the number.
             // A link run is the only per-item targeting a SwiftUI Text has
@@ -2711,21 +2812,18 @@ struct RoadmapView: View {
     /// Text glyphs for the document path. The row path uses SF Symbols, which
     /// an AttributedString line cannot carry, so these are the character
     /// equivalents -- chosen to read the same at a glance.
+    // Both route through the ONE shared MissionStatusPalette (AppTheme.swift,
+    // Mission m-fed79cd3) -- this file used to carry its own now=accent/
+    // next=orange mapping, one of five mutually inconsistent per-view
+    // mappings the design doc's audit found. Unchanged appearance: the
+    // glyph characters below match MissionStatusPalette.glyph exactly, and
+    // `.accentColor`/`.orange` are now `StatusPalette.info`/`.warn` (the
+    // mapping the OTHER four views converge onto, not this one).
     static func statusGlyph(_ status: String) -> String {
-        switch status {
-        case "done": return "\u{2713}"      // check
-        case "now": return "\u{25CF}"       // filled circle
-        case "next": return "\u{25D0}"      // half circle
-        default: return "\u{25CB}"          // open circle (later)
-        }
+        MissionStatusPalette.glyph(status)
     }
     static func statusDocColor(_ status: String) -> Color {
-        switch status {
-        case "done": return .green
-        case "now": return .accentColor
-        case "next": return .orange
-        default: return .secondary
-        }
+        MissionStatusPalette.color(status)
     }
     static func docTaskGlyph(_ state: String) -> String {
         switch state {
@@ -3307,6 +3405,7 @@ struct RoadmapView: View {
                 }
             }
             supportsChip(idx)
+            trustChip(idx)
             dueChipControl(idx)
             if let sync = Self.missionSyncLabel(missions[idx]) {
                 Text(sync).font(.caption2).foregroundStyle(.tertiary)
@@ -3430,6 +3529,49 @@ struct RoadmapView: View {
                 .frame(minWidth: 180, alignment: .leading)
             }
         }
+    }
+
+    // trustChip (Mission m-fed79cd3 Slice 5): the SELECTED mission's live
+    // row is where the design doc's progressive-disclosure table puts the
+    // "why" + full evidence for a document-rendered pane with no tooltip
+    // mechanism of its own -- the document glyph (missionProgressRun,
+    // openDocText/doneDocText) carries only the always-visible shape+color,
+    // and this chip is the one hover/context-menu step away. A plain,
+    // static TrustGlyphView leaf (no new per-row @State/.onHover), per the
+    // render-performance doctrine.
+    @ViewBuilder private func trustChip(_ idx: Int) -> some View {
+        if idx < missions.count, let step = missions[idx].step {
+            TrustGlyphView(trust: step.trust, font: .caption2)
+                .help(trustHoverText(step))
+                .contextMenu {
+                    if let sha = step.landed_sha, !sha.isEmpty {
+                        Button("Copy landed commit (\(sha.prefix(10)))") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(sha, forType: .string)
+                            model.flash("Copied commit \(sha.prefix(10))")
+                        }
+                    }
+                    if let ref = (step.run_ref?.isEmpty == false ? step.run_ref : step.receipt_ref),
+                       !ref.isEmpty {
+                        Button("Replay run") {
+                            model.pendingReplayRunID = ref
+                            model.pendingWindowCommand = "replay"
+                        }
+                    }
+                }
+        }
+    }
+
+    /// Full hover text for the trust chip: the one-line `why` plus any
+    /// supporting reasons, joined -- the "one hover away" evidence the
+    /// design doc's progressive-disclosure table promises, never rendered
+    /// always-visible.
+    private func trustHoverText(_ step: MissionStepJSON) -> String {
+        var lines = [step.why]
+        if let reasons = step.reasons, !reasons.isEmpty {
+            lines.append(reasons.joined(separator: "; "))
+        }
+        return lines.joined(separator: "\n")
     }
 
     // taskList renders the mission's checklist: toggleable checkboxes + an add
@@ -3661,16 +3803,16 @@ struct RoadmapView: View {
     }
 
     // statusColor is the single source of truth for a mission/campaign status
-    // color, shared by the badge and the mission-row banding. "next" is orange so
-    // it's clearly distinct from "later" (both were gray before, which is what
-    // made adjacent missions indistinguishable).
+    // color, shared by the badge and the mission-row banding -- it now
+    // delegates to MissionStatusPalette (AppTheme.swift, Mission m-fed79cd3),
+    // the ONE cross-view source that replaced this file's own now=accent/
+    // next=orange mapping (one of five mutually inconsistent per-view
+    // mappings the design doc's audit found). "next" stays visibly distinct
+    // from "later" (both were gray before, which is what made adjacent
+    // missions indistinguishable) -- it is now StatusPalette.warn rather
+    // than .orange, the mapping the other four views already used.
     private func statusColor(_ status: String) -> Color {
-        switch status {
-        case "done": return .green
-        case "now": return .accentColor
-        case "next": return .orange
-        default: return .secondary   // later
-        }
+        MissionStatusPalette.color(status)
     }
 
     private func statusBadge(_ status: String) -> some View {
@@ -4111,6 +4253,13 @@ struct RoadmapMission: Codable, Hashable {
     /// `comments` omitempty). Distinct from `note`; survives a mission reaching
     /// done, which is the point -- comment on finished work.
     var comments: [RoadmapComment]?
+    /// Mission m-fed79cd3 Slice 4: the additive, derived `step` object
+    /// (internal/missionstep.Result) -- how far the REAL work has gotten,
+    /// independent of `status`'s scheduling intent. nil on an older CLI
+    /// (the key is omitted entirely, `omitempty`) or an un-derivable
+    /// Mission (no durable id) -- both read as "no evidence computed",
+    /// never a fabricated step/trust.
+    var step: MissionStepJSON? = nil
 }
 
 extension RoadmapMission {
@@ -4118,7 +4267,7 @@ extension RoadmapMission {
         case stableID = "id"
         case design, design_resolved, design_status, design_body, design_truncated
         case title, status, note, campaign, legacyCampaign = "milestone", tasks, due, issue
-        case sync_hash, synced_at, comments
+        case sync_hash, synced_at, comments, step
     }
 
     init(from decoder: Decoder) throws {
@@ -4140,6 +4289,7 @@ extension RoadmapMission {
         sync_hash = try c.decodeIfPresent(String.self, forKey: .sync_hash)
         synced_at = try c.decodeIfPresent(String.self, forKey: .synced_at)
         comments = try c.decodeIfPresent([RoadmapComment].self, forKey: .comments)
+        step = try c.decodeIfPresent(MissionStepJSON.self, forKey: .step)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -4160,6 +4310,7 @@ extension RoadmapMission {
         try c.encodeIfPresent(sync_hash, forKey: .sync_hash)
         try c.encodeIfPresent(synced_at, forKey: .synced_at)
         try c.encodeIfPresent(comments, forKey: .comments)
+        try c.encodeIfPresent(step, forKey: .step)
     }
 }
 

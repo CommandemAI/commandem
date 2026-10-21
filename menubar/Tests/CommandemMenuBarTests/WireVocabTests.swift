@@ -34,6 +34,10 @@ final class WireVocabTests: XCTestCase {
         let swarm_worker_states: [String]
         let swarm_origins: [String]
         let swarm_events: [String]
+        // Mission trust glyph (Mission m-fed79cd3) additions.
+        let mission_steps: [String]
+        let mission_trust: [String]
+        let mission_verify_sources: [String]
     }
 
     private func loadFixture() throws -> Vocab {
@@ -165,6 +169,19 @@ extension WireVocabTests {
         assertSetForExtension("swarm_worker_states", SwarmWorkerStateVocab.allCases.map(\.rawValue), v.swarm_worker_states)
         assertSetForExtension("swarm_origins", SwarmOriginVocab.allCases.map(\.rawValue), v.swarm_origins)
         assertSetForExtension("swarm_events", SwarmEventKindVocab.allCases.map(\.rawValue), v.swarm_events)
+    }
+
+    // Mission trust glyph (Mission m-fed79cd3, Slice 4): the three
+    // internal/missionstep closed vocabularies, mirrored against the SAME
+    // fixture cmd/commandem/contract_test.go's TestMissionStepVocabMatches
+    // Contract (or equivalent) asserts Go-side. Equality (not subset) --
+    // each is a small, fully-declared set.
+    func testMissionStepVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("mission_steps", MissionStepVocab.allCases.map(\.rawValue), v.mission_steps)
+        assertSetForExtension("mission_trust", MissionTrustVocab.allCases.map(\.rawValue), v.mission_trust)
+        assertSetForExtension("mission_verify_sources",
+            MissionVerifySourceVocab.allCases.map(\.rawValue), v.mission_verify_sources)
     }
 
     // Pins the terminal-status set used to decide when a detail poll stops

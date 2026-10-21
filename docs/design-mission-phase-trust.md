@@ -204,7 +204,7 @@ by `contract_test.go` and Swift `WireVocabTests`, per CLAUDE.md's
 "mission_trust": ["verified", "unverified", "integrity_warning", "failed", "unknown"]
 ```
 
-**Superseded 2026-10-21** (see "Coordinator real-output review amendments" below): the shipped vocabulary is `["verified", "unverified", "integrity_warning", "failed", "ungated", "unknown", "legacy"]` -- `ungated` per decision 4 above, `legacy` a later amendment pending owner confirmation.
+**Superseded 2026-10-21** (see "Coordinator real-output review amendments" below): the shipped vocabulary is `["verified", "unverified", "integrity_warning", "failed", "ungated", "unknown", "legacy"]` -- `ungated` per decision 4 above, `legacy` per decision 5 (both DOES render a dedicated, lowest-weight glyph -- "sure add the glyphs to legacy missions", owner, 2026-10-21).
 
 Per the workbench lane rules, any type reachable from `internal/contract`
 (`project.Project`, the stream snapshot, API payloads) triggers
@@ -455,6 +455,23 @@ Verify also count a passing project test as verified."
    column already distinguishes `missing`). With decision 2, a Mission
    whose project tests passed is `verified` regardless; `ungated` applies
    when neither a gate nor a passing non-vacuous project test exists.
+5. **`legacy` glyph visibility (2026-10-21, Slice 4): legacy DOES get a
+   glyph.** The coordinator's real-output-review amendment (see
+   "Coordinator real-output review amendments" below) had proposed
+   rendering NO glyph at all for `legacy` -- a done Mission whose own
+   activity predates this project's Mission-trailer convention entirely,
+   measured at 621 of this repo's own 888 Missions. The owner reversed
+   that on review: "sure add the glyphs to legacy missions." `legacy` now
+   gets its OWN shape (`TrustGlyph.Shape.archive`, a small dimmed square --
+   distinct from `ungated`'s dash and `unverified`'s open ring) rendered
+   at the LOWEST visual weight of every trust state (`Color.secondary.
+   opacity(0.55)` vs. plain `.secondary` elsewhere) -- informational, never
+   painted with the weight of `unverified`'s genuinely-recent mismatch.
+   Implemented in `TrustGlyph.forTrust`/`.systemImage`/`.character`
+   (AppTheme.swift) and exercised in both the Roadmap document glyph
+   (`RoadmapView.missionProgressRun`) and the off-screen snapshot fixtures
+   (Snapshot.swift). This closes the "pending owner confirmation" note
+   left in section 2 below and at this doc's vocabulary-table footnote.
 
 ## Coordinator real-output review amendments (2026-10-21)
 
@@ -522,7 +539,7 @@ data" to this package, which is precisely the bucket the new `legacy`
 trust value treats quietly rather than as a declared-done-without-
 evidence mismatch.
 
-### 2. Historical noise; new `legacy` trust value (DESIGN AMENDMENT, pending owner confirmation)
+### 2. Historical noise; new `legacy` trust value (DESIGN AMENDMENT; glyph visibility resolved by owner decision 5 above)
 
 Measured distribution on this repo BEFORE this amendment (after the
 Slice 1+3 trailer-parsing fix above, which only marginally changed the
@@ -566,12 +583,12 @@ actionable mismatch this design exists to surface.
 This is a REAL CHANGE to the design's vocabulary beyond what the owner
 resolved (decisions 1-4 above did not anticipate a time-based legacy
 split), proposed in direct response to the coordinator's real-output
-review, and -- like every value in this document -- it needs the
-owner's confirmation, not just an agent's. `contract/vocab.json`'s
-`mission_trust` array and `missionstep.Trusts()` already carry it so the
-Go/JSON side is internally consistent; no Swift rendering exists yet
-(out of scope, Slices 4-9) so there is no glyph decision to make under
-time pressure -- pick one when Slice 4 ships.
+review. `contract/vocab.json`'s `mission_trust` array and
+`missionstep.Trusts()` already carry it so the Go/JSON side is internally
+consistent. **Resolved 2026-10-21 (owner decision 5, above):** `legacy`
+DOES get a dedicated Swift glyph (`TrustGlyph.Shape.archive`), at the
+lowest visual weight of every trust state -- not the "no glyph at all"
+the coordinator had proposed pending this exact confirmation.
 
 ### 3. `ungated` reconciled: Land evidence alone now qualifies
 

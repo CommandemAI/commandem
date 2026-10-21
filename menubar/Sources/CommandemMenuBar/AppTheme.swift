@@ -391,6 +391,182 @@ enum ThemePrefs {
     }
 }
 
+// MissionStatusPalette: the ONE shared source for a Mission/Campaign's
+// SCHEDULING status (`now`/`next`/`later`/`done` -- registry.Mission.
+// Status) color + document glyph character. Mission m-fed79cd3's audit
+// found this ad hoc and mutually inconsistent across five views --
+// RoadmapView: now=accent/next=orange; RoadmapBoardView +
+// HomeRoadmapSummary: now=warn/next=info; RoadmapLanes: now=info/
+// next=warn (the SWAPPED pair); WeekView: now=good vs. secondary;
+// SaturatePanel: now=info vs. secondary -- so a Mission's tone changed
+// depending only on which pane happened to render it.
+//
+// Picked mapping (causal): RoadmapLanes' now=info/next=warn already read
+// as the best fit for StatusPalette's own documented semantics --
+// `info` is "active/live/running" (a Mission being worked on NOW),
+// `warn` is "mixed/warning" (close enough to "coming up NEXT" to read as
+// a mild, attention-adjacent nudge, and it is what makes `next`
+// VISIBLY DISTINCT from the neutral `later` -- the exact bug WeekView's
+// own comment names: "both were gray before, which is what made
+// adjacent missions indistinguishable"). `done` is the unambiguous
+// `good`. This is a SCHEDULING-intent axis, deliberately distinct from
+// TrustGlyph below (derived, evidence-based progress) -- the two are
+// expected to disagree sometimes and are never rendered as one glyph.
+enum MissionStatusPalette {
+    static func color(_ status: String) -> Color {
+        switch status {
+        case "done": return StatusPalette.good
+        case "now": return StatusPalette.info
+        case "next": return StatusPalette.warn
+        default: return .secondary // "later" or an unrecognized value
+        }
+    }
+
+    /// A one-character glyph for a document-rendered (AttributedString)
+    /// Mission row -- SF Symbols cannot appear inside an AttributedString
+    /// line, so this is the character equivalent RoadmapView's `openDocText`/
+    /// `doneDocText` already drew before this unification (now routed
+    /// through here, unchanged in appearance).
+    static func glyph(_ status: String) -> String {
+        switch status {
+        case "done": return "\u{2713}"   // check
+        case "now":  return "\u{25CF}"   // filled circle
+        case "next": return "\u{25D0}"   // half circle
+        default:     return "\u{25CB}"   // open circle (later)
+        }
+    }
+}
+
+// TrustGlyph: the ONE shared, quiet trust-glyph vocabulary for Mission
+// m-fed79cd3's derived step/trust track (internal/missionstep.Result,
+// docs/design-mission-phase-trust.md). This is DISPLAY-only and
+// deliberately a DIFFERENT axis from MissionStatusPalette above: status
+// is human scheduling intent, trust is evidence of how far the real work
+// actually got (a run, a gate, a landed commit) -- a Mission can be
+// `done` by status and still render the hollow "unverified" trust ring,
+// which is the exact mismatch this design exists to surface, not hide.
+//
+// Shape carries the PRIMARY signal (filled = proven good, hollow = no
+// proof either way, a ring = a process problem with the evidence itself,
+// an X = a real evaluated failure, a dash = "something happened, nothing
+// evaluated it", a small dim square = "predates evidence tracking
+// entirely", a question mark = nothing is known at all) so it survives
+// grayscale/color-blindness; color is the reinforcement, reusing
+// StatusPalette's existing good/bad/warn/neutral mapping (and its
+// color-blind-safe / stoplight swaps) unchanged.
+//
+// `legacy` DOES render a glyph -- owner decision 2026-10-21 ("sure add
+// the glyphs to legacy missions"), reversing this design's earlier
+// coordinator-proposed "no glyph at all" for a done Mission that
+// predates this project's own Mission-trailer convention (see
+// missionstep.TrustLegacy's doc comment). It gets its OWN shape (`.
+// archive`, a small dimmed square, distinct from ungated's dash and
+// unverified's open ring) at the LOWEST visual weight of every trust
+// state -- it is informational, not a mismatch to flag, so it must never
+// read with the same weight as `unverified`'s genuinely-recent mismatch.
+enum TrustGlyph {
+    enum Shape: Hashable {
+        case filledCheck   // verified
+        case hollowRing    // unverified
+        case amberRing     // integrity_warning
+        case xmark         // failed
+        case dash          // ungated ("something happened, nothing evaluated it")
+        case archive       // legacy ("predates evidence tracking entirely"); lowest weight
+        case questionMark  // unknown
+    }
+
+    static func forTrust(_ trust: String) -> (shape: Shape, color: Color) {
+        switch trust {
+        case MissionTrustVocab.verified.rawValue:
+            return (.filledCheck, StatusPalette.good)
+        case MissionTrustVocab.unverified.rawValue:
+            return (.hollowRing, .secondary)
+        case MissionTrustVocab.integrityWarning.rawValue:
+            return (.amberRing, StatusPalette.warn)
+        case MissionTrustVocab.failed.rawValue:
+            return (.xmark, StatusPalette.bad)
+        case MissionTrustVocab.ungated.rawValue:
+            return (.dash, .secondary)
+        case MissionTrustVocab.legacy.rawValue:
+            // Dimmer than every other case on purpose -- "lowest visual
+            // weight of all" per the owner's decision.
+            return (.archive, Color.secondary.opacity(0.55))
+        default:
+            return (.questionMark, .secondary) // unknown, or a future/unrecognized value
+        }
+    }
+
+    /// SF Symbol name for a plain, static `Image(systemName:)` leaf (the
+    /// render-doctrine-approved form for a Roadmap/Receipts row that is a
+    /// real SwiftUI view, never a new `.onHover`/`@State`).
+    static func systemImage(for shape: Shape) -> String {
+        switch shape {
+        case .filledCheck: return "checkmark.circle.fill"
+        case .hollowRing: return "circle"
+        case .amberRing: return "exclamationmark.circle"
+        case .xmark: return "xmark.circle.fill"
+        case .dash: return "minus.circle"
+        case .archive: return "archivebox"
+        case .questionMark: return "questionmark.circle"
+        }
+    }
+
+    /// A single Unicode character for a DOCUMENT-rendered row (an
+    /// AttributedString run, exactly like RunTimelineDoc's existing
+    /// check/xmark glyphs) -- SF Symbols cannot appear inside an
+    /// AttributedString.
+    static func character(for shape: Shape) -> String {
+        switch shape {
+        case .filledCheck: return "\u{2713}"   // check
+        case .hollowRing: return "\u{25CB}"    // open circle
+        case .amberRing: return "\u{26A0}"     // warning triangle-ish ring
+        case .xmark: return "\u{2717}"         // x
+        case .dash: return "\u{2012}"          // figure dash (quiet, distinct from a letter)
+        case .archive: return "\u{25AB}"       // small white square (quiet, lowest weight)
+        case .questionMark: return "\u{003F}"  // ?
+        }
+    }
+
+    /// A short, plain-language word for the always-visible accessibility
+    /// label / caption next to the glyph -- never the raw wire string.
+    static func label(for trust: String) -> String {
+        switch trust {
+        case MissionTrustVocab.verified.rawValue: return "Verified"
+        case MissionTrustVocab.unverified.rawValue: return "Unverified"
+        case MissionTrustVocab.integrityWarning.rawValue: return "Integrity warning"
+        case MissionTrustVocab.failed.rawValue: return "Failed"
+        case MissionTrustVocab.ungated.rawValue: return "Ungated"
+        case MissionTrustVocab.legacy.rawValue: return "Legacy (predates tracking)"
+        default: return "Unknown"
+        }
+    }
+}
+
+/// TrustGlyphView: the ONE static leaf every real-SwiftUI-row surface
+/// (Receipts row, the Roadmap live mission row) renders a trust glyph
+/// through -- a plain `Image(systemName:)` + color, no `.onHover`, no new
+/// per-row `@State`, per the render-performance doctrine's "a plain,
+/// static Image(systemName:) + color" rule for a row that is a real view
+/// rather than a document. Every trust value (including `legacy`, per the
+/// owner's 2026-10-21 decision) renders something. NEVER used inside a
+/// document-rendered pane (Roadmap's open/done lists, Receipts if it is
+/// ever converted) -- those draw `TrustGlyph.character(for:)` directly
+/// into an `AttributedString` run.
+struct TrustGlyphView: View, Equatable {
+    let trust: String
+    var font: Font = .caption
+
+    static func == (l: TrustGlyphView, r: TrustGlyphView) -> Bool { l.trust == r.trust }
+
+    var body: some View {
+        let (shape, color) = TrustGlyph.forTrust(trust)
+        Image(systemName: TrustGlyph.systemImage(for: shape))
+            .font(font)
+            .foregroundStyle(color)
+            .accessibilityLabel(TrustGlyph.label(for: trust))
+    }
+}
+
 extension Color {
     // 6-hex-digit ("RRGGBB") init. Invalid input falls back to gray rather
     // than crashing, so a bad pref can never take the app down.
