@@ -199,7 +199,7 @@ Unified review inbox: ONE urgency-ranked list of everything fleet-wide that need
 | flag | meaning |
 |---|---|
 | `--json` | Emit machine-readable JSON. |
-| `--kind` | Show only one kind: approval, plan, blocked, killed, review, run, conflict. |
+| `--kind` | Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict. |
 | `--no-prs` | Skip the GitHub PR fan-out (no network; approvals + runs only). |
 | `--since` | Recency window for finished runs (Go duration; default 48h). |
 | `--swarm` | Filter to one swarm's runs/items; id, id prefix or name. |

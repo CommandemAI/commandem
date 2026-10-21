@@ -330,3 +330,23 @@ func TestSwarmVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "swarm_origins", origins, v.Origins)
 	assertSetEqual(t, "swarm_events", events, v.Events)
 }
+
+// TestInboxKindsMatchContract pins AllInboxKinds() -- the closed set of
+// InboxItem.Kind values gatherInbox's --kind filter and the commandem_inbox
+// MCP tool's enum both validate against -- against contract/vocab.json's
+// inbox_kinds, the same lockstep pattern every other wire vocabulary in
+// this file uses. "reminder" (D6 agent-owned reminders) is the newest
+// addition; see inboxOwnedReminders' doc comment in inbox.go.
+func TestInboxKindsMatchContract(t *testing.T) {
+	var v struct {
+		InboxKinds []string `json:"inbox_kinds"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "inbox_kinds", AllInboxKinds(), v.InboxKinds)
+}

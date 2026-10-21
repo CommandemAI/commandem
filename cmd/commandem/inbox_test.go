@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentreminders"
 	"github.com/Scarcrux/commandem/internal/agents"
 )
 
@@ -100,6 +101,139 @@ func TestCollapseKilledItemsFoldsRepeatsPerProject(t *testing.T) {
 	}
 }
 
+// TestUrgencyReminderRanksBetweenBlockedAndReview pins the chosen placement
+// (see urgencyReminder's doc comment in inbox.go): below a live blocking
+// approval/plan/blocked item, above a PR review and everything beneath it.
+func TestUrgencyReminderRanksBetweenBlockedAndReview(t *testing.T) {
+	if urgencyReminder >= urgencyBlocked {
+		t.Errorf("urgencyReminder (%d) must be below urgencyBlocked (%d)", urgencyReminder, urgencyBlocked)
+	}
+	if urgencyReminder <= urgencyReview {
+		t.Errorf("urgencyReminder (%d) must be above urgencyReview (%d)", urgencyReminder, urgencyReview)
+	}
+}
+
+// TestInboxOwnedReminders is the load-bearing contract for the D6 inbox
+// integration: a due, pending reminder appears; a not-yet-due one and a
+// cancelled one do not. Time is fully injected (both Store.Add and
+// inboxOwnedReminders take an explicit "now"), so this needs no sleep.
+func TestInboxOwnedReminders(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	store := agentreminders.Default()
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	due, err := store.Add(agentreminders.Reminder{
+		Project: "Fixture", ProjectRoot: t.TempDir(), Owner: "reviewer",
+		Mission: "m-fixture", Text: "Check the fixture deploy",
+		DueAt: base.Add(time.Hour),
+	}, base)
+	if err != nil {
+		t.Fatalf("add due reminder: %v", err)
+	}
+	if _, err := store.Add(agentreminders.Reminder{
+		Project: "Fixture", ProjectRoot: t.TempDir(), Owner: "reviewer",
+		Text: "Not due yet", DueAt: base.Add(3 * time.Hour),
+	}, base); err != nil {
+		t.Fatalf("add future reminder: %v", err)
+	}
+	cancelled, err := store.Add(agentreminders.Reminder{
+		Project: "Fixture", ProjectRoot: t.TempDir(), Owner: "reviewer",
+		Text: "Cancelled before it fired", DueAt: base.Add(time.Hour),
+	}, base)
+	if err != nil {
+		t.Fatalf("add soon-to-be-cancelled reminder: %v", err)
+	}
+	if err := store.Cancel(cancelled.ID, base); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+
+	// Before the due time: neither the due-later nor the overdue reminder
+	// has arrived yet.
+	if items := inboxOwnedReminders(base.Add(30 * time.Minute)); len(items) != 0 {
+		t.Fatalf("not-yet-due reminders must not appear, got %d", len(items))
+	}
+
+	// Past the due time: exactly the pending one appears; the future and
+	// the cancelled ones still do not.
+	now := base.Add(2 * time.Hour)
+	items := inboxOwnedReminders(now)
+	if len(items) != 1 {
+		t.Fatalf("expected exactly 1 due item, got %d: %+v", len(items), items)
+	}
+	it := items[0]
+	if it.Kind != kindReminder {
+		t.Errorf("kind = %q, want %q", it.Kind, kindReminder)
+	}
+	if it.Urgency != urgencyReminder {
+		t.Errorf("urgency = %d, want %d", it.Urgency, urgencyReminder)
+	}
+	if it.Ref != due.ID {
+		t.Errorf("ref = %q, want the due reminder's id %q", it.Ref, due.ID)
+	}
+	if it.Action != "reminders --disable "+due.ID {
+		t.Errorf("action = %q, want the exact disable command", it.Action)
+	}
+	if it.Project != "Fixture" {
+		t.Errorf("project = %q, want Fixture", it.Project)
+	}
+	if !it.Notify {
+		t.Error("an owned reminder should always default to notify")
+	}
+	if it.Title != "Check the fixture deploy" {
+		t.Errorf("title = %q, want the reminder text", it.Title)
+	}
+	if !strings.Contains(it.Detail, "reviewer") || !strings.Contains(it.Detail, "m-fixture") {
+		t.Errorf("detail should name the owner and mission, got %q", it.Detail)
+	}
+	// Disabling it (the exact action this item advertises) removes it.
+	if err := store.Cancel(due.ID, now); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if items := inboxOwnedReminders(now); len(items) != 0 {
+		t.Fatalf("a disabled reminder must not appear, got %d", len(items))
+	}
+}
+
+// TestGatherInboxIncludesOwnedReminders proves the wiring through the real
+// gatherInbox pipeline (not just the helper in isolation): a due reminder
+// surfaces alongside an unrelated approval, ranked between blocked and
+// review as the urgency chain requires.
+func TestGatherInboxIncludesOwnedReminders(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	store := agentreminders.Default()
+	base := time.Now().Add(-time.Hour) // anchor strictly before "now" below
+	if _, err := store.Add(agentreminders.Reminder{
+		Project: "Fixture", ProjectRoot: t.TempDir(), Owner: "reviewer",
+		Text: "Ship the release notes", DueAt: base.Add(time.Minute),
+	}, base); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+
+	items := gatherInbox(context.Background(), time.Now().Add(-time.Hour), "", true /* noPRs */)
+	var found bool
+	for _, it := range items {
+		if it.Kind == kindReminder {
+			found = true
+			if it.Title != "Ship the release notes" {
+				t.Errorf("unexpected reminder item title %q", it.Title)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("gatherInbox did not surface the due owned reminder")
+	}
+
+	filtered := gatherInbox(context.Background(), time.Now().Add(-time.Hour), kindReminder, true)
+	for _, it := range filtered {
+		if it.Kind != kindReminder {
+			t.Errorf("--kind=reminder leaked a %q item", it.Kind)
+		}
+	}
+	if len(filtered) != 1 {
+		t.Fatalf("--kind=reminder should return exactly the 1 reminder item, got %d", len(filtered))
+	}
+}
+
 // containsAll reports whether s contains every substring in subs (reuses
 // the package's existing `contains` test helper, see design_test.go).
 func containsAll(s string, subs ...string) bool {
@@ -130,8 +264,8 @@ func TestMCPInboxDescriptionMatchesUrgencyTiers(t *testing.T) {
 		t.Fatal("commandem_inbox tool definition not found")
 	}
 	wantOrder := fmt.Sprintf(
-		"pending tool approvals (%d) > agent plans awaiting approve (%d) > blocked runs (%d) > PRs awaiting review (%d) > roadmap/GitHub sync conflicts (%d) > failed runs (%d) > worktree runs finished OK (%d) > killed runs (%d",
-		urgencyApproval, urgencyPlan, urgencyBlocked, urgencyReview, urgencyConflict, urgencyFailed, urgencyFinished, urgencyKilled)
+		"pending tool approvals (%d) > agent plans awaiting approve (%d) > blocked runs (%d) > due reminders you set yourself (%d) > PRs awaiting review (%d) > roadmap/GitHub sync conflicts (%d) > failed runs (%d) > worktree runs finished OK (%d) > killed runs (%d",
+		urgencyApproval, urgencyPlan, urgencyBlocked, urgencyReminder, urgencyReview, urgencyConflict, urgencyFailed, urgencyFinished, urgencyKilled)
 	if !strings.Contains(def.Description, wantOrder) {
 		t.Errorf("commandem_inbox description does not reflect the real urgency order.\nwant it to contain:\n  %s\ngot:\n  %s", wantOrder, def.Description)
 	}

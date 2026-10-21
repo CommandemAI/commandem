@@ -237,5 +237,15 @@
     "denied",
     "timed_out",
     "unknown"
+  ],
+  "inbox_kinds": [
+    "approval",
+    "plan",
+    "blocked",
+    "reminder",
+    "review",
+    "conflict",
+    "run",
+    "killed"
   ]
 }

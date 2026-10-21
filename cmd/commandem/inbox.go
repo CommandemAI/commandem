@@ -41,6 +41,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/agentreminders"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/contract"
@@ -70,6 +71,15 @@ const (
 	urgencyPlan     = 70
 	urgencyBlocked  = 68
 	urgencyReview   = 60
+	// urgencyReminder: a DUE project-agent-owned reminder (D6,
+	// internal/agentreminders) is something the OWNER explicitly asked to be
+	// told about at a specific, now-passed time. It sits below a live
+	// blocking approval/plan and the agent's own self-reported blocker
+	// (those are turns actively waiting on you right now), but above a PR
+	// review and the lower, agent-work-about tiers (a reminder is time-bound
+	// and self-authored, not something that can simply wait like a review
+	// can). See inboxOwnedReminders below.
+	urgencyReminder = 65
 	// urgencyConflict: a roadmap<->GitHub sync true conflict needs a decision
 	// (below a live PR review, above a failed run) -- it is persistent data
 	// divergence, not a blocking live turn. ONE batched card regardless of how
@@ -96,9 +106,27 @@ const (
 // reference in this file keeps compiling unchanged.
 type inboxItem = contract.InboxItem
 
-var inboxKinds = map[string]bool{
-	"approval": true, "plan": true, "blocked": true, "killed": true, "review": true, "run": true, "conflict": true,
+// kindReminder is the Kind value for a due owned reminder (D6). Declared as
+// a real const rather than a bare literal because inboxOwnedReminders and
+// AllInboxKinds below both need to agree on the exact wire string.
+const kindReminder = "reminder"
+
+// AllInboxKinds is the closed set of InboxItem.Kind values, pinned against
+// contract/vocab.json's inbox_kinds by TestInboxKindsMatchContract -- the
+// same lockstep pattern every other wire vocabulary in this repo uses (see
+// cmd/commandem/contract_test.go). inboxKinds (the filter/validation map
+// below) is derived from it so the two can never drift from each other.
+func AllInboxKinds() []string {
+	return []string{"approval", "plan", "blocked", kindReminder, "killed", "review", "run", "conflict"}
 }
+
+var inboxKinds = func() map[string]bool {
+	m := make(map[string]bool, len(AllInboxKinds()))
+	for _, k := range AllInboxKinds() {
+		m[k] = true
+	}
+	return m
+}()
 
 // receiptIsVacuous reports whether the receipt joined to runID recorded a
 // vacuous verify pass (gate accepted a changeless branch). Best-effort: no
@@ -200,7 +228,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if kind != "" && !inboxKinds[kind] {
 		fmt.Fprintln(os.Stderr,
-			"commandem: --kind must be one of: approval, plan, blocked, killed, review, run, conflict")
+			"commandem: --kind must be one of: approval, plan, blocked, reminder, killed, review, run, conflict")
 		return 2
 	}
 
@@ -348,6 +376,7 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 	items = append(items, inboxRuns(cutoff)...)
 	items = append(items, inboxRemoteRuns(ctx, cutoff)...)
 	items = append(items, inboxRoadmapConflicts()...)
+	items = append(items, inboxOwnedReminders(time.Now())...)
 	if !noPRs {
 		items = append(items, inboxReviews(ctx)...)
 	}
@@ -688,6 +717,61 @@ func inboxRoadmapConflicts() []inboxItem {
 	}}
 }
 
+// inboxOwnedReminders surfaces every DUE (or overdue), still-active
+// project-agent-owned reminder (D6, internal/agentreminders) as a "needs
+// you" item -- the Inbox integration
+// docs/design-778-owned-reminders.md left open on purpose ("This unit
+// implements the existing notify channel only. Inbox integration ... [is]
+// outside this unit."). Without this, a reminder past its due time is
+// invisible unless something already started `commandem notify` or
+// `daemon --notify` (delivery is opt-in by design); this closes that gap
+// for the common case where neither watcher is running.
+//
+// "Due" mirrors agentreminders.Store.Claim's own admission test exactly
+// (State==Pending && !DueAt.After(now)): a future-dated reminder never
+// appears, matching the goal's "not-yet-due reminders do not appear."
+// Once notify/daemon claims it (state moves to delivery_unknown/
+// delivered/failed), the OS notification already told the owner, so it
+// drops out of the inbox on its own without any extra bookkeeping here.
+// The one way to dismiss a still-pending one before that happens is the
+// existing cancel path, exposed below as Action -- the exact command named
+// in the task goal, not a new "ack" verb.
+func inboxOwnedReminders(now time.Time) []inboxItem {
+	rows, err := agentreminders.Default().List()
+	if err != nil {
+		return nil
+	}
+	var items []inboxItem
+	for _, r := range rows {
+		if r.State != agentreminders.Pending || r.DueAt.After(now) {
+			continue
+		}
+		detail := "reminder from " + r.Owner
+		if r.Mission != "" {
+			detail += " (" + r.Mission + ")"
+		}
+		items = append(items, inboxItem{
+			Kind: kindReminder, Urgency: urgencyReminder, Project: r.Project,
+			Title:   clipLine(r.Text, 80),
+			Detail:  clipLine(detail, 120),
+			Ref:     r.ID,
+			Action:  "reminders --disable " + r.ID,
+			Created: r.DueAt,
+			// Always true: a reminder exists only because the owner (or an
+			// agent acting for them) explicitly asked to be told about it.
+			// internal/notifications' Kind set mirrors the macOS app's
+			// NotifKind enum 1:1 (Swift-side work, out of scope for this
+			// Go-only pass -- see docs/design-778-owned-reminders.md), so
+			// there is no existing Kind to borrow DefaultOn from here; it is
+			// set directly instead of silently defaulting to false via an
+			// unrecognized-kind lookup.
+			Notify:  true,
+			Episode: notifications.EpisodeKey(kindReminder, r.Project, r.ID),
+		})
+	}
+	return items
+}
+
 func inboxReviews(ctx context.Context) []inboxItem {
 	projects, err := registry.Load()
 	if err != nil || len(projects) == 0 {
@@ -747,7 +831,7 @@ func clipLine(s string, n int) string {
 func inboxSummary(byKind map[string]int) string {
 	// Stable order for the footer, matching the urgency tier chain (killed
 	// moved to last: see urgencyKilled's doc comment).
-	order := []string{"approval", "plan", "blocked", "review", "conflict", "run", "killed"}
+	order := []string{"approval", "plan", "blocked", "reminder", "review", "conflict", "run", "killed"}
 	var parts []string
 	for _, k := range order {
 		if c := byKind[k]; c > 0 {
