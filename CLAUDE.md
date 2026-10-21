@@ -341,13 +341,40 @@ commandem deployment [ls]       # MANAGED DEPLOYMENTS (hosted cron) for a
                               #   `DailyCapStatus`/`EnforceDailyCap`
                               #   (reactive, not preventive -- a polled
                               #   pause, like the equally-disclosed
-                              #   per-session budget caveat). `create`
-                              #   defaults to a dry-run preview; `--execute`
-                              #   actually creates it and confirms once
-                              #   unless `--yes`. `create --execute`,
-                              #   `pause`, `resume`, and `rm` are refused
-                              #   inside an unattended run or a
-                              #   plugin-invoked commandem. `rm` ARCHIVES
+                              #   per-session budget caveat). THE ENFORCER
+                              #   HAS A PRODUCTION CALLER (coordinator
+                              #   review, 2026-10-21; EnforceDailyCap
+                              #   shipped with none at first -- a cap
+                              #   nothing enforces is not a cap):
+                              #   `commandem daemon` runs an ALWAYS-ON
+                              #   subsystem (deploymentenforce.go, never
+                              #   gated behind a flag) that polls every
+                              #   registered surface's deployments every
+                              #   `--deployment-enforce-interval` (default
+                              #   3m, floor 1m -- Anthropic's cron minimum
+                              #   granularity), logs + fires a desktop
+                              #   notification on a trip, and NEVER calls
+                              #   Unpause. Worst-case overshoot before a
+                              #   trip is caught is (poll minutes) x
+                              #   (per-run cap) -- at the 3m default, a $5
+                              #   per-run cap can overshoot by ~$15; `create`
+                              #   prints the exact number for the caps you
+                              #   gave it. Because of this, `create
+                              #   --execute` and `resume` REFUSE outright
+                              #   unless the daemon is installed AND
+                              #   running (checked like `automations.go`
+                              #   checks launchd, but strict about a live
+                              #   PID, not merely a loaded job) -- the
+                              #   refusal names the fix,
+                              #   `commandem daemon --install`. `pause`
+                              #   is NOT gated by this (it only removes
+                              #   exposure). `create` defaults to a
+                              #   dry-run preview; `--execute` actually
+                              #   creates it and confirms once unless
+                              #   `--yes`. `create --execute`, `pause`,
+                              #   `resume`, and `rm` are refused inside an
+                              #   unattended run or a plugin-invoked
+                              #   commandem. `rm` ARCHIVES
                               #   (there is no delete endpoint on the real
                               #   API; irreversible, needs a literal typed
                               #   "yes" unless `--yes`). Folding deployment-
