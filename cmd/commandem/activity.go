@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
@@ -30,6 +31,9 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	limit, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
+	significance, _ := cmd.Flags().GetStringSlice("significance")
+	kindFilter, _ := cmd.Flags().GetStringSlice("kind")
+	excludeTags := resolveActivityExcludeTags(cmd)
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -52,6 +56,14 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	if !includeWorkbenches {
 		laneNames = laneConfigNames(configs)
 	}
+	// attention_exclude_tags' sibling for the feed: a project carrying an
+	// excluded tag (research-fixture by default) drops out of the UNSCOPED
+	// feed too -- the same lane-exclusion mechanism (a name set, dropped
+	// before the configs/events fan-out), so p1-demo's commits stop reading
+	// as real project history the same way its workbench-lane commits
+	// already don't. Cleared below (like laneNames) when an explicit
+	// <pattern> resolves: naming a project always shows it.
+	tagExcludeNames := tagExcludeConfigNames(configs, excludeTags)
 
 	// Scope the cross-project feed to the ACTIVE workspace (this is what makes
 	// the menubar Home feed follow the active workspace). members is nil unless
@@ -66,13 +78,15 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 		}
 		configs = []registry.ProjectConfig{*cfg}
 		exactProject = cfg
-		members = nil   // an explicit project overrides workspace scoping
-		laneNames = nil // an explicit project overrides lane exclusion too
+		members = nil         // an explicit project overrides workspace scoping
+		laneNames = nil       // an explicit project overrides lane exclusion too
+		tagExcludeNames = nil // ...and tag exclusion: naming a project always shows it
 	} else {
 		if members != nil {
 			configs = workspaceScopeConfigs(configs) // skip git work on non-members
 		}
 		configs = excludeLaneConfigs(configs, laneNames)
+		configs = excludeLaneConfigs(configs, tagExcludeNames)
 	}
 
 	var events []activity.Event
@@ -100,6 +114,14 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 		events = kept
 	}
 	events = excludeLaneEvents(events, laneNames)
+	events = excludeLaneEvents(events, tagExcludeNames)
+	// --kind/--significance narrow what's left. Applied before the remote
+	// fold-in's own re-truncation to `limit` below, so a filtered call can
+	// return fewer than `limit` rows (same tradeoff the --group/--tag
+	// workspace scoping above already accepts) rather than silently
+	// re-padding with events the filter asked to drop.
+	events = activity.FilterByKind(events, kindFilter)
+	events = activity.FilterBySignificance(events, significance)
 
 	// Fold in each fleet node's FINISHED-run receipts (the read-only completion
 	// of "one queue, one attention view": the Mac already SEES a node's live
@@ -113,6 +135,8 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
 			remote, unreachable := remoteReceiptEvents(ctx)
+			remote = activity.FilterByKind(remote, kindFilter)
+			remote = activity.FilterBySignificance(remote, significance)
 			if len(remote) > 0 {
 				events = append(events, remote...)
 				sort.SliceStable(events, func(i, j int) bool { return events[i].TS.After(events[j].TS) })
@@ -166,6 +190,58 @@ func laneConfigNames(configs []registry.ProjectConfig) map[string]bool {
 	for _, c := range configs {
 		if workbench.IsLaneProject(c.Tags, c.WorkingDir) {
 			names[c.Name] = true
+		}
+	}
+	return names
+}
+
+// resolveActivityExcludeTags resolves --exclude-tag's own tri-state default:
+// when the flag was never passed, it defaults to the attention_exclude_tags
+// preference (the same ["research-fixture"] default Bucket now honors --
+// see internal/support.AttentionExcludeTagsOrDefault), so the UNSCOPED feed
+// drops fixture projects without the owner having to type anything. An
+// explicitly passed --exclude-tag (even an empty string, e.g.
+// `--exclude-tag ""`) is honored exactly as given instead, including an
+// empty result meaning "exclude nothing" -- the same explicit-empty-disables
+// contract the preference itself uses.
+func resolveActivityExcludeTags(cmd *cobra.Command) []string {
+	if !cmd.Flags().Changed("exclude-tag") {
+		prefs, _ := support.LoadPreferences()
+		return support.AttentionExcludeTagsOrDefault(prefs.AttentionExcludeTags)
+	}
+	raw, _ := cmd.Flags().GetStringSlice("exclude-tag")
+	out := make([]string, 0, len(raw))
+	for _, t := range raw {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// tagExcludeConfigNames returns the registered project names whose own Tags
+// intersect excludeTags -- the activity-feed analog of laneConfigNames,
+// sharing the exact same name-set/excludeLaneConfigs/excludeLaneEvents
+// mechanism so a tag match drops a project's commits/runs/checks/deploys
+// from the unscoped feed the same way a workbench lane already does. A nil
+// or empty excludeTags is a no-op (returns an empty map), matching
+// excludeLaneConfigs/excludeLaneEvents's own "empty names = pass through"
+// contract.
+func tagExcludeConfigNames(configs []registry.ProjectConfig, excludeTags []string) map[string]bool {
+	if len(excludeTags) == 0 {
+		return nil
+	}
+	want := make(map[string]bool, len(excludeTags))
+	for _, t := range excludeTags {
+		want[t] = true
+	}
+	names := map[string]bool{}
+	for _, c := range configs {
+		for _, t := range c.Tags {
+			if want[t] {
+				names[c.Name] = true
+				break
+			}
 		}
 	}
 	return names

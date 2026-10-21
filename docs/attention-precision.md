@@ -31,8 +31,8 @@ For each reason, over the fixture:
 
 - **Overall attention precision: 94.4%** (17/18 fired flags were worth acting on)
 - **Overall attention recall: 100.0%** (17/17 worth-surfacing items were surfaced)
-- **False attention on true negatives: 0/10** (healthy/active/parked projects wrongly flagged)
-- Fixture size: **28** labelled cases
+- **False attention on true negatives: 0/13** (healthy/active/parked projects wrongly flagged)
+- Fixture size: **31** labelled cases
 
 ## Per-reason precision / recall
 
@@ -97,6 +97,9 @@ own stated intent, not a subjective guess.
 | `negative/monitor-blip-2x` | (none) | true-neg | (none) | down only 2 checks -- below the 3x threshold, a transient blip |
 | `negative/links-hook-errored` | (none) | true-neg | (none) | the link-check hook failed to run -- not a finding, must not alarm |
 | `negative/my-open-pr-no-review` | (none) | true-neg | (none) | your own open PR with no review requested of you -- not attention |
+| `exclusion/error-but-excluded` | (none) | true-neg | (none) | a raw traceback would normally page (ReasonError) -- the research-fixture tag mutes it |
+| `exclusion/failing-checks-but-excluded` | (none) | true-neg | (none) | a red periodic check would normally page (ReasonFailingChecks) -- excluded by tag instead |
+| `exclusion/finished-run-but-excluded` | (none) | true-neg | (none) | a finished run would normally page (ReasonFinishedRun) -- excluded, so it resolves quiet instead |
 
 ## Honesty caveats (the proxy)
 

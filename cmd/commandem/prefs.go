@@ -228,6 +228,12 @@ var knownPrefs = []struct {
 			"(Go duration, e.g. 5m, 10m, 90m). Empty = 90m. Measured probe cost is " +
 			"~$0.0006 warm, so 5m is ~$0.16/day; floored at 1m.",
 	},
+	{
+		Key: "attention_exclude_tags",
+		Desc: "comma-separated project tags excluded from the attention bucket fleet-wide " +
+			"(unset defaults to research-fixture; set to an empty value to disable exclusion " +
+			"entirely). A project's manifest [attention] exclude_tags overrides this per project.",
+	},
 }
 
 // cmdPrefs is the global preference get/set surface.
@@ -322,8 +328,13 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	// Get: show current value.
+	// Get: show current value. attention_exclude_tags has its own getter: the
+	// generic prefsGet reads "" as "not set", which would misreport an
+	// explicit empty-list (exclusion disabled) as unconfigured.
 	if len(rest) == 1 {
+		if key == "attention_exclude_tags" {
+			return prefsGetAttentionExcludeTags(prefs)
+		}
 		return prefsGet(prefs, key)
 	}
 
@@ -374,6 +385,23 @@ func prefsGet(prefs support.Preferences, key string) int {
 		fmt.Printf("commandem: %s is not set (built-in default applies).\n", key)
 	} else {
 		fmt.Printf("%s\n", val)
+	}
+	return 0
+}
+
+// prefsGetAttentionExcludeTags prints the tri-state attention_exclude_tags
+// preference with its resolved default disclosed, instead of letting the
+// generic prefsGet's "" == "not set" rule collapse an explicit empty list
+// (exclusion disabled) into the same message as "unset" (default applies).
+func prefsGetAttentionExcludeTags(prefs support.Preferences) int {
+	switch {
+	case prefs.AttentionExcludeTags == nil:
+		fmt.Printf("commandem: attention_exclude_tags is not set (built-in default applies: %s).\n",
+			strings.Join(support.AttentionExcludeTagsDefault, ","))
+	case len(prefs.AttentionExcludeTags) == 0:
+		fmt.Println("commandem: attention_exclude_tags is explicitly empty (attention exclusion by tag is disabled).")
+	default:
+		fmt.Println(strings.Join(prefs.AttentionExcludeTags, ","))
 	}
 	return 0
 }
@@ -515,6 +543,20 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return ""
 	case "usage_refresh_interval":
 		return prefs.UsageRefreshInterval
+	case "attention_exclude_tags":
+		// Listing display only (prefsListAll); the single-key `prefs
+		// attention_exclude_tags` get path uses prefsGetAttentionExcludeTags
+		// instead so it can disclose the resolved default. Here, nil stays ""
+		// (prefsListAll's generic "(not set)"); a non-nil empty slice is
+		// distinguished as "(none)" so it never reads the same as unset.
+		switch {
+		case prefs.AttentionExcludeTags == nil:
+			return ""
+		case len(prefs.AttentionExcludeTags) == 0:
+			return "(none)"
+		default:
+			return strings.Join(prefs.AttentionExcludeTags, ",")
+		}
 	}
 	return ""
 }
@@ -695,8 +737,29 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.UsageAutoRefresh = value == "true"
 	case "usage_refresh_interval":
 		prefs.UsageRefreshInterval = value
+	case "attention_exclude_tags":
+		prefs.AttentionExcludeTags = parseAttentionExcludeTagsArg(value)
 	}
 	return nil
+}
+
+// parseAttentionExcludeTagsArg turns the CLI's single comma-separated value
+// into the tri-state []string Preferences.AttentionExcludeTags expects: an
+// empty (or whitespace-only) value becomes a non-nil EMPTY slice -- the
+// explicit "exclude nothing" the owner just typed -- never nil (nil is
+// reserved for --clear, "go back to inheriting the built-in default").
+// Whitespace around each tag and any blank entry (a stray ",,") are dropped.
+func parseAttentionExcludeTagsArg(value string) []string {
+	out := []string{}
+	if strings.TrimSpace(value) == "" {
+		return out
+	}
+	for _, part := range strings.Split(value, ",") {
+		if t := strings.TrimSpace(part); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
@@ -801,6 +864,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.UsageAutoRefresh = false
 	case "usage_refresh_interval":
 		prefs.UsageRefreshInterval = ""
+	case "attention_exclude_tags":
+		prefs.AttentionExcludeTags = nil // back to inheriting the built-in default
 	}
 	return nil
 }
@@ -886,6 +951,8 @@ func prefsTemplateExample(key string) string {
 		return "0"
 	case "max_fanout":
 		return "6"
+	case "attention_exclude_tags":
+		return `["research-fixture"]`
 	default:
 		return `""`
 	}

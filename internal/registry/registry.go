@@ -30,6 +30,13 @@ type AttentionConfig struct {
 	StaleBranchDays     int    `toml:"stale_branch_days"`
 	MaxUncommittedFiles int    `toml:"max_uncommitted_files"`
 	RequireRecentCommit string `toml:"require_recent_commit"` // Go duration
+	// ExcludeTags OVERRIDES the fleet-wide attention_exclude_tags preference
+	// for THIS project, entirely -- not a merge, the same "project wins
+	// outright" layering `forge` uses (see ForgeOrDefault / AttentionExclude-
+	// TagsFor below). nil (the field absent from this project's [attention]
+	// table, the common case) inherits the resolved global list; an explicit
+	// list, even an empty one, replaces it outright for this project.
+	ExcludeTags []string `toml:"exclude_tags"`
 }
 
 // HooksConfig is the per-project `[hooks]` table: standing on/off posture for
@@ -103,6 +110,38 @@ func ForgeOrDefault(raw string) string {
 		return ForgeGitHub
 	}
 	return v
+}
+
+// AttentionExcludeTagsFor resolves the EFFECTIVE attention-exclude tag list
+// for ONE project: its own `[attention] exclude_tags` (cfg.Attention.
+// ExcludeTags), when present, overrides globalExclude entirely for this
+// project -- not a merge -- because an owner writing `exclude_tags = []` on
+// one project means "I want to see THIS project's attention even though the
+// fleet hides research-fixture projects by default," not "add nothing to
+// the fleet-wide list." Absent per-project config (nil) inherits
+// globalExclude, which the caller resolves once via support.
+// AttentionExcludeTagsOrDefault before calling this per project.
+func AttentionExcludeTagsFor(cfg ProjectConfig, globalExclude []string) []string {
+	if cfg.Attention.ExcludeTags != nil {
+		return cfg.Attention.ExcludeTags
+	}
+	return globalExclude
+}
+
+// ResolveAttentionExcluded reports whether any of a project's tags matches
+// its effective exclude list (AttentionExcludeTagsFor), returning the first
+// matching tag (stable, by the effective list's order) so the caller can
+// stamp a self-describing reason (project.Project.AttentionExcludedTag)
+// rather than a project just silently never alarming.
+func ResolveAttentionExcluded(cfg ProjectConfig, tags, globalExclude []string) (excluded bool, matchedTag string) {
+	for _, ex := range AttentionExcludeTagsFor(cfg, globalExclude) {
+		for _, t := range tags {
+			if t == ex {
+				return true, ex
+			}
+		}
+	}
+	return false, ""
 }
 
 // CheckSpec is one synthetic HTTP check from the manifest's `[[check]]`

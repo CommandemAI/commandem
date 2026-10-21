@@ -291,6 +291,36 @@ type Preferences struct {
 	// See internal/memory.Scope / internal/memory.ParseScope and CLAUDE.md's
 	// "How commandem recall scope works".
 	RecallScope string `json:"recall_scope,omitempty" toml:"recall_scope,omitempty"`
+
+	// AttentionExcludeTags is the fleet-wide list of project tags excluded
+	// from the attention bucket (owner, 2026-10-20: "exclude research-fixture
+	// projects from attention too" -- p1-demo carries the `research-fixture`
+	// tag so the Swift SIDEBAR hides its row, but that hide is display-only
+	// and the Go attention policy never saw it, so a raw traceback in its
+	// Error field still landed in `status --json`'s attention_projects).
+	//
+	// TRI-STATE, matched to BurntSushi/toml's own nil-vs-empty-slice decode
+	// behavior (confirmed: an absent key decodes to a nil slice; an explicit
+	// `= []` decodes to a non-nil, zero-length slice):
+	//   - nil (the key is absent from settings.toml, the common case) ->
+	//     AttentionExcludeTagsOrDefault returns AttentionExcludeTagsDefault
+	//     (["research-fixture"]).
+	//   - a non-nil EMPTY slice (the owner wrote `attention_exclude_tags = []`,
+	//     or ran `commandem prefs attention_exclude_tags ""`) -> an EXPLICIT
+	//     "exclude nothing", honored as-is, never silently backfilled with
+	//     the default.
+	//   - a non-nil, non-empty slice -> the exact configured list.
+	//
+	// A project's manifest `[attention] exclude_tags` overrides this list
+	// ENTIRELY for that one project (not a merge), the same "project wins
+	// outright" layering `forge` uses -- see registry.AttentionExcludeTagsFor.
+	// No `omitempty` on the json tag (unlike every sibling string pref above):
+	// json's omitempty drops a non-nil empty slice exactly like a nil one,
+	// which would make `prefs --json` render an explicit "exclude nothing" as
+	// indistinguishable from "unset" on the wire (`null` vs `[]` is the
+	// distinction worth keeping). This is a NEW key, so omitting `omitempty`
+	// here carries no back-compat cost.
+	AttentionExcludeTags []string `json:"attention_exclude_tags" toml:"attention_exclude_tags,omitempty"`
 }
 
 // LimitsConfig is shared by settings.toml and project manifests. Empty fields
@@ -482,6 +512,33 @@ var ValidRecallScopes = map[string]bool{
 	"project+general": true,
 }
 
+// AttentionExcludeTagsDefault is the tag list excluded from the attention
+// bucket when attention_exclude_tags is UNSET (nil) in settings.toml. The
+// literal "research-fixture" mirrors the Swift sidebar's fixture tag
+// (menubar/Sources/CommandemMenuBar/SidebarTree.swift's fixtureTag constant,
+// line ~85) -- both name research-harness/demo-fixture projects a power user
+// never wants surfaced as needing attention. The two are NOT wired through a
+// shared contract (contract/vocab.json covers closed WIRE ENUMS shared
+// bidirectionally with a Swift-side lockstep test; this is a single default
+// literal, not an enum set, and this workbench's scope is Go-only -- see
+// TestAttentionExcludeTagsDefaultMirrorsSidebarFixtureTag), so a rename on
+// either side needs its own test updated by hand; this comment + that test
+// are the tripwire.
+var AttentionExcludeTagsDefault = []string{"research-fixture"}
+
+// AttentionExcludeTagsOrDefault resolves the attention_exclude_tags
+// preference's tri-state (see the field's doc comment): nil (absent from
+// settings.toml) applies AttentionExcludeTagsDefault; a non-nil slice --
+// empty or not -- is honored EXACTLY as configured, including an explicit
+// empty list disabling the exclusion entirely. Never returns nil (an absent
+// preference always resolves to a concrete, non-nil list).
+func AttentionExcludeTagsOrDefault(raw []string) []string {
+	if raw == nil {
+		return AttentionExcludeTagsDefault
+	}
+	return raw
+}
+
 // RecallScopeDefault is "fleet": the long-standing cross-project recall
 // behavior, kept as the default when `recall_scope` is unset (D10,
 // 2026-10-15) -- an absent key is exactly today's behavior.
@@ -583,6 +640,12 @@ func validatePreferences(p Preferences) error {
 	}
 	if !ValidRecallScopes[strings.ToLower(strings.TrimSpace(p.RecallScope))] && strings.TrimSpace(p.RecallScope) != "" {
 		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", or \"project+general\")", p.RecallScope)
+	}
+	for _, t := range p.AttentionExcludeTags {
+		if strings.TrimSpace(t) == "" {
+			return fmt.Errorf("invalid attention_exclude_tags: entries must be non-empty " +
+				"(write attention_exclude_tags = [] to disable exclusion, not a list containing an empty string)")
+		}
 	}
 	if n := strings.TrimSpace(p.AgentName); n != "" {
 		// A display name only: single line, bounded. Reject control chars (a
@@ -726,6 +789,24 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)
+	// Tri-state list: nil means "key absent" (RemoveKey), a non-nil slice --
+	// empty or not -- is written verbatim, mirroring Limits.Failover's own
+	// array-literal encoding below but at the ROOT (plain SetKey/RemoveKey,
+	// not the *InSection variants a nested table needs). Equality must check
+	// nilness explicitly: equalStringSlices(nil, []string{}) is true (both
+	// len 0), which would wrongly skip writing an explicit empty-list change.
+	if (p.AttentionExcludeTags == nil) != (cur.AttentionExcludeTags == nil) ||
+		!equalStringSlices(p.AttentionExcludeTags, cur.AttentionExcludeTags) {
+		if p.AttentionExcludeTags == nil {
+			lines = tomledit.RemoveKey(lines, "attention_exclude_tags")
+		} else {
+			encoded := make([]string, len(p.AttentionExcludeTags))
+			for i, v := range p.AttentionExcludeTags {
+				encoded[i] = tomledit.EncString(v)
+			}
+			lines = tomledit.SetKey(lines, "attention_exclude_tags", "["+strings.Join(encoded, ", ")+"]")
+		}
+	}
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"

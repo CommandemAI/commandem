@@ -41,6 +41,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/tokens"
 )
 
@@ -287,6 +288,21 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 					"include_workbenches": map[string]any{
 						"type":        "boolean",
 						"description": "Include agent-workbench lanes (`commandem workbench new`) in the feed; hidden by default, mirroring `commandem activity --include-workbenches`.",
+					},
+					"significance": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Keep only events with one of these significance values: feature, maintenance, attention. Omit for no filter. Mirrors `commandem activity --significance`.",
+					},
+					"kind": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Keep only events of one of these kinds: commit, run, check, deploy. Omit for no filter. Mirrors `commandem activity --kind`.",
+					},
+					"exclude_tag": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "Drop events from a project carrying one of these tags. Omit to use the attention_exclude_tags preference default (research-fixture). An explicit `project` argument always shows that project regardless. Mirrors `commandem activity --exclude-tag`.",
 					},
 				},
 			},
@@ -879,13 +895,30 @@ func mcpToolMonitor(ctx context.Context) mcpToolResult {
 
 func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 	var args struct {
-		Project            string `json:"project"`
-		Limit              int    `json:"limit"`
-		IncludeWorkbenches bool   `json:"include_workbenches"`
+		Project            string   `json:"project"`
+		Limit              int      `json:"limit"`
+		IncludeWorkbenches bool     `json:"include_workbenches"`
+		Significance       []string `json:"significance"`
+		Kind               []string `json:"kind"`
+		ExcludeTag         []string `json:"exclude_tag"`
+		excludeTagSet      bool     // true iff "exclude_tag" was present in rawArgs at all (even [])
 	}
 	_ = json.Unmarshal(rawArgs, &args) // all optional
 	if args.Limit <= 0 {
 		args.Limit = 30
+	}
+	// Distinguish "exclude_tag omitted" (apply the attention_exclude_tags
+	// default) from "exclude_tag explicitly []" (disable tag exclusion for
+	// this call), the same tri-state the CLI's --exclude-tag/Changed() check
+	// resolves -- a plain struct field can't tell the two apart on its own.
+	var probe map[string]json.RawMessage
+	if json.Unmarshal(rawArgs, &probe) == nil {
+		_, args.excludeTagSet = probe["exclude_tag"]
+	}
+	excludeTags := args.ExcludeTag
+	if !args.excludeTagSet {
+		prefs, _ := support.LoadPreferences()
+		excludeTags = support.AttentionExcludeTagsOrDefault(prefs.AttentionExcludeTags)
 	}
 	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
 	if err != nil {
@@ -896,20 +929,28 @@ func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 	// activity.go) so the MCP surface doesn't leak throwaway agent-workbench
 	// lanes an agent would otherwise read as real project history. An
 	// explicit single-project request overrides it, same as the CLI's
-	// <pattern> override.
-	var laneNames map[string]bool
+	// <pattern> override -- and the same override applies to tag exclusion
+	// below (naming a project always shows it).
+	var laneNames, tagExcludeNames map[string]bool
 	if args.Project != "" {
 		cfg, rerr := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
 		if cfg == nil {
 			return mcpErrorResult(fmt.Sprintf("could not resolve project %q: %v", args.Project, rerr))
 		}
 		configs = []registry.ProjectConfig{*cfg}
-	} else if !args.IncludeWorkbenches {
-		laneNames = laneConfigNames(configs)
-		configs = excludeLaneConfigs(configs, laneNames)
+	} else {
+		if !args.IncludeWorkbenches {
+			laneNames = laneConfigNames(configs)
+			configs = excludeLaneConfigs(configs, laneNames)
+		}
+		tagExcludeNames = tagExcludeConfigNames(configs, excludeTags)
+		configs = excludeLaneConfigs(configs, tagExcludeNames)
 	}
 	events := activity.Gather(configs, args.Limit)
 	events = excludeLaneEvents(events, laneNames)
+	events = excludeLaneEvents(events, tagExcludeNames)
+	events = activity.FilterByKind(events, args.Kind)
+	events = activity.FilterBySignificance(events, args.Significance)
 	out, err := json.MarshalIndent(map[string]any{"events": events, "count": len(events), "content_notice": mcpUntrustedNotice}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal activity: %v", err))

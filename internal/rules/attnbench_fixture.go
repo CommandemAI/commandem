@@ -327,5 +327,40 @@ func buildAttnCorpus() []AttnCase {
 		},
 	)
 
+	// ---- attention exclusion (owner, 2026-10-20): a project carrying an
+	// excluded tag (p.AttentionExcluded, resolved from attention_exclude_tags
+	// upstream of Bucket) must NEVER enter attention, even while it holds a
+	// condition that would otherwise page loudly. These are TRUE NEGATIVES
+	// specifically because the condition they pair with WOULD fire without
+	// the exclusion -- the strongest proof the exclusion actually suppresses
+	// (not merely coexists with) an attention-worthy signal.
+	cases = append(cases,
+		AttnCase{
+			Name: "exclusion/error-but-excluded",
+			Project: project.Project{Name: "p1-demo", Error: "Traceback (most recent call last): ...",
+				AttentionExcluded: true, AttentionExcludedTag: "research-fixture",
+			},
+			WantReason: ReasonNone,
+			Note:       "a raw traceback would normally page (ReasonError) -- the research-fixture tag mutes it",
+		},
+		AttnCase{
+			Name: "exclusion/failing-checks-but-excluded",
+			Project: project.Project{Name: "vakra-spike-v2-a", IsPeriodic: true, CheckOK: boolPtr(false),
+				CheckResults:      []project.CheckResult{{Name: "test", OK: false}},
+				AttentionExcluded: true, AttentionExcludedTag: "research-fixture",
+			},
+			WantReason: ReasonNone,
+			Note:       "a red periodic check would normally page (ReasonFailingChecks) -- excluded by tag instead",
+		},
+		AttnCase{
+			Name: "exclusion/finished-run-but-excluded",
+			Project: project.Project{Name: "vakra-spike-v2-b", LastCompletion: "run-9.log",
+				AttentionExcluded: true, AttentionExcludedTag: "research-fixture",
+			},
+			WantReason: ReasonNone,
+			Note:       "a finished run would normally page (ReasonFinishedRun) -- excluded, so it resolves quiet instead",
+		},
+	)
+
 	return cases
 }

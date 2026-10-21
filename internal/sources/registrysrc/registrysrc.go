@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/longrun"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Fetch reads commandem's registry and check state, returning a project
@@ -46,6 +47,15 @@ func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.Projec
 	if gm, gerr := registry.GroupMap(); gerr == nil {
 		stampGroups(ps, gm)
 	}
+	// Attention-exclusion is resolved here too (not in assemble), for the
+	// same hermeticity reason: the global attention_exclude_tags preference
+	// lives in the real settings.toml. A missing/unparseable file degrades to
+	// the zero-value Preferences (support.LoadPreferences's own documented
+	// behavior), which AttentionExcludeTagsOrDefault turns into the built-in
+	// ["research-fixture"] default -- so a broken settings.toml fails OPEN to
+	// still hiding fixtures, never silently un-hides them.
+	prefs, _ := support.LoadPreferences()
+	stampAttentionExclusion(ps, configs, support.AttentionExcludeTagsOrDefault(prefs.AttentionExcludeTags))
 	// Custom avatar images live in the real support dir (icons/), so the
 	// lookup happens here, not in assemble (hermetic), mirroring groups.
 	stampIcons(ps, identity.ImageDir())
@@ -166,6 +176,29 @@ func stampGroups(ps []project.Project, gm map[string]string) {
 	for i := range ps {
 		if g, ok := gm[ps[i].Name]; ok {
 			ps[i].Group = g
+		}
+	}
+}
+
+// stampAttentionExclusion resolves registry.ResolveAttentionExcluded for
+// each project against its own config (the per-project [attention]
+// exclude_tags override, if any) and the already-resolved global exclude
+// list, stamping project.Project.AttentionExcluded/AttentionExcludedTag so
+// rules.Bucket can read it as plain data. Pure (no I/O of its own) and
+// index-paired with configs: assemble appends exactly one project per
+// config, in order, so ps[i] always corresponds to configs[i] -- the same
+// assumption every other same-package caller of assemble's output already
+// relies on implicitly (e.g. the agent-enrichment loop in FetchWithConfigs
+// indexes ps directly). Unit-tested without a real settings.toml by passing
+// globalExclude directly.
+func stampAttentionExclusion(ps []project.Project, configs []registry.ProjectConfig, globalExclude []string) {
+	for i := range ps {
+		if i >= len(configs) {
+			break
+		}
+		if excluded, tag := registry.ResolveAttentionExcluded(configs[i], ps[i].Tags, globalExclude); excluded {
+			ps[i].AttentionExcluded = true
+			ps[i].AttentionExcludedTag = tag
 		}
 	}
 }

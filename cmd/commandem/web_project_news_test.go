@@ -228,6 +228,45 @@ func TestWebProjectNewsQueryAndReadScope(t *testing.T) {
 	}
 }
 
+// TestWebProjectNewsSignificanceAndKindQueryParams proves the HTTP endpoint
+// mirrors the CLI's --significance/--kind filters as optional query params
+// (significance/kind are additive to the existing name/limit allowlist, and
+// an unrelated unknown param is still rejected).
+func TestWebProjectNewsSignificanceAndKindQueryParams(t *testing.T) {
+	s := newsFixture(t, "news-target")
+	raw := []byte("{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T01:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n" +
+		"{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T02:00:00Z\",\"kind\":\"build\",\"reason\":\"killed\"}\n")
+	if err := os.WriteFile(support.Path("receipts.jsonl"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	unfiltered := decodeNews(t, webReq(t, s, http.MethodGet, "/api/project/news?name=news-target", "test-web-token", ""))
+	if len(unfiltered.Events) != 2 {
+		t.Fatalf("expected 2 unfiltered events, got %d: %+v", len(unfiltered.Events), unfiltered.Events)
+	}
+
+	attentionOnly := decodeNews(t, webReq(t, s, http.MethodGet, "/api/project/news?name=news-target&significance=attention", "test-web-token", ""))
+	if len(attentionOnly.Events) != 1 || attentionOnly.Events[0].Significance != "attention" {
+		t.Fatalf("significance=attention should return exactly one attention event, got %+v", attentionOnly.Events)
+	}
+
+	checkOnly := decodeNews(t, webReq(t, s, http.MethodGet, "/api/project/news?name=news-target&kind=check", "test-web-token", ""))
+	if len(checkOnly.Events) != 0 {
+		t.Fatalf("kind=check should drop both run events, got %+v", checkOnly.Events)
+	}
+
+	// An unrelated unknown query param is still rejected -- adding
+	// significance/kind did not loosen the allowlist in general.
+	r := httptest.NewRequest(http.MethodGet, "/api/project/news", nil)
+	r.URL.RawQuery = "name=news-target&other=x"
+	r.Header.Set("Authorization", "Bearer test-web-token")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("unrelated unknown query param should 400, got %d", w.Code)
+	}
+}
+
 func TestWebProjectNewsSnapshotDuplicatesAndIdentity(t *testing.T) {
 	ts := time.Date(2026, 10, 18, 1, 0, 0, 0, time.UTC)
 	source := []activity.Event{{ID: "duplicate", Project: "news-target", Kind: activity.KindRun, TS: ts, Title: "first", Detail: "secret-detail", Comments: []activity.Comment{{Text: "secret-comment"}}}, {ID: "duplicate", Project: "news-target", Kind: activity.KindRun, TS: ts, Title: "second"}}

@@ -105,7 +105,23 @@ func projectNewsProjection(project string, limit int, source []activity.Event, f
 // A CLI invocation is a separate process; this guard is not app-global.
 type projectNewsOutput func(status int, contentType string, body []byte)
 
-func serveProjectNews(ctx context.Context, name string, limit int, runtime projectNewsRuntime, emit projectNewsOutput) {
+// projectNewsFilter narrows the events serveProjectNews projects, by the
+// SAME shared significance/kind vocabulary (internal/activity.FilterByKind/
+// FilterBySignificance) the cross-project `activity` feed uses -- so the two
+// surfaces can never classify an event differently. Zero-value (both nil)
+// is a no-op: existing callers (CLI/HTTP with neither filter flag/query
+// param set) keep today's unfiltered response byte-for-byte. There is
+// deliberately NO exclude-tag field here: `--news-json`/`/api/project/news`
+// always name exactly one project, which is precisely the "<pattern> naming
+// a project always shows it" exemption the cross-project feed's own
+// exclude-tag already carves out, so a tag filter would be a no-op by
+// construction -- omitted rather than added as dead weight.
+type projectNewsFilter struct {
+	Significance []string
+	Kind         []string
+}
+
+func serveProjectNews(ctx context.Context, name string, limit int, filter projectNewsFilter, runtime projectNewsRuntime, emit projectNewsOutput) {
 	if name == "" || limit < 1 || limit > projectNewsMaxLimit {
 		projectNewsFailureTo(emit, http.StatusBadRequest, "", "invalid_request")
 		return
@@ -166,6 +182,12 @@ func serveProjectNews(ctx context.Context, name string, limit int, runtime proje
 			return
 		}
 	}
+	// Filter AFTER validating source shape, so a bad event from the source
+	// still fails loudly rather than being silently dropped by a filter.
+	// Snapshot identity (SnapshotID) is hashed from the events actually
+	// returned below, so a filtered response has its own stable identity.
+	events = activity.FilterByKind(events, filter.Kind)
+	events = activity.FilterBySignificance(events, filter.Significance)
 	response := projectNewsProjection(selected.Name, limit, events, started, time.Now().UTC())
 	encoded, err := json.Marshal(response)
 	if err != nil || len(encoded)+1 > projectNewsResponseCap {

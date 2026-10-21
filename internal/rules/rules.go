@@ -408,6 +408,26 @@ func Urgency(p project.Project) int {
 // promotion). Still ambient: this changes the bucket only, never
 // notifications or the ack hash.
 func Bucket(p project.Project) string {
+	// A project excluded by tag (p.AttentionExcluded, resolved upstream at
+	// snapshot assembly from attention_exclude_tags -- see the field's doc
+	// comment) never enters attention, full stop: every attention-eligible
+	// condition below -- baseBucket's checks AND customAttention -- is
+	// skipped entirely, not just downgraded in priority. It still resolves
+	// to its normal non-attention bucket (excludedBucket), so a research-
+	// fixture project with a run genuinely in flight still reads "active";
+	// one that is not shows "quiet" even while carrying an Error string or a
+	// failing check that would otherwise page. The exclusion mutes the
+	// ALERT, not the project's existence.
+	if p.AttentionExcluded {
+		b := excludedBucket(p)
+		if b == BucketQuiet && Focus(p, time.Now()) {
+			return BucketActive
+		}
+		if b == BucketQuiet && hasWaitingChat(p) {
+			return BucketActive
+		}
+		return b
+	}
 	b := baseBucket(p)
 	// Custom attention rules add to (never replace) built-in rules.
 	// If baseBucket already returned "attention", skip the custom
@@ -428,6 +448,29 @@ func Bucket(p project.Project) string {
 		return BucketActive
 	}
 	return b
+}
+
+// excludedBucket is baseBucket's non-attention-eligible twin, used only for
+// a project with p.AttentionExcluded set: it reuses the SAME "is it in
+// motion" signals (an in-flight agent phase, a running long-run PID) to
+// decide active vs quiet, while skipping every condition that would
+// otherwise raise attention (a failing check, an Error string, a finished
+// run awaiting review, ...). This is deliberately a SEPARATE, narrower
+// function rather than a flag threaded through baseBucket: baseBucket's own
+// branches return early the moment any attention condition holds, so
+// reusing it here would require either duplicating its early-return shape
+// anyway or risking a future attention branch silently leaking through.
+func excludedBucket(p project.Project) string {
+	if phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.WaitingQuota, agents.Queued) {
+		return BucketActive
+	}
+	if p.IsPeriodic {
+		return BucketQuiet
+	}
+	if p.RunningPID != nil {
+		return BucketActive
+	}
+	return BucketQuiet
 }
 
 // workbenchNeedsLand reports whether an agent workbench for this project has
@@ -1003,13 +1046,29 @@ func WaitingInputTag(p project.Project) string {
 	return ""
 }
 
+// ExcludedTag annotates a project excluded from the attention bucket by a
+// configured attention_exclude_tags match (see project.Project.
+// AttentionExcluded), so the reason is self-describing instead of a project
+// just silently never alarming. Empty when not excluded.
+func ExcludedTag(p project.Project) string {
+	if !p.AttentionExcluded {
+		return ""
+	}
+	if p.AttentionExcludedTag != "" {
+		return "  [excluded from attention: " + p.AttentionExcludedTag + "]"
+	}
+	return "  [excluded from attention]"
+}
+
 // Tags concatenates every per-source annotation for one status line.
 func Tags(p project.Project) string {
 	// FocusTag leads: "working ..." is the at-a-glance "you're on
 	// this" cue and should precede the source detail tags.
 	// WaitingInputTag follows focus: it's a transient chat-level
-	// signal, more specific than the source-detail tags.
-	return FocusTag(p) + WaitingInputTag(p) + TokenBudgetTag(p) + MonitorTag(p) + LinksTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+	// signal, more specific than the source-detail tags. ExcludedTag trails
+	// everything else -- it is advisory ("here's why this never alarms"),
+	// not a live status signal like the others.
+	return FocusTag(p) + WaitingInputTag(p) + TokenBudgetTag(p) + MonitorTag(p) + LinksTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p) + ExcludedTag(p)
 }
 
 func TokenBudgetTag(p project.Project) string {

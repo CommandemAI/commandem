@@ -33,6 +33,98 @@ func TestStampGroups(t *testing.T) {
 	}
 }
 
+// TestStampAttentionExclusion pins the pure merge against registry.
+// ResolveAttentionExcluded: a project whose tags match the effective
+// exclude list is stamped AttentionExcluded + the matching tag; a
+// non-matching project is left untouched; a config shorter than ps (should
+// never happen in practice -- assemble appends one project per config) is
+// handled without a panic.
+func TestStampAttentionExclusion(t *testing.T) {
+	ps := []project.Project{
+		{Name: "p1-demo", Tags: []string{"research-fixture"}},
+		{Name: "real-project", Tags: []string{"backend"}},
+		{Name: "override", Tags: []string{"research-fixture"}},
+	}
+	configs := []registry.ProjectConfig{
+		{Name: "p1-demo"},
+		{Name: "real-project"},
+		// This project opts OUT of the global default via its own
+		// [attention] exclude_tags = [], even though it carries the tag.
+		{Name: "override", Attention: registry.AttentionConfig{ExcludeTags: []string{}}},
+	}
+	stampAttentionExclusion(ps, configs, []string{"research-fixture"})
+
+	if !ps[0].AttentionExcluded || ps[0].AttentionExcludedTag != "research-fixture" {
+		t.Errorf("p1-demo not excluded: %+v", ps[0])
+	}
+	if ps[1].AttentionExcluded {
+		t.Errorf("real-project should not be excluded: %+v", ps[1])
+	}
+	if ps[2].AttentionExcluded {
+		t.Errorf("override should opt out of exclusion via its own manifest: %+v", ps[2])
+	}
+
+	// Fewer configs than projects must not panic (defensive only; assemble's
+	// real contract always keeps them in lockstep).
+	stampAttentionExclusion(ps, configs[:1], []string{"research-fixture"})
+}
+
+// TestFetchWithConfigs_AttentionExclusionDefaultsAndManifestOverride is the
+// end-to-end path through the real (hermetic, temp-HOME) settings.toml +
+// registry manifest: with no settings.toml at all, a project tagged
+// research-fixture is excluded by the built-in default; a project whose own
+// manifest sets [attention] exclude_tags = [] stays un-excluded even when it
+// carries the same tag.
+func TestFetchWithConfigs_AttentionExclusionDefaultsAndManifestOverride(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", dir)
+	regDir := filepath.Join(dir, "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(regDir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("fixture.toml", `
+name = "p1-demo"
+working_dir = "/tmp/p1-demo"
+tags = ["research-fixture"]
+`)
+	write("overridden.toml", `
+name = "overridden-fixture"
+working_dir = "/tmp/overridden-fixture"
+tags = ["research-fixture"]
+
+[attention]
+exclude_tags = []
+`)
+	write("plain.toml", `
+name = "plain"
+working_dir = "/tmp/plain"
+`)
+
+	ps, _, err := FetchWithConfigs(context.Background())
+	if err != nil {
+		t.Fatalf("FetchWithConfigs: %v", err)
+	}
+	byName := map[string]project.Project{}
+	for _, p := range ps {
+		byName[p.Name] = p
+	}
+	if got := byName["p1-demo"]; !got.AttentionExcluded || got.AttentionExcludedTag != "research-fixture" {
+		t.Errorf("p1-demo: got %+v, want AttentionExcluded=true tag=research-fixture (built-in default)", got)
+	}
+	if got := byName["overridden-fixture"]; got.AttentionExcluded {
+		t.Errorf("overridden-fixture: got %+v, want AttentionExcluded=false (manifest override)", got)
+	}
+	if got := byName["plain"]; got.AttentionExcluded {
+		t.Errorf("plain: got %+v, want AttentionExcluded=false (no matching tag)", got)
+	}
+}
+
 // TestAssemble_IntegratesRegistryAndCheckStore exercises the real
 // primary read path end-to-end: a fixture registry + a fixture check
 // store flow through assemble into the merged project view. This is
