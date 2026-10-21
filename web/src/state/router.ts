@@ -15,6 +15,7 @@ export type Route =
   | { screen: "inbox" }
   | { screen: "queue" }
   | { screen: "project"; name: string }
+  | { screen: "diff"; project: string }
   | { screen: "chat" }
   | { screen: "chat"; project: string }
   | { screen: "chat"; project: string; session: string }
@@ -26,6 +27,9 @@ function parseHash(hash: string): Route {
   const [screen, ...rest] = path.split("/").filter(Boolean);
   if (screen === "project" && rest[0]) {
     return { screen: "project", name: decodeURIComponent(rest[0]) };
+  }
+  if (screen === "diff" && rest[0]) {
+    return { screen: "diff", project: decodeURIComponent(rest[0]) };
   }
   if (screen === "chat") {
     if (rest[0] && rest[1]) {
@@ -55,6 +59,8 @@ export function routeToHash(route: Route): string {
       return "#/settings";
     case "project":
       return `#/project/${encodeURIComponent(route.name)}`;
+    case "diff":
+      return `#/diff/${encodeURIComponent(route.project)}`;
     case "chat":
       if ("session" in route) {
         return `#/chat/${encodeURIComponent(route.project)}/${encodeURIComponent(route.session)}`;

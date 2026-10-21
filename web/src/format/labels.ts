@@ -229,6 +229,36 @@ function formatShortDate(due: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+// Mirrors contract.ProjectDiffFile.Status's values (cmd/commandem/
+// web_project_diff.go's buildDiffFile). The glyph is a NON-COLOR marker --
+// CLAUDE.md's "status/due never color alone" rule, ported to the diff
+// screen: a file's added/removed/renamed state must still read correctly
+// for a color-blind user or a screen reader with CSS disabled.
+const DIFF_STATUS_LABELS: Record<string, { label: string; glyph: string }> = {
+  added: { label: "Added", glyph: "+" },
+  modified: { label: "Modified", glyph: "M" },
+  deleted: { label: "Deleted", glyph: "−" }, // minus sign, distinct from a hyphen in monospace
+  renamed: { label: "Renamed", glyph: "R" },
+};
+
+/** Plain-language file status plus a non-color glyph, e.g. {label:"Added",
+ * glyph:"+"}. An unrecognized (future) status still renders something
+ * sensible rather than echoing the raw enum. */
+export function formatDiffFileStatus(status: string): { label: string; glyph: string } {
+  return DIFF_STATUS_LABELS[status] ?? { label: "Changed", glyph: "~" };
+}
+
+/** A file's +N/-M stat summary, e.g. "+12 -3". Never empty -- a file with
+ * no counted lines (a pure rename, or a binary file) says so in words
+ * rather than rendering a blank stat. */
+export function formatDiffStat(file: { additions: number; deletions: number; binary?: boolean }): string {
+  if (file.binary) return "binary";
+  const bits: string[] = [];
+  if (file.additions) bits.push(`+${file.additions}`);
+  if (file.deletions) bits.push(`-${file.deletions}`);
+  return bits.join(" ") || "no line changes";
+}
+
 /** Relative age for display. Prefers the server-computed `age` string
  * (already short and human, e.g. gh's PR age) when present; otherwise
  * derives one from an ISO timestamp. Never returns a raw ISO string. */
