@@ -254,13 +254,44 @@ button { font: inherit; color: inherit; }
   padding: 10px 12px; border-radius: var(--cmd-radius); background: var(--cmd-surface);
   border: 1px solid var(--cmd-border); margin-bottom: 8px;
 }
-.roadmap-project-row { display: flex; flex-direction: column; gap: 2px; }
+.roadmap-project-row { display: flex; flex-direction: column; gap: 4px; }
+.roadmap-project-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .roadmap-project-name { font-weight: 600; }
+.roadmap-project-counts { display: flex; gap: 10px; font-size: 0.75rem; }
 .roadmap-now { color: var(--cmd-status-warn); font-size: 0.8rem; }
 .roadmap-board { display: flex; flex-direction: column; gap: 8px; }
 .roadmap-card-project { font-size: 0.7rem; text-transform: uppercase; color: var(--cmd-fg-dim); }
 .roadmap-card-title { font-weight: 600; font-size: 0.88rem; margin: 2px 0; }
 .roadmap-card-due { color: var(--cmd-status-warn); font-size: 0.75rem; }
+
+/* Per-project Mission list (list view) -- a real <ul>/<li> so a screen
+   reader announces item count/position, not a stack of unrelated divs.
+   Title on its own block-level line (wraps for free at any width, no
+   flex min-content overflow risk from an unbounded Mission title) with
+   the status/task/due badges in a second, independently-wrapping row --
+   measured against a real 390px capture after a single baseline row of
+   all four overflowed the viewport instead of wrapping (see RoadmapScreen
+   .tsx's MissionRow comment). */
+.roadmap-mission-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.roadmap-mission-row {
+  display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem;
+  padding: 4px 0; border-top: 1px solid var(--cmd-border); min-width: 0;
+}
+.roadmap-mission-title { overflow-wrap: break-word; }
+.roadmap-mission-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.roadmap-mission-status {
+  font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 600;
+  padding: 2px 6px; border-radius: 4px; background: var(--cmd-input-bg); color: var(--cmd-fg-dim);
+  flex-shrink: 0;
+}
+.roadmap-mission-status-now { color: var(--cmd-status-warn); }
+.roadmap-mission-status-next { color: var(--cmd-accent); }
+.roadmap-mission-status-done { color: var(--cmd-status-good); }
+/* Overdue/due-soon are never color-only: the label text itself says
+   "Overdue"/"Due in Nd" (CLAUDE.md's "an overdue chip is marked not only
+   coloured" rule, ported from the Mac client's MissionDueTests). */
+.roadmap-due-overdue { color: var(--cmd-status-bad); font-size: 0.75rem; font-weight: 600; }
+.roadmap-due-soon { color: var(--cmd-status-warn); font-size: 0.75rem; }
 
 /* ---- Settings ---- */
 .settings-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; gap: 8px; }

@@ -11,6 +11,23 @@
 
 import type { InboxItem, ProjectRow, Receipt, RunRow } from "../api/types";
 
+// Mirrors registry.MissionStatuses (internal/registry/registry.go), the
+// closed status enum written by `commandem roadmap --set`. Matches the
+// board columns' display order (RoadmapScreen.tsx's STATUS_COLUMNS).
+const MISSION_STATUS_LABELS: Record<string, string> = {
+  now: "Now",
+  next: "Next",
+  later: "Later",
+  done: "Done",
+};
+
+/** Plain-language Mission status, e.g. "now" -> "Now". An unrecognized
+ * (future) status falls back to "Later" rather than echoing the raw enum --
+ * the board groups anything outside the known four into that column too. */
+export function formatMissionStatus(status: string): string {
+  return MISSION_STATUS_LABELS[status] ?? "Later";
+}
+
 // Mirrors internal/rules.Reason (attnbench.go) -- see that file for the
 // authoritative enum. Kept in sync by inspection, not codegen, in P1;
 // the contract-ts swap (api/types.ts's TODO) should fold this into a
@@ -161,6 +178,55 @@ export function formatDurationSeconds(seconds: number): string {
 export function formatRunTask(run: RunRow): string {
   const t = run.task?.trim();
   return t || "(no task description)";
+}
+
+/** A Mission due-date label, plus whether it should be flagged overdue/due
+ * soon. Mirrors the day-bucket wording cmd/commandem/roadmap.go's
+ * `dueSuffix` uses for the CLI ("overdue" / "today" / "tomorrow" / "in Nd")
+ * and the menubar's `RoadmapPulse.compute` risk rule: a DONE Mission's due
+ * date is informational only and is never flagged overdue/due-soon, so a
+ * shipped Mission with a past due date doesn't read as still at risk.
+ * Returns null for an absent or unparseable date (e.g. not "YYYY-MM-DD")
+ * so a caller never renders a false "today". `today` is injected for
+ * testability, the same reason RoadmapPulse.compute takes one. */
+export function formatMissionDue(
+  due: string | undefined,
+  status: string | undefined,
+  today: Date = new Date(),
+): { label: string; overdue: boolean; dueSoon: boolean } | null {
+  if (!due) return null;
+  const days = daysUntil(due, today);
+  if (days === null) return null;
+  const done = status === "done";
+  const shortDate = formatShortDate(due);
+  if (days < 0) {
+    return done ? { label: `Due ${shortDate}`, overdue: false, dueSoon: false } : { label: `Overdue, was due ${shortDate}`, overdue: true, dueSoon: false };
+  }
+  if (days === 0) return { label: "Due today", overdue: false, dueSoon: !done };
+  if (days === 1) return { label: "Due tomorrow", overdue: false, dueSoon: !done };
+  if (days <= 7) return { label: `Due in ${days} days`, overdue: false, dueSoon: !done };
+  return { label: `Due ${shortDate}`, overdue: false, dueSoon: false };
+}
+
+/** Days from `today` (local calendar day, not a 24h bucket) to a
+ * "YYYY-MM-DD" Mission due date. Returns null for anything else, including
+ * an empty string or a malformed date -- never a silently-wrong number. */
+function daysUntil(due: string, today: Date): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due.trim());
+  if (!m) return null;
+  const target = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(target.getTime())) return null;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.round((target.getTime() - start.getTime()) / msPerDay);
+}
+
+function formatShortDate(due: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due.trim());
+  if (!m) return due;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return due;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 /** Relative age for display. Prefers the server-computed `age` string
