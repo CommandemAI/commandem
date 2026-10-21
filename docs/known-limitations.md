@@ -246,6 +246,24 @@ miss.
   distinguishing "FCM accepted the request" from "the phone actually
   displayed it" -- commandem cannot observe delivery past its own push,
   only that it was accepted (or 404/410'd a dead subscription).
+- **A browser's `fetch()` cannot distinguish DNS failure, TCP connection
+  refused, and a TLS/certificate error -- this is a deliberate Fetch
+  Standard privacy boundary, not a Commandem gap.** (2026-10-21, Mission
+  m-c85bb551) All three collapse to the same generic `TypeError: Failed to
+  fetch` (Chrome)/`NetworkError when attempting to fetch resource`
+  (Firefox) with no exposed error code, by design, so that an arbitrary
+  website cannot use network-error timing/shape to port-scan a visitor's
+  LAN. The web client's connection diagnostics (`web/src/state/
+  connectivity.ts`, Mission m-c85bb551) therefore classify into buckets
+  that genuinely ARE observable from script -- offline (`navigator.
+  onLine`), timeout (a caller-controlled `AbortController` budget),
+  unauthorized (a real HTTP status once a response is received), and one
+  collapsed "unreachable" bucket covering DNS/TCP-refused/TLS-handshake
+  failures together -- rather than fabricating a finer split the platform
+  does not provide. The Android/Tailscale-specific guidance (another VPN
+  may be holding the TUN slot; Tailscale may be disconnected; check the
+  hostname) is surfaced under that one "unreachable" bucket, since a user
+  cannot act differently on the sub-cause even if it were knowable.
 
 ## Measured-but-imperfect subsystems
 
