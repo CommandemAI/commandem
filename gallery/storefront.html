@@ -63,20 +63,11 @@
   .breadcrumb { font-size: 13px; color: var(--muted); margin: 24px 0 0; }
   .eyebrow { color: var(--accent); font-size: 12px; letter-spacing: .07em;
     text-transform: uppercase; font-weight: 800; }
-  header { padding: 10px 0 20px; }
+  header { padding: 28px 0 20px; }
   header h1 { letter-spacing: -.025em; line-height: 1.2;
     font-size: clamp(28px, 7vw, 40px); margin: 0; min-width: 0; overflow-wrap: break-word; }
   .lead { font-size: 17px; color: var(--muted); max-width: 64ch; margin: 10px 0 0; }
-  header .count { font-variant-numeric: tabular-nums; }
-  /* Header hero: the mascot beside the title so the shelf isn't bare. Wraps
-     to its own row at narrow widths instead of forcing horizontal overflow
-     (the h1 has no fixed/min width to fight the mascot for). */
-  .hero-row { display: flex; align-items: center; gap: 16px; margin-top: 8px; min-width: 0; }
-  .hero-row .mascot { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: var(--shadow); }
-  @media (max-width: 560px) {
-    .hero-row { flex-wrap: wrap; }
-    .hero-row .mascot { width: 42px; height: 42px; }
-  }
+  #count { font-variant-numeric: tabular-nums; }
   .kindsplit { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
   .kindsplit .kb { font-size: 13px; color: var(--muted); display: flex; align-items: baseline; gap: 7px; }
   .kindsplit .kb b { color: var(--fg); }
@@ -185,7 +176,8 @@
     background: var(--accent); color: var(--accent-fg); border: none; white-space: nowrap; }
   .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
   .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #catalog-status:empty { display: none; }
+  #catalog-status { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  #catalog-status:empty { display: none; margin: 0; }
   @media (max-width: 520px) { .wrap { padding: 28px 16px 48px; } }
 </style>
 <link rel="stylesheet" href="./site.css" />
@@ -197,15 +189,12 @@
   <p class="breadcrumb"><a href="./index.html">Home</a> / Marketplace</p>
   <header>
     <p class="eyebrow">Recipes, plugins, and skills</p>
-    <div class="hero-row">
-      <svg class="mascot" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg>
-      <h1>Commandem <span style="color:var(--accent)">Marketplace</span></h1>
-    </div>
-    <p class="lead">One storefront for your fleet's capabilities, with a real preview before you install anything. <span class="count" id="count"></span></p>
+    <h1>Commandem <span style="color:var(--accent)">Marketplace</span></h1>
+    <p class="lead">Preview before you install &mdash; <span id="count"></span>.</p>
     <div class="kindsplit">
-      <span class="kb"><span class="dot recipe"></span><b>Recipes</b>: prompt templates, rendered with project context, then dispatched.</span>
-      <span class="kb"><span class="dot plugin"></span><b>Plugins</b>: sandboxed executables the CLI runs.</span>
-      <span class="kb"><span class="dot skill"></span><b>Skills</b>: capability packages the agent loads natively.</span>
+      <span class="kb"><span class="dot recipe"></span><b>Recipes</b> &mdash; reusable prompts filled in with your project's details.</span>
+      <span class="kb"><span class="dot plugin"></span><b>Plugins</b> &mdash; small scripts you install and run from the CLI.</span>
+      <span class="kb"><span class="dot skill"></span><b>Skills</b> &mdash; instructions the agent reads automatically.</span>
     </div>
   </header>
 
@@ -280,6 +269,17 @@
     }).join(" ");
   }
   function displayTitle(a) { return a.title || humanizeTitle(a.name); }
+
+  // The "Starter: " prefix on a recipe's one-line description is redundant
+  // once the item is already shown under the "Start a project" section
+  // heading (owner finding, 2026-10-21 polish pass); strip it for display
+  // only -- the underlying description (and search) keep the original text.
+  function displayDescription(a) {
+    var d = (a.description || "").replace(/^Starter:\s*/, "");
+    // Capitalize the first letter: a stripped "Starter: " prefix otherwise
+    // leaves the sentence starting lowercase ("a backend API service...").
+    return d.length ? d.charAt(0).toUpperCase() + d.slice(1) : d;
+  }
 
   function sectionFor(a) {
     if (a.section) return a.section;
@@ -505,7 +505,7 @@
     tw.appendChild(badges);
     head.appendChild(tw); c.appendChild(head);
 
-    if (a.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = a.description; c.appendChild(d); }
+    if (a.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = displayDescription(a); c.appendChild(d); }
     c.addEventListener("click", function (ev) { openDetail(a, ev.currentTarget); });
     return c;
   }
@@ -596,11 +596,9 @@
   function pluginDetail(a) {
     var html = "";
     if (a.example_plugin) {
-      html += '<p class="dlg-hint">Example plugin -- hand-dropped per <code>examples/plugins/README.md</code>, ' +
-        "never moderated or run through the sandboxed marketplace rail (see docs/plugin-security.md). " +
-        "The capabilities below are what the catalog declares for legibility; even &quot;no&quot; here is " +
-        "not enforced by any sandbox -- that enforcement exists only for a plugin installed off the " +
-        "moderated registry.</p>";
+      html += '<p class="dlg-hint">Example plugin. It has not been reviewed, and the capabilities below are ' +
+        "declared by the author, not enforced. Read the source before installing. " +
+        '<a href="./security.html#plugins">How plugin safety works</a></p>';
     } else if (a.sourceUnavailable) {
       html += '<p class="dlg-hint">Source is unavailable in this catalog response. Inspect the package ' +
         "source and declared permissions before installing. No source review is certified here.</p>";
@@ -656,7 +654,7 @@
     (a.tags || []).forEach(function (t) { badges.appendChild(badge("#" + t, "tag")); });
 
     var desc = document.getElementById("dlg-desc");
-    if (a.description) { desc.textContent = a.description; desc.hidden = false; } else { desc.hidden = true; }
+    if (a.description) { desc.textContent = displayDescription(a); desc.hidden = false; } else { desc.hidden = true; }
 
     var cmd = a.install || "";
     var hint = document.getElementById("dlg-hint");

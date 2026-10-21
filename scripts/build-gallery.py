@@ -211,6 +211,21 @@ _PLUGIN_TITLE_RE = re.compile(r"^#\s*title:\s*(.+)$")
 _PLUGIN_CAPS_RE = re.compile(r"^#\s*capabilities:\s*(.+)$")
 
 
+def sentence_case(text):
+    """Sentence-cases a one-line description for display: capitalize the
+    first letter, ensure a trailing period. The plugin header-comment
+    convention (`# name: lowercase, no period`) is a code-comment habit, not
+    prose; this is the "plain language pass" fix (owner polish review,
+    2026-10-21) applied uniformly rather than hand-edited per plugin."""
+    text = (text or "").strip()
+    if not text:
+        return text
+    text = text[0].upper() + text[1:]
+    if text[-1] not in ".!?":
+        text += "."
+    return text
+
+
 def _parse_plugin_caps(line):
     caps = {}
     for tok in line.split():
@@ -233,7 +248,7 @@ def parse_plugin(path):
     for line in lines[:12]:
         m = re.match(r"#\s*" + re.escape(name) + r":\s*(.+)", line)
         if m and not desc:
-            desc = m.group(1).strip()
+            desc = sentence_case(m.group(1).strip())
             continue
         tm = _PLUGIN_TITLE_RE.match(line)
         if tm:
