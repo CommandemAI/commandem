@@ -130,4 +130,64 @@ final class SwarmsModelTests: XCTestCase {
         XCTAssertNil(SwarmsModel.decodeShow(Data("{}".utf8)))
         XCTAssertNil(SwarmsModel.decodeReport(Data("{}".utf8)))
     }
+
+    // MARK: control argv (S14 -- argv-exact, the CommandemDispatchArgsTests
+    // precedent). Each is pinned against a REAL `commandem swarm ...`
+    // invocation verified by hand against a seeded record (steer/budget/
+    // add/kill/remove/stop/report --md), not guessed from the usage
+    // strings alone.
+    func testStopArgs() {
+        XCTAssertEqual(SwarmsModel.stopArgs("sw-1"), ["swarm", "stop", "sw-1", "--json"])
+    }
+
+    func testKillArgs() {
+        XCTAssertEqual(SwarmsModel.killArgs("sw-1", worker: "w1"),
+                       ["swarm", "kill", "sw-1", "--worker", "w1", "--json"])
+    }
+
+    func testRemoveArgs() {
+        XCTAssertEqual(SwarmsModel.removeArgs("sw-1", worker: "w3"),
+                       ["swarm", "remove", "sw-1", "--worker", "w3", "--json"])
+    }
+
+    func testSteerArgsTargetsOneWorker() {
+        XCTAssertEqual(SwarmsModel.steerArgs("sw-1", worker: "w1", message: "hold off on the migration"),
+                       ["swarm", "steer", "sw-1", "--worker", "w1", "hold off on the migration", "--yes", "--json"])
+    }
+
+    func testSteerArgsTargetsAllWhenWorkerIsNilOrEmpty() {
+        XCTAssertEqual(SwarmsModel.steerArgs("sw-1", worker: nil, message: "pause"),
+                       ["swarm", "steer", "sw-1", "pause", "--yes", "--json"])
+        XCTAssertEqual(SwarmsModel.steerArgs("sw-1", worker: "", message: "pause"),
+                       ["swarm", "steer", "sw-1", "pause", "--yes", "--json"])
+    }
+
+    func testBudgetArgsOneWorkerBothFields() {
+        XCTAssertEqual(SwarmsModel.budgetArgs("sw-1", worker: "w1", maxBudgetUSD: "12", maxTurns: "30"),
+                       ["swarm", "budget", "sw-1", "--worker", "w1", "--max-budget-usd", "12", "--max-turns", "30", "--yes", "--json"])
+    }
+
+    func testBudgetArgsAllWorkersOneFieldOmitsTheOther() {
+        XCTAssertEqual(SwarmsModel.budgetArgs("sw-1", worker: nil, maxBudgetUSD: nil, maxTurns: "15"),
+                       ["swarm", "budget", "sw-1", "--max-turns", "15", "--yes", "--json"])
+        XCTAssertEqual(SwarmsModel.budgetArgs("sw-1", worker: nil, maxBudgetUSD: "9.5", maxTurns: nil),
+                       ["swarm", "budget", "sw-1", "--max-budget-usd", "9.5", "--yes", "--json"])
+    }
+
+    func testAddArgsWithAndWithoutVerify() {
+        XCTAssertEqual(SwarmsModel.addArgs("sw-1", project: "Commandem", task: "patch the thing", verify: nil),
+                       ["swarm", "add", "sw-1", "Commandem", "patch the thing", "--yes", "--json"])
+        XCTAssertEqual(SwarmsModel.addArgs("sw-1", project: "Commandem", task: "patch the thing", verify: "go test ./..."),
+                       ["swarm", "add", "sw-1", "Commandem", "patch the thing", "--verify", "go test ./...", "--yes", "--json"])
+    }
+
+    func testReportMarkdownArgs() {
+        XCTAssertEqual(SwarmsModel.reportMarkdownArgs("sw-1"), ["swarm", "report", "sw-1", "--md"])
+    }
+
+    func testControlErrorSummaryTakesTheFirstLine() {
+        let result = CommandemExec.Result(ok: false,
+            output: "", stderr: "commandem: swarm budget: above the caps\nsecond line", exitCode: 1)
+        XCTAssertEqual(SwarmsModel.controlErrorSummary(result), "commandem: swarm budget: above the caps")
+    }
 }

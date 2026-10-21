@@ -5079,6 +5079,55 @@ enum Snapshot {
         shot("65f-fleet-swarms-empty", into: dir, size: CGSize(width: 980, height: 620)) {
             FleetAreaView(model: m, previewRows: [], previewNodes: [], previewTab: .swarms)
         }
+        // 66-68: S14's live page (the control bar + per-worker link runs
+        // the detail pane became). Three swarm states per the task ask --
+        // running, finished, and killed -- since each exercises a DIFFERENT
+        // branch of SwarmLiveDoc's gating: a running swarm's live workers
+        // offer Steer/Budget/Kill; #65 above (reused, not duplicated) is
+        // already the finished case and already proves no live control
+        // shows once every worker's run phase is terminal; a stopped swarm
+        // with a killed worker proves the same holds after an explicit
+        // `swarm stop`, not only a natural finish.
+        let swarmLiveRunningRecord: SwarmsModel.Record? = {
+            let json = """
+            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
+            """
+            return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
+        }()
+        trace("66-fleet-swarms-live-running")
+        shot("66-fleet-swarms-live-running", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: swarmFixtureRows, previewNodes: [],
+                         previewTab: .swarms, previewSelectedID: "sw-1-aaaaaaaaaaaa",
+                         previewRecord: swarmLiveRunningRecord, previewReport: nil)
+        }
+        trace("67-fleet-swarms-live-finished")
+        shot("67-fleet-swarms-live-finished", into: dir, size: CGSize(width: 980, height: 620)) {
+            // Reuses #65's own sw-2 fixture (finished, mixed verdict) -- the
+            // live page IS the detail pane now, so this proves the SAME
+            // control-bar/document assembly for a terminal swarm rather
+            // than hand-building a second fixture for it.
+            FleetAreaView(model: m, previewRows: swarmFixtureRows, previewNodes: [],
+                         previewTab: .swarms, previewSelectedID: "sw-2-bbbbbbbbbbbb",
+                         previewRecord: swarmFixtureRecord, previewReport: swarmFixtureReport)
+        }
+        let swarmLiveKilledReport: SwarmsModel.Report? = {
+            let json = """
+            {"id":"sw-4-dddddddddddd","name":"recipe-broadcast-stopped","origin":"recipe","goal":"Add a README badge across the oss-launch group","status":"stopped","verdict":"partial","created_at":"2026-10-21T04:00:00Z","ended_at":"2026-10-21T04:05:00Z","stop_requested":"2026-10-21T04:05:00Z","totals":{"passed":0,"failed":0,"killed":2,"unverified":0,"pending":0,"removed":1,"ungraded":0,"cost_usd":0.22,"cost_label":"estimate","turns":2,"in_tokens":900,"out_tokens":210,"duration_s":40},"workers":[{"id":"w1","project":"Commandem","surface":"local","task":"Add a README badge","state":"launched","run_id":"r-d1","added_at":"2026-10-21T04:00:00Z","phase":"killed","reason":"killed via commandem swarm stop","cost_usd":0.12,"turns":1,"duration_s":20,"finished_at":"2026-10-21T04:05:00Z","passed":false},{"id":"w2","project":"Pathem","surface":"local","task":"Add a README badge","state":"launched","run_id":"r-d2","added_at":"2026-10-21T04:00:00Z","phase":"killed","reason":"killed via commandem swarm stop","cost_usd":0.10,"turns":1,"duration_s":20,"finished_at":"2026-10-21T04:05:00Z","passed":false},{"id":"w3","project":"leakcheck","surface":"local","task":"Add a README badge","state":"removed","added_at":"2026-10-21T04:00:00Z","passed":false}],"items":["swarm stopped before w3 could start"],"events":[]}
+            """
+            return try? JSONDecoder().decode(SwarmsModel.Report.self, from: Data(json.utf8))
+        }()
+        let swarmLiveKilledRows: [SwarmsModel.ListRow] = {
+            let json = """
+            [{"id":"sw-4-dddddddddddd","name":"recipe-broadcast-stopped","origin":"recipe","status":"stopped","verdict":"partial","worker_counts":{"passed":0,"failed":0,"killed":2,"pending":0,"removed":1,"ungraded":0,"unverified":0,"cost_usd":0.22,"cost_label":"estimate","turns":2,"in_tokens":900,"out_tokens":210,"duration_s":40},"created_at":"2026-10-21T04:00:00Z","ended_at":"2026-10-21T04:05:00Z","goal":"Add a README badge across the oss-launch group"}]
+            """
+            return (try? JSONDecoder().decode([SwarmsModel.ListRow].self, from: Data(json.utf8))) ?? []
+        }()
+        trace("68-fleet-swarms-live-killed")
+        shot("68-fleet-swarms-live-killed", into: dir, size: CGSize(width: 980, height: 620)) {
+            FleetAreaView(model: m, previewRows: swarmLiveKilledRows, previewNodes: [],
+                         previewTab: .swarms, previewSelectedID: "sw-4-dddddddddddd",
+                         previewRecord: nil, previewReport: swarmLiveKilledReport)
+        }
     }
 
     private static func cursorImportReviewSnapshotFixture() -> CursorImportReviewedPreview? {

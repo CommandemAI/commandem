@@ -118,8 +118,21 @@ enum SwarmListDoc {
     /// given; falls back to a bare `Record` (from `swarm show --json`) when
     /// the report hasn't loaded yet, so the detail pane never blanks between
     /// the two fetches.
+    /// workerLinks (S14, the live page): an optional per-worker decorator
+    /// -- called with (id, state, phase, run_id) after a worker's own
+    /// content is built, returning extra trailing content (SwarmLiveDoc's
+    /// per-worker [Open run]/[Steer]/[Kill]/[Budget]/[Remove] link run) to
+    /// append, or nil for none. `phase` is the worker's RUN phase (done/
+    /// failed/killed/executing/...), nil when unknown (a bare roster
+    /// worker with no matching live_workers entry) -- distinct from
+    /// `state`, the roster membership (pending/launched/removed), which
+    /// never reverts once a worker launches even after its run finishes.
+    /// Defaulted to nil so every existing call site (the plain read-only
+    /// detail pane, SwarmListDocTests) renders byte-for-byte as before --
+    /// only the live page supplies it.
     static func detailText(record: SwarmsModel.Record?, report: SwarmsModel.Report?,
-                           now: Date = Date()) -> AttributedString {
+                           now: Date = Date(),
+                           workerLinks: ((_ id: String, _ state: String?, _ phase: String?, _ runID: String?) -> AttributedString?)? = nil) -> AttributedString {
         guard let record = record ?? Self.recordFrom(report) else {
             var empty = AttributedString("Select a swarm.")
             empty.foregroundColor = .secondary
@@ -187,9 +200,9 @@ enum SwarmListDoc {
         out += workersHeading
 
         if let reportWorkers = report?.workers, !reportWorkers.isEmpty {
-            for w in reportWorkers { out += reportWorkerBlock(w) }
+            for w in reportWorkers { out += reportWorkerBlock(w, links: workerLinks) }
         } else if let recordWorkers = record.workers, !recordWorkers.isEmpty {
-            for w in recordWorkers { out += workerBlock(w, live: record.liveWorker(for: w.id)) }
+            for w in recordWorkers { out += workerBlock(w, live: record.liveWorker(for: w.id), links: workerLinks) }
         } else {
             var none = AttributedString("No workers yet.\n")
             none.font = .caption
@@ -224,7 +237,8 @@ enum SwarmListDoc {
         return line + cost
     }
 
-    private static func reportWorkerBlock(_ w: SwarmsModel.ReportWorker) -> AttributedString {
+    private static func reportWorkerBlock(_ w: SwarmsModel.ReportWorker,
+                                          links: ((_ id: String, _ state: String?, _ phase: String?, _ runID: String?) -> AttributedString?)? = nil) -> AttributedString {
         var out = AttributedString()
         var head = AttributedString("\n\(w.id)  \(w.project ?? "?")  (\(w.surface ?? "local"))\n")
         head.font = .system(.caption, design: .monospaced, weight: .semibold)
@@ -270,11 +284,13 @@ enum SwarmListDoc {
             g.foregroundColor = StatusPalette.bad
             out += g
         }
+        if let links, let line = links(w.id, w.state, w.phase, w.run_id) { out += line }
         return out
     }
 
-    private static func workerBlock(_ w: SwarmsModel.Worker, live: SwarmsModel.ReportWorker?) -> AttributedString {
-        if let live { return reportWorkerBlock(live) }
+    private static func workerBlock(_ w: SwarmsModel.Worker, live: SwarmsModel.ReportWorker?,
+                                     links: ((_ id: String, _ state: String?, _ phase: String?, _ runID: String?) -> AttributedString?)? = nil) -> AttributedString {
+        if let live { return reportWorkerBlock(live, links: links) }
         var out = AttributedString()
         var head = AttributedString("\n\(w.id)  \(w.project ?? "?")  (\(w.surface ?? "local"))\n")
         head.font = .system(.caption, design: .monospaced, weight: .semibold)
@@ -288,6 +304,7 @@ enum SwarmListDoc {
             t.font = .caption
             out += t
         }
+        if let links, let line = links(w.id, w.state, nil, w.run_id) { out += line }
         return out
     }
 
