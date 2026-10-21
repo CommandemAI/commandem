@@ -348,6 +348,22 @@ SNAPDIR ?= menubar/.snapshots
 cli-docs:
 	go run ./cmd/commandem man --markdown docs/cli-reference.md
 
+# PATHS WITH SPACES (2026-10-20, observed with a dir under "~/Library/
+# Application Support/..."): every $(SNAPDIR)/$(LIVEDIR)/$(SOAKDIR)
+# reference below the Makefile is now quoted so an unquoted shell word
+# doesn't fracture on an embedded space. That alone was NOT enough for the
+# three env assignments that used to read $(abspath $(SNAPDIR)) /
+# $(abspath $(SOAKDIR)): GNU Make's `abspath` (like `wildcard`/`realpath`)
+# treats its argument as a SPACE-SEPARATED LIST OF NAMES and resolves each
+# word independently, so `$(abspath /tmp/a b/c)` silently returns
+# "/tmp/a /real/cwd/b/c" -- two different paths joined by a space -- no
+# matter how the RESULT is quoted downstream, since the corruption happens
+# in Make's own macro expansion before the shell ever sees it (verified:
+# `make -f t.mk X="/tmp/a b/c"` with `$(abspath $(X))` printed exactly
+# that). Those three sites now resolve the absolute path in the shell
+# instead (`"$$(cd "$(DIR)" && pwd)"`), which handles an embedded space
+# correctly because the whole name stays one shell word throughout.
+#
 # HANG budgets, NOT render budgets -- the distinction is the bug these replace.
 # The old values (60s / 45s) were sized to how long a render happened to take
 # when they were written. The set grew, a full render reached 64s at 78 views,
@@ -363,13 +379,14 @@ SNAPHANG ?= 300
 LIVEHANG ?= 180
 snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
-	mkdir -p $(SNAPDIR)
-	rm -f $(SNAPDIR)/*.png
-	@COMMANDEM_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
+	mkdir -p "$(SNAPDIR)"
+	rm -f "$(SNAPDIR)"/*.png
+	@snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \
+	COMMANDEM_SNAPSHOT="$$snapdir_abs" menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(SNAPHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
-	n=$$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' '); \
+	n=$$(ls -1 "$(SNAPDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	if [ $$killed = 1 ]; then \
 	  echo "commandem: TRUNCATED -- killed after $(SNAPHANG)s with $$n view(s) in $(SNAPDIR)."; \
 	  echo "  The render did not finish, so the set is INCOMPLETE and the missing"; \
@@ -405,13 +422,14 @@ live-snapshots:
 	  echo "commandem: no persistent signing identity (run ./menubar/setup-signing.sh once); signing the debug binary ad-hoc, so a Screen Recording grant will not survive the next rebuild."; \
 	fi && \
 	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
-	mkdir -p $(LIVEDIR)
-	rm -f $(LIVEDIR)/*.png
-	@COMMANDEM_LIVE_SNAPSHOT=$(abspath $(LIVEDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
+	mkdir -p "$(LIVEDIR)"
+	rm -f "$(LIVEDIR)"/*.png
+	@livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
+	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(LIVEHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
-	n=$$(ls -1 $(LIVEDIR)/*.png 2>/dev/null | wc -l | tr -d ' '); \
+	n=$$(ls -1 "$(LIVEDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	if [ $$killed = 1 ]; then \
 	  echo "commandem: TRUNCATED -- killed after $(LIVEHANG)s with $$n state(s) in $(LIVEDIR)."; \
 	  exit 1; \
@@ -486,18 +504,18 @@ soak-preflight:
 # LiveSoak writes it to the throwaway support settings.toml before model launch.
 soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
-	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
+	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
 	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
-	COMMANDEM_SUPPORT_DIR=$(SOAKDIR) COMMANDEM_RENDER_NO_NOTIFY=1 \
-	menubar/.build/debug/CommandemMenuBar >$(SOAKDIR)/soak.log 2>&1; st=$$?; \
-	grep -E "commandem-soak:" $(SOAKDIR)/soak.log || true; \
-	if [ $$st -eq 0 ] && grep -q "commandem-soak: PASS" $(SOAKDIR)/soak.log; then \
+	COMMANDEM_SUPPORT_DIR="$(SOAKDIR)" COMMANDEM_RENDER_NO_NOTIFY=1 \
+	menubar/.build/debug/CommandemMenuBar >"$(SOAKDIR)/soak.log" 2>&1; st=$$?; \
+	grep -E "commandem-soak:" "$(SOAKDIR)/soak.log" || true; \
+	if [ $$st -eq 0 ] && grep -q "commandem-soak: PASS" "$(SOAKDIR)/soak.log"; then \
 		echo "commandem: soak PASS"; exit 0; \
 	else \
-		if grep -qE "STALL detected|HANG main" $(SOAKDIR)/render_storms.log 2>/dev/null; then \
+		if grep -qE "STALL detected|HANG main" "$(SOAKDIR)/render_storms.log" 2>/dev/null; then \
 			echo "commandem: soak FAIL -- reproduced main-thread trouble:"; \
-			grep -hE "STALL detected|HANG main|HANG auto-restart" $(SOAKDIR)/render_storms.log | tail -3; \
+			grep -hE "STALL detected|HANG main|HANG auto-restart" "$(SOAKDIR)/render_storms.log" | tail -3; \
 		else \
 			echo "commandem: soak FAIL (exit $$st; a pass REQUIRES the explicit PASS line -- an early exit 0 is not evidence)"; \
 		fi; exit 1; \
@@ -523,26 +541,27 @@ soak: soak-preflight
 # without it, rather than silently measuring nothing).
 soak-ax:
 	cd menubar && ./build.sh debug >/dev/null 2>&1 || (echo "commandem: bundled debug build failed"; exit 1)
-	swiftc -O scripts/axwalk.swift -o $(SOAKDIR)-axwalk 2>/dev/null || swiftc scripts/axwalk.swift -o $(SOAKDIR)-axwalk
-	rm -rf $(SOAKDIR) && mkdir -p $(SOAKDIR)
+	swiftc -O scripts/axwalk.swift -o "$(SOAKDIR)-axwalk" 2>/dev/null || swiftc scripts/axwalk.swift -o "$(SOAKDIR)-axwalk"
+	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
 	@LIVE="$$(pgrep -f 'Commandem.app/Contents/MacOS/Commandem' | tr '\n' ' ')"; \
+	soakdir_abs="$$(cd "$(SOAKDIR)" && pwd)"; \
 	open -n -a "$(PWD)/menubar/.build/Commandem.app" \
 		--env COMMANDEM_SOAK=1 --env COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 		--env COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) --env COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
-		--env COMMANDEM_SUPPORT_DIR=$(abspath $(SOAKDIR)) --env COMMANDEM_RENDER_NO_NOTIFY=1; \
+		--env COMMANDEM_SUPPORT_DIR="$$soakdir_abs" --env COMMANDEM_RENDER_NO_NOTIFY=1; \
 	sleep 20; \
 	PID=""; for p in $$(pgrep -f 'Commandem.app/Contents/MacOS/Commandem'); do \
 		case " $$LIVE " in *" $$p "*) ;; *) PID=$$p ;; esac; done; \
 	if [ -z "$$PID" ]; then echo "commandem: soak-ax FAIL (harness app never launched)"; exit 1; fi; \
 	echo "commandem: soak-ax walking pid $$PID"; \
-	$(SOAKDIR)-axwalk $$PID $(SOAKSECS) > $(SOAKDIR)/axwalk.log 2>&1 & \
+	"$(SOAKDIR)-axwalk" $$PID $(SOAKSECS) > "$(SOAKDIR)/axwalk.log" 2>&1 & \
 	AXPID=$$!; \
 	while ps -p $$PID >/dev/null 2>&1; do sleep 3; done; \
 	kill $$AXPID 2>/dev/null; \
-	tail -1 $(SOAKDIR)/axwalk.log; \
-	if grep -qE "STALL|HANG|STORM" $(SOAKDIR)/render_storms.log 2>/dev/null; then \
+	tail -1 "$(SOAKDIR)/axwalk.log"; \
+	if grep -qE "STALL|HANG|STORM" "$(SOAKDIR)/render_storms.log" 2>/dev/null; then \
 		echo "commandem: soak-ax FAIL -- reproduced main-thread trouble under an AX client:"; \
-		grep -hE "STALL detected|HANG main" $(SOAKDIR)/render_storms.log | tail -3; exit 1; \
+		grep -hE "STALL detected|HANG main" "$(SOAKDIR)/render_storms.log" | tail -3; exit 1; \
 	else \
 		echo "commandem: soak-ax PASS (no STALL/HANG/STORM under an attached AX client)"; \
 	fi
