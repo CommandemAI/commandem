@@ -124,6 +124,24 @@ final class ComposerRedesignTests: XCTestCase {
                       "Claude · Opus · High")
     }
 
+    // Coordinator review round 4 (2026-10-21, live-capture evidence): a
+    // default model/effort spelled its own long name and truncated
+    // unreadably in the real app ("Claude · Claude's default · Provi…").
+    // The chip must collapse an unset (nil) model/effort to JUST the
+    // agent name -- never spell out a default on the visible chip.
+    func testProviderPillCombinedLabelCollapsesToJustTheAgentWhenModelAndEffortAreDefault() {
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: nil, effortLabel: nil),
+                      "Claude")
+    }
+
+    func testProviderPillCombinedLabelShowsOnlyTheNonDefaultParts() {
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus 5", effortLabel: "High"),
+                      "Claude · Opus 5 · High")
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Codex", modelLabel: nil, effortLabel: "High"),
+                      "Codex · High",
+                      "a non-default effort must still surface even when the model itself is left at its default")
+    }
+
     // MARK: PrivacyPreflightHeader -- the pill's own short, neutral label
     // (coordinator review round 2, 2026-10-20: hide the chip entirely while
     // unavailable/checking/failed -- enforced by the caller,
