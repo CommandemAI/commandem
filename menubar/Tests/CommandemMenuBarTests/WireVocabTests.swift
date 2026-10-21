@@ -21,6 +21,13 @@ final class WireVocabTests: XCTestCase {
         let tool_failure_kinds: [String]
         let suggestion_action_kinds: [String]
         let inbox_kinds: [String]
+        // Agent Builder (Mission m-ad137ec2) additions.
+        let agentdef_engines: [String]
+        let agentdef_permission_modes: [String]
+        let agentdef_property_kinds: [String]
+        let agentdef_artifact_kinds: [String]
+        let agentdef_compile_targets: [String]
+        let agentdef_mapping_classes: [String]
     }
 
     private func loadFixture() throws -> Vocab {
@@ -116,6 +123,29 @@ extension WireVocabTests {
         // this is a separate type from NotifKind's richer rendering enum,
         // not a reuse of it.
         assertSetForExtension("inbox_kinds", InboxKindVocab.allCases.map(\.rawValue), v.inbox_kinds)
+    }
+
+    // Agent Builder (Mission m-ad137ec2 task t-04075665, U1): the
+    // commandem.agent v1 enum-like strings, mirrored against the SAME
+    // fixture internal/agentdef's TestAgentDefinitionVocabMatchesContract
+    // asserts Go-side. All six are small, fully-declared vocabularies
+    // (agentdef.Engines()/PermissionModes()/PropertyKinds()/
+    // ArtifactKinds()/CompileTargets()/MappingClasses()), so equality, not
+    // a subset check.
+    func testAgentDefVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("agentdef_engines",
+            AgentDefEngineVocab.allCases.map(\.rawValue), v.agentdef_engines)
+        assertSetForExtension("agentdef_permission_modes",
+            AgentDefPermissionModeVocab.allCases.map(\.rawValue), v.agentdef_permission_modes)
+        assertSetForExtension("agentdef_property_kinds",
+            AgentDefPropertyKindVocab.allCases.map(\.rawValue), v.agentdef_property_kinds)
+        assertSetForExtension("agentdef_artifact_kinds",
+            AgentDefArtifactKindVocab.allCases.map(\.rawValue), v.agentdef_artifact_kinds)
+        assertSetForExtension("agentdef_compile_targets",
+            AgentDefCompileTargetVocab.allCases.map(\.rawValue), v.agentdef_compile_targets)
+        assertSetForExtension("agentdef_mapping_classes",
+            AgentDefMappingClassVocab.allCases.map(\.rawValue), v.agentdef_mapping_classes)
     }
 
     // Regression for the exact drift this guards: a "reminder" inbox item

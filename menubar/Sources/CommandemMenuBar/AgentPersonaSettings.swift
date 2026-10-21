@@ -227,6 +227,7 @@ struct AgentPersonaSettingsPane: View {
     @State private var sheet: AgentPersonaSheetRequest? = nil
     @State private var pendingDelete: AgentPersonaFile? = nil
     @State private var showStarters = false
+    @State private var showBuilder = false
     /// Read once per mount, never observed: the picker auto-opens only for a
     /// project with no editable personas until the user adds or skips once.
     @State private var onboardingDone = true
@@ -234,12 +235,18 @@ struct AgentPersonaSettingsPane: View {
     static let onboardingKey = "commandem.agentsOnboardingDone"
     private let fixture: Bool
     private let fixtureWorkType: AgentWorkType?
+    /// Harness-only (LiveSnapshot): open the Agent Builder sheet as soon as
+    /// this pane's own listing has loaded, so a scripted live capture can
+    /// reach the sheet without synthesizing clicks through two levels of
+    /// window (Profiles -> Personas -> Agent Builder).
+    private let autoOpenBuilder: Bool
 
-    init(project: String, commandemPath: String?) {
+    init(project: String, commandemPath: String?, autoOpenBuilder: Bool = false) {
         self.project = project
         self.commandemPath = commandemPath
         fixture = false
         fixtureWorkType = nil
+        self.autoOpenBuilder = autoOpenBuilder
     }
 
     /// Snapshot harness: render a seeded list (and optionally the starter
@@ -249,6 +256,7 @@ struct AgentPersonaSettingsPane: View {
         commandemPath = nil
         fixture = true
         fixtureWorkType = starterWorkType
+        autoOpenBuilder = false
         let seeded = AgentPersonaSettingsModel()
         seeded.seedFixture(project: fixtureProject, agents: agents)
         _model = State(initialValue: seeded)
@@ -268,6 +276,8 @@ struct AgentPersonaSettingsPane: View {
                 Spacer()
                 Button("Starter personas…") { showStarters = true }
                     .disabled(project.isEmpty || commandemPath == nil || pickerVisible)
+                Button("Agent Builder…") { showBuilder = true }
+                    .disabled(project.isEmpty || commandemPath == nil)
                 Button {
                     sheet = AgentPersonaSheetRequest(kind: .create)
                 } label: {
@@ -308,10 +318,17 @@ struct AgentPersonaSettingsPane: View {
             guard !fixture else { return }
             onboardingDone = UserDefaults.standard.bool(forKey: Self.onboardingKey)
             await model.reload(path: commandemPath, project: project)
+            if autoOpenBuilder { showBuilder = true }
         }
         .sheet(item: $sheet) { request in
             AgentPersonaEditSheet(project: project, commandemPath: commandemPath,
                                   model: model, request: request)
+        }
+        .sheet(isPresented: $showBuilder) {
+            AgentBuilderSheet(project: project, commandemPath: commandemPath,
+                             existingAgents: model.agents) {
+                Task { await model.reload(path: commandemPath, project: project) }
+            }
         }
         .alert("Delete persona?", isPresented: Binding(
             get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
