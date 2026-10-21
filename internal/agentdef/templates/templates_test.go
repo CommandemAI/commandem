@@ -30,9 +30,10 @@ func TestTemplatesValidate(t *testing.T) {
 		t.Fatalf("list templates: %v", err)
 	}
 	want := []string{
-		"blank", "bug-hunter-auditor", "bug-repro", "contract-deadline-tracker",
+		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
 		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"incident-responder", "owners-eye-doctor", "spec-extractor", "stack-monitor", "swarm-lead",
+		"fable", "feedback-triager", "incident-responder", "owners-eye-doctor", "release-manager",
+		"research-lead", "spec-extractor", "stack-monitor", "swarm-lead",
 		"upstream-watchlist", "weekly-retro",
 	}
 	if len(slugs) != len(want) {
@@ -80,6 +81,33 @@ func TestBlankTemplateHasNoGateOrMultiagent(t *testing.T) {
 	}
 	if def.Routing.Role != "worker" {
 		t.Fatalf("blank template routing.role = %q, want worker", def.Routing.Role)
+	}
+}
+
+// TestCommanderTemplateHasNoGate locks in commander.toml's own documented
+// decision (see its header comment): an open-ended fleet orchestrator has
+// no single bounded deliverable for a gate to discriminate, so unlike
+// every other TEAM PERSONAS template it ships with no properties.outcome --
+// the same class of exception as Blank, recorded explicitly in
+// knownUngatedTemplates (gate_discrimination_test.go) rather than silently
+// passing TestEveryTemplateGateIsDiscriminationTested's drift guard.
+// Commander DOES wire multiagent (subagent delegation, ported from its
+// source .claude/agents/commander.md "Task" tool), unlike Blank, so this
+// test only asserts the gate is absent, not the whole Multiagent block.
+func TestCommanderTemplateHasNoGate(t *testing.T) {
+	doc, err := Store().LoadTemplate("commander")
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := doc.Definition
+	if def.Properties.Outcome != nil {
+		t.Fatalf("commander template declared an outcome gate: %+v", def.Properties.Outcome)
+	}
+	if def.Multiagent == nil || def.Multiagent.Subagents == nil || !def.Multiagent.Subagents.Enabled {
+		t.Fatalf("commander template should enable subagent delegation (ported from its source's Task tool): %+v", def.Multiagent)
+	}
+	if def.Routing.Engine != "claude" || def.Model.ID != "claude-opus-4-8" {
+		t.Fatalf("commander template engine/model drifted from its ported source: engine=%q model=%q", def.Routing.Engine, def.Model.ID)
 	}
 }
 
