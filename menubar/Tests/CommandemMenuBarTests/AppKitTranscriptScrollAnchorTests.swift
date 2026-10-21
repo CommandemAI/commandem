@@ -99,8 +99,43 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
     /// (a prior `settle()` already landed it), which is exactly the
     /// zero-wait case the floor exists to protect the OTHER path from, not
     /// this one. A caller that never reaches its condition still times out
-    /// at `timeout` (generous, matching the existing cap) and the assertion
-    /// then fails honestly, rather than masking a real regression.
+    /// at `timeout` and the assertion then fails honestly, rather than
+    /// masking a real regression.
+    ///
+    /// OPEN ISSUE, narrowed but not closed (same session, follow-up to the
+    /// fix above): `testAlwaysFollowsFromAboveButNeverHoldsActivity` and
+    /// `testLatestReleasesOldFloorAndFollowingStillWorks` pass reliably
+    /// every other way this file has been run -- alone via `--filter
+    /// AppKitTranscriptScrollAnchorTests/<name>` (isolated process, 0
+    /// failures each, twice), and as part of the file's own class-level
+    /// `--filter` run 15x under 6 induced `yes` burners (14/15, the one
+    /// miss a bare process kill unrelated to either test). But BOTH fail,
+    /// with BIT-IDENTICAL geometry (2560.9 / 9041.0) every time, across
+    /// THREE separate full `swift test --parallel --jobs 4 --num-workers 4`
+    /// runs of the whole ~3895-test suite -- always at the same point:
+    /// SwiftPM's automatic serial retry of just-failed tests, launched as
+    /// its own fresh process right as the LAST dispatched test
+    /// (`SnapshotTests`) was still in flight. Raising `timeout` 10.0 ->
+    /// 20.0 and re-running a THIRD full suite produced the exact same two
+    /// failures with the exact same values -- ruling out "the glide just
+    /// needs more time": a race that merely runs late would read a
+    /// DIFFERENT residual position at a longer cutoff, or succeed outright
+    /// on at least one of three attempts. A value that is bit-identical
+    /// across three runs AND unmoved by doubling the wait window means the
+    /// production glide's `scroll.contentView.animator().setBoundsOrigin`
+    /// (AppKitTranscript.swift:753) never lands at all in that retry
+    /// process, not merely late -- consistent with (not yet independently
+    /// confirmed) the animated Core Animation path silently failing to
+    /// commit without a real, interactively-connected WindowServer session,
+    /// something a synchronous property set (the `scrollToLatest`/
+    /// anchor-restore paths this file's OTHER tests rely on) would never
+    /// expose. `timeout` is left at 10.0 -- the only proven, generous-enough
+    /// value for every condition actually measured -- since 20.0 is now
+    /// evidenced to buy nothing against this specific failure and would
+    /// only slow every run down. Do not re-try "raise the timeout further"
+    /// without a new mechanism; the next step is confirming or refuting
+    /// the WindowServer-session theory directly (e.g. instrumenting
+    /// whether the animation's completion ever fires in that process).
     private func settle(_ hosting: NSHostingView<AppKitTranscriptView>, _ scroll: NSScrollView,
                         timeout: TimeInterval = 10.0, floor: TimeInterval = 0.35,
                         until condition: (() -> Bool)? = nil) {
