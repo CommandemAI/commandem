@@ -225,6 +225,27 @@ miss.
   current official docs. See docs/design-codex-steering-investigation.md
   for the traced contracts, observed timing, and remaining
   live-measurement limits.
+- **Web Push to Android transits Google's FCM relay, and a browser
+  cannot tell you WHY delivery failed.** (2026-10-21, Mission m-63494286)
+  Chrome's web push on Android is not a direct channel: "for Chrome,
+  Firebase Cloud Messaging (FCM) is the Push service, and any messages
+  being pushed to a Chrome user will be routed through it" (developer.
+  chrome.com/blog/web-push-interop-wins, fetched 2026-10-14) -- the exact
+  third-party-relay trust boundary docs/paseo-analysis-2026-10-13.md
+  section 2 item 1 / section 5 flags for Paseo's Expo relay, just with FCM
+  instead of Expo. `pushPayload` (cmd/commandem/webpush.go) is deliberately
+  bounded to `title`/`body`/`project` only (asserted by
+  `TestPushPayloadStaysWithinByteBudgetAndNamedFields`), so the relay only
+  ever sees that much, never event/diff content. Separately, Android's
+  Doze mode defers normal-priority FCM delivery until the next maintenance
+  window and aggressive OEM battery managers (Samsung, Xiaomi, Huawei) can
+  drop a backgrounded connection outright -- commandem sets `Urgency: high`
+  (RFC 8030/8292) ONLY for the highest-urgency attention reason
+  (`rules.ReasonApprovals`) to avoid Android's own silent downgrade of a
+  sender that overuses high priority, but there is still no signal
+  distinguishing "FCM accepted the request" from "the phone actually
+  displayed it" -- commandem cannot observe delivery past its own push,
+  only that it was accepted (or 404/410'd a dead subscription).
 
 ## Measured-but-imperfect subsystems
 
