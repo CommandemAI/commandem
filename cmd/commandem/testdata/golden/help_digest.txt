@@ -1,0 +1,13 @@
+Weekly work summary across registered projects (workbenches hidden by default).
+
+Usage:
+  commandem digest [flags]
+
+Flags:
+      --group string          Filter to projects in this group.
+  -h, --help                  help for digest
+      --include-workbenches   Include agent-workbench lanes in the digest; hidden by default.
+      --json                  Emit machine-readable JSON.
+      --period string         Lookback period (e.g. 7d, 30d, 168h). (default "7d")
+      --send string           Delivery method: ntfy or email.
+      --tag string            Filter to projects with this tag.

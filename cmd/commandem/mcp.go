@@ -317,6 +317,10 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 						"type":        "string",
 						"description": "Optional project name/pattern to scope the rollup to one project.",
 					},
+					"include_workbenches": map[string]any{
+						"type":        "boolean",
+						"description": "Include agent-workbench lanes in the aggregate rollup; hidden by default. An explicit project always shows that permitted project.",
+					},
 				},
 			},
 		},
@@ -960,26 +964,37 @@ func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
 
 func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 	var args struct {
-		Project string `json:"project"`
+		Project            string `json:"project"`
+		IncludeWorkbenches bool   `json:"include_workbenches"`
 	}
-	_ = json.Unmarshal(rawArgs, &args) // optional
-	rows, _, _, _ := roadmap.Rollup()
-	// T4: roadmap.Rollup() always computes over the whole registry, so the
-	// clamp applies to its output (both the unscoped and the single-project
-	// cases below).
-	rows = mcpClampRollupRows(activeMCPAllowlist, rows)
+	if len(rawArgs) > 0 && json.Unmarshal(rawArgs, &args) != nil {
+		return mcpErrorResult("invalid roadmap arguments")
+	}
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
+	if err != nil {
+		return mcpErrorResult("project registry unavailable")
+	}
+	// Scope before counting or reading manifests: hidden lane counts must not
+	// disclose projects outside the allowlist. A nonnil empty set selects none.
+	names := make(map[string]bool, len(configs))
+	for _, config := range configs {
+		names[config.Name] = true
+	}
 	if args.Project != "" {
-		match, rerr := mcpAllowlistResolveProject(activeMCPAllowlist, args.Project)
+		match, rerr := checks.MatchConfig(args.Project, configs)
 		if match == nil {
 			return mcpErrorResult(fmt.Sprintf("could not resolve project %q: %v", args.Project, rerr))
 		}
-		filtered := make([]roadmap.RollupRow, 0, 1)
-		for _, r := range rows {
-			if r.Project == match.Name {
-				filtered = append(filtered, r)
-			}
-		}
-		rows = filtered
+		names = map[string]bool{match.Name: true}
+		args.IncludeWorkbenches = true
+	}
+	rows, _, _, _, hidden := roadmap.RollupWithOptions(roadmap.Options{
+		IncludeWorkbenches: args.IncludeWorkbenches,
+		ProjectNames:       names,
+	})
+	rows = mcpClampRollupRows(activeMCPAllowlist, rows)
+	if rows == nil {
+		rows = []roadmap.RollupRow{}
 	}
 	// Totals recomputed from the returned rows so they stay consistent whether
 	// the rollup is scoped to one project or the whole registry.
@@ -992,10 +1007,11 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 		}
 	}
 	out, err := json.MarshalIndent(map[string]any{
-		"projects": rows,
-		"done":     done,
-		"total":    total,
-		"active":   active,
+		"projects":           rows,
+		"done":               done,
+		"total":              total,
+		"active":             active,
+		"hidden_workbenches": hidden,
 	}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal roadmap: %v", err))
@@ -1836,9 +1852,20 @@ func mcpMemoryResource() any {
 }
 
 func mcpRoadmapRollupResource() any {
-	rows, done, total, active := roadmap.Rollup()
-	// T4: mirrors commandem_roadmap's clamp -- reading the rollup RESOURCE
-	// must not be a wider window than calling the roadmap TOOL.
+	configs, err := mcpAllowlistConfigs(activeMCPAllowlist)
+	if err != nil {
+		return map[string]any{
+			"projects": []roadmap.RollupRow{}, "done": 0, "total": 0, "active": 0,
+			"hidden_workbenches": 0, "error": "project registry unavailable",
+		}
+	}
+	names := make(map[string]bool, len(configs))
+	for _, config := range configs {
+		names[config.Name] = true
+	}
+	// The fixed resource keeps the default view. The tool's opt-in never
+	// widens this resource or the project allowlist used before lane counts.
+	rows, done, total, active, hidden := roadmap.RollupWithOptions(roadmap.Options{ProjectNames: names})
 	rows = mcpClampRollupRows(activeMCPAllowlist, rows)
 	if rows == nil {
 		rows = []roadmap.RollupRow{}
@@ -1851,7 +1878,7 @@ func mcpRoadmapRollupResource() any {
 			active++
 		}
 	}
-	return map[string]any{"projects": rows, "done": done, "total": total, "active": active}
+	return map[string]any{"projects": rows, "done": done, "total": total, "active": active, "hidden_workbenches": hidden}
 }
 
 // mcpProjectRoadmapResource returns one project's full roadmap (campaigns +

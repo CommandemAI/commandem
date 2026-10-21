@@ -18,6 +18,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/llm"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/rules"
 	"github.com/CommandemAI/commandem/internal/snapshot"
 )
@@ -160,12 +161,14 @@ func gatherDigestJSON(period string) json.RawMessage {
 	if err != nil {
 		return nil
 	}
+	configs, hidden := roadmap.SelectProjects(configs, roadmap.Options{})
 
 	now := time.Now()
 	rep := digestReport{
-		Period: period,
-		Since:  since,
-		Until:  now,
+		Period:            period,
+		Since:             since,
+		Until:             now,
+		HiddenWorkbenches: hidden,
 	}
 	for _, c := range configs {
 		commits, latestMsg, filesChanged, ins, del := gitDigest(c.WorkingDir, since)

@@ -332,7 +332,7 @@
     },
     {
       "name": "digest",
-      "short": "Weekly work summary across all registered projects.",
+      "short": "Weekly work summary across registered projects (workbenches hidden by default).",
       "group": "status",
       "group_title": "Status & observation",
       "takes_project": false

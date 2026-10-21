@@ -98,12 +98,13 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	if len(args) == 0 {
 		jsonOut, _ := cmd.Flags().GetBool("json")
+		includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
 		// --board: every mission across every project as kanban cards (the data
 		// behind the app/web roadmap board). Otherwise the cross-project rollup.
 		if board, _ := cmd.Flags().GetBool("board"); board {
-			return roadmapBoardOutput(jsonOut)
+			return roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches)
 		}
-		return roadmapRollup(jsonOut)
+		return roadmapRollupWithOptions(jsonOut, includeWorkbenches)
 	}
 	p, code := resolveProject(args[0])
 	if p == nil {
@@ -1289,31 +1290,23 @@ func roadmapMemoryQuery(project string, missions []registry.Mission) string {
 // first. `commandem roadmap` with no project pattern. The gathering + sort live
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
-	links := loadExperimentLinks(workspace.MemberNames())
-	rows, totalDone, totalMissions, active := roadmap.Rollup()
-	// Scope to the active workspace (Rollup loads the full registry; the digest/
-	// web consumers keep the unscoped Rollup, only this verb filters). Recompute
-	// the totals over the members. nil = no workspace = no-op.
-	if members := workspace.MemberNames(); members != nil {
-		kept := rows[:0]
-		totalDone, totalMissions, active = 0, 0, 0
-		for _, r := range rows {
-			if !members[r.Project] {
-				continue
-			}
-			kept = append(kept, r)
-			totalDone += r.Done
-			totalMissions += r.Total
-			if r.Now != "" {
-				active++
-			}
-		}
-		rows = kept
+	return roadmapRollupWithOptions(jsonOut, false)
+}
+
+func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
+	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches, ProjectNames: workspace.MemberNames()}
+	links := loadExperimentLinks(roadmapVisibleProjectNames(opts))
+	rows, totalDone, totalMissions, active, hidden := roadmap.RollupWithOptions(opts)
+	if jsonOut {
+		printRoadmapWorkbenchNote(os.Stderr, hidden)
+	} else {
+		defer printRoadmapWorkbenchNote(os.Stdout, hidden)
 	}
 
 	if jsonOut {
 		out := map[string]any{
 			"projects": rows, "active": active, "missions_done": totalDone, "missions_total": totalMissions,
+			"hidden_workbenches": hidden,
 		}
 		attachExperimentLinks(out, links)
 		return emitJSON(out)
@@ -1349,8 +1342,18 @@ func roadmapRollup(jsonOut bool) int {
 // status-grouped text view for the terminal. The card list is built in
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
-	links := loadExperimentLinks(workspace.MemberNames())
-	cards, campaigns := roadmap.BoardData()
+	return roadmapBoardOutputWithOptions(jsonOut, false)
+}
+
+func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches bool) int {
+	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches, ProjectNames: workspace.MemberNames()}
+	links := loadExperimentLinks(roadmapVisibleProjectNames(opts))
+	cards, campaigns, hidden := roadmap.BoardDataWithOptions(opts)
+	if jsonOut {
+		printRoadmapWorkbenchNote(os.Stderr, hidden)
+	} else {
+		defer printRoadmapWorkbenchNote(os.Stdout, hidden)
+	}
 	// Home consumes this fleet payload once. Annotate it from one content-free
 	// collaboration-store read so showing comment counts does not add a
 	// subprocess or store load per project/card. Count failure is additive UI
@@ -1358,25 +1361,8 @@ func roadmapBoardOutput(jsonOut bool) int {
 	if counts, _, err := collabsync.DefaultNativeStore().ThreadCountsAll(); err == nil {
 		annotateBoardLocalCommentCounts(cards, campaigns, counts)
 	}
-	// Scope the cross-project board to the ACTIVE workspace (the menubar Home's
-	// roadmap kanban reads this). nil members = no workspace = no-op;
-	// --all-workspaces bypasses via ActiveName.
-	if members := workspace.MemberNames(); members != nil {
-		kept := cards[:0]
-		for _, c := range cards {
-			if members[c.Project] {
-				kept = append(kept, c)
-			}
-		}
-		cards = kept
-		keptCampaigns := campaigns[:0]
-		for _, m := range campaigns {
-			if members[m.Project] {
-				keptCampaigns = append(keptCampaigns, m)
-			}
-		}
-		campaigns = keptCampaigns
-	}
+	// Workspace selection already happened before manifests were read and
+	// before the hidden-workbench count was computed.
 	if jsonOut {
 		if cards == nil {
 			cards = []roadmap.MissionCard{}
@@ -1387,7 +1373,7 @@ func roadmapBoardOutput(jsonOut bool) int {
 		// Mission m-fed79cd3 Slice 3: additive `step` per card, grouped by
 		// owning project so a fleet-wide board render still does one `git
 		// log` per PROJECT, not per Mission (attachCardSteps).
-		out := map[string]any{"missions": attachCardSteps(cards, loadMissionStepEvidence()), "campaigns": campaigns}
+		out := map[string]any{"missions": attachCardSteps(cards, loadMissionStepEvidence()), "campaigns": campaigns, "hidden_workbenches": hidden}
 		attachExperimentLinks(out, links)
 		return emitJSON(out)
 	}
