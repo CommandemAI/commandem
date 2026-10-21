@@ -1042,6 +1042,55 @@ requirement = "A session-restart interruption must leave zero fabricated per-ima
 verdict = "pass"
 evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first root recorded started.json + one image pull but no reset.json/kept.json/VERDICT.json anywhere; preserved unmodified; a fresh v2 root completed the attempt"]
 
+[[experiment]]
+name = "matplotlib-three-image-offline-preflight-20261020"
+lifecycle_only = true
+status = "done"
+status_source = "documented; docs/swebench-matplotlib-three-image-preflight-results.md (workbench agent/claude-research)"
+mission_id = "m-5afd29d2"
+prereg_path = "docs/design-486-matplotlib-three-image-preflight.md"
+results_paths = ["docs/swebench-matplotlib-three-image-preflight-results.md"]
+data_paths = []
+models = []
+model_source = "zero model or provider calls by design; only `docker pull`, an offline editable build and local pytest ran"
+model_evidence = []
+billing_route = "none"
+spend_source = "reported"
+spend_evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: zero model/provider calls throughout; three Docker image pulls (all first-attempt) plus offline editable builds and local pytest runs only"]
+spend_usd = 0.0
+headline = "Three-image offline preparation preflight (task 486.5, 22865/24570/22871/23412/24870/25775 excluded per owner decisions through 2026-10-20) ran to completion in a single uninterrupted attempt: SCOPED_SAMPLE_PASS. All three remaining statically admitted candidates (26208, 26291, 26466) PASSED all 4 modes cleanly (C1-C5 green, both directions, both reset/kept), extending the per-image-pass count from seven to ten of thirteen statically admitted Matplotlib images. No candidate remains untested; the three with a confirmed construct defect (22865, 24570, 25775) are unchanged. No generation batch authorized."
+evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md", "research-archive/swebench-matplotlib-three-image-preflight-20261020/VERDICT.json (private, hash-bound)"]
+
+[experiment.owner_approval]
+date = "2026-10-20"
+quote = "Exclude 25775 too and run the last 3 images (no spend)"
+scope = "zero-model Matplotlib preparation preflight only, 22865/24570/22871/23412/24870/25775 excluded"
+source = "owner, relayed by the coordinator, 2026-10-20"
+
+[[experiment.criteria]]
+name = "26208 C1-C4 clean discrimination"
+requirement = "Offline inventory, no-index editable build, exact pytest collection, and both-direction discrimination (original/gold PASS, mutant/gold FAIL) succeed for both declared targets, in both reset and kept modes."
+verdict = "pass"
+evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: measured mode table, all 4 modes"]
+
+[[experiment.criteria]]
+name = "26291 C1-C4 clean discrimination"
+requirement = "Offline inventory, no-index editable build, exact pytest collection, and both-direction discrimination (original/gold PASS, mutant/gold FAIL) succeed for the declared target, in both reset and kept modes."
+verdict = "pass"
+evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: measured mode table, all 4 modes"]
+
+[[experiment.criteria]]
+name = "26466 C1-C4 clean discrimination"
+requirement = "Offline inventory, no-index editable build, exact pytest collection, and both-direction discrimination (original/gold PASS, mutant/gold FAIL) succeed for the declared target, in both reset and kept modes."
+verdict = "pass"
+evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: measured mode table, all 4 modes"]
+
+[[experiment.criteria]]
+name = "three-candidate sample coverage"
+requirement = "All three remaining static-admitted candidates complete their four modes under the frozen stop rule, with no candidate left untested."
+verdict = "pass"
+evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twelve modes scored in one uninterrupted attempt; no candidate remains untested after this run"]
+
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
   id = "c-bb8ecbdb"
@@ -7402,6 +7451,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-460fffbb"
     title = "Validate offline Matplotlib preparation before retrying the 14 generation exclusions"
+    done = true
 
   [[mission.task]]
     id = "t-ca592d68"
@@ -7645,6 +7695,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Five-image offline preflight (task 486.5) executed 2026-10-20, owner-approved ('Exclude 24570 like 22865 and run the remaining 5 images, no spend'), zero model calls: NO_GO at the sample level, mixed result. Preregistered docs/design-486-matplotlib-five-image-preflight.md (sibling module swebench_matplotlib_five.py/_sample.py narrowing the eight-image CANDIDATES by excluding 24570 -- a confirmed construct defect, same mechanism class as 22865 -- plus 22871/23412, already cleanly validated so not re-run; 16/16-pass hermetic pre-execution control, one fixture correction caught by the module's own import-time fence assertion). A first attempt (root ...-20261020) was interrupted by a session restart before any mode scored -- started.json + one image pull only, no reset.json/kept.json/VERDICT.json anywhere, zero verifiable results -- preserved immutable per the stop rule; a fresh root (...-20261020-v2) completed the real attempt. 2 of 5 candidates attempted: 24870 PASSED all 4 modes cleanly (C1-C4 green both directions) -- 7 of 13 statically admitted images now validated. 25775 passed C1-C3 but failed C4 on its third mode: a THIRD confirmed construct defect, a different mechanism from 22865/24570's parametrize-guard -- only 1 of its 7 declared FAIL_TO_PASS targets (test_set_antialiased, a direct unconditional self-contradiction) is actually impossible under the gold patch; the other 6 (test_get_antialiased, test_annotation_antialiased, 4 antialiased_default_vs_manual cases) are ordinary satisfiable tests bundled into the same declared-target list. No infrastructure failure in either attempt; the one needed pull (25775) succeeded first try, and 24870's image was reused from the interrupted attempt's own successful pull. 26208, 26291 and 26466 remain completely untested. Results: docs/swebench-matplotlib-five-image-preflight-results.md. No generation batch authorized; 22865/24570's and the 2026-10-04 construct-validity NO-GOs are unchanged. Task 486.5 stays open: of 13 statically admitted candidates, 7 have a clean per-image pass (24637, 20859, 23476, 25960, 22871, 23412, 24870), 3 have a confirmed construct defect (22865, 24570, 25775), and 3 remain untested (26208, 26291, 26466)."
     at = "2026-10-21T00:55:00Z"
+
+  [[mission.comment]]
+    text = "Three-image offline preflight (task 486.5) executed 2026-10-20/21, owner-approved ('Exclude 25775 too and run the last 3 images, no spend'), zero model calls: SCOPED_SAMPLE_PASS, a clean result in one uninterrupted attempt. Preregistered docs/design-486-matplotlib-three-image-preflight.md (sibling module swebench_matplotlib_three.py/_sample.py narrowing the five-image CANDIDATES by excluding 25775 -- the five-image sample's own confirmed construct defect -- plus 24870, already cleanly validated so not re-run; 16/16-pass hermetic pre-execution control; full six-suite regression 85/85 pass through both /opt/homebrew/bin/python3.13, used for every ad hoc invocation outside the study venv because the system python3 now resolves to Homebrew 3.14 which crashes in linecache on these scripts, and the workbench-scratch study venv). Frozen root research-archive/swebench-matplotlib-three-image-preflight-20261020. Load cleared below the design's 40 threshold on the first check; execution ran 2026-10-20 22:03:25-22:52:02 local, about 49 minutes. All three remaining candidates attempted and ALL PASSED all 4 modes cleanly (C1-C5 green, both directions, both reset/kept): 26208 (test_twin_units[x]/[y]), 26291 (test_inset_axes_tight), 26466 (test_annotate_and_offsetfrom_copy_input[png]) -- extending the clean-pass count to 10 of 13 statically admitted images. All three image pulls succeeded on the first attempt; no infrastructure failure anywhere. One pre-existing, unrelated container observed running throughout (created before this sample's first pull, image hash distinct from all three pinned images) was left untouched. Results: docs/swebench-matplotlib-three-image-preflight-results.md. No generation batch authorized; 22865/24570/25775's construct-defect dispositions and the 2026-10-04 construct-validity NO-GO are unchanged. Task 486.5's per-image preflight sweep is now COMPLETE: of 13 statically admitted candidates, 10 have a clean per-image pass (24637, 20859, 23476, 25960, 22871, 23412, 24870, 26208, 26291, 26466), 3 have a confirmed construct defect (22865, 24570, 25775), and none remain untested."
+    at = "2026-10-21T02:55:00Z"
 
 [[mission]]
   id = "m-b14f360d"
