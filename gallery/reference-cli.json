@@ -303,6 +303,13 @@
       "takes_project": true
     },
     {
+      "name": "deployment",
+      "short": "Managed Deployments (hosted cron) for a linked Managed Agent: ls|show|create|pause|resume|rm. D5 guardrails: both a per-run AND a daily budget cap are required to create one; create/pause/resume/rm are refused inside an unattended run or a plugin; create is dry-run until --execute; rm ARCHIVES (there is no delete).",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "deps",
       "short": "Show which registered projects depend on each other.",
       "group": "status",
