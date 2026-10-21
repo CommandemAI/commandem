@@ -136,7 +136,7 @@ type StatusResponse struct {
 // section 6.1.
 type InboxItem struct {
 	SwarmID string    `json:"swarm_id,omitempty"`
-	Kind    string    `json:"kind"` // approval | plan | blocked | killed | review | run | conflict
+	Kind    string    `json:"kind"` // approval | plan | blocked | reminder | killed | review | run | conflict
 	Urgency int       `json:"urgency"`
 	Project string    `json:"project"`
 	Title   string    `json:"title"`
