@@ -54,7 +54,19 @@ func auditPrivacyFixture(t *testing.T, sensitive bool) (project, marker, canary 
 	marker = filepath.Join(home, "fake-claude.calls")
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 	binary := filepath.Join(home, "fixture-claude")
-	script := "#!/bin/sh\nprintf 'call\\n' >> " + quote(marker) + "\nprintf 'NO SIGNIFICANT FINDINGS\\n'\n"
+	// Drain stdin before responding: runClaudeCLI (internal/llm/llm.go)
+	// delivers the prompt over a pipe via a background copy goroutine and
+	// then asserts the reader was fully drained (it must treat an
+	// exec-package-swallowed EPIPE as a real transport failure, not a
+	// silent success -- see the "claude input transport incomplete"
+	// comment there). A script that never reads stdin can legitimately
+	// race that copy goroutine under load and exit before it is
+	// scheduled, closing the pipe's read end first and handing the copy
+	// an EPIPE -- a genuine flake in the FIXTURE, not in production (a
+	// real `claude` CLI must consume the prompt to answer it). `cat`
+	// guarantees the goroutine's write always completes before this
+	// script's own canned output does.
+	script := "#!/bin/sh\ncat >/dev/null\nprintf 'call\\n' >> " + quote(marker) + "\nprintf 'NO SIGNIFICANT FINDINGS\\n'\n"
 	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +199,11 @@ func TestAuditHealthyOppositeCompletesExactlyOneFakeClaudeQuery(t *testing.T) {
 func TestAuditDisclosesSecondaryConfidencePrivacySkipWithoutRetry(t *testing.T) {
 	project, marker, canary := auditPrivacyFixture(t, false)
 	binary := os.Getenv("COMMANDEM_CLAUDE_BIN")
-	script := "#!/bin/sh\nprintf 'call\\n' >> '" + strings.ReplaceAll(marker, "'", "'\"'\"'") + "'\n"
+	// cat drains stdin before responding -- see the comment in
+	// auditPrivacyFixture on why an unread stdin races runClaudeCLI's
+	// pipe-copy goroutine under load.
+	script := "#!/bin/sh\ncat >/dev/null\n"
+	script += "printf 'call\\n' >> '" + strings.ReplaceAll(marker, "'", "'\"'\"'") + "'\n"
 	script += "printf 'name = \"AuditPrivacyFixture\"\\n[privacy]\\nclassification = \"restricted\"\\n' > commandem.toml\n"
 	script += "printf '1. Fixture correctness finding\\nEvidence: fixture-only condition.\\n'\n"
 	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
@@ -248,7 +264,11 @@ func TestAuditMixedPanelDoesNotReselectCheaperPrivacyBlockedJudge(t *testing.T) 
 	}
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 	claude := os.Getenv("COMMANDEM_CLAUDE_BIN")
-	script := "#!/bin/sh\nprintf 'call\\n' >> " + quote(marker) + "\n"
+	// cat drains stdin before responding -- see the comment in
+	// auditPrivacyFixture on why an unread stdin races runClaudeCLI's
+	// pipe-copy goroutine under load.
+	script := "#!/bin/sh\ncat >/dev/null\n"
+	script += "printf 'call\\n' >> " + quote(marker) + "\n"
 	script += "count=$(/usr/bin/wc -l < " + quote(marker) + ")\ncase \"$count\" in\n"
 	script += "*1*) printf '1. Fixture correctness finding\\nEvidence: fixture-only condition.\\n' ;;\n"
 	script += "*2*) printf '[90]\\n' ;;\n*) printf 'CONSENSUS: Fixture finding.\\nDISAGREEMENTS: None.\\nUNIQUE: claude.\\n' ;;\nesac\n"
