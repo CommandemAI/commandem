@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ApiClient, ApiError, pairExchange, storeToken } from "../api/client";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
-import { pairedSummary } from "../state/pairing";
+import { friendlyPairingError, pairedSummary } from "../state/pairing";
 import { showToast } from "../state/toast";
 
 /** The pre-token gate. Pairing-code entry is the DEFAULT and primary path
@@ -30,7 +30,7 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
       showToast(pairedSummary(resp.name, resp.scope));
       props.onAuthenticated(resp.token);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not reach the server.");
+      setError(err instanceof ApiError ? friendlyPairingError(err.message) : "Could not reach the server.");
     } finally {
       setChecking(false);
     }
@@ -105,7 +105,12 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
               if (e.key === "Enter") void handlePairWithCode();
             }}
           />
-          <button type="button" disabled={checking || !code.trim()} onClick={() => void handlePairWithCode()}>
+          <button
+            type="button"
+            className="auth-submit-btn"
+            disabled={checking || !code.trim()}
+            onClick={() => void handlePairWithCode()}
+          >
             {checking ? "Pairing..." : "Pair"}
           </button>
         </>
@@ -126,7 +131,12 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
               if (e.key === "Enter") void handleConnect();
             }}
           />
-          <button type="button" disabled={checking || !token.trim()} onClick={() => void handleConnect()}>
+          <button
+            type="button"
+            className="auth-submit-btn"
+            disabled={checking || !token.trim()}
+            onClick={() => void handleConnect()}
+          >
             {checking ? "Connecting..." : "Connect"}
           </button>
         </>
@@ -136,7 +146,7 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
       </div>
       {error && (
         <button type="button" className="back-btn" onClick={() => setShowDiagnostics((v) => !v)}>
-          {showDiagnostics ? "Hide connection diagnostics" : "Can't connect? Run connection diagnostics"}
+          {showDiagnostics ? "Hide connection check" : "Connection check"}
         </button>
       )}
       {error && showDiagnostics && <ConnectivityDiagnostics />}

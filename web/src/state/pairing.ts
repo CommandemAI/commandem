@@ -41,3 +41,17 @@ export function pairedSummary(name: string, scope: string): string {
   const power = scope === "dispatch" ? "can dispatch" : "read-only";
   return `Paired as ${name} (${power}).`;
 }
+
+/** Rewrites a known terse server error into a clear, sentence-case message
+ * with a concrete next step. The server's wire message ("pairing failed")
+ * is intentionally terse -- it's an internal error-body string, not UI
+ * copy -- so the CLIENT is the right place to translate it, rather than
+ * changing a string other call sites may depend on. An unrecognized
+ * message passes through unchanged (never fabricates detail the server
+ * didn't give). */
+export function friendlyPairingError(message: string): string {
+  const known: Record<string, string> = {
+    "pairing failed": "Pairing failed. Check the code and try again.",
+  };
+  return known[message] ?? message;
+}
