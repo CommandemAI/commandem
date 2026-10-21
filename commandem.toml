@@ -21574,6 +21574,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Oct20 coordinator-approved source-only scope t-18aecf32: checked/checking/unavailable/failed preview states, fixed content-free failure disclosure and byte-exact route/fresh-ticket publication guards; actual production header extracted for native controls. Go launch/check/send/ack policies untouched. Healthy/block already work: authored opposite-input calibration REDs plus current-source command/schema/unknown-decision disclosure expectations; candidate mounted controls, menu/retention/route/cancellation and optional synthetic PNGs are AUTHORED NOT COMPILED/RUN here. Source-only format-patch requires host failing-first, focused hook and full Swift acceptance; task remains pending. t-ab45a914 remains HOLD: new design-852-first-request-privacy-admission.md proposes Go-owned exact prepared envelope/single-use challenge only, no code/protocol/authority. t-37a01800 HELD for other author; scroll files untouched. Evidence codex-archive-recovery-20261020/privacy-preview; no provider/native/install/restart/push from this lane."
     at = "2026-10-20T22:19:59Z"
 
+  [[mission.comment]]
+    text = "Privacy-preview t-18aecf32 host acceptance reported by coordinator: tested on a4d07e6e, PrivacyPreviewTests11/11 and WorkModesTests11/11 plus NestedScroll/RenderStorm guards PASS. healthy.png was blank in off-screen capture despite assertions, so no healthy visual acceptance is claimed. Integrated and pushed as17f8a232; original source packet retained. Later composer changes explain byte differences in Pane/Header; duplicate staged8paths removed only after explicit coordinator authorization and backed comparison, clean rebasecf603dfd. Task closure remains coordinator-owned; first-request t-ab45a914 stays design-only HOLD."
+    at = "2026-10-21T15:50:05Z"
+
 [[mission]]
   id = "m-983a102b"
   design = "docs/design-codex-capacity-turn-admission.md"
@@ -21717,14 +21721,30 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-32e2b6b5"
   title = "Local document viewer tab: open long replies and agent-made documents in the pane"
-  status = "next"
+  status = "now"
   note = "Trigger: owner, 2026-10-15 ('can you open that response in a new tab so i can view it without needing to deal with chat'), after a long multi-decision reply had to be hand-converted into an HTML page the coordinator opened in the browser. Evidence: owner-decisions questions were re-asked twice in chat because the answer scrolled away. Change: an 'Open as document' action on assistant messages over a length threshold (and on any reply with tables/options) that opens the message as a rendered, scrollable document tab in the pane (reusing the Files preview / TranscriptDoc rendering, with content caps), plus 'Open in browser' export. Options blocks stay actionable from the document (chips send back to the chat). Done = action visible on long replies, snapshot + live-snapshot verified, render-doctrine caps ported."
   issue = 0
   estimate = "M"
 
+  [[mission.task]]
+    id = "t-329c8f9e"
+    title = "Passive Markdown-only local document file tab with local Find: qualify real retained-project refusal first, then bounded descriptor reads/passive rendering/stale-result controls; no HTML, active links, images, write or provider actions."
+
   [[mission.comment]]
     text = "2026-10-15 owner: widened from long chat replies to any LOCAL document an agent produces (HTML like owner-decisions-2026-10-15.html, Markdown, a long reply), shown in a pane tab beside chat. Reuse UsageWebView (WKWebView) for HTML and the Files preview for Markdown. Safety: no network and no JavaScript by default, local file URLs only, links open in the real browser, plus an 'Open in browser' button. NOT a general browser (route, never rebuild). Port the content caps (previewDisplayCap) and the document-render doctrine."
     at = "2026-10-15T08:28:33Z"
+
+  [[mission.comment]]
+    text = "Coordinator approved a narrow passive Markdown-only slice,2026-10-21. Current-source review found the file-tab route falls back to the visible project when retained project disappears, and shared Markdown renders image resources. Preregistered normal-route foreign-sentinel/healthy controls and bounded reader/projection tests before treatment acceptance. Candidate uses retained exact project/root plus generation, no-follow regular-file descriptors,256KiB read bound and DisplaySlice before parsing; passive attributed text with local Find. Baseline native control is running under machine-wide swiftlock; no functional or visual verdict yet. HTML/replies/options and full Mission closure remain open; host owns snapshots/full integration. New source limited to file-tab branch,PaneTextDocument opt-in callback and new passive files/tests; no composer/Receipts/Roadmap/Week edits."
+    at = "2026-10-21T15:50:07Z"
+
+  [[mission.comment]]
+    text = "Actual pre-treatment normal selected-file baseline oncf603dfd qualified: missing retainedA exposed visibleB samepath sentinel,1method/2intended assertions RED, healthy retainedA methodPASS; no INVALID tests. Natural exit1,221.403s includes swiftlock wait; owned group observed empty and all9candidate Swift pins restored exact. r1 owner-perf preflight and r2 newfixture UInt-to-Int compile failure retained INVALID/zero tests; corrected only fixture Int cast/privatehome delivery guard. Matching candidate controls now queued/running through same machine-wide lock. No product/visual acceptance, fullsuite or release yet."
+    at = "2026-10-21T16:05:44Z"
+
+  [[mission.comment]]
+    text = "Passive Markdown source qualification: unchanged cf603 route baseline observed foreign same-path bytes (1 intended failing method/2 assertions; healthy retained-project opposite PASS). Final combined matching 52/52 native methods PASS, 0 fail/skip under swiftlock; parser/Find negatives and invalid fixture attempts preserved. Actual key-equivalent and mounted native local Find field PASS; AX-only oracle mismatch measured, not hidden. Loopback before/after positive controls, candidate0 requests over504ms; no all-network/pixel claim. Normal commit hook pending; host snapshots/full integration and parent closure remain coordinator-owned. Task t-329c8f9e stays pending."
+    at = "2026-10-21T16:37:20Z"
 
 [[mission]]
   id = "m-e1610444"

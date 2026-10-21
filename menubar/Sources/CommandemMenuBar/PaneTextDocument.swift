@@ -6,7 +6,26 @@ struct PaneTextDocument: NSViewRepresentable {
     let text: NSAttributedString
     var selection: NSRange? = nil
     var identifier: String = "pane.document"
+    // File tabs pass Cmd+F through the responder chain. Opted-in documents
+    // handle that selector locally, without NSTextFinder's shared pasteboard.
+    var onFind: (() -> Void)? = nil
     var onLink: (URL) -> Void = { _ in }
+    final class DocumentTextView: NSTextView {
+        var localFind: (() -> Void)?
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard let localFind, event.type == .keyDown,
+                  FindShortcutController.isCommandF(event) else {
+                return super.performKeyEquivalent(with: event)
+            }
+            guard let window, event.windowNumber == window.windowNumber,
+                  window.firstResponder === self, window.attachedSheet == nil else { return false }
+            localFind()
+            return true
+        }
+        override func performFindPanelAction(_ sender: Any?) {
+            if let localFind { localFind() } else { super.performFindPanelAction(sender) }
+        }
+    }
     final class Coordinator: NSObject, NSTextViewDelegate {
         var selection: NSRange?
         var onLink: (URL) -> Void = { _ in }
@@ -19,7 +38,7 @@ struct PaneTextDocument: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true; scroll.drawsBackground = false
-        let view = NSTextView(frame: .zero)
+        let view = DocumentTextView(frame: .zero)
         view.isEditable = false; view.isSelectable = true; view.drawsBackground = false
         view.isVerticallyResizable = true; view.isHorizontallyResizable = false
         view.minSize = .zero
@@ -45,6 +64,12 @@ struct PaneTextDocument: NSViewRepresentable {
             view.setSelectedRange(NSRange(location: 0, length: 0))
         }
         context.coordinator.selection = selection
+        if let documentView = view as? DocumentTextView {
+            documentView.localFind = onFind
+        }
+        if onFind != nil {
+            view.isAutomaticLinkDetectionEnabled = false
+        }
     }
 }
 
