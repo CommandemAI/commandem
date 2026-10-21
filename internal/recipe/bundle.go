@@ -45,6 +45,7 @@ const (
 // the wire).
 type Record struct {
 	Name        string   `json:"name"`
+	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Category    string   `json:"category"`
 	Tags        []string `json:"tags,omitempty"`
@@ -66,7 +67,7 @@ type Bundle struct {
 
 func toRecord(r Recipe) Record {
 	return Record{
-		Name: r.Name, Description: r.Description, Category: r.Category,
+		Name: r.Name, Title: r.Title, Description: r.Description, Category: r.Category,
 		Tags: r.Tags, Stack: r.Stack, Level: r.Level, Version: r.Version,
 		Template: r.Template, MCPServers: r.MCPServers, Globs: r.Globs,
 	}
@@ -78,6 +79,7 @@ func toRecord(r Recipe) Record {
 func (rec Record) ToRecipe() Recipe {
 	return Recipe{
 		Name:        rec.Name,
+		Title:       rec.Title,
 		Description: rec.Description,
 		Category:    Category(rec.Name),
 		Tags:        rec.Tags,
@@ -141,8 +143,11 @@ func ParseFile(name, raw string) Recipe {
 // through an export/import cycle.
 func ToMarkdown(r Recipe) string {
 	var b strings.Builder
-	if len(r.Tags) > 0 || r.Stack != "" || r.Level != "" || r.Version != "" || len(r.MCPServers) > 0 || len(r.Globs) > 0 {
+	if r.Title != "" || len(r.Tags) > 0 || r.Stack != "" || r.Level != "" || r.Version != "" || len(r.MCPServers) > 0 || len(r.Globs) > 0 {
 		b.WriteString("+++\n")
+		if r.Title != "" {
+			fmt.Fprintf(&b, "title   = %s\n", strconv.Quote(r.Title))
+		}
 		if len(r.Tags) > 0 {
 			quoted := make([]string, len(r.Tags))
 			for i, t := range r.Tags {
