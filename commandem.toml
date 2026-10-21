@@ -12621,8 +12621,9 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-c1a73034"
     title = "Qualify retained recursive managed-directory watcher generation treatment on current main: delivered nested and directory-replacement RED controls, repeated normal/race delivery, finite registration bounds and retired/failed/final backend cleanup."
+    done = true
 
-  [[mission.comment]]
+[[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
 
@@ -12725,6 +12726,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Same-dependency generation qualification complete on fsnotify1.10.1: exact flatwatcher baseline still misses witnessed deep and directlywatched-kind replacement writes; identical3blackbox controls PASS on generation candidate. Predetermined group normal3/race3 plus replacementnormal10/race10 all148testeventsPASS. Complete focused LocalMarkdown family68normal+68racePASS; exact256admit/257refuse/overflowancestorrepair, retired/rejected/final backend API+channels and750ms outside/heldold silence guards pass. Resource512 bound is structural explicit registrations, notkernelFD/memory/Close guarantee; no liveeditor/provider claim. Final normal hooks/coordinator full integration pending; boundedt-c1a73034 and broadTask2 remain pending."
     at = "2026-10-15T09:43:02Z"
+
+  [[mission.comment]]
+    text = "Accepted-land reconciliation 2026-10-21, coordinator approved: nested generation author5f739317 is not a trunk ancestor, but exact accepted cherry0e39347c98889ab45e06990ac5e11656906c6424 is; dependency accepted4d285b421810 matches author d379e4af and fsnotify remains1.10.1. Existing three watcher/test/design pins and eight retained raw qualification logs were independently rehashed: identical3matchingPASS, group54normal+54race, replacement20normal+20race, completeLocalMarkdown68normal+68race. This documentary closure runs no new tests and claims no fresh current-main suite. Close ONLY t-c1a73034; broadTask2 and parentNOW, all other open tasks unchanged. Explicit limits:512 is structural explicit-registration overlap,750ms is bounded silence, API/channel closure is not whole-process/renamed-inode FD or descendant closure, hostile-churn/root replacement/live-editor/ObsidianSync remain uncertified. No product/test changes, provider/native/install/push; coordinator owns integration."
+    at = "2026-10-21T14:32:48Z"
 
 [[mission]]
   id = "m-1c5df524"

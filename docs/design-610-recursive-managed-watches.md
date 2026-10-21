@@ -5,7 +5,8 @@ mission_ids:
 
 # Recursive managed Markdown watches
 
-Status: scoped implementation; acceptance pending.
+Status: bounded implementation accepted on main; selected-child closure reconciled
+2026-10-21. Broader Local Markdown/Obsidian certification remains open.
 
 This advances Mission 610's existing Task 2 under the accepted
 [Notes and Comments adapter design](design-608-notes-comments-adapter-platform.md).
@@ -338,3 +339,39 @@ Final design-ID gate passed one named test (26.178 s; raw
 CLI compilation passed in 4.447 s; the produced binary was not executed or
 installed. Normal commit-hook outcomes are retained in the final private
 receipt, with full-suite/integration grading deferred to the coordinator.
+
+
+## Accepted-land reconciliation (2026-10-21)
+
+The coordinator approved a documentary reconciliation after ancestry-first
+review found that the selected qualification child still said pending. The
+author commit `5f7393177793b1c442a1b246df54d99e6e938442` is not a trunk
+ancestor; its explicitly recorded, byte-identical accepted cherry-pick
+`0e39347c98889ab45e06990ac5e11656906c6424` is. The fsnotify prerequisite
+likewise reached main as `4d285b421810d1a4c50dcdb4fa6e58f8ad1d0111`,
+equivalent to author `d379e4af69cde737de99eca92dbbac7895ea292c`. The
+current dependency remains fsnotify 1.10.1.
+
+At audit base `4a6749c9242411a2710aae765a72e4e4189fbd9b`, the watcher,
+nested regression file and this design's pre-addendum bytes exactly matched
+the retained generation READY pins. Independent review rehashed all eight
+raw JSONL logs against the qualification receipt: the three matching controls,
+54 normal and 54 race group terminals, 20 normal and 20 race replacement
+terminals, and 68 normal plus 68 race Local Markdown family terminals passed.
+The earlier flat-source RED, invalid/topology-only observations and dependency
+cleanup discriminator remain recorded above and in the original packet.
+
+This is accepted-ancestry and retained-focused-evidence reconciliation, not
+a new test run or fresh current-main full-suite certification. No watcher,
+test, dependency, runtime, or capability changes are made. Only
+`m-2fc6d03d / t-c1a73034` closes; the parent remains `now`, and the six
+other open adapter tasks, including broad `t-a1fcbeeb`, stay open.
+
+The claim ceiling is unchanged: 512 is a structural overlap bound on explicit
+registrations, not measured total descriptors or memory; 750 ms silence is
+a finite observation. Backend closed-state/channel witnesses do not prove
+whole-process, renamed-inode FD or descendant closure. Root replacement,
+arbitrary partial-Add failure, hostile churn/TOCTOU, universal Close deadlines,
+live editor/Obsidian certification and Obsidian Sync remain unqualified.
+The durable configured vault's explicit push-only setup still enables no
+automatic Pull/watch; any such opt-in needs a separate approved contract.
