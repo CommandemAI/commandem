@@ -20879,6 +20879,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify local Forget when no connection settings directory exists"
     done = true
 
+  [[mission.task]]
+    id = "t-4b0632ac"
+    title = "Rebuild+retest Windows ARM64 against current main; package + verify a self-signed ARM64 MSIX for owner PCs"
+    done = true
+
   [[mission.comment]]
     text = "op-readiness (wave 3, 2026-10-14): BLOCKED-ON-OWNER -- needs the Windows 11 ARM VM's user and IP from the owner before any lane can even start (also deliberately sequenced after v1.0 per docs/plans/2026-10-14-android-windows.md's own ranking). Gate m832-windows-winui preflighted red against today's main (no windows/ directory yet). EXCLUDED from the [op] eligibility table for the first dry-run."
     at = "2026-10-14T19:27:41Z"
@@ -20998,6 +21003,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-17 localForget qualified: realWindows unchangedstore DirectoryNotFoundException and realcontroller cleanup-pending actual2RED/44healthy, same46GREEN after finalDelete-only absent-metadata catch. Directory-as-settings/vault failure/corrupt metadata controls retained; zero vault operations or directory creation for absentstorage. Full558PASS0skip/fail retains prior553 exactnames/IDs/passes; ARM64 Debug0warn/errors apphostAA64. Native sourceb950b376, allsourcepinsfixed; freshVM0process/tasks/ownedfixture roots, clean. See docs/windows-pairing.md and support orchestration/evidence/codex-windows-forget-20261017. No UI observation/install/restart/provider; physicalx64 remainsopen."
     at = "2026-10-17T13:38:29Z"
+
+  [[mission.comment]]
+    text = "Owner-approved rebuild/retest + MSIX packaging (claude-winarm, 2026-10-21). Brought the durable VM bench C:\\cm\\codex from b950b376 (10-17) to current main 175cc597 via git bundle+scp; ran validate.ps1 ARM64: native 558/558 PASS 0 fail/skip (exact match to the 10-17 baseline) and Debug ARM64 build 0 warnings/0 errors, confirmed again after adding the packaging files below. make generate-contract-cs produced zero diff (TestContractCSharpInSync PASS) -- the roadmap-step/NowRef/Swarm contract additions since 10-17 are either already reflected (NowRef present in Roadmap.g.cs, full Swarm types present) or not yet wired into a generated payload (MissionStep), so no C# drift exists. check_contract_clients.py could not complete (TS/Kotlin only, needs cached npx tooling unavailable offline) -- unrelated to the C# path, pre-existing environment limit, not a regression. Packaged a self-signed ARM64 MSIX: created a CodeSigningCert (CN=Scarcrux, Cert:\\CurrentUser\\My, non-exportable, no PFX ever written), dotnet publish -p:WindowsPackageType=MSIX (project default build stays WindowsPackageType=None, unaffected), signed via signtool against the cert's store thumbprint directly, verify passed 0/0. Installed the public .cer into LocalMachine\\TrustedPeople and the package installed: Add-AppxPackage failed over the non-interactive SSH session with a PLM access error (0x80070005, Session 0 has no interactive PLM context); Add-AppxProvisionedPackage (DISM, all-users) succeeded instead and Get-AppxPackage confirms Status: Ok for the already-logged-in user, no re-login needed. NEW FINDING, disclosed rather than worked around: the documented Session 2 interactive-token Scheduled Task UI-observation route (the RunEx/InteractiveToken mechanism VALIDATION.md's P1-P2 history relies on) currently fails for ANY process -- even a trivial cmd.exe echo -- with 0xC0000142, confirmed via both the ScheduledTasks module and classic schtasks.exe; session 2 itself is unlocked and healthy (explorer/edge running normally, no pending reboot, Task Scheduler service running). This is a VM-environment regression since the 10-17 session, not something this change introduced, and it means launch/window observation of the installed package is UNVERIFIED this round -- install is proven, a visible window is not. Artifacts copied to the Mac support dir orchestration/windows-artifacts-20261021/: Commandem.WinUI_1.0.0.0_arm64.msix (sha256 d28c4934194f39da62f93e368db15529e57333d66fd805f8a4b72bbcc23577be) and commandem-winarm-selfsigned.cer (sha256 994dc5cfc6f48b2b4151d61a16201b5b17030acb590f6fbd01ac2dce33286a97), hashes verified identical after transfer. No push/land; VM left clean (test tasks/processes/temp files removed, no stray Commandem* scheduled tasks)."
+    at = "2026-10-21T23:39:38Z"
 
 [[mission]]
   id = "m-85b52648"
