@@ -1,4 +1,5 @@
 +++
+title   = "Content Blog"
 tags  = ["web", "content", "blog", "rss"]
 stack = "astro"
 level = "beginner"

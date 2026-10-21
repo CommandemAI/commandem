@@ -1,4 +1,5 @@
 +++
+title   = "Documentation Site"
 tags  = ["web", "docs", "content", "search"]
 stack = "astro"
 level = "intermediate"

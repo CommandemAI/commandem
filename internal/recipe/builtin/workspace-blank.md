@@ -1,4 +1,5 @@
 +++
+title   = "Blank Workspace"
 tags = ["workspace", "blank", "minimal"]
 stack = "none"
 level = "beginner"

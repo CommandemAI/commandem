@@ -1,4 +1,5 @@
 +++
+title   = "E-Commerce Storefront"
 tags  = ["web", "ecommerce", "payments", "stripe"]
 stack = "astro"
 level = "intermediate"

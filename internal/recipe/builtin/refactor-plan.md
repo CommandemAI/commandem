@@ -1,4 +1,5 @@
 +++
+title   = "Plan a Refactor"
 tags  = ["refactor", "architecture", "planning"]
 level = "intermediate"
 +++
