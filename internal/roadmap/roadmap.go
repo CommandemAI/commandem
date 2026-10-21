@@ -196,6 +196,10 @@ type MissionCard struct {
 	// Home. It is annotated at the CLI boundary from the collaboration store,
 	// not read from or persisted into a project roadmap.
 	LocalCommentCount int `json:"local_comment_count,omitempty"`
+	// Pinned is owner view state from the support-dir pin store (pins.go),
+	// annotated once per BoardData call -- never written to commandem.toml,
+	// never present on an older client's expectations until true.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // CampaignCard is the searchable cross-project identity of one campaign.
@@ -213,6 +217,8 @@ type CampaignCard struct {
 	MissionsDone      int    `json:"missions_done,omitempty"`
 	MissionsTotal     int    `json:"missions_total,omitempty"`
 	LocalCommentCount int    `json:"local_comment_count,omitempty"`
+	// Pinned mirrors MissionCard.Pinned; see that field's comment.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // BoardData returns missions and campaigns across default-visible registered
@@ -246,11 +252,13 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 	configs, hidden := SelectProjects(configs, opts)
 	var cards []MissionCard
 	var campaigns []CampaignCard
+	scannedProjects := make(map[string]bool, len(configs))
 	for _, c := range configs {
 		cfg, err := registry.LoadManifest(c.WorkingDir)
 		if err != nil {
 			continue
 		}
+		scannedProjects[c.Name] = true
 		for i, m := range cfg.Campaigns {
 			done, total := 0, 0
 			for _, mission := range cfg.Missions {
@@ -301,7 +309,7 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 			cards = append(cards, card)
 		}
 	}
-	return annotateDependencyIssues(cards, func(project string) string {
+	out := annotateDependencyIssues(cards, func(project string) string {
 		// Scope takes precedence over registry membership: an outside-scope
 		// reference must not disclose whether its project is registered.
 		if opts.ProjectNames != nil && !opts.ProjectNames[project] {
@@ -311,7 +319,35 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 			return "dependency project excluded from this view (target not inspected): "
 		}
 		return ""
-	}), campaigns, hidden
+	})
+
+	// Pin annotation + opportunistic stale-pin GC (docs/design-roadmap-pin-
+	// sort.md): BoardData is the one fleet-wide caller that sees every real
+	// Mission/Campaign ref right now, so it both marks Pinned on each card
+	// and prunes any pinned ref that no longer matches anything live.
+	pinnedM := PinnedMissionRefs()
+	pinnedC := PinnedCampaignRefs()
+	liveM := make(map[string]bool, len(out))
+	liveC := make(map[string]bool, len(campaigns))
+	for i := range out {
+		if out[i].ID == "" {
+			continue
+		}
+		ref := out[i].Project + "@" + out[i].ID
+		liveM[ref] = true
+		out[i].Pinned = pinnedM[ref]
+	}
+	for i := range campaigns {
+		if campaigns[i].ID == "" {
+			continue
+		}
+		ref := campaigns[i].Project + "@" + campaigns[i].ID
+		liveC[ref] = true
+		campaigns[i].Pinned = pinnedC[ref]
+	}
+	PruneStalePins(liveM, liveC, scannedProjects)
+
+	return out, campaigns, hidden
 }
 
 // AnnotateDependencyIssues resolves dependency refs against one already-loaded
