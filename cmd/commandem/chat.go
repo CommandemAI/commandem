@@ -30,6 +30,23 @@ import (
 func cmdChat(cmd *cobra.Command, args []string) int {
 	restorePipeSignals := protectChatTransportSignals(cmd)
 	defer restorePipeSignals()
+	// --transport-attach is a pure CLIENT bridge (see chat_transport_attach.go):
+	// it dials an ALREADY-RUNNING host, never resolves a project/agent/account,
+	// and never touches claude/codex/gemini itself. Short-circuit before any of
+	// that setup so the bridge is as fast and dependency-free to spawn as
+	// possible -- the thing a desktop caller wants adopted/reconnected quickly.
+	if isAttach, attachOptions, err := readChatTransportAttachOptions(cmd); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	} else if isAttach {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		if err := runChatTransportAttach(ctx, attachOptions, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		return 0
+	}
 	// Lifecycle evidence is queued off the interaction path. Drain it only as
 	// this proxy process exits, after the chat has already reached a terminal
 	// event, so the final approval outcome and any queue-loss marker survive.
