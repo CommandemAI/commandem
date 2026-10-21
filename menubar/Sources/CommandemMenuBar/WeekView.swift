@@ -129,20 +129,58 @@ enum CommandemWeek {
         "Let's work on roadmap mission \(project)#\(mission): \(title)."
     }
 
-    // Extract only the explicit identity emitted by workDraft. The metadata is
-    // attached at Send time, so editing away the canonical reference also
-    // removes the association rather than leaving a hidden stale link.
+    // ref builds the canonical identity for a Mission draft: the durable
+    // "Project@m-xxxxxxxx" form when a stable id is known (matching
+    // CommandemWeek.Mission.ref and internal/roadmap.MissionRef.String() on
+    // the Go side), else the legacy ordinal "Project#N" fallback for a
+    // mission the manifest hasn't stamped an id onto yet.
+    static func ref(project: String, stableID: String?, ordinal: Int) -> String {
+        stableID.map { "\(project)@\($0)" } ?? "\(project)#\(ordinal)"
+    }
+
+    // Extract only the explicit identity emitted by workDraft/ref. The
+    // metadata is attached at Send time, so editing away the canonical
+    // reference also removes the association rather than leaving a hidden
+    // stale link.
     static func workRef(in draft: String) -> String? {
         let markers = ["roadmap mission ", "roadmap phase "]
         guard let start = markers.compactMap({ draft.range(of: $0)?.upperBound }).min(),
               let colon = draft[start...].firstIndex(of: ":") else { return nil }
         let ref = draft[start..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
-              let mission = Int(ref[ref.index(after: pound)...]), mission > 0,
-              String(mission) == ref[ref.index(after: pound)...] else { return nil }
-        return ref
+        return isValidMissionRef(ref) ? ref : nil
     }
 
+    // isValidMissionRef accepts both forms internal/roadmap.ParseRef (Go)
+    // does: the durable "Project@m-xxxxxxxx" id, and the legacy ordinal
+    // "Project#N". A draft's embedded ref is only treated as an anchor when
+    // the Go side (sessiongraph.NormalizeMissionRef, which calls ParseRef)
+    // would also accept it -- so the two sides of the anchor contract never
+    // drift silently.
+    static func isValidMissionRef(_ ref: String) -> Bool {
+        if let at = ref.lastIndex(of: "@"), at != ref.startIndex {
+            return isValidMissionID(String(ref[ref.index(after: at)...]))
+        }
+        guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
+              let mission = Int(ref[ref.index(after: pound)...]), mission > 0,
+              String(mission) == ref[ref.index(after: pound)...] else { return false }
+        return true
+    }
+
+    // isValidMissionID mirrors validMissionID in internal/roadmap/mission_ref.go:
+    // exactly "m-" followed by 8 lowercase-hex characters.
+    private static func isValidMissionID(_ id: String) -> Bool {
+        guard id.count == 10, id.hasPrefix("m-") else { return false }
+        return id.dropFirst(2).allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+    }
+
+    // missionIdentity resolves only the LEGACY "Project#N" form, used today
+    // to reopen a Mission by ordinal from a Week Finished receipt's
+    // roadmap_refs. It does not yet resolve a durable "Project@m-xxxxxxxx"
+    // ref to an ordinal (that needs the project's own mission list, which
+    // this call site doesn't have loaded) -- a receipt anchored via the
+    // modern form from RoadmapView/NextActionWidget won't show the "Mission"
+    // open-button here yet. Known follow-up, not fixed by this change
+    // (Mission m-fed79cd3 scoped the anchor plumbing, not this button).
     static func missionIdentity(_ ref: String) -> (project: String, mission: Int)? {
         guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
               let mission = Int(ref[ref.index(after: pound)...]), mission > 0,

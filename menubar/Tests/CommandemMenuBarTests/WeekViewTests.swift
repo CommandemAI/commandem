@@ -72,4 +72,37 @@ final class WeekViewTests: XCTestCase {
         XCTAssertNil(CommandemWeek.missionIdentity("Commandem#05"))
         XCTAssertNil(CommandemWeek.missionIdentity("#5"))
     }
+
+    // Mission m-fed79cd3: workRef must ALSO recognize the durable
+    // "Project@m-xxxxxxxx" form (internal/roadmap.ParseRef's modern branch,
+    // reached via sessiongraph.NormalizeMissionRef), not just the legacy
+    // ordinal -- so a draft anchored via CommandemWeek.ref(stableID:) still
+    // round-trips through workRef at Send time.
+    func testWorkRefParsesDurableMissionIDAlongsideLegacy() {
+        XCTAssertEqual(CommandemWeek.ref(project: "Commandem", stableID: "m-fed79cd3", ordinal: 7),
+                       "Commandem@m-fed79cd3")
+        XCTAssertEqual(CommandemWeek.ref(project: "Commandem", stableID: nil, ordinal: 7),
+                       "Commandem#7")
+
+        XCTAssertEqual(CommandemWeek.workRef(in:
+            "Let's work on roadmap mission Commandem@m-fed79cd3: Mission phase track."),
+                       "Commandem@m-fed79cd3")
+        // Still recognizes the pre-existing legacy ordinal form unchanged.
+        XCTAssertEqual(CommandemWeek.workRef(in:
+            "Let's work on roadmap mission Commandem#505: Power-worker planning."),
+                       "Commandem#505")
+
+        // Malformed durable ids are rejected the same way a malformed
+        // ordinal already was: wrong length, uppercase hex, missing "m-",
+        // and an empty project all fail -- mirroring validMissionID /
+        // ParseRef in internal/roadmap/mission_ref.go.
+        XCTAssertNil(CommandemWeek.workRef(in:
+            "Let's work on roadmap mission Commandem@m-fed79cd: too short."))
+        XCTAssertNil(CommandemWeek.workRef(in:
+            "Let's work on roadmap mission Commandem@m-FED79CD3: uppercase."))
+        XCTAssertNil(CommandemWeek.workRef(in:
+            "Let's work on roadmap mission Commandem@fed79cd3: missing m- prefix."))
+        XCTAssertNil(CommandemWeek.workRef(in:
+            "Let's work on roadmap mission @m-fed79cd3: empty project."))
+    }
 }
