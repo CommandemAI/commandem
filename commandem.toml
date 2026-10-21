@@ -20905,6 +20905,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-34453b15"
     title = "P4 (optional, after P3): Theaters -- a named cross-project group of Campaigns (owner decision 5, 2026-10-15); op plan --theater <name> scopes candidates; composes with [op] eligibility and --tag; not a workspace replacement."
+    done = true
 
   [[mission.task]]
     id = "t-398619d6"
@@ -20948,6 +20949,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Documentation reconciliation only: dated addenda in design-operation-runner and design-op-mission-gates identify earlier pending-integration wording as historical. Existing t-25d92e3a remains done, accepted8ac3fffc ancestor verified with current tests/source named; no operation code, predicate, gate or test behavior changed and no new runtime/full-suite/unattended acceptance inferred. Removing addenda restores both historical documents byte-exact."
     at = "2026-10-18T06:20:31Z"
+
+  [[mission.comment]]
+    text = "P4 (task t-34453b15) shipped: op plan --theater <name> (internal/registry.Campaign.Theater, additive TOML field; opsource.go's opCandidates/opKnownTheaters/opCampaignTheaters) scopes candidates to Missions whose own Campaign declares that theater, composing as an INTERSECTION with existing [op] eligibility + --tag (never a replacement); an unknown theater name is a refused actionable error naming the theaters that do exist (never a silent empty plan). Frozen into the staged draft Operation.Theater exactly like Name/Week (internal/operation PlanInput.Theater -> Plan() -> Operation.Theater, no schema-version bump needed per the additive-field doctrine), surfaced in op plan --json's top-level theater key and in the render header. dedupeCampaigns' identity key updated to include Theater so two otherwise-identical Campaigns in different theaters are never silently collapsed. Dry-run only, nothing dispatches -- proven directly: TestOpPlanTheaterDispatchesNothing (cmd/commandem) and TestOpPlanTheaterScopesCandidatesAndDispatchesNothing (test/e2e, real compiled binary) both use the TestOpPlanDispatchesNothing fake-claude-fails-if-invoked pattern. Unit coverage: internal/registry (TestCampaignTheaterRoundTrips, TestDedupeCampaignsKeepsDistinctTheaters), internal/operation (TestPlanFreezesTheaterIntoRecord), cmd/commandem (TestOpPlanTheaterScopesCandidates, TestOpPlanUnknownTheaterIsRefused, TestOpPlanUnknownTheaterWhenNoneDeclaredIsRefused, TestOpVerbRegistersAllFlags updated). help_op.txt golden regenerated (COMMANDEM_UPDATE_GOLDEN=1). Scope held to the task's instruction: no UI; the only new definition surface is the plain Campaign.Theater string field 4407570f's decision left as a P4 question. go build/vet clean repo-wide; full focused suites green (internal/registry, internal/operation, cmd/commandem -run Op, test/e2e -run Op, TestGoldenOutputs, TestEveryVerbDocumented)."
+    at = "2026-10-21T04:11:47Z"
 
 [[mission]]
   id = "m-9a41596e"
