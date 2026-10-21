@@ -1,4 +1,5 @@
 +++
+title   = "Rust CLI / Systems Tool"
 tags  = ["rust", "cli", "systems"]
 stack = "rust"
 level = "advanced"

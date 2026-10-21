@@ -1,4 +1,5 @@
 +++
+title   = "SaaS Dashboard"
 tags  = ["web", "app", "dashboard", "auth"]
 stack = "nextjs"
 level = "advanced"

@@ -1,4 +1,5 @@
 +++
+title   = "Cross-Platform Desktop App"
 tags  = ["desktop", "cross-platform", "tauri"]
 stack = "node"
 level = "intermediate"

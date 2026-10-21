@@ -1,4 +1,5 @@
 +++
+title   = "Write a Commit Message"
 tags  = ["git", "commit", "conventional-commits"]
 level = "beginner"
 +++

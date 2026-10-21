@@ -1,4 +1,5 @@
 +++
+title   = "Marketing Landing Page"
 tags  = ["web", "marketing", "landing", "static"]
 stack = "html-css"
 level = "beginner"

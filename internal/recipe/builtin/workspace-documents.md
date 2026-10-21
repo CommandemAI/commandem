@@ -1,4 +1,5 @@
 +++
+title   = "Documents Workspace"
 tags = ["documents", "writing", "notes", "workspace"]
 stack = "none"
 level = "beginner"
