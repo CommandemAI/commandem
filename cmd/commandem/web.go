@@ -1196,7 +1196,10 @@ var webAllowedActions = map[string]bool{
 	"open":   true,
 	"run":    true,
 	"stop":   true,
-	"kill":   true, // the emergency brake, reachable from the phone
+	// kill is the emergency brake, reachable from the phone: by project, by
+	// --run, fleet-wide via --all, or by --swarm (the swarm-wide brake, S11
+	// follow-up -- see swarmStop/killSwarmMembers, reused verbatim here).
+	"kill": true,
 	// enqueue STAGES an agent task (durable AgentRun, phase queued) and
 	// executes NOTHING -- the runner still runs only when the user starts
 	// it, and it is plan-only unless they opted into --auto-execute. It is
@@ -1216,6 +1219,25 @@ var webAllowedActions = map[string]bool{
 // metachar in this argv path, so no injection regression.
 var webRunIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
 
+// webSwarmRefMaxLen bounds a `kill --swarm` reference. Generous enough for a
+// derived-from-goal swarm name, small enough to reject unbounded abuse of the
+// query/body field.
+const webSwarmRefMaxLen = 200
+
+// validWebSwarmRef guards a `--swarm` target before it reaches argv. Unlike a
+// run id, a swarm reference (swarm.Store.Resolve: exact id, unique id prefix,
+// or unique name) can legitimately be a free-text NAME with spaces or
+// punctuation -- it is either explicit `--name` or derived from the goal --
+// so it cannot reuse webRunIDRe's tight id alphabet. exec.Command never
+// shells (no command-injection risk from the bytes themselves); the one
+// surface that matters is argument injection, exactly like req.Project's own
+// check: a leading "-" would be parsed as a FLAG by the spawned `commandem
+// kill` rather than the --swarm value.
+func validWebSwarmRef(ref string) bool {
+	ref = strings.TrimSpace(ref)
+	return ref != "" && len(ref) <= webSwarmRefMaxLen && !strings.HasPrefix(ref, "-")
+}
+
 // webDispatchArgv validates a dispatch request and builds the subprocess
 // argv. Returns a non-empty error message (-> 400) when the request is
 // rejected. Pure so the argv shapes are unit-testable without spawning.
@@ -1226,10 +1248,12 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 	if !webAllowedActions[req.Action] {
 		return nil, fmt.Sprintf("unknown action %q", req.Action)
 	}
-	// kill carve-out: a run-targeted ("run" flag present) or fleet-wide
-	// ("all") kill needs no project. Every other action requires one.
+	// kill carve-out: a run-targeted ("run" flag present), swarm-targeted
+	// ("swarm" flag present) or fleet-wide ("all") kill needs no project.
+	// Every other action requires one.
 	_, killByRun := req.Flags["run"]
-	killTargeted := req.Action == "kill" && (killByRun || req.Flags["all"] == "true")
+	killBySwarm := req.Flags["swarm"] != ""
+	killTargeted := req.Action == "kill" && (killByRun || killBySwarm || req.Flags["all"] == "true")
 	if req.Project == "" && !killTargeted {
 		return nil, "project is required"
 	}
@@ -1249,6 +1273,18 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 				return nil, "invalid run id"
 			}
 			return []string{"kill", "--run", id}, ""
+		}
+		if killBySwarm {
+			ref := strings.TrimSpace(req.Flags["swarm"])
+			if !validWebSwarmRef(ref) {
+				return nil, "invalid swarm reference"
+			}
+			// Reuses the exact `kill --swarm` CLI path (killSwarmMembers,
+			// cmd/commandem/swarmlaunch.go): request the swarm stop and kill
+			// every in-flight member run through the same targeted,
+			// no-SIGTERM-to-the-launcher path as `kill --run`. No logic is
+			// duplicated here -- this only builds the argv.
+			return []string{"kill", "--swarm", ref}, ""
 		}
 		if req.Flags["all"] == "true" {
 			return []string{"kill", "--all"}, ""
