@@ -1,36 +1,24 @@
 package main
 
 import (
+	"sync"
+
+	"golang.org/x/sync/errgroup"
+
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
-// missionStepBranch resolves the branch Land evidence should be read from:
-// whatever this working dir actually has checked out, via the same
-// `rev-parse --abbrev-ref HEAD` internal/workbench.TrunkBranch already
-// uses for "the branch Land targets". Guessing "main" would silently find
-// no Land evidence at all on a repo whose default branch is "master" (or
-// anything else) -- this machine's own `git init` (no explicit -b) defaults
-// to "master", so that is not a hypothetical. An error (not a git repo,
-// detached HEAD, ...) falls back to missionstep.LandEvidenceSet's own
-// DefaultBranch by returning "".
-func missionStepBranch(workingDir string) string {
-	branch, err := workbench.TrunkBranch(workingDir)
-	if err != nil || branch == "" || branch == "HEAD" {
-		return ""
-	}
-	return branch
-}
-
 // loadMissionStepEvidence gathers the fleet-wide evidence missionstep.
-// DeriveAll needs, ONCE per command invocation: every AgentRun/Receipt/
-// session anchor/op lane currently on disk. internal/missionstep cannot
-// live inside internal/roadmap (it transitively imports internal/
+// DeriveAllCached needs, ONCE per command invocation: every AgentRun/
+// Receipt/session anchor/op lane currently on disk. internal/missionstep
+// cannot live inside internal/roadmap (it transitively imports internal/
 // sessiongraph and internal/operation, both of which already import
 // internal/roadmap -- adding that import INTO internal/roadmap would
 // cycle), so this composition lives here at the cmd layer, the same
@@ -57,6 +45,35 @@ func loadMissionStepEvidence() missionstep.Evidence {
 		ev.LaneByMission = missionstep.LaneIndex(ops)
 	}
 	return ev
+}
+
+// workbenchLaneWorkingDirs returns the set of registered working dirs that
+// are agent workbench lanes (`commandem workbench new`) -- the SAME
+// predicate `internal/snapshot` already uses to hide lanes from `status`/
+// `stream`/`projects`/`/api/status` by default (Mission 800). The board's
+// own missionstep fan-out (attachCardSteps) is a SECOND place that needs
+// this exclusion, found the hard way: a 2026-10-21 coordinator measurement
+// of `roadmap --board --json` showed 68 of 116 projects carrying Missions
+// were workbench lanes -- full worktree clones that inherit their base
+// repo's ENTIRE commit history, so each one's Land-evidence git log cost
+// as much as the primary checkout's. roadmap.BoardData() itself (the
+// existing registry/manifest walk this fan-out rides) never filtered
+// these out; this is the first per-project SUBPROCESS cost layered on top
+// of it, so it is the first place that exclusion actually matters for
+// latency, not just display noise. A failed registry.Load() degrades to
+// an empty set (nothing excluded) rather than erroring the whole board.
+func workbenchLaneWorkingDirs() map[string]bool {
+	configs, err := registry.Load()
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]bool, len(configs))
+	for _, c := range configs {
+		if workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+			out[c.WorkingDir] = true
+		}
+	}
+	return out
 }
 
 // missionViewStep wraps roadmap.MissionView with the additive `step`
@@ -94,21 +111,39 @@ type missionCardStep struct {
 
 // attachCardSteps groups cards by owning project (Project name + WorkingDir,
 // since a shared-roadmap merge can show the same Project name for
-// differently-sourced cards) and calls missionstep.DeriveAll ONCE per
-// group -- never once per card -- so a fleet-wide board render still does
-// exactly one `git log` per PROJECT, not per Mission. A card with no
-// WorkingDir (should not happen for a registered project, but defensive)
-// is skipped rather than guessed at.
+// differently-sourced cards), excludes workbench lanes (see
+// workbenchLaneWorkingDirs), and resolves missionstep.DeriveAllCached ONCE
+// per remaining group -- never once per card.
+//
+// Groups run with BOUNDED PARALLELISM (sources.FanoutLimit, the same cap
+// internal/snapshot's own per-project subprocess fan-out uses) instead of
+// sequentially: this is a per-project SUBPROCESS cost (one cheap git
+// rev-parse always, one git log on a cache miss), and ~100 of those run
+// one at a time is exactly the latency the 2026-10-21 coordinator
+// measurement convicted. A LandCache (loaded once, saved once after every
+// group finishes) means a repeat call with no project's HEAD having moved
+// does zero git log work at all, cache-cold projects aside.
 func attachCardSteps(cards []roadmap.MissionCard, ev missionstep.Evidence) []missionCardStep {
+	excluded := workbenchLaneWorkingDirs()
 	type key struct{ project, dir string }
 	groups := map[key][]int{}
 	for i, c := range cards {
+		if excluded[c.WorkingDir] {
+			continue
+		}
 		groups[key{c.Project, c.WorkingDir}] = append(groups[key{c.Project, c.WorkingDir}], i)
 	}
 	out := make([]missionCardStep, len(cards))
 	for i, c := range cards {
 		out[i] = missionCardStep{MissionCard: c}
 	}
+
+	type job struct {
+		proj     registry.ProjectConfig
+		missions []registry.Mission
+		idxs     []int
+	}
+	jobs := make([]job, 0, len(groups))
 	for k, idxs := range groups {
 		if k.dir == "" {
 			continue
@@ -118,16 +153,32 @@ func attachCardSteps(cards []roadmap.MissionCard, ev missionstep.Evidence) []mis
 		for _, i := range idxs {
 			missions = append(missions, registry.Mission{Id: cards[i].ID, Status: cards[i].Status})
 		}
-		steps := missionstep.DeriveAll(proj, missions, ev, missionStepBranch(proj.WorkingDir))
-		for _, i := range idxs {
-			if cards[i].ID == "" {
-				continue
-			}
-			if r, ok := steps[cards[i].ID]; ok {
-				rc := r
-				out[i].Step = &rc
-			}
-		}
+		jobs = append(jobs, job{proj: proj, missions: missions, idxs: idxs})
 	}
+
+	cache := missionstep.LoadLandCache()
+	var mu sync.Mutex
+	var g errgroup.Group
+	g.SetLimit(sources.FanoutLimit)
+	for _, j := range jobs {
+		j := j
+		g.Go(func() error {
+			steps := missionstep.DeriveAllCached(j.proj, j.missions, ev, cache)
+			mu.Lock()
+			for _, i := range j.idxs {
+				if cards[i].ID == "" {
+					continue
+				}
+				if r, ok := steps[cards[i].ID]; ok {
+					rc := r
+					out[i].Step = &rc
+				}
+			}
+			mu.Unlock()
+			return nil
+		})
+	}
+	_ = g.Wait() // every job above always returns nil; nothing to report
+	_ = cache.Save()
 	return out
 }
