@@ -1,11 +1,13 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Agent Builder sheet (Mission m-ad137ec2, docs/design-agent-builder.md
 // section 8's U1/U2/U3 split): reached from the Personas pane
 // (AgentPersonaSettings.swift), lists the project's existing agents (reusing
 // the SAME list the Personas pane already loaded -- no second CLI call for
 // the same rows) and creates a new commandem.agent v1 definition from one of
-// the built-in templates.
+// the built-in templates, or imports one from a Managed Agents file.
 //
 // U1 (task t-04075665) shipped the plain list + form. U2 (task t-761b418c)
 // adds: the template GALLERY (`AgentTemplateGallery`/`AgentTemplateCard` in
@@ -19,6 +21,17 @@ import SwiftUI
 // render of what every engine target would write, plus an explicit, separate
 // Apply action). `AgentTemplateRow` stays defined below for
 // `AgentBuilderModelTests`; the sheet itself no longer renders it.
+//
+// U3 (task t-a955b0d5) adds a second "New agent" starting point alongside
+// the template gallery: IMPORT a Managed Agents YAML/JSON file
+// (`importFileSection` -> `AgentImportPreviewView` in
+// AgentBuilderImport.swift, the same document-not-rows mapping table the
+// design doc's affordance ledger calls for). It also extends the existing
+// Raw toggle with a third mode -- a Managed Agents DEPLOY preview -- plus
+// copy/save actions on the Managed export mode. Executing a deploy
+// (`--execute`, which actually mints a hosted agent) is deliberately not
+// reachable from this app; see `rawSection`'s `.deploy` case for the exact
+// copy stating that.
 
 /// One row in the template list. Equatable + closures excluded from `==`
 /// (the `onSelect` callback is freshly captured on every parent body eval;
@@ -69,17 +82,23 @@ struct AgentTemplateRow: View, Equatable {
 /// create form's own success banner, and vice versa.
 enum AgentBuilderFocus {
     case created(AgentCreatedDefinition)
+    /// U3: a definition just IMPORTED (and saved via `--import --apply`) --
+    /// kept as its own case rather than reusing `.created`, since an import
+    /// result carries no `template` field.
+    case imported(AgentImportResult)
     case existing(AgentPersonaFile)
 
     var slug: String {
         switch self {
         case .created(let c): return c.slug
+        case .imported(let i): return i.slug
         case .existing(let a): return AgentBuilderFocus.slugFromPath(a.path)
         }
     }
     var name: String {
         switch self {
         case .created(let c): return c.name
+        case .imported(let i): return i.name
         case .existing(let a): return a.name
         }
     }
@@ -96,13 +115,19 @@ enum AgentBuilderFocus {
     }
 }
 
-/// Raw tab: the local definition's exact stored source, or a preview of its
-/// Managed Agents export -- the design doc's "a second read-only Raw tab
-/// previews the Managed Agents export" (section 6.2).
-enum AgentBuilderRawMode { case local, managed }
+/// Raw tab: the local definition's exact stored source, a preview of its
+/// Managed Agents export, or (U3) a preview of its Managed Agents DEPLOY
+/// request -- the design doc's "a second read-only Raw tab previews the
+/// Managed Agents export" (section 6.2), extended with the deploy preview
+/// this unit adds.
+enum AgentBuilderRawMode { case local, managed, deploy }
 
 /// Inspector tab: Raw source, or the compile dry-run preview.
 enum AgentBuilderInspectorTab { case raw, compile }
+
+/// U3: which "New agent" starting point the create section currently shows
+/// -- the existing template gallery, or importing a Managed Agents file.
+enum AgentBuilderCreationMode { case template, importFile }
 
 struct AgentBuilderSheet: View {
     let project: String
@@ -129,6 +154,15 @@ struct AgentBuilderSheet: View {
     @State private var focus: AgentBuilderFocus? = nil
     @State private var rawMode: AgentBuilderRawMode = .local
     @State private var inspectorTab: AgentBuilderInspectorTab = .raw
+    // U2 Raw/Managed export: which wire format is currently requested.
+    @State private var managedExportYAML = false
+
+    // U3: the "New agent" starting point (template gallery vs importing a
+    // Managed Agents file), and the import form's own fields.
+    @State private var creationMode: AgentBuilderCreationMode = .template
+    @State private var importFileURL: URL? = nil
+    @State private var importNameOverride = ""
+    @State private var importEncoding = ""
 
     private let fixture: Bool
 
@@ -146,6 +180,13 @@ struct AgentBuilderSheet: View {
     /// `created` lets it show the post-create summary state instead.
     /// `inspecting` + `rawSource`/`managedExport`/`compilePreview` seed the
     /// U2 Inspector states (Raw/Compile) without a CLI round trip either.
+    /// U3 adds `creationMode` (show the import form instead of the
+    /// template gallery), `importFileName` (the import form's "Choose
+    /// file..." row -- must name the SAME file `importPreview` was
+    /// generated from, or the fixture shows a mismatch exactly like the
+    /// one the coordinator review caught), `importPreview` (the
+    /// mapping-document state, pre- or post-apply per its own `applied`
+    /// field) and `deployPreviewText` (the Raw tab's Deploy mode).
     init(fixtureProject: String, existingAgents: [AgentPersonaFile],
         templates: [AgentTemplateInfo], preselect: AgentTemplateInfo? = nil,
         name: String = "",
@@ -155,7 +196,11 @@ struct AgentBuilderSheet: View {
         rawMode: AgentBuilderRawMode = .local,
         rawSource: AgentSourceResult? = nil,
         managedExport: String? = nil,
-        compilePreview: AgentCompileResult? = nil) {
+        compilePreview: AgentCompileResult? = nil,
+        creationMode: AgentBuilderCreationMode = .template,
+        importFileName: String? = nil,
+        importPreview: AgentImportResult? = nil,
+        deployPreviewText: String? = nil) {
         project = fixtureProject
         commandemPath = nil
         self.existingAgents = existingAgents
@@ -167,14 +212,37 @@ struct AgentBuilderSheet: View {
             seeded.seedCreated(created.0, validation: created.1, compilePreview: created.2)
         }
         if let rawSource { seeded.seedSource(rawSource) }
-        if let managedExport { seeded.seedManagedExport(managedExport) }
         if let compilePreview { seeded.seedCompilePreview(compilePreview) }
+        if let importPreview { seeded.seedImportPreview(importPreview) }
+        // An import preview only becomes a real, on-disk definition the
+        // Inspector (Raw/Compile) can read once `applied` is true -- a
+        // not-yet-saved preview stays in the import form's own mapping
+        // view instead, never promoted to `focus`.
+        let resolvedFocus = inspecting ?? created.map { .created($0.0) }
+            ?? (importPreview?.applied == true ? importPreview.map { .imported($0) } : nil)
+        // Coordinator review (U3): `seedManagedExport`/`seedDeployPreview`
+        // now require the slug the content belongs to, the same identity
+        // guard a real load tags -- so a FIXTURE can no longer show one
+        // agent's Managed export/deploy text under a DIFFERENT agent's
+        // "Inspecting X" header either (58p's reported inconsistency).
+        // Pass the RESOLVED focus's slug, never a caller-guessed one, so a
+        // fixture that forgets to keep `inspecting`/`rawMode`/`managedExport`
+        // in sync fails CLOSED (shows nothing) rather than silently
+        // mismatched.
+        if let managedExport, let slug = resolvedFocus?.slug {
+            seeded.seedManagedExport(managedExport, slug: slug)
+        }
+        if let deployPreviewText, let slug = resolvedFocus?.slug {
+            seeded.seedDeployPreview(deployPreviewText, slug: slug)
+        }
         _model = State(initialValue: seeded)
         _selectedTemplate = State(initialValue: preselect)
         _name = State(initialValue: name)
-        _focus = State(initialValue: inspecting ?? created.map { .created($0.0) })
+        _focus = State(initialValue: resolvedFocus)
         _inspectorTab = State(initialValue: inspectorTab)
         _rawMode = State(initialValue: rawMode)
+        _creationMode = State(initialValue: creationMode)
+        _importFileURL = State(initialValue: importFileName.map { URL(fileURLWithPath: "/tmp/\($0)") })
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
@@ -197,12 +265,35 @@ struct AgentBuilderSheet: View {
     // height varies with state (the create form AND the Inspector). This is
     // the render doctrine's "fixed heights / no flexible frames inside
     // nested stacks" rule applied at the SHEET level, not just per-document.
+    // Coordinator review follow-up (U3 off-screen snapshots): "clipping is
+    // back," and it turned out NOT to be content-height overflow -- 58i (no
+    // Inspector at all, well under the 760pt budget) clipped the exact same
+    // way. The real cause: this ScrollView's content starts scrolled a
+    // fixed ~65pt down, which is exactly the "Existing"/"New agent" header
+    // row's own height -- consistent with AppKit auto-scrolling to reveal
+    // whichever control becomes first responder (the gallery's search
+    // TextField is the obvious candidate) ABOVE Snapshot.swift's existing
+    // `makeFirstResponder(nil)` guard clearing it again, or simply
+    // independent of focus entirely. Rather than chase the exact AppKit
+    // mechanism, this pins the scroll position directly: an invisible
+    // top-anchor view plus one `scrollTo` on appear, the standard SwiftUI
+    // answer to "this ScrollView must always start at the top, regardless
+    // of what else wants to steal its position." CONFIRMED a second time:
+    // a SECOND NSScrollView anywhere in the window (even a small, bounded
+    // one added to cap the Inspector's height) reintroduces this exact
+    // clip, including on panels with no TextField/editor at all -- see
+    // `inspectorSection`'s own comment. No nested ScrollView exists
+    // anywhere in this sheet now.
+    private static let scrollTopAnchor = "agent-builder-scroll-top"
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    Color.clear.frame(height: 0).id(Self.scrollTopAnchor)
                     HSplitView {
                         existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
                         newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
@@ -220,12 +311,49 @@ struct AgentBuilderSheet: View {
                         Text(model.createError).font(.caption).foregroundStyle(.red)
                     }
 
+                    // U3: the import mapping-document preview + explicit
+                    // Save action, shown as soon as a chosen file previews
+                    // -- BEFORE anything is written, so it sits beside
+                    // `createdSummary` above rather than inside the
+                    // Inspector (which needs a real on-disk definition
+                    // `--source`/`--compile` can read).
+                    if creationMode == .importFile, let importPreview = model.importPreview {
+                        importPreviewPanel(importPreview)
+                    }
+
                     if let focus {
                         Divider()
                         inspectorSection(focus)
                     }
                 }
                 .padding(20)
+            }
+            .task {
+                // Pin the scroll position EVERY time this view appears,
+                // regardless of fixture/live, so a focus-driven scroll
+                // (from the gallery's search field, or anything else) can
+                // never leave the header looking clipped. A plain
+                // `.onAppear` races the SAME first-responder assignment
+                // that causes the drift; running this from `.task` (which
+                // the harness's `settleUntilStable` already waits out, and
+                // which SwiftUI schedules after the initial layout pass)
+                // consistently wins that race in most cases.
+                proxy.scrollTo(Self.scrollTopAnchor, anchor: .top)
+                // A SECOND assertion, after a short delay: when the sheet
+                // opens with an Inspector already focused (a fixture
+                // seeding `inspecting`/`rawMode`, or a future deep link),
+                // its editor (CommandemSourceEditor, a TextKit-backed view)
+                // mounts slightly LATER than this `.task` runs and can
+                // request first responder itself, re-triggering AppKit's
+                // scroll-to-reveal-focus a second time -- reproduced by
+                // 58p (an Inspector + editor open from the start, still
+                // clipped after the first assertion alone) vs 58i (no
+                // editor, never clipped). This fires ONCE per sheet
+                // appearance (not per tab switch), so it never fights a
+                // user's later, deliberate scroll or tab change.
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                proxy.scrollTo(Self.scrollTopAnchor, anchor: .top)
+            }
             }
         }
         .frame(width: 880, height: 760)
@@ -242,8 +370,8 @@ struct AgentBuilderSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Text(project.isEmpty ? "Create an agent from a template."
-                : "Create an agent for \(project) from a template.")
+            Text(project.isEmpty ? "Create an agent from a template, or import one from Managed Agents."
+                : "Create an agent for \(project) from a template, or import one from Managed Agents.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -304,9 +432,33 @@ struct AgentBuilderSheet: View {
         .padding(.trailing, 2)
     }
 
+    /// U3: "New agent" grew a second starting point alongside the template
+    /// gallery -- a segmented Picker switches between the two forms below.
+    /// Everything about the TEMPLATE path (`templateCreateForm`) is
+    /// byte-identical to the U1/U2 body that used to live directly under
+    /// this header; only the mode switch and the import form are new.
     private var newFromTemplateSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("New from template").font(.subheadline.weight(.medium))
+            HStack {
+                Text("New agent").font(.subheadline.weight(.medium))
+                Spacer()
+                Picker("", selection: $creationMode) {
+                    Text("From template").tag(AgentBuilderCreationMode.template)
+                    Text("Import file").tag(AgentBuilderCreationMode.importFile)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 220)
+            }
+            switch creationMode {
+            case .template: templateCreateForm
+            case .importFile: importFileForm
+            }
+        }
+    }
+
+    private var templateCreateForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
             galleryArea
             TextField("Name", text: $name)
             if nameTaken {
@@ -344,6 +496,121 @@ struct AgentBuilderSheet: View {
         "claude": "Claude", "codex": "Codex", "gemini": "Gemini",
         "antigravity": "Antigravity", "local": "Local",
     ]
+
+    /// U3: the Import-from-file form. Choosing a file auto-previews
+    /// (read-only, `--import --json` without `--apply`, never a write) via
+    /// the `.task(id:)` below -- the same lazy-reload-on-change idiom
+    /// `rawSection`'s tabs already use; the resulting mapping document +
+    /// explicit Save action render separately in `importPreviewPanel`,
+    /// below the HSplitView, once a preview exists.
+    static let encodingChoices = ["toml", "yaml", "json"]
+
+    private var importFileForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button("Choose file\u{2026}") { chooseImportFile() }
+                if let importFileURL {
+                    Text(importFileURL.lastPathComponent)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                } else {
+                    Text("No file selected.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Text("Choose a Managed Agents agent definition (.json or .yaml) exported from the Console or the API. "
+                + "Nothing is written until you review the preview below and choose Save.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("Name override (optional)", text: $importNameOverride)
+                // Coordinator review (U3): clear the stale preview the
+                // INSTANT the override changes, synchronously here rather
+                // than only inside the async reload `.task(id:)` below
+                // triggers -- `chooseImportFile` already does this for a
+                // file change; this closes the same window for an edited
+                // override (a preview for the OLD override text must never
+                // sit on screen looking current for the new one).
+                .onChange(of: importNameOverride) { _, _ in model.resetImportPreview() }
+            Picker("Save as", selection: $importEncoding) {
+                Text("Default (project preference)").tag("")
+                ForEach(AgentBuilderSheet.encodingChoices, id: \.self) { e in
+                    Text(e.uppercased()).tag(e)
+                }
+            }
+            .frame(maxWidth: 320)
+            .onChange(of: importEncoding) { _, _ in model.resetImportPreview() }
+            if model.importing {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Previewing\u{2026}").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            if !model.importError.isEmpty {
+                Text(model.importError).font(.caption).foregroundStyle(.red)
+            }
+            if importFileURL == nil {
+                Text("Pick a file above to preview what it would import.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: importTaskID) {
+            guard !fixture, let importFileURL else { return }
+            await model.previewImport(path: commandemPath, project: project, file: importFileURL.path,
+                                      nameOverride: importNameOverride, encoding: importEncoding)
+        }
+    }
+
+    /// Everything the import preview depends on: re-running `.task(id:)`
+    /// when any of these changes re-previews against the new inputs (never
+    /// stale against an old file/override/encoding combination).
+    private var importTaskID: String {
+        "\(importFileURL?.path ?? "")|\(importNameOverride)|\(importEncoding)"
+    }
+
+    private func chooseImportFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a Managed Agents agent definition"
+        var types: [UTType] = [.json]
+        if let yaml = UTType(filenameExtension: "yaml") { types.append(yaml) }
+        if let yml = UTType(filenameExtension: "yml") { types.append(yml) }
+        panel.allowedContentTypes = types
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Clear immediately rather than waiting for the task-id change to
+        // land -- a stale OLD file's mapping document must never show, even
+        // briefly, labelled as the newly chosen file's preview.
+        model.resetImportPreview()
+        importFileURL = url
+    }
+
+    /// The import mapping-document panel: one `AgentImportPreviewView`
+    /// (the document, a plain-words outcome line, and the explicit Save
+    /// action) over whatever `--import --json` most recently previewed.
+    /// `collisionName` is computed from the ALREADY-LOADED `existingAgents`
+    /// list (no extra CLI call) so the Save confirmation can name the
+    /// agent an overwrite would replace, since `--import --apply` has no
+    /// `--force` of its own to gate that behind.
+    private func importPreviewPanel(_ result: AgentImportResult) -> some View {
+        AgentImportPreviewView(result: result, collisionName: importCollisionName(result),
+                               applying: model.applyingImport, applyError: model.applyImportError) {
+            Task {
+                let ok = await model.applyImport(path: commandemPath, project: project,
+                                                 file: importFileURL?.path ?? "",
+                                                 nameOverride: importNameOverride, encoding: importEncoding)
+                if ok, let saved = model.importPreview {
+                    focus = .imported(saved)
+                    rawMode = .local
+                    inspectorTab = .compile
+                    onCreated()
+                }
+            }
+        }
+    }
+
+    private func importCollisionName(_ result: AgentImportResult) -> String? {
+        existingAgents.first { AgentBuilderFocus.slugFromPath($0.path) == result.slug }?.name
+    }
 
     /// U2: the gallery replaces the plain scrolling list (`AgentTemplateRow`
     /// stays defined above, still exercised by `AgentBuilderModelTests` --
@@ -413,6 +680,25 @@ struct AgentBuilderSheet: View {
     /// the left list). Each sub-view loads its own data lazily via its own
     /// `.task(id:)`, so switching tabs/modes never re-fetches data the user
     /// hasn't asked to see yet.
+    // Coordinator review (U3 off-screen snapshots 58o/58p): "clipping is
+    // back." The FIRST diagnosis (content-height overflow) was WRONG --
+    // 58i, with no Inspector at all and well under the 760pt budget, showed
+    // the exact same clipped header, which ruled out total content height
+    // as the cause entirely. The real mechanism: on first layout, AppKit
+    // scrolls this sheet's outer ScrollView down by a fixed amount (roughly
+    // the "Existing"/"New agent" header row's own height), independent of
+    // content below it -- reproduced with NO Inspector open at all, and
+    // confirmed to correlate with a SECOND NSScrollView existing anywhere
+    // in the window becoming scroll-focus-eligible (an attempted fix that
+    // wrapped the Inspector's mode content in its OWN bounded ScrollView
+    // reintroduced the identical clip on 58m, which has no text-editing
+    // control, only a plain `Text`/`ScrollView` doc). The actual fix is in
+    // `body`: a `ScrollViewReader` + an explicit `scrollTo` of a top anchor,
+    // run twice (immediately and after a short delay, since an Inspector's
+    // own content can mount slightly later and re-trigger the same
+    // auto-scroll). `inspectorSection` itself needs no height cap at all --
+    // see its own comment.
+
     private func inspectorSection(_ focus: AgentBuilderFocus) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -426,6 +712,23 @@ struct AgentBuilderSheet: View {
                 .labelsHidden()
                 .frame(width: 220)
             }
+            // NO height cap here, and deliberately NOT a nested ScrollView.
+            // Measured finding (U3 coordinator review, re-tested twice):
+            // wrapping this switch content in ITS OWN ScrollView -- even
+            // bounded to a fixed height -- reintroduced the exact
+            // header-clipping bug the review reported, on panels with NO
+            // text-editing control at all (58m's compile preview, a plain
+            // `Text` over an `AttributedString`). A second NSScrollView
+            // becoming scroll-eligible in the window is evidently enough to
+            // drag the OUTER ScrollView's position down by itself. Each
+            // mode's own dominant content (CommandemSourceEditor /
+            // AgentCompilePreviewView) already carries its own internal
+            // fixed-height scroller, so this VStack's natural height is
+            // bounded in practice without an extra cap; the OUTER
+            // ScrollView (the sheet's single scrolling region, per the
+            // render doctrine -- see `body`'s own scroll-to-top fix) is
+            // what carries any overflow, exactly as it already did for
+            // U2's compile preview before this review.
             switch inspectorTab {
             case .raw: rawSection(focus.slug)
             case .compile: compileSection(focus.slug)
@@ -445,10 +748,11 @@ struct AgentBuilderSheet: View {
             Picker("", selection: $rawMode) {
                 Text("Local definition").tag(AgentBuilderRawMode.local)
                 Text("Managed Agents export").tag(AgentBuilderRawMode.managed)
+                Text("Deploy preview").tag(AgentBuilderRawMode.deploy)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 280)
+            .frame(width: 400)
 
             switch rawMode {
             case .local:
@@ -456,7 +760,13 @@ struct AgentBuilderSheet: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 100)
                 } else if !model.sourceError.isEmpty {
                     Text(model.sourceError).font(.caption).foregroundStyle(.red)
-                } else if let source = model.source {
+                // Coordinator review (U3): `source.slug == slug` -- never
+                // show agent A's raw source under agent B's "Inspecting B"
+                // header. `AgentSourceResult` already carries its own
+                // `slug` (the compileSection precedent this mirrors); a
+                // mismatch falls back to the spinner, same as "still
+                // loading" from the user's point of view.
+                } else if let source = model.source, source.slug == slug {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(source.path)  \u{00b7}  \(source.format)")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -479,27 +789,125 @@ struct AgentBuilderSheet: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 100)
                 } else if !model.managedExportError.isEmpty {
                     Text(model.managedExportError).font(.caption).foregroundStyle(.red)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Preview only. Nothing is sent to Managed Agents from here.")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        CommandemSourceEditor(text: .constant(model.managedExport), languageHint: "json")
+                // Coordinator review (U3): `managedExportSlug == slug` --
+                // a plain export string has no identity of its own, so the
+                // model tags which slug it belongs to and the view checks
+                // it here, the same guard `.local` above has through
+                // `AgentSourceResult.slug`.
+                } else if model.managedExportSlug == slug {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Preview only. Nothing is sent to Managed Agents from here.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            Spacer()
+                            Picker("", selection: $managedExportYAML) {
+                                Text("JSON").tag(false)
+                                Text("YAML").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 120)
+                        }
+                        CommandemSourceEditor(text: .constant(model.managedExport),
+                                              languageHint: model.managedExportIsYAML ? "yaml" : "json")
                             // Fixed height; see the matching comment above.
                             .frame(height: 190)
                             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                        HStack(spacing: 8) {
+                            Button("Copy") { copyToClipboard(model.managedExport) }
+                                .disabled(model.managedExport.isEmpty)
+                            Button("Save\u{2026}") { saveManagedExport(slug: slug) }
+                                .disabled(model.managedExport.isEmpty || model.savingManagedExport)
+                            if model.savingManagedExport { ProgressView().controlSize(.small) }
+                            if !model.saveManagedExportError.isEmpty {
+                                Text(model.saveManagedExportError).font(.caption2).foregroundStyle(.red)
+                            }
+                        }
                     }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+                }
+            case .deploy:
+                if model.loadingDeployPreview {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+                } else if !model.deployPreviewError.isEmpty {
+                    Text(model.deployPreviewError).font(.caption).foregroundStyle(.red)
+                // Coordinator review (U3): `deployPreviewSlug == slug` --
+                // the EXACT bug class the review caught (58p showed
+                // "Inspecting code-reviewer" over a "fable-x" deploy
+                // body). Same guard shape as `.managed` above.
+                } else if model.deployPreviewSlug == slug {
+                    let split = AgentBuilderSheet.splitDeployPreview(model.deployPreviewText)
+                    VStack(alignment: .leading, spacing: 4) {
+                        // Say plainly, every time this tab shows, what it
+                        // does NOT do: no network call, nothing created or
+                        // published, and executing a real deploy is not
+                        // reachable from this app yet.
+                        Text("Preview only. No network call is made and nothing is created or published here. "
+                            + "To actually create this agent, run `commandem agents \(project) --export \(slug) "
+                            + "--to managed-agents --deploy --execute` from the terminal.")
+                            .font(.caption2).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !split.intro.isEmpty {
+                            Text(split.intro).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        CommandemSourceEditor(text: .constant(split.body), languageHint: "json")
+                            .frame(height: 170)
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                        Button("Copy") { copyToClipboard(model.deployPreviewText) }
+                            .disabled(model.deployPreviewText.isEmpty)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
                 }
             }
         }
-        .task(id: "\(slug)|\(String(describing: rawMode))") {
+        .task(id: "\(slug)|\(String(describing: rawMode))|\(managedExportYAML)") {
             guard !fixture else { return }
             switch rawMode {
             case .local:
                 await model.loadSource(path: commandemPath, project: project, slug: slug)
             case .managed:
-                await model.loadManagedExport(path: commandemPath, project: project, slug: slug)
+                await model.loadManagedExport(path: commandemPath, project: project, slug: slug, yaml: managedExportYAML)
+            case .deploy:
+                await model.loadDeployPreview(path: commandemPath, project: project, slug: slug)
             }
         }
+    }
+
+    private func copyToClipboard(_ text: String) {
+        guard !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Save via the CLI's OWN `--output F` (see
+    /// `AgentBuilderModel.saveManagedExport`'s doc comment) -- never a
+    /// Swift-side write of the text already shown in the editor.
+    private func saveManagedExport(slug: String) {
+        let panel = NSSavePanel()
+        let yamlType = UTType(filenameExtension: "yaml") ?? .json
+        panel.allowedContentTypes = [managedExportYAML ? yamlType : .json]
+        panel.nameFieldStringValue = "\(slug).\(managedExportYAML ? "yaml" : "json")"
+        panel.message = "Where to save this agent's Managed Agents export"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            await model.saveManagedExport(path: commandemPath, project: project, slug: slug,
+                                          yaml: managedExportYAML, to: url.path)
+        }
+    }
+
+    /// Splits the Deploy tab's literal CLI stdout into its plain-English
+    /// intro line ("Would create a Managed Agents agent from ... (dry run;
+    /// ...):\n") and the indented JSON request body that follows it -- so
+    /// the editor shows ONLY the JSON (a real, syntax-highlightable
+    /// document) while the intro renders as a plain caption above it. Pure
+    /// + static so the split is unit-testable without mounting a view.
+    static func splitDeployPreview(_ text: String) -> (intro: String, body: String) {
+        guard let newline = text.firstIndex(of: "\n") else { return ("", text) }
+        let intro = String(text[text.startIndex..<newline])
+        let body = String(text[text.index(after: newline)...])
+        return (intro, body)
     }
 
     /// Compile tab: the dry-run preview of what every engine target WOULD
