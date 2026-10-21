@@ -82,4 +82,21 @@ class InboxDecoderTest {
         assertEquals(80, item.risk)
         assertTrue(item.riskWhy!!.contains("force-pushed"))
     }
+
+    // Coordinator reconciliation, 2026-10-21 (Mission m-de50a0d6, task
+    // t-d4d95bd5): see StatusDecoderTest's matching cases for the
+    // seen-RED record; same fix (LenientListDecoding.kt), same test
+    // shape, this surface's own array field ("items").
+    @Test
+    fun decodeDropsOneMalformedInboxItemButKeepsItsSiblings() {
+        val raw = """
+            {"items":[
+                {"kind":"review","urgency":60,"project":"p1","title":"good one","ref":"r","action":"a"},
+                "a drifted server sent something that isn't an object here",
+                {"kind":"run","urgency":50,"project":"p2","title":"also good","ref":"r","action":"a"}
+              ],"total":3,"by_kind":{}}
+        """.trimIndent()
+        val inbox = InboxDecoder.decode(raw)
+        assertEquals(listOf("good one", "also good"), inbox.items.map { it.title })
+    }
 }

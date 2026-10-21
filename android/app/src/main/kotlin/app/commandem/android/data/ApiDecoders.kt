@@ -12,6 +12,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
+/** Parses [raw] into a [JsonObject], degrading to an empty one rather
+ * than throwing when the top level isn't actually an object -- the
+ * typed decode right after this still enforces the real shape; this
+ * only gives [sanitizeListField] something to filter arrays out of. */
+internal fun parseLenientRoot(raw: String): JsonObject =
+    lenientApiJson.parseToJsonElement(raw) as? JsonObject ?: JsonObject(emptyMap())
+
 /**
  * Generated optional fields preserve older-server omissions and explicit
  * nulls; unknown fields stay forward compatible. The adapters below supply
@@ -25,7 +32,10 @@ internal val lenientApiJson = Json {
 /** Decodes a raw GET /api/inbox JSON body into the domain [InboxResponse]. */
 object InboxDecoder {
     fun decode(raw: String): InboxResponse {
-        val wire = lenientApiJson.decodeFromString(WireInboxResponse.serializer(), raw)
+        // One malformed inbox item drops only that row -- see
+        // LenientListDecoding.kt.
+        val sanitized = parseLenientRoot(raw).sanitizeListField("items", WireInboxItem.serializer())
+        val wire = lenientApiJson.decodeFromJsonElement(WireInboxResponse.serializer(), sanitized)
         return InboxResponse(
             items = wire.items.orEmpty().map { it.toDomain() },
             total = wire.total?.toInt() ?: 0,
@@ -53,7 +63,9 @@ object InboxDecoder {
 /** Decodes a raw GET /api/queue JSON body into the domain [QueueResponse]. */
 object QueueDecoder {
     fun decode(raw: String): QueueResponse {
-        val wire = lenientApiJson.decodeFromString(WireQueueResponse.serializer(), raw)
+        // One malformed run drops only that row -- see LenientListDecoding.kt.
+        val sanitized = parseLenientRoot(raw).sanitizeListField("runs", WireRun.serializer())
+        val wire = lenientApiJson.decodeFromJsonElement(WireQueueResponse.serializer(), sanitized)
         return QueueResponse(
             runs = wire.runs.orEmpty().map { it.toDomain() },
             total = wire.total?.toInt() ?: 0,
