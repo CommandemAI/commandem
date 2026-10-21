@@ -458,7 +458,93 @@ enum Snapshot {
         }
     }
 
+    /// Composer redesign (Mission: composer glass-dock + two-tier strip,
+    /// owner 2026-10-20): the glass card + two-tier strip across the states
+    /// the Mission's verification explicitly calls for -- idle, a long
+    /// multi-line draft, running (the merged Stop button), reply chips, a
+    /// narrow secondary-pane width (the strip's compact-label collapse),
+    /// and both themes. A SEPARATE function block (not inlined into the
+    /// already-enormous `renderAll`) so a future merge touching either side
+    /// stays clean, per this Mission's own instructions.
+    static func renderComposerRedesignSamples(into dir: String) {
+        let trace = { (name: String) in
+            FileHandle.standardError.write(
+                Data("commandem-snapshot: rendering \(name)\n".utf8))
+        }
+        let m = fixtureModel()
+        // Coordinator review round 2 (2026-10-20): the codex fixture showed
+        // "Codex · opus · High" -- opus is a Claude model, not one Codex
+        // actually runs, so the snapshot's copy was never true. `model`
+        // now defaults per agent, matching the SAME realistic codex model
+        // id ("gpt-5.6-sol") the project's other codex fixtures already use
+        // (e.g. "21i-chat-context-header" below).
+        func pane(chat: CommandemChat, agent: String = "claude",
+                  model modelID: String? = nil) -> ChatPaneView {
+            let resolvedModel = modelID ?? (agent == "codex" ? "gpt-5.6-sol" : "opus")
+            return ChatPaneView(
+                project: "Composer redesign fixture", model: m, chat: chat,
+                mode: .constant("default"), chatModel: .constant(resolvedModel),
+                chatEffort: .constant("high"), chatAgent: .constant(agent),
+                chatWorkbench: .constant(false), pick: .constant(.auto),
+                reloadNonce: .constant(0), findRequest: .constant(0))
+        }
+
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            trace("composer-00a-idle-\(suffix)")
+            shot("composer-00a-idle-\(suffix)", into: dir, size: CGSize(width: 820, height: 220)) {
+                pane(chat: CommandemChat())
+                    .composerBox
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+
+        trace("composer-00b-long-draft")
+        shot("composer-00b-long-draft", into: dir, size: CGSize(width: 820, height: 260)) {
+            let chat = CommandemChat()
+            let view = pane(chat: chat)
+            // @State's setter is nonmutating; setting it BEFORE evaluating
+            // `composerBox` (rather than via onAppear after the fact) means
+            // the view tree this builds is bound to the already-seeded
+            // value from the start -- no dependency on a re-render this
+            // off-screen harness never schedules.
+            view.draft = "Rebase agent/workbench-prune onto trunk, run go test ./..., "
+                + "then land it. Also check whether the idle-workbench sweep "
+                + "needs its own flag for --older-than, and report back before "
+                + "landing anything else."
+            return view.composerBox
+        }
+
+        trace("composer-00c-running-stop")
+        shot("composer-00c-running-stop", into: dir, size: CGSize(width: 820, height: 220)) {
+            let chat = CommandemChat()
+            chat.connected = true
+            chat.busy = true
+            return pane(chat: chat).composerBox
+        }
+
+        trace("composer-00d-reply-chips")
+        shot("composer-00d-reply-chips", into: dir, size: CGSize(width: 820, height: 260)) {
+            let chat = CommandemChat()
+            chat.smartReplies = [
+                ChatReply(text: "Looks good, continue", insert: nil),
+                ChatReply(text: "Pause and show me the diff", insert: nil),
+            ]
+            return pane(chat: chat).composerBox
+        }
+
+        trace("composer-00e-narrow-strip-compact")
+        shot("composer-00e-narrow-strip-compact", into: dir, size: CGSize(width: 360, height: 220)) {
+            pane(chat: CommandemChat()).composerBox
+        }
+
+        trace("composer-00f-codex-agent")
+        shot("composer-00f-codex-agent", into: dir, size: CGSize(width: 820, height: 220)) {
+            pane(chat: CommandemChat(), agent: "codex").composerBox
+        }
+    }
+
     static func renderAll(into dir: String) {
+        renderComposerRedesignSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

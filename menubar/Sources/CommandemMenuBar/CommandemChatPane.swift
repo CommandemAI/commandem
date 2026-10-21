@@ -502,24 +502,49 @@ struct ChatPaneView: View {
         return "\(transitionValue(current)) → \(transitionValue(pending))"
     }
 
-    var loadoutHeaderControl: some View {
-        DeferredMenu(title: activeWorkModeName, symbolName: "slider.horizontal.3",
-                     accessibilityLabel: "Loadout", tint: ComposerChip.foreground,
+    /// Extracted so the overflow "…" menu (chatContextHeader, coordinator
+    /// review 2026-10-20) can reuse the SAME item list when Loadout folds
+    /// into it at a narrow strip width -- one source of truth, never a
+    /// second copy that could drift.
+    private func loadoutMenuItems() -> [DeferredMenu.Item] {
+        WorkModeStore.all().map { workMode in
+            DeferredMenu.Item(
+                title: "\(workMode.name) — \(workMode.summary)",
+                checked: workMode.id == activeWorkModeID,
+                disabled: chat.busy) { applyWorkModeToPane(workMode) }
+        }
+    }
+
+    func loadoutHeaderControl(compact: Bool) -> some View {
+        DeferredMenu(title: compact ? "" : ChatPaneView.compactHeaderValue(activeWorkModeName, cap: 20),
+                     symbolName: "slider.horizontal.3",
+                     accessibilityLabel: "Loadout: \(activeWorkModeName)", tint: ComposerChip.foreground,
+                     density: ControlDensityPrefs.current,
                      contextItems: {
                          [.init(title: "Loadout Settings…") {
                              model.openSettings(.loadouts)
                          }]
                      }) {
-            WorkModeStore.all().map { workMode in
-                DeferredMenu.Item(
-                    title: "\(workMode.name) — \(workMode.summary)",
-                    checked: workMode.id == activeWorkModeID,
-                    disabled: chat.busy) { applyWorkModeToPane(workMode) }
-            }
+            loadoutMenuItems()
         }
         .fixedSize()
         .composerChip()
         .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
+    }
+
+    /// The narrow-width overflow trigger (coordinator review, 2026-10-20,
+    /// "drop whole chips... fold into one '…' overflow menu"): shown ONLY
+    /// in place of `loadoutHeaderControl` when
+    /// `ComposerStripMetrics.showsLoadoutInline` says the strip is too
+    /// narrow for even Loadout's icon-only form -- never a partially-
+    /// rendered chip, always a full swap to this one quiet glyph.
+    private var stripOverflowMenu: some View {
+        DeferredMenu(symbolName: "ellipsis.circle", accessibilityLabel: "More: Loadout") {
+            [.init(title: "Loadout: \(self.activeWorkModeName)", submenu: self.loadoutMenuItems())]
+        }
+        .fixedSize()
+        .composerChip()
+        .help("Loadout (hidden at this width to avoid clipping; tap for the full menu).")
     }
 
     private var privacyRequest: PrivacyPreviewRequest {
@@ -527,27 +552,58 @@ struct ChatPaneView: View {
                               agent: chatAgent, account: agentAccount, privacyMode: privacyMode)
     }
 
-    var privacyHeaderControl: some View {
+    /// SHOW-ONLY-WHEN-NOT-DEFAULT (composer redesign, control-count
+    /// reduction item 3): on the common `.standard` privacy mode with no
+    /// warning, this pill is a pure duplicate of the "/" menu's own
+    /// Permissions section and Settings > Privacy -- both reachable without
+    /// it. It reappears the instant there is something to actually read
+    /// (a non-default mode, or a preflight warning).
+    ///
+    /// NEVER shown while the preflight status is unavailable/checking/
+    /// failed (coordinator review, 2026-10-20: "Hide the privacy chip when
+    /// its state is unavailable/unknown... an ambiguous orange chip at
+    /// idle"). An unresolved check is not itself something the user needs
+    /// to act on right now -- it is surfaced in full via `.help` and
+    /// Privacy Settings regardless, this pill just stops treating "don't
+    /// know yet" as equivalent to "needs your attention."
+    var privacyHeaderControlVisible: Bool {
+        let status = privacyPreview.presentation(for: privacyRequest)
+        guard status.availability == .checked else { return false }
+        return privacyMode != .standard || status.showsWarning(for: privacyMode)
+    }
+
+    func privacyHeaderControl(compact: Bool) -> some View {
         PrivacyPreflightHeader(status: privacyPreview.presentation(for: privacyRequest),
-            mode: privacyMode, agent: chatAgent, busy: chat.busy,
+            mode: privacyMode, agent: chatAgent, busy: chat.busy, compact: compact,
             onSelect: { setPrivacyMode($0) }, onSettings: { model.openSettings(.security) })
     }
 
-    /// Shown whenever the agent supports Profiles, default included. Hiding
-    /// it on "default" (2026-10-06) removed the only one-click way to SWITCH
-    /// Profile from the chat, and the owner missed it the next day ("the
-    /// profile button is missing"). The chip form keeps it as cheap as the
-    /// label-free value the earlier change was after.
-    @ViewBuilder var profileHeaderControl: some View {
+    /// SHOW-ONLY-WHEN-NOT-DEFAULT (coordinator review, 2026-10-20, overriding
+    /// this file's own earlier draft that kept Profile always-visible to
+    /// avoid reopening a documented 2026-10-06 regression -- "the owner
+    /// missed it the next day" when it was hidden on default then). The
+    /// coordinator's explicit instruction applies the SAME reduction here as
+    /// privacy/session/workbench: visible only on a non-default account or
+    /// mid-switch. The regression risk is RECORDED, not silently dropped --
+    /// if it recurs, the fix is reachability (fold a Profile switcher into
+    /// the "/" command menu or the merged provider pill), not reverting to
+    /// always-visible.
+    var profileHeaderControlVisible: Bool {
+        agentAccount != "default" || pendingAgentAccount != nil
+    }
+
+    @ViewBuilder func profileHeaderControl(compact: Bool) -> some View {
         if AgentAccountProfiles.supports(chatAgent) {
             DeferredMenu(
-                title: Self.profileHeaderTitle(
-                    current: agentAccount, pending: pendingAgentAccount),
+                title: (compact && pendingAgentAccount == nil) ? ""
+                    : ChatPaneView.compactHeaderValue(Self.profileHeaderTitle(
+                        current: agentAccount, pending: pendingAgentAccount), cap: 18),
                 symbolName: "person.crop.circle",
                 accessibilityLabel: pendingAgentAccount.map {
                     "Agent Profile \(agentAccount), switching to \($0) after the current turn"
                 } ?? "Agent Profile \(agentAccount)",
                 tint: ComposerChip.foreground,
+                density: ControlDensityPrefs.current,
                 contextItems: {
                     [.init(title: "Agent Settings…") {
                         model.openSettings(.agents)
@@ -611,88 +667,117 @@ struct ChatPaneView: View {
             agent: chatAgent)
     }
 
-    /// The ONE per-conversation configuration row: Loadout / privacy /
-    /// Profile / workbench lead the SAME row as the Agent/Model/Effort
-    /// pickers (owner, 2026-10-05: "why can't you consolidate that into this
-    /// row" -- these controls and that row were both "configure this chat",
-    /// just split across two rows). Lives in the composer now, not as a
-    /// standalone banner above the transcript -- the project name already
-    /// leads the pane's own title row one level up, and the chat tab strip
-    /// already distinguishes which conversation this is, so neither needed
-    /// repeating here. A per-agent badge was dropped too: the Agent picker's
-    /// own button already names the active agent, so a second capsule saying
-    /// the same thing was pure duplication. Live telemetry and the session
-    /// trailer ride at the far right, after the picker's own Spacer, the
-    /// same "compact, hover for detail" shape as the composer's existing
-    /// usage indicator (owner: showing MORE usage text up here read as a
-    /// redundant second copy of what the composer's usage chip already
-    /// covers on hover).
+    /// THE TOP STATUS STRIP (composer redesign, Mission: composer glass-dock
+    /// + two-tier strip, owner 2026-10-20; see commandem.toml for the full
+    /// decision trail across two coordinator review rounds). Replaces the
+    /// old `ViewThatFits` two-row fallback with ONE row on the shared glass
+    /// card: a handful of read-mostly pills, each opening its existing
+    /// picker/menu untouched.
     ///
-    /// At the pane's REAL width (measured live, ~720px split-pane) seven
-    /// controls plus trailing telemetry overflowed one row into either
-    /// mid-word wrapping ("Mod-/el") or silent truncation ("Provid…") --
-    /// `ViewThatFits` picks the fallback BEFORE either happens. The
-    /// fallback keeps every control on row one (the thing the owner asked
-    /// to consolidate); only telemetry + session, the lower-priority
-    /// trailing status text, drop to a second row.
-    private var leadingChatControls: some View {
-        HStack(spacing: 4) {
-            loadoutHeaderControl
-            privacyHeaderControl
-            profileHeaderControl
-            workbenchControls
-        }
-    }
-
-    /// Telemetry only. The session id used to trail here as well, and it
-    /// printed TWICE when the picked session differed from the live one (a
-    /// too-large pick resumed fresh: "Session a7ecfd87 a7a87311"). It now
-    /// lives where it belongs: the session menu (copyable) and the connection
-    /// dot's tooltip (click to copy) -- owner, 2026-10-08.
-    private var trailingChatStatus: some View {
-        HStack(spacing: Space.sm) {
-            Button {
-                showFind.toggle()
-                if showFind { DispatchQueue.main.async { findFieldFocused = true } } else { findQuery = "" }
-            } label: {
-                Image(systemName: "magnifyingglass")
-            }
-            .buttonStyle(.borderless)
-            .help("Find in conversation (⌘F)")
-            ChatHeaderTelemetry(chat: chat)
-        }
-    }
-
+    /// WIDTH comes from a `GeometryReader` wrapping the strip's content
+    /// DIRECTLY (not a `.background`-attached one feeding a round-tripped
+    /// `@State`, which round 2 convicted: every pill carries `.fixedSize()`,
+    /// so a background reader measured the PILLS' OWN wider-than-offered
+    /// width, and `compact` could never trigger at a narrow pane). Reading
+    /// `geo.size.width` synchronously, in the SAME body evaluation that
+    /// builds the pills, needs no render-pass timing to get right.
+    /// `ComposerStripMetrics.isCompact` turns it into the icon-only
+    /// threshold every pill's label reads; `showsLoadoutInline` is the
+    /// SECOND, narrower threshold below which even icon-only Loadout folds
+    /// WHOLE into the trailing "…" overflow menu rather than partially
+    /// rendering -- round 2's "drop whole chips, never partial ones."
+    /// Verified at 720pt and narrower (ComposerRedesignTests).
+    ///
+    /// CONTROL-COUNT REDUCTION (same Mission): Agent/Model/Effort/Mode/
+    /// auto-continue are now ONE pill (`ComposerProviderPill`); privacy,
+    /// profile, and the session pill render ONLY when non-default (see each
+    /// property's own doc comment).
     var chatContextHeader: some View {
-        ViewThatFits(in: .horizontal) {
-            ChatProviderPicker(agent: $chatAgent, model: $chatModel,
-                               commandemPath: model.commandemPath, effort: $chatEffort,
-                               account: agentAccount,
-                               canHandoff: !chat.messages.isEmpty,
-                               onHandoff: beginAgentHandoff,
-                               onOpenSettings: { model.openSettings(.agents) },
-                               leading: { AnyView(leadingChatControls) },
-                               trailing: { AnyView(trailingChatStatus) })
-            VStack(alignment: .leading, spacing: 2) {
-                ChatProviderPicker(agent: $chatAgent, model: $chatModel,
-                                   commandemPath: model.commandemPath, effort: $chatEffort,
-                                   account: agentAccount,
-                                   canHandoff: !chat.messages.isEmpty,
-                                   onHandoff: beginAgentHandoff,
-                                   onOpenSettings: { model.openSettings(.agents) },
-                                   leading: { AnyView(leadingChatControls) })
-                HStack(spacing: Space.sm) {
-                    Spacer(minLength: 0)
-                    trailingChatStatus
+        GeometryReader { geo in
+            let width = geo.size.width
+            let compact = ComposerStripMetrics.isCompact(width: width)
+            let showsLoadout = ComposerStripMetrics.showsLoadoutInline(width: width)
+            ScrollView(.horizontal, showsIndicators: false) {
+                // A SAFETY NET under the priority collapse above, not the
+                // primary mechanism: the collapse keeps the common case on
+                // one screen with no scrolling needed at all, and this
+                // guarantees that even a pathological combination (several
+                // rare conditional pills visible at once in a tiny pane)
+                // scrolls rather than clips -- the SAME overflow idiom this
+                // app's own toolbar/tab-strip already uses (ChatTabBarHost).
+                HStack(spacing: 4) {
+                    if showsLoadout { loadoutHeaderControl(compact: compact) } else { stripOverflowMenu }
+                    if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
+                    if profileHeaderControlVisible { profileHeaderControl(compact: compact) }
+                    workbenchControls(compact: compact)
+                    ComposerProviderPill(agent: $chatAgent, model: $chatModel,
+                                         commandemPath: model.commandemPath, effort: $chatEffort,
+                                         account: agentAccount,
+                                         canHandoff: !chat.messages.isEmpty,
+                                         onHandoff: beginAgentHandoff,
+                                         onOpenSettings: { model.openSettings(.agents) },
+                                         compact: compact,
+                                         mode: $mode, chat: chat, commandemModel: model,
+                                         onOpenSecuritySettings: { model.openSettings(.security) })
+                    ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
+                                            sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },
+                                            sessionLabel: sessionLabel, chatAgent: chatAgent, compact: compact)
+                        .equatable()
+                    Spacer(minLength: 6)
+                    // Quota, text size/zoom, and find all fold into the SAME
+                    // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
+                    // strip itself shows only the live connection dot + the
+                    // compact ctx%/cost readout.
+                    ChatHeaderTelemetry(chat: chat, compact: true, extra: { AnyView(overflowDetail) })
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
-                .padding(.bottom, 4)
+                .padding(.vertical, 5)
             }
         }
+        .frame(height: ComposerStripMetrics.stripHeight)
         // Cmd+F reaches this chat through FindShortcutController (a local
         // key monitor routing to findRequest). A hidden Button here never
         // fired in the running app, so it was removed rather than kept as
         // dead code.
+    }
+
+    /// The telemetry glyph's overflow content (composer redesign, coordinator
+    /// review 2026-10-20): quota/usage, the text-size (zoom) control, and
+    /// "Find in conversation" -- each previously its own always-visible top-
+    /// strip icon, now reachable only via the ONE glyph's click-to-open
+    /// popover. Built lazily (only when the popover is open), so this never
+    /// adds a subscription to the hot streaming path.
+    @ViewBuilder private var overflowDetail: some View {
+        Divider()
+        Text("Quota").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        if chatAgent == "claude" {
+            usageIndicator
+        } else if chatAgent == "codex" {
+            CodexQuotaIndicator(commandemPath: model.commandemPath,
+                                inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
+                                tokensReported: chat.tokenUsageReported,
+                                account: agentAccount)
+        } else {
+            Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
+                .font(.caption2).foregroundStyle(.secondary)
+                .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
+        }
+        Divider()
+        HStack {
+            Text("Text size").font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            appearanceMenu
+        }
+        Divider()
+        Button {
+            showFind.toggle()
+            if showFind { DispatchQueue.main.async { findFieldFocused = true } } else { findQuery = "" }
+        } label: {
+            Label("Find in conversation", systemImage: "magnifyingglass")
+        }
+        .buttonStyle(.plain)
+        .help("Find in conversation (⌘F)")
     }
 
     var body: some View {
@@ -1686,14 +1771,15 @@ struct ChatPaneView: View {
     // One compact checkout control in the pane toolbar. Claude's archive is
     // cwd-keyed, so only turn-based providers expose it; their resumed turns
     // accept an explicit cwd and preserve the conversation while moving work.
-    var workbenchControls: some View {
+    func workbenchControls(compact: Bool) -> some View {
         ChatWorkbenchControls(
             agent: chatAgent, info: workbenchInfo, active: chatWorkbench,
             workbenchBusy: workbenchBusy, chatBusy: chat.busy,
             commandemAvailable: model.commandemPath != nil,
             onEnable: { Task { await enableWorkbench() } },
             onLand: { Task { await landWorkbench() } },
-            onMain: { chatWorkbench = false })
+            onMain: { chatWorkbench = false },
+            compact: compact)
     }
 
     private func consumePendingDraft() {
@@ -2129,6 +2215,7 @@ extension ChatPaneView {
                             bubbleColorName: String, fontDesignName: String,
                             chatAutonomy: String, appearanceMode: String,
                             accentName: String, themeGeneration: Int,
+                            stripCompact: Bool = false,
                             suggestionEvidenceIDs: [String] = []) -> [AnyHashable] {
         [AnyHashable(project), AnyHashable(draft), AnyHashable(mode),
          AnyHashable(chatModel), AnyHashable(chatEffort), AnyHashable(chatAgent),
@@ -2143,6 +2230,7 @@ extension ChatPaneView {
          AnyHashable(bubbleColorName), AnyHashable(fontDesignName),
          AnyHashable(chatAutonomy), AnyHashable(appearanceMode),
          AnyHashable(accentName), AnyHashable(themeGeneration),
+         AnyHashable(stripCompact),
          AnyHashable(suggestionEvidenceIDs)]
     }
 

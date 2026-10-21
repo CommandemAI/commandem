@@ -216,7 +216,9 @@ final class ComposerAndToolbarAppearanceTests: XCTestCase {
             XCTAssertEqual(all.compactMap { $0 as? ProjectGroupChipBarView }.count, 1)
             XCTAssertEqual(all.compactMap { $0 as? ChatTabBarView }.count, 1)
             let tracks = all.compactMap { $0 as? ToolbarGlassTrackView }
-            XCTAssertEqual(tracks.count, 2, "actual project and chat toolbars mount; composer uses the shared raised-card role")
+            XCTAssertEqual(tracks.count, 3, "project toolbar, chat toolbar, AND the composer's own glass "
+                + "card now share ToolbarGlassTrackView (composer redesign, Mission: composer glass-dock "
+                + "+ two-tier strip -- the composer no longer draws a separate flat raised card)")
             let editor = try XCTUnwrap(all.compactMap { $0 as? ComposerTextView }.first)
             XCTAssertEqual(editor.accessibilityLabel(), "Message")
             XCTAssertTrue(editor.string.isEmpty)

@@ -49,6 +49,16 @@ struct DeferredMenu: NSViewRepresentable {
     let isGlyph: Bool
     let accessibilityLabel: String
     let tint: NSColor?
+    /// The density this trigger's font/symbol scale against (ControlDensityPrefs
+    /// name: "compact"/"regular"/"large"). Defaults to the live
+    /// `ControlDensityPrefs.current` -- the SAME default `.composerChip()`'s
+    /// own padding reads -- so a pre-existing call site that never passed one
+    /// (Home, Settings, ModeMenu's other hosts) stays in lockstep with its
+    /// own `.composerChip()` wrapper rather than drifting out of sync with
+    /// it (the AppKit font fixed while the SwiftUI padding scaled would be a
+    /// NEW inconsistency, not a fix). Composer call sites pass it explicitly
+    /// for clarity; the default already matches.
+    let density: String
     /// Optional secondary-click content. Like the primary menu, this is built
     /// only when opened; adding a settings shortcut therefore preserves the
     /// deferred menu's measured zero-item closed state.
@@ -63,6 +73,7 @@ struct DeferredMenu: NSViewRepresentable {
         self.isGlyph = false
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
+        self.density = ControlDensityPrefs.current
         self.contextItems = contextItems
         self.items = items
     }
@@ -74,7 +85,7 @@ struct DeferredMenu: NSViewRepresentable {
     /// 2026-10-08: "loadout and internal have a different design than the
     /// other buttons" -- the old accessory-bar bezel was the odd one out).
     init(title: String, symbolName: String? = nil, accessibilityLabel: String,
-         tint: NSColor? = nil,
+         tint: NSColor? = nil, density: String = ControlDensityPrefs.current,
          contextItems: (() -> [Item])? = nil,
          items: @escaping () -> [Item]) {
         self.symbolName = symbolName
@@ -82,6 +93,7 @@ struct DeferredMenu: NSViewRepresentable {
         self.isGlyph = false
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
+        self.density = density
         self.contextItems = contextItems
         self.items = items
     }
@@ -96,6 +108,7 @@ struct DeferredMenu: NSViewRepresentable {
         self.isGlyph = true
         self.accessibilityLabel = accessibilityLabel
         self.tint = tint
+        self.density = ControlDensityPrefs.current
         self.contextItems = contextItems
         self.items = items
     }
@@ -116,21 +129,37 @@ struct DeferredMenu: NSViewRepresentable {
             b.isBordered = false
             b.bezelStyle = .regularSquare
             b.font = NSFont.systemFont(ofSize: 15, weight: .medium)
-        } else if let title {
+        } else if let title, !title.isEmpty {
             // Chip look: borderless text (+ optional leading symbol); the
             // rounded fill comes from the SwiftUI `.composerChip()` wrapper so
             // it is the SAME shape the SwiftUI selectors draw.
             b.title = title
             b.isBordered = false
             b.bezelStyle = .regularSquare
-            b.font = NSFont.systemFont(ofSize: ComposerChip.fontSize)
+            b.font = NSFont.systemFont(ofSize: ComposerChip.fontSize(density: density))
             if let symbolName {
                 b.image = NSImage(systemSymbolName: symbolName,
                                   accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize,
+                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize(density: density),
                                                    weight: .regular))
                 b.imagePosition = .imageLeading
                 b.imageHugsTitle = true
+            }
+        } else if title != nil {
+            // The title-initializer's COMPACT form: an EXPLICIT empty title,
+            // not a missing one (composer redesign narrow-width collapse --
+            // ComposerStripMetrics.isCompact). Icon-only, but still scaled by
+            // the SAME chip density as the labeled form (unlike the bare
+            // symbolName-only initializer below, which was never a composer
+            // chip and keeps its own unscaled sizing).
+            b.isBordered = false
+            b.bezelStyle = .regularSquare
+            b.imagePosition = .imageOnly
+            if let symbolName {
+                b.image = NSImage(systemSymbolName: symbolName,
+                                  accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize(density: density),
+                                                   weight: .regular))
             }
         } else {
             b.isBordered = false
@@ -146,8 +175,10 @@ struct DeferredMenu: NSViewRepresentable {
         b.setContentHuggingPriority(.required, for: .horizontal)
         // Seed the applied-value cache to match what was just set.
         context.coordinator.appliedSymbol = symbolName
-        context.coordinator.appliedTitle = b.title.isEmpty ? nil : b.title
+        context.coordinator.appliedTitle = title
         context.coordinator.appliedTint = tint
+        context.coordinator.appliedDensity = density
+        context.coordinator.appliedCompact = (title?.isEmpty ?? false) && !isGlyph
         return b
     }
 
@@ -172,13 +203,48 @@ struct DeferredMenu: NSViewRepresentable {
             context.coordinator.appliedTint = tint
             b.contentTintColor = tint
         }
-        if let title {
-            let want = title
-            if context.coordinator.appliedTitle != want {
-                context.coordinator.appliedTitle = want
-                b.title = want
+        // A density change (the user flips Compact/Regular/Large in Settings
+        // while this exact button stays mounted) must re-scale the font + the
+        // leading symbol -- compared against the coordinator's own cache, the
+        // same no-AppKit-read discipline as every other field here.
+        let densityChanged = context.coordinator.appliedDensity != density
+        if densityChanged {
+            context.coordinator.appliedDensity = density
+            if title != nil {
+                b.font = NSFont.systemFont(ofSize: ComposerChip.fontSize(density: density))
             }
-        } else if let symbolName, context.coordinator.appliedSymbol != symbolName {
+        }
+        if let title, isGlyph {
+            if context.coordinator.appliedTitle != title {
+                context.coordinator.appliedTitle = title
+                b.title = title
+            }
+        } else if let title {
+            // The title-initializer's labeled vs. icon-only (empty-title)
+            // forms both land here. `compactChanged` catches the composer
+            // redesign's narrow-width collapse toggling an ALREADY-MOUNTED
+            // pill between them -- `appliedTitle`'s own content check alone
+            // would miss it on the FIRST toggle where the string goes from
+            // some label straight to "" or back, since imagePosition/
+            // imageHugsTitle must flip too, not just the title text.
+            let wasCompact = context.coordinator.appliedCompact
+            let nowCompact = title.isEmpty
+            let compactChanged = wasCompact != nowCompact
+            if context.coordinator.appliedTitle != title {
+                context.coordinator.appliedTitle = title
+                b.title = title
+            }
+            if compactChanged {
+                context.coordinator.appliedCompact = nowCompact
+                b.imagePosition = nowCompact ? .imageOnly : .imageLeading
+                b.imageHugsTitle = !nowCompact
+            }
+            if (densityChanged || compactChanged), let symbolName {
+                b.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize(density: density),
+                                                   weight: .regular))
+            }
+        } else if title == nil, context.coordinator.appliedSymbol != symbolName || densityChanged, let symbolName {
             context.coordinator.appliedSymbol = symbolName
             b.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)
         }
@@ -192,6 +258,8 @@ struct DeferredMenu: NSViewRepresentable {
         var appliedSymbol: String?
         var appliedTitle: String?
         var appliedTint: NSColor?
+        var appliedDensity: String?
+        var appliedCompact = false
         private var handlers: [MenuHandler] = []
         init(items: @escaping () -> [DeferredMenu.Item],
              contextItems: (() -> [DeferredMenu.Item])?) {
@@ -330,15 +398,36 @@ private final class SecondaryMenuButton: NSButton {
     }
 }
 
-/// The ONE chip shape every composer configuration control shares: Loadout,
-/// privacy, Profile, Agent, Model, Effort, and Tools. Before this, the
-/// AppKit-backed menus drew an accessory-bar bezel while the SwiftUI selectors
-/// drew a label plus a filled value, so one row mixed two designs (owner,
-/// 2026-10-08). Both now draw icon + value inside this fill; the control's
-/// name moves to the tooltip and VoiceOver, which is what condenses the row.
+/// The ONE pill shape every composer configuration control shares: Loadout,
+/// privacy, Profile, Agent/Model/Effort, Mode, and session. Before the
+/// composer redesign (Mission: composer glass-dock + two-tier strip, owner
+/// 2026-10-20), the AppKit-backed menus drew an accessory-bar bezel while the
+/// SwiftUI selectors drew a label plus a filled value -- one row, two
+/// designs (owner, 2026-10-08) -- and even after that fix the shape was a
+/// flat `RoundedRectangle(cornerRadius: 5)`, visually unrelated to the glass
+/// toolbar's capsule pills. Both now draw icon + value inside ONE capsule
+/// fill; the control's name moves to the tooltip and VoiceOver.
+///
+/// SCALED BY `ControlDensityPrefs`, not fixed (the design-notes "open
+/// question": `cd()` already scaled attach/Stop/Send against the density
+/// pref while this chip's font/symbol/padding stayed fixed constants, so
+/// Compact/Regular/Large visibly un-aligned the composer row). `fontSize`/
+/// `symbolSize` are now density-scaled FUNCTIONS -- called from both this
+/// SwiftUI modifier and `DeferredMenu`'s AppKit side (which has no SwiftUI
+/// environment to read density from, so it takes the resolved density name
+/// as an explicit parameter instead). `ControlDensityPrefs.current` is a
+/// direct UserDefaults read (no @AppStorage subscription of its own), the
+/// same "safe to call from a render leaf" pattern `AgentIdentityPrefs.name`
+/// already uses; it refreshes correctly because every composer call site
+/// sits under `ChatPaneView`'s own `@AppStorage(ControlDensityPrefs.key)`,
+/// which re-evaluates this whole subtree on a density change.
 struct ComposerChip: ViewModifier {
-    static let fontSize: CGFloat = 11
-    static let symbolSize: CGFloat = 9
+    static func fontSize(density: String = ControlDensityPrefs.current) -> CGFloat {
+        ControlDensityPrefs.scaled(11, for: density)
+    }
+    static func symbolSize(density: String = ControlDensityPrefs.current) -> CGFloat {
+        ControlDensityPrefs.scaled(9, for: density)
+    }
 
     /// The imported theme's foreground (else the system label color), pinned
     /// explicitly: an unpinned borderless NSButton title dims to the inactive
@@ -348,14 +437,20 @@ struct ComposerChip: ViewModifier {
         ThemeStore.current.map { NSColor(Color(hex: $0.foreground)) } ?? .labelColor
     }
 
+    var density: String = ControlDensityPrefs.current
+
     func body(content: Content) -> some View {
+        let h = ControlDensityPrefs.scaled(7, for: density)
+        let v = ControlDensityPrefs.scaled(3, for: density)
         content
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .padding(.horizontal, h)
+            .padding(.vertical, v)
             // A translucent primary fill rather than Surface.elevated: in the
             // composer the elevated surface matched the inset it sits on, so
             // the chip shape disappeared and only the text spacing remained.
-            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+            // Capsule (not a fixed-radius rect): one pill language shared with
+            // the toolbar's glass chips, every control the same corner style.
+            .background(Color.primary.opacity(0.08), in: Capsule())
     }
 }
 

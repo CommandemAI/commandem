@@ -64,6 +64,14 @@ struct ChatWorkbenchControls: View {
     let onEnable: () -> Void
     let onLand: () -> Void
     let onMain: () -> Void
+    /// Composer redesign narrow-width collapse (coordinator review round 2,
+    /// 2026-10-20): the inactive/"enable" state was a bare stacked-layers
+    /// icon with NO text at any width -- "an icon-only chip at full width
+    /// is ambiguous" (mistaken for account/profile in review). A short
+    /// "Workbench" label now rides alongside it except when compact, where
+    /// icon-only matches every other pill's narrow-width form; the tooltip
+    /// and accessibility label were already there and are unchanged.
+    var compact: Bool = false
 
     var body: some View {
         if agent != "claude" && agent != "local" {
@@ -71,13 +79,13 @@ struct ChatWorkbenchControls: View {
                 // The header's chip shape (ComposerChip), tinted purple to
                 // keep "you are in a workbench" visible at a glance.
                 Text(info?.branch ?? "agent/\(agent)")
-                    .font(.system(size: ComposerChip.fontSize).monospaced().weight(.semibold))
+                    .font(.system(size: ComposerChip.fontSize()).monospaced().weight(.semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.purple.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
                     .help(info?.detail ?? "Running in the agent workbench")
                 Button(action: onLand) {
                     Image(systemName: "arrow.triangle.merge")
-                        .font(.system(size: ComposerChip.fontSize))
+                        .font(.system(size: ComposerChip.fontSize()))
                         .composerChip()
                 }
                 .buttonStyle(.borderless)
@@ -87,7 +95,7 @@ struct ChatWorkbenchControls: View {
                       : "Land this workbench onto \(info?.trunk ?? "trunk")")
                 Button(action: onMain) {
                     Image(systemName: "arrow.uturn.backward.circle")
-                        .font(.system(size: ComposerChip.fontSize))
+                        .font(.system(size: ComposerChip.fontSize()))
                         .composerChip()
                 }
                 .buttonStyle(.borderless)
@@ -95,9 +103,12 @@ struct ChatWorkbenchControls: View {
                 .help("Return this provider to the main checkout")
             } else {
                 Button(action: onEnable) {
-                    Image(systemName: "square.stack.3d.up")
-                        .font(.system(size: ComposerChip.fontSize))
-                        .composerChip()
+                    HStack(spacing: 3) {
+                        Image(systemName: "square.stack.3d.up")
+                        if !compact { Text("Workbench") }
+                    }
+                    .font(.system(size: ComposerChip.fontSize()))
+                    .composerChip()
                 }
                 .buttonStyle(.borderless)
                 .disabled(workbenchBusy || chatBusy || !commandemAvailable)

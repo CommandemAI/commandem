@@ -478,12 +478,22 @@ extension ChatPaneView {
         .padding(Space.sm)
     }
 
-    // The composer's bottom bar, extracted whole so it can render behind the
-    // isolation boundary above (or inline, pref off) without duplication.
+    // The composer's bottom bar -- THE CLEAN INPUT ROW (composer redesign,
+    // Mission: composer glass-dock + two-tier strip, owner 2026-10-20):
+    // the combined "+" (attach + commands) menu, mic, and the round Send/
+    // Stop button. Everything that moved UP into the top strip
+    // (`chatContextHeader`): Shared permissions (redundant with the "+"
+    // menu's own "Permissions > Shared permissions…" entry -- removed
+    // outright, not moved, since that menu already carried it), usage/
+    // quota telemetry, the text-size zoom control, and the Mode/auto-
+    // continue/session cluster. The standalone attach ("+") icon button is
+    // ALSO gone (coordinator review round 2, clutter-budget item): its
+    // action is now the FIRST entry inside the combined menu below, which
+    // took over the "+" glyph itself. Extracted whole so it can render
+    // behind the isolation boundary above (or inline, pref off) without
+    // duplication.
     @ViewBuilder func bottomBar(canSend: Bool) -> some View {
         HStack(spacing: 6) {
-            attachButton
-            SharedPermissionsButton(commandemPath: model.commandemPath)
             ComposerCommandMenu(project: project, chat: chat,
                                 state: ComposerChatState(chat), model: model,
                                 chatAgent: $chatAgent, chatModel: $chatModel,
@@ -495,37 +505,29 @@ extension ChatPaneView {
                                 forkConversation: forkConversation,
                                 exportConversation: exportConversation, mode: $mode, sessions: sessions)
                 .equatable()
-            if chatAgent == "claude" {
-                usageIndicator
-            } else if chatAgent == "codex" {
-                CodexQuotaIndicator(commandemPath: model.commandemPath,
-                                    inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
-                                    tokensReported: chat.tokenUsageReported,
-                                    account: agentAccount)
-            } else {
-                Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
-            }
             Spacer(minLength: 8)
-            // The text-size (zoom) control lives with the bottom-bar
-            // controls (where utility buttons belong), left of mode/
-            // session; Send stays in the actual bottom-right corner.
-            appearanceMenu
-            ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
-                                    sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent }, sessionLabel: sessionLabel, chatAgent: chatAgent)
-                .equatable()
+            // Quick Answer stays beside Send/Stop (not a "configuration"
+            // control the top strip owns, and not one of the redesign's
+            // named four input-row items either) -- it is a conditional
+            // ACTION alternative to Send that only ever appears mid-turn,
+            // so it belongs in the action cluster it modifies. Disclosed
+            // deviation from the literal "attach, /, mic, Send/Stop only"
+            // phrasing; see the Mission notes.
             sidecarButton
-            // Mic sits HERE, not in the left utility cluster (owner:
-            // "i don't like the positioning of the mic button"). Dictation
-            // produces the draft you are about to send, so it belongs
-            // beside the send action rather than next to attach/commands.
-            VoiceInputButton(draft: $draft,
-                             spokenLoopArmed: $spokenTurnLoop,
-                             listenTrigger: $spokenListenTrigger,
-                             project: project,
-                             commandemPath: model.commandemPath) {
-                model.openSettings(.audio)
+            // Mic shows only while the draft is empty (control-count
+            // reduction item 4): Send already always owns the primary
+            // action slot once there is text to send, so a mic icon beside
+            // a non-empty draft was a control with nothing left to say.
+            // Dictation still reaches the SAME draft via the slash menu's
+            // existing affordances if dictation is wanted mid-edit.
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VoiceInputButton(draft: $draft,
+                                 spokenLoopArmed: $spokenTurnLoop,
+                                 listenTrigger: $spokenListenTrigger,
+                                 project: project,
+                                 commandemPath: model.commandemPath) {
+                    model.openSettings(.audio)
+                }
             }
             composerActionButton(canSend: canSend)
         }
@@ -541,13 +543,20 @@ extension ChatPaneView {
         "project", "agent", "account", "model", "effort", "mode", "pick", "sessionLabel",
         "canSend", "switchOnFlag", "flagFallback", "models", "efforts",
         "sessionsIdentity", "promptTokens", "outputTokens", "tokensReported",
-        "appearanceMode", "accentName", "themeGeneration",
+        "appearanceMode", "accentName", "themeGeneration", "controlDensityName",
     ]
 
     /// Every BY-VALUE capture the bar's content reads from the outer view --
     /// a stale one would freeze on screen (the IsolatedHost contract), so
     /// each is a key component. chat/model are observable REFERENCES and stay
     /// live inside the host without re-keying. Pure builder, unit-testable.
+    ///
+    /// `controlDensityName` ADDED by the composer redesign: the shrunk bottom
+    /// row still scales attach/mic/Send via `cd()` (ControlDensityPrefs), and
+    /// this key was missing it even before the redesign -- a density change
+    /// while the isolated bottom bar was mounted left those controls stale
+    /// until some OTHER key field happened to change. Fixed here, alongside
+    /// the row this bar now renders actually needing it.
     static func makeBottomBarKey(project: String, agent: String, account: String, model: String,
                                  effort: String, mode: String, pick: SessionPick,
                                  sessionLabel: String, canSend: Bool,
@@ -556,11 +565,12 @@ extension ChatPaneView {
                                  sessionsIdentity: String,
                                  promptTokens: Int, outputTokens: Int,
                                  tokensReported: Bool, appearanceMode: String,
-                                 accentName: String, themeGeneration: Int) -> [AnyHashable] {
+                                 accentName: String, themeGeneration: Int,
+                                 controlDensityName: String) -> [AnyHashable] {
         [project, agent, account, model, effort, mode, pick, sessionLabel,
          canSend, switchOnFlag, flagFallback, models, efforts,
          sessionsIdentity, promptTokens, outputTokens, tokensReported,
-         appearanceMode, accentName, themeGeneration]
+         appearanceMode, accentName, themeGeneration, controlDensityName]
     }
 
     private func bottomBarKey(canSend: Bool) -> [AnyHashable] {
@@ -578,7 +588,8 @@ extension ChatPaneView {
             promptTokens: chat.promptTokens, outputTokens: chat.outputTokens,
             tokensReported: chat.tokenUsageReported,
             appearanceMode: composerAppearanceMode, accentName: composerAccentName,
-            themeGeneration: composerThemeGeneration)
+            themeGeneration: composerThemeGeneration,
+            controlDensityName: ControlDensityPrefs.effective(controlDensityName))
     }
 
     // rewindBar appears only while edit-rewind is active. It shows which
@@ -717,7 +728,10 @@ extension ChatPaneView {
     // single cryptic ring that showed one number with no reset (owner: the
     // indicator was "abysmal", "the info is not useful"). Exact % when harvested,
     // else a traffic-light dot; a click opens the full breakdown with resets.
-    private var usageIndicator: some View {
+    // internal (not private): moved into chatContextHeader's top strip
+    // (CommandemChatPane.swift, a different file/extension of ChatPaneView)
+    // by the composer redesign.
+    var usageIndicator: some View {
         let windows = claudeQuotaWindows
         return Button { showUsageDetail.toggle() } label: {
             HStack(spacing: 6) {
@@ -827,87 +841,76 @@ extension ChatPaneView {
     // the Settings sheet uses, so the two stay in lockstep. (Font DESIGN
     // stays in Settings -- the composer control is just the zoom the user
     // reaches for.)
-    private var appearanceMenu: some View {
+    // internal (not private): moved into chatContextHeader's top strip
+    // (CommandemChatPane.swift, a different file/extension of ChatPaneView)
+    // by the composer redesign.
+    var appearanceMenu: some View {
         ZoomControl(sizeName: $fontSizeName, sizes: ChatAppearancePrefs.fontSizes)
             .fixedSize()
             .accessibilityLabel("Chat text size")
     }
 
 
-    // The primary composer button: a filled rounded square that sends when
-    // idle and morphs into a stop square while a turn is in flight. This is
-    // the SOLE stop control while busy (the duplicate header Stop was
-    // removed in c543132; the upper bar only shows "End" when connected and
-    // idle). The filled square with a knocked-out glyph mirrors claude.
-    // Send is ALWAYS present, to the RIGHT of Stop (owner request
-    // 2026-07-29). They used to swap, so mid-turn the composer offered no
-    // send affordance at all -- even though claude queues a mid-turn
-    // message as the next turn, which is exactly the "type your follow-up
-    // while it works" flow. Stop now appears only while busy, and Send
-    // sits beside it permanently.
+    // The primary composer button (composer redesign, control-count
+    // reduction item 4): ONE round, icon-only button -- Send when idle,
+    // Stop while a turn is in flight -- never both side by side. This is a
+    // DELIBERATE, EXPLICIT reversal of the 2026-07-29 "Send is ALWAYS
+    // present, to the right of Stop" decision recorded below (kept for the
+    // historical record), made by the same owner on 2026-10-20: typing a
+    // mid-turn follow-up and pressing plain Return still delivers it as the
+    // next turn exactly as before (`ComposerField`'s own Return handling,
+    // untouched by this button) -- what's gone is only the SEPARATE visible
+    // Send glyph sitting beside Stop, and with it the standalone ⌘-Return
+    // global shortcut while busy (Return inside the field is unaffected).
+    //
+    // Historical note (2026-07-29, superseded above): "They used to swap,
+    // so mid-turn the composer offered no send affordance at all -- even
+    // though claude queues a mid-turn message as the next turn." That
+    // concern is addressed differently now (the keyboard path, not a
+    // second button) rather than reopened blind.
     @ViewBuilder
     private func composerActionButton(canSend: Bool) -> some View {
-        HStack(spacing: 6) {
-            if chat.busy { stopButton }
-            sendButton(canSend: canSend)
+        Group {
+            if chat.busy {
+                Button {
+                    stopGenerating()
+                } label: {
+                    Image(systemName: "stop.fill")
+                        .font(ChatAppearancePrefs.chromeFont(cd(13)))
+                        .foregroundStyle(Color(nsColor: .textBackgroundColor))
+                        .frame(width: cd(32), height: cd(32))
+                        .background(Circle().fill(Color.primary))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop generating")
+                .help("Stop generating (keeps the session; the current reply is abandoned). Type a follow-up and press Return to send it as the next turn.")
+            } else {
+                let glyph: Color = canSend ? Color.white : Color.secondary
+                let fill: AnyShapeStyle = canSend
+                    ? AnyShapeStyle(Color.accentColor)
+                    : AnyShapeStyle(Color.secondary.opacity(0.20))
+                Button(action: submit) {
+                    Image(systemName: "arrow.up")
+                        .font(ChatAppearancePrefs.chromeFont(cd(14), weight: .bold))
+                        .foregroundStyle(glyph)
+                        .frame(width: cd(32), height: cd(32))
+                        .background(Circle().fill(fill))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Send message")
+                .help("⏎ send · ⇧⏎ newline")
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!canSend)
+            }
         }
         // The composer bar is deliberately dense, especially when two project
         // panes share the window. SwiftUI otherwise compresses this trailing
-        // cluster before several Menu-backed controls and turns "Send" into
-        // "Se…". Preserve the primary action's intrinsic width; controls to
-        // its left can yield their optional labels first.
+        // cluster before several Menu-backed controls; preserve the primary
+        // action's intrinsic size, never let it shrink.
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(2)
-    }
-
-    @ViewBuilder
-    private var stopButton: some View {
-        Group {
-            Button {
-                stopGenerating()
-            } label: {
-                Image(systemName: "stop.fill")
-                    .font(ChatAppearancePrefs.chromeFont(cd(13)))
-                    .foregroundStyle(Color(nsColor: .textBackgroundColor))
-                    .frame(width: cd(30), height: cd(30))
-                    .background(RoundedRectangle(cornerRadius: Radius.md).fill(Color.primary))
-                    .contentShape(RoundedRectangle(cornerRadius: Radius.md))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Stop generating")
-            .help("Stop generating (keeps the session; the current reply is abandoned).")
-        }
-    }
-
-    @ViewBuilder
-    private func sendButton(canSend: Bool) -> some View {
-        Group {
-            // A clearly-labeled "Send" button (not a bare icon): always
-            // visible, dimmed until there's something to send so the affordance
-            // is obvious even on an empty composer.
-            let glyph: Color = canSend ? Color.white : Color.secondary
-            let fill: AnyShapeStyle = canSend
-                ? AnyShapeStyle(Color.accentColor)
-                : AnyShapeStyle(Color.secondary.opacity(0.20))
-            Button(action: submit) {
-                HStack(spacing: Space.xs) {
-                    Text("Send")
-                        .font(ChatAppearancePrefs.chromeFont(cd(14), weight: .semibold))
-                        .lineLimit(1)
-                    Image(systemName: "arrow.up").font(ChatAppearancePrefs.chromeFont(cd(13), weight: .bold))
-                }
-                .foregroundStyle(glyph)
-                .frame(height: cd(30))
-                .padding(.horizontal, cd(12))
-                .background(RoundedRectangle(cornerRadius: Radius.md).fill(fill))
-                .contentShape(RoundedRectangle(cornerRadius: Radius.md))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Send message")
-            .help("⏎ send · ⇧⏎ newline")
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!canSend)
-        }
     }
 
     // The history RING (shell/Cursor idiom). Up (historyPrev) walks BACK through
