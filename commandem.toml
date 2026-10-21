@@ -22710,6 +22710,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Bounded dispatch Mission linkage qualified 2026-10-21: orchestrate task/goal and conduct omitted --mission despite existing shared run/receipt seam. Current-source public baseline62IDs8healthyPASS54missing-flagFAIL -> identical62GREEN; fake-worker actual CLI proves canonical/legacy MissionRef on every expected AgentRun and matching final receipt, no model calls. Explicit reference requires exactly one selected project and current durable Mission; invalid/dangling/cross-project refs fail before provider/dispatch/detach. No-flag cross-project/detach behavior retained; added-worker attribution rechecked; op frozen routes preserved. Strengthened final affected race123IDs/28tops allPASS, help goldens31PASS, design/reference guardsPASS, scopedvet0/privatebuild0. Generated Markdown includesflags; actualmanJSON unchanged vs frozen summarycontract, narrowHTMLguidance updated. Normal commit/coordinatorhost integration separate. Only this bounded childdone; broad parentNOW, no native/install/provider/fullsuite/push."
     at = "2026-10-21T20:13:33Z"
 
+  [[mission.task]]
+    id = "t-77b66462"
+    title = "Join recorded stage-local operation gate verdicts into Mission step/trust with identity, integrity and batched-read controls."
+    done = true
+
+  [[mission.task]]
+    id = "t-a47043ce"
+    title = "Complete the preregistered fleet latency comparison after Unit 3 fixes aggregate-board workbench duplication; preserve failed measurement reports."
+    done = false
+
+  [[mission.comment]]
+    text = "Operation verdict display source qualification: unchanged-source store-to-display baseline had five intended failures (honest/vacuous/rejected-branch all build/ungated), then the same five IDs passed. Stage-local typed verdict join requires frozen Mission binding, modern matching contract evidence, consistent claims/checks and eligible baseline REJECTED plus branch PASSED; conflicting duplicates and dishonest evidence warn. Independent source review clear; 97 internal and 17 CLI/e2e identities passed under race, scoped vet and private Go build passed. Land scan spy preserves one uncached/one cold/zero extra warm scans; receipt, Land and Done semantics retained. Fleet timing is INCOMPLETE: initial fingerprint budget refused before CLI; metadata justified one recorded repair, but its first baseline invocation hit an unidentified output-stream bound and was killed/reaped. No completed A/B pair, candidate timing, warm repetition or latency claim. Both negative reports retained; pending child records the output diagnostic/performance work. Source only; coordinator integration and distribution separate; parent remains now."
+    at = "2026-10-21T20:37:49Z"
+
 [[mission]]
   id = "m-cbf4e861"
   title = "Make privacy refusals actionable and owner overrides explicit"

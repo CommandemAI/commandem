@@ -25,6 +25,8 @@ package missionstep
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -165,14 +167,17 @@ type Result struct {
 // MissionRef string. Doing that indexing once per project (not once per
 // Mission) is what keeps a fleet-wide roadmap render from re-scanning every
 // operation's every lane for every one of a project's Missions.
+// VerdictByMission is the corresponding stage-local lane/verdict join,
+// gathered once from those same operations by VerdictIndex.
 type Input struct {
-	Project       registry.ProjectConfig
-	Mission       registry.Mission
-	Runs          []agents.AgentRun
-	Receipts      []agents.Receipt
-	Anchors       []sessiongraph.Anchor
-	LaneByMission map[string][]operation.Lane
-	Land          LandInfo
+	Project          registry.ProjectConfig
+	Mission          registry.Mission
+	Runs             []agents.AgentRun
+	Receipts         []agents.Receipt
+	Anchors          []sessiongraph.Anchor
+	LaneByMission    map[string][]operation.Lane
+	VerdictByMission map[string][]LaneVerdictEvidence
+	Land             LandInfo
 	// EarliestTrailerAt is the earliest commit (anywhere in the project's
 	// scanned history) carrying a valid `Mission: m-xxxxxxxx` trailer --
 	// the repo-wide cutoff the declared-done override uses to tell a
@@ -272,6 +277,174 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 	}
 }
 
+// operationVerdictProblem checks the recorded integrator's admission facts,
+// not a new evaluation or an authorization to merge. Historical preflight
+// freshness and the current filesystem cannot invalidate a past evaluation.
+// Do not apply ValidateResult here: Evaluate copies declared check EvidenceIDs
+// even when no artifact Evidence row exists (command checks and absent
+// baseline artifacts are normal examples). Nor must all claims pass under
+// AggregateAny. The integrator's typed overall statuses retain that policy.
+func operationVerdictProblem(item LaneVerdictEvidence, project, missionRef string) string {
+	lane, verdict := item.Lane, item.Verdict
+	if item.Ambiguous {
+		return "multiple integration verdicts name the same lane"
+	}
+	if item.OperationSchema > operation.CurrentSchemaVersion {
+		return "operation schema is newer than this reader understands"
+	}
+	ref, ok := roadmap.ParseRef(lane.MissionRef)
+	if !ok || ref.ID == "" || ref.String() != lane.MissionRef || lane.MissionRef != missionRef || lane.Project != project || ref.Project != lane.Project {
+		return "lane does not name this exact durable project Mission"
+	}
+	if lane.ID == "" || verdict.LaneID != lane.ID {
+		return "verdict does not name its bound lane"
+	}
+	contract := lane.GateContract
+	if contract == nil {
+		return "no frozen Mission outcome gate is bound to the recorded verdict"
+	}
+	if contract.SchemaVersion != gatecontract.SchemaVersion || contract.Revision == "" || len(gatecontract.ValidateContract(*contract)) != 0 {
+		return "frozen Mission outcome gate is invalid or has an unsupported schema"
+	}
+	if contract.Project != project || (contract.MissionRef != "" && contract.MissionRef != missionRef) || (contract.MissionRef == "" && contract.ID != ref.ID) {
+		return "frozen outcome gate does not match the lane's Mission"
+	}
+	if !verdict.Eligible || !verdict.BaseFailed || !verdict.BranchPassed || strings.TrimSpace(verdict.Reason) != "" {
+		if verdict.Reason != "" {
+			return "integrator refused the gate evidence: " + verdict.Reason
+		}
+		return "integrator did not record an eligible, baseline-rejected and branch-passed gate"
+	}
+	for _, result := range []*gatecontract.GateResult{verdict.BaseGate, verdict.BranchGate} {
+		if result == nil {
+			return "typed baseline or branch outcome gate evidence is missing"
+		}
+		if result.Format != gatecontract.ResultFormat || result.SchemaVersion != gatecontract.SchemaVersion || result.Legacy != nil {
+			return "outcome gate result is not a supported modern result"
+		}
+		if result.ContractID != contract.ID || result.ContractRevision != contract.Revision || result.Aggregation != contract.Aggregation {
+			return "outcome gate result does not match the frozen contract ID, revision and aggregation"
+		}
+		if problem := operationResultProblem(result, contract); problem != "" {
+			return problem
+		}
+	}
+	if verdict.BaseGate.Status != gatecontract.ResultRejected || verdict.BranchGate.Status != gatecontract.ResultPassed {
+		return fmt.Sprintf("outcome gate must reject baseline and pass branch (recorded %s / %s)", verdict.BaseGate.Status, verdict.BranchGate.Status)
+	}
+	return ""
+}
+
+// operationResultProblem checks invariants of Evaluate's recorded output,
+// without demanding an artifact row for each declared observation reference.
+// Claims/checks bind to the frozen definition and their recorded statuses must
+// aggregate as Evaluate does. This cannot authenticate bytes or establish that
+// a command really ran; it prevents contradictory records from granting proof.
+func operationResultProblem(result *gatecontract.GateResult, contract *gatecontract.GateContract) string {
+	if len(result.Claims) != len(contract.Claims) || len(result.ProtectedInputs) != len(contract.ProtectedInputs) {
+		return "outcome gate result is missing or adds frozen claims or protected inputs"
+	}
+	passed, failure := 0, gatecontract.ResultRejected
+	for i, claim := range result.Claims {
+		definition := contract.Claims[i]
+		if claim.ClaimID != definition.ID || claim.Statement != definition.Statement || len(claim.Checks) != len(definition.Checks) {
+			return "outcome gate claim does not match its frozen definition"
+		}
+		claimStatus := gatecontract.ResultPassed
+		for j, check := range claim.Checks {
+			authored := definition.Checks[j]
+			hash, err := authored.Hash()
+			if err != nil || check.CheckID != authored.ID || check.CheckHash != hash || !slices.Equal(check.EvidenceIDs, authored.EvidenceIDs) {
+				return "outcome gate check does not match its frozen ID, hash and evidence references"
+			}
+			switch check.Status {
+			case gatecontract.ResultPassed, gatecontract.ResultRejected, gatecontract.ResultInfrastructureError, gatecontract.ResultInconclusive:
+			default:
+				return "outcome gate check has a status the evaluator cannot produce"
+			}
+			switch authored.Kind {
+			case gatecontract.CheckCommand, gatecontract.CheckTest:
+				if check.Status == gatecontract.ResultInconclusive {
+					return "executable outcome gate check has an impossible status"
+				}
+				// ExitCode is optional on stored results. Check a recorded
+				// observation for contradictions without requiring historical
+				// records to have retained that observation.
+				if check.ExitCode != nil && check.Status != gatecontract.ResultInfrastructureError {
+					want := 0
+					if authored.Expected.ExitCode != nil {
+						want = *authored.Expected.ExitCode
+					}
+					if (check.Status == gatecontract.ResultPassed) != (*check.ExitCode == want) {
+						return "outcome gate check status contradicts its recorded exit code"
+					}
+				}
+			case gatecontract.CheckManualReview:
+				if check.Status != gatecontract.ResultInconclusive {
+					return "manual outcome gate check did not record required review"
+				}
+			case gatecontract.CheckArtifact:
+				if check.Status == gatecontract.ResultInconclusive {
+					return "artifact outcome gate check has an impossible status"
+				}
+			case gatecontract.CheckDiff:
+				if check.Status != gatecontract.ResultPassed && check.Status != gatecontract.ResultRejected {
+					return "diff outcome gate check has an impossible status"
+				}
+			}
+			if claimStatus == gatecontract.ResultPassed && check.Status != gatecontract.ResultPassed {
+				claimStatus = check.Status
+			}
+		}
+		if claim.Status != claimStatus {
+			return "outcome gate claim status contradicts its recorded checks"
+		}
+		if claimStatus == gatecontract.ResultPassed {
+			passed++
+		} else if claimStatus == gatecontract.ResultInfrastructureError {
+			failure = gatecontract.ResultInfrastructureError
+		} else if claimStatus == gatecontract.ResultInconclusive && failure != gatecontract.ResultInfrastructureError {
+			failure = gatecontract.ResultInconclusive
+		}
+	}
+	status := gatecontract.ResultPassed
+	switch contract.Aggregation {
+	case gatecontract.AggregateAny:
+		if passed == 0 {
+			status = failure
+		}
+	case gatecontract.AggregateManualReview:
+		status = gatecontract.ResultInconclusive
+	default:
+		if passed != len(result.Claims) {
+			status = failure
+		}
+	}
+	for i, input := range result.ProtectedInputs {
+		definition := contract.ProtectedInputs[i]
+		if input.Kind != definition.Kind || input.Path != definition.Path || input.ExpectedSHA256 != definition.SHA256 {
+			return "outcome gate protected input does not match its frozen definition"
+		}
+		switch input.Status {
+		case gatecontract.InputUnchanged:
+		case gatecontract.InputChanged, gatecontract.InputMissing:
+			status = gatecontract.ResultTampered
+		default:
+			return "outcome gate protected input has an unknown status"
+		}
+	}
+	// Evaluate alone applies the unchanged-worktree vacuous override. The
+	// eligible baseline/branch pair is checked separately; allow that status
+	// here only when the unmodified aggregate would otherwise have passed.
+	if result.Status == gatecontract.ResultVacuous && status == gatecontract.ResultPassed {
+		return ""
+	}
+	if result.Status != status {
+		return "outcome gate status contradicts its recorded claims or protected inputs"
+	}
+	return ""
+}
+
 func gatherEvidence(in Input, refStr string) evidence {
 	var ev evidence
 
@@ -302,15 +475,30 @@ func gatherEvidence(in Input, refStr string) evidence {
 		if ev.runRef == "" {
 			ev.runRef = lane.RunID
 		}
-		// Lane.GateContract is the AUTHORED definition (what WOULD be
-		// checked), not a run result -- it does not by itself establish
-		// Verify. Lane-level gate-pass evidence lives in operation.
-		// LaneVerdict (Stage.Integration), a second data source this slice
-		// does not yet join; an op-run Mission's Verify evidence still comes
-		// through its receipt(s) above. Recorded here, not silently assumed.
+		// The authored definition alone is not a run result. Only the
+		// separately joined integration verdict below can establish Verify.
 		if lane.State == operation.LaneIntegrated && lane.Branch != "" {
 			ev.reasons = append(ev.reasons, "op lane integrated (landed via "+lane.Branch+")")
 		}
+	}
+	for _, item := range in.VerdictByMission[refStr] {
+		ev.buildHeld = true
+		if ev.runRef == "" {
+			ev.runRef = item.Lane.RunID
+		}
+		context := fmt.Sprintf("op %s stage %d lane %s", item.OperationID, item.StageIndex, item.Lane.ID)
+		if problem := operationVerdictProblem(item, in.Project.Name, refStr); problem != "" {
+			ev.integrityProblem = true
+			ev.reasons = append(ev.reasons, context+": "+problem)
+			if ev.gate == nil {
+				ev.gate = item.Verdict.BranchGate
+			}
+			continue
+		}
+		ev.verifyHeld = true
+		ev.verifySource = SourceGate
+		ev.gate = item.Verdict.BranchGate
+		ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch")
 	}
 
 	return ev

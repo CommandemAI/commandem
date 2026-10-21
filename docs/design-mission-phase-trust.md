@@ -3,7 +3,7 @@ mission_id: m-fed79cd3
 ---
 # Mission 2026-10-21 design: a derived Mission step track + quiet trust vocabulary
 
-Status: design only. No product code in this unit.
+Status: design record; implementation and qualification addenda follow below.
 
 ## Trigger and evidence
 
@@ -646,3 +646,89 @@ two authored HTML paragraphs document the flag. Ordinary commit hooks and
 coordinator integration are separate receipts. Only bounded child
 `t-39a96319` closes; the parent stays open for remaining trust rendering and
 evidence joins.
+
+
+## Operation verdict evidence join (2026-10-21)
+
+Trigger and evidence: an operation could retain a frozen Mission gate and a
+real baseline/branch evaluation, yet the Mission step stayed at Build/ungated
+because the display joined lanes but omitted Stage.Integration.LaneVerdicts.
+Five deterministic store-to-display controls exercised the existing APIs,
+without receipts or provider calls. On the unchanged production source they
+failed for the intended missing-join mechanism (29.301 seconds): an honest
+verdict was not verified, vacuous/dishonest verdicts lacked the integrity cue,
+and repeated lane IDs retained the same missing evidence. The authored-only
+control remained unevaluated. The same five test IDs passed after treatment
+(63.555 seconds). These elapsed times describe separate qualification runs,
+not a performance comparison.
+
+Mechanism and change: index verdicts once from the already-loaded operations,
+joining LaneID strictly within its containing stage. Preserve frozen lane
+binding and operation/stage provenance; orphan or ambiguous lane associations
+cannot invent a Mission link. Duplicate verdicts for one lane remain an
+integrity warning, regardless of their order. A modern baseline REJECTED and
+branch PASSED pair establishes Verify/verified with source gate only when its
+frozen contract binding, revision, eligibility, flags, claim/check identities,
+hashes and recorded outcome aggregation agree. The display retains the branch
+GateResult. Vacuous, dishonest, refused or contradictory records surface the
+integrity cue. An authored contract or healthy stacked suite alone does not
+establish verification.
+
+Validation: all internal/missionstep race checks passed: 97 test IDs across
+40 top-level tests in 11.543 seconds. Expanded controls cover malformed and
+future metadata, duplicate verdicts in both orders, sibling isolation,
+protected-input and exit-observation contradictions, actual evaluator output,
+AggregateAny with a rejected claim, Mission-ID binding, and receipt/Land/Done
+compatibility. The Land scan spy proves one scan for an uncached two-Mission
+batch, one scan for a cold cached batch, and zero additional scans on a warm
+cached batch (1/1/0). No new per-Mission operation-store or git reads are added.
+Existing independently passing receipt evidence, declared-done/legacy overrides,
+and independent Land/Done derivation remain intact.
+
+The selected CLI/e2e race checks also passed all 17 identities across nine
+top-level tests (97.046 seconds), including actual roadmap output and the
+numbered-design Mission-ID guard. Scoped vet passed (5.952 seconds), and a
+private Go 1.27.2 CLI build passed (13.380 seconds). No binary was installed.
+
+Performance qualification is INCOMPLETE. The preregistered study compared a
+pinned main `9cd2e627` binary against the candidate using identical private
+copies of the actual registry/support metadata, with a cold validation pair
+required before five alternating warm pairs. The first instrument stopped
+before any CLI call: its 128 MiB manifest/gate fingerprint budget was too
+small. A metadata-only admission found 197,804,914 bytes across 999 regular
+observation files. A recorded instrument amendment used a 256 MiB aggregate
+bound with unchanged per-file/time limits; three budget controls rejected the
+old bound and an over-limit input while admitting that observed size.
+The separate second attempt stopped during the first baseline invocation on
+an output bound, killed/reaped that owned process group, and never ran the
+candidate or warm pairs. The instrument did not preserve which stream hit its
+limit (64 MiB stdout or 1 MiB stderr); that distinction is UNKNOWN. Both failed
+reports are retained. There is no completed timing pair, median, regression
+verdict, or performance acceptance. A reviewed output diagnostic is required
+before another attempt. The point-in-time snapshot contained zero operation
+records, so even a timing success would measure board overhead; deterministic
+fixtures establish the verdict-join behavior separately.
+
+Confidence and limits: this is consistency checking of recorded local
+integrator evidence, not authentication, command reexecution, current
+filesystem verification, or merge authorization. Evaluate legitimately records
+declared check EvidenceIDs without corresponding artifact Evidence rows;
+these remain accepted. AggregateAny retains its actual evaluator semantics.
+An absent optional exit observation is not a new rejection policy; a present
+contradictory observation is rejected. Historical readiness does not expire
+for this display, and no new RunID formula is imposed. The strongest historical
+independent evidence still wins; this is not a latest-attempt freshness policy.
+A verdict does not itself establish that the Mission landed.
+
+
+Coordinator follow-up (2026-10-21, independently reported by the host lane):
+main's board emitted 103,647,235 stdout bytes and zero stderr bytes, with
+54,027 cards across 120 projects. Of those, 52,291 cards were workbench-lane
+copies of Commandem's roadmap. This explains why the bounded instrument
+could not complete its first baseline: the board itself had not adopted
+Mission 800's default workbench exclusion. Our original reports retain their
+stream-unknown classification; the host measurement is separate evidence.
+The coordinator accepted this Unit 2 source with performance explicitly
+pending and assigned Unit 3: default aggregate-roadmap workbench exclusion,
+an explicit opt-in, and before/after measurement. No third timing attempt or
+performance claim is made in this unit.
