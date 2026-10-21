@@ -1,5 +1,7 @@
 #!/bin/bash
 # commandem-deploy: push the current branch to origin
+# title: Push Branch to Origin
+# capabilities: network=true exec=git
 # Usage: commandem deploy <project>
 #
 # Uses COMMANDEM_BIN to resolve the project's working dir,

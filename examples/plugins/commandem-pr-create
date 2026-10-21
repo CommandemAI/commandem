@@ -1,5 +1,7 @@
 #!/bin/bash
 # commandem-pr-create: create a PR for the current branch
+# title: Create a GitHub PR
+# capabilities: network=true read_project=true exec=git,gh
 # Usage: commandem pr-create <project> [title]
 
 set -e

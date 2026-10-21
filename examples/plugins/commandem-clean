@@ -1,5 +1,7 @@
 #!/bin/bash
 # commandem-clean: remove build artifacts across all projects
+# title: Clean Build Artifacts
+# capabilities: network=false write_project=true exec=rm
 
 PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.[].working_dir')
 CLEANED=0

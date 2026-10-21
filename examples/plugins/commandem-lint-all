@@ -1,5 +1,7 @@
 #!/bin/bash
 # commandem-lint-all: run linters across all registered projects
+# title: Lint All Projects
+# capabilities: network=true read_project=true exec=go,npx
 # Reports pass/fail per project.
 
 PROJECTS=$($COMMANDEM_BIN projects --json | jq -r '.[].working_dir')
