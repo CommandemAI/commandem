@@ -66,6 +66,12 @@ data class Project (
     @SerialName("agent_cli")
     val agentCLI: String? = null,
 
+    @SerialName("attention_excluded")
+    val attentionExcluded: Boolean? = null,
+
+    @SerialName("attention_excluded_tag")
+    val attentionExcludedTag: String? = null,
+
     @SerialName("attention_rules")
     val attentionRules: AttentionRules? = null,
 

@@ -108,6 +108,12 @@
           "agent_cli": {
             "type": "string"
           },
+          "attention_excluded": {
+            "type": "boolean"
+          },
+          "attention_excluded_tag": {
+            "type": "string"
+          },
           "attention_rules": {
             "properties": {
               "max_uncommitted_files": {
