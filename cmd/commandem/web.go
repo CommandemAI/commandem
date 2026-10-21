@@ -1652,7 +1652,7 @@ self.addEventListener('push', function(e) {
     body: body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    tag: data.project || 'polaris',   // same project replaces, not stacks
+    tag: data.project || 'commandem',   // same project replaces, not stacks
     data: { project: data.project || '' }
   }));
 });
