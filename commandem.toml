@@ -21806,6 +21806,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-329c8f9e"
     title = "Passive Markdown-only local document file tab with local Find: qualify real retained-project refusal first, then bounded descriptor reads/passive rendering/stale-result controls; no HTML, active links, images, write or provider actions."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-15 owner: widened from long chat replies to any LOCAL document an agent produces (HTML like owner-decisions-2026-10-15.html, Markdown, a long reply), shown in a pane tab beside chat. Reuse UsageWebView (WKWebView) for HTML and the Files preview for Markdown. Safety: no network and no JavaScript by default, local file URLs only, links open in the real browser, plus an 'Open in browser' button. NOT a general browser (route, never rebuild). Port the content caps (previewDisplayCap) and the document-render doctrine."
@@ -21826,6 +21827,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Host acceptance (claude-mdhost lane, cherry-pick of b6195d8a onto current main, cf603dfd..0e468bd4 delta): clean cherry-pick, zero conflicts (commandem.toml auto-merged append-style, both sides preserved; composer-redesign/m-fed79cd3 plumbing untouched). Integrated SHA 3cbbe47b. Focused native run under swiftlock: PassiveMarkdown* 40/40 pass (Async 2, CandidateRoute 2, Document 17, File 9, FindDiagnostic 2, Load 5, Resource 1, Route 2) plus the always-run smoke set 28/28 (RenderStormGuard 14, StreamArguments 2, WireVocab 12) -- 68/68 total, 0 failures. VISUAL (make snapshots, off-screen, dark appearance, synthetic fixtures via the pane's injectable read/resolveRoot seams -- no real filesystem IO), own commit 468d678b: 09b-markdown-document.png (headings/bold/italic/long-line/fenced-code/nested-list/table/inline-link/standalone-image-as-alt-text/reference-definition-left-literal/trailing-raw-HTML-MDX-literal) is legible, correctly formatted, nothing clipped in the 820x760 frame; 09c-markdown-document-truncated.png shows the 'Preview shortened...' disclosure banner above a readTruncated fixture, legible; 09d-markdown-document-unavailable.png (resolveRoot returning nil) shows the read-only 'Document unavailable...' message with Find correctly disabled and Reload/Close still enabled. No defects found. Find bar's open/expanded state (query field + prev/next) was NOT separately forced open in this static harness -- it is private @State behind the Find button, exercised instead by the committed PassiveMarkdownFindDiagnosticTests/Route tests above. Pending, unchanged from Codex's record: full-suite integration and the coordinator's own land decision."
     at = "2026-10-21T17:30:00Z"
+
+  [[mission.comment]]
+    text = "Bounded passive Markdown reader t-329c8f9e done from actual host acceptance: source b6195d8a cherry-landed03e390e6, host snapshotcases c661c1a6 and evidence74469312. Coordinator verified40/40PassiveMarkdown+28/28smoke on integratedmain and eyeballed dark offscreen formatting/passivelinks/imagealt/literalHTML-MDX/truncation/unavailable+Finddisabled renders, no defects. ExpandedFind state coveredbytests, not pixelchecked; tables remain tab-separated proportionaltext (v1limit), not alignedgrid. This closes ONLY read-only Markdown slice; parent staysopen, remaining parked document work untouched. No new capture/build/provider/release performed for this record."
+    at = "2026-10-21T20:13:44Z"
 
 [[mission]]
   id = "m-e1610444"
