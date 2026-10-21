@@ -1120,10 +1120,45 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 			LocalCommentCount: campaign.LocalCommentCount,
 		})
 	}
-	writeJSON(w, contract.RoadmapResponse{
-		Projects: projects, Active: active, MissionsDone: done, MissionsTotal: total,
-		Missions: missions, Campaigns: mobileCampaigns,
+	writeJSON(w, roadmapResponseWithSteps{
+		RoadmapResponse: contract.RoadmapResponse{
+			Projects: projects, Active: active, MissionsDone: done, MissionsTotal: total,
+			Missions: missions, Campaigns: mobileCampaigns,
+		},
+		// Mission m-fed79cd3 Slice 3: additive `mission_steps` map (keyed by
+		// Mission ID) alongside the unchanged contract.RoadmapResponse --
+		// NOT a new field on contract.RoadmapMission itself, which would
+		// break TestRoadmapTypesMirrorRoadmapPackage's bidirectional parity
+		// with roadmap.MissionCard (a type internal/missionstep cannot be
+		// added to without an import cycle; see missionstep.go's doc
+		// comment). A client looks a card's step up by its own `id`.
+		MissionSteps: missionStepsByID(attachCardSteps(cards, loadMissionStepEvidence())),
 	})
+}
+
+// roadmapResponseWithSteps wraps contract.RoadmapResponse with the
+// additive mission_steps map GET /api/roadmap now carries.
+type roadmapResponseWithSteps struct {
+	contract.RoadmapResponse
+	MissionSteps map[string]contract.MissionStep `json:"mission_steps,omitempty"`
+}
+
+// missionStepsByID projects attachCardSteps' per-card Result into the
+// lightweight contract.MissionStep wire shape, keyed by Mission ID (empty
+// IDs and un-derived cards are omitted).
+func missionStepsByID(cards []missionCardStep) map[string]contract.MissionStep {
+	out := make(map[string]contract.MissionStep, len(cards))
+	for _, c := range cards {
+		if c.ID == "" || c.Step == nil {
+			continue
+		}
+		out[c.ID] = contract.MissionStep{
+			Step: c.Step.Step, StepIndex: c.Step.StepIndex, Trust: c.Step.Trust,
+			Source: c.Step.Source, Why: c.Step.Why, Reasons: c.Step.Reasons,
+			RunRef: c.Step.RunRef, ReceiptRef: c.Step.ReceiptRef, LandedSHA: c.Step.LandedSHA,
+		}
+	}
+	return out
 }
 
 // --- /api/groups: read-only group list (the phone's scope picker) ---

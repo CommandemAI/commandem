@@ -247,5 +247,25 @@
     "conflict",
     "run",
     "killed"
+  ],
+  "mission_steps": [
+    "shape",
+    "build",
+    "verify",
+    "land",
+    "done"
+  ],
+  "mission_trust": [
+    "verified",
+    "unverified",
+    "integrity_warning",
+    "failed",
+    "ungated",
+    "unknown"
+  ],
+  "mission_verify_sources": [
+    "gate",
+    "project_tests",
+    "none"
   ]
 }
