@@ -236,6 +236,21 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return runRoadmapSync(wd, cfg.Name, roadmapSyncFull)
 	}
 
+	// Pin / unpin: owner VIEW STATE, not a manifest edit (docs/design-
+	// roadmap-pin-sort.md). Handled here, before the manifest-mutation
+	// switch below, and deliberately excluded from
+	// roadmapOrdinaryMutationRequested -- a pin never touches
+	// commandem.toml, so it never needs registry.LockRoadmap or the
+	// cross-worktree guardWriteTarget check either.
+	pinIdx, _ := cmd.Flags().GetInt("pin")
+	unpinIdx, _ := cmd.Flags().GetInt("unpin")
+	pinCampaignIdx, _ := cmd.Flags().GetInt("pin-campaign")
+	unpinCampaignIdx, _ := cmd.Flags().GetInt("unpin-campaign")
+	if pinIdx > 0 || unpinIdx > 0 || pinCampaignIdx > 0 || unpinCampaignIdx > 0 {
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		return cmdRoadmapPin(cfg.Name, missions, campaigns, pinIdx, unpinIdx, pinCampaignIdx, unpinCampaignIdx, jsonOut)
+	}
+
 	design, _ := cmd.Flags().GetString("design")
 	approveDesign, _ := cmd.Flags().GetBool("approve-design")
 	force, _ := cmd.Flags().GetBool("force")
@@ -599,6 +614,19 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			ms[i].DesignInfo = designs[i].DesignInfo
 		}
 
+		// Owner view-state pins (docs/design-roadmap-pin-sort.md), scoped to
+		// THIS project's own name -- a mission merged in from a shared
+		// roadmap_source base (sharedSource != "") is addressed under its
+		// OWN project there, not cfg.Name, so it shows unpinned here; pin it
+		// via `roadmap <sharedSource> --json --pin N` directly instead.
+		roadmap.AnnotatePinned(cfg.Name, mission, nil)
+		pinnedCampaignRefs := roadmap.PinnedCampaignRefs()
+		for i := range ms {
+			if id := ms[i].Campaign.Id; id != "" {
+				ms[i].Pinned = pinnedCampaignRefs[cfg.Name+"@"+id]
+			}
+		}
+
 		// Mission m-fed79cd3 Slice 3: the additive, derived `step` per Mission
 		// (how far the REAL work has gotten, independent of Status). Gathered
 		// once per invocation, never once per Mission. Goes through the SAME
@@ -647,6 +675,102 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	renderRoadmapText(cfg.Name, displayRoad)
 	renderExperimentLinks(os.Stdout, links)
+	return 0
+}
+
+// cmdRoadmapPin handles --pin/--unpin/--pin-campaign/--unpin-campaign.
+// These are terminal: each performs exactly the pin action(s) the caller
+// named against the already-loaded missions/campaigns (indices are
+// 1-based, matching --set/--rm/--move's own convention on THIS project's
+// own manifest), writes to the support-dir pin store (internal/roadmap's
+// PinMission/PinCampaign), and reports the result -- never touching
+// commandem.toml. See docs/design-roadmap-pin-sort.md.
+func cmdRoadmapPin(project string, missions []registry.Mission, campaigns []registry.Campaign,
+	pinIdx, unpinIdx, pinCampaignIdx, unpinCampaignIdx int, jsonOut bool) int {
+	type pinActionResult struct {
+		Action string `json:"action"` // "pin" or "unpin"
+		Kind   string `json:"kind"`   // "mission" or "campaign"
+		Index  int    `json:"index"`
+		Title  string `json:"title,omitempty"`
+		Ref    string `json:"ref,omitempty"`
+	}
+	var results []pinActionResult
+	fail := func(format string, a ...any) int {
+		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)
+		return 1
+	}
+	noID := func(kind string, idx int) int {
+		return fail("%s %d has no durable id yet; save the roadmap once (e.g. any --set/--set-campaign edit) so one is assigned, then pin it.", kind, idx)
+	}
+
+	if pinIdx > 0 {
+		i := pinIdx - 1
+		if i < 0 || i >= len(missions) {
+			return fail("no Mission %d (have %d).", pinIdx, len(missions))
+		}
+		if missions[i].Id == "" {
+			return noID("Mission", pinIdx)
+		}
+		if err := roadmap.PinMission(project, missions[i].Id); err != nil {
+			return fail("%v", err)
+		}
+		results = append(results, pinActionResult{Action: "pin", Kind: "mission", Index: pinIdx, Title: missions[i].Title, Ref: project + "@" + missions[i].Id})
+	}
+	if unpinIdx > 0 {
+		i := unpinIdx - 1
+		if i < 0 || i >= len(missions) {
+			return fail("no Mission %d (have %d).", unpinIdx, len(missions))
+		}
+		ref := ""
+		if missions[i].Id != "" {
+			if err := roadmap.UnpinMission(project, missions[i].Id); err != nil {
+				return fail("%v", err)
+			}
+			ref = project + "@" + missions[i].Id
+		}
+		results = append(results, pinActionResult{Action: "unpin", Kind: "mission", Index: unpinIdx, Title: missions[i].Title, Ref: ref})
+	}
+	if pinCampaignIdx > 0 {
+		i := pinCampaignIdx - 1
+		if i < 0 || i >= len(campaigns) {
+			return fail("no Campaign %d (have %d).", pinCampaignIdx, len(campaigns))
+		}
+		if campaigns[i].Id == "" {
+			return noID("Campaign", pinCampaignIdx)
+		}
+		if err := roadmap.PinCampaign(project, campaigns[i].Id); err != nil {
+			return fail("%v", err)
+		}
+		results = append(results, pinActionResult{Action: "pin", Kind: "campaign", Index: pinCampaignIdx, Title: campaigns[i].Title, Ref: project + "@" + campaigns[i].Id})
+	}
+	if unpinCampaignIdx > 0 {
+		i := unpinCampaignIdx - 1
+		if i < 0 || i >= len(campaigns) {
+			return fail("no Campaign %d (have %d).", unpinCampaignIdx, len(campaigns))
+		}
+		ref := ""
+		if campaigns[i].Id != "" {
+			if err := roadmap.UnpinCampaign(project, campaigns[i].Id); err != nil {
+				return fail("%v", err)
+			}
+			ref = project + "@" + campaigns[i].Id
+		}
+		results = append(results, pinActionResult{Action: "unpin", Kind: "campaign", Index: unpinCampaignIdx, Title: campaigns[i].Title, Ref: ref})
+	}
+
+	if jsonOut {
+		return emitJSON(map[string]any{"project": project, "results": results})
+	}
+	for _, r := range results {
+		verb, kind := "Pinned", "Mission"
+		if r.Action == "unpin" {
+			verb = "Unpinned"
+		}
+		if r.Kind == "campaign" {
+			kind = "Campaign"
+		}
+		fmt.Printf("%s %s %d: %s\n", verb, kind, r.Index, r.Title)
+	}
 	return 0
 }
 
@@ -869,6 +993,11 @@ type campaignView struct {
 	roadmap.DesignInfo
 	MissionsDone  int `json:"missions_done"`
 	MissionsTotal int `json:"missions_total"`
+	// Pinned is owner view state from the support-dir pin store; see
+	// docs/design-roadmap-pin-sort.md. Annotated by the --json path in
+	// cmdRoadmap, not by campaignViews itself (which has no project name
+	// to scope the lookup to).
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // campaignViews attaches each campaign's supporting-mission progress.

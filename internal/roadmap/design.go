@@ -194,11 +194,18 @@ type MissionView struct {
 	Index int `json:"index"` // 1-based position in the source manifest, before display sorting
 	registry.Mission
 	DesignInfo
+	// Pinned is owner view state from the support-dir pin store (pins.go),
+	// never written to commandem.toml. Set by AnnotatePinned; zero value
+	// (false, omitted) for a caller that never annotates, so this field is
+	// purely additive to every existing consumer.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 type CampaignView struct {
 	registry.Campaign
 	DesignInfo
+	// Pinned mirrors MissionView.Pinned; see AnnotatePinned.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // designInfo is the LIST-view slice: status + resolved path, no body. The
@@ -241,7 +248,7 @@ func CampaignViews(wd string, campaigns []registry.Campaign) []CampaignView {
 	docs := listDesignDocs(wd)
 	out := make([]CampaignView, 0, len(campaigns))
 	for i, m := range campaigns {
-		out = append(out, CampaignView{m, designInfo(wd, "campaign", m.Design, i+1, docs)})
+		out = append(out, CampaignView{Campaign: m, DesignInfo: designInfo(wd, "campaign", m.Design, i+1, docs)})
 	}
 	return out
 }

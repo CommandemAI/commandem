@@ -13,6 +13,7 @@ export interface CommandemApiRoadmapV1 {
         local_comment_count?: number;
         missions_done?: number;
         missions_total?: number;
+        pinned?: boolean;
         project: string;
         status: string;
         title: string;
@@ -35,6 +36,7 @@ export interface CommandemApiRoadmapV1 {
         last_comment_at?: string;
         local_comment_count?: number;
         note?: string;
+        pinned?: boolean;
         planned_end?: string;
         planned_start?: string;
         priority?: number;
