@@ -8,7 +8,7 @@ import XCTest
 struct PrivacyPreviewFixture {
     enum Kind: Equatable { case allow, block, failure, invalid, unknownDecision }
     enum FixtureError: Error { case invalidArguments }
-    struct Observation { let title: String; let tint: NSColor? }
+    struct Observation { let title: String; let tint: NSColor?; let accessibilityLabel: String? }
 
     static func fetch(_ kind: Kind) async throws -> PrivacyPreflight? {
         let control = ProcessInfo.processInfo.environment["COMMANDEM_PRIVACY_PREVIEW_CONTROL"]
@@ -70,7 +70,7 @@ struct PrivacyPreviewFixture {
            let directory = ProcessInfo.processInfo.environment["COMMANDEM_PRIVACY_PREVIEW_CAPTURE_DIR"] {
             guard directory.hasPrefix("/"), !directory.utf8.contains(0),
                   !directory.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }) else {
-                XCTFail("INVALID_CAPTURE_DIRECTORY"); return Observation(title: button.title, tint: button.contentTintColor)
+                XCTFail("INVALID_CAPTURE_DIRECTORY"); return Observation(title: button.title, tint: button.contentTintColor, accessibilityLabel: button.accessibilityLabel())
             }
             let output = URL(fileURLWithPath: directory, isDirectory: true)
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true,
@@ -80,13 +80,13 @@ struct PrivacyPreviewFixture {
             let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             let destination = output.appendingPathComponent(imageName + ".png")
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path), "fresh private capture directory required")
-            guard !FileManager.default.fileExists(atPath: destination.path) else { return Observation(title: button.title, tint: button.contentTintColor) }
+            guard !FileManager.default.fileExists(atPath: destination.path) else { return Observation(title: button.title, tint: button.contentTintColor, accessibilityLabel: button.accessibilityLabel()) }
             try data.write(to: destination, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
             XCTAssertGreaterThan(bitmap.pixelsWide, 0)
             XCTAssertGreaterThan(bitmap.pixelsHigh, 0)
         }
-        return Observation(title: button.title, tint: button.contentTintColor)
+        return Observation(title: button.title, tint: button.contentTintColor, accessibilityLabel: button.accessibilityLabel())
     }
 
     /// Current production fallback expression, for the pre-treatment projection
