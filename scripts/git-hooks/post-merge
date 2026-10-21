@@ -10,6 +10,13 @@
 #
 # Install with `make hooks`. COMMANDEM_HOOK_DRYRUN=1 is honored (passed through).
 #
+# Because this delegates the WHOLE merged range to post-commit, it also
+# inherits post-commit's hooks_changed step: a land that touched
+# scripts/git-hooks/* or .pre-commit-config.yaml re-runs `make hooks` here,
+# so the installed post-commit/post-merge/pre-push copies never lag a
+# landed fix to themselves (2026-10-20; previously only a manual `make
+# hooks` picked that up).
+#
 # A plain `git pull` on main (fetch + MERGE) fires this hook like any other
 # merge and installs. `git pull --rebase` does not: a rebase replays commits
 # via post-commit (not post-merge) and creates no merge, so nothing here
