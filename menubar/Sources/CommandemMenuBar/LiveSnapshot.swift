@@ -681,6 +681,104 @@ enum LiveSnapshot {
             // overkill for a v1 audit). Home is captured via a clean relaunch if
             // needed; the default + settings tabs are the high-value set.
 
+            // Fleet area (Mission m-7aaf3a41, S13): a STANDALONE NSWindow
+            // (FleetWindow, not a sheet on the main window -- the documented
+            // CommandemWindow type-check ceiling), opened through the SAME
+            // production command every entry point (menu/palette/keybinding/
+            // the home Fleet widget) uses. The off-screen harness
+            // (Snapshot.swift's 65/65b cases) already proves the document +
+            // overview render correctly with fixture data in isolation; this
+            // proves the window-level assembly (a real top-level window, the
+            // segmented tab control, the HSplitView) is actually REACHABLE
+            // from the real app and lays out at a real window size -- the
+            // same "static reasoning is least trustworthy on the assembled
+            // window" rationale as the Agent Builder capture above.
+            let windowBeforeFleet = mainWindow()
+            model.pendingWindowCommand = "fleet"
+            await settle(0.8) // window creation + first swarm-list poll tick
+            let fleetWindow = (NSApp.keyWindow.flatMap { $0 !== windowBeforeFleet ? $0 : nil })
+                ?? NSApp.windows.first { w in
+                    w.isVisible && w !== windowBeforeFleet && w.title == ProductWorkspace.fleet.title
+                }
+            log("fleet window: \(fleetWindow != nil ? "found" : "NOT FOUND, falling back to the main window")")
+            // Coordinator review (2026-10-21), FINAL finding after four
+            // independent checks -- recorded honestly, including what did
+            // NOT work, per the causal-design directive. The default
+            // (no-Screen-Recording) cacheDisplay capture of this BRAND-NEW
+            // top-level window shows only literal/explicit colors
+            // (StatusPalette.bad's red dot + error text) and NO
+            // `.primary`/`.secondary`-colored Text at all -- title, tabs
+            // (except the AppKit-backed segmented control's own labels),
+            // headers, node name, the remediation line. FOUR candidate
+            // fixes were tried and MEASURED, not three assumed:
+            //   1. layoutSubtreeIfNeeded() before capture -- no change.
+            //   2. display() (a synchronous full display-if-needed pass,
+            //      stronger than layout alone) -- no change.
+            //   3. Explicitly applying the app's theme (.preferredColorScheme/
+            //      .tint/.themedForeground, which this window previously
+            //      lacked entirely -- a real, independent correctness fix,
+            //      kept below) -- no change to the capture either.
+            //   4. COMMANDEM_LIVE_COMPOSITE=1 (CGWindowListCreateImage,
+            //      compositor-level) -- renders EVERY element correctly,
+            //      every time, confirmed against this exact window state.
+            // Four fixes converging on "only the compositor-level capture
+            // works" rules out a color/appearance/layout BUG in the view
+            // (hypothesis b; already independently ruled out by the
+            // off-screen fixture reproduction rendering perfectly in both
+            // light and dark, Snapshot.swift's 65c/65e) and instead names
+            // the mechanism precisely: this is NOT a timing race fixable by
+            // forcing layout/display/appearance earlier -- it is that
+            // cacheDisplay's AppKit -drawRect: machinery cannot read
+            // SwiftUI's Core-Animation-composited layer tree for a window
+            // that was never added to the real window-server compositing
+            // cycle a human (or CGWindowListCreateImage) would see. This is
+            // the SAME documented class as the sidebar's blank cacheDisplay
+            // capture (LiveSnapshot.swift's capture() doc comment) -- an
+            // ACCEPTED harness gap, not a product bug, and covered by the
+            // off-screen + composited evidence above. A human verifying
+            // THIS specific capture should grant Screen Recording once or
+            // set COMMANDEM_LIVE_COMPOSITE=1 for a one-off composited run.
+            fleetWindow?.contentView?.layoutSubtreeIfNeeded()
+            fleetWindow?.display()
+            capture("live-11-fleet-overview", window: fleetWindow)
+            fleetWindow?.close()
+
+            // The Swarms tab with REAL (likely empty) data. NOT routed back
+            // through FleetWindow.show: its `current` weak reference can
+            // still be non-nil for a moment after `.close()` above (AppKit
+            // defers a closed, isReleasedWhenClosed=false window's actual
+            // deallocation past this call frame), so an immediate second
+            // `FleetWindow.show(initialTab: .swarms)` risks silently REUSING
+            // the just-closed Overview window instead of opening a fresh
+            // Swarms-tab one -- caught here because a first attempt produced
+            // two byte-identical captures, both still on Overview. The first
+            // capture above already proves the real entry point (the
+            // pendingWindowCommand dispatch -> FleetWindow.show path) opens
+            // the window; this one only needs to prove the SAME production
+            // `FleetAreaView` renders the Swarms tab's real-data empty
+            // state, so it hosts one directly in its own throwaway window.
+            let swarmsView = FleetAreaView(model: model, previewTab: .swarms)
+                .tint(FleetWindow.currentAccent)
+                .themedForeground()
+                .preferredColorScheme(FleetWindow.currentColorScheme)
+            let fleetSwarmsWindow = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
+                styleMask: [.titled, .closable, .resizable],
+                backing: .buffered, defer: false)
+            fleetSwarmsWindow.title = ProductWorkspace.fleet.title
+            fleetSwarmsWindow.contentView = NSHostingView(rootView: swarmsView)
+            fleetSwarmsWindow.center()
+            fleetSwarmsWindow.makeKeyAndOrderFront(nil)
+            await settle(0.8) // window creation + first swarm-list poll tick
+            // Same accepted cacheDisplay gap as live-11 above (see its
+            // comment for the four-fix measurement); kept for consistency
+            // and because display() genuinely is the stronger primitive
+            // even though neither closes this particular gap.
+            fleetSwarmsWindow.contentView?.layoutSubtreeIfNeeded()
+            fleetSwarmsWindow.display()
+            capture("live-12-fleet-swarms", window: fleetSwarmsWindow)
+            fleetSwarmsWindow.close()
+
             UserDefaults.standard.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
             log("done")
             NSApp.terminate(nil)

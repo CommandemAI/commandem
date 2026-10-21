@@ -240,3 +240,51 @@ enum AgentDefMappingClassVocab: String, CaseIterable {
     case commandemOnly = "cmd-only"
     case passthrough
 }
+
+// Swarms workspace (Mission m-7aaf3a41, S1 shipped these Go-side; S13 is
+// the first Swift consumer). Each mirrors an `internal/swarm` closed
+// vocabulary, asserted against contract/vocab.json's swarm_* keys by
+// WireVocabTests -- the same lockstep contract as every other enum above.
+
+/// Mirrors swarm.Status: the swarm LIFECYCLE (derived, never trusted from
+/// the persisted cache -- see swarm.Derive's doc comment).
+enum SwarmStatusVocab: String, CaseIterable {
+    case launching, running, stopping, finished, stopped, abandoned
+
+    /// Statuses `swarm.Status.Terminal()` reports true for: no further
+    /// worker can change the swarm's state.
+    static let terminal: Set<SwarmStatusVocab> = [.finished, .stopped, .abandoned]
+}
+
+/// Mirrors swarm.Verdict: the swarm OUTCOME, a separate axis from Status
+/// (a stopped swarm can still be a partial success).
+enum SwarmVerdictVocab: String, CaseIterable {
+    case pass, partial, fail, incomplete
+}
+
+/// Mirrors swarm.WorkerState: one roster entry's launch state.
+enum SwarmWorkerStateVocab: String, CaseIterable {
+    case pending, launched, removed
+}
+
+/// Mirrors swarm.Origin: the surface the owner launched the swarm from.
+enum SwarmOriginVocab: String, CaseIterable {
+    case conduct, orchestrate, broadcast, recipe, template
+}
+
+/// Mirrors swarm.EventKind: the closed set of recorded control-plane events.
+enum SwarmEventKindVocab: String, CaseIterable {
+    case created
+    case workerLaunched = "worker_launched"
+    case workerFinished = "worker_finished"
+    case workerAdded = "worker_added"
+    case workerRemoved = "worker_removed"
+    case steered
+    case workerKilled = "worker_killed"
+    case stopRequested = "stop_requested"
+    case capsChanged = "caps_changed"
+    case synthesized
+    case mergeLanded = "merge_landed"
+    case mergeConflict = "merge_conflict"
+    case mergeAssist = "merge_assist"
+}

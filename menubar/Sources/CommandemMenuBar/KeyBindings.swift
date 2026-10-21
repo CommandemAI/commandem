@@ -189,6 +189,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("monitor", ProductWorkspace.monitor.title, "monitor"),
         .init("matrix", ProductWorkspace.matrix.title, "allGraph"),
         .init("experiments", ProductWorkspace.experiments.title, "experiments"),
+        .init("fleet", ProductWorkspace.fleet.title, "fleet"),
         .init("usage", "Provider usage", "usage"),
         .init("settings", "Settings", "settings"),
         .init("insights", "Activity chart", "insights"),
