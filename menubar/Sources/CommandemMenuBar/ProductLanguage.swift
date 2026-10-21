@@ -10,6 +10,11 @@ enum ProductWorkspace: String, CaseIterable {
     case replay
     case experiments
     case automations
+    // Mission m-7aaf3a41 (Swarms workspace, S13): the standing capacity view
+    // (nodes, surfaces) peered with the per-launch Swarm record view. See
+    // docs/design-swarms-workspace.md section 1 for why Swarm and Fleet are
+    // distinct concepts rendered on one surface.
+    case fleet
 
     var title: String {
         switch self {
@@ -19,6 +24,7 @@ enum ProductWorkspace: String, CaseIterable {
         case .replay: "Replay"
         case .experiments: "Experiments"
         case .automations: "Automations"
+        case .fleet: "Fleet"
         }
     }
 
@@ -30,6 +36,7 @@ enum ProductWorkspace: String, CaseIterable {
         case .replay: "What happened and why it is known"
         case .experiments: "Test agents, gates, and workflows"
         case .automations: "Why work starts and what it may affect"
+        case .fleet: "Capacity across nodes, and bounded fan-outs you launched"
         }
     }
 
@@ -41,6 +48,7 @@ enum ProductWorkspace: String, CaseIterable {
         case .replay: "timeline.selection"
         case .experiments: "flask"
         case .automations: "bolt.badge.clock"
+        case .fleet: "gauge.with.dots.needle.67percent"
         }
     }
 }
