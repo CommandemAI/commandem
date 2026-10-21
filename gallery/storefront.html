@@ -69,6 +69,13 @@
   .lead { font-size: 17px; color: var(--muted); max-width: 64ch; margin: 10px 0 0; }
   #count { font-variant-numeric: tabular-nums; }
   .kindsplit { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; }
+  /* .kb is a flex row (dot, then label text) with `gap` between its flex
+     items. The label text MUST be one wrapped element (not a bare `<b>`
+     followed by a trailing text node) -- a flex container's `gap` applies
+     between EVERY flex item, and a direct text-node child of a flex
+     container is itself an anonymous flex item, so `<b>Recipes</b>: ...`
+     put a 7px gap between the bold word and its own trailing ": ..." text
+     (the owner's "stray space before each colon" finding, 2026-10-21). */
   .kindsplit .kb { font-size: 13px; color: var(--muted); display: flex; align-items: baseline; gap: 7px; }
   .kindsplit .kb b { color: var(--fg); }
   .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex: none; }
@@ -176,8 +183,16 @@
     background: var(--accent); color: var(--accent-fg); border: none; white-space: nowrap; }
   .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
   .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #catalog-status { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
-  #catalog-status:empty { display: none; margin: 0; }
+  /* gallery/site.css (shared) already defines a bare `#catalog-status`
+     rule at equal specificity, set for a different status-line use
+     (color: var(--fg), full body weight) -- it loads AFTER this block, so
+     it was silently winning the cascade and the "quiet note" intent never
+     rendered (found via a computed-style probe, not by eye: it reported
+     rgb(230,233,238)/14px, i.e. --fg, not --muted). `main #catalog-status`
+     adds one ancestor to outrank it (0,1,0,1 > 0,1,0,0) without touching
+     the shared file. */
+  main #catalog-status { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  main #catalog-status:empty { display: none; margin: 0; }
   @media (max-width: 520px) { .wrap { padding: 28px 16px 48px; } }
 </style>
 <link rel="stylesheet" href="./site.css" />
@@ -190,11 +205,11 @@
   <header>
     <p class="eyebrow">Recipes, plugins, and skills</p>
     <h1>Commandem <span style="color:var(--accent)">Marketplace</span></h1>
-    <p class="lead">Preview before you install &mdash; <span id="count"></span>.</p>
+    <p class="lead">Preview before you install. <span id="count"></span>.</p>
     <div class="kindsplit">
-      <span class="kb"><span class="dot recipe"></span><b>Recipes</b> &mdash; reusable prompts filled in with your project's details.</span>
-      <span class="kb"><span class="dot plugin"></span><b>Plugins</b> &mdash; small scripts you install and run from the CLI.</span>
-      <span class="kb"><span class="dot skill"></span><b>Skills</b> &mdash; instructions the agent reads automatically.</span>
+      <span class="kb"><span class="dot recipe"></span><span><b>Recipes</b>: reusable prompts filled in with your project's details.</span></span>
+      <span class="kb"><span class="dot plugin"></span><span><b>Plugins</b>: small scripts you install and run from the CLI.</span></span>
+      <span class="kb"><span class="dot skill"></span><span><b>Skills</b>: instructions the agent reads automatically.</span></span>
     </div>
   </header>
 

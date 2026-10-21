@@ -7,6 +7,7 @@ current product vocabulary from regressing to the retired IA.
 """
 
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
@@ -109,6 +110,46 @@ def code_copy_errors(root: Path):
     return errors
 
 
+EM_DASH = "—"
+
+
+def storefront_errors(root: Path):
+    """Content-quality gate for the Marketplace storefront (owner polish
+    review, 2026-10-21): every catalog item's description must read as a
+    real sentence in the BUILT output, not just in the source the renderer
+    was supposed to transform. Checked two ways for two different bug
+    classes: (1) dist/storefront.json -- the exact data card()/openDetail()
+    render from, so a description that is lowercase or missing its period
+    there is a real bug in build-gallery.py's or storefront.html's
+    transform, not a rendering illusion; (2) no em dash (U+2014) anywhere in
+    the built storefront.html or gallery.html -- the repo-wide "No
+    em-dashes in user-facing strings" rule (CLAUDE.md), checked on the
+    BUILT file so a regression can't hide behind an HTML entity the source
+    grep misses.
+    """
+    errors = []
+    data_path = root / "storefront.json"
+    if data_path.is_file():
+        try:
+            data = json.loads(data_path.read_text())
+        except json.JSONDecodeError as exc:
+            return ["storefront.json is not valid JSON: " + exc.msg]
+        for item in data.get("artifacts", []):
+            desc = item.get("description")
+            if not desc:
+                continue
+            key = item.get("kind", "?") + ":" + item.get("name", "?")
+            if not desc[0].isupper():
+                errors.append(f"storefront.json {key}: description does not start with an uppercase letter: {desc!r}")
+            if desc[-1] not in ".!?":
+                errors.append(f"storefront.json {key}: description does not end with sentence punctuation: {desc!r}")
+    for name in ("storefront.html", "gallery.html"):
+        page = root / name
+        if page.is_file() and EM_DASH in page.read_text():
+            errors.append(f"{name}: built output contains an em dash (CLAUDE.md: no em-dashes in user-facing strings)")
+    return errors
+
+
 def local_target(page: Path, ref: str, root: Path = DIST):
     parsed = urlparse(ref)
     if parsed.scheme or parsed.netloc:
@@ -159,6 +200,7 @@ def main():
     errors.extend(reference_errors(DIST))
     errors.extend(code_copy_errors(ROOT / "gallery"))
     errors.extend(code_copy_errors(DIST))
+    errors.extend(storefront_errors(DIST))
     errors.extend(feature_reference_errors(ROOT))
     actual_pages = {p.name for p in DIST.glob("*.html")}
     if actual_pages != set(pages(ROOT)):

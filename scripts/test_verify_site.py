@@ -2,6 +2,7 @@
 """Hermetic fixtures for the existing site's local-preview link contract."""
 import importlib.util
 import ast
+import json
 from pathlib import Path
 import tempfile
 import subprocess
@@ -43,6 +44,45 @@ class SiteReferencesTests(unittest.TestCase):
                 self.assertEqual(verify_site.code_copy_errors(root), [])
             page.write_text('<script src="https://example.invalid/site.js"></script><pre><code>sample</code></pre>')
             self.assertTrue(verify_site.code_copy_errors(root))
+
+    def test_storefront_description_must_be_sentence_case_with_terminal_punctuation(self):
+        # Owner polish review (2026-10-21): a fix that only touches the
+        # SOURCE transform (build-gallery.py / storefront.html's JS) is not
+        # proof the BUILT output changed -- a stale dist/storefront.json or
+        # a renderer reading a different field would pass review and still
+        # ship a lowercase, periodless card. Assert the real built artifact.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "storefront.json").write_text(json.dumps({"artifacts": [
+                {"kind": "recipe", "name": "app-api", "description": "a backend API service."},
+            ]}))
+            errors = verify_site.storefront_errors(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("does not start with an uppercase letter", errors[0])
+
+            (root / "storefront.json").write_text(json.dumps({"artifacts": [
+                {"kind": "recipe", "name": "app-api", "description": "A backend API service"},
+            ]}))
+            errors = verify_site.storefront_errors(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("does not end with sentence punctuation", errors[0])
+
+            (root / "storefront.json").write_text(json.dumps({"artifacts": [
+                {"kind": "recipe", "name": "app-api", "description": "A backend API service."},
+                {"kind": "plugin", "name": "commandem-deploy", "description": "Push the current branch to origin."},
+                {"kind": "skill", "name": "no-desc"},
+            ]}))
+            self.assertEqual(verify_site.storefront_errors(root), [])
+
+    def test_storefront_html_must_not_contain_an_em_dash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "storefront.html").write_text("<p>Preview before you install — 38 items.</p>")
+            errors = verify_site.storefront_errors(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("em dash", errors[0])
+            (root / "storefront.html").write_text("<p>Preview before you install. 38 items.</p>")
+            self.assertEqual(verify_site.storefront_errors(root), [])
 
     def test_workspace_recipe_category_matches_existing_starter_families(self):
         # Importing the builder would write dist. Execute only its production
