@@ -20,6 +20,8 @@ export type Route =
   | { screen: "chat"; project: string }
   | { screen: "chat"; project: string; session: string }
   | { screen: "roadmap" }
+  | { screen: "swarms" }
+  | { screen: "swarm"; id: string }
   | { screen: "settings" };
 
 function parseHash(hash: string): Route {
@@ -31,6 +33,10 @@ function parseHash(hash: string): Route {
   if (screen === "diff" && rest[0]) {
     return { screen: "diff", project: decodeURIComponent(rest[0]) };
   }
+  if (screen === "swarm" && rest[0]) {
+    return { screen: "swarm", id: decodeURIComponent(rest[0]) };
+  }
+  if (screen === "swarms") return { screen: "swarms" };
   if (screen === "chat") {
     if (rest[0] && rest[1]) {
       return { screen: "chat", project: decodeURIComponent(rest[0]), session: decodeURIComponent(rest[1]) };
@@ -61,6 +67,10 @@ export function routeToHash(route: Route): string {
       return `#/project/${encodeURIComponent(route.name)}`;
     case "diff":
       return `#/diff/${encodeURIComponent(route.project)}`;
+    case "swarms":
+      return "#/swarms";
+    case "swarm":
+      return `#/swarm/${encodeURIComponent(route.id)}`;
     case "chat":
       if ("session" in route) {
         return `#/chat/${encodeURIComponent(route.project)}/${encodeURIComponent(route.session)}`;

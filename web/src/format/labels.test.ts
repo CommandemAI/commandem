@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { InboxItem, ProjectRow, Receipt, RunRow } from "../api/types";
+import type { InboxItem, ProjectRow, Receipt, RunRow, SwarmRow, SwarmWorkerRow } from "../api/types";
 import {
   formatAge,
   formatAttentionReason,
@@ -17,6 +17,13 @@ import {
   formatReceiptStats,
   formatRunPhase,
   formatRunTask,
+  formatSwarmStatus,
+  formatSwarmSubtitle,
+  formatSwarmVerdict,
+  formatSwarmWorkerCounts,
+  formatSwarmWorkerRoute,
+  formatSwarmWorkerStats,
+  formatSwarmWorkerStatus,
 } from "./labels";
 
 // ---- The core regression this module exists to prevent: no formatter may
@@ -299,4 +306,112 @@ test("formatDiffStat: no line changes (a pure rename) says so in words, never a 
 
 test("formatDiffStat: a binary file says so instead of a meaningless 0/0 count", () => {
   assert.equal(formatDiffStat({ additions: 0, deletions: 0, binary: true }), "binary");
+});
+
+// ---- Swarms (S11) ----------------------------------------------------
+
+function makeSwarmRow(overrides: Partial<SwarmRow>): SwarmRow {
+  return {
+    id: "sw-1",
+    name: "nightly",
+    origin: "orchestrate",
+    status: "running",
+    verdict: "incomplete",
+    created_at: "2026-10-21T00:00:00Z",
+    goal: "ship it",
+    worker_counts: {
+      by_phase: null,
+      by_state: null,
+      cost_label: "estimate",
+      cost_usd: 0,
+      duration_s: 0,
+      failed: 0,
+      in_tokens: 0,
+      killed: 0,
+      out_tokens: 0,
+      passed: 0,
+      pending: 0,
+      removed: 0,
+      turns: 0,
+      ungraded: 0,
+      unverified: 0,
+    },
+    ...overrides,
+  };
+}
+
+function makeSwarmWorkerRow(overrides: Partial<SwarmWorkerRow>): SwarmWorkerRow {
+  return {
+    id: "w1",
+    project: "alpha",
+    surface: "local",
+    task: "do the thing",
+    state: "launched",
+    phase: "executing",
+    passed: false,
+    ungraded: false,
+    unverified: false,
+    added_at: "2026-10-21T00:00:00Z",
+    finished_at: "0001-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+test("formatSwarmStatus: known statuses map to plain language; an unknown one falls back to the raw value", () => {
+  assert.equal(formatSwarmStatus("launching"), "Starting");
+  assert.equal(formatSwarmStatus("running"), "Running");
+  assert.equal(formatSwarmStatus("stopping"), "Stopping");
+  assert.equal(formatSwarmStatus("finished"), "Finished");
+  assert.equal(formatSwarmStatus("stopped"), "Stopped");
+  assert.equal(formatSwarmStatus("abandoned"), "Abandoned (launcher is gone)");
+  assert.equal(formatSwarmStatus("some-future-status"), "some-future-status");
+});
+
+test("formatSwarmVerdict: known verdicts map to plain language", () => {
+  assert.equal(formatSwarmVerdict("pass"), "Passed");
+  assert.equal(formatSwarmVerdict("partial"), "Partial");
+  assert.equal(formatSwarmVerdict("fail"), "Failed");
+  assert.equal(formatSwarmVerdict("incomplete"), "Incomplete");
+});
+
+test("formatSwarmWorkerCounts: only non-zero counts render, joined in plain words; a brand-new swarm says so instead of '0 passed'", () => {
+  assert.equal(formatSwarmWorkerCounts(makeSwarmRow({}).worker_counts), "No workers yet");
+  assert.equal(
+    formatSwarmWorkerCounts({ ...makeSwarmRow({}).worker_counts, passed: 3, failed: 1 }),
+    "3 passed, 1 failed",
+  );
+  assertNoRawCli(formatSwarmWorkerCounts(makeSwarmRow({}).worker_counts), "swarm worker counts");
+});
+
+test("formatSwarmWorkerStatus: pending/removed before launch, then passed/ungraded/unverified/killed/phase after", () => {
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ state: "pending", phase: "" })), "Waiting to start");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ state: "removed", phase: "" })), "Removed");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ passed: true })), "Passed");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ passed: true, ungraded: true })), "Passed (ungraded)");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ unverified: true, phase: "done" })), "Unverified");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ phase: "killed" })), "Stopped");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ phase: "failed" })), "Failed");
+  assert.equal(formatSwarmWorkerStatus(makeSwarmWorkerRow({ phase: "executing" })), "Running");
+  assertNoRawCli(formatSwarmWorkerStatus(makeSwarmWorkerRow({})), "swarm worker status");
+});
+
+test("formatSwarmWorkerRoute: agent/model, optionally @effort; empty when neither is known yet", () => {
+  assert.equal(formatSwarmWorkerRoute(makeSwarmWorkerRow({ agent: undefined, model: undefined })), "");
+  assert.equal(formatSwarmWorkerRoute(makeSwarmWorkerRow({ agent: "claude", model: "sonnet" })), "claude/sonnet");
+  assert.equal(
+    formatSwarmWorkerRoute(makeSwarmWorkerRow({ agent: "claude", model: "sonnet", effort: "high" })),
+    "claude/sonnet @ high",
+  );
+});
+
+test("formatSwarmWorkerStats: turns/cost/duration joined, omitting absent fields", () => {
+  assert.equal(formatSwarmWorkerStats(makeSwarmWorkerRow({})), "");
+  assert.equal(
+    formatSwarmWorkerStats(makeSwarmWorkerRow({ turns: 4, cost_usd: 1.25, duration_s: 125 })),
+    "4 turns · $1.25 · 2m",
+  );
+});
+
+test("formatSwarmSubtitle: origin + worker counts in plain language", () => {
+  assert.equal(formatSwarmSubtitle(makeSwarmRow({ origin: "orchestrate" })), "Orchestrate · No workers yet");
 });

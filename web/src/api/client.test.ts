@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiError, pairExchange } from "./client";
+import { ApiClient, ApiError, pairExchange } from "./client";
 
 /** Stubs globalThis.fetch for the duration of fn, recording every call and
  * restoring the original afterward (even on throw) -- this module has no
@@ -85,4 +85,52 @@ test("pairExchange: a non-JSON error body still throws ApiError with the bare st
       );
     },
   );
+});
+
+test("ApiClient.getSwarms: GETs /api/swarms, with ?limit= only when a limit is given", async () => {
+  const seen: string[] = [];
+  const client = new ApiClient("tok");
+  await withFetch(
+    async (input) => {
+      seen.push(String(input));
+      return jsonResponse(200, { swarms: [], count: 0, total: 0 });
+    },
+    async () => {
+      await client.getSwarms();
+      await client.getSwarms(50);
+    },
+  );
+  assert.deepEqual(seen, ["/api/swarms", "/api/swarms?limit=50"]);
+});
+
+test("ApiClient.getSwarm: GETs /api/swarm?id=<ref>, URL-encoding the ref", async () => {
+  const seen: string[] = [];
+  const client = new ApiClient("tok");
+  await withFetch(
+    async (input) => {
+      seen.push(String(input));
+      return jsonResponse(200, { swarm: { report: {}, workers_total: 0, events_total: 0, items_total: 0 } });
+    },
+    async () => {
+      await client.getSwarm("nightly build");
+    },
+  );
+  assert.deepEqual(seen, ["/api/swarm?id=nightly%20build"]);
+});
+
+test("ApiClient.dispatch: kill-by-swarm sends an empty project and the swarm flag (the web.go killBySwarm carve-out)", async () => {
+  let seenBody: unknown;
+  const client = new ApiClient("tok");
+  await withFetch(
+    async (input, init) => {
+      assert.equal(input, "/api/dispatch");
+      seenBody = JSON.parse(String(init?.body));
+      return jsonResponse(200, { ok: true });
+    },
+    async () => {
+      const resp = await client.dispatch("kill", "", { swarm: "nightly" });
+      assert.equal(resp.ok, true);
+    },
+  );
+  assert.deepEqual(seenBody, { action: "kill", project: "", flags: { swarm: "nightly" } });
 });

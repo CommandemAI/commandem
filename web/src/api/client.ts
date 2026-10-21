@@ -17,6 +17,8 @@ import type {
   SessionMessagesResponse,
   SessionsResponse,
   StatusResponse,
+  SwarmDetailResponse,
+  SwarmsResponse,
 } from "./types";
 
 const TOKEN_KEY = "commandem_token";
@@ -191,6 +193,22 @@ export class ApiClient {
 
   getRoadmap(): Promise<RoadmapResponse> {
     return this.request<RoadmapResponse>("/api/roadmap");
+  }
+
+  /** The bounded, newest-first swarm list (GET /api/swarms, S11). Read-only
+   * -- there is no action parameter on this route; the only mutation is the
+   * swarm-wide stop brake, which rides dispatch("kill", "", {swarm: ref})
+   * below. */
+  getSwarms(limit?: number): Promise<SwarmsResponse> {
+    const q = limit ? `?limit=${encodeURIComponent(String(limit))}` : "";
+    return this.request<SwarmsResponse>(`/api/swarms${q}`);
+  }
+
+  /** One swarm's bounded, redacted report (GET /api/swarm?id=<ref>, S11).
+   * `ref` is an exact id, a unique id prefix, or a unique name -- the same
+   * resolution `swarm show`/`swarm report` accept server-side. */
+  getSwarm(ref: string): Promise<SwarmDetailResponse> {
+    return this.request<SwarmDetailResponse>(`/api/swarm?id=${encodeURIComponent(ref)}`);
   }
 
   getPairDevices(): Promise<PairDevicesResponse> {

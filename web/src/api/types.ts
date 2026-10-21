@@ -46,6 +46,8 @@ import type { CommandemApiProjectDiffV1 } from "../../../contract/gen/typescript
 import type { CommandemApiQueueV1 } from "../../../contract/gen/typescript/queue";
 import type { CommandemApiRoadmapV1 } from "../../../contract/gen/typescript/roadmap";
 import type { CommandemApiStatusV1 } from "../../../contract/gen/typescript/status";
+import type { CommandemApiSwarmV1 } from "../../../contract/gen/typescript/swarm";
+import type { CommandemApiSwarmsV1 } from "../../../contract/gen/typescript/swarms";
 
 // ---- GET /api/status --------------------------------------------------
 
@@ -156,3 +158,16 @@ export type RoadmapResponse = CommandemApiRoadmapV1;
 export type RoadmapProject = NonNullable<RoadmapResponse["projects"]>[number];
 export type RoadmapMission = NonNullable<RoadmapResponse["missions"]>[number];
 export type RoadmapCampaign = NonNullable<RoadmapResponse["campaigns"]>[number];
+
+// ---- GET /api/swarms -------------------------------------------------------
+
+export type SwarmsResponse = CommandemApiSwarmsV1;
+export type SwarmRow = NonNullable<SwarmsResponse["swarms"]>[number];
+export type SwarmReportTotals = SwarmRow["worker_counts"];
+
+// ---- GET /api/swarm?id=<ref> -----------------------------------------------
+
+export type SwarmDetailResponse = CommandemApiSwarmV1;
+export type SwarmReport = SwarmDetailResponse["swarm"]["report"];
+export type SwarmWorkerRow = NonNullable<SwarmReport["workers"]>[number];
+export type SwarmEventItem = NonNullable<SwarmReport["events"]>[number];

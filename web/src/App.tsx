@@ -18,6 +18,8 @@ import { createQueueLimitSignal, QueueScreen } from "./screens/QueueScreen";
 import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { StatusScreen } from "./screens/StatusScreen";
+import { createSwarmDetailResource, SwarmDetailScreen } from "./screens/SwarmDetailScreen";
+import { createSwarmsLimitSignal, createSwarmsResource, SwarmsScreen } from "./screens/SwarmsScreen";
 
 // Poll cadences. Status/Inbox are the "glance from my phone" surfaces, so
 // they poll briskly; Queue/Roadmap/Health are opened deliberately (or run
@@ -153,11 +155,19 @@ function AuthenticatedApp(props: {
     return () => healthResource.stop();
   }, [healthResource]);
   const [deviceScope, setDeviceScope] = useState("dispatch");
+  // Server-wide dispatch ceiling (started with --allow-dispatch or not) --
+  // distinct from deviceScope (this credential's OWN power under that
+  // ceiling). Defaults true so a slow first health fetch never hides the
+  // Stop-swarm control that a genuinely dispatch-enabled server would
+  // show; a disallowed server still refuses the POST and the detail
+  // screen surfaces that 403 as plain text either way.
+  const [allowDispatch, setAllowDispatch] = useState(true);
   useEffect(
     () =>
       healthResource.stateSignal.subscribe(() => {
-        const scope = healthResource.stateSignal.get().data?.device_scope;
-        if (scope) setDeviceScope(scope);
+        const health = healthResource.stateSignal.get().data;
+        if (health?.device_scope) setDeviceScope(health.device_scope);
+        if (health) setAllowDispatch(health.allow_dispatch);
       }),
     [healthResource],
   );
@@ -175,6 +185,21 @@ function AuthenticatedApp(props: {
     if (!diffProjectName) return null;
     return createProjectDiffResource(api, diffProjectName);
   }, [api, diffProjectName]);
+
+  // Swarms (S11): the list only polls while the Swarms screen is actually
+  // open (lazy, like diffResource above) -- a swarm record read is cheap,
+  // but there's no reason to poll it from every other screen.
+  const swarmsLimitSignal = useMemo(() => createSwarmsLimitSignal(), []);
+  const swarmsResource = useMemo(() => {
+    if (route.screen !== "swarms") return null;
+    return createSwarmsResource(api, swarmsLimitSignal);
+  }, [api, swarmsLimitSignal, route.screen]);
+
+  const swarmID = route.screen === "swarm" ? route.id : null;
+  const swarmDetailResource = useMemo(() => {
+    if (!swarmID) return null;
+    return createSwarmDetailResource(api, swarmID);
+  }, [api, swarmID]);
 
   // The Chat project picker needs the flat project list; derived from the
   // SAME status resource everything else already polls (no new fetch).
@@ -211,6 +236,18 @@ function AuthenticatedApp(props: {
             <ProjectDetailScreen api={api} name={route.name} resource={projectResource} />
           )}
           {route.screen === "diff" && diffResource && <DiffScreen project={route.project} resource={diffResource} />}
+          {route.screen === "swarms" && swarmsResource && (
+            <SwarmsScreen resource={swarmsResource} limitSignal={swarmsLimitSignal} />
+          )}
+          {route.screen === "swarm" && swarmDetailResource && (
+            <SwarmDetailScreen
+              api={api}
+              id={route.id}
+              resource={swarmDetailResource}
+              allowDispatch={allowDispatch}
+              deviceScope={deviceScope}
+            />
+          )}
           {route.screen === "chat" && (
             <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} />
           )}

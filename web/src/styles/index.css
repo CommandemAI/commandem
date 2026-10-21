@@ -109,6 +109,7 @@ button { font: inherit; color: inherit; }
 .staleness-label { font-size: 0.72rem; color: var(--cmd-fg-dim); white-space: nowrap; }
 .loading, .empty-state { padding: 40px 16px; text-align: center; color: var(--cmd-fg-dim); }
 .back-btn { background: none; border: none; color: var(--cmd-accent); cursor: pointer; font-size: 0.95rem; }
+.fleet-swarms-link { display: block; margin-bottom: 10px; }
 .banner { padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; margin-bottom: 10px; }
 .banner-info { background: rgba(58,134,255,0.12); color: var(--cmd-accent); }
 

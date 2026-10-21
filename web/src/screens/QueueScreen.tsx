@@ -4,6 +4,7 @@ import type { QueueResponse } from "../api/types";
 import { ReceiptRow, RunQueueRow } from "../components/QueueRow";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { navigate } from "../state/router";
 import { Signal } from "../state/signal";
 import { showToast } from "../state/toast";
 
@@ -79,6 +80,14 @@ export function QueueScreen(props: {
         <h1>Fleet</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
+      <button
+        type="button"
+        className="back-btn fleet-swarms-link"
+        aria-label="View swarms"
+        onClick={() => navigate({ screen: "swarms" })}
+      >
+        Swarms &rarr;
+      </button>
       {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}
 
       <section className="section">

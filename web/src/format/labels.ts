@@ -9,7 +9,7 @@
 // labels.test.ts, which asserts (among other things) that no formatter's
 // output contains a backtick or starts with "commandem ".
 
-import type { InboxItem, ProjectRow, Receipt, RunRow } from "../api/types";
+import type { InboxItem, ProjectRow, Receipt, RunRow, SwarmReportTotals, SwarmRow, SwarmWorkerRow } from "../api/types";
 
 // Mirrors registry.MissionStatuses (internal/registry/registry.go), the
 // closed status enum written by `commandem roadmap --set`. Matches the
@@ -274,4 +274,120 @@ export function formatAge(ageOrTimestamp?: string): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
   return `${Math.floor(seconds / 86400)}d ago`;
+}
+
+// ---- Swarms (S11) ----------------------------------------------------
+
+// Mirrors swarm.Status (internal/swarm/swarm.go). A swarm's LIFECYCLE,
+// distinct from its outcome (Verdict, below).
+const SWARM_STATUS_LABELS: Record<string, string> = {
+  launching: "Starting",
+  running: "Running",
+  stopping: "Stopping",
+  finished: "Finished",
+  stopped: "Stopped",
+  abandoned: "Abandoned (launcher is gone)",
+};
+
+/** Plain-language swarm lifecycle status, e.g. "launching" -> "Starting". */
+export function formatSwarmStatus(status: string): string {
+  return SWARM_STATUS_LABELS[status] ?? status;
+}
+
+// Mirrors swarm.Verdict. A swarm's OUTCOME: a stopped swarm can still be a
+// partial success, which is why this is a separate axis from Status.
+const SWARM_VERDICT_LABELS: Record<string, string> = {
+  pass: "Passed",
+  partial: "Partial",
+  fail: "Failed",
+  incomplete: "Incomplete",
+};
+
+/** Plain-language swarm verdict, e.g. "partial" -> "Partial". */
+export function formatSwarmVerdict(verdict: string): string {
+  return SWARM_VERDICT_LABELS[verdict] ?? verdict;
+}
+
+// Mirrors swarm.Origin -- the surface the owner launched the swarm from.
+const SWARM_ORIGIN_LABELS: Record<string, string> = {
+  conduct: "Conduct",
+  orchestrate: "Orchestrate",
+  broadcast: "Broadcast",
+  recipe: "Recipe",
+  template: "Template",
+};
+
+/** Plain-language swarm origin, e.g. "orchestrate" -> "Orchestrate". */
+export function formatSwarmOrigin(origin: string): string {
+  return SWARM_ORIGIN_LABELS[origin] ?? origin;
+}
+
+/** A short worker-count summary for a swarm list row, e.g. "3 passed, 1
+ * failed, 2 pending". Only non-zero counts are shown (so a brand-new swarm
+ * with everything pending doesn't read as "0 passed, 0 failed, ..."), and
+ * at least one bit always renders (falls back to "no workers yet"). */
+export function formatSwarmWorkerCounts(totals: SwarmReportTotals): string {
+  const bits: string[] = [];
+  if (totals.passed) bits.push(`${totals.passed} passed`);
+  if (totals.failed) bits.push(`${totals.failed} failed`);
+  if (totals.unverified) bits.push(`${totals.unverified} unverified`);
+  if (totals.killed) bits.push(`${totals.killed} stopped`);
+  if (totals.pending) bits.push(`${totals.pending} waiting to start`);
+  if (totals.removed) bits.push(`${totals.removed} removed`);
+  return bits.length ? bits.join(", ") : "No workers yet";
+}
+
+// Worker lifecycle states a worker row can be in before it ever launches
+// (swarm.WorkerState) -- once launched, formatRunPhase (above) covers its
+// live phase, since a launched worker's RunID points at an ordinary
+// agents.AgentRun using that same phase vocabulary.
+const SWARM_WORKER_STATE_LABELS: Record<string, string> = {
+  pending: "Waiting to start",
+  removed: "Removed",
+};
+
+/** One plain-language status for a swarm worker row, folding together its
+ * launch state (pending/removed), its passed/ungraded/unverified outcome
+ * booleans, and -- once launched -- its live run phase (formatRunPhase)
+ * into the SINGLE line a worker row shows, mirroring the same precedence
+ * swarm.BuildReport itself uses to classify a worker (report.go): a pass
+ * outranks a bare phase, an unverified finish is called out rather than
+ * read as a silent pass, and "killed" reads as "Stopped" (not "Failed"). */
+export function formatSwarmWorkerStatus(worker: SwarmWorkerRow): string {
+  if (worker.state !== "launched") {
+    return SWARM_WORKER_STATE_LABELS[worker.state] ?? worker.state;
+  }
+  if (worker.passed) return worker.ungraded ? "Passed (ungraded)" : "Passed";
+  if (worker.unverified) return "Unverified";
+  if (worker.phase === "killed") return "Stopped";
+  if (worker.phase === "failed") return "Failed";
+  return formatRunPhase(worker.phase);
+}
+
+/** A worker's route as "<agent>/<model>[@<effort>]", or "" when neither
+ * agent nor model is known yet (a worker that hasn't launched). Never a
+ * raw CLI flag -- this is prose, not an argv fragment. */
+export function formatSwarmWorkerRoute(worker: SwarmWorkerRow): string {
+  if (!worker.agent && !worker.model) return "";
+  const route = `${worker.agent || "?"}/${worker.model || "?"}`;
+  return worker.effort ? `${route} @ ${worker.effort}` : route;
+}
+
+/** A short cost/turns summary for a worker row, e.g. "12 turns, $0.42" --
+ * reuses formatDurationSeconds for the optional duration bit, matching
+ * formatReceiptStats' density for the analogous Queue-screen row. */
+export function formatSwarmWorkerStats(worker: SwarmWorkerRow): string {
+  const bits: string[] = [];
+  if (worker.turns) bits.push(`${worker.turns} turn${worker.turns === 1 ? "" : "s"}`);
+  if (typeof worker.cost_usd === "number" && worker.cost_usd > 0) {
+    bits.push(`$${worker.cost_usd.toFixed(2)}`);
+  }
+  if (worker.duration_s) bits.push(formatDurationSeconds(worker.duration_s));
+  return bits.join(" · ");
+}
+
+/** A swarm list row's subtitle: origin + worker counts, e.g. "Orchestrate ·
+ * 3 passed, 1 failed". */
+export function formatSwarmSubtitle(row: SwarmRow): string {
+  return `${formatSwarmOrigin(row.origin)} · ${formatSwarmWorkerCounts(row.worker_counts)}`;
 }
