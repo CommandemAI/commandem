@@ -6,9 +6,18 @@ package main
 // report --json` and reuse the exact same bounding + redaction the MCP
 // commandem_swarms tool already applies (mcpswarms.go) so a phone/web
 // client sees the same secret-safe, capped shape an MCP client does.
-// There is no action/mutation parameter on either route: nothing here may
-// launch, stop, kill, steer, add, remove, or merge a swarm -- the same
+// There is no action/mutation parameter on EITHER of these two routes:
+// nothing here may launch, steer, add, remove, or merge a swarm -- the same
 // read-only/dispatch boundary doctrine as /api/queue and /api/inbox.
+//
+// The one exception, deliberately NOT on these routes: the swarm-wide
+// emergency brake. Per design-swarms-workspace.md section 8 ("Stop rides the
+// existing --allow-dispatch gate"), POST /api/dispatch {"action":"kill",
+// "flags":{"swarm":"<ref>"}} is the phone/web path to `commandem kill
+// --swarm <ref>` -- see webDispatchArgv's killBySwarm carve-out in web.go.
+// It rides the SAME generic dispatch action table as a run-targeted or
+// fleet-wide kill, gated by --allow-dispatch and per-device dispatch scope,
+// never a new route: kill/stop is a brake, and the brake already lives there.
 
 import (
 	"net/http"
