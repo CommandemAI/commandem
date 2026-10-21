@@ -345,18 +345,27 @@ struct ReceiptRow: View, Equatable {
         let _ = RenderWatch.tick("ReceiptRow")
         let _ = Self.bodyEvalProbe?(receipt)
         let r = receipt
+        let trust = receiptTrust(r)
         return VStack(alignment: .leading, spacing: Space.xs) {
             HStack(spacing: Space.sm) {
-                Circle()
-                    .fill(receiptReasonColor(r.reason))
-                    .frame(width: 7, height: 7)
+                // The trust glyph (derived from the receipt's OWN gate/
+                // graded evidence, mirroring internal/missionstep) is the
+                // real verification signal now -- it replaces the old
+                // reason-colored dot, which painted a plain `done` and a
+                // gate-verified `verified` the identical green (Mission
+                // m-fed79cd3's design doc convicted this exact collapse).
+                // Quiet by design: the source ("verified by project tests"
+                // vs "verified by outcome gate") is one hover away, never
+                // always-visible prose.
+                TrustGlyphView(trust: trust.trust, font: .caption2)
+                    .help(receiptTrustLabel(trust.trust, trust.source))
                 Text(r.project).font(Typography.projectName)
                 Text(r.kind).font(.caption2)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
                 Spacer()
                 Text(r.reasonLabel)
-                    .font(.caption).foregroundStyle(receiptReasonColor(r.reason))
+                    .font(.caption).foregroundStyle(receiptReasonColor(r))
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.durationLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
@@ -409,15 +418,76 @@ struct ReceiptRow: View, Equatable {
     }
 }
 
-// File-private so both the row and any future summary chip agree on the tone.
-private func receiptReasonColor(_ reason: String) -> Color {
-    switch reason {
-    case "done": return StatusPalette.good
-    case "verified": return StatusPalette.good
-    case "error", "quota_exhausted": return StatusPalette.bad
-    case "verify-failed": return StatusPalette.bad
+// receiptTrust mirrors internal/missionstep's applyReceiptEvidence (Go,
+// Mission m-fed79cd3): the SAME evidence-priority ordering -- a gate
+// result first, then vacuous/tampered-style integrity problems, then a
+// graded project-test result -- applied to one receipt's own fields.
+// This is the fix for the done/verified collapse Mission m-fed79cd3's
+// design doc convicted at the OLD receiptReasonColor(_ reason: String):
+// that function colored purely off the run's STOP reason ("done" vs
+// "verified"), which says nothing about whether anything was ever
+// actually evaluated -- a `reason == "done"` receipt with a later-passed
+// outcome gate and a `reason == "done"` receipt with NO gate at all used
+// to render identically. Trust now comes from the EVIDENCE, not the stop
+// reason.
+func receiptTrust(_ r: ReceiptJSON) -> (trust: String, source: String) {
+    if let status = r.gate?.status {
+        switch status {
+        case "passed":
+            return (MissionTrustVocab.verified.rawValue, MissionVerifySourceVocab.gate.rawValue)
+        case "rejected":
+            return (MissionTrustVocab.failed.rawValue, MissionVerifySourceVocab.none.rawValue)
+        case "vacuous", "tampered", "inconclusive", "infrastructure-error":
+            return (MissionTrustVocab.integrityWarning.rawValue, MissionVerifySourceVocab.none.rawValue)
+        default:
+            break
+        }
+    }
+    if r.vacuous_verify == true || (r.tests_restored ?? 0) > 0 {
+        return (MissionTrustVocab.integrityWarning.rawValue, MissionVerifySourceVocab.none.rawValue)
+    }
+    if r.graded == "pass" {
+        return (MissionTrustVocab.verified.rawValue, MissionVerifySourceVocab.projectTests.rawValue)
+    }
+    if r.graded == "fail" {
+        return (MissionTrustVocab.failed.rawValue, MissionVerifySourceVocab.none.rawValue)
+    }
+    return (MissionTrustVocab.ungated.rawValue, MissionVerifySourceVocab.none.rawValue)
+}
+
+/// Plain-language source label for the hover tooltip -- never the raw wire
+/// string, and always names WHICH kind of evidence established it (owner
+/// decision 2, docs/design-mission-phase-trust.md: a passing project test
+/// and a passed outcome gate render the same filled glyph, so the hover
+/// is the only place the distinction lives).
+func receiptTrustLabel(_ trust: String, _ source: String) -> String {
+    switch trust {
+    case MissionTrustVocab.verified.rawValue:
+        return source == MissionVerifySourceVocab.projectTests.rawValue
+            ? "verified by project tests" : "verified by outcome gate"
+    case MissionTrustVocab.integrityWarning.rawValue:
+        return "an evaluation ran but could not establish anything (vacuous, tampered, or inconclusive)"
+    case MissionTrustVocab.failed.rawValue:
+        return "evaluated and found wanting"
+    default:
+        return "no outcome gate or project test evaluated this run"
+    }
+}
+
+// Internal (not file-private) so MissionTrustGlyphTests can pin the exact
+// collapse this fix closes. Mission m-fed79cd3 fix: "done"/"verified"/
+// anything else that isn't a recognized run-outcome failure now colors off
+// the receipt's OWN evidence (receiptTrust), not the coarse stop reason --
+// a `done` receipt with a passed gate differs visibly from a `done`
+// receipt with none. `error`/`quota_exhausted`/`verify-failed`/
+// `max-turns`/`budget` stay on the run-OUTCOME axis unchanged (a genuinely
+// failed/capped run should look alarming regardless of what its evidence
+// says).
+func receiptReasonColor(_ r: ReceiptJSON) -> Color {
+    switch r.reason {
+    case "error", "quota_exhausted", "verify-failed": return StatusPalette.bad
     case "max-turns", "budget": return StatusPalette.warn
-    default: return .secondary
+    default: return TrustGlyph.forTrust(receiptTrust(r).trust).color
     }
 }
 
@@ -451,7 +521,11 @@ private struct ReceiptGroupsPayload: Decodable {
 // tolerantly (every field optional) per the contract-resilience doctrine --
 // decoders degrade, never blank -- since the gate contract evolves
 // independently of this view.
-struct GateClaimResultJSON: Decodable, Equatable {
+// Hashable (Mission m-fed79cd3 Slice 4): both Gate* types are now also
+// embedded (via MissionStepJSON.gate_result) inside RoadmapMission/
+// CommandemRoadmapBoard.Mission, which are Hashable -- every stored
+// field here is already a Hashable type, so this is additive and free.
+struct GateClaimResultJSON: Codable, Hashable {
     var claim_id: String? = nil
     var statement: String? = nil
     var status: String? = nil
@@ -463,11 +537,95 @@ struct GateClaimResultJSON: Decodable, Equatable {
 // GateResult). Only the fields this view might eventually render are
 // decoded; the rest of the contract (preflight, evidence, protected inputs)
 // is left for a future consumer to add the same tolerant way.
-struct GateResultJSON: Decodable, Equatable {
+struct GateResultJSON: Codable, Hashable {
     var status: String? = nil
     var aggregation: String? = nil
     var claims: [GateClaimResultJSON]? = nil
     var limitations: [String]? = nil
+}
+
+// MissionStepJSON mirrors missionstep.Result (internal/missionstep,
+// Mission m-fed79cd3): the derived, never-stored indicator of how far a
+// Mission's REAL work has gotten, independent of its stored
+// registry.Mission.Status (scheduling intent). Decoded tolerantly --
+// every field but the two cheap scalars optional -- per the
+// contract-resilience doctrine (decoders degrade, never blank): an older
+// CLI's `roadmap --json` simply omits the whole `step` key, which the
+// owning Mission types (RoadmapMission, CommandemRoadmapBoard.Mission)
+// already treat as "no evidence computed yet" via their own Optional,
+// never an error.
+struct MissionStepJSON: Codable, Hashable {
+    var step: String = "shape"
+    var step_index: Int = 0
+    var trust: String = "unknown"
+    var source: String = "none"
+    var why: String = ""
+    var reasons: [String]? = nil
+    var run_ref: String? = nil
+    var receipt_ref: String? = nil
+    var landed_sha: String? = nil
+    // Full gate evidence (claims/limitations) for the hover card/context
+    // menu -- never rendered always-visible, per the progressive-
+    // disclosure render doctrine. Reuses the same GateResultJSON a
+    // receipt's own `gate` field already decodes.
+    var gate_result: GateResultJSON? = nil
+
+    init(step: String = "shape", step_index: Int = 0, trust: String = "unknown",
+         source: String = "none", why: String = "", reasons: [String]? = nil,
+         run_ref: String? = nil, receipt_ref: String? = nil, landed_sha: String? = nil,
+         gate_result: GateResultJSON? = nil) {
+        self.step = step
+        self.step_index = step_index
+        self.trust = trust
+        self.source = source
+        self.why = why
+        self.reasons = reasons
+        self.run_ref = run_ref
+        self.receipt_ref = receipt_ref
+        self.landed_sha = landed_sha
+        self.gate_result = gate_result
+    }
+}
+
+extension MissionStepJSON {
+    private enum CodingKeys: String, CodingKey {
+        case step, step_index, trust, source, why, reasons
+        case run_ref, receipt_ref, landed_sha, gate_result
+    }
+
+    // Tolerant decode (contract-resilience doctrine: "decoders degrade,
+    // never blank"): every field -- including the five Go always emits
+    // when the `step` object is present at all -- falls back to its own
+    // default rather than failing the whole decode (and with it, the
+    // owning Mission/card and potentially the surrounding array) over one
+    // missing or future-schema key.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        step = try c.decodeIfPresent(String.self, forKey: .step) ?? "shape"
+        step_index = try c.decodeIfPresent(Int.self, forKey: .step_index) ?? 0
+        trust = try c.decodeIfPresent(String.self, forKey: .trust) ?? "unknown"
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "none"
+        why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
+        reasons = try c.decodeIfPresent([String].self, forKey: .reasons)
+        run_ref = try c.decodeIfPresent(String.self, forKey: .run_ref)
+        receipt_ref = try c.decodeIfPresent(String.self, forKey: .receipt_ref)
+        landed_sha = try c.decodeIfPresent(String.self, forKey: .landed_sha)
+        gate_result = try c.decodeIfPresent(GateResultJSON.self, forKey: .gate_result)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(step, forKey: .step)
+        try c.encode(step_index, forKey: .step_index)
+        try c.encode(trust, forKey: .trust)
+        try c.encode(source, forKey: .source)
+        try c.encode(why, forKey: .why)
+        try c.encodeIfPresent(reasons, forKey: .reasons)
+        try c.encodeIfPresent(run_ref, forKey: .run_ref)
+        try c.encodeIfPresent(receipt_ref, forKey: .receipt_ref)
+        try c.encodeIfPresent(landed_sha, forKey: .landed_sha)
+        try c.encodeIfPresent(gate_result, forKey: .gate_result)
+    }
 }
 
 // EvaluationReceiptJSON mirrors agents.EvaluationReceipt (internal/agents/

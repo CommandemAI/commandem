@@ -2020,13 +2020,12 @@ func shortDue(_ due: String) -> String {
     return "\(names[m - 1]) \(d)"
 }
 
+// Routes through the ONE shared MissionStatusPalette (AppTheme.swift,
+// Mission m-fed79cd3) -- this file used to carry its own now=warn/
+// next=info mapping, one of five mutually inconsistent per-view mappings
+// the design doc's audit found (RoadmapLanes used the opposite pairing).
 private func statusColor(_ status: String) -> Color {
-    switch status {
-    case "now": return StatusPalette.warn
-    case "next": return StatusPalette.info
-    case "done": return StatusPalette.good
-    default: return .secondary
-    }
+    MissionStatusPalette.color(status)
 }
 
 // dueIsOverdue parses a YYYY-MM-DD mission date and reports whether it's before

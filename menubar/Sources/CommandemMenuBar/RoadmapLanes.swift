@@ -142,13 +142,13 @@ struct RoadmapLanes: View {
             .strokeBorder(laneColor(id).opacity(targeted == id ? 0.65 : 0), lineWidth: 1.5))
     }
 
+    // Routes through the ONE shared MissionStatusPalette (AppTheme.swift,
+    // Mission m-fed79cd3) -- this mapping happens to already match it
+    // (now=info/next=warn), so this view's appearance is unchanged; it is
+    // the OTHER four views (RoadmapView, RoadmapBoardView, HomeRoadmapSummary,
+    // WeekView, SaturatePanel) that converge onto THIS one.
     private func laneColor(_ id: String) -> Color {
-        switch id {
-        case "now": return StatusPalette.info
-        case "next": return StatusPalette.warn
-        case "done": return StatusPalette.good
-        default: return .secondary
-        }
+        MissionStatusPalette.color(id)
     }
 }
 
