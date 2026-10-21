@@ -19810,6 +19810,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-48301d0a"
     title = "Follow-up: recover Mission 800's fetch-skip speedup for the app itself. 25e64009 (uxswiftb) made CommandemStream pass --include-workbenches so the sidebar workbench chip + right-click menu keep working, which re-pays the per-lane git+gh+claude+vscode fetch cost the hiding feature exists to skip. Needs an on-demand secondary fetch instead. In progress in workbench claude-swift-flakefetch."
+    done = true
 
   [[mission.task]]
     id = "t-8a7dc90e"
@@ -19843,6 +19844,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "2026-10-18 bounded review-count/Home inlet child qualified. Retained loss RED, source-bound15method sample/repeated matrix and4original PNGs independently reviewed. Normal source hooks passed; current union b0e51096 unfiltered native actual natural0/664.961s:3743 exact IDs3692PASS51same acceptedSKIP0FAIL, baseline3717 retained+26new, all1153native pins exact. Separate screenshot assertion coverage remains sample/matrix, not absent opt-in full methods. Independent full raw/source grade PASS. Only t-3c348eb0 done; broad801 staysnow, notification aggregation remains distinct. Normal metadata/land pending actual receipt; no live/installed/fullpage/HID/provider claim."
     at = "2026-10-18T23:15:17Z"
+
+  [[mission.comment]]
+    text = "t-48301d0a (801.21) verified already shipped on main: e19157bc5 removed --include-workbenches from CommandemStream.streamArguments, and f4fb097a9 added WorkbenchLaneCache.swift as the on-demand secondary fetch (commandem workbench ls <project> --json, single-in-flight per project, 5m TTL, never on the 3s tick), wired into CommandemWindow's toggleWorkbenchExpansion + rowMenu. Re-verified in workbench claude-sidebarfix: swift build clean, swift test --filter StreamArgumentsTests\\|WorkbenchLaneCacheTests 8/8 green. No code change needed; marking done. (Mission m-ac920c5c, lane claude-sidebarfix)"
+    at = "2026-10-21T03:41:21Z"
 
 [[mission]]
   id = "m-59b6972f"
