@@ -1081,7 +1081,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 // contract does not take). contract_roadmap_test.go's
 // TestRoadmapTypesMirrorRoadmapPackage is the structural drift guard.
 func roadmapProjectToContract(r roadmap.RollupRow) contract.RoadmapProject {
-	return contract.RoadmapProject{Project: r.Project, Now: r.Now, Done: r.Done, Total: r.Total}
+	return contract.RoadmapProject{Project: r.Project, Now: r.Now, NowRef: r.NowRef, Done: r.Done, Total: r.Total}
 }
 
 func roadmapMissionToContract(m roadmap.MissionCard) contract.RoadmapMission {

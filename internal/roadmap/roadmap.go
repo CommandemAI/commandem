@@ -49,8 +49,40 @@ func Progress(workingDir string) (nowMission string, done, total int) {
 type RollupRow struct {
 	Project string `json:"project"`
 	Now     string `json:"now,omitempty"`
-	Done    int    `json:"missions_done"`
-	Total   int    `json:"missions_total"`
+	// NowRef is the canonical ref for the Now mission -- the durable
+	// "Project@m-xxxxxxxx" form (mirrors missionCardRef's convention, so the
+	// rollup and the kanban board never disagree on how a ref looks) when
+	// the manifest has stamped a stable id, else the legacy ordinal
+	// "Project#N" fallback. Empty whenever Now is empty. A consumer (the
+	// NextAction home widget) uses it to anchor a drafted chat turn to this
+	// Mission via userTurn.RoadmapRef instead of sending an orphaned title
+	// string. Additive/omitempty: an older client ignores it.
+	NowRef string `json:"now_ref,omitempty"`
+	Done   int    `json:"missions_done"`
+	Total  int    `json:"missions_total"`
+}
+
+// nowMissionRef returns the first "now" mission's canonical ref for a
+// project ("" when the project has no "now" mission). A second,
+// intentionally separate pass over the manifest from Progress -- Progress's
+// signature is depended on by cmd/commandem/digest.go and
+// internal/handoff.go and this keeps that contract untouched rather than
+// widening it for one additional caller.
+func nowMissionRef(project, workingDir string) string {
+	cfg, err := registry.LoadManifest(workingDir)
+	if err != nil {
+		return ""
+	}
+	for i, mission := range cfg.Missions {
+		if mission.Status != "now" {
+			continue
+		}
+		if mission.Id != "" {
+			return project + "@" + mission.Id
+		}
+		return fmt.Sprintf("%s#%d", project, i+1)
+	}
+	return ""
 }
 
 // Rollup gathers every registered project's roadmap state, sorted active-first
@@ -66,7 +98,11 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 		if t == 0 {
 			continue // no roadmap in this project
 		}
-		rows = append(rows, RollupRow{Project: c.Name, Now: now, Done: d, Total: t})
+		ref := ""
+		if now != "" {
+			ref = nowMissionRef(c.Name, c.WorkingDir)
+		}
+		rows = append(rows, RollupRow{Project: c.Name, Now: now, NowRef: ref, Done: d, Total: t})
 		done += d
 		total += t
 		if now != "" {

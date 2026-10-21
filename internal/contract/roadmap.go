@@ -21,6 +21,7 @@ package contract
 type RoadmapProject struct {
 	Project string `json:"project"`
 	Now     string `json:"now,omitempty"`
+	NowRef  string `json:"now_ref,omitempty"`
 	Done    int    `json:"missions_done"`
 	Total   int    `json:"missions_total"`
 }

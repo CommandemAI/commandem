@@ -54,6 +54,7 @@ export interface CommandemApiRoadmapV1 {
         missions_done: number;
         missions_total: number;
         now?: string;
+        now_ref?: string;
         project: string;
         [k: string]: unknown;
       }[]
