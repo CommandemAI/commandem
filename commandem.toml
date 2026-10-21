@@ -19054,6 +19054,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-facb3efd"
     title = "T1 (claude): 14 templates, each gate with a red control and a green fixture"
+    done = true
 
   [[mission.task]]
     id = "t-09e8ae90"
@@ -19442,6 +19443,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "2026-10-20 forced-tool live session (owner-approved, USD 0.10): sesn_01NsRKF9obvvSa1wQaBjwRV8 parked at requires_action, inbox listed it as plan with approve --run, approve --deny sent user.tool_confirmation deny for the exact pending event id, session then ended budget_reached. M3c deny path verified live (t-a947e044); allow branch shares the path but is not separately exercised. Recheck total USD 0.23 of 1.20. docs/data-managed-sample.md section 7.5."
     at = "2026-10-20T20:52:00Z"
+
+  [[mission.comment]]
+    text = "T1 (t-facb3efd) closed. Scope check: the embedded template set is 15 slugs (TestTemplatesValidate), not the design doc's 14 -- owners-eye-doctor was added later by t-33230cfa. blank (row 0) has no outcome gate by design (TestBlankTemplateHasNoGateOrMultiagent). Of the remaining 14 gated templates, 3 already had real-evaluator red/green discrimination tests (TestDeepResearcherGateControls, TestBugHunterAuditorGateControls in templates_test.go; TestOwnerEyeDoctorGateDiscriminates in owners_eye_doctor_test.go). This unit wires the other 11, which already had testdata/gates/<slug>/{red,green} fixtures checked in but no test running them through gatecontract.Preflight: TestRemainingTemplateGateControls (table-driven, one subtest per slug: bug-repro, contract-deadline-tracker, data-analyst, demo-changelog-video, docs-issue-responder, incident-responder, spec-extractor, stack-monitor, swarm-lead, upstream-watchlist, weekly-retro), each building a real gatecontract.GateContract and running it through the real (non-stubbed) Preflight/RunControl. Verified by hand before trusting it: swapped every case's red/green fixture paths and confirmed all 11 then FAIL (checkers discriminate, not just default green). Added TestEveryTemplateGateIsDiscriminationTested as a drift guard (asserts every gated template has a registered discrimination test); verified it fails red when a slug is removed from its coverage map, then restored. go test -race ./internal/agentdef/... passes; go build ./... clean; gofmt/go vet clean. Commit 376a0d61 on agent/claude-agenttmpl (unlanded). Gap against the design list: none -- all 14 design-doc templates plus owners-eye-doctor now have gate discrimination coverage."
+    at = "2026-10-21T03:21:30Z"
 
 [[mission]]
   id = "m-e5f4c9f7"
