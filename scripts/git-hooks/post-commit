@@ -164,11 +164,26 @@ command -v commandem >/dev/null 2>&1 && commandem post-commit >/dev/null 2>&1 &
 # menubar/*.swift matches menubar/Sources/.../Foo.swift.
 go_changed=0
 swift_changed=0
+hooks_changed=0
 while IFS= read -r f; do
     [ -z "$f" ] && continue
     case "$f" in
         cmd/*|internal/*|go.mod|go.sum) go_changed=1 ;;
         menubar/*.swift|menubar/Package.swift|menubar/build.sh|menubar/Resources/*) swift_changed=1 ;;
+    esac
+    # Installed hooks are COPIES (`make hooks` -- see its Makefile target):
+    # post-commit/post-merge/pre-push in .git/hooks are install -m 0755
+    # snapshots of scripts/git-hooks/*, not a live reference to this tree.
+    # A landed edit to the canonical scripts, or to the pre-commit
+    # framework's own config, used to take effect only after someone
+    # remembered a manual `make hooks` -- the same silent-stale-binary
+    # class this whole file exists to close for the Go/Swift artifacts,
+    # just one level up (the HOOKS themselves going stale instead of the
+    # app). `.pre-commit-config.yaml` is covered too: it is not copied
+    # anywhere, but reinstalling costs nothing and keeps one trigger list
+    # rather than two.
+    case "$f" in
+        scripts/git-hooks/*|.pre-commit-config.yaml) hooks_changed=1 ;;
     esac
 done <<< "$(if [ -n "${COMMANDEM_HOOK_RANGE:-}" ]; then git diff --name-only "$COMMANDEM_HOOK_RANGE" 2>/dev/null; else git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null; fi)"
 
@@ -192,7 +207,8 @@ if [ -n "$skip_install_reason" ]; then
 fi
 
 if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
-    echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed"
+    echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed hooks_changed=$hooks_changed"
+    [ "$hooks_changed" = 1 ] && echo "  would run: make hooks"
     [ "$go_changed" = 1 ] && echo "  would run: make install-native"
     if [ "$swift_changed" = 1 ]; then
         if [ -e "$hookstate/native-hold" ]; then
@@ -203,6 +219,20 @@ if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
         fi
     fi
     exit 0
+fi
+
+# Hooks changed -> reinstall the copies (post-commit/post-merge/pre-push)
+# so a landed fix to scripts/git-hooks/* is live on the very next commit,
+# not just the next contributor who remembers `make hooks` by hand.
+# Primary-main-only by construction: this line sits after the
+# skip_install_reason gate above, so a workbench/detached/non-main commit
+# never reaches it. Synchronous and first (ahead of the Go/Swift installs
+# below) since it is a plain `install -m 0755` copy, not a build.
+if [ "$hooks_changed" = 1 ]; then
+    echo "post-commit: scripts/git-hooks or .pre-commit-config.yaml changed -> make hooks (reinstalling post-commit/post-merge/pre-push)..."
+    if ! make hooks; then
+        echo "post-commit: WARNING 'make hooks' failed -- installed git hooks may be stale. Run 'make hooks' manually." >&2
+    fi
 fi
 
 # Go change -> install synchronously. It's the common case, it's fast
