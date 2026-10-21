@@ -83,6 +83,10 @@ struct NeedsYouRow: Identifiable {
         case "killed": return "stop.circle.fill"
         case "review": return "arrow.triangle.pull"
         case "run": return "checklist"
+        // reminder: a due, agent-owned reminder (D6, Mission m-ad137ec2 task
+        // t-54617d52). Mirrors the menubar's NotifKind.reminder glyph
+        // (NotificationCenterView.swift) for cross-platform consistency.
+        case "reminder": return "bell.fill"
         default: return "exclamationmark.circle.fill"
         }
     }
