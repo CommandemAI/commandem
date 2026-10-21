@@ -133,6 +133,35 @@ func setupCodexAuthNote(report setupstate.InventoryReport, err error) string {
 	return strings.Join(notes, "; ") + "; inspect commandem setup --json --only codex"
 }
 
+// setupGeminiAuthNote is the gemini analog of setupCodexAuthNote, deliberately
+// narrower. Gemini's native probe (setupstate.ProbeRunner.Probe's gemini
+// branch, label "selected profile settings") reads a local settings file --
+// it never spawns a sign-in status command and never sets ProbeResult.LoggedIn,
+// so a gemini AgentItem sits at a permanent "unknown" that is not a confirmed
+// problem. Surfacing every unconfirmed/unknown state the way codex's note
+// does would make clis nag on every single invocation regardless of whether
+// gemini is actually fine. The one evidence class setupstate treats as an
+// unambiguous negative for ANY vendor -- a same-profile real-run auth
+// failure, sourced from receipts.jsonl -- is reported here unconditionally.
+func setupGeminiAuthNote(report setupstate.InventoryReport, err error) string {
+	if err != nil || !setupAgentReportCurrent(report) {
+		return ""
+	}
+	var notes []string
+	for _, item := range report.Items {
+		if item.Kind != "agent" || item.Vendor != "gemini" {
+			continue
+		}
+		if item.State == "needs_attention" && item.Reason == "last_real_use_auth_failed" {
+			notes = append(notes, item.Profile+": last real use failed authentication")
+		}
+	}
+	if len(notes) == 0 {
+		return ""
+	}
+	return strings.Join(notes, "; ") + "; inspect commandem setup --json --only gemini"
+}
+
 func openaiDepCheckWithSetup(report setupstate.InventoryReport, err error) depCheck {
 	hasKey := os.Getenv("OPENAI_API_KEY") != ""
 	cli := codexbin.Path() != ""

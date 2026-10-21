@@ -18867,6 +18867,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-62a89c22"
     title = "G5 (codex): doctor --deps account rows + clis routed through setupstate (no duplicate probes)"
+    done = true
 
   [[mission.task]]
     id = "t-9585bf58"
@@ -19096,6 +19097,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "RECONCILIATION SUMMARY (claude-rmreconcile, 2026-10-21): audited all 16 open tasks with checked code+test evidence. Closed as SHIPPED: G2 (t-369156af) -- 1 task. Confirmed still open, with per-task evidence comments added: G3 (partial: --json/--check/--only shipped, --live/--refresh/interactive missing), G4 (unstarted), G5 (partial: doctor routed, clis not), G7 (partial: alert runtime shipped, banner missing), G8 (partial: catalog shipped, no Swift writer to read from), G9 (partial: 2 of 6 probes exist, only gh exposed via CLI), G10 (unstarted), S1-S7 (all unstarted, zero Swift files), OWNER D1-D8 (no recorded decision found anywhere). Net: 15 of 16 open tasks remain genuinely open."
     at = "2026-10-21T04:34:11Z"
+
+  [[mission.comment]]
+    text = "G5 t-62a89c22 closed (lane claude-setupg5). Reconciliation found codex already routed (05521b22c) but gemini was not: clis stayed silent on a gemini account whose last real run failed auth while setup --json / doctor's aggregate agent-accounts row already surfaced it from the same receipts.jsonl evidence. Added setupGeminiAuthNote (cmd/commandem/setup_projection.go) + geminiAuthNote (clis.go), deliberately narrower than codex's note: only the unambiguous last_real_use_auth_failed signal is surfaced, never gemini's permanent unknown state (no native sign-in probe exists for it), avoiding new noise. Red-first: TestClisGeminiSurfacesLastRealUseAuthFailure (cmd/commandem) and TestSetupHealthClisSharesGeminiEvidence (test/e2e, real compiled binary, hermetic HOME, outbound-HTTP proxy tripwire, exact-call-set assertion) both confirmed red pre-fix and green post-fix. doctor --deps's existing single-shared-report behavior (TestSetupHealthDoctorSharesOneReadOnlyReport) reconfirmed unchanged. Inspected the dead codexLoggedIn/openaiDepCheck wrappers in doctor.go (unreachable from any production path, superseded by depsAuditWithSetup's shared report) and left them, since removing tested code outside this task's evidence is out of scope. See docs/design-777-setup-health-projections.md reconciliation addendum."
+    at = "2026-10-21T04:58:47Z"
 
 [[mission]]
   id = "m-ad137ec2"

@@ -160,3 +160,60 @@ Affected vet/build pass and both generated CLI reference outputs remain exact.
 The first failed order-assumption run remains NONACCEPTING (159 passing CLI
 nodes and one failed leaf); it did not proceed to E2E/vet/build. No full Go or
 real provider/native notification check is claimed.
+
+## Reconciliation follow-up: gemini was still unrouted (t-62a89c22)
+
+Trigger: a 2026-10-21 reconciliation pass over Mission 777 found G2 shipped
+(`internal/setupstate`, `04b56e241`) and G5 PARTIAL -- the bounded slice above
+(`05521b22c`) routed codex's `clis` note through the shared collector but left
+gemini's `clis` canary untouched, so the three surfaces could disagree.
+
+Evidence: with `GEMINI_API_KEY` set (the existing "no API key in env" branch
+silent) and a `receipts.jsonl` entry recording a gemini run that failed
+authentication, `setup --json --only agents` and doctor's aggregate
+"agent-accounts" row both already folded that failure into attention (the
+vendor-agnostic `LastUse` evidence in `internal/setupstate/evidence.go`
+applies to every agent, not just codex), while `commandem clis --json`'s
+gemini row stayed empty (healthy) -- the exact disagreement G5 was opened to
+close. Red-first proof: `cmd/commandem/clis_gemini_test.go`
+(`TestClisGeminiSurfacesLastRealUseAuthFailure`, fails before the fix,
+passes after) and the e2e counterpart `test/e2e/setup_health_projection_test.go`
+(`TestSetupHealthClisSharesGeminiEvidence`), both confirmed red against the
+unmodified source before the change below and green after.
+
+Mechanism: gemini has no native sign-in probe (no `login status` equivalent),
+so `setupstate.Inventory` never sets `ProbeResult.LoggedIn` for it and a
+gemini `AgentItem` sits at a permanent `state: "unknown"`. Reusing
+`setupCodexAuthNote`'s pattern wholesale (surface every non-ok/not_used
+state) would have made clis nag on every single invocation regardless of
+whether gemini is actually fine -- the "unknown" state is honest, not a
+confirmed problem, and is not itself new evidence. So the fix is narrower
+than codex's: `setupGeminiAuthNote` (cmd/commandem/setup_projection.go)
+surfaces ONLY the one evidence class setupstate treats as an unambiguous
+negative for any vendor -- a same-profile `needs_attention` /
+`last_real_use_auth_failed` item, sourced from receipts.jsonl -- leaving the
+permanent "unknown" state unsurfaced in clis exactly as before. `clis.go`'s
+gemini branch calls the new `geminiAuthNote(ctx)` (one more
+`collectSetupAgentInventory(ctx, "gemini")` call, mirroring
+`codexAuthNote`'s existing call for codex) after the ineligible/quota checks
+and before the "no API key" fallback, so a concrete auth failure outranks
+the generic no-key nudge.
+
+Effect (measured): `TestClisGeminiSurfacesLastRealUseAuthFailure` and
+`TestClisGeminiHealthyStaysSilent` (cmd/commandem) plus
+`TestSetupHealthClisSharesGeminiEvidence` (test/e2e, driving the real
+compiled binary with fake claude/codex children, an outbound-HTTP proxy
+tripwire to stay hermetic, and a single shared delivery marker) all pass;
+the e2e test's exact-call-set assertion (`claude --version`, the one live
+`claude -p` canary call, `codex --version`, `codex login status`) proves no
+agent CLI is probed more than once per `clis` invocation, matching the
+already-proven single-probe behavior of `doctor --deps`
+(`TestSetupHealthDoctorSharesOneReadOnlyReport`, unchanged). Confidence:
+PASS at both the unit and e2e layers, on a hermetic HOME, with no live
+provider call, no network reached (proxy-blocked, asserted empty
+`latest`/`behind`), and no secret/receipt detail leaked into output. The
+dead, never-called `codexLoggedIn()`/`openaiDepCheck()` wrapper functions
+in doctor.go (superseded by `depsAuditWithSetup`'s single shared report,
+kept only for `TestSetupHealthCodexRejectsSubstringStatus`'s isolated-unit
+coverage) were inspected and left unchanged -- removing tested code outside
+this task's evidence is out of scope.
