@@ -17,10 +17,19 @@ main p:not(.breadcrumb) a:not(.btn),main li a,.fine a,.privacy-callout p a{
   text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);
   text-decoration-thickness:1px;
   text-underline-offset:4px;
+  border-radius:4px;
+  transition:color var(--interactive-time) ease,background-color var(--interactive-time) ease;
 }
-main p:not(.breadcrumb) a:hover,main li a:hover,.fine a:hover{
-  text-decoration-color:currentColor;
-  text-decoration-thickness:2px;
+@media(hover:hover) and (pointer:fine){
+  main p:not(.breadcrumb) a:not(.btn):hover,main li a:hover,.fine a:hover,.privacy-callout p a:hover{
+    text-decoration:none;
+    color:color-mix(in srgb,var(--accent) 75%,var(--fg) 25%);
+    background:var(--interactive-nav);
+    padding:.05em .15em;
+    margin:-.05em -.15em;
+    box-decoration-break:clone;
+    -webkit-box-decoration-break:clone;
+  }
 }
 .breadcrumb a,.search-results li a{
   text-decoration:none;
