@@ -1612,6 +1612,91 @@ enum Snapshot {
             FilesPaneView(project: attn.name, workingDir: attn.workingDir,
                           model: m)
         }
+
+        // Passive Markdown document tab (host-acceptance visual check,
+        // Mission m-32e2b6b5 task t-329c8f9e): synthetic fixtures only, no
+        // real filesystem reads -- the `read` closure is injected directly,
+        // the same seam PassiveMarkdownPane exposes for its own unit tests.
+        let markdownFixtureSource = """
+        # Design Notes
+
+        This paragraph has **bold text**, *italic text*, and one deliberately long line to confirm it does not clip or crash the renderer: Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit.
+
+        ## Code example
+
+        ```swift
+        func greet(_ name: String) -> String {
+            "Hello, \\(name)!"
+        }
+        ```
+
+        ## Checklist
+
+        - First item
+          - Nested detail
+        - Second item
+        - Third item with a [reference link][ref]
+
+        ## Comparison
+
+        | Feature | Supported |
+        | --- | --- |
+        | Headings | Yes |
+        | Tables | Yes |
+        | Live JavaScript | No |
+
+        See the [project README](https://example.com/README.md) for more, and the diagram below.
+
+        ![Architecture diagram alt text](https://example.com/diagram.png)
+
+        [ref]: https://example.com/reference "Reference target"
+
+        ## Embedded widget
+
+        <div class="widget" data-mdx={count}>
+          <span>Raw HTML/MDX block, shown literally, never rendered.</span>
+        </div>
+        """
+        trace("09b-markdown-document")
+        shot("09b-markdown-document", into: dir, size: CGSize(width: 820, height: 760)) {
+            PassiveMarkdownPane(
+                project: attn.name, relativePath: "docs/design-notes.md",
+                resolveRoot: { attn.workingDir },
+                read: { _, _ in PassiveMarkdownFile.Result(text: markdownFixtureSource, readTruncated: false) },
+                onClose: {}
+            )
+            .preferredColorScheme(.dark)
+        }
+
+        trace("09c-markdown-document-truncated")
+        shot("09c-markdown-document-truncated", into: dir, size: CGSize(width: 820, height: 500)) {
+            PassiveMarkdownPane(
+                project: attn.name, relativePath: "docs/oversize-report.md",
+                resolveRoot: { attn.workingDir },
+                read: { _, _ in
+                    PassiveMarkdownFile.Result(
+                        text: "# Oversize Report\n\nThis file is larger than the 256 KiB read cap, so only its "
+                            + "leading slice was read before this preview was produced.\n\n"
+                            + String(repeating: "Repeated filler line to stand in for a very large document.\n", count: 40),
+                        readTruncated: true)
+                },
+                onClose: {}
+            )
+            .preferredColorScheme(.dark)
+        }
+
+        trace("09d-markdown-document-unavailable")
+        shot("09d-markdown-document-unavailable", into: dir, size: CGSize(width: 820, height: 320)) {
+            // No resolvable root (e.g. the retained project disappeared, or no
+            // longer resolves to a unique registered project): the pane must
+            // refuse rather than silently fall back to another project's file.
+            PassiveMarkdownPane(
+                project: "a-project-that-no-longer-resolves", relativePath: "docs/stale.md",
+                resolveRoot: { nil },
+                onClose: {}
+            )
+            .preferredColorScheme(.dark)
+        }
         trace("10-diff")
         shot("10-diff", into: dir, size: CGSize(width: 860, height: 600)) {
             DiffPaneView(project: attn.name, workingDir: attn.workingDir,
