@@ -299,13 +299,14 @@ struct FleetAreaView: View {
         }
     }
 
+    // S14: the read-only detail pane became the LIVE page -- control bar +
+    // per-worker link runs (SwarmLiveView/SwarmLiveDoc) -- while this view
+    // keeps sole ownership of the poll loop (pollDetail/loadDetail below),
+    // so a control's immediate refresh (onMutated) and the regular 2s tick
+    // share the exact same fetch path rather than two competing pollers.
     private var detailPane: some View {
-        ScrollView {
-            Text(SwarmListDoc.detailText(record: record, report: report))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Space.md)
-        }
+        SwarmLiveView(model: model, swarmID: selectedID, record: record, report: report,
+                     onMutated: { Task { if let selectedID { await loadDetail(selectedID) } } })
     }
 
     // MARK: data

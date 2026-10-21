@@ -1000,6 +1000,48 @@ enum LiveSnapshot {
             capture("live-12-fleet-swarms", window: fleetSwarmsWindow)
             fleetSwarmsWindow.close()
 
+            // live-13: S14's live page -- the window-level assembly of the
+            // control bar (Stop all / Steer all / Budget / Add worker /
+            // Export) above the per-worker link-run document, for a
+            // RUNNING swarm with live workers (so Steer/Budget/Kill links
+            // are actually present to eyeball, not just the finished-swarm
+            // shape #65/67 in Snapshot.swift already cover off-screen).
+            // Same rationale as live-11/12 above: the off-screen harness
+            // proves the document's pixels; this proves the ASSEMBLED
+            // window (control bar + HSplitView + document) is reachable
+            // and lays out at a real size.
+            let runningRow: [SwarmsModel.ListRow] = {
+                let json = """
+                [{"id":"sw-live-13-running","name":"dep-audit-payments","origin":"conduct","status":"running","verdict":"incomplete","worker_counts":{"passed":0,"failed":0,"killed":0,"pending":1,"removed":0,"ungraded":0,"unverified":0,"cost_usd":0,"cost_label":"estimate","turns":0,"in_tokens":0,"out_tokens":0,"duration_s":0},"created_at":"2026-10-21T08:37:56Z","goal":"Audit dependencies across the payments group"}]
+                """
+                return (try? JSONDecoder().decode([SwarmsModel.ListRow].self, from: Data(json.utf8))) ?? []
+            }()
+            let runningRecord: SwarmsModel.Record? = {
+                let json = """
+                {"id":"sw-live-13-running","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs","state":"launched","run_id":"r-live-1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs","state":"launched","run_id":"r-live-1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"causalfingnn-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
+                """
+                return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
+            }()
+            let liveView = FleetAreaView(model: model, previewRows: runningRow, previewNodes: [],
+                                         previewTab: .swarms, previewSelectedID: "sw-live-13-running",
+                                         previewRecord: runningRecord, previewReport: nil)
+                .tint(FleetWindow.currentAccent)
+                .themedForeground()
+                .preferredColorScheme(FleetWindow.currentColorScheme)
+            let fleetLiveWindow = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
+                styleMask: [.titled, .closable, .resizable],
+                backing: .buffered, defer: false)
+            fleetLiveWindow.title = ProductWorkspace.fleet.title
+            fleetLiveWindow.contentView = NSHostingView(rootView: liveView)
+            fleetLiveWindow.center()
+            fleetLiveWindow.makeKeyAndOrderFront(nil)
+            await settle(0.8)
+            fleetLiveWindow.contentView?.layoutSubtreeIfNeeded()
+            fleetLiveWindow.display()
+            capture("live-13-fleet-swarm-live-page", window: fleetLiveWindow)
+            fleetLiveWindow.close()
+
             UserDefaults.standard.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
 
             // CAPTURE SUMMARY (Mission m-59b6972f): printed EVERY run, not

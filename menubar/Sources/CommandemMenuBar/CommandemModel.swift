@@ -618,9 +618,16 @@ final class CommandemModel {
     // run, stop) where an optimistic "done" toast would lie if the
     // command actually failed. (open/ack/snooze stay fire-and-forget:
     // the stream reflects those, and they rarely fail.)
+    // onSuccess (S14, the Swarms live page): a caller that owns its own
+    // follow-up refresh (e.g. re-polling one swarm's `show`/`report` right
+    // after a control succeeds, rather than waiting for the next poll tick)
+    // passes a closure here instead of duplicating runCaptured's flash/
+    // error-line logic. Optional + defaulted so every existing call site is
+    // unaffected.
     func runCaptured(_ args: [String], path: String?,
                      success: String, failure: String,
-                     refreshOnSuccess: Bool = false) {
+                     refreshOnSuccess: Bool = false,
+                     onSuccess: (() -> Void)? = nil) {
         Task {
             let r = await CommandemExec.capture(commandemPath: path, args)
             if r.ok {
@@ -631,7 +638,13 @@ final class CommandemModel {
                 // set, so a brand-new project's dir isn't watched at all. Pull a
                 // fresh list immediately so the change appears at once.
                 if refreshOnSuccess { refreshProjectsFromStatus() }
+                onSuccess?()
             } else {
+                // The CLI's own text, verbatim (truncated for the toast) --
+                // never a Swift-authored re-statement of why it refused. A
+                // swarm control's refusal (e.g. "above the caps this swarm
+                // was authorized with...") is the policy explanation; this
+                // app never re-derives that reason on its own.
                 let line = r.combined.split(separator: "\n").first
                     .map(String.init) ?? "failed"
                 flash("\(failure): \(line.prefix(90))")
