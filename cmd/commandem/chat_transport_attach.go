@@ -120,8 +120,35 @@ func writeChatTransportControlLine(w io.Writer, control chatTransportAttachContr
 // ctx is cancelled, stdin closes, or the session itself ends). It never
 // starts a server and never knows about claude/codex/gemini -- the provider
 // adapter already runs inside whichever process is hosting this session.
+// chatTransportAttachDescriptorWait bounds how long a FRESH attach (the
+// desktop's own two-process spawn: a host and its first attacher launched
+// back-to-back) will wait for the host to finish publishing descriptor.json.
+// This lives here, not in the caller, specifically so the desktop's own
+// spawn path never blocks its main thread on a filesystem poll -- it just
+// launches both processes and lets THIS one retry.
+const chatTransportAttachDescriptorWait = 5 * time.Second
+const chatTransportAttachDescriptorPoll = 25 * time.Millisecond
+
+func awaitChatTransportAttachDescriptor(ctx context.Context, directory string) (chattransport.Descriptor, error) {
+	deadline := time.Now().Add(chatTransportAttachDescriptorWait)
+	for {
+		descriptor, err := readChatTransportAttachDescriptor(directory)
+		if err == nil {
+			return descriptor, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) || time.Now().After(deadline) {
+			return chattransport.Descriptor{}, err
+		}
+		select {
+		case <-ctx.Done():
+			return chattransport.Descriptor{}, ctx.Err()
+		case <-time.After(chatTransportAttachDescriptorPoll):
+		}
+	}
+}
+
 func runChatTransportAttach(ctx context.Context, options chatTransportAttachOptions, stdin io.Reader, stdout io.Writer) error {
-	descriptor, err := readChatTransportAttachDescriptor(options.Directory)
+	descriptor, err := awaitChatTransportAttachDescriptor(ctx, options.Directory)
 	if err != nil {
 		return err
 	}
