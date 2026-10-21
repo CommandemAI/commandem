@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+
+	"github.com/Scarcrux/commandem/internal/rules"
 )
 
 func testSub(ep string) webpush.Subscription {
@@ -79,6 +82,90 @@ func TestBuildPushPayloadUsesCurrentBranding(t *testing.T) {
 	}
 	if got.Body != "something happened" || got.Project != "myproject" {
 		t.Errorf("payload = %+v, body/project should pass through unchanged", got)
+	}
+}
+
+// TestPushPayloadStaysWithinByteBudgetAndNamedFields pins Mission
+// m-63494286's second acceptance criterion: the JSON-marshaled payload for
+// every push path never exceeds pushPayloadByteBudget and contains no key
+// beyond title/body/project -- a future regression toward stuffing richer
+// event/diff content into the payload (the exact Paseo-relay lesson
+// docs/known-limitations.md's new Web Push entry cites) fails here instead
+// of silently shipping.
+func TestPushPayloadStaysWithinByteBudgetAndNamedFields(t *testing.T) {
+	payload := buildPushPayload("myproject", "something happened that needs your attention right now")
+	b, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if len(b) > pushPayloadByteBudget {
+		t.Errorf("payload = %d bytes, want <= %d: %s", len(b), pushPayloadByteBudget, b)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	for k := range m {
+		if k != "title" && k != "body" && k != "project" {
+			t.Errorf("payload has unexpected field %q beyond title/body/project: %s", k, b)
+		}
+	}
+	for _, want := range []string{"title", "body", "project"} {
+		if _, ok := m[want]; !ok {
+			t.Errorf("payload missing expected field %q: %s", want, b)
+		}
+	}
+}
+
+// TestPushUrgencyHighOnlyForApprovals pins Mission m-63494286's third
+// acceptance criterion: the Urgency header is High ONLY for the top
+// attention-urgency reason (approvals, rules.ReasonApprovals, which is also
+// the reason that blocks a live turn until the human answers); every other
+// reason gets Normal, never High -- Android downgrades a sender that
+// overuses high priority, so this must stay narrow.
+func TestPushUrgencyHighOnlyForApprovals(t *testing.T) {
+	if got := pushUrgency(rules.ReasonApprovals); got != webpush.UrgencyHigh {
+		t.Errorf("pushUrgency(approvals) = %q, want high", got)
+	}
+	for _, reason := range []rules.Reason{
+		rules.ReasonStalled, rules.ReasonMonitorDown, rules.ReasonReview,
+		rules.ReasonError, rules.ReasonFailingChecks, rules.ReasonFinishedRun,
+		rules.ReasonKilled, rules.ReasonNone,
+	} {
+		if got := pushUrgency(reason); got != webpush.UrgencyNormal {
+			t.Errorf("pushUrgency(%q) = %q, want normal", reason, got)
+		}
+	}
+}
+
+// TestPushTopicIsStableBoundedAndURLSafe pins the RFC 8030 Topic header
+// contract (Mission m-63494286's "topic collapsing"): a given project
+// always derives the SAME topic (so a second pending push for it replaces
+// the first at the push service rather than stacking), distinct projects
+// derive distinct topics, and the value never exceeds the spec's 32-byte
+// URL-safe-ASCII ceiling regardless of how long or how unicode-heavy the
+// project name is.
+func TestPushTopicIsStableBoundedAndURLSafe(t *testing.T) {
+	a1 := pushTopic("Commandem")
+	a2 := pushTopic("Commandem")
+	if a1 != a2 {
+		t.Errorf("pushTopic not stable: %q != %q", a1, a2)
+	}
+	b := pushTopic("A Different Project 日本語")
+	if a1 == b {
+		t.Error("pushTopic collided across distinct project names")
+	}
+	for _, name := range []string{"x", "Commandem", "a very long project name indeed, with spaces and 日本語 too"} {
+		topic := pushTopic(name)
+		if len(topic) == 0 || len(topic) > 32 {
+			t.Errorf("pushTopic(%q) = %q, length %d, want 1-32 bytes", name, topic, len(topic))
+		}
+		for _, r := range topic {
+			safe := (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+			if !safe {
+				t.Errorf("pushTopic(%q) = %q contains non-URL-safe byte %q", name, topic, r)
+			}
+		}
 	}
 }
 

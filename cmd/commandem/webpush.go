@@ -20,6 +20,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -73,6 +75,53 @@ const pushNotificationTitle = "Commandem"
 // call.
 func buildPushPayload(project, body string) pushPayload {
 	return pushPayload{Title: pushNotificationTitle, Body: body, Project: project}
+}
+
+// pushPayloadByteBudget bounds every push payload's marshaled size. Mission
+// m-63494286 cites Paseo's own documented lesson (docs/paseo-analysis-
+// 2026-10-13.md section 2 item 1 / section 5: "push payload content
+// transits a third-party relay... outside the app's own E2EE boundary") --
+// Commandem's self-hosted VAPID push transits Google's FCM infrastructure
+// for every Android delivery exactly the same way, so the payload must stay
+// small and MUST NEVER carry event/diff content, only the three named
+// fields. 256 bytes is generous for "Title" + a short Suggest() string +
+// a project name; a regression that starts stuffing richer content in
+// would blow this budget long before it got close to a real transport
+// limit.
+const pushPayloadByteBudget = 256
+
+// pushTopic derives a push-service-safe Topic header value (RFC 8030) from
+// a project name, so a second attention-enter push for the SAME project
+// COLLAPSES a still-pending notification at the push service rather than
+// stacking a second one behind it -- the Doze-mode case Mission m-63494286
+// names: a phone that's asleep when the first push arrives may not have
+// delivered it yet by the time a second one is sent. RFC 8030 requires the
+// header stay <=32 bytes of URL-safe ASCII, which an arbitrary project name
+// cannot promise (unicode, spaces, length), so this hashes rather than
+// sanitizes -- the client-side `tag` the service worker already sets
+// (web.go's webServiceWorkerJS) does the human-visible "same project
+// replaces" collapsing; this is the service-level sibling that also
+// applies to a push still QUEUED, not yet delivered.
+func pushTopic(project string) string {
+	sum := sha256.Sum256([]byte(project))
+	return base64.RawURLEncoding.EncodeToString(sum[:])[:22] // well under 32 bytes, URL-safe alphabet
+}
+
+// pushUrgency picks the Web Push Urgency header (RFC 8030, webpush-go's
+// Options.Urgency) for a project currently in attention. Mission m-63494286:
+// Android's Doze mode defers normal-priority FCM delivery until the next
+// maintenance window, while a high-priority message can bypass Doze -- but
+// Android silently downgrades a sender who overuses high priority, so it is
+// spent ONLY on the top urgency tier (rules.ReasonApprovals, the same
+// urgency-100 reason rules.Urgency already ranks highest: a chat/agent tool
+// approval that is BLOCKING a turn until the human answers). Every other
+// attention reason gets Normal, matching webpush-go's documented default
+// weighting -- this never silently claims High for routine attention noise.
+func pushUrgency(reason rules.Reason) webpush.Urgency {
+	if reason == rules.ReasonApprovals {
+		return webpush.UrgencyHigh
+	}
+	return webpush.UrgencyNormal
 }
 
 // pushManager owns the VAPID keys, the subscription set, and the dedup state.
@@ -197,8 +246,11 @@ func (pm *pushManager) removeLocked(endpoint string) {
 // --- sending ---
 
 // broadcast sends one notification to every subscription, pruning any that the
-// push service reports as gone (404/410). Deduped by the caller.
-func (pm *pushManager) broadcast(ctx context.Context, project, body string) {
+// push service reports as gone (404/410). Deduped by the caller. `urgency`
+// sets the Web Push Urgency header (see pushUrgency's doc comment); every
+// push for one project also carries a Topic header (pushTopic) so a pending,
+// undelivered push for that project is replaced rather than stacked.
+func (pm *pushManager) broadcast(ctx context.Context, project, body string, urgency webpush.Urgency) {
 	vapid, ok := pm.ensureVAPID()
 	if !ok {
 		return
@@ -218,7 +270,9 @@ func (pm *pushManager) broadcast(ctx context.Context, project, body string) {
 		sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		resp, err := webpush.SendNotificationWithContext(sctx, payload, &subs[i], &webpush.Options{
 			Subscriber:      pushSubscriberID,
+			Topic:           pushTopic(project),
 			TTL:             3600,
+			Urgency:         urgency,
 			VAPIDPublicKey:  vapid.Public,
 			VAPIDPrivateKey: vapid.Private,
 		})
@@ -289,7 +343,7 @@ func (pm *pushManager) Watch(ctx context.Context) {
 				continue // still in attention -> not a new episode
 			}
 			if pm.shouldNotify(p.Name, now) {
-				pm.broadcast(ctx, p.Name, rules.Suggest(p))
+				pm.broadcast(ctx, p.Name, rules.Suggest(p), pushUrgency(rules.AttentionReason(p)))
 			}
 		}
 		prev = cur
@@ -341,6 +395,6 @@ func (pm *pushManager) handleTest(w http.ResponseWriter, r *http.Request) {
 		webJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "no subscriptions yet"})
 		return
 	}
-	pm.broadcast(r.Context(), "Commandem", "Test notification -- push is working.")
+	pm.broadcast(r.Context(), "Commandem", "Test notification -- push is working.", webpush.UrgencyNormal)
 	webJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
