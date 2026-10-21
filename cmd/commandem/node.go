@@ -35,6 +35,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -119,6 +120,21 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// Binary-swap watchdog (roadmap Mission m-95821360): an Outpost node is
+	// exactly as long-lived as the daemon/web verbs this was built for --
+	// an operator who `git pull && go build`s on the node without
+	// restarting it would otherwise keep serving the phone and running the
+	// supervised runner on stale code indefinitely. Exiting cleanly relies
+	// on the SAME operator-provided supervision this binary already
+	// documents (systemd Restart=always, Docker restart policy, or a
+	// manual relaunch) -- there is no launchd here, but the contract is
+	// identical: self-exit, let something else bring the new binary up.
+	// swapped grants the web subsystem's shutdown goroutine below the same
+	// longer grace a binary swap gets everywhere else, so an in-flight
+	// phone chat stream isn't cut off by this self-maintenance exit.
+	var swapped atomic.Bool
+	startBinaryWatch(ctx, cancel, "node", "", "", &swapped)
+
 	binPath, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: locate self: %v\n", err)
@@ -134,7 +150,7 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 	// Web (in-process): the phone connects here directly.
 	g.Go(func() error {
 		<-gctx.Done()
-		sc, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+		sc, c2 := context.WithTimeout(context.Background(), webShutdownTimeout(&swapped))
 		defer c2()
 		return httpSrv.Shutdown(sc)
 	})
