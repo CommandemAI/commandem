@@ -106,3 +106,139 @@ printf '{"loggedIn":true,"subscriptionType":"max","email":"synthetic-private@exa
 		t.Fatal("private native/receipt detail escaped")
 	}
 }
+
+// TestSetupHealthClisSharesGeminiEvidence is the clis-side half of Mission
+// 777 G5 (t-62a89c22; reconciliation finding "clis not routed through
+// setupstate"). Codex's clis note already reused the shared setupstate
+// collector; gemini's canary did not, so `clis` stayed silent about a gemini
+// account whose last REAL run failed authentication while `setup --json`
+// and doctor's aggregate "agent-accounts" row both already surfaced it from
+// the SAME receipts.jsonl evidence -- the three surfaces disagreeing on one
+// fact. This drives the real compiled binary (`clis --json`) end to end on a
+// hermetic HOME: a fixed gemini auth-failure receipt, no gemini binary at
+// all, and an outbound-HTTP tripwire (an unroutable proxy) that fails fast
+// instead of silently reaching the real npm registry, so the run stays
+// hermetic AND proves no agent CLI is probed more than once.
+func TestSetupHealthClisSharesGeminiEvidence(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fake native-status executables; Windows-native fixtures not qualified")
+	}
+	c := newCLI(t)
+	supportDir := filepath.Join(c.home, "commandem")
+	binDir := filepath.Join(c.home, "fake-bin")
+	delivery := filepath.Join(c.home, "delivery")
+	if err := os.MkdirAll(binDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(supportDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	receipt := `{"agent":"gemini","account":"default","account_source":"flag","reason":"invalid api key synthetic-private-detail","finished_at":"` +
+		time.Now().UTC().Add(-time.Minute).Format(time.RFC3339) + `"}` + "\n"
+	if err := os.WriteFile(filepath.Join(supportDir, "receipts.jsonl"), []byte(receipt), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Each fake records every call (name + argv), then answers just enough to
+	// stay healthy -- clis's claude row runs a LIVE paid canary when claude
+	// reports signed in, so the fake must answer that too, or this test would
+	// risk a real spend the instant COMMANDEM_CLAUDE_BIN stopped being honored.
+	codex := `#!/bin/sh
+printf 'codex %s\n' "$*" >> "$HEALTH_DELIVERY"
+case "$1" in
+--version) printf 'codex-cli 0.1.0\n' ;;
+login) printf 'Logged in using ChatGPT\n' ;;
+esac
+`
+	claude := `#!/bin/sh
+printf 'claude %s\n' "$*" >> "$HEALTH_DELIVERY"
+case "$1" in
+--version) printf '2.1.0 (Claude Code)\n' ;;
+-p) printf '{"is_error":false,"result":"ok"}' ;;
+esac
+`
+	for name, body := range map[string]string{"codex": codex, "claude": claude, "gh": "#!/bin/sh\nexit 1\n"} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := setupReadTree777(t, c.home, delivery)
+	out, stderr, code := c.runEnv([]string{
+		"COMMANDEM_HOME=" + supportDir,
+		"COMMANDEM_CODEX_BIN=" + filepath.Join(binDir, "codex"),
+		"COMMANDEM_CLAUDE_BIN=" + filepath.Join(binDir, "claude"),
+		"GEMINI_API_KEY=fixture-key-not-sent-anywhere",
+		"PATH=" + binDir + ":/usr/bin:/bin",
+		"HEALTH_DELIVERY=" + delivery,
+		// clis's claude row runs a LIVE canary via claudebin.CleanEnv, which
+		// (unlike the read-only StatusEnvAt the account-status probes use)
+		// prepends internal/stashguard's git shim dir to PATH -- real,
+		// pre-existing clis behavior unrelated to this test's gemini fix, so
+		// disable it explicitly rather than let it show up as unexplained
+		// tree drift below.
+		"COMMANDEM_NO_STASH_GUARD=1",
+		"COMMANDEM_NO_ROADMAP_AUTOSYNC=1",
+		// Outbound-HTTP tripwire: an unroutable proxy makes clis's npm
+		// latest-version lookup fail FAST (connection refused) instead of
+		// reaching the real registry, keeping this test hermetic without
+		// disabling the version check the production code actually runs.
+		"HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1",
+		"HTTP_PROXY=http://127.0.0.1:1", "http_proxy=http://127.0.0.1:1",
+	}, "clis", "--json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("clis failed code=%d stderr=%s out=%s", code, stderr, out)
+	}
+	var report struct {
+		CLIs []struct {
+			Name, Installed, Latest, Note string
+			Behind                        bool
+		} `json:"clis"`
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatal(err)
+	}
+	var gemini, codexRow, claudeRow bool
+	for _, row := range report.CLIs {
+		switch row.Name {
+		case "gemini":
+			gemini = true
+			if !strings.Contains(row.Note, "default") || !strings.Contains(row.Note, "last real use failed authentication") {
+				t.Fatalf("gemini note=%q, want the receipt-backed auth-failure evidence surfaced", row.Note)
+			}
+			if strings.Contains(row.Note, "synthetic-private-detail") {
+				t.Fatal("private receipt detail escaped into clis output")
+			}
+		case "codex":
+			codexRow = true
+		case "claude":
+			claudeRow = true
+		}
+		if row.Behind || row.Latest != "" {
+			t.Fatalf("%s: latest=%q behind=%v, want the proxy tripwire to have blocked the npm lookup", row.Name, row.Latest, row.Behind)
+		}
+	}
+	if !gemini || !codexRow || !claudeRow {
+		t.Fatal("expected claude/codex/gemini rows all present")
+	}
+	got, err := os.ReadFile(delivery)
+	if err != nil {
+		t.Fatal("INVALID fake native commands never received treatment")
+	}
+	calls := strings.Split(strings.TrimSpace(string(got)), "\n")
+	sort.Strings(calls)
+	want := []string{
+		"claude --version", "claude -p Reply with the single word ok. --model haiku --max-turns 1 --output-format json --no-session-persistence",
+		"codex --version", "codex login status",
+	}
+	sort.Strings(want)
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatalf("native calls = %v, want each exactly once (no duplicate probes): %v", calls, want)
+	}
+	after := setupReadTree777(t, c.home, delivery)
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("clis wrote outside declared delivery receipt")
+	}
+	if strings.Contains(out+stderr, "synthetic-private-detail") {
+		t.Fatal("private receipt detail escaped")
+	}
+}

@@ -99,6 +99,9 @@ func cliCanary(name string) string {
 		if exhausted, at := agents.GeminiQuotaObservation(); exhausted {
 			return "observed 429 exhaustion at " + at.UTC().Format(time.RFC3339) + " (may be transient; retry to refresh)"
 		}
+		if note := geminiAuthNote(context.Background()); note != "" {
+			return note
+		}
 		if os.Getenv("GEMINI_API_KEY") == "" &&
 			os.Getenv("GOOGLE_AI_STUDIO_API_KEY") == "" &&
 			os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY") == "" {
@@ -122,6 +125,23 @@ func codexAuthNote(ctx context.Context) string {
 	}
 	report, err := collectSetupAgentInventory(ctx, "codex")
 	return setupCodexAuthNote(report, err)
+}
+
+// geminiAuthNote reuses the SAME read-only setup collector codex's note
+// already shares (Mission 777 G5, reconciliation finding: clis was not
+// routed through setupstate for gemini). Gemini has no native sign-in probe
+// (no `login status` equivalent exists), so the collector's permanent
+// "unknown" state is deliberately NOT surfaced here -- that would be pure
+// noise, not a nudge with a fix, every single invocation. Only an
+// attributable SAME-PROFILE real-run auth failure (sourced from
+// receipts.jsonl via setupstate's vendor-agnostic last-use evidence) is
+// reported -- the one signal `setup --json` and doctor's aggregate
+// "agent-accounts" row already folded into attention while clis stayed
+// silent, so the three surfaces disagreed on a gemini account that was
+// actually failing real runs on auth.
+func geminiAuthNote(ctx context.Context) string {
+	report, err := collectSetupAgentInventory(ctx, "gemini")
+	return setupGeminiAuthNote(report, err)
 }
 
 // claudeCanary answers "can an unattended claude run authenticate right now?".
