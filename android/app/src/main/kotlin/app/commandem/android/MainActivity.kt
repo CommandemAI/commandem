@@ -9,6 +9,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import app.commandem.android.data.KeystoreCredentialStore
 import app.commandem.android.ui.CommandemNavHost
+import app.commandem.android.ui.adaptive.rememberAppWindowSizeClass
+import app.commandem.android.ui.adaptive.rememberFoldPosture
 import app.commandem.android.ui.theme.CommandemTheme
 
 /**
@@ -26,6 +28,16 @@ import app.commandem.android.ui.theme.CommandemTheme
  * `FixtureStatusRepository` itself is left in place as the seam a future
  * demo mode (mirroring the iOS app's `demo` toggle) would reuse, not yet
  * wired to anything.
+ *
+ * Foldable/adaptive layout (owner, 2026-10-21): [rememberAppWindowSizeClass]
+ * and [rememberFoldPosture] (ui/adaptive/WindowState.kt) are computed
+ * HERE, once, off this Activity, and threaded down through
+ * [CommandemNavHost] -- so every screen that needs to know "how much
+ * room do I have" / "is this device folded tabletop right now" reads the
+ * same live values rather than each re-deriving them. See the
+ * `android:configChanges` entry on this Activity in AndroidManifest.xml
+ * for why a fold/unfold recomputes these without tearing the whole
+ * composition (and its in-memory state) down.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +47,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             CommandemTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    CommandemNavHost(credentialStore = credentialStore)
+                    CommandemNavHost(
+                        credentialStore = credentialStore,
+                        windowSizeClass = rememberAppWindowSizeClass(this),
+                        foldPosture = rememberFoldPosture(this),
+                    )
                 }
             }
         }

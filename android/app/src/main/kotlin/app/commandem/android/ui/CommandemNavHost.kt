@@ -1,14 +1,30 @@
 package app.commandem.android.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.commandem.android.data.CommandemApi
@@ -16,6 +32,10 @@ import app.commandem.android.data.Connection
 import app.commandem.android.data.CredentialStore
 import app.commandem.android.data.HttpCommandemApi
 import app.commandem.android.data.pairDevice
+import app.commandem.android.ui.adaptive.FoldPosture
+import app.commandem.android.ui.adaptive.NavChrome
+import app.commandem.android.ui.adaptive.navChromeFor
+import app.commandem.android.ui.adaptive.paneArrangementFor
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -31,18 +51,55 @@ import java.net.URLEncoder
  * `CommandemAPI`'s own `demo`/explicit-init constructor params (ios/
  * Sources/CommandemAPI.swift) -- here a fake [CommandemApi] can be
  * injected for a future Compose UI test without a real server.
+ *
+ * [windowSizeClass] and [foldPosture] (owner, 2026-10-21: fold-layout
+ * optimization) drive the adaptive chrome: a [NavigationSuiteScaffold]
+ * around the five top-level destinations (bottom bar on
+ * [app.commandem.android.ui.adaptive.NavChrome.BOTTOM_BAR], a rail on
+ * [app.commandem.android.ui.adaptive.NavChrome.RAIL]) and, for Home
+ * specifically, [HomeAdaptiveHost]'s list+detail split. Both default to
+ * the smallest/flattest case (a compact phone, no fold in play) so every
+ * existing call site -- and this file's own previous behavior -- is
+ * unchanged when a caller doesn't pass them.
  */
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
 fun CommandemNavHost(
     credentialStore: CredentialStore,
     modifier: Modifier = Modifier,
     apiFactory: (Connection) -> CommandemApi = { HttpCommandemApi(it) },
+    windowSizeClass: WindowSizeClass = WindowSizeClass.calculateFromSize(DpSize(360.dp, 640.dp)),
+    foldPosture: FoldPosture = FoldPosture.FLAT,
 ) {
     val navController = rememberNavController()
     var connection by remember { mutableStateOf(credentialStore.load()) }
     val api = remember(connection) { connection?.let(apiFactory) }
     val startDestination = remember { if (connection == null) Routes.SETUP else Routes.HOME }
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val isTopLevelRoute = currentRoute != null && currentRoute in Routes.TOP_LEVEL
+    val navSuiteType = when (navChromeFor(windowSizeClass.widthSizeClass)) {
+        NavChrome.BOTTOM_BAR -> NavigationSuiteType.NavigationBar
+        NavChrome.RAIL -> NavigationSuiteType.NavigationRail
+    }
+    val paneArrangement = paneArrangementFor(windowSizeClass.widthSizeClass, foldPosture)
+
+    NavigationSuiteScaffold(
+        navigationSuiteItems = {
+            if (isTopLevelRoute) {
+                topLevelDestinations.forEach { destination ->
+                    item(
+                        selected = currentRoute == destination.route,
+                        onClick = { navController.navigateTopLevel(destination.route) },
+                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        label = { Text(destination.label) },
+                    )
+                }
+            }
+        },
+        layoutType = navSuiteType,
+    ) {
     NavHost(navController = navController, startDestination = startDestination, modifier = modifier) {
         composable(Routes.SETUP) {
             SetupScreen(
@@ -60,13 +117,15 @@ fun CommandemNavHost(
         composable(Routes.HOME) {
             val currentApi = api
             if (currentApi != null) {
-                HomeScreenHost(
+                HomeAdaptiveHost(
                     api = currentApi,
+                    arrangement = paneArrangement,
                     onOpenInbox = { navController.navigate(Routes.INBOX) },
                     onOpenQueue = { navController.navigate(Routes.QUEUE) },
                     onOpenApprovals = { navController.navigate(Routes.APPROVALS) },
                     onOpenRoadmap = { navController.navigate(Routes.ROADMAP) },
-                    onProjectClick = { name -> navController.navigate(Routes.projectDetail(name)) },
+                    onNavigateToProjectDetail = { name -> navController.navigate(Routes.projectDetail(name)) },
+                    onOpenChat = { name -> navController.navigate(Routes.chatSessions(name)) },
                 )
             }
         }
@@ -159,6 +218,44 @@ fun CommandemNavHost(
             }
         }
     }
+    }
+}
+
+/**
+ * One top-level destination's [NavigationSuiteScaffold] entry: a stable
+ * icon + label pair so `CommandemNavHost`'s items block (above) and any
+ * future test can share one source of truth instead of re-typing each
+ * icon/label at the call site.
+ */
+private data class TopLevelDestination(
+    val route: String,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+)
+
+private val topLevelDestinations: List<TopLevelDestination> = listOf(
+    TopLevelDestination(Routes.HOME, "Status", Icons.Filled.Home),
+    TopLevelDestination(Routes.INBOX, "Inbox", Icons.Filled.Notifications),
+    TopLevelDestination(Routes.QUEUE, "Queue", Icons.AutoMirrored.Filled.List),
+    TopLevelDestination(Routes.APPROVALS, "Approvals", Icons.Filled.CheckCircle),
+    TopLevelDestination(Routes.ROADMAP, "Roadmap", Icons.Filled.DateRange),
+)
+
+/**
+ * Navigate to one of the five top-level destinations the way a
+ * bottom-bar/rail item should: reuse a saved instance of the destination
+ * if the user is returning to it (`restoreState`/`saveState`, so e.g.
+ * Queue's scroll position survives switching to Inbox and back), never
+ * stack duplicate copies of it (`launchSingleTop`), and pop everything
+ * above Home so the back stack doesn't grow across repeated top-level
+ * taps the way a plain `navigate` would.
+ */
+private fun NavController.navigateTopLevel(route: String) {
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 /** Route constants + the parameterized routes' build/pattern pairs. */
@@ -169,6 +266,13 @@ internal object Routes {
     const val QUEUE = "queue"
     const val APPROVALS = "approvals"
     const val ROADMAP = "roadmap"
+
+    /** The five destinations the [NavigationSuiteScaffold] bottom bar/
+     * rail switches between; every other route (Setup, a project's
+     * detail, chat) is reached by pushing onto the stack and shows no
+     * nav-suite chrome at all (an empty items block). */
+    val TOP_LEVEL: Set<String> = setOf(HOME, INBOX, QUEUE, APPROVALS, ROADMAP)
+
     const val PROJECT_NAME_ARG = "name"
     const val SESSION_ID_ARG = "sessionId"
     const val PROJECT_DETAIL_PATTERN = "project/{$PROJECT_NAME_ARG}"

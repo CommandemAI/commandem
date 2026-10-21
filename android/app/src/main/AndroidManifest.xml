@@ -25,7 +25,33 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.Commandem">
+            android:theme="@style/Theme.Commandem"
+            android:configChanges="screenLayout|smallestScreenSize|screenSize|orientation|uiMode|density"
+            android:resizeableActivity="true">
+            <!--
+              configChanges above (owner, 2026-10-21: fold-layout
+              optimization) lists every configuration a fold/unfold or a
+              rotation can change on a foldable: screenLayout,
+              smallestScreenSize and screenSize span the fold/unfold
+              transition itself (the Pixel Fold's cover vs inner display
+              differ in all three), orientation covers rotation, and
+              uiMode/density cover a day/night or density change a
+              multi-display foldable can also trigger. Declaring them
+              tells the system NOT to recreate MainActivity across any of
+              them, only to call onConfigurationChanged, so the whole
+              Compose composition (a selected project in
+              HomeAdaptiveHost's list-detail pane, an in-progress chat
+              draft, a list's scroll position) stays alive in memory
+              through a fold instead of being torn down and rebuilt from
+              a cold Bundle. rememberAppWindowSizeClass/rememberFoldPosture
+              (ui/adaptive/WindowState.kt) still recompute live off the
+              new configuration via Compose's own LocalConfiguration and
+              WindowInfoTracker hooks, so the layout itself still adapts;
+              only the unwanted destroy-and-recreate is suppressed.
+              resizeableActivity lets the system actually offer this
+              Activity a resized/multi-window presentation (the
+              foldable's own expectation) rather than opting it out.
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
