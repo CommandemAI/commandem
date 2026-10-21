@@ -1,5 +1,6 @@
 ---
 name: commandem-fleet
+title: Commandem Fleet
 description: >-
   Orient and act across a multi-repo fleet with the commandem CLI. Use when a
   task spans several projects, asks "what needs attention," or needs work
