@@ -46,6 +46,13 @@ enum NotifKind: String, CaseIterable {
     // the standing directives source changed and N registered projects are out
     // of date (docs/design-notification-center.md, deferred Swift item 5).
     case directiveSync = "directive_sync"
+    // reminder mirrors the Go inbox's "reminder" kind (D6, Mission m-ad137ec2
+    // task t-54617d52): a DUE project-agent-owned reminder
+    // (internal/agentreminders), surfaced into the unified inbox by
+    // inboxOwnedReminders. Before this case existed, `NotifKind(rawValue:
+    // "reminder")` found no match and fell back to `.run` at the merge site
+    // below, so a reminder rendered as a completed run instead of itself.
+    case reminder
 }
 
 struct NotificationDenialRow: Identifiable, Equatable {
@@ -751,6 +758,9 @@ struct NotificationCenterView: View {
                 Button("Dismiss") { dismissSystem(it) }
             case .directiveSync:
                 Button("Sync now") { syncDirectives(it) }.buttonStyle(.borderedProminent)
+            case .reminder:
+                Button("Open project") { openNotificationProject(it) }
+                Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
             }
         }
         .controlSize(.small)
@@ -801,6 +811,7 @@ struct NotificationCenterView: View {
         case .blocked: policyAllow(it, project: it.project)
         case .system: dismissSystem(it)
         case .directiveSync: syncDirectives(it)
+        case .reminder: dismissReminder(it)
         }
     }
 
@@ -973,6 +984,24 @@ struct NotificationCenterView: View {
         model.runCaptured(["brief", "--apply"], path: model.commandemPath,
                           success: "Directives synced", failure: "Directive sync failed")
         store.clearDirectiveSyncCount()
+        reindex()
+    }
+
+    // dismissReminder cancels a due, agent-owned reminder (D6,
+    // internal/agentreminders): the Go inbox item's own `action` field names
+    // `reminders --disable <id>` (cmd/commandem/inbox.go's
+    // inboxOwnedReminders), the existing "reminders" verb's cancel path, not
+    // a new subprocess pattern -- the same `model.runCaptured` dispatch
+    // policyAllow/syncDirectives above already use. Removes the row
+    // optimistically like approvePlan/killRun; a failed command still
+    // flashes the real failure, and the next poll corrects the list either
+    // way.
+    private func dismissReminder(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "dismiss")
+        model.runCaptured(["reminders", "--disable", it.ref], path: model.commandemPath,
+                          success: "Dismissed reminder in \(it.project)",
+                          failure: "Reminder dismiss failed")
+        store.inboxItems.removeAll { $0.ref == it.ref }
         reindex()
     }
 
@@ -1275,6 +1304,7 @@ struct NotifRow: View, Equatable {
         case .blocked: return "BLOCKED"
         case .system: return "SYSTEM"
         case .directiveSync: return "DIRECTIVE SYNC"
+        case .reminder: return "REMINDER"
         }
     }
 
@@ -1292,6 +1322,7 @@ struct NotifRow: View, Equatable {
         case .blocked: return "nosign"
         case .system: return "stethoscope"
         case .directiveSync: return "arrow.triangle.2.circlepath"
+        case .reminder: return "bell.fill"
         }
     }
 
@@ -1300,7 +1331,12 @@ struct NotifRow: View, Equatable {
     private var tint: Color {
         switch item.kind {
         case .approval, .attention: return StatusPalette.bad
-        case .plan, .killed, .blocked: return StatusPalette.warn
+        // reminder joins the plan/killed/blocked amber tier: urgencyReminder
+        // (65, cmd/commandem/inbox.go) sits between plan (70) and blocked
+        // (68) above it and review (60) below -- a due, owner-authored
+        // reminder needing action, not an urgent failure (approval/attention)
+        // nor a passive FYI (review/update/message/directiveSync).
+        case .plan, .killed, .blocked, .reminder: return StatusPalette.warn
         case .fleet: return item.urgency >= NotificationCenterView.urgencyFleetAwaiting
             ? StatusPalette.warn : StatusPalette.bad
         case .review, .update, .message, .directiveSync: return StatusPalette.info

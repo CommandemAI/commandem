@@ -20,6 +20,7 @@ final class WireVocabTests: XCTestCase {
         let continuity_reasons: [String]
         let tool_failure_kinds: [String]
         let suggestion_action_kinds: [String]
+        let inbox_kinds: [String]
     }
 
     private func loadFixture() throws -> Vocab {
@@ -108,6 +109,25 @@ extension WireVocabTests {
         assertSetForExtension("continuity_reasons", ContinuityReasonVocab.allCases.map(\.rawValue), v.continuity_reasons)
         assertSetForExtension("tool_failure_kinds", ToolFailureKindVocab.allCases.map(\.rawValue), v.tool_failure_kinds)
         assertSetForExtension("suggestion_action_kinds", SuggestionActionKindVocab.allCases.map(\.rawValue), v.suggestion_action_kinds)
+        // Equality (not subset): inbox_kinds is a small, fully-declared
+        // vocabulary (cmd/commandem/inbox.go's AllInboxKinds()), so
+        // InboxKindVocab mirrors it 1:1 exactly like the closed vocabs
+        // above. See InboxKindVocab's doc comment (WireVocab.swift) for why
+        // this is a separate type from NotifKind's richer rendering enum,
+        // not a reuse of it.
+        assertSetForExtension("inbox_kinds", InboxKindVocab.allCases.map(\.rawValue), v.inbox_kinds)
+    }
+
+    // Regression for the exact drift this guards: a "reminder" inbox item
+    // (D6, Mission m-ad137ec2 task t-54617d52) used to find no NotifKind
+    // case at NotificationCenterView's merge site
+    // (`NotifKind(rawValue: it.kind) ?? .run`) and silently render as a
+    // completed run instead of itself. This pins the fix without asserting
+    // NotifKind covers every InboxKindVocab case -- "conflict" is a known,
+    // separate, pre-existing gap (also falls back to .run) that is out of
+    // scope here and untouched by this change.
+    func testReminderInboxKindMapsToReminderNotifKind() {
+        XCTAssertEqual(NotifKind(rawValue: InboxKindVocab.reminder.rawValue), .reminder)
     }
 
     func loadFixtureForExtension() throws -> Vocab {

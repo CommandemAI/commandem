@@ -164,3 +164,28 @@ enum SuggestionActionKindVocab: String, CaseIterable {
     case snooze
     case kill
 }
+
+// Mirrors cmd/commandem/inbox.go's AllInboxKinds(): the CLOSED set of
+// `commandem inbox --json` item `kind` values (contract/vocab.json's
+// inbox_kinds, asserted in lockstep by cmd/commandem/contract_test.go's
+// TestInboxKindsMatchContract). This is a SMALL, fully-declared vocabulary
+// the Go inbox verb enumerates completely -- unlike stream_events (an
+// open-ended, additive event list Swift intentionally handles only a
+// curated subset of), so it mirrors the other closed vocabularies above
+// (ToolFailureKindVocab, SuggestionActionKindVocab, ...) with EQUALITY, not
+// a subset check. Deliberately separate from NotifKind
+// (NotificationCenterView.swift): NotifKind is the richer RENDERING enum
+// that also covers kinds from non-inbox sources (update/fleet/attention/
+// message/system/directive_sync come from the stream/model, never from
+// `commandem inbox`), so NotifKind.allCases is neither a subset nor equal
+// to this list. This enum exists purely as the wire-contract mirror.
+enum InboxKindVocab: String, CaseIterable {
+    case approval
+    case plan
+    case blocked
+    case reminder
+    case review
+    case conflict
+    case run
+    case killed
+}

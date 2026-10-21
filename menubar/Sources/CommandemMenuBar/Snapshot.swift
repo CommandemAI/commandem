@@ -3773,6 +3773,14 @@ enum Snapshot {
                       title: "Refactor the parser to a table-driven scanner",
                       detail: "adds a lookup table; splits the 400-line switch",
                       age: "", ref: "r2", url: nil, node: nil, pattern: nil),
+                // A due, agent-owned reminder (D6, Mission m-ad137ec2 task
+                // t-54617d52): Go's urgencyReminder (65) sits just below a
+                // live plan approval and above a PR review.
+                .init(id: "reminder:Commandem:owned:r1", kind: .reminder, urgency: 65,
+                      project: "Commandem",
+                      title: "Check the push-audit signal on doctor",
+                      detail: "reminder from claude-swiftsmall (m-ad137ec2)",
+                      age: "3h ago", ref: "owned:r1", url: nil, node: nil, pattern: nil),
                 .init(id: "fleet:mini:r9", kind: .fleet, urgency: 50, project: "hearthsim",
                       title: "regenerate the fixtures", detail: "failed -- exit 1",
                       age: "", ref: "mini:r9", url: nil, node: "mini", pattern: nil),
