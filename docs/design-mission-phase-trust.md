@@ -821,3 +821,37 @@ is still loaded for selection; experiment projections retain their existing
 collector and then filter output, so this is not an avoidance claim for every
 fleet-wide read. No historical records or registry entries are removed. The
 parent remains now for remaining trust work.
+
+
+### Coordinator host acceptance after landing (2026-10-21)
+
+Attribution: the coordinator reported these measurements after landing
+`eda61384`, using separately built main `9ccea01a` and Unit 3 binaries on the
+real registry. The method was simple interleaved A/B, three pairs, with
+`/usr/bin/time`, `wc -c` and JSON card/project counts; reported ambient load
+was approximately 38. These are host-reported observations, not output from
+our private instrument or independently rerun measurements.
+
+| Observation | Main 9ccea01a | Unit 3 eda61384 |
+|---|---:|---:|
+| Board JSON bytes, each of three repetitions | 101,912,220 | 2,645,242 |
+| Wall seconds, pair 1 | 12.57 | 1.37 |
+| Wall seconds, pair 2 | 15.57 | 2.23 |
+| Wall seconds, pair 3 | 16.42 | 1.67 |
+| Observed median wall seconds | 15.57 | 1.67 |
+
+The coordinator reported approximately 54,000 baseline cards and 1,379
+candidate cards across 48 projects. Candidate stderr contained only:
+`133 agent-workbench lane(s) hidden (--include-workbenches to show).`
+The coordinator accepted Unit 3 and confirmed focused roadmap/cmd/e2e checks
+passed on main. No installation, running-app refresh or push status follows
+from this source landing and host measurement.
+
+Task `t-a47043ce` retains this timing evidence but remains pending: both host
+arms already include Unit 2's operation-verdict join, so these pairs establish
+Unit 3's aggregate-board acceptance, not the join's isolated overhead. The
+original comparison against a pre-join main and the revised matched
+join-off/join-on comparison did not complete. Closing that separate criterion
+would need a matched comparison or an explicit criterion amendment. No new
+run is started; the coordinator placed this lane on standby. All earlier
+failed reports remain preserved.
