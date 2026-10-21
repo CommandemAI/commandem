@@ -335,12 +335,36 @@ func siteDocs637Digest(body []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-var errSiteDocs637NoticeSource = errors.New("primary visible reviewed source differs from metadata and review baseline")
+// The owner's 2026-10-21 finding: the visible notice printed the FULL 40-hex
+// reviewed commit next to a <meta> tag that already carries the identical
+// value -- redundant and unreadable to a visitor. The commit now stays
+// machine-readable ONLY (the meta tag); the visible notice states just the
+// reviewed date plus, where one remains, one plain-English limitation
+// sentence. These sentinels name each way that contract can break.
 var errSiteDocs637NoticeShape = errors.New("reviewed-source metadata and primary header notice must be unique and complete")
+var errSiteDocs637NoticeSourceDrift = errors.New("primary notice source metadata differs from the retained review baseline")
+var errSiteDocs637NoticeVisibleSHA = errors.New("reviewed source must stay machine-readable only (the meta tag); it must not reappear as visible notice text")
+var errSiteDocs637NoticeDateMissing = errors.New("primary header notice must state the reviewed date recorded in the review baseline")
+
+// siteDocs637FortyHex matches a full-length commit SHA. The primary notice
+// must never contain one: that is the entire shape of the owner's finding.
+var siteDocs637FortyHex = regexp.MustCompile(`[0-9a-fA-F]{40}`)
 
 type siteDocs637Review struct {
-	Source string            `json:"source"`
-	SHA256 map[string]string `json:"sha256"`
+	Source   string            `json:"source"`
+	Reviewed string            `json:"reviewed"`
+	SHA256   map[string]string `json:"sha256"`
+}
+
+// siteDocs637ReviewDateText renders the review manifest's ISO date the way a
+// visitor reads it on the page ("October 18, 2026"), so the contract can
+// require the date in visible text without requiring the commit alongside it.
+func siteDocs637ReviewDateText(reviewed string) (string, error) {
+	parsed, err := time.Parse("2006-01-02", reviewed)
+	if err != nil {
+		return "", err
+	}
+	return parsed.Format("January 2, 2006"), nil
 }
 
 func siteDocs637NoticeContract(body []byte, review siteDocs637Review) error {
@@ -359,16 +383,18 @@ func siteDocs637NoticeContract(body []byte, review siteDocs637Review) error {
 	if len(meta) != 2 || len(notices) != 1 || len(noticeOpen.FindAll(headers[0], -1)) != 1 {
 		return errSiteDocs637NoticeShape
 	}
-	codes := regexp.MustCompile(`<code\b[^>]*>([^<]+)</code>`).FindAllSubmatch(notices[0], -1)
-	codeOpen := regexp.MustCompile(`<code\b[^>]*>`).FindAll(notices[0], -1)
-	if len(codes) != 1 || len(codeOpen) != 1 || bytes.Count(notices[0], []byte("</code>")) != 1 {
-		return errSiteDocs637NoticeShape
-	}
+	// The meta tag is the sole machine-readable pin and must still match the
+	// retained baseline exactly.
 	if string(meta[1]) != review.Source {
-		return errors.New("source metadata differs from the retained review baseline")
+		return errSiteDocs637NoticeSourceDrift
 	}
-	if string(codes[0][1]) != review.Source {
-		return errSiteDocs637NoticeSource
+	// The reviewed commit must never reappear as visible text, meta tag or not.
+	if siteDocs637FortyHex.Match(notices[0]) {
+		return errSiteDocs637NoticeVisibleSHA
+	}
+	dateText, err := siteDocs637ReviewDateText(review.Reviewed)
+	if err != nil || !bytes.Contains(notices[0], []byte(dateText)) {
+		return errSiteDocs637NoticeDateMissing
 	}
 	return nil
 }
@@ -386,42 +412,77 @@ func TestSiteDocs637PrimarySourceNotice(t *testing.T) {
 func TestSiteDocs637PrimarySourceNoticeControl(t *testing.T) {
 	t.Parallel()
 	body, review := siteDocs637NoticeFixture(t)
-	pattern := regexp.MustCompile(`(?s)(<header>.*?<p class="notice">.*?<code>)([^<]+)(</code>.*?</p>.*?</header>)`)
-	indices := pattern.FindSubmatchIndex(body)
-	if len(indices) != 8 {
-		t.Fatal("INVALID source-notice instrument: no unique primary code")
+
+	header := regexp.MustCompile(`(?s)<header>.*?</header>`).Find(body)
+	if header == nil {
+		t.Fatal("INVALID source-notice instrument: no unique primary header")
 	}
-	replaceCode := func(code string) []byte {
-		result := append([]byte(nil), body[:indices[4]]...)
-		result = append(result, code...)
-		return append(result, body[indices[5]:]...)
+	notice := regexp.MustCompile(`(?s)<p\b[^>]*\bclass="notice"[^>]*>.*?</p>`).Find(header)
+	if notice == nil {
+		t.Fatal("INVALID source-notice instrument: no unique primary notice")
 	}
-	// A private current-notice copy calibrates the healthy semantic branch.
-	// Recompute only its private target pin, so the opposite cannot fail merely
-	// because a generic bytehash gate saw a mutation.
-	healthy := replaceCode(review.Source)
-	review.SHA256["gallery/docs.html"] = siteDocs637Digest(healthy)
-	if err := siteDocs637NoticeContract(healthy, review); err != nil {
+	meta := regexp.MustCompile(`<meta\b[^>]*\bname="commandem-docs-source"[^>]*>`).Find(body)
+	if meta == nil || !bytes.Contains(meta, []byte(review.Source)) {
+		t.Fatal("INVALID source-notice instrument: no matching source meta tag")
+	}
+
+	// withPin deep-copies the SHA256 map per mutation so one subtest's pin
+	// can never leak into another's (the map is otherwise shared by reference).
+	withPin := func(changed []byte) ([]byte, siteDocs637Review) {
+		r := review
+		r.SHA256 = make(map[string]string, len(review.SHA256))
+		for k, v := range review.SHA256 {
+			r.SHA256[k] = v
+		}
+		r.SHA256["gallery/docs.html"] = siteDocs637Digest(changed)
+		return changed, r
+	}
+
+	// The real, current page is the healthy baseline: calibrating against an
+	// identity copy means a failure here convicts the fix, not the instrument.
+	healthy, healthyReview := withPin(append([]byte(nil), body...))
+	if err := siteDocs637NoticeContract(healthy, healthyReview); err != nil {
 		t.Fatalf("healthy source-notice control: %v", err)
 	}
-	obsolete := replaceCode("2b6cc4d7")
-	review.SHA256["gallery/docs.html"] = siteDocs637Digest(obsolete)
-	if err := siteDocs637NoticeContract(obsolete, review); !errors.Is(err, errSiteDocs637NoticeSource) {
-		t.Fatalf("obsolete primary notice with a valid content pin must fail the semantic source check, got %v", err)
+
+	// RED CONTROL: the meta tag drifting off the recorded baseline must fail
+	// even though the visible notice is untouched.
+	driftedSHA := []byte("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
+	driftedMeta := bytes.Replace(meta, []byte(review.Source), driftedSHA, 1)
+	drifted, driftedReview := withPin(bytes.Replace(healthy, meta, driftedMeta, 1))
+	if err := siteDocs637NoticeContract(drifted, driftedReview); !errors.Is(err, errSiteDocs637NoticeSourceDrift) {
+		t.Fatalf("a drifted meta source with an otherwise-healthy notice must fail the source-drift check, got %v", err)
 	}
-	meta := regexp.MustCompile(`<meta\b[^>]*\bname="commandem-docs-source"[^>]*>`).Find(healthy)
-	header := regexp.MustCompile(`(?s)<header>.*?</header>`).Find(healthy)
-	notice := regexp.MustCompile(`(?s)<p\b[^>]*\bclass="notice"[^>]*>.*?</p>`).Find(header)
-	code := regexp.MustCompile(`<code>[^<]+</code>`).Find(notice)
+
+	// RED CONTROL: the owner's exact finding -- the reviewed commit
+	// reappearing as visible text -- must fail even though the meta tag
+	// still pins the correct baseline.
+	leaked := bytes.Replace(notice, []byte("</p>"), []byte(" ("+review.Source+")</p>"), 1)
+	leakedBody, leakedReview := withPin(bytes.Replace(healthy, notice, leaked, 1))
+	if err := siteDocs637NoticeContract(leakedBody, leakedReview); !errors.Is(err, errSiteDocs637NoticeVisibleSHA) {
+		t.Fatalf("a reviewed commit reappearing in visible text must fail the visible-SHA check, got %v", err)
+	}
+
+	// RED CONTROL: the visible notice must still name the reviewed date.
+	dateText, err := siteDocs637ReviewDateText(review.Reviewed)
+	if err != nil {
+		t.Fatalf("INVALID source-notice instrument: unparseable reviewed date %q: %v", review.Reviewed, err)
+	}
+	if !bytes.Contains(notice, []byte(dateText)) {
+		t.Fatalf("INVALID source-notice instrument: primary notice does not contain the reviewed date %q", dateText)
+	}
+	undated := bytes.Replace(notice, []byte(dateText), []byte("an earlier pass"), 1)
+	undatedBody, undatedReview := withPin(bytes.Replace(healthy, notice, undated, 1))
+	if err := siteDocs637NoticeContract(undatedBody, undatedReview); !errors.Is(err, errSiteDocs637NoticeDateMissing) {
+		t.Fatalf("a notice missing the reviewed date must fail the date check, got %v", err)
+	}
+
 	for _, control := range []struct {
 		name string
 		tag  []byte
 	}{
-		{"meta", meta}, {"primary-header", header}, {"primary-notice", notice}, {"primary-code", code},
+		{"meta", meta}, {"primary-header", header}, {"primary-notice", notice},
 	} {
-		if len(control.tag) == 0 {
-			t.Fatalf("INVALID missing/duplicate control: no healthy %s", control.name)
-		}
 		for _, duplicate := range []bool{false, true} {
 			mode := "missing"
 			var replacement []byte
@@ -431,19 +492,19 @@ func TestSiteDocs637PrimarySourceNoticeControl(t *testing.T) {
 			}
 			t.Run(mode+"-"+control.name, func(t *testing.T) {
 				changed := bytes.Replace(healthy, control.tag, replacement, 1)
-				review.SHA256["gallery/docs.html"] = siteDocs637Digest(changed)
-				if err := siteDocs637NoticeContract(changed, review); !errors.Is(err, errSiteDocs637NoticeShape) {
+				changedBody, changedReview := withPin(changed)
+				if err := siteDocs637NoticeContract(changedBody, changedReview); !errors.Is(err, errSiteDocs637NoticeShape) {
 					t.Fatalf("%s %s with a valid content pin must fail the shape check, got %v", mode, control.name, err)
 				}
 			})
 		}
 	}
-	// Other section notes may qualify a separate review. They cannot substitute
-	// for the one primary header notice, and need not share its baseline.
+	// Other section notes may qualify a separate review. They cannot
+	// substitute for the one primary header notice, and their own identifier
+	// (not a full commit SHA here) need not share its baseline.
 	sectionNote := []byte(`<p class="notice">Separate section review at <code>section-only-review</code>.</p></main>`)
-	qualified := bytes.Replace(healthy, []byte("</main>"), sectionNote, 1)
-	review.SHA256["gallery/docs.html"] = siteDocs637Digest(qualified)
-	if err := siteDocs637NoticeContract(qualified, review); err != nil {
+	qualifiedBody, qualifiedReview := withPin(bytes.Replace(healthy, []byte("</main>"), sectionNote, 1))
+	if err := siteDocs637NoticeContract(qualifiedBody, qualifiedReview); err != nil {
 		t.Fatalf("independent section qualification must preserve primary notice contract: %v", err)
 	}
 }
