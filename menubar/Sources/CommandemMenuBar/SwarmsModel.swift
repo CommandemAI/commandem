@@ -259,4 +259,70 @@ enum SwarmsModel {
         guard r.ok else { return nil }
         return decodeReport(Data(r.output.utf8))
     }
+
+    // MARK: control argv (S14 -- the live page's control bar + per-worker
+    // link runs). Pure, so a typo'd verb or a misordered flag is caught by
+    // an argv-exact test instead of only discovered live (CommandemDispatch's
+    // *Args precedent, CommandemDispatchArgsTests). Every mutating call
+    // passes `--json` (the caller parses the result for a flash message or
+    // a refresh) and, for the three that support it, `--yes` -- the SwiftUI
+    // sheet or the single-worker-target case IS the confirmation, and a
+    // subprocess spawned by the app has no stdin for the CLI's own
+    // interactive y/N prompt to read. `stop`/`kill`/`remove` are promptless
+    // CLI-side already (the kill-doctrine brake), so they carry no `--yes`.
+    static func stopArgs(_ ref: String) -> [String] { ["swarm", "stop", ref, "--json"] }
+
+    static func killArgs(_ ref: String, worker: String) -> [String] {
+        ["swarm", "kill", ref, "--worker", worker, "--json"]
+    }
+
+    static func removeArgs(_ ref: String, worker: String) -> [String] {
+        ["swarm", "remove", ref, "--worker", worker, "--json"]
+    }
+
+    /// worker nil/empty targets every live worker ("Steer all"); a worker id
+    /// targets exactly one.
+    static func steerArgs(_ ref: String, worker: String?, message: String) -> [String] {
+        var a = ["swarm", "steer", ref]
+        if let worker, !worker.isEmpty { a += ["--worker", worker] }
+        a.append(message)
+        a += ["--yes", "--json"]
+        return a
+    }
+
+    /// worker nil/empty applies to every live worker PLUS the swarm's pending
+    /// defaults (the control bar's "Budget…"); a worker id scopes to one.
+    /// maxBudgetUSD/maxTurns are passed through as the TEXT FIELD'S OWN
+    /// string (never re-serialized from a parsed Double/Int) so there is no
+    /// locale/formatting round-trip to get wrong; omit a flag the caller
+    /// left blank. At least one must be non-nil or the CLI prints its own
+    /// usage error.
+    static func budgetArgs(_ ref: String, worker: String?, maxBudgetUSD: String?, maxTurns: String?) -> [String] {
+        var a = ["swarm", "budget", ref]
+        if let worker, !worker.isEmpty { a += ["--worker", worker] }
+        if let maxBudgetUSD, !maxBudgetUSD.isEmpty { a += ["--max-budget-usd", maxBudgetUSD] }
+        if let maxTurns, !maxTurns.isEmpty { a += ["--max-turns", maxTurns] }
+        a += ["--yes", "--json"]
+        return a
+    }
+
+    static func addArgs(_ ref: String, project: String, task: String, verify: String?) -> [String] {
+        var a = ["swarm", "add", ref, project, task]
+        if let verify, !verify.isEmpty { a += ["--verify", verify] }
+        a += ["--yes", "--json"]
+        return a
+    }
+
+    /// Export: `swarm report --md` (never `--json` -- the Export control
+    /// saves the paste-ready Markdown the CLI itself renders).
+    static func reportMarkdownArgs(_ ref: String) -> [String] { ["swarm", "report", ref, "--md"] }
+
+    /// The first line of a failed control's stderr/stdout, truncated for a
+    /// toast -- the CLI's own refusal text, verbatim, never a Swift-authored
+    /// restatement of why it refused (e.g. "above the caps this swarm was
+    /// authorized with..."). Mirrors CommandemModel.runCaptured's own
+    /// failure-line convention so a flash from either path reads the same.
+    static func controlErrorSummary(_ result: CommandemExec.Result) -> String {
+        String((result.combined.split(separator: "\n").first).map(String.init) ?? "failed")
+    }
 }
