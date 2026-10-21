@@ -145,3 +145,116 @@ func TestLandEvidenceSetDoesNotCrossBranches(t *testing.T) {
 		t.Fatalf("a commit only on a side branch must not count as Land evidence on main")
 	}
 }
+
+// --- real-world trailer forms (2026-10-21 coordinator real-output review):
+// a repo-wide survey of this project's own history found several Mission:
+// trailer shapes a strict single-exact-id-per-line regex silently dropped.
+// extractMissionIDs/scanLand must accept all of them.
+
+// TestExtractMissionIDsCodexSemicolonTaskSuffix is the exact form found in
+// a real commit (17802bb5): "Mission: m-cbf4e861; task: t-af239b39" -- the
+// Codex dispatch convention appends a `; task: ...` fragment on the same
+// line. The id must still be found.
+func TestExtractMissionIDsCodexSemicolonTaskSuffix(t *testing.T) {
+	dir := newLandRepo(t)
+	sha := landCommit(t, dir, "a.txt", "1", "feat: x\n\nMission: m-cbf4e861; task: t-af239b39")
+
+	set, err := LandEvidenceSet(dir, "main")
+	if err != nil {
+		t.Fatalf("LandEvidenceSet: %v", err)
+	}
+	if got := set["m-cbf4e861"]; got != sha {
+		t.Fatalf("got sha %q, want %q -- the id must be found despite the trailing '; task: ...' fragment", got, sha)
+	}
+}
+
+// TestExtractMissionIDsOrdinalWithParentheticalID is the exact form found
+// in a real commit: "Mission: 772 (m-7aaf3a41)" -- a legacy ordinal
+// immediately followed by the durable id in parens. The id must be found
+// (the ordinal itself is not resolved -- see scanLand's doc comment).
+func TestExtractMissionIDsOrdinalWithParentheticalID(t *testing.T) {
+	dir := newLandRepo(t)
+	sha := landCommit(t, dir, "a.txt", "1", "feat: x\n\nMission: 772 (m-7aaf3a41)")
+
+	set, err := LandEvidenceSet(dir, "main")
+	if err != nil {
+		t.Fatalf("LandEvidenceSet: %v", err)
+	}
+	if got := set["m-7aaf3a41"]; got != sha {
+		t.Fatalf("got sha %q, want %q", got, sha)
+	}
+}
+
+// TestExtractMissionIDsFreeTextSuffix: an id followed by unstructured
+// prose on the same line (not a `;`/`,` separated fragment at all).
+func TestExtractMissionIDsFreeTextSuffix(t *testing.T) {
+	dir := newLandRepo(t)
+	sha := landCommit(t, dir, "a.txt", "1", "feat: x\n\nMission: m-a83c107e (comment added via the claude-flakyperf workbench session)")
+
+	set, err := LandEvidenceSet(dir, "main")
+	if err != nil {
+		t.Fatalf("LandEvidenceSet: %v", err)
+	}
+	if got := set["m-a83c107e"]; got != sha {
+		t.Fatalf("got sha %q, want %q", got, sha)
+	}
+}
+
+// TestExtractMissionIDsMultipleOnOneLine: `,`/`;`/whitespace-separated
+// multi-id lines all yield every id present.
+func TestExtractMissionIDsMultipleOnOneLine(t *testing.T) {
+	dir := newLandRepo(t)
+	sha := landCommit(t, dir, "a.txt", "1", "feat: x\n\nMission: m-11111111, m-22222222; m-33333333")
+
+	set, err := LandEvidenceSet(dir, "main")
+	if err != nil {
+		t.Fatalf("LandEvidenceSet: %v", err)
+	}
+	for _, id := range []string{"m-11111111", "m-22222222", "m-33333333"} {
+		if got := set[id]; got != sha {
+			t.Fatalf("id %s: got sha %q, want %q", id, got, sha)
+		}
+	}
+}
+
+// TestExtractMissionIDsBareOrdinalYieldsNoIDs: "Mission: 697" (by far the
+// dominant historical form on this repo -- 624 of 808 trailer commits)
+// must yield NO ids -- scanLand deliberately does not resolve ordinals
+// (see its doc comment on why that mapping is not safe), so such a commit
+// contributes no Land entry and does not count toward EarliestTrailerAt.
+func TestExtractMissionIDsBareOrdinalYieldsNoIDs(t *testing.T) {
+	dir := newLandRepo(t)
+	landCommit(t, dir, "a.txt", "1", "feat: x\n\nMission: 697")
+	landCommit(t, dir, "b.txt", "2", "feat: y\n\nMission: 415, 801")
+
+	scan, err := scanLand(dir, "main")
+	if err != nil {
+		t.Fatalf("scanLand: %v", err)
+	}
+	if len(scan.Land) != 0 {
+		t.Fatalf("expected zero Land entries from ordinal-only trailers, got %+v", scan.Land)
+	}
+	if !scan.EarliestTrailerAt.IsZero() {
+		t.Fatalf("expected a zero EarliestTrailerAt (no commit carried a durable id), got %v", scan.EarliestTrailerAt)
+	}
+}
+
+// TestScanLandEarliestTrailerAtIgnoresOrdinalOnlyCommits: an ordinal-only
+// commit BEFORE the first real id-bearing commit must not be mistaken for
+// the cutoff.
+func TestScanLandEarliestTrailerAtIgnoresOrdinalOnlyCommits(t *testing.T) {
+	dir := newLandRepo(t)
+	landCommit(t, dir, "a.txt", "1", "feat: old style\n\nMission: 42")
+	landCommit(t, dir, "b.txt", "2", "feat: new style\n\nMission: m-44444444")
+
+	scan, err := scanLand(dir, "main")
+	if err != nil {
+		t.Fatalf("scanLand: %v", err)
+	}
+	if scan.EarliestTrailerAt.IsZero() {
+		t.Fatalf("expected a non-zero EarliestTrailerAt from the id-bearing commit")
+	}
+	if _, ok := scan.Land["42"]; ok {
+		t.Fatalf("the ordinal must never appear as a Land key")
+	}
+}

@@ -204,6 +204,8 @@ by `contract_test.go` and Swift `WireVocabTests`, per CLAUDE.md's
 "mission_trust": ["verified", "unverified", "integrity_warning", "failed", "unknown"]
 ```
 
+**Superseded 2026-10-21** (see "Coordinator real-output review amendments" below): the shipped vocabulary is `["verified", "unverified", "integrity_warning", "failed", "ungated", "unknown", "legacy"]` -- `ungated` per decision 4 above, `legacy` a later amendment pending owner confirmation.
+
 Per the workbench lane rules, any type reachable from `internal/contract`
 (`project.Project`, the stream snapshot, API payloads) triggers
 `make generate-contract-schema generate-contract-ts generate-contract-kotlin
@@ -453,3 +455,156 @@ Verify also count a passing project test as verified."
    column already distinguishes `missing`). With decision 2, a Mission
    whose project tests passed is `verified` regardless; `ungated` applies
    when neither a gate nor a passing non-vacuous project test exists.
+
+## Coordinator real-output review amendments (2026-10-21)
+
+Slice 1+3 landed (`e91eb3a2`), then a coordinator review of REAL output
+(`roadmap Commandem --json` against this repo's own 888-Mission history)
+found three correctness issues the fixture-level tests had not caught,
+because the fixtures used synthetic evidence rather than this repo's
+actual commit trailers. All three are fixed by a follow-up commit on the
+same branch (see this Mission's commit log for the exact SHA); this
+section records what changed and why, including a vocabulary amendment
+that needs owner confirmation like every other value in this document.
+
+### 1. Trailer parsing widened; ordinal resolution found UNSAFE
+
+The original `missionTrailerRe` required a `Mission:` line to contain
+EXACTLY one `m-xxxxxxxx` id and nothing else. A repo-wide survey of this
+project's own history (`git log --format=%B | grep '^Mission:'`) found
+808 total `Mission:` trailer commits, broken down:
+
+| Form | Count | Example |
+|---|---|---|
+| Bare ordinal (one or more, comma-separated) | 624 | `Mission: 697`, `Mission: 415, 801` |
+| Valid `m-xxxxxxxx` id (possibly with a trailing fragment) | 184 | `Mission: m-914cd4b5` |
+| -- of which: semicolon-suffixed (Codex `; task:` convention) | 4 | `Mission: m-cbf4e861; task: t-af239b39` |
+| -- of which: ordinal + parenthetical id | 1 | `Mission: 772 (m-7aaf3a41)` |
+| -- of which: id + free-text parenthetical | 1 | `Mission: m-a83c107e (comment added via the claude-flakyperf workbench...)` |
+
+(A separate, even older `Phase: N` trailer convention also exists, 272
+commits -- left untouched; it predates "Mission" terminology entirely per
+`docs/design-531-commandem-product-language.md` and there is no basis to
+assume it shares today's roadmap's ordinal numbering.)
+
+**Fix:** `extractMissionIDs` (land.go) now scans the WHOLE captured
+`Mission:` line for any word-bounded `m-[0-9a-f]{8}` occurrence, rather
+than requiring the line to contain nothing else. This accepts every real
+form above with one id-shape pattern, no per-separator grammar needed.
+Measured effect: 184 -> (184 of 808, i.e. every `m-id`-bearing commit,
+including the 6 previously-dropped multi-form ones) now parse correctly;
+see `internal/missionstep/land_test.go`'s `TestExtractMissionIDs*` cases,
+each reproduced from a REAL commit in this repo.
+
+**Ordinal resolution (`Mission: <N>`) is NOT implemented, and is UNSAFE
+in general -- here is why, concretely, not by assumption.**
+`roadmap.ParseRef`/`CanonicalizeRef` CAN resolve a legacy `Project#N`
+reference, but only against the manifest's CURRENT 1-based positions.
+`cmd/commandem/roadmap.go`'s own `--rm` and `--move` handlers splice/
+reorder that slice in place: a removal shifts every LATER Mission's
+position down by one, and a move reorders arbitrarily. Both handlers
+ALREADY disclose this exact consequence back into the affected Missions'
+own comments ("Forced Mission removal ...; later display positions
+changed"), which is itself the project's own acknowledgment that a
+position is not a stable identity over time. So a historical `Mission:
+697` trailer resolved against TODAY's manifest can silently name the
+WRONG Mission if any removal/move happened in the repo's history between
+that commit and now -- the mapping is NOT safe, and this package
+deliberately does not attempt it. (Whether a removal/move has ever
+ACTUALLY happened in this specific repo was not exhaustively verified
+across every historical commit -- that would need an O(commits) walk of
+the manifest's own diff history -- but the mechanism existing, used, and
+self-disclosing this exact failure mode is sufficient to treat the
+mapping as unsafe rather than empirically clearing it case by case.) The
+practical consequence is covered by amendment 2 below: a Mission whose
+only historical evidence is an ordinal trailer reads as "no linkage
+data" to this package, which is precisely the bucket the new `legacy`
+trust value treats quietly rather than as a declared-done-without-
+evidence mismatch.
+
+### 2. Historical noise; new `legacy` trust value (DESIGN AMENDMENT, pending owner confirmation)
+
+Measured distribution on this repo BEFORE this amendment (after the
+Slice 1+3 trailer-parsing fix above, which only marginally changed the
+numbers -- the bulk of the noise was never a parsing bug, it was 744 done
+Missions predating ANY trailer convention):
+
+| step | trust | count |
+|---|---|---|
+| shape | unverified | 735 |
+| shape | unknown | 152 |
+| land | unknown | 1 |
+| land | done (n/a, step=done) | 9 |
+
+735 of 888 Missions (83%) rendered the alarming "declared done,
+unevidenced" hollow mark -- nearly every finished Mission in the repo,
+because this project's `Mission: <id>` trailer convention itself only
+began partway through its history (the earliest commit anywhere in
+`main` carrying a durable-id trailer is from well after most of these
+744 Missions were already marked done).
+
+**Amendment:** a new quiet trust value, `legacy`, for a done, unlanded
+Mission whose own evidence gives no reason to expect Land/run evidence
+to exist:
+
+- The PROJECT has no `Mission: m-xxxxxxxx` trailer convention at all
+  (its `EarliestTrailerAt` -- the earliest such commit anywhere in the
+  project's scanned history, computed in the SAME `git log` pass
+  `LandCache`/`scanLand` already run -- is zero): never fair to call
+  ANY Mission "recently declared done without evidence" when the
+  convention itself was never used.
+- The MISSION has no comments at all (no timestamp evidence to judge
+  by -- "or have no linkage data at all").
+- The Mission's own most recent comment predates the project's
+  `EarliestTrailerAt`.
+
+`unverified` is now reserved for the genuinely recent case: a Mission
+whose own last-recorded activity is AT OR AFTER the convention existed,
+still declared done, still with zero Land evidence -- the real,
+actionable mismatch this design exists to surface.
+
+This is a REAL CHANGE to the design's vocabulary beyond what the owner
+resolved (decisions 1-4 above did not anticipate a time-based legacy
+split), proposed in direct response to the coordinator's real-output
+review, and -- like every value in this document -- it needs the
+owner's confirmation, not just an agent's. `contract/vocab.json`'s
+`mission_trust` array and `missionstep.Trusts()` already carry it so the
+Go/JSON side is internally consistent; no Swift rendering exists yet
+(out of scope, Slices 4-9) so there is no glyph decision to make under
+time pressure -- pick one when Slice 4 ships.
+
+### 3. `ungated` reconciled: Land evidence alone now qualifies
+
+Owner decision 4 reads "`ungated` applies when neither a gate nor a
+passing non-vacuous project test exists" -- with NO requirement that a
+run specifically exist. The shipped Slice-1 code read it more narrowly:
+the base Trust switch only recognized `ev.buildHeld` (a linked
+AgentRun/Receipt/op Lane), so a Mission that reached the Land step
+PURELY via its git trailer -- no run ever dispatched, e.g. a hand-
+authored commit, or one predating `AgentRun.MissionRef` existing --
+fell through to `TrustUnknown` ("nothing is known at all"), which is
+wrong: something DID happen (it landed on trunk), nothing evaluated it.
+That is `ungated`'s exact definition, not `unknown`'s.
+
+**Fix:** the base switch's Build case is now `case ev.buildHeld ||
+in.Land.Landed:` -- `TrustUngated` fires whenever SOME evidence exists
+(a run OR a landed commit) and nothing verified it; `TrustUnknown` is
+reserved for the true floor, Step==Shape, nothing at all.
+`TestDeriveLandViaGitTrailer` (missionstep_test.go) now asserts
+Trust==Ungated for exactly this case, red-first verified (reverting the
+`|| in.Land.Landed` clause reproduces `TrustUnknown` and fails the
+assertion).
+
+### Distribution after all three fixes
+
+| step | trust | count |
+|---|---|---|
+| shape | legacy | (replaces the bulk of the 735 `unverified` rows above -- see the live report in this Mission's commit for the exact post-fix count on a real run) |
+| shape | unverified | (the genuinely recent residue) |
+| shape | unknown | 152 |
+| land | ungated | (was `unknown`; now correctly distinguished) |
+| done | (n/a) | 9 |
+
+See this Mission's commit message / the agent's final report for the
+EXACT counts from a live `roadmap Commandem --json` run -- this table
+names the shape of the change; the commit is the source of the numbers.

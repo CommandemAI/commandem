@@ -25,6 +25,7 @@ package missionstep
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
@@ -78,12 +79,31 @@ const (
 	TrustFailed           = "failed"
 	TrustUngated          = "ungated"
 	TrustUnknown          = "unknown"
+	// TrustLegacy is a 2026-10-21 DESIGN AMENDMENT beyond the design doc's
+	// resolved decisions, proposed in response to a coordinator real-
+	// output review: on this repo, 735 of 888 Missions (the overwhelming
+	// majority of every "done" Mission) rendered the alarming
+	// declared-done-unevidenced "unverified" mark, because they completed
+	// before this project's commits carried ANY Mission-trailer
+	// convention at all. TrustLegacy is the quiet counterpart: a done
+	// Mission whose own evidence (its comments' timestamps, or the
+	// absence of any at all) predates the EARLIEST commit in the
+	// project's own history that carries a valid `Mission: m-xxxxxxxx`
+	// trailer is marked `legacy`, not `unverified` -- the mismatch this
+	// design flags is "declared done RECENTLY with no evidence", not
+	// "declared done before evidence-tracking existed". `unverified`
+	// stays reserved for a done Mission whose own activity postdates that
+	// cutoff and STILL has no Land evidence -- the genuinely suspicious
+	// case. Pending owner confirmation like every other value here; see
+	// docs/design-mission-phase-trust.md's vocabulary table for the
+	// full rationale.
+	TrustLegacy = "legacy"
 )
 
 // Trusts lists every Trust value. Asserted against contract/vocab.json's
 // mission_trust array.
 func Trusts() []string {
-	return []string{TrustVerified, TrustUnverified, TrustIntegrityWarning, TrustFailed, TrustUngated, TrustUnknown}
+	return []string{TrustVerified, TrustUnverified, TrustIntegrityWarning, TrustFailed, TrustUngated, TrustUnknown, TrustLegacy}
 }
 
 // Source names WHAT established a Verify-level Trust, so the hover
@@ -153,6 +173,16 @@ type Input struct {
 	Anchors       []sessiongraph.Anchor
 	LaneByMission map[string][]operation.Lane
 	Land          LandInfo
+	// EarliestTrailerAt is the earliest commit (anywhere in the project's
+	// scanned history) carrying a valid `Mission: m-xxxxxxxx` trailer --
+	// the repo-wide cutoff the declared-done override uses to tell a
+	// Mission that predates the evidence convention (TrustLegacy) from
+	// one that doesn't (TrustUnverified). Zero means the project's
+	// history carries no m-id trailer at all, so EVERY done-without-Land
+	// Mission is treated as legacy (never fair to call "recently declared
+	// done without evidence" when the convention itself has never been
+	// used in this project).
+	EarliestTrailerAt time.Time
 }
 
 // evidence is the intermediate tally gatherEvidence builds by scanning
@@ -286,6 +316,38 @@ func gatherEvidence(in Input, refStr string) evidence {
 	return ev
 }
 
+// missionPredatesEvidenceConvention reports whether m's own activity
+// gives no reason to expect Land/run evidence to exist, relative to
+// earliestTrailerAt (the project's own earliest Mission-trailer commit --
+// see Input.EarliestTrailerAt). Used only for a done, unlanded Mission to
+// choose between the quiet TrustLegacy and the alarming TrustUnverified.
+//
+//   - A project with NO trailer convention at all (earliestTrailerAt
+//     zero) can never fairly call ANY Mission "recently declared done
+//     without evidence" -- always legacy.
+//   - A Mission with no comments at all has no timestamp evidence to
+//     judge by ("or have no linkage data at all", per the coordinator's
+//     2026-10-21 review) -- defaults to legacy rather than guessing.
+//   - Otherwise, compare the Mission's OWN most recent recorded activity
+//     (its last comment's timestamp -- comments are append-only, so the
+//     last one is the latest) against the cutoff: activity entirely
+//     BEFORE the convention existed is legacy; activity AT OR AFTER it
+//     with still no Land evidence is the genuine, recent mismatch.
+func missionPredatesEvidenceConvention(m registry.Mission, earliestTrailerAt time.Time) bool {
+	if earliestTrailerAt.IsZero() {
+		return true
+	}
+	if len(m.Comments) == 0 {
+		return true
+	}
+	last := m.Comments[len(m.Comments)-1].At
+	t, err := time.Parse(time.RFC3339, last)
+	if err != nil {
+		return true
+	}
+	return t.Before(earliestTrailerAt)
+}
+
 // why renders the one-line, self-describing headline for a Result -- the
 // hover card's first sentence, per CLAUDE.md's causal-design directive
 // ("self-describing output: telemetry, errors, and surfaces should state
@@ -295,6 +357,8 @@ func why(r Result) string {
 	switch {
 	case r.Step == StepDone:
 		return "landed on the default branch and marked done"
+	case r.Trust == TrustLegacy:
+		return "marked done before this project tracked Missions in commit trailers -- no evidence is expected"
 	case r.Trust == TrustUnverified:
 		return "marked done, but no commit or merged lane names this Mission yet"
 	case r.Trust == TrustVerified && r.Source == SourceGate:
@@ -346,7 +410,19 @@ func Derive(in Input) Result {
 		r.Trust = TrustIntegrityWarning
 	case ev.genuineFailure:
 		r.Trust = TrustFailed
-	case ev.buildHeld:
+	case ev.buildHeld || in.Land.Landed:
+		// Owner decision 4 (docs/design-mission-phase-trust.md): Ungated
+		// applies whenever SOME evidence exists -- a run/receipt/lane
+		// (Build) OR a landed commit -- but neither a gate nor a passing
+		// non-vacuous project test ever evaluated it. It is NOT
+		// conditioned on "a run specifically": a Mission can reach Land
+		// purely via its git trailer with no run ever dispatched (a
+		// hand-authored commit, or one from before AgentRun.MissionRef
+		// existed), and that is still "something happened, nothing
+		// evaluated it" -- the same quiet, unremarkable signal, not
+		// TrustUnknown's "nothing is known at all." Fixed 2026-10-21
+		// (coordinator review): this case previously fell through to
+		// TrustUnknown whenever only Land evidence existed.
 		r.Trust = TrustUngated
 	default:
 		r.Trust = TrustUnknown
@@ -358,8 +434,19 @@ func Derive(in Input) Result {
 	// computed above -- the mismatch itself is the signal worth surfacing,
 	// and the underlying evidence (if any) stays available via Reasons/
 	// GateResult for the hover card.
+	//
+	// TrustLegacy vs TrustUnverified (2026-10-21 design amendment, see
+	// TrustLegacy's doc comment): a Mission whose own activity predates
+	// this project's EARLIEST Mission-trailer commit (or that carries no
+	// timestamped activity at all) gets the quiet TrustLegacy instead --
+	// it is unfair to call a pre-convention completion "unverified" when
+	// the evidence convention itself did not exist yet.
 	if in.Mission.Status == "done" && !in.Land.Landed {
-		r.Trust = TrustUnverified
+		if missionPredatesEvidenceConvention(in.Mission, in.EarliestTrailerAt) {
+			r.Trust = TrustLegacy
+		} else {
+			r.Trust = TrustUnverified
+		}
 		r.Source = SourceNone
 	}
 

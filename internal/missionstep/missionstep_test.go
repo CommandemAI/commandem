@@ -3,11 +3,17 @@ package missionstep
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
+
+// fixtureCutoff is a stand-in "this project adopted the Mission-trailer
+// convention on this date" used by fixtures that need to distinguish
+// TrustLegacy from TrustUnverified.
+var fixtureCutoff = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func fixtureProject() registry.ProjectConfig {
 	return registry.ProjectConfig{Name: "demo", WorkingDir: "/does/not/exist"}
@@ -27,12 +33,13 @@ func (t triple) String() string { return fmt.Sprintf("(%s, %s, %s)", t.step, t.t
 func asTriple(r Result) triple { return triple{r.Step, r.Trust, r.Source} }
 
 // TestDeriveFixturesYieldDistinctTriples is the non-vacuous gate Mission
-// m-fed79cd3's Slice 1 requires: six fixture Missions, covering the design
-// doc's (a)-(d) plus the owner's project-test extension (e)-(f), must each
+// m-fed79cd3's Slice 1 requires: fixture Missions covering the design
+// doc's (a)-(d), the owner's project-test extension (e)-(f), and the
+// 2026-10-21 coordinator-review amendment (g, TrustLegacy) must each
 // produce a DIFFERENT (step, trust, source) triple. Before Derive existed
 // this file did not compile (missionstep.Derive/Input/Result were
 // undefined) -- that is this package's "red" state; this test is the gate
-// that stays green only as long as Derive keeps the six cases apart.
+// that stays green only as long as Derive keeps every case apart.
 func TestDeriveFixturesYieldDistinctTriples(t *testing.T) {
 	proj := fixtureProject()
 
@@ -68,12 +75,17 @@ func TestDeriveFixturesYieldDistinctTriples(t *testing.T) {
 			want: triple{StepVerify, TrustVerified, SourceGate},
 		},
 		{
-			// (d) declared done by hand, with NO run and no Land evidence --
-			// the "Honest gaps" mismatch this design exists to surface. Same
-			// evidence as (a) except Status, so only Trust can tell them
-			// apart: the override must fire.
+			// (d) declared done by hand, with NO run and no Land evidence,
+			// but the Mission's OWN activity (its last comment) is AFTER the
+			// project's earliest trailer-convention commit -- the "Honest
+			// gaps" mismatch this design exists to surface: a RECENT
+			// declared-done with no evidence stays the alarming Unverified.
 			name: "d_done_without_land_evidence",
-			in:   Input{Project: proj, Mission: fixtureMission("m-0000000d", "done")},
+			in: Input{Project: proj, Mission: func() registry.Mission {
+				m := fixtureMission("m-0000000d", "done")
+				m.Comments = []registry.MissionComment{{Text: "x", At: "2026-06-01T00:00:00Z"}}
+				return m
+			}(), EarliestTrailerAt: fixtureCutoff},
 			want: triple{StepShape, TrustUnverified, SourceNone},
 		},
 		{
@@ -100,6 +112,18 @@ func TestDeriveFixturesYieldDistinctTriples(t *testing.T) {
 				}},
 			},
 			want: triple{StepBuild, TrustIntegrityWarning, SourceNone},
+		},
+		{
+			// (g) 2026-10-21 design amendment: declared done, no Land
+			// evidence, and NO comments at all -- "no linkage data at all"
+			// per the coordinator's real-output review. Must NOT render the
+			// alarming Unverified mismatch; it predates (or at least gives
+			// no evidence of postdating) the project's own trailer
+			// convention, so it gets the quiet Legacy value instead.
+			name: "g_done_no_land_no_comments_predates_convention",
+			in: Input{Project: proj, Mission: fixtureMission("m-0000000g", "done"),
+				EarliestTrailerAt: fixtureCutoff},
+			want: triple{StepShape, TrustLegacy, SourceNone},
 		},
 	}
 
@@ -145,12 +169,56 @@ func TestDeriveRejectedGateIsFailedNotIntegrityWarning(t *testing.T) {
 // itself never touches git) advances the step independent of whether any
 // run/receipt evidence exists -- a commit landing with no prior Build
 // evidence is a real, possible gap, not a reason to cap the step at Build.
+// It also asserts the 2026-10-21 fix for issue 3 (coordinator review):
+// Land-without-any-evaluation must render Ungated, NOT Unknown -- before
+// the fix, Trust's base switch only recognized ev.buildHeld (a run/
+// receipt/lane), so a Mission landed purely via its git trailer with no
+// run ever dispatched fell through to the "nothing is known at all"
+// bucket, which is wrong: something DID happen (it landed), nothing
+// evaluated it -- exactly Ungated's definition.
 func TestDeriveLandViaGitTrailer(t *testing.T) {
 	proj := fixtureProject()
 	m := fixtureMission("m-00000011", "next")
 	got := Derive(Input{Project: proj, Mission: m, Land: LandInfo{Landed: true, SHA: "deadbeef"}})
 	if got.Step != StepLand || got.LandedSHA != "deadbeef" {
 		t.Fatalf("got step=%s landedSHA=%s, want land/deadbeef", got.Step, got.LandedSHA)
+	}
+	if got.Trust != TrustUngated {
+		t.Fatalf("got trust=%s, want ungated (Land evidence with no run/gate/test is 'something happened, nothing evaluated it', not 'nothing is known')", got.Trust)
+	}
+}
+
+// TestDeriveTrustLegacyRequiresNonZeroCutoffEvenWithNoComments and
+// TestDeriveTrustLegacyWhenProjectHasNoConventionAtAll pin the two
+// distinct reasons missionPredatesEvidenceConvention returns true: no
+// timestamp evidence on the Mission itself, and no convention on the
+// project at all (both covered structurally by fixture (g) and this
+// pair, so a future refactor can't accidentally collapse them into one
+// condition that happens to produce the same answer today).
+func TestDeriveTrustLegacyWhenProjectHasNoConventionAtAll(t *testing.T) {
+	proj := fixtureProject()
+	m := fixtureMission("m-00000014", "done")
+	m.Comments = []registry.MissionComment{{Text: "x", At: "2026-06-01T00:00:00Z"}} // recent, but...
+	// ...EarliestTrailerAt is the zero value: this project's history has
+	// NO Mission-trailer convention at all, so even a recent-looking
+	// comment can't be read as "declared done after evidence should
+	// exist" -- legacy regardless.
+	got := Derive(Input{Project: proj, Mission: m})
+	if got.Trust != TrustLegacy {
+		t.Fatalf("got trust=%s, want legacy (project has no trailer convention at all)", got.Trust)
+	}
+}
+
+func TestDeriveTrustUnverifiedWhenMissionPostdatesConvention(t *testing.T) {
+	proj := fixtureProject()
+	m := fixtureMission("m-00000015", "done")
+	m.Comments = []registry.MissionComment{
+		{Text: "older", At: "2025-01-01T00:00:00Z"},
+		{Text: "newest", At: "2026-06-01T00:00:00Z"}, // LAST comment is latest; must be used, not the first
+	}
+	got := Derive(Input{Project: proj, Mission: m, EarliestTrailerAt: fixtureCutoff})
+	if got.Trust != TrustUnverified {
+		t.Fatalf("got trust=%s, want unverified (Mission's latest activity postdates the convention)", got.Trust)
 	}
 }
 

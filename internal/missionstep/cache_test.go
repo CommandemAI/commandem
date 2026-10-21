@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestLandCacheHitsSkipGitLogOnUnchangedHead(t *testing.T) {
@@ -14,31 +16,31 @@ func TestLandCacheHitsSkipGitLogOnUnchangedHead(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
 
-	before := landEvidenceSetCalls.Load()
+	before := landScanCalls.Load()
 
 	c := LoadLandCache()
-	land1, branch1 := c.Resolve("proj", dir)
+	land1, branch1, _ := c.Resolve("proj", dir)
 	if _, ok := land1["m-30000001"]; !ok {
 		t.Fatalf("first Resolve should find the trailer via a real git log: %+v", land1)
 	}
 	if branch1 != "main" {
 		t.Fatalf("branch1 = %q, want main", branch1)
 	}
-	if got := landEvidenceSetCalls.Load() - before; got != 1 {
+	if got := landScanCalls.Load() - before; got != 1 {
 		t.Fatalf("expected exactly 1 LandEvidenceSet call for a cold cache, got %d", got)
 	}
 
 	// Same repo, HEAD unchanged: the cache must answer from memory without
 	// a second git log -- proven by the spy counter, not by inference from
 	// an identical-looking answer (which a bug could also produce).
-	land2, branch2 := c.Resolve("proj", dir)
+	land2, branch2, _ := c.Resolve("proj", dir)
 	if branch2 != branch1 {
 		t.Fatalf("branch2 = %q, want %q (cached)", branch2, branch1)
 	}
 	if sha, ok := land2["m-30000001"]; !ok || sha != land1["m-30000001"] {
 		t.Fatalf("second Resolve (same HEAD) = %+v, want the SAME cached result %+v", land2, land1)
 	}
-	if got := landEvidenceSetCalls.Load() - before; got != 1 {
+	if got := landScanCalls.Load() - before; got != 1 {
 		t.Fatalf("expected the SECOND Resolve to add zero LandEvidenceSet calls (cache hit), total is now %d (started at 0)", got)
 	}
 }
@@ -48,13 +50,13 @@ func TestLandCacheInvalidatesOnHeadChange(t *testing.T) {
 	landCommit(t, dir, "a.txt", "1", "feat: x\n\nMission: m-30000002")
 
 	c := &LandCache{data: landCacheFile{Projects: map[string]LandCacheEntry{}}}
-	land1, _ := c.Resolve("proj", dir)
+	land1, _, _ := c.Resolve("proj", dir)
 	if _, ok := land1["m-30000002"]; !ok {
 		t.Fatalf("expected m-30000002 landed after the first commit: %+v", land1)
 	}
 
 	wantSHA2 := landCommit(t, dir, "b.txt", "2", "feat: y\n\nMission: m-30000003")
-	land2, _ := c.Resolve("proj", dir)
+	land2, _, _ := c.Resolve("proj", dir)
 	if _, ok := land2["m-30000002"]; !ok {
 		t.Fatalf("m-30000002 should still be landed after a new commit: %+v", land2)
 	}
@@ -90,7 +92,7 @@ func TestLandCacheSaveAndReloadRoundTrips(t *testing.T) {
 	}
 
 	c2 := LoadLandCache()
-	land, _ := c2.Resolve("proj", dir)
+	land, _, _ := c2.Resolve("proj", dir)
 	if _, ok := land["m-30000004"]; !ok {
 		t.Fatalf("reloaded cache should still resolve the known Mission: %+v", land)
 	}
@@ -133,9 +135,44 @@ func TestLoadLandCacheQuarantinesCorruptFile(t *testing.T) {
 	}
 }
 
+func TestLandCacheResolveReportsEarliestTrailerAt(t *testing.T) {
+	dir := newLandRepo(t)
+	landCommit(t, dir, "a.txt", "1", "chore: before the convention")
+	landCommit(t, dir, "b.txt", "2", "feat: first trailer\n\nMission: m-30000005")
+	wantTime := strings.TrimSpace(landRunGit(t, dir, "log", "-1", "--format=%cI"))
+	landCommit(t, dir, "c.txt", "3", "feat: second trailer\n\nMission: m-30000006")
+
+	c := &LandCache{data: landCacheFile{Projects: map[string]LandCacheEntry{}}}
+	_, _, earliest := c.Resolve("proj", dir)
+	if earliest.IsZero() {
+		t.Fatalf("expected a non-zero EarliestTrailerAt")
+	}
+	want, err := time.Parse(time.RFC3339, wantTime)
+	if err != nil {
+		t.Fatalf("parse wantTime: %v", err)
+	}
+	if !earliest.Equal(want) {
+		t.Fatalf("EarliestTrailerAt = %v, want %v (the FIRST trailer commit, not the second)", earliest, want)
+	}
+
+	// Persisted + reloaded cache must preserve EarliestTrailerAt too.
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	c2 := LoadLandCache()
+	c2.Resolve("proj2", dir)
+	if err := c2.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	c3 := LoadLandCache()
+	_, _, earliest3 := c3.Resolve("proj2", dir)
+	if !earliest3.Equal(want) {
+		t.Fatalf("reloaded EarliestTrailerAt = %v, want %v", earliest3, want)
+	}
+}
+
 func TestLandCacheResolveMissingRepoDegradesToEmpty(t *testing.T) {
 	c := &LandCache{data: landCacheFile{Projects: map[string]LandCacheEntry{}}}
-	land, branch := c.Resolve("proj", t.TempDir()) // empty dir, not a git repo
+	land, branch, _ := c.Resolve("proj", t.TempDir()) // empty dir, not a git repo
 	if land != nil {
 		t.Fatalf("expected a nil Land set for a non-repo dir, got %+v", land)
 	}

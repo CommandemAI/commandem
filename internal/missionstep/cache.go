@@ -53,6 +53,7 @@ import (
 	"encoding/json"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -73,6 +74,14 @@ type LandCacheEntry struct {
 	HeadSHA string            `json:"head_sha"`
 	Branch  string            `json:"branch"`
 	Land    map[string]string `json:"land"` // Mission ID -> landing commit sha
+	// EarliestTrailerAt is the earliest commit (anywhere in the scanned
+	// history) carrying a valid `Mission: m-xxxxxxxx` trailer, RFC3339,
+	// or "" if none were found. The repo-wide cutoff missionstep.go's
+	// declared-done override uses to distinguish a Mission that predates
+	// the trailer convention entirely (quiet "legacy" trust) from one
+	// recently declared done with no evidence at all (the alarming
+	// "unverified" mismatch) -- see Derive's doc comment.
+	EarliestTrailerAt string `json:"earliest_trailer_at,omitempty"`
 }
 
 type landCacheFile struct {
@@ -129,36 +138,41 @@ func LoadLandCache() *LandCache {
 	return c
 }
 
-// Resolve returns workingDir's Land evidence set and resolved branch,
-// using the cache when the project's HEAD sha matches what was cached
-// under project last time, else running (and recording) a fresh
-// LandEvidenceSet. Thread-safe. A git failure (not a repo, no commits
-// yet, ...) degrades to an empty Land set and the zero branch rather
-// than propagating an error -- callers already treat "no Land evidence"
-// as the honest, expected state for most Missions today (see
-// missionstep.go's "Honest gaps"), not a fault.
-func (c *LandCache) Resolve(project, workingDir string) (land map[string]string, branch string) {
+// Resolve returns workingDir's Land evidence set, resolved branch, and the
+// repo-wide earliest-mission-trailer timestamp, using the cache when the
+// project's HEAD sha matches what was cached for project last time, else
+// running (and recording) a fresh scanLand. Thread-safe. A git failure
+// (not a repo, no commits yet, ...) degrades to an empty Land set / zero
+// branch / zero time rather than propagating an error -- callers already
+// treat "no Land evidence" as the honest, expected state for most
+// Missions today (see missionstep.go's "Honest gaps"), not a fault.
+func (c *LandCache) Resolve(project, workingDir string) (land map[string]string, branch string, earliestTrailerAt time.Time) {
 	sha, branch, err := headInfo(workingDir)
 	if err != nil {
-		return nil, ""
+		return nil, "", time.Time{}
 	}
 
 	c.mu.Lock()
 	entry, ok := c.data.Projects[project]
 	c.mu.Unlock()
 	if ok && entry.HeadSHA == sha && entry.Branch == branch {
-		return entry.Land, branch
+		t, _ := time.Parse(time.RFC3339, entry.EarliestTrailerAt)
+		return entry.Land, branch, t
 	}
 
-	land, err = LandEvidenceSet(workingDir, branch)
+	scan, err := scanLand(workingDir, branch)
 	if err != nil {
-		return nil, branch
+		return nil, branch, time.Time{}
+	}
+	entryEarliest := ""
+	if !scan.EarliestTrailerAt.IsZero() {
+		entryEarliest = scan.EarliestTrailerAt.Format(time.RFC3339)
 	}
 	c.mu.Lock()
-	c.data.Projects[project] = LandCacheEntry{HeadSHA: sha, Branch: branch, Land: land}
+	c.data.Projects[project] = LandCacheEntry{HeadSHA: sha, Branch: branch, Land: scan.Land, EarliestTrailerAt: entryEarliest}
 	c.dirty = true
 	c.mu.Unlock()
-	return land, branch
+	return scan.Land, branch, scan.EarliestTrailerAt
 }
 
 // Save persists the cache, but only if Resolve actually recorded a new

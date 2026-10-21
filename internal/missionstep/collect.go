@@ -1,6 +1,8 @@
 package missionstep
 
 import (
+	"time"
+
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -90,8 +92,8 @@ type Evidence struct {
 // Missions rather than failing the whole roadmap -- the same
 // offline-tolerant posture `commandem fleet`'s node pulls use.
 func DeriveAll(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, branch string) map[string]Result {
-	land, _ := LandEvidenceSet(project.WorkingDir, branch)
-	return deriveAllFromLand(project, missions, ev, land)
+	scan, _ := scanLand(project.WorkingDir, branch)
+	return deriveAllFromLand(project, missions, ev, scan.Land, scan.EarliestTrailerAt)
 }
 
 // DeriveAllCached is DeriveAll's cached counterpart (the fix for the
@@ -104,15 +106,15 @@ func DeriveAll(project registry.ProjectConfig, missions []registry.Mission, ev E
 // <project> --json` path) uses this; DeriveAll stays uncached for tests
 // and any caller that deliberately wants no cache-file interaction.
 func DeriveAllCached(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, cache *LandCache) map[string]Result {
-	land, _ := cache.Resolve(project.Name, project.WorkingDir)
-	return deriveAllFromLand(project, missions, ev, land)
+	land, _, earliestTrailerAt := cache.Resolve(project.Name, project.WorkingDir)
+	return deriveAllFromLand(project, missions, ev, land, earliestTrailerAt)
 }
 
 // deriveAllFromLand is the shared core both DeriveAll and DeriveAllCached
 // reduce to once Land evidence is in hand (fresh or cached) -- filtering
 // the project's own runs/receipts/anchors and calling Derive once per
 // Mission.
-func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, land map[string]string) map[string]Result {
+func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, land map[string]string, earliestTrailerAt time.Time) map[string]Result {
 	runs := RunsForProject(ev.Runs, project.Name)
 	receipts := ReceiptsForProject(ev.Receipts, project.Name)
 	anchors := AnchorsForProject(ev.Anchors, project.Name)
@@ -127,13 +129,14 @@ func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Missi
 			li.Landed, li.SHA = true, sha
 		}
 		out[m.Id] = Derive(Input{
-			Project:       project,
-			Mission:       m,
-			Runs:          runs,
-			Receipts:      receipts,
-			Anchors:       anchors,
-			LaneByMission: ev.LaneByMission,
-			Land:          li,
+			Project:           project,
+			Mission:           m,
+			Runs:              runs,
+			Receipts:          receipts,
+			Anchors:           anchors,
+			LaneByMission:     ev.LaneByMission,
+			Land:              li,
+			EarliestTrailerAt: earliestTrailerAt,
 		})
 	}
 	return out
