@@ -291,6 +291,10 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		if cfg == nil {
 			return code
 		}
+		primary, _ := cmd.Flags().GetBool("primary")
+		if code := guardWriteTarget(cfg.WorkingDir, cfg.Name, primary); code != 0 {
+			return code
+		}
 		fields, err := registry.ReadManifestFields(cfg.WorkingDir)
 		if err == nil {
 			err = validateTierPref(key, rest[1])
