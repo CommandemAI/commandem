@@ -95,6 +95,9 @@ func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
 	if name, _ := cmd.Flags().GetString("validate"); name != "" {
 		return cmdAgentsValidate(cmd, args, name)
 	}
+	if name, _ := cmd.Flags().GetString("source"); name != "" {
+		return cmdAgentsSource(cmd, args, name)
+	}
 	if name, _ := cmd.Flags().GetString("compile"); name != "" {
 		return cmdAgentsCompile(cmd, args, name)
 	}
@@ -323,6 +326,68 @@ func validateAgentGate(workingDir, gatePath string) agentGateResult {
 	result.Valid = true
 	result.Claims = len(contract.Claims)
 	return result
+}
+
+// --- --source ---------------------------------------------------------
+
+// agentSourceResult is the Raw-toggle backend (Agent Builder U2,
+// docs/design-agent-builder.md section 6.2's "Raw shows the canonical TOML
+// in CommandemSourceEditor"): the EXACT stored bytes of one commandem.agent
+// v1 definition, whichever of the three encodings it is actually saved in
+// (agentdef.Document.Data, never a re-encode -- a typed re-encode is not
+// the file on disk, per store.go's own doc comment on Document). Read-only;
+// this mode writes nothing. The Swift side never parses this text -- it
+// only displays it, exactly the way `commandem config --show` already lets
+// the Config tab display a raw file without the app re-implementing a TOML/
+// JSON/YAML reader of its own.
+type agentSourceResult struct {
+	Slug   string `json:"slug"`
+	Path   string `json:"path"`
+	Format string `json:"format"`
+	Data   string `json:"data"`
+}
+
+func cmdAgentsSource(cmd *cobra.Command, args []string, name string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --source <name> [--json]")
+		return 2
+	}
+	hit, code := resolveAgentDefProject(args[0])
+	if hit == nil {
+		return code
+	}
+	slug := agentdef.NormalizeSlug(name)
+	defStore := agentdef.OpenProject(hit.WorkingDir)
+	doc, err := defStore.LoadProject(slug)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	format, err := agentdef.DetectFormat(doc.Path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	// agentdef.OpenProject canonicalizes its dir via EvalSymlinks (store.go),
+	// so doc.Path is the SYMLINK-RESOLVED path; hit.WorkingDir from the
+	// registry is not guaranteed to be (e.g. macOS's /var -> /private/var).
+	// Canonicalize the same way before the relative-path math, or a project
+	// under a symlinked parent gets a path climbing back out through "..".
+	root := hit.WorkingDir
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
+	path := doc.Path
+	if rel, err := filepath.Rel(root, doc.Path); err == nil {
+		path = rel
+	}
+	result := agentSourceResult{Slug: slug, Path: path, Format: string(format), Data: string(doc.Data)}
+	if asJSON {
+		return emitJSON(map[string]any{"source": result})
+	}
+	os.Stdout.Write(doc.Data)
+	return 0
 }
 
 func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
