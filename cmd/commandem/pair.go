@@ -8,6 +8,18 @@ package main
 // headroom); see devices.go for the model. Manual fallback: the URL +
 // 9-digit code are printed under the QR.
 //
+// --web (docs/design-web-client.md section 4.2) encodes an https:// URL
+// instead: a plain browser can't register a custom commandem:// scheme, and
+// a browser tab also can't scan a QR shown on its own screen, so a SECOND
+// device's camera (any camera app, not just the Commandem iOS app) scans
+// `<url>/pair?c=<code>` and opens it directly. That path is served
+// unauthenticated (webPublicAsset) like "/" -- it's the same embedded SPA
+// shell, which reads `?c=` client-side (web/src/state/pairing.ts) and
+// performs the exact same /api/pair exchange this package's devices.go
+// already validates (single-use, 5-minute TTL, 3-strike voided,
+// rate-limited). No new server credential or exchange path is added; --web
+// only changes which STRING the QR encodes.
+//
 // Re-arming (a second `commandem pair`, or the menubar's auto-refresh below)
 // supersedes any still-unused code outright: armPairingWithPreflight always
 // overwrites pairing.json wholesale (devices.go), so the prior code's hash is
@@ -16,6 +28,7 @@ package main
 // re-arming often.
 //
 //	commandem pair [--name iPhone] [--url https://mac.tailnet.ts.net:7375]
+//	commandem pair --web                      # https:// QR for any browser
 //	commandem pair --list
 //	commandem pair --revoke <name>
 
@@ -50,6 +63,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	showURL, _ := cmd.Flags().GetBool("show-url")
 	scope, _ := cmd.Flags().GetString("scope")
+	web, _ := cmd.Flags().GetBool("web")
 
 	if list {
 		return pairList(jsonOut)
@@ -95,6 +109,9 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	payload := fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)
+	if web {
+		payload = fmt.Sprintf("%s/pair?c=%s", strings.TrimRight(url, "/"), code)
+	}
 
 	// --json: a GUI renders its OWN crisp QR from the payload (the Mac pairing
 	// panel), so emit the fields instead of the ANSI QR. The code is already
@@ -108,6 +125,7 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 			"expires_at":     time.Now().Add(pairingCodeTTL).UTC().Format(time.RFC3339),
 			"ttl_seconds":    int(pairingCodeTTL.Seconds()),
 			"scope":          scope,
+			"web":            web,
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
@@ -120,7 +138,11 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	fmt.Println(renderANSIQR(q.Bitmap()))
-	fmt.Printf("Scan with the Commandem iOS app (valid 5 minutes, single use).\n")
+	if web {
+		fmt.Printf("Scan with any phone camera -- it opens the Commandem web client (valid 5 minutes, single use).\n")
+	} else {
+		fmt.Printf("Scan with the Commandem iOS app (valid 5 minutes, single use).\n")
+	}
 	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n  Scope: %s\n", url, code, scope)
 	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
 	fmt.Printf("Manage devices: `commandem pair --list`, `commandem pair --revoke <name>`.\n")

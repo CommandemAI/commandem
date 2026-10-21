@@ -1374,9 +1374,20 @@ func webRemoteIP(r *http.Request) string {
 
 // webPublicAsset reports whether a path is a non-sensitive static asset that
 // must be served WITHOUT the bearer token (the PWA shell + install assets).
+//
+// "/pair" is the web-native pairing landing page (docs/design-web-client.md
+// section 4.2, `commandem pair --web`'s QR target): a browser arriving here
+// has no token yet by definition (pairing is how it gets one), so it must be
+// reachable unauthenticated, same as "/". It serves the IDENTICAL SPA shell
+// -- the one-time code travels in `?c=` (read client-side, never logged or
+// persisted server-side beyond the existing pairing.json TTL) and the
+// exchange itself still goes through POST /api/pair, which is unauthenticated
+// by the same design and separately rate-limited, single-use, and
+// 3-strike-voided (devices.go). This adds no new credential or write path --
+// only a second, GET-only entry point to the same page "/" already serves.
 func webPublicAsset(path string) bool {
 	switch path {
-	case "/", "/manifest.json", "/sw.js", "/app.js", "/app.css",
+	case "/", "/pair", "/manifest.json", "/sw.js", "/app.js", "/app.css",
 		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png":
 		return true
 	}
@@ -1389,7 +1400,10 @@ func (s *webServer) servePublicAsset(w http.ResponseWriter, r *http.Request, pat
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	i192, i512, iApple := webIcons()
 	switch path {
-	case "/":
+	case "/", "/pair":
+		// "/pair" serves the exact same shell as "/" (see webPublicAsset's
+		// doc comment): the SPA's client-side router reads `?c=` itself,
+		// there is no separate server-rendered pairing page to drift.
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(webDashboardHTML))
 	case "/manifest.json":

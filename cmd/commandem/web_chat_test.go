@@ -651,6 +651,47 @@ func TestPairingThreeStrikesVoids(t *testing.T) {
 	}
 }
 
+// A code armed with a TTL already in the past (the web-native magic-link
+// flow's realistic failure mode: a phone opens a `commandem pair --web` QR
+// well after the 5-minute window, e.g. a stale bookmark or a slow camera
+// app) must be rejected exactly like a wrong code -- never silently
+// accepted, and never left behind for a later arm to trip over.
+func TestPairingExpiredCodeIsRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t)
+	code, err := armPairing("x", -time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := webReq(t, s, "POST", "/api/pair", "", `{"code":"`+code+`"}`)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("expired code = %d, want 403: %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(pairingPath()); !os.IsNotExist(err) {
+		t.Fatalf("expired pairing state survived the rejected attempt: %v", err)
+	}
+}
+
+// The pairing exchange is behind the SAME per-IP rate limiter as every other
+// route (web.go's ServeHTTP checks s.allow() before dispatching to
+// handlePair) -- this pins that explicitly for /api/pair, since it's the
+// one route a brute-forcer would hit hardest and the one unauthenticated
+// surface this design doc's negative-control list names by name.
+func TestPairRateLimited(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t, func(cfg *webConfig) { cfg.Rate = 2 })
+	for i := 0; i < 2; i++ {
+		w := webReq(t, s, "POST", "/api/pair", "", `{"code":"000000000"}`)
+		if w.Code == http.StatusTooManyRequests {
+			t.Fatalf("request %d unexpectedly rate-limited", i)
+		}
+	}
+	w := webReq(t, s, "POST", "/api/pair", "", `{"code":"000000000"}`)
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("after exhausting the per-IP bucket, pair = %d, want 429: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestValidGitRef(t *testing.T) {
 	ok := []string{"commandem/run-abc123", "feature/x", "main", "a_b-c.d"}
 	bad := []string{"", "-rf", "--output=/etc/passwd", "a..b", "with space", "a~b", "a:b", "a\\b", "a?b"}
