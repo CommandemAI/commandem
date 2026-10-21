@@ -107,6 +107,23 @@ func mcpToolSwarms(rawArgs json.RawMessage) mcpToolResult {
 	return mcpTextResult(string(b))
 }
 
+// mcpSwarmsResource is the commandem://swarms resource: the bounded,
+// redacted swarm list (the same shape the commandem_swarms tool returns
+// with no `swarm` argument). Decodes the tool's own result rather than
+// re-deriving it (mcpSkillsResource's pattern in mcp.go), so the resource
+// can never drift from the tool's redaction/caps.
+func mcpSwarmsResource() any {
+	res := mcpToolSwarms(nil)
+	if res.IsError {
+		return map[string]any{"error": mcpResultText(res)}
+	}
+	var m any
+	if err := json.Unmarshal([]byte(mcpResultText(res)), &m); err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return m
+}
+
 // mcpSwarmReport bounds and redacts a report for an MCP client. Truncated
 // slices are named in the counts so a client never mistakes a cut for the
 // whole swarm.
