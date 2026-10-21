@@ -71,6 +71,49 @@ func IsRefusal(err error) bool {
 	return errors.As(err, &refusal)
 }
 
+type auditStage uint8
+
+const (
+	auditDigest auditStage = iota
+	auditReceipt
+)
+
+// auditFailure preserves the decision independently of audit health. Its
+// display text never includes the underlying filesystem error or scanned data.
+// An append may write bytes before later maintenance fails, so this reports
+// incomplete auditing rather than claiming no receipt exists.
+type auditFailure struct {
+	refusal error
+	stage   auditStage
+	cause   error
+}
+
+func (e *auditFailure) PrivacyAuditCause() string {
+	switch e.stage {
+	case auditDigest:
+		return "finding_digest_failed"
+	case auditReceipt:
+		return "receipt_write_failed"
+	default:
+		return "audit_failed"
+	}
+}
+
+func (e *auditFailure) Error() string {
+	return "privacy gate: audit could not be completed (" + e.PrivacyAuditCause() + "); request not authorized"
+}
+
+func (e *auditFailure) Unwrap() []error {
+	causes := make([]error, 0, 2)
+	if e.refusal != nil {
+		causes = append(causes, e.refusal)
+	}
+	if e.cause != nil {
+		causes = append(causes, e.cause)
+	}
+	return causes
+}
+
 // Check is deterministic and performs no network access. It loads the nearest
 // project manifest, resolves only non-secret Profile metadata, scans the
 // outgoing text locally, and returns before any provider process or HTTP
@@ -81,9 +124,13 @@ func Check(req Request) (Result, error) {
 		return result, err
 	}
 	decision := result.Decision
+	// Determine admission before audit work can fail, but still require that
+	// audit to complete. A recording failure must not erase a known refusal or
+	// authorize an otherwise allowed request.
+	refusal := decisionRefusal(req, result)
 	digests, err := privacyreceipt.DigestFindings(result.Scan.Findings)
 	if err != nil {
-		return result, fmt.Errorf("privacy gate: hash content-free findings: %w", err)
+		return result, &auditFailure{refusal: refusal, stage: auditDigest, cause: err}
 	}
 	unknowns := []string{}
 	if result.Posture.Status == privacy.StatusUnknown {
@@ -118,20 +165,26 @@ func Check(req Request) (Result, error) {
 		Unattended:       req.Unattended,
 		Unknowns:         unknowns,
 	}); err != nil {
-		return result, fmt.Errorf("privacy gate: record content-free receipt: %w", err)
+		return result, &auditFailure{refusal: refusal, stage: auditReceipt, cause: err}
 	}
-	switch decision.Decision {
+	return result, refusal
+}
+
+// Return an error interface explicitly so an admitted request cannot become a
+// nonnil interface containing a nil *Refusal.
+func decisionRefusal(req Request, result Result) error {
+	switch result.Decision.Decision {
 	case privacy.DecisionAllow:
-		return result, nil
+		return nil
 	case privacy.DecisionRequireAck:
 		// A background run can never manufacture human consent. An explicit
 		// acknowledgement is honored only on an interactive launch.
 		if !req.Unattended && req.Acknowledged {
-			return result, nil
+			return nil
 		}
-		return result, &Refusal{Result: result, AckRequired: !req.Unattended}
+		return &Refusal{Result: result, AckRequired: !req.Unattended}
 	default:
-		return result, &Refusal{Result: result}
+		return &Refusal{Result: result}
 	}
 }
 
