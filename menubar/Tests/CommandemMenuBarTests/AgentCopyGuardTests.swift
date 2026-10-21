@@ -8,6 +8,7 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("AgentBuilderSheet.swift", "Sets which engine this agent is routed to. Create always writes a Claude file now; "), // Genuinely Claude-specific today: agents --create always compiles the Claude target regardless of the chosen engine (CLAUDE.md's "agents --create" doc: "+ its compiled claude target, legacy --create parity"); other engines only land from Compile. Not selected-agent display copy.
         ("PrivateDemoLaunch.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude runtime environment binding for its empty private config root; never displayed as selected-agent copy.
         ("AgentPersonaSettings.swift", "No personas yet in this project's .claude/agents/."), // Literal on-disk directory the personas feature reads/writes, not a selected-agent label.
         ("AgentPersonaSettings.swift", "'s .claude/agents file. This cannot be undone."), // Same literal directory; the delete confirmation names the actual file being removed.
@@ -45,6 +46,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("HealthDialog.swift", "CLAUDE.md brief"), // Health check for that specific file.
         ("ImagePaneView.swift", "Analyze this image with Claude (commandem analyze; spends quota)"), // analyzeImage uses agents.Run, the Claude-only image backend.
         ("ImagePaneView.swift", "Analyze image with Claude"), // Accessibility text for the same Claude-only action.
+        ("LiveSnapshot.swift", "\"sw-live-13-running\",\"name\":\"dep-audit-payments\",\"origin\":\"conduct\""), // Live-window fleet swarms fixture: a wire-format JSON record decoded by SwarmsModel.Record for the running-swarm live-snapshot state, not UI copy.
         ("PolicySettingsPane.swift", "Claude's built-in web-fetch tool."), // Describes Claude's WebFetch tool.
         ("PolicySettingsPane.swift", "claude"), // Literal executable title in the command denylist.
         ("PolicySettingsPane.swift", "Spawn a nested claude"), // Literal denied executable, not the selected agent.
@@ -64,6 +66,12 @@ final class AgentCopyGuardTests: XCTestCase {
         ("Snapshot.swift", "claude code"), // Names the actual competing product in the comparison fixture.
         ("Snapshot.swift", "\"right\":\"claude-opus\""), // Replay fixture compares two actual provider-model configurations.
         ("Snapshot.swift", "Claude"), // Provider quota fixture explicitly renders Claude and Codex accounts.
+        ("Snapshot.swift", "reminder from claude-swiftsmall (m-ad137ec2)"), // Owned-reminder inbox fixture: free-form text an agent wrote into a real reminder's detail field (D6/t-54617d52), not selected-agent display copy.
+        ("Snapshot.swift", "\"description\": \"A blank starting point with the core toolset.\""), // Agent Builder's Managed Agents export-preview fixture -- real JSON captured against the real CLI (U2 follow-up); the model id inside is a wire identifier, not copy.
+        ("Snapshot.swift", "\"description\": \"Reviews changes for bugs and risk before they land.\","), // Agent Builder's Deploy-preview fixture (the CLI's own literal dry-run stdout for the code-reviewer persona), real JSON captured against the real CLI.
+        ("Snapshot.swift", "\"description\": \"Reviews changes for bugs and risk before they land: reads the full diff,"), // Same Deploy-preview fixture family, the longest-content variant (58p's taller sibling).
+        ("Snapshot.swift", "\"sw-2-bbbbbbbbbbbb\",\"name\":\"security-header-broadcast\",\"origin\":\"broadcast\""), // Fleet swarms off-screen fixtures (record + report): wire-format JSON decoded by SwarmsModel, not UI copy.
+        ("Snapshot.swift", "\"sw-1-aaaaaaaaaaaa\",\"name\":\"dep-audit-payments\",\"origin\":\"conduct\""), // Fleet swarms off-screen live-running fixture: wire-format JSON decoded by SwarmsModel.Record, not UI copy.
         ("SpendWidget.swift", "Claude archive list-price estimates"), // Labels the legacy Claude-transcript estimate separately from provider/Profile reported cost.
         ("UsageDialog.swift", "claude.ai"), // Tab for the actual subscription website.
         ("UsageDialog.swift", "Claude subscription: live (from /usage)"), // Claude subscription rate windows.

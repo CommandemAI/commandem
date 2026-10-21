@@ -487,15 +487,16 @@ struct AgentBuilderSheet: View {
     }
 
     static let engineChoices = ["claude", "codex", "gemini", "antigravity", "local"]
-    /// Plain display names for the engine picker. `.capitalized` already
-    /// gets claude/codex/gemini/antigravity/local right; this exists so a
-    /// future engine with an acronym or multi-word name (unlikely here, but
-    /// the precedent other pickers in the app follow) doesn't silently get
-    /// a wrong auto-capitalized label.
-    static let engineLabels: [String: String] = [
-        "claude": "Claude", "codex": "Codex", "gemini": "Gemini",
-        "antigravity": "Antigravity", "local": "Local",
-    ]
+    /// Plain display names for the engine picker, derived from the SAME
+    /// `ChatAgentPrefs.label` every selected-agent label in the app already
+    /// goes through (AgentCopyGuardTests' testNoHardcodedAgentCopy), rather
+    /// than a hand-maintained dictionary of hardcoded strings -- it already
+    /// produces the identical capitalize-first-letter output for every
+    /// current engine, and this exists only so a future engine with an
+    /// acronym or multi-word name (unlikely here, but the precedent other
+    /// pickers in the app follow) can still override a wrong auto label.
+    static let engineLabels: [String: String] = Dictionary(
+        uniqueKeysWithValues: engineChoices.map { ($0, ChatAgentPrefs.label($0)) })
 
     /// U3: the Import-from-file form. Choosing a file auto-previews
     /// (read-only, `--import --json` without `--apply`, never a write) via
