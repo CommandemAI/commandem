@@ -446,6 +446,55 @@ private struct ReceiptGroupsPayload: Decodable {
     let economics: ReceiptEconomicsJSON
 }
 
+// GateClaimResultJSON mirrors one gatecontract.ClaimResult claim from a
+// Receipt's `gate` field (internal/gatecontract/types.go). Decoded
+// tolerantly (every field optional) per the contract-resilience doctrine --
+// decoders degrade, never blank -- since the gate contract evolves
+// independently of this view.
+struct GateClaimResultJSON: Decodable, Equatable {
+    var claim_id: String? = nil
+    var statement: String? = nil
+    var status: String? = nil
+    var detail: String? = nil
+}
+
+// GateResultJSON mirrors gatecontract.GateResult, the evidence-backed
+// completion verdict attached to a receipt (internal/gatecontract/types.go:
+// GateResult). Only the fields this view might eventually render are
+// decoded; the rest of the contract (preflight, evidence, protected inputs)
+// is left for a future consumer to add the same tolerant way.
+struct GateResultJSON: Decodable, Equatable {
+    var status: String? = nil
+    var aggregation: String? = nil
+    var claims: [GateClaimResultJSON]? = nil
+    var limitations: [String]? = nil
+}
+
+// EvaluationReceiptJSON mirrors agents.EvaluationReceipt (internal/agents/
+// receipt.go): one independent judge's verdict attached to a receipt.
+struct EvaluationReceiptJSON: Decodable, Equatable {
+    var provider: String? = nil
+    var account: String? = nil
+    var model: String? = nil
+    var effort: String? = nil
+    var status: String? = nil
+    var pass: Bool? = nil
+    var reasoning: String? = nil
+    var error: String? = nil
+}
+
+// BrowserVerificationReceiptJSON mirrors agents.BrowserVerificationReceipt
+// (internal/agents/receipt.go): the last --verify-url attempt recorded on a
+// receipt.
+struct BrowserVerificationReceiptJSON: Decodable, Equatable {
+    var url: String? = nil
+    var status_code: Int? = nil
+    var screenshot: String? = nil
+    var errors: Int? = nil
+    var passed: Bool? = nil
+    var network_scope: String? = nil
+}
+
 struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let project: String
     let task: String
@@ -467,6 +516,22 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let run_id: String?
     let branch: String?
     let diff_stat: String?
+    // Trust/verification fields (internal/agents/receipt.go), decoded as
+    // optionals so an older/newer daemon's receipts.jsonl line -- missing
+    // any of these -- degrades to "unknown" rather than failing the whole
+    // array decode (contract-resilience doctrine). Unrendered today; a
+    // parallel design lane wires the presentation.
+    var gate: GateResultJSON? = nil
+    var evaluations: [EvaluationReceiptJSON]? = nil
+    var browser_verification: BrowserVerificationReceiptJSON? = nil
+    var vacuous_verify: Bool? = nil
+    var tests_restored: Int? = nil
+    var graded: String? = nil
+    // mission_ref: the Mission this run was anchored to (`Project@m-xxxxxxxx`),
+    // written by a parallel Go lane (Receipt/AgentRun). Absent on any receipt
+    // written before that lane lands, or on a run never anchored to a
+    // Mission -- both read as nil, never a fabricated value.
+    var mission_ref: String? = nil
     let finished_at: String
 
     var id: String { finished_at + project + task }
