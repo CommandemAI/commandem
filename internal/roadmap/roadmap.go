@@ -21,7 +21,34 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
+
+// Options controls aggregate roadmap visibility. Explicit project reads via
+// Progress are unchanged. ProjectNames contains canonical registry names;
+// nil means all projects, while a nonnil empty set selects none.
+type Options struct {
+	IncludeWorkbenches bool
+	ProjectNames       map[string]bool
+}
+
+// SelectProjects applies the caller's project scope before excluding
+// workbenches, so hidden counts describe only that scope. The count is of
+// excluded registered lane projects, not Missions or readable manifests.
+// Pure: preserve config order, never read a manifest or mutate the input.
+func SelectProjects(configs []registry.ProjectConfig, opts Options) (kept []registry.ProjectConfig, hidden int) {
+	for _, c := range configs {
+		if opts.ProjectNames != nil && !opts.ProjectNames[c.Name] {
+			continue
+		}
+		if !opts.IncludeWorkbenches && workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+			hidden++
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept, hidden
+}
 
 // Progress summarizes one project's roadmap from its in-repo manifest: the
 // first "now" mission title, and done/total mission counts. total==0 means the
@@ -85,14 +112,24 @@ func nowMissionRef(project, workingDir string) string {
 	return ""
 }
 
-// Rollup gathers every registered project's roadmap state, sorted active-first
+// Rollup gathers default-visible registered projects' roadmap state, sorted active-first
 // (has a "now" mission), then least-complete first (most work remaining = most in
-// flight), then name. Returns the rows plus aggregate done/total/active counts.
+// flight), then name. Workbench lanes are hidden unless explicitly included
+// via RollupWithOptions. Returns rows plus aggregate done/total/active counts.
 func Rollup() (rows []RollupRow, done, total, active int) {
+	rows, done, total, active, _ = RollupWithOptions(Options{})
+	return rows, done, total, active
+}
+
+// RollupWithOptions scopes projects and excludes workbench lanes BEFORE
+// reading their manifests. Its final count describes excluded lane projects
+// in that scope; opt-in returns zero hidden projects.
+func RollupWithOptions(opts Options) (rows []RollupRow, done, total, active, hidden int) {
 	configs, err := registry.Load()
 	if err != nil {
-		return nil, 0, 0, 0
+		return nil, 0, 0, 0, 0
 	}
+	configs, hidden = SelectProjects(configs, opts)
 	for _, c := range configs {
 		now, d, t := Progress(c.WorkingDir)
 		if t == 0 {
@@ -121,7 +158,7 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 		}
 		return rows[i].Project < rows[j].Project
 	})
-	return rows, done, total, active
+	return rows, done, total, active, hidden
 }
 
 // MissionCard is one mission of one project as a kanban card. The 1-based Index lets a
@@ -143,9 +180,9 @@ type MissionCard struct {
 	PlannedStart string   `json:"planned_start,omitempty"`
 	PlannedEnd   string   `json:"planned_end,omitempty"`
 	DependsOn    []string `json:"depends_on,omitempty"`
-	// DependencyIssues names invalid/missing refs and fleet-wide cycles. It is
-	// computed from the already-loaded board and never persisted as duplicate
-	// roadmap state.
+	// DependencyIssues names invalid/missing refs, excluded targets that were
+	// not inspected, and cycles within the visible board. It is computed from
+	// the already-loaded board, never persisted as duplicate roadmap state.
 	DependencyIssues []string `json:"dependency_issues,omitempty"`
 	GateID           string   `json:"gate_id,omitempty"`
 	GateReadiness    string   `json:"gate_readiness,omitempty"`
@@ -178,14 +215,35 @@ type CampaignCard struct {
 	LocalCommentCount int    `json:"local_comment_count,omitempty"`
 }
 
-// BoardData returns the missions and campaigns across every registered project
-// in one registry pass. The board renders missions as kanban cards; campaigns
-// ride beside them as searchable jump targets.
+// BoardData returns missions and campaigns across default-visible registered
+// projects. Workbench lanes are hidden; BoardDataWithOptions opts them in.
+// The board renders missions as kanban cards; campaigns ride beside them as
+// searchable jump targets. Existing card JSON shapes remain unchanged.
 func BoardData() ([]MissionCard, []CampaignCard) {
+	cards, campaigns, _ := BoardDataWithOptions(Options{})
+	return cards, campaigns
+}
+
+// BoardDataWithOptions selects projects before loading manifests or gate
+// catalogs, then returns their missions/campaigns and hidden lane-project
+// count in one registry pass. Dependency issues describe the selected board.
+func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 	configs, err := registry.Load()
 	if err != nil {
-		return nil, nil
+		return nil, nil, 0
 	}
+	// Retain only the names of intentionally excluded lanes, not their
+	// manifests. A dependency into that set was not inspected in this view
+	// and must not be reported as an observed missing Mission.
+	excluded := map[string]bool{}
+	if !opts.IncludeWorkbenches {
+		for _, c := range configs {
+			if workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+				excluded[c.Name] = true
+			}
+		}
+	}
+	configs, hidden := SelectProjects(configs, opts)
 	var cards []MissionCard
 	var campaigns []CampaignCard
 	for _, c := range configs {
@@ -243,13 +301,32 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 			cards = append(cards, card)
 		}
 	}
-	return AnnotateDependencyIssues(cards), campaigns
+	return annotateDependencyIssues(cards, func(project string) string {
+		// Scope takes precedence over registry membership: an outside-scope
+		// reference must not disclose whether its project is registered.
+		if opts.ProjectNames != nil && !opts.ProjectNames[project] {
+			return "dependency outside selected view (target not inspected): "
+		}
+		if excluded[project] {
+			return "dependency project excluded from this view (target not inspected): "
+		}
+		return ""
+	}), campaigns, hidden
 }
 
 // AnnotateDependencyIssues resolves dependency refs against one already-loaded
 // fleet snapshot and marks invalid/missing targets plus cycles. It performs no
 // I/O, so Plan does not re-open every project per Mission.
 func AnnotateDependencyIssues(cards []MissionCard) []MissionCard {
+	return annotateDependencyIssues(cards, nil)
+}
+
+// annotateDependencyIssues additionally distinguishes intentionally excluded
+// projects from targets observed missing in the selected snapshot. Only
+// visible edges participate in cycle detection; excluded targets are never
+// inspected or assumed to exist. The public unscoped helper keeps its original
+// behavior when no exclusion classifier is supplied.
+func annotateDependencyIssues(cards []MissionCard, exclusion func(string) string) []MissionCard {
 	out := append([]MissionCard(nil), cards...)
 	byDurable := make(map[string]int, len(out))
 	byLegacy := make(map[string]int, len(out))
@@ -269,6 +346,12 @@ func AnnotateDependencyIssues(cards []MissionCard) []MissionCard {
 				continue
 			}
 			key := ref.String()
+			if exclusion != nil {
+				if reason := exclusion(ref.Project); reason != "" {
+					out[i].DependencyIssues = append(out[i].DependencyIssues, reason+key)
+					continue
+				}
+			}
 			target, found := byDurable[key]
 			if ref.ID == "" {
 				target, found = byLegacy[key]

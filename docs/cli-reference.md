@@ -155,11 +155,12 @@ Show uncommitted changes across all (or one) registered project(s).
 
 ### `commandem digest`
 
-Weekly work summary across all registered projects.
+Weekly work summary across registered projects (workbenches hidden by default).
 
 | flag | meaning |
 |---|---|
 | `--group` | Filter to projects in this group. |
+| `--include-workbenches` | Include agent-workbench lanes in the digest; hidden by default. |
 | `--json` | Emit machine-readable JSON. |
 | `--period` | Lookback period (e.g. 7d, 30d, 168h). |
 | `--send` | Delivery method: ntfy or email. |
@@ -1831,7 +1832,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--add-task` | With --set N: add a checklist task to Mission N. |
 | `--apply` | With --migrate-task-ids: write the exact deterministic backfill preview. |
 | `--approve-design` | Approve the current design body (owner only, with --set N). |
-| `--board` | With no project: emit every Mission as kanban cards (the board data). |
+| `--board` | With no project: emit Missions as kanban cards (workbenches hidden by default). |
 | `--campaign-title` | New Campaign title (with --set-campaign). |
 | `--conflicts` | List pending roadmap-sync true conflicts (fleet-wide, or scoped to <project>). Read-only; --json available. |
 | `--cycle-task` | With --set N: cycle task M's state pending->done->ask->skip. |
@@ -1840,6 +1841,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--due` | With --set/--add/--*-campaign: a target date (YYYY-MM-DD). |
 | `--estimate` | With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it. |
 | `--force` | Allow moving to now with an unapproved design; records a comment. |
+| `--include-workbenches` | With no project: include agent-workbench lanes in the board or rollup; hidden by default. |
 | `--json` | Emit the roadmap (Campaigns + Missions) as JSON. |
 | `--migrate-task-ids` | Preview durable ID backfill for legacy tasks; no write unless --apply. |
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |

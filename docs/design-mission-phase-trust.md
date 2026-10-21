@@ -732,3 +732,92 @@ The coordinator accepted this Unit 2 source with performance explicitly
 pending and assigned Unit 3: default aggregate-roadmap workbench exclusion,
 an explicit opt-in, and before/after measurement. No third timing attempt or
 performance claim is made in this unit.
+
+
+## Aggregate roadmap workbench exclusion (2026-10-21)
+
+Trigger and evidence: the coordinator independently measured main's board at
+103,647,235 stdout bytes, with 54,027 Mission cards, including 52,291 workbench
+copies. Aggregate roadmap readers had not adopted the existing status
+workbench predicate: cloned lane manifests were counted and rendered as
+separate project roadmaps. This host measurement is separate from Unit 2's
+stream-unknown bounded failure; it does not retroactively change that report.
+
+Mechanism and change: select registered projects with the existing tag-or-
+worktrees-path predicate before loading their manifests and gate catalogs.
+Default aggregate board/rollup APIs exclude lanes; existing function signatures
+remain wrappers around scoped options. CLI, web, MCP and digest consumers use
+that selection. Explicit project reads remain available. CLI
+`--include-workbenches`, web `include_workbenches=true` and the MCP tool boolean
+opt lanes back into aggregate rows/cards. The fixed aggregate MCP resource
+keeps the default; allowed explicit-project resources remain accessible.
+Additive `hidden_workbenches` counts excluded registered lane projects, not
+Missions, and is zero on opt-in. CLI JSON keeps the count note on stderr; text
+uses a footer. Workspace/allowlist selection precedes both exclusion counts
+and manifest reads; nil scope means all projects and an empty scope selects
+none. Plan/Week board collectors inherit the default without new flags.
+
+The unchanged-source baseline closed with 46 identities: 41 intended failures
+exposed clone pollution and missing public controls; five healthy controls
+passed, including explicit lane access. A separate candidate control convicted
+a scoping regression: dependencies into excluded projects were called missing
+despite never being inspected. Its scoped/default cases failed while the
+include-all case passed (2.605 seconds). The repair preserves invalid and
+genuinely missing warnings and visible cycles; excluded/out-of-scope targets
+explicitly say they were not inspected. For a reference outside an explicit
+allowed-project set, classification is independent of whether its project is
+registered. The public unscoped dependency helper keeps its original behavior.
+
+Qualification: all original 46 controls and 21 strengthening identities passed
+in the matching run (54.762 seconds). Expanded affected race checks passed
+155 unique identities across 62 top-level tests (152 in 65.313 seconds plus
+three disjoint core cases in 3.678 seconds), with no failures or skips. All
+33 golden identities passed, including roadmap/digest help; generated Markdown
+and reviewed JSON/HTML summaries were updated from the private candidate.
+Scoped vet passed in 7.433 seconds, candidate build in 27.961 seconds, and the
+private pre-join overlay control build in 45.858 seconds. Owned groups closed
+naturally without signals and recorded Go/TOML pins remained exact. No binary
+was installed. These are selected checks, not a full-suite claim.
+
+Reference qualification: the initial CLI-reference parity and numbered-design
+checks passed, but the reference-identity guard failed before its mutation
+arms. Then-current HEAD and candidate had the same 547 exact identity tuples,
+while that unchanged guard expected 545. The inherited additions were Fleet
+and `commandem deployment`; Unit 3 changes no identity tuple. The coordinator
+reviewed and repaired that guard separately as `9ccea01a`. After whole-main
+adoption preserved all 20 owned path hashes, the same reference/design group
+passed all eight identities in 59.879 seconds, including the four physical
+identity mutation controls. Four scoped digest/roadmap rendered-summary checks
+and the global static reference-quality checker passed. The static CLI
+coverage suite retains two inherited index count failures (167 stated versus
+168 declared). No unrelated inventory rebaseline or browser rendering
+certification is included. An initial wrong Python import path was invalid;
+a subsequent Python 3.14 traceback failed while formatting an assertion.
+The Python 3.13 run reported the two concrete count failures; no global
+interpreter settings or permissions were changed.
+
+Performance acceptance remains PENDING and belongs to the coordinator at
+landing. Seven fake-child controls qualified the private streaming runner and
+four schema controls qualified its candidate validator. Final review caught
+missing legacy manifest/validation semantics before actual work; 19 additional
+normalization controls passed after a private revision. Its actual preparation
+then stopped naturally with a categorical TOMLDecodeError, before producing
+an admitted snapshot or invoking any board binary. No timing record or new
+board invocation resulted. The parser stage/source was not retained by that
+handler; this is not a claim that the Go product rejects the same input. The
+partial private snapshot, preparation failure, earlier output-bound failure,
+and original fingerprint refusal are all retained. Primary holds were released
+at each stop. The coordinator explicitly stopped further private instrument
+work and will record real-registry interleaved wall time, byte counts and
+card/project counts at landing. No size reduction, latency acceptance or
+completed Unit 2 timing comparison is claimed by this source unit.
+
+Limits: opt-in restores lane rows/cards but preserves the existing omission
+of expensive lane-step derivation; it does not repair the Mission-ID-only
+aggregate step-map collision for cloned IDs. Hidden counts include selected
+lane registrations even when their manifest is unreadable or empty. Excluded
+dependency targets are uninspected, not asserted to exist. Registry metadata
+is still loaded for selection; experiment projections retain their existing
+collector and then filter output, so this is not an avoidance claim for every
+fleet-wide read. No historical records or registry entries are removed. The
+parent remains now for remaining trust work.
