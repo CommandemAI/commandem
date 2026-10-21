@@ -1666,7 +1666,24 @@ section above or in `commandem <verb> -h`.
   workbench is REFUSED rather than stashed (the uncommitted work is the
   agent's, not ours to move), a conflicting rebase is aborted and leaves the
   branch untouched, nothing is ever forced, and `rm` refuses to discard
-  unlanded commits without `--force`; `archive`
+  unlanded commits without `--force`. A SEPARATE, newer guardrail
+  (`internal/workbench.DetectCrossWorktreeWrite` + the shared
+  `guardWriteTarget` CLI helper, trigger 2026-10-20: three lanes each ran
+  `commandem roadmap Commandem --add ...` from inside their own workbench and
+  silently wrote the PRIMARY checkout's commandem.toml, because
+  `resolveProject` resolves a pattern by NAME regardless of cwd) catches the
+  inverse mistake -- a write verb (`roadmap`/`manifest --write`/`policy add`/
+  `roles set`/`limits set`/`prefs --set`) invoked from a cwd whose git
+  worktree differs from the resolved project's own working_dir, for ANY two
+  worktrees of the same repository (workbench-into-primary, primary-into-
+  workbench, or sibling-into-sibling). It compares each side's git COMMON
+  dir (shared across every worktree of one repo) rather than a path
+  heuristic, refuses with the caller's OWN registered project name when one
+  exists, and is lifted only by the verb's own explicit `--primary` flag
+  (disclosed on stderr, never silent); a read-only invocation is never
+  touched. See `test/e2e/workbenchwriteguard_test.go` for the end-to-end
+  proof and `internal/workbench/guard_test.go` for the pure detection logic;
+  `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's Missions (managed
