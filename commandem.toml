@@ -22785,4 +22785,30 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "First bounded unit: current-source audit-failure matrix qualified RED (6 lost refusals,10 missing categorical causes/path disclosure;5healthy+malformed opposite PASS), same-assertion matching17/17nodes GREEN. Privacygate+receipt exact75IDs normal/race PASS, fake audit-consumer regressions PASS, CLI build PASS. Preserve known Refusal and raw I/O causal chain, display only fixed audit categories; audit failures always remain errors. No preferences/override/classification/UI changes. Normal hooks pending; task af239b39 remains pending host integration. Default-scope and Confidential/Restricted owner option cards unanswered."
     at = "2026-10-21T16:59:30Z"
+
+[[mission]]
+  id = "m-d9904e45"
+  title = "Marketplace you can preview before you install"
+  status = "now"
+  note = "Owner (2026-10-21): the marketplace looks like garbage. no one wants to download anything they can't preview easily. Live https://commandem.app/storefront: cards show only a monospace slug + badge + 1-line description; no preview of a recipe's prompt, a plugin's source/capabilities, or a skill's SKILL.md/eval cases; titles are internal slugs; badge clutter (type+starter+community+tags) across 38 identical tiles with no grouping; safety-relevant plugins (commandem-deploy pushes to origin) look identical to harmless ones; duplicate gallery.html; permanent fake loading line. Also: storefront header doesn't match the shared breadcrumb/eyebrow/h1/lead pattern and overflows horizontally at 390px."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-245e9d2a"
+    title = "Add a title facet to recipes/skills/plugins and set it on every builtin + example"
+    done = true
+
+  [[mission.task]]
+    id = "t-b0b39440"
+    title = "Rebuild the storefront: real per-kind preview dialog, sections+featured row, quiet plugin capability marker"
+    done = true
+
+  [[mission.task]]
+    id = "t-6d0f1800"
+    title = "Fix storefront header (breadcrumb/eyebrow/h1/lead) and the 390px nav overflow; fold gallery.html into a redirect"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented in workbench claude-market (not landed/pushed): title facet on recipes (internal/recipe + all 25 builtins)/skills (4 SKILL.md)/plugins (examples/plugins/* comment convention); storefront.html rebuilt with a real per-kind preview dialog (recipe: highlighted template + rendered sample example; plugin: honest capability box + in-house shell syntax highlighting + explicit hand-dropped/not-sandboxed disclosure; skill: actual eval.toml cases), sections (Start a project/Review & quality/Fleet operations/Research) + a small featured row, a quiet network/writes marker on risky plugin cards, deep-linkable #kind-name preview with Esc/focus-return, and a real (non-permanent) catalog-status line. Header rebuilt to the shared breadcrumb/eyebrow/h1/lead pattern; removed a dead duplicate nav CSS block that was the proximate cause of the 390px overflow (verified scrollWidth-clientWidth==0 at 390/800/1300, light+dark, via headless-Chrome CDP capture). gallery.html folded into a redirect to /storefront (kept, not deleted -- required by verify-site.py/site_launch_inventory_test.go). Verified: make site-verify's full Python chain passes (verify-site.py, verify_site_package.py's isolated fresh-build diff, and the 3 unittest suites) except pre-existing/expected handbook-freshness drift (workbench is behind main's rolling docs-review.json pin, plus my own touches to pinned recipe.go/workspace-*.md/build-gallery.py -- left for the coordinator's integration pass, not restamped here). go test ./test/e2e/ -run Site passes; go build ./... clean. Screenshots + a keyboard-activation finding (headless Chrome's CDP key injection does not reliably synthesize the native Enter-activates-button default action in this sandbox, though real keydown/keyup events and native dialog Esc-close both work) are in the lane's own report. Flagged to the coordinator, not fixed here: gallery/playground.html carries the identical dead nav CSS block (shared-CSS-adjacent, out of this Mission's scope)."
+    at = "2026-10-21T23:09:28Z"
 # <<< commandem roadmap <<<
