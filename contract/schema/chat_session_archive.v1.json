@@ -1,0 +1,131 @@
+{
+  "$id": "https://commandem.app/contract/chat_session_archive.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/session/archive: a bounded, stable-cursor page of a chat session's full on-disk archive (Mission m-73663058). Generated from internal/contract.ChatArchivePage by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "codec": {
+      "type": "string"
+    },
+    "consistency": {
+      "type": "string"
+    },
+    "messages": {
+      "items": {
+        "properties": {
+          "details": {
+            "items": {
+              "properties": {
+                "correlation_id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "preview_truncated": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "role",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "mode": {
+      "type": "string"
+    },
+    "older_cursor": {
+      "type": "string"
+    },
+    "oldest_reached": {
+      "type": "boolean"
+    },
+    "reason_code": {
+      "type": "string"
+    },
+    "restart_required": {
+      "type": "boolean"
+    },
+    "schema_version": {
+      "type": "integer"
+    },
+    "source_id": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string"
+    },
+    "tail_pending": {
+      "type": "boolean"
+    },
+    "work": {
+      "properties": {
+        "bytes_read": {
+          "type": "integer"
+        },
+        "consumed_record_bytes": {
+          "type": "integer"
+        },
+        "encoded_bytes": {
+          "type": "integer"
+        },
+        "records": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bytes_read",
+        "consumed_record_bytes",
+        "encoded_bytes",
+        "records"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "codec",
+    "consistency",
+    "messages",
+    "mode",
+    "oldest_reached",
+    "schema_version",
+    "state",
+    "tail_pending",
+    "work"
+  ],
+  "title": "commandem /api/session/archive v1",
+  "type": "object"
+}

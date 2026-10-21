@@ -124,6 +124,12 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(SessionMessagesResponse{}),
 		},
 		{
+			ID:          "chat_session_archive",
+			Title:       "commandem /api/session/archive v1",
+			Description: "Body of GET /api/session/archive: a bounded, stable-cursor page of a chat session's full on-disk archive (Mission m-73663058). Generated from internal/contract.ChatArchivePage by `go generate ./internal/contract/...`; do not hand-edit.",
+			Type:        reflect.TypeOf(ChatArchivePage{}),
+		},
+		{
 			ID:          "approvals",
 			Title:       "commandem /api/approvals v1",
 			Description: "Body of GET /api/approvals: pending tool-approval gates. Generated from internal/contract.ApprovalsResponse by `go generate ./internal/contract/...`; do not hand-edit.",

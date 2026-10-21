@@ -574,6 +574,7 @@ var webRoutes = []webRoute{
 	{http.MethodPost, "/api/interaction-events", false, (*webServer).handleMobileInteractionEvents},
 	{http.MethodGet, "/api/sessions", false, (*webServer).handleSessions},
 	{http.MethodGet, "/api/session", false, (*webServer).handleSessionMessages},
+	{http.MethodGet, "/api/session/archive", false, (*webServer).handleSessionArchive},
 	{http.MethodGet, "/api/chat/options", false, (*webServer).handleChatOptions},
 	{http.MethodGet, "/api/approvals", false, (*webServer).handleApprovals},
 	{http.MethodPost, "/api/approvals/decision", false, (*webServer).handleApprovalDecision},
