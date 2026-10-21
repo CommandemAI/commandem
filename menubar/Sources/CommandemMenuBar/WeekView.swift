@@ -490,8 +490,14 @@ struct WeekView: View {
             if items.isEmpty { emptyLine("Every active candidate is already committed.") }
             ForEach(Array(items.prefix(16))) { item in
                 HStack(spacing: Space.sm) {
+                    // Routes through the ONE shared MissionStatusPalette
+                    // (AppTheme.swift, Mission m-fed79cd3) -- this view used
+                    // to special-case only "now" against StatusPalette.good,
+                    // one of five mutually inconsistent per-view mappings the
+                    // design doc's audit found; "next" now also reads
+                    // distinctly from "later" here, matching every other view.
                     Text(item.status.uppercased()).font(.caption2.weight(.bold))
-                        .foregroundStyle(item.status == "now" ? StatusPalette.good : .secondary)
+                        .foregroundStyle(MissionStatusPalette.color(item.status))
                         .frame(width: 34, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).font(.callout).lineLimit(2)

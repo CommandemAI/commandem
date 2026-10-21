@@ -30,11 +30,29 @@ func paletteMatch(title: String, query: String) -> Bool {
 /// Map an agent-run phase string to its display color. Routes through the
 /// typed AgentPhase so a wire-string rename is caught by WireVocabTests
 /// rather than silently falling through to .secondary.
-func agentPhaseColor(_ phase: String) -> Color {
+///
+/// `trust` (Mission m-fed79cd3 fix): a bare AgentRun `phase` carries no
+/// verification evidence of its own -- a `.done` run that nothing ever
+/// evaluated used to render the identical confident green as one a gate
+/// or project test actually passed, the exact done/verified collapse
+/// this Mission's design doc convicted (the same bug fixed in
+/// ReceiptsView's receiptReasonColor, via the richer evidence on a
+/// Receipt). When the caller has a receipt's derived trust available
+/// (see receiptTrust), pass it; `.done` then routes through TrustGlyph so
+/// a genuinely verified run still reads as the confident "good" green and
+/// an unevaluated one reads the quiet, unverified tone instead of a
+/// borrowed one. Callers with no receipt joined yet -- AgentsDialog and
+/// SidebarActivity read AgentRunJSON/CommandemAgentRuns.Run, neither of
+/// which carries gate/graded fields -- pass nil and get the quiet
+/// "ungated" tone rather than a presumed "verified" (Slices 6+ of this
+/// Mission, deferred per the owner's launch-scope decision, are where
+/// those two surfaces would gain the real evidence to pass here).
+func agentPhaseColor(_ phase: String, trust: String? = nil) -> Color {
     switch AgentPhase(rawValue: phase) {
     case .planning, .executing, .waitingQuota, .running: return .blue
     case .awaitingApproval, .awaitingContextReview, .planned: return .orange
-    case .done: return StatusPalette.good
+    case .done:
+        return TrustGlyph.forTrust(trust ?? MissionTrustVocab.ungated.rawValue).color
     case .failed, .killed: return StatusPalette.bad
     // queued / executed / unrecognized keep the prior default tone.
     case .queued, .executed, .none: return .secondary

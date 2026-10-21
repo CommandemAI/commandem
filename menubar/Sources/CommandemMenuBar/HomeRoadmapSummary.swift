@@ -43,11 +43,17 @@ struct HomeRoadmapSummary: View {
                         Button("Open Plan") { onBoard() }.font(.caption)
                     }
                     // The active lanes as kanban columns, reflowing with width.
+                    // Routes through the ONE shared MissionStatusPalette
+                    // (AppTheme.swift, Mission m-fed79cd3) -- this view used
+                    // to pair now=warn/next=info, one of five mutually
+                    // inconsistent per-view mappings the design doc's audit
+                    // found (RoadmapLanes used the opposite pairing, which
+                    // this now converges onto).
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 10)],
                               alignment: .leading, spacing: 10) {
-                        laneColumn("now", "Now", StatusPalette.warn)
-                        laneColumn("next", "Next", StatusPalette.info)
-                        laneColumn("later", "Later", Color.secondary)
+                        laneColumn("now", "Now", MissionStatusPalette.color("now"))
+                        laneColumn("next", "Next", MissionStatusPalette.color("next"))
+                        laneColumn("later", "Later", MissionStatusPalette.color("later"))
                     }
                     recentHistory
                     doneStrip
@@ -159,7 +165,7 @@ struct HomeRoadmapSummary: View {
         let done = lane("done")
         if !done.isEmpty {
             HStack(spacing: Space.xs) {
-                Circle().fill(StatusPalette.good).frame(width: 7, height: 7)
+                Circle().fill(MissionStatusPalette.color("done")).frame(width: 7, height: 7)
                     .accessibilityHidden(true)
                 Text("Done \(done.count)").font(.caption).fontWeight(.semibold)
                     .foregroundStyle(.secondary)
@@ -177,7 +183,7 @@ struct HomeRoadmapSummary: View {
                         }
                     }
                     .padding(.leading, 6).padding(.trailing, 2).padding(.vertical, 2)
-                    .background(StatusPalette.good.opacity(0.10), in: Capsule())
+                    .background(MissionStatusPalette.color("done").opacity(0.10), in: Capsule())
                     .frame(maxWidth: 220, alignment: .leading)
                 }
                 if done.count > 3 {
