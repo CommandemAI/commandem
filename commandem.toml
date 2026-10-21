@@ -21737,6 +21737,7 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.task]]
     id = "t-3d318d58"
     title = "Implement a host-owned archive-read operation and authenticated HTTP adapter before enabling lazy client paging"
+    done = true
 
   [[mission.task]]
     id = "t-2ca27a85"
@@ -21767,6 +21768,10 @@ evidence = ["docs/swebench-matplotlib-five-image-preflight-results.md: the first
   [[mission.comment]]
     text = "Oct20 bounded source accepted for normal integration: tested union ed844ab7 combines CmdW focus44e992ed, reverseTab6464f8a5, internal archive9b762f17 and first-tab parity author1585f98d. Unmodified full rerun3730PASS54SKIP0FAIL/3784 exact IDs, source1161pins exact, natural0/706.624s. First full pending-scroll failure and different class initial-bottom failure retained; cause UNKNOWN, no tolerance/exclusion/production scroll changes. Handbook source-reviewed against ed844 with187 existing file pins, three opt-in appearance captures skipped. Offscreen native controls, not owner HID/provider validation. Actual normal land/index and no-kill install closure will be posted separately; parent HTTP/lazy-client work remains open."
     at = "2026-10-20T08:02:19Z"
+
+  [[mission.comment]]
+    text = "Oct21 author claude-archiveread: host-owned archive-read operation + HTTP adapter committed on agent/claude-archiveread, pending integration (not landed). internal/chatarchiveoperation composes the accepted chatarchivepolicy+chatarchivehost+chatarchiveauthority chain into one ReadPage(ctx,PageRequest) call; adds no new authority, no mkdir, no issuer. GET /api/session/archive wired through the existing webRoutes table (plain GET, auto-covered by the unmodified TestWebDispatchScopeCoversEveryMutatingRoute). Wire type contract.ChatArchivePage is a reflection-guarded mirror of chatarchive.Page (new TestContractChatArchiveMirrorsChatArchiveTypes), schema/csharp regenerated and committed, TS/Kotlin gitignored per convention. Negative controls proven: other-session not authorized, traversal selectors rejected, bad/foreign cursor rejected, oversized limit rejected, revoked grant denied -- all via real filesystem fixtures, no mocks. go vet + gofmt clean on the 3 touched packages; go test ./internal/chatarchiveoperation/... -race PASS; focused cmd/commandem + internal/contract suites PASS. python3 scripts/check_contract_clients.py could NOT complete (offline client generation hit its own 180s timeout twice under this session's reported high machine load; exit 2, not a drift finding) -- Go-side TestContractSchemasInSync/TestContractCSharpInSync both pass and are the authoritative gate; the client-check timeout is disclosed as unverified, not claimed green. Deliberately unbuilt (matches task boundary + design-chat-archive-policy-composition.md's no-issuer rule): the grant-issuer/provisioning step, so every real call stays host_unavailable until that lands; and t-d860e66d's client paging, untouched. Full go test ./... not run here (lane rule; coordinator runs it at push). See docs/design-chat-archive-read-operation.md."
+    at = "2026-10-21T03:36:11Z"
 
 [[mission]]
   id = "m-3f312136"
