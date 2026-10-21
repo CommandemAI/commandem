@@ -600,17 +600,22 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 
 		// Mission m-fed79cd3 Slice 3: the additive, derived `step` per Mission
 		// (how far the REAL work has gotten, independent of Status). Gathered
-		// once per invocation, never once per Mission.
+		// once per invocation, never once per Mission. Goes through the SAME
+		// LandCache the board fan-out uses (load once, resolve, save once) so
+		// a repeated single-project query also benefits from a warm cache
+		// rather than re-running a full-history git log every call.
 		stepEvidence := loadMissionStepEvidence()
-		steps := missionstep.DeriveAll(cfg, missions, stepEvidence, missionStepBranch(cfg.WorkingDir))
+		stepCache := missionstep.LoadLandCache()
+		steps := missionstep.DeriveAllCached(cfg, missions, stepEvidence, stepCache)
 		if sharedSource != "" {
 			sharedProj := registry.ProjectConfig{Name: sharedSource, WorkingDir: sharedWorkingDir}
-			for id, r := range missionstep.DeriveAll(sharedProj, sharedBaseMissions, stepEvidence, missionStepBranch(sharedWorkingDir)) {
+			for id, r := range missionstep.DeriveAllCached(sharedProj, sharedBaseMissions, stepEvidence, stepCache) {
 				if _, exists := steps[id]; !exists {
 					steps[id] = r
 				}
 			}
 		}
+		_ = stepCache.Save()
 
 		out := map[string]any{
 			"project":   cfg.Name,
