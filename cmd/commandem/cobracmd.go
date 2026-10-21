@@ -794,6 +794,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
+				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.")
 				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
 				fs.Duration("wait-quota", 6*time.Hour, "This dispatch only: park workers for a known quota reset, up to this duration.")
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
@@ -832,6 +833,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
+				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.")
 				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
 				fs.Duration("wait-quota", 6*time.Hour, "This dispatch only: park workers for a known quota reset, up to this duration.")
 				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
