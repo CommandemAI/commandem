@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -377,9 +378,14 @@ func TestWebDispatchRejectsFlagLikeProject(t *testing.T) {
 // is status-only.
 func TestWebDispatchGated(t *testing.T) {
 	s := newTestWebServer(t, func(c *webConfig) { c.AllowDispatch = false })
-	for _, action := range []string{"ack", "snooze", "open", "run", "stop", "kill"} {
+	// "enqueue" is included here deliberately: it's the exact action
+	// ShareScreen.tsx calls to STAGE a shared URL/title/text as a queued
+	// task (Mission m-0dc26132). The share flow adds no new privilege --
+	// staging a share must be refused by the SAME --allow-dispatch gate as
+	// every other mutating dispatch action, never a bypass.
+	for _, action := range []string{"ack", "snooze", "open", "run", "stop", "kill", "enqueue"} {
 		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
-			`{"action":"`+action+`","project":"foo"}`)
+			`{"action":"`+action+`","project":"foo","flags":{"task":"look into this"}}`)
 		if w.Code != http.StatusForbidden {
 			t.Errorf("action %q: status = %d, want 403 (dispatch disabled)", action, w.Code)
 		}
@@ -563,6 +569,156 @@ func TestWebManifestJSON(t *testing.T) {
 	}
 	if m["start_url"] != "/" {
 		t.Errorf("start_url = %v, want /", m["start_url"])
+	}
+}
+
+// TestWebManifestInstallCriteriaFields pins Chrome's installability bar
+// (developer.chrome.com/blog/update-install-criteria): name/short_name,
+// a non-empty icons array including a 512x512 entry, start_url,
+// display standalone-or-fullscreen, and (checked by TestWebServiceWorker
+// below) a registered service worker with a fetch handler. A future
+// manifest regression (a dropped icon size, a flipped display mode) fails
+// here instead of silently reappearing -- see Mission m-0dc26132's note
+// on Mission 360's "all six sites still said Polaris" precedent: tested,
+// not read-code-and-assumed.
+func TestWebManifestInstallCriteriaFields(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/manifest.json", "", "")
+	var m map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest not valid JSON: %v", err)
+	}
+	if m["name"] == "" || m["short_name"] == "" {
+		t.Errorf("name/short_name must be non-empty: %v", m)
+	}
+	if d, _ := m["display"].(string); d != "standalone" && d != "fullscreen" {
+		t.Errorf("display = %v, want standalone or fullscreen", m["display"])
+	}
+	if su, _ := m["start_url"].(string); su == "" {
+		t.Error("start_url must be non-empty")
+	}
+	icons, _ := m["icons"].([]any)
+	var has512 bool
+	for _, ic := range icons {
+		row, _ := ic.(map[string]any)
+		if row["sizes"] == "512x512" {
+			has512 = true
+		}
+	}
+	if !has512 {
+		t.Errorf("manifest icons missing a 512x512 entry: %v", icons)
+	}
+}
+
+// TestWebManifestShortcuts pins the three app-shortcut targets (Mission
+// m-0dc26132): each must route to a hash the NavTabs sidebar/tab bar
+// actually renders (Status, Needs You, Fleet), so a future rename of one
+// of those tabs is forced to update this too, rather than leaving a
+// shortcut pointing at a now-unlabeled screen.
+func TestWebManifestShortcuts(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/manifest.json", "", "")
+	var m map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest not valid JSON: %v", err)
+	}
+	shortcuts, _ := m["shortcuts"].([]any)
+	if len(shortcuts) == 0 {
+		t.Fatal("manifest shortcuts array is empty")
+	}
+	wantURLs := map[string]bool{"/#/status": false, "/#/inbox": false, "/#/queue": false}
+	for _, sc := range shortcuts {
+		row, _ := sc.(map[string]any)
+		url, _ := row["url"].(string)
+		if row["name"] == "" || url == "" {
+			t.Errorf("shortcut missing name/url: %v", row)
+		}
+		if _, ok := wantURLs[url]; ok {
+			wantURLs[url] = true
+		}
+	}
+	for url, seen := range wantURLs {
+		if !seen {
+			t.Errorf("shortcuts missing expected target %q", url)
+		}
+	}
+}
+
+// TestWebManifestShareTarget pins the manifest's share_target member
+// (Mission m-0dc26132) -- a GET action (no new write surface) with the
+// three fields the Web Share Target spec allows commandem to request.
+func TestWebManifestShareTarget(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/manifest.json", "", "")
+	var m map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest not valid JSON: %v", err)
+	}
+	st, _ := m["share_target"].(map[string]any)
+	if st == nil {
+		t.Fatal("manifest has no share_target member")
+	}
+	if st["action"] != "/share-target" {
+		t.Errorf("share_target.action = %v, want /share-target", st["action"])
+	}
+	if st["method"] != "GET" {
+		t.Errorf("share_target.method = %v, want GET (no new write surface)", st["method"])
+	}
+	params, _ := st["params"].(map[string]any)
+	for _, field := range []string{"title", "text", "url"} {
+		if params[field] != field {
+			t.Errorf("share_target.params[%q] = %v, want %q", field, params[field], field)
+		}
+	}
+}
+
+// ---- Web Share Target (Mission m-0dc26132): /share-target is a bare,
+// unauthenticated, GET-only REDIRECT into the client-side router. It must
+// never stage, enqueue, or dispatch anything server-side -- the shared
+// content only becomes a queued task if the signed-in user explicitly
+// does so inside the SPA (ShareScreen.tsx), through the existing
+// token-gated POST /api/dispatch.
+
+func TestShareTargetRedirectPathEncodesAllThreeFields(t *testing.T) {
+	q := url.Values{"title": {"Cool repo"}, "text": {"check this out"}, "url": {"https://example.com"}}
+	got := shareTargetRedirectPath(q)
+	want := "/#/share?" + url.Values{"text": {"check this out"}, "title": {"Cool repo"}, "url": {"https://example.com"}}.Encode()
+	if got != want {
+		t.Errorf("shareTargetRedirectPath = %q, want %q", got, want)
+	}
+}
+
+func TestShareTargetRedirectPathOmitsEmptyFields(t *testing.T) {
+	got := shareTargetRedirectPath(url.Values{"title": {""}, "url": {"https://example.com"}})
+	if got != "/#/share?url=https%3A%2F%2Fexample.com" {
+		t.Errorf("shareTargetRedirectPath = %q", got)
+	}
+}
+
+func TestShareTargetRedirectPathWithNothingSharedOmitsTheQueryEntirely(t *testing.T) {
+	if got := shareTargetRedirectPath(url.Values{}); got != "/#/share" {
+		t.Errorf("shareTargetRedirectPath(empty) = %q, want /#/share", got)
+	}
+}
+
+// TestShareTargetHTTPRedirect proves the end-to-end route: an unauthenticated
+// GET to the manifest's declared action redirects to the hash route the SPA
+// router understands, WITHOUT requiring a bearer token (the OS share sheet
+// cannot attach one) and WITHOUT writing or dispatching anything -- the
+// handler is a pure 302, never a POST to the dispatch/enqueue path.
+func TestShareTargetHTTPRedirect(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/share-target?title=Cool+repo&text=look&url=https%3A%2F%2Fexample.com", "", "")
+	if w.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302", w.Code)
+	}
+	loc := w.Header().Get("Location")
+	if !strings.HasPrefix(loc, "/#/share?") {
+		t.Errorf("Location = %q, want a /#/share? hash route", loc)
+	}
+	if !strings.Contains(loc, "title=Cool+repo") || !strings.Contains(loc, "text=look") ||
+		!strings.Contains(loc, "url=https%3A%2F%2Fexample.com") {
+		t.Errorf("Location = %q, missing one of the shared fields", loc)
 	}
 }
 

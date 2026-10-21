@@ -22,11 +22,22 @@ export type Route =
   | { screen: "roadmap" }
   | { screen: "swarms" }
   | { screen: "swarm"; id: string }
-  | { screen: "settings" };
+  | { screen: "settings" }
+  | { screen: "share"; title: string; text: string; url: string };
 
-function parseHash(hash: string): Route {
+// Exported (unlike the rest of this module's previously-private surface)
+// specifically so the "share" route's query-string DECODE direction has a
+// unit test: routeToHash below only proves the encode direction, and the
+// share_target redirect (web.go's shareTargetRedirectPath) depends on this
+// function correctly reading back what it wrote.
+export function parseHash(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
-  const [screen, ...rest] = path.split("/").filter(Boolean);
+  // "share" is the only screen that carries a QUERY STRING alongside its
+  // name (the Web Share Target redirect -- see web.go's shareTargetRedirectPath):
+  // split that off BEFORE the "/"-segment split below, so a shared URL/text
+  // containing "/" never gets misparsed as extra path segments.
+  const [pathPart, queryPart] = path.split("?");
+  const [screen, ...rest] = pathPart.split("/").filter(Boolean);
   if (screen === "project" && rest[0]) {
     return { screen: "project", name: decodeURIComponent(rest[0]) };
   }
@@ -48,6 +59,15 @@ function parseHash(hash: string): Route {
   if (screen === "queue") return { screen: "queue" };
   if (screen === "roadmap") return { screen: "roadmap" };
   if (screen === "settings") return { screen: "settings" };
+  if (screen === "share") {
+    const params = new URLSearchParams(queryPart ?? "");
+    return {
+      screen: "share",
+      title: params.get("title") ?? "",
+      text: params.get("text") ?? "",
+      url: params.get("url") ?? "",
+    };
+  }
   return { screen: "status" };
 }
 
@@ -71,6 +91,14 @@ export function routeToHash(route: Route): string {
       return "#/swarms";
     case "swarm":
       return `#/swarm/${encodeURIComponent(route.id)}`;
+    case "share": {
+      const params = new URLSearchParams();
+      if (route.title) params.set("title", route.title);
+      if (route.text) params.set("text", route.text);
+      if (route.url) params.set("url", route.url);
+      const q = params.toString();
+      return q ? `#/share?${q}` : "#/share";
+    }
     case "chat":
       if ("session" in route) {
         return `#/chat/${encodeURIComponent(route.project)}/${encodeURIComponent(route.session)}`;

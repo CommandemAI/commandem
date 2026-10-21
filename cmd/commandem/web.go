@@ -32,6 +32,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -1436,7 +1437,14 @@ func webRemoteIP(r *http.Request) string {
 func webPublicAsset(path string) bool {
 	switch path {
 	case "/", "/pair", "/manifest.json", "/sw.js", "/app.js", "/app.css",
-		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png":
+		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
+		// "/share-target" is the manifest's `share_target.action` (Mission
+		// m-0dc26132): Android's native share sheet navigates here with NO
+		// Authorization header (it's the OS launching a GET, not this app's
+		// own fetch()), so it must be public like every other install asset.
+		// See shareTargetRedirectPath's doc comment for why this is a bare
+		// redirect that stages nothing server-side.
+		"/share-target":
 		return true
 	}
 	return false
@@ -1474,7 +1482,31 @@ func (s *webServer) servePublicAsset(w http.ResponseWriter, r *http.Request, pat
 		writePNG(w, i512)
 	case "/apple-touch-icon.png":
 		writePNG(w, iApple)
+	case "/share-target":
+		http.Redirect(w, r, shareTargetRedirectPath(r.URL.Query()), http.StatusFound)
 	}
+}
+
+// shareTargetRedirectPath builds the client-side hash route a Web Share
+// Target GET request (Mission m-0dc26132) redirects to, carrying the
+// shared title/text/url forward as a HASH query string. This is a bare
+// redirect, not a stage: the server never writes, enqueues, or dispatches
+// anything from this unauthenticated path -- the shared content only
+// becomes a queued task if the signed-in user, inside the SPA, explicitly
+// stages it via the existing token-gated POST /api/dispatch
+// {action:"enqueue"} (web/src/screens/ShareScreen.tsx). Pure so the
+// encoding is unit-tested without an HTTP round trip.
+func shareTargetRedirectPath(q url.Values) string {
+	vals := url.Values{}
+	for _, k := range []string{"title", "text", "url"} {
+		if v := strings.TrimSpace(q.Get(k)); v != "" {
+			vals.Set(k, v)
+		}
+	}
+	if enc := vals.Encode(); enc != "" {
+		return "/#/share?" + enc
+	}
+	return "/#/share"
 }
 
 // serveWebClientAsset writes one of the esbuild-built web/dist files
@@ -1520,6 +1552,21 @@ func writePNG(w http.ResponseWriter, b []byte) {
 // webManifestJSON is the PWA web app manifest, making the dashboard
 // installable as a home screen app on iOS and Android. Icons are generated at
 // runtime (web_icons.go) and served from the paths below.
+//
+// `shortcuts` and `share_target` (Mission m-0dc26132) are the two
+// Android-native PWA affordances a browser only grants once the app is
+// actually installed: `shortcuts` gives the long-press-the-icon launcher
+// menu direct jumps to the three screens worth a long press (Status,
+// Needs You, Fleet -- the same labels NavTabs.tsx renders, so a shortcut
+// never names a screen the tab bar doesn't); `share_target` registers
+// Commandem as a destination in Android's native share sheet from any
+// other app. `method: "GET"` (rather than POST) is deliberate: a GET
+// share_target is just a normal top-level navigation with the shared
+// fields as a query string, so it needs no new write surface -- the
+// server-side handler (shareTargetRedirectPath) is a bare redirect into
+// the client-side router, and the shared content is only ever staged as
+// a task if the user explicitly does so inside the SPA (ShareScreen.tsx),
+// through the existing token-gated dispatch endpoint.
 var webManifestJSON = `{
   "name": "Commandem",
   "short_name": "Commandem",
@@ -1533,7 +1580,17 @@ var webManifestJSON = `{
     {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
-  ]
+  ],
+  "shortcuts": [
+    {"name": "Needs You", "short_name": "Needs You", "url": "/#/inbox", "description": "Approvals, plans, and reviews waiting on you"},
+    {"name": "Fleet", "short_name": "Fleet", "url": "/#/queue", "description": "Queued and running agent work"},
+    {"name": "Status", "short_name": "Status", "url": "/#/status", "description": "Attention-bucketed status across every project"}
+  ],
+  "share_target": {
+    "action": "/share-target",
+    "method": "GET",
+    "params": {"title": "title", "text": "text", "url": "url"}
+  }
 }`
 
 // webServiceWorkerJS caches the app shell + icons for an offline/instant open,

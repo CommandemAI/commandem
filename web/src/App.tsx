@@ -17,6 +17,7 @@ import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 import { createQueueLimitSignal, QueueScreen } from "./screens/QueueScreen";
 import { createRoadmapResource, RoadmapScreen } from "./screens/RoadmapScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { ShareScreen } from "./screens/ShareScreen";
 import { StatusScreen } from "./screens/StatusScreen";
 import { createSwarmDetailResource, SwarmDetailScreen } from "./screens/SwarmDetailScreen";
 import { createSwarmsLimitSignal, createSwarmsResource, SwarmsScreen } from "./screens/SwarmsScreen";
@@ -253,6 +254,7 @@ function AuthenticatedApp(props: {
           )}
           {route.screen === "roadmap" && <RoadmapScreen resource={roadmapResource} />}
           {route.screen === "settings" && <SettingsScreen api={api} onSignOut={onSignOut} />}
+          {route.screen === "share" && <ShareScreen api={api} route={route} projects={projects} />}
         </main>
       </div>
       {!isWide && <NavTabs current={route} wide={false} />}
