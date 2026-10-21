@@ -1033,8 +1033,27 @@ enum Snapshot {
         // SwiftUI's light default. .preferredColorScheme(.dark) here makes
         // this case's appearance explicit rather than dependent on the host
         // machine's system appearance (unlike 01-overview above).
+        //
+        // HEIGHT, measured not guessed (coordinator visual re-review, Mission
+        // m-914cd4b5, 2026-10-21): at the prior 760pt frame this ScrollView
+        // content (no fixture threads into the embedded HomeFleetFeed, so it
+        // renders its REAL default widget stack) ran past the frame -- the
+        // capture ended mid-way through the Fleet header row, showing "Fleet"
+        // whole but its "Workspace..." button sliced off at the bottom edge.
+        // A taller diagnostic render (1600pt) plus a row-by-row pixel scan
+        // (every pixel in a row within 18 of the sampled corner background,
+        // scripts/png_luminance.py's edge_clip_fraction check below) found a
+        // genuine zero-content gap at y=795-807, right after the Fleet
+        // section's own complete "No agents running..." line and before the
+        // next widget's ("Committee audit") heading -- so 800 ends the
+        // capture ON that whitespace, with the Fleet section shown in full
+        // (header + button + its one-line empty state) and nothing beyond it
+        // partially visible. Picking a height that happens to land in a
+        // genuine inter-section gap, rather than guessing a round number, is
+        // what makes this reproducible instead of fragile to a future layout
+        // nudge; re-measure the same way if content above Fleet ever grows.
         trace("01-command-center-current")
-        shot("01-command-center-current", into: dir, size: CGSize(width: 760, height: 760)) {
+        shot("01-command-center-current", into: dir, size: CGSize(width: 760, height: 800)) {
             ReviewQueueSnapshotFixture(model: reviewQueueFixtureModel(count: 7),
                                        previewRolePayload: RolesSettingsPayload.fixture)
                 .preferredColorScheme(.dark)
@@ -2927,19 +2946,50 @@ enum Snapshot {
         // every one of those banners the view's HONEST, truthful reaction to
         // a deliberately-impoverished fixture, not a product defect. The fix
         // is therefore in the fixture, not the view: reuse the SAME complete
-        // `boardCards`/`planCapacity`/`boardTasks`/`planGate` fixtures the
-        // "23-roadmap-board" case above already uses (real provider names,
-        // numeric usage, a preflighted gate, short project names that never
-        // truncate) and omit `previewSourceErrors` entirely, so no partial-
-        // plan banner or "source issue" line has anything honest to report.
-        // No `previewPlanMode` -- the Plan workspace's own default (Table)
-        // is exactly what "current" should show. `.preferredColorScheme(.dark)`
-        // for the same reason as "01-command-center-current" above: explicit,
-        // not dependent on the host machine's ambient system appearance.
+        // `boardCards`/`boardTasks`/`planGate` fixtures the "23-roadmap-board"
+        // case above already uses (real provider names, numeric usage, a
+        // preflighted gate) and omit `previewSourceErrors` entirely, so no
+        // partial-plan banner or "source issue" line has anything honest to
+        // report. No `previewPlanMode` -- the Plan workspace's own default
+        // (Table) is exactly what "current" should show. `.preferredColorScheme
+        // (.dark)` for the same reason as "01-command-center-current" above:
+        // explicit, not dependent on the host machine's ambient system
+        // appearance.
+        //
+        // Two more fixes found by a coordinator visual re-review (Mission
+        // m-914cd4b5, 2026-10-21), both corrections of the above comment's
+        // now-falsified "never truncate"/"honest" claims rather than new
+        // defects: (1) `boardCards`' own "commandem#3" entry declares
+        // `dependsOn: ["api@m-87654321"]` with a matching `dependencyIssues`
+        // string, but no Mission in `boardCards` actually carries the id
+        // "m-87654321" -- so the "missing dependency" amber warning
+        // "23-roadmap-board" deliberately demos as an honest degraded state
+        // reads as a genuine bug here, where nothing else in the capture
+        // discloses a partial/degraded plan. `planCurrentCards` gives the
+        // api project's own "Response caching" Mission that exact id (a REAL
+        // target the dependency now resolves to, not a fabricated one) and
+        // drops the now-stale `dependencyIssues` string -- PlanTableRow's
+        // detail panel (RoadmapBoardView.swift) falls back to a plain,
+        // non-amber "Blocked by api@m-87654321" caption once there are no
+        // issues to report. (2) `planCapacity`'s Gemini row carries
+        // `usedPct: nil, amountUSD: nil` on purpose (CapacityRow's real
+        // `source: "no numeric quota feed"` -- Gemini genuinely has none),
+        // which the capacity strip is faithfully rendering as an amber
+        // "unknown" chip; inventing a numeric number for it would be exactly
+        // the "fake product state" this gate exists to forbid, so
+        // `planCapacityClean` omits the Gemini row instead, leaving only the
+        // two providers this fixture actually has numbers for.
+        let planCurrentCards = boardCards.map { card -> CommandemRoadmapBoard.Mission in
+            var card = card
+            if card.project == "commandem" && card.index == 3 { card.dependencyIssues = [] }
+            if card.project == "api" && card.index == 6 { card.missionID = "m-87654321" }
+            return card
+        }
+        let planCapacityClean = planCapacity.filter { $0.provider != "gemini" }
         trace("23-plan-current")
         shot("23-plan-current", into: dir, size: CGSize(width: 980, height: 620)) {
-            RoadmapBoardView(model: m, previewCards: boardCards,
-                             previewCapacity: planCapacity,
+            RoadmapBoardView(model: m, previewCards: planCurrentCards,
+                             previewCapacity: planCapacityClean,
                              previewTasks: boardTasks,
                              previewGateEntries: ["commandem\tm-12345678": planGate])
                 .preferredColorScheme(.dark)

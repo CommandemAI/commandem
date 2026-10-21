@@ -184,6 +184,22 @@ CAPTURE_METADATA_PATH = REPO_ROOT / "docs/website-screenshot-capture.json"
 # for the per-asset provenance the text half of this gate reads.
 DARK_LUMINANCE_MAX = 100.0
 
+# Edge-clip threshold (Mission m-914cd4b5 follow-up, 2026-10-21 coordinator
+# visual re-review): a capture whose fixed-size frame cuts through a live
+# content row -- rather than ending on ordinary page background -- leaves a
+# measurable fraction of non-background pixels in its very last scanline.
+# Grounded in a real measurement, same corpus as DARK_LUMINANCE_MAX above:
+# the clipped 01-command-center-current.png (a "Fleet" header + button cut
+# mid-row at the bottom frame edge) measured 15.3% there, against 0.0-0.2%
+# across every other then-published image -- a gap with no overlap. 5.0%
+# sits comfortably inside it (>15 points below the clipped image, >4.8
+# points above the noisiest clean one), so it cannot be tripped by ordinary
+# anti-aliasing on a clean crop and cannot be satisfied by a real cut.
+# Confirmed red against the original (unfixed) image before the frame-size
+# fix landed; see scripts/png_luminance.py's edge_clip_fraction for the
+# (dependency-free) per-row pixel reader.
+EDGE_CLIP_FRACTION_MAX = 0.05
+
 # Text half of the gate: no OCR/Vision text-recognition path is committed to
 # this repo to read pixels back into words (docs/website-media-status.md
 # records that the one used to CAPTURE the 2026-10-19 regression was an ad
@@ -230,6 +246,14 @@ class ScreenshotAppearanceTests(unittest.TestCase):
                 if entry.get(f"contains_{term}"):
                     failures.append(f"{name}: declares contains_{term}=true")
         self.assertEqual(failures, [], "screenshot(s) with a disclosed forbidden state:\n" + "\n".join(failures))
+
+    def test_no_published_png_is_clipped_mid_content(self):
+        failures = []
+        for name in self.published:
+            fraction = png_luminance.edge_clip_fraction(SHOTS_DIR / name)
+            if fraction > EDGE_CLIP_FRACTION_MAX:
+                failures.append(f"{name}: edge clip fraction {fraction * 100:.1f}% > {EDGE_CLIP_FRACTION_MAX * 100:.1f}%")
+        self.assertEqual(failures, [], "screenshot(s) with a frame cut through live content:\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":

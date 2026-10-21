@@ -11,7 +11,7 @@
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "New dedicated case (this change). Replaces an uncommitted ad hoc capture (commit 57f66f86) that rendered light with a perpetual reconnecting/Loading state; see the case's own doc comment."
+      "note": "Case from commit 59f340f9, re-measured 2026-10-21 (Mission m-914cd4b5 coordinator visual review): the 760pt capture frame cut through the Fleet widget's header row mid-button ('Workspace...' sliced off at the bottom edge). Re-measured the real content height and set the frame to 800pt, which lands in the genuine whitespace gap right after the Fleet section's own complete one-line empty state and before the next widget -- the Fleet section now renders in full, nothing partial. Gated going forward by ScreenshotAppearanceTests' edge-clip check (scripts/png_luminance.py's edge_clip_fraction), confirmed red against the original 760pt image before this fix."
     },
     "23-plan-current.png": {
       "source_case": "23-plan-current",
@@ -21,7 +21,7 @@
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "New dedicated case (this change), the Plan workspace's default Table tab with complete capacity/account fixtures (no partial-plan banner). Replaces the same uncommitted ad hoc capture as 01-command-center-current.png."
+      "note": "Case from commit 59f340f9, re-fixed 2026-10-21 (Mission m-914cd4b5 coordinator visual review): the Project column (RoadmapBoardView.swift, a shared 72pt-fixed width) truncated 'commandem' to 'command...' on every row, a real product truncation bug not unique to this fixture -- widened to 92pt (RoadmapBoardView.planProjectColumnWidth). The fixture's own commandem#3 Mission declared a dependency on a nonexistent api Mission id, rendering a fabricated 'missing dependency' amber warning; the api project's own Response caching Mission now carries that exact id so the dependency resolves to a real target, and the now-stale dependencyIssues string was dropped (renders as a plain 'Blocked by ...' caption). The Gemini capacity row genuinely has no numeric usage (source: 'no numeric quota feed'), which rendered as an honest but marketing-unfriendly amber 'unknown' chip; omitted from this capture's planCapacityClean rather than inventing a number. The prior note's 'no partial-plan banner'/'complete fixtures' claims stand; its 'short project names that never truncate' claim did not and is corrected here."
     },
     "01-overview.png": {
       "source_case": "01-overview",
@@ -32,15 +32,6 @@
       "contains_reconnecting": false,
       "contains_loading": false,
       "note": "Orphaned legacy 2x asset (not linked from any gallery/*.html page; kept only for old-bookmark back-compat, per scripts/site_screenshots.py). Found during this change to also show 'Loading role bindings...' forever (same CommandCenterRoleCaption mechanism as the two regressions above); fixed in the same case with the same previewRolePayload fixture. appearance_forced is false because this case relies on the render host's ambient system appearance rather than an explicit .preferredColorScheme(.dark) -- see the case's own doc comment; this is a known, pre-existing fragility shared with every other case below, not newly introduced."
-    },
-    "03-detail.png": {
-      "source_case": "unknown (legacy external 2x capture, not reproduced by any current Snapshot.swift case)",
-      "appearance": "dark",
-      "appearance_forced": false,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "note": "Orphaned legacy asset (not linked from any gallery/*.html page). Visually inspected 2026-10-21: shows 'Connecting... (resolving the commandem binary)' in its Chat tab, the same class of perpetually-unresolved CLI state as the two fixed regressions, but neither literal forbidden substring ('reconnecting' / 'loading') appears, so it passes this gate unchanged. NOT fixed by this change: it is a different, unrelated Snapshot.swift render path (not HomeCommandBar/CommandCenterRoleCaption), the asset is not live on any published page, and its source capture is not in this repo to amend. Reported, not fixed, per scope."
     },
     "20-session-graph.png": {
       "source_case": "20-session-graph",

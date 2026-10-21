@@ -119,8 +119,10 @@ on the website CTA + the app Scan button; website copy nits fixed._
 
 - Empty states: ActivityFeed + RoadmapView + 4 panes -> `ContentUnavailableCompat`. (M)
 - Snap the 49 off-scale `padding(10)` sites to `Space` tokens. (S)
-- Website minor: apple-touch-icon, robots.txt, `color-scheme` meta; use or drop
-  the unused `03-detail.png`. (S)
+- Website minor: apple-touch-icon, robots.txt, `color-scheme` meta. (`03-detail.png`
+  was dropped -- Mission m-914cd4b5, 2026-10-21: unreferenced from any
+  gallery/*.html page and its only render path showed a permanent
+  "Connecting..." state with no source capture left to regenerate it from.) (S)
 
 **LATER -- iOS brand parity**
 

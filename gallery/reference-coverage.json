@@ -2995,6 +2995,34 @@
         "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
       },
       "target": "reference-project.html#project-news"
+    },
+    "preference:ProjectNewsRegion:showMaintenance": {
+      "evidence": {
+        "kind": "preference",
+        "key": "showMaintenance",
+        "storage": "\"commandem.news.showMaintenance\"",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "preference:ProjectNewsRegion:significanceFilterRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "significanceFilterRaw",
+        "storage": "\"commandem.news.significanceFilter\"",
+        "initializer": "ActivitySignificanceFilter.all.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
+      },
+      "target": "reference-project.html#project-news"
+    },
+    "workspace:fleet": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "fleet",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#fleet"
     }
   }
 }

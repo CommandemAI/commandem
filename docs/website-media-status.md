@@ -267,3 +267,107 @@ undocumented `ProjectNewsRegion`/`workspace:fleet` app surfaces) is
 pre-existing, unrelated drift from a different, already-landed commit
 (`174db659`), confirmed by `git log`/`git blame` before this section was
 written.
+
+## 2026-10-21 gallery polish follow-up: four more blemishes from the same bundle
+
+**Trigger:** a second coordinator visual review of the uniformity fix above
+(same day, Mission m-914cd4b5) found four remaining blemishes a luminance/
+connection-state gate cannot see: a partially visible row at the bottom edge,
+truncated project names plus a fabricated-looking dependency/quota state, one
+more orphaned asset, and pre-existing reference-docs drift surfaced by fixing
+the inventory gate.
+
+**1. `01-command-center-current.png` -- a cut mid-row, not a cut mid-section.**
+With no fixture threaded into the embedded `HomeFleetFeed`, the case renders
+its real default widget stack; at the prior 760pt frame height the capture
+ended partway through the Fleet widget's own header row, showing the "Fleet"
+label whole but its "Workspace..." button sliced off at the bottom edge. A
+diagnostic 1600pt render plus a row-by-row pixel scan (every pixel within 18
+of the sampled background) found a genuine zero-content gap at y=795-807 --
+right after the Fleet section's complete one-line empty state ("No agents
+running. Broadcast a goal above to dispatch a fleet.") and before the next
+widget's heading. The frame is now 800pt, landing in that gap: the Fleet
+section renders in full, nothing partial. Measured, not guessed -- see the
+case's own doc comment in Snapshot.swift for the exact method.
+
+**2. `23-plan-current.png` -- two issues, one a real product bug.** The
+Project column (`RoadmapBoardView.swift`, `planTableHeader` + `PlanTableRow`)
+used a shared, hardcoded 72pt-fixed width with `.fixedSize(horizontal: true)`
+and `.lineLimit(1)` -- "commandem" truncated to "command..." on every row,
+in the real product, independent of window width. Widened to 92pt
+(`RoadmapBoardView.planProjectColumnWidth`, one shared constant for the
+header and every row so they cannot drift apart). Separately, the fixture's
+own `commandem#3` Mission declared `dependsOn: ["api@m-87654321"]` with a
+matching `dependencyIssues` string, but no Mission in `boardCards` actually
+carried that id -- so the "missing dependency" amber warning
+`23-roadmap-board.png` deliberately demos as an honest degraded state read as
+a genuine bug here, where nothing else in the capture discloses a partial
+plan. The api project's own "Response caching" Mission now carries that exact
+id (a real target, not a fabricated one) and the stale `dependencyIssues`
+string was dropped, so the detail panel falls back to a plain "Blocked by
+api@m-87654321" caption. The Gemini capacity row genuinely has no numeric
+quota feed (an honest, pre-existing fact, `source: "no numeric quota feed"`),
+which rendered as an honest but marketing-unfriendly amber "unknown" chip;
+omitted from this capture (`planCapacityClean`) rather than inventing a
+number -- inventing one would have been exactly the "fake product state" this
+gate exists to forbid.
+
+**3. `03-detail.png` removed.** Confirmed unreferenced from every
+`gallery/*.html` page (grepped the whole site, docs, scripts and README);
+its only remaining mentions were disclosure notes (this file, the 2026-10-12
+audit) and a stale `ROADMAP.md` backlog line already proposing "use or drop
+it." Its one Snapshot.swift-adjacent defect (the "Connecting..." state
+recorded above) has no current render path in this repo to amend, so removal
+-- not a re-capture -- is the honest fix. Dropped from
+`scripts/site_screenshots.py`'s `SCREENSHOTS` allowlist and from
+`docs/website-screenshot-capture.json`; `ROADMAP.md`'s backlog line updated
+to record the removal instead of proposing it.
+
+**4. Pre-existing `test_reference_inventory.py` drift, now fixed.** The
+undocumented surfaces this file's own prior section named as "pre-existing,
+unrelated drift from commit `174db659`" are now documented: `workspace:fleet`
+(the Swarms/Fleet standing-capacity workspace, Mission m-7aaf3a41) gained a
+`#fleet` section in `gallery/reference-workspaces.html` plus a matching
+`gallery/reference.html` index row; `ProjectNewsRegion`'s two `@AppStorage`
+preferences (`showMaintenance`, `significanceFilterRaw`, the significance-
+filter row's "All/Features/Needs attention" buttons and "Show maintenance"
+toggle) gained a documenting paragraph under `reference-project.html#project-
+news`. All three gained `gallery/reference-coverage.json` entries (evidence
++ target), and `gallery/docs-review.json`'s sha256 pins were updated for
+every file this pass actually touched (`scripts/site_screenshots.py`,
+`gallery/reference-coverage.json`, `gallery/reference-workspaces.html`,
+`gallery/reference-project.html`, `gallery/reference.html`) -- the manifest's
+`reviewed`/`source`/`release` fields were deliberately left unchanged since
+no other page's own meta tags needed to move.
+
+Fixing that surfaced a SECOND layer the first assertion had been masking
+(`test_reference_inventory.py`'s `test_reviewed_declarations_match` runs two
+separate assertions; the first failing one short-circuits the second):
+`reference.html`'s hand-authored CLI command index was missing the
+`deployment` verb entirely and carried a stale summary for `setup` (both
+verbs' `reference-cli.html` chapter sections were already current --
+`reference-cli.json`'s `short` field had moved on without the index ever
+being updated). Added the missing `deployment` row and refreshed `setup`'s
+text verbatim from `reference-cli.json`; `(167)`/`(6)` group counts in
+`reference.html` bumped to `(168)`/`(7)` to match.
+
+**Confidence / not done:** workbench-only, nothing deployed, nothing landed
+to `main`. `make site-verify` passes (the `test_reference_inventory.py`
+issue this file's prior section called out is now actually fixed, not just
+disclosed); the Swift build is clean and the focused `SnapshotTests`/
+`PlanScaleTests`/`RenderStormGuardTests` suites pass. **A separate, much
+larger pre-existing gap was found and explicitly NOT fixed here:** running
+`scripts/verify_docs_freshness.py` directly against the real repo tree (as
+opposed to its pytest wrapper's synthetic fixtures, which cannot see this)
+reports ~30 "reviewed file changed" sha256 mismatches across unrelated Go and
+Swift production files (`cmd/commandem/model.go`, `cmd/commandem/
+autopilot.go`, `menubar/Sources/CommandemMenuBar/CommandemApp.swift`,
+`HomeWidget.swift`, `ProductLanguage.swift`, and roughly two dozen more).
+Confirmed PRE-EXISTING and unrelated to this pass via a `git archive HEAD`
+copy of the commit this workbench branched from: the identical mismatch list
+reproduces there, before any edit in this pass. Fixing it is a real content-
+review undertaking across files this pass never touched ("a maintainer must
+review the affected contracts," per that script's own doctrine comment, not
+a mechanical restamp) -- flagged here as a follow-up for the coordinator
+rather than attempted, since doing it superficially would be exactly the
+restamp-without-review the mechanism exists to prevent.

@@ -13,11 +13,17 @@ import re
 import shutil
 from urllib.parse import unquote, urlsplit
 
-# These 23 assets were already published by the old gallery/shots copy glob.
+# These 22 assets were already published by the old gallery/shots copy glob.
 # A new screenshot needs an explicit publication review, not a new glob hit.
+# "03-detail.png" was removed here (Mission m-914cd4b5, 2026-10-21): it was
+# never linked from any gallery/*.html page (confirmed by grep across
+# gallery/, docs/, scripts/ and README.md) and its only Snapshot.swift render
+# path showed a permanent "Connecting... (resolving the commandem binary)"
+# state with no source capture in this repo to regenerate it from -- see
+# docs/website-media-status.md's prior disclosure of the same defect.
 SCREENSHOTS = (
     "01-command-center-current.png", "01-command-center-current.webp",
-    "01-overview.png", "01-overview.webp", "03-detail.png",
+    "01-overview.png", "01-overview.webp",
     "20-session-graph.png", "20-session-graph.webp",
     "23-plan-current.png", "23-plan-current.webp",
     "23-roadmap-board.png", "23-roadmap-board.webp",

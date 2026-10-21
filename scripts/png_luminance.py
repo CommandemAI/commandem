@@ -54,13 +54,11 @@ def _read_chunks(data):
 _CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 
 
-def mean_luminance(path):
-    """Return the mean BT.601 luminance (0-255) over every pixel in `path`.
-
-    Alpha is ignored (not composited), matching Pillow's convert("L")
-    behavior on an RGBA source -- fine here since every screenshot this
-    gates is an opaque, fully-painted window capture.
-    """
+def _decode(path):
+    """Shared PNG parse/validate step: returns the raw unfiltered-input
+    materials every per-pixel reader below needs (width, height, color_type,
+    channels, palette, decompressed scanline bytes, row stride in bytes
+    including the filter-type byte, and the pixel stride in bytes)."""
     data = Path(path).read_bytes()
     chunks = _read_chunks(data)
     ihdr = next(cdata for ctype, cdata in chunks if ctype == b"IHDR")
@@ -90,9 +88,15 @@ def mean_luminance(path):
     row_bytes = stride + 1  # + filter-type byte
     if len(raw) < row_bytes * height:
         raise ValueError("truncated PNG pixel data")
+    return width, height, color_type, channels, palette, raw, row_bytes, stride
 
-    total = 0
-    count = 0
+
+def _unfilter_rows(raw, height, row_bytes, stride, channels):
+    """Yield each scanline's reconstructed (post-filter) bytes, in order.
+    PNG filters are stateful (Up/Average/Paeth reference the previous
+    row), so every row must be unfiltered in sequence even when a caller
+    only wants the last few -- there is no way to seek directly to the end.
+    """
     prev = bytearray(stride)
     pos = 0
     for _ in range(height):
@@ -118,23 +122,83 @@ def mean_luminance(path):
                 raise ValueError(f"unsupported PNG filter type {ftype}")
             row[i] = recon
         prev = row
+        yield row
 
-        for px in range(width):
-            base = px * channels
-            if color_type == 0:  # grayscale
-                lum = row[base]
-            elif color_type == 2:  # truecolor
-                r, g, b_ = row[base], row[base + 1], row[base + 2]
-                lum = r * 299 / 1000 + g * 587 / 1000 + b_ * 114 / 1000
-            elif color_type == 3:  # indexed
-                r, g, b_ = palette[row[base]]
-                lum = r * 299 / 1000 + g * 587 / 1000 + b_ * 114 / 1000
-            elif color_type == 4:  # grayscale + alpha
-                lum = row[base]
-            else:  # 6: truecolor + alpha
-                r, g, b_ = row[base], row[base + 1], row[base + 2]
-                lum = r * 299 / 1000 + g * 587 / 1000 + b_ * 114 / 1000
-            total += lum
+
+def _row_rgb(row, width, color_type, channels, palette):
+    """Convert one reconstructed scanline into a list of (r, g, b) tuples,
+    ignoring alpha (not composited) -- matching mean_luminance's existing
+    convention, fine for an opaque, fully-painted window capture."""
+    out = []
+    for px in range(width):
+        base = px * channels
+        if color_type == 0 or color_type == 4:  # grayscale(+alpha)
+            v = row[base]
+            out.append((v, v, v))
+        elif color_type == 3:  # indexed
+            r, g, b = palette[row[base]]
+            out.append((r, g, b))
+        else:  # 2: truecolor, 6: truecolor+alpha
+            out.append((row[base], row[base + 1], row[base + 2]))
+    return out
+
+
+def mean_luminance(path):
+    """Return the mean BT.601 luminance (0-255) over every pixel in `path`.
+
+    Alpha is ignored (not composited), matching Pillow's convert("L")
+    behavior on an RGBA source -- fine here since every screenshot this
+    gates is an opaque, fully-painted window capture.
+    """
+    width, height, color_type, channels, palette, raw, row_bytes, stride = _decode(path)
+    total = 0
+    count = 0
+    for row in _unfilter_rows(raw, height, row_bytes, stride, channels):
+        for r, g, b in _row_rgb(row, width, color_type, channels, palette):
+            total += r * 299 / 1000 + g * 587 / 1000 + b * 114 / 1000
             count += 1
-
     return total / count
+
+
+def edge_clip_fraction(path, rows=1, threshold=18):
+    """Fraction (0..1) of pixels in the bottom `rows` scanline(s) that differ
+    from the capture's own background color by more than `threshold` (summed
+    absolute per-channel difference).
+
+    Exists to catch a frame cut mid-content (Mission m-914cd4b5, 2026-10-21:
+    gallery/shots/01-command-center-current.png's capture frame ended partway
+    through a "Fleet" header row, showing the label whole but its
+    "Workspace..." button sliced off at the pixel boundary). A genuine
+    end-of-content crop lands in ordinary page background (near-0 here); a
+    cut through a live row leaves real row content -- a button fill, label
+    glyphs -- right at the very edge. Grounded in a real measurement: the
+    clipped image's last row measured 15.3% non-background versus 0.0-0.2%
+    across every other then-published screenshot (scripts/test_site_screenshots.py's
+    ScreenshotAppearanceTests pins the gap). The reference background color
+    is sampled from (1, 1) rather than the (0, 0) corner, matching the same
+    corner-anti-aliasing avoidance used to derive that measurement.
+    """
+    width, height, color_type, channels, palette, raw, row_bytes, stride = _decode(path)
+    if height < 2 or width < 2:
+        raise ValueError("image too small to sample a background corner")
+    if rows < 1 or rows > height:
+        raise ValueError("rows must be between 1 and the image height")
+    bg = None
+    tail = []
+    for index, row in enumerate(_unfilter_rows(raw, height, row_bytes, stride, channels)):
+        pixels = _row_rgb(row, width, color_type, channels, palette)
+        if index == 1:
+            bg = pixels[1]
+        tail.append(pixels)
+        if len(tail) > rows:
+            tail.pop(0)
+    if bg is None:
+        raise ValueError("image too small to sample a background corner")
+    total = 0
+    off_background = 0
+    for pixels in tail:
+        for r, g, b in pixels:
+            total += 1
+            if abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) > threshold:
+                off_background += 1
+    return off_background / total if total else 0.0
