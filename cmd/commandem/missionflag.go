@@ -3,7 +3,8 @@ package main
 // missionflag.go: validates an explicit --mission flag against the dispatch
 // target project (Mission m-fed79cd3's CLI entry point). Neither AgentRun
 // nor Receipt carried a roadmap Mission link before this; `enqueue --mission`
-// and `autopilot --mission` are the two places a caller attaches one.
+// and `autopilot --mission` first attached one; orchestrate and conduct reuse
+// the same existence and project-scope validation.
 
 import (
 	"fmt"
@@ -56,4 +57,17 @@ func resolveMissionRefFlag(raw, projectName, workingDir string) (string, error) 
 		return "", fmt.Errorf("--mission %q does not resolve to a current Mission in %s", raw, projectName)
 	}
 	return canonical.String(), nil
+}
+
+// resolveDispatchMissionRefFlag applies the single-project Mission contract to
+// a selected fan-out pool before health filtering or any decomposition spend.
+// Without a Mission flag, cross-project dispatch is unchanged.
+func resolveDispatchMissionRefFlag(raw string, projects []registry.ProjectConfig) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "", nil
+	}
+	if len(projects) != 1 {
+		return "", fmt.Errorf("--mission requires exactly one selected project; narrow --projects/--group/--tag before attaching a Mission")
+	}
+	return resolveMissionRefFlag(raw, projects[0].Name, projects[0].WorkingDir)
 }
