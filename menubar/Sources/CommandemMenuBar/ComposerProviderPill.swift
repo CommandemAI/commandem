@@ -55,13 +55,41 @@ struct ComposerProviderPill: View {
     }
 
     /// Pure, so the three-part merge is testable without rendering.
-    static func combinedLabel(agentLabel: String, modelLabel: String, effortLabel: String?) -> String {
-        var parts = [agentLabel, modelLabel]
+    /// Coordinator review round 4 (2026-10-21, live-capture evidence): a
+    /// default value spelled its own long name ("Claude · Claude's
+    /// default · Provider default"), which truncated to an unreadable
+    /// "Claude · Claude's default · Provi…" in the real app against real
+    /// (mostly-default) data -- the off-screen fixtures never exercised a
+    /// default model/effort, so round 1-3 review never saw it. The chip
+    /// now shows ONLY the parts that differ from a default: a default
+    /// model or effort is OMITTED here (nil), not spelled out -- the full
+    /// detail (including "Provider default") still lives in the tooltip
+    /// (`.help`) and the menu's own checked rows, so nothing is lost, just
+    /// not duplicated onto the idle chip.
+    static func combinedLabel(agentLabel: String, modelLabel: String?, effortLabel: String?) -> String {
+        var parts = [agentLabel]
+        if let modelLabel { parts.append(modelLabel) }
         if let effortLabel { parts.append(effortLabel) }
         return parts.joined(separator: " · ")
     }
 
+    /// The VISIBLE chip label: default parts collapse away (round 4 fix).
     private var combinedLabel: String {
+        let modelLabel: String? = model == "default"
+            ? nil
+            : ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw)
+        let effortLabel: String? = (showsEffort && effort!.wrappedValue != "default")
+            ? ChatEffortPrefs.label(effort!.wrappedValue)
+            : nil
+        return Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent), modelLabel: modelLabel,
+                                   effortLabel: effortLabel)
+    }
+
+    /// The FULL label, defaults spelled out -- used only for the tooltip
+    /// and accessibility label, never the on-screen chip text, so a
+    /// VoiceOver user or a hover still gets the complete picture the
+    /// collapsed chip intentionally omits.
+    private var fullLabel: String {
         let modelLabel = ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw)
         let effortLabel: String? = showsEffort
             ? (effort!.wrappedValue == "default" ? "Provider default" : ChatEffortPrefs.label(effort!.wrappedValue))
@@ -73,7 +101,7 @@ struct ComposerProviderPill: View {
     var body: some View {
         DeferredMenu(title: compact ? "" : ChatPaneView.compactHeaderValue(combinedLabel, cap: 34),
                      symbolName: "sparkles",
-                     accessibilityLabel: "Agent, model, and effort: \(combinedLabel)",
+                     accessibilityLabel: "Agent, model, and effort: \(fullLabel)",
                      tint: ComposerChip.foreground,
                      density: ControlDensityPrefs.current,
                      contextItems: contextItems) {
@@ -81,7 +109,7 @@ struct ComposerProviderPill: View {
         }
         .fixedSize()
         .composerChip()
-        .help("\(combinedLabel). Right-click for Agents & Models Settings.")
+        .help("\(fullLabel). Right-click for Agents & Models Settings.")
         .popover(isPresented: $editingModel) { customModelPopover }
         .task(id: agent + "|" + account) { await syncCatalogs() }
     }
