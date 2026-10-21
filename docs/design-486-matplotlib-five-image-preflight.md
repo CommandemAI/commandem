@@ -53,10 +53,18 @@ already established.
 | matplotlib__matplotlib-26466 | 3.7 | `lib/matplotlib/tests/test_text.py::test_annotate_and_offsetfrom_copy_input[png]` |
 
 **Excluded by this run, with the owner's quote above as authorization:**
-matplotlib__matplotlib-24570 (3.6; the mechanism described above) and
-matplotlib__matplotlib-22865 (3.5; the nine-image sample's own finding,
-same mechanism class). 25122 remains separately excluded from static
-admission (unchanged since the original 2026-10-04 audit).
+matplotlib__matplotlib-24570 (3.6; the mechanism described above, a
+confirmed construct defect) and matplotlib__matplotlib-22865 (3.5; the
+nine-image sample's own finding, same mechanism class, also a confirmed
+construct defect) are excluded and not revisited. matplotlib__matplotlib-22871
+and matplotlib__matplotlib-23412 are excluded for a DIFFERENT reason -- not
+a defect, but because the eight-image sample already validated both
+cleanly (all four modes, C1-C4 green, both directions) and re-running them
+would spend Docker time without adding evidence; the "5" in "the remaining
+5 images" counts only the candidates that are BOTH statically admitted AND
+still completely untested after both prior stop rules. 25122 remains
+separately excluded from static admission (unchanged since the original
+2026-10-04 audit).
 
 Each candidate gets original tests plus the unchanged gold source patch,
 and the retained mutant tests plus that same gold patch, in both reset and
