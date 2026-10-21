@@ -35,6 +35,18 @@ func registerChatTransportFlags(fs *pflag.FlagSet) {
 	fs.String("transport", "stdio", "Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled).")
 	fs.String("transport-dir", "", "With --transport unix-v1: private session directory for the socket and descriptor.json (the transport writes no disk transcript).")
 	fs.String("transport-tab", "", "With --transport unix-v1: stable opaque tab identity, required for authenticated session scope.")
+	// --transport-attach is the CLIENT half of unix-v1: a thin bridge that
+	// dials an ALREADY-RUNNING host's socket (published at --transport-dir)
+	// and shuttles stdin/stdout through chattransport's Events/Submit/Ack
+	// RPCs, exactly as if this process's own stdio were the provider's --
+	// so a desktop caller gets the SAME NDJSON contract it already speaks
+	// to plain stdio chat, whether this is the FIRST owner (generation 0)
+	// or a RECONNECTING one after a prior owner died (see docs/design-
+	// chat-survive-app-recovery.md, "Swift follow-up"). This process never
+	// runs the provider itself; it owns no claude/codex/gemini logic.
+	fs.Bool("transport-attach", false, "With --transport unix-v1: attach as a CLIENT to an existing host's socket instead of hosting one (bridges stdio over chattransport RPCs).")
+	fs.Uint64("transport-generation", 0, "With --transport-attach: the ExpectedGeneration to attach with (0 for a session's first-ever owner).")
+	fs.Uint64("transport-offset", 0, "With --transport-attach: the journal offset to resume replay from (0 to replay everything still retained).")
 }
 
 // A relaunched app can lose its stdout/stderr pipe readers while the proxy
