@@ -12,7 +12,7 @@
 .reference-shot{border:1px solid var(--border);border-radius:14px;padding:10px;background:var(--card)}
 .reference-shot>a{display:block;border-radius:8px;overflow:hidden}
 .reference-shot img{display:block;width:100%;height:auto;border-radius:8px}
-.reference-shot figcaption{padding:2px 8px 6px;font-size:13px;line-height:1.65}
+.reference-shot figcaption{padding:12px 0 0;margin:0;font-size:13px;line-height:1.65;color:var(--muted)}
 .reference-diagram{padding:18px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
 .reference-diagram ol,.reference-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0;list-style:none;counter-reset:reference-step}
 .reference-flow{grid-template-columns:repeat(4,minmax(0,1fr))}
