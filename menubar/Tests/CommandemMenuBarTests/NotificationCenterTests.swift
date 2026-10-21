@@ -208,6 +208,25 @@ final class NotificationCenterTests: XCTestCase {
                        "the merged stream must rank most-urgent first, update pinned")
     }
 
+    // Companion to WireVocabTests' NotifKind-mapping pin: proves the FULL
+    // merge path for a "conflict" inbox item (D6 follow-up, commit 8f5a5c04's
+    // documented gap) resolves to its own kind, not the `?? .run` fallback,
+    // and that the Go item's own `action` string survives the merge (the
+    // conflict row's primary action runs it verbatim when no single project
+    // owns the batched card -- see NotificationCenterView.openConflict).
+    func testConflictInboxItemMergesWithOwnKindAndAction() {
+        let conflict = Self.inboxItem(kind: "conflict", urgency: 55, project: "",
+                                      ref: "roadmap-conflicts")
+        let items = NotificationCenterView.merge(
+            inbox: [conflict], approvals: [], attention: [], fleet: [], denials: [],
+            updateAvailable: false)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.kind, .conflict,
+                       "a conflict inbox item must not fall back to .run")
+        XCTAssertEqual(items.first?.action, "x",
+                       "the Go inbox item's own action string must survive the merge")
+    }
+
     func testNoUpdateRowWhenNotAvailable() {
         let items = NotificationCenterView.merge(
             inbox: [], approvals: [], attention: [], fleet: [], denials: [],

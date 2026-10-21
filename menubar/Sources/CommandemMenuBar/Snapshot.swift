@@ -3882,6 +3882,18 @@ enum Snapshot {
                       title: "Check the push-audit signal on doctor",
                       detail: "reminder from claude-swiftsmall (m-ad137ec2)",
                       age: "3h ago", ref: "owned:r1", url: nil, node: nil, pattern: nil),
+                // A batched roadmap<->GitHub sync true-conflict card (D6
+                // follow-up, Mission m-ad137ec2; cmd/commandem/inbox.go's
+                // inboxRoadmapConflicts): Go's urgencyConflict (55) sits
+                // between a reminder (65) and a fleet-failed run (50). Project
+                // is empty here (more than one project has a pending
+                // conflict), exercising the batched-card label/action path.
+                .init(id: "conflict::roadmap-conflicts", kind: .conflict, urgency: 55,
+                      project: "",
+                      title: "2 roadmap sync conflict(s) across 2 project(s)",
+                      detail: "pathem \"Ship the v2 release\": local=done vs github=open",
+                      age: "10m ago", ref: "roadmap-conflicts", url: nil, node: nil,
+                      pattern: nil, action: "roadmap --conflicts"),
                 .init(id: "fleet:mini:r9", kind: .fleet, urgency: 50, project: "hearthsim",
                       title: "regenerate the fixtures", detail: "failed -- exit 1",
                       age: "", ref: "mini:r9", url: nil, node: "mini", pattern: nil),
