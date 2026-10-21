@@ -1098,13 +1098,23 @@ func roadmapMissionToContract(m roadmap.MissionCard) contract.RoadmapMission {
 	}
 }
 
-func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
-	rows, done, total, active := roadmap.Rollup()
+func (s *webServer) handleRoadmap(w http.ResponseWriter, r *http.Request) {
+	var includeWorkbenches bool
+	if value := r.URL.Query().Get("include_workbenches"); value != "" {
+		var err error
+		includeWorkbenches, err = strconv.ParseBool(value)
+		if err != nil {
+			webJSON(w, http.StatusBadRequest, map[string]string{"error": "include_workbenches must be a boolean"})
+			return
+		}
+	}
+	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches}
+	rows, done, total, active, hidden := roadmap.RollupWithOptions(opts)
 	projects := make([]contract.RoadmapProject, 0, len(rows))
 	for _, r := range rows {
 		projects = append(projects, roadmapProjectToContract(r))
 	}
-	cards, campaigns := roadmap.BoardData() // durable targets for mobile drill-downs
+	cards, campaigns, _ := roadmap.BoardDataWithOptions(opts) // durable targets for mobile drill-downs
 	missions := make([]contract.RoadmapMission, 0, len(cards))
 	for _, c := range cards {
 		missions = append(missions, roadmapMissionToContract(c))
@@ -1121,6 +1131,7 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 		})
 	}
 	writeJSON(w, roadmapResponseWithSteps{
+		HiddenWorkbenches: hidden,
 		RoadmapResponse: contract.RoadmapResponse{
 			Projects: projects, Active: active, MissionsDone: done, MissionsTotal: total,
 			Missions: missions, Campaigns: mobileCampaigns,
@@ -1140,7 +1151,8 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 // additive mission_steps map GET /api/roadmap now carries.
 type roadmapResponseWithSteps struct {
 	contract.RoadmapResponse
-	MissionSteps map[string]contract.MissionStep `json:"mission_steps,omitempty"`
+	MissionSteps      map[string]contract.MissionStep `json:"mission_steps,omitempty"`
+	HiddenWorkbenches int                             `json:"hidden_workbenches"`
 }
 
 // missionStepsByID projects attachCardSteps' per-card Result into the

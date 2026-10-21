@@ -42,6 +42,8 @@ type digestReport struct {
 	Until     time.Time       `json:"until"`
 	Projects  []digestProject `json:"projects"`
 	IdleCount int             `json:"idle_count"`
+
+	HiddenWorkbenches int `json:"hidden_workbenches"`
 	// Roll-up totals across the active projects, for the digest header.
 	TotalCommits int `json:"total_commits"`
 	TotalDeploys int `json:"total_deploys"`
@@ -158,6 +160,7 @@ func deploysSince(project string, since time.Time) int {
 func cmdDigest(cmd *cobra.Command, args []string) int {
 	period, _ := cmd.Flags().GetString("period")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
 	send, _ := cmd.Flags().GetString("send")
@@ -184,12 +187,14 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
+	configs, hidden := roadmap.SelectProjects(configs, roadmap.Options{IncludeWorkbenches: includeWorkbenches})
 
 	now := time.Now()
 	rep := digestReport{
-		Period: period,
-		Since:  since,
-		Until:  now,
+		Period:            period,
+		Since:             since,
+		Until:             now,
+		HiddenWorkbenches: hidden,
 	}
 
 	for _, c := range configs {
@@ -248,6 +253,7 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 	rep.IdleCount = idle
 
 	if jsonOut {
+		printRoadmapWorkbenchNote(os.Stderr, rep.HiddenWorkbenches)
 		return emitJSON(rep)
 	}
 
@@ -315,6 +321,7 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 	if rep.IdleCount > 0 {
 		fmt.Fprintf(&b, "%d project(s) idle (no commits or deploys in period)\n", rep.IdleCount)
 	}
+	printRoadmapWorkbenchNote(&b, rep.HiddenWorkbenches)
 	return b.String()
 }
 

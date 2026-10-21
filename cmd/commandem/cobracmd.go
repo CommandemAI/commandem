@@ -1516,13 +1516,14 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdTime)),
 		leafCobra("digest",
-			"Weekly work summary across all registered projects.",
+			"Weekly work summary across registered projects (workbenches hidden by default).",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.String("send", "", "Delivery method: ntfy or email.")
+				fs.Bool("include-workbenches", false, "Include agent-workbench lanes in the digest; hidden by default.")
 			}, cmdDigest),
 		leafCobra("week",
 			"One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
@@ -1758,7 +1759,8 @@ func subcommands() []*cobra.Command {
 				fs.String("title", "", "New Mission title (with --set).")
 				fs.Bool("suggest", false, "LLM next-steps from the thesis, Campaigns, Missions + engineering health.")
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
-				fs.Bool("board", false, "With no project: emit every Mission as kanban cards (the board data).")
+				fs.Bool("board", false, "With no project: emit Missions as kanban cards (workbenches hidden by default).")
+				fs.Bool("include-workbenches", false, "With no project: include agent-workbench lanes in the board or rollup; hidden by default.")
 				fs.Int("promote", 0, "Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes).")
 				fs.Bool("pull", false, "Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (field-level merge; app wins the app-owned fields).")
 				fs.Bool("sync", false, "Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.")

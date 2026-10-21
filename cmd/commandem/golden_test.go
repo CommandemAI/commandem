@@ -104,6 +104,8 @@ var goldenCases = []goldenCase{
 	{name: "help_autopilot", args: []string{"autopilot", "--help"}},
 	{name: "help_orchestrate", args: []string{"orchestrate", "--help"}},
 	{name: "help_conduct", args: []string{"conduct", "--help"}},
+	{name: "help_roadmap", args: []string{"roadmap", "--help"}},
+	{name: "help_digest", args: []string{"digest", "--help"}},
 	{name: "help_runner", args: []string{"runner", "--help"}},
 	{name: "help_queue", args: []string{"queue", "--help"}},
 	{name: "help_trace", args: []string{"trace", "--help"}},
