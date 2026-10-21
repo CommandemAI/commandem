@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ApiClient, ApiError, pairExchange, storeToken } from "../api/client";
+import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
 import { pairedSummary } from "../state/pairing";
 import { showToast } from "../state/toast";
 
@@ -16,6 +17,7 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
   const [token, setTokenInput] = useState("");
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
 
   async function handlePairWithCode() {
     const trimmed = code.trim();
@@ -132,6 +134,12 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
       <div className="auth-error" role="alert">
         {error}
       </div>
+      {error && (
+        <button type="button" className="back-btn" onClick={() => setShowDiagnostics((v) => !v)}>
+          {showDiagnostics ? "Hide connection diagnostics" : "Can't connect? Run connection diagnostics"}
+        </button>
+      )}
+      {error && showDiagnostics && <ConnectivityDiagnostics />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ApiError, pairExchange, storeToken } from "../api/client";
+import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
 import { clearPairingLocation, pairedSummary } from "../state/pairing";
 import { showToast } from "../state/toast";
 
@@ -55,6 +56,7 @@ export function PairScreen(props: {
         <button type="button" onClick={onDismiss}>
           Try again
         </button>
+        <ConnectivityDiagnostics />
       </div>
     );
   }
