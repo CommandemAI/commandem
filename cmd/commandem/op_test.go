@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -52,7 +54,7 @@ func TestOpVerbRegistersAllFlags(t *testing.T) {
 	if cmd.GroupID != "agent" {
 		t.Fatalf("op category: %q", cmd.GroupID)
 	}
-	for _, name := range []string{"tag", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all",
+	for _, name := range []string{"tag", "theater", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all",
 		"execute", "auto-integrate", "manual", "drop-lane", "add-lane", "stage-index"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("op missing flag %q", name)
@@ -200,6 +202,202 @@ func TestOpPlanRespectsEligibilityAndTagFilter(t *testing.T) {
 	}
 	if len(projects) != 1 || projects[0] != "other-tag" {
 		t.Fatalf("--tag client-b candidates = %v, want exactly [other-tag]", projects)
+	}
+}
+
+// TestOpPlanTheaterScopesCandidates is the P4 case (task t-34453b15,
+// docs/design-operation-runner.md owner decision 5): `op plan --theater
+// <name>` must scope candidates to Missions whose own Campaign declares
+// that theater, COMPOSING (intersecting) with the existing [op] eligibility
+// table and --tag -- never replacing either.
+func TestOpPlanTheaterScopesCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	// Two projects whose Campaign both declare theater "clients".
+	opWriteProject(t, "clients-ios", []string{"regionA"}, []string{"m-0000000a"},
+		"[[campaign]]\ntitle = \"iOS App\"\ntheater = \"clients\"\n\n"+
+			"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship iOS\"\nstatus = \"now\"\ncampaign = \"iOS App\"\n")
+	opWriteProject(t, "clients-android", []string{"regionB"}, []string{"m-0000000b"},
+		"[[campaign]]\ntitle = \"Android App\"\ntheater = \"clients\"\n\n"+
+			"[[mission]]\nid = \"m-0000000b\"\ntitle = \"Ship Android\"\nstatus = \"now\"\ncampaign = \"Android App\"\n")
+	// A Campaign in a DIFFERENT theater: must never be swept in.
+	opWriteProject(t, "internal-tools", nil, []string{"m-0000000c"},
+		"[[campaign]]\ntitle = \"Internal Tools\"\ntheater = \"internal-only\"\n\n"+
+			"[[mission]]\nid = \"m-0000000c\"\ntitle = \"Internal thing\"\nstatus = \"now\"\ncampaign = \"Internal Tools\"\n")
+	// Eligible and now, but the Mission names NO Campaign at all: a theater
+	// filter must exclude it (it belongs to no theater), not error.
+	opWriteProject(t, "no-campaign", nil, []string{"m-0000000d"},
+		"[[mission]]\nid = \"m-0000000d\"\ntitle = \"Campaign-less\"\nstatus = \"now\"\n")
+
+	planProjects := func(t *testing.T, args ...string) []string {
+		t.Helper()
+		code, out := execVerb(t, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d: %s", args, code, out)
+		}
+		var env struct {
+			Plan struct {
+				Theater   string `json:"theater"`
+				Operation struct {
+					Theater string `json:"theater"`
+					Stages  []struct {
+						Lanes []struct {
+							Project string `json:"project"`
+						} `json:"lanes"`
+					} `json:"stages"`
+				} `json:"operation"`
+			} `json:"plan"`
+		}
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatalf("decode: %v\n%s", err, out)
+		}
+		if env.Plan.Theater != env.Plan.Operation.Theater {
+			t.Fatalf("top-level theater metadata %q disagrees with the frozen Operation.Theater %q", env.Plan.Theater, env.Plan.Operation.Theater)
+		}
+		var projects []string
+		for _, s := range env.Plan.Operation.Stages {
+			for _, l := range s.Lanes {
+				projects = append(projects, l.Project)
+			}
+		}
+		sort.Strings(projects)
+		return projects
+	}
+
+	// --theater clients alone: both clients-* projects, nothing else.
+	got := planProjects(t, "op", "plan", "--theater", "clients", "--json")
+	want := []string{"clients-android", "clients-ios"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("--theater clients candidates = %v, want %v", got, want)
+	}
+
+	// --theater clients composed (intersected) with --tag regionA: only the
+	// one project that satisfies BOTH filters, proving intersection rather
+	// than either filter alone winning.
+	got = planProjects(t, "op", "plan", "--theater", "clients", "--tag", "regionA", "--json")
+	want = []string{"clients-ios"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("--theater clients --tag regionA candidates = %v, want %v", got, want)
+	}
+
+	// No --theater at all: every eligible project, including the
+	// campaign-less and other-theater ones -- unscoped behavior is
+	// byte-for-byte unchanged by this feature's existence.
+	got = planProjects(t, "op", "plan", "--json")
+	want = []string{"clients-android", "clients-ios", "internal-tools", "no-campaign"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unscoped candidates = %v, want %v", got, want)
+	}
+
+	// --stage persists Theater onto the draft record (the same "frozen at
+	// plan time" treatment Name/Week already get), and `op show --json`
+	// (a later, separate read) still reports it -- proving it is actually
+	// stored, not just echoed by this one `op plan` response.
+	code, out := execVerb(t, "op", "plan", "--theater", "clients", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --stage: %d %s", code, out)
+	}
+	var staged struct {
+		Plan struct {
+			Operation struct {
+				ID string `json:"id"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &staged); err != nil {
+		t.Fatalf("decode staged plan: %v\n%s", err, out)
+	}
+	code, out = execVerb(t, "op", "show", staged.Plan.Operation.ID, "--json")
+	if code != 0 {
+		t.Fatalf("op show: %d %s", code, out)
+	}
+	var shown struct {
+		Operation struct {
+			Theater string `json:"theater"`
+		} `json:"operation"`
+	}
+	if err := json.Unmarshal([]byte(out), &shown); err != nil {
+		t.Fatalf("decode op show: %v\n%s", err, out)
+	}
+	if shown.Operation.Theater != "clients" {
+		t.Fatalf("op show Operation.Theater = %q, want %q (frozen plan input did not persist)", shown.Operation.Theater, "clients")
+	}
+}
+
+// TestOpPlanUnknownTheaterIsRefused proves the actionable-error requirement:
+// a typo'd or nonexistent --theater name must fail loudly (naming the
+// theaters that DO exist), never silently produce an empty plan a user
+// could mistake for "this theater has no current work."
+func TestOpPlanUnknownTheaterIsRefused(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	opWriteProject(t, "clients-ios", nil, []string{"m-0000000a"},
+		"[[campaign]]\ntitle = \"iOS App\"\ntheater = \"clients\"\n\n"+
+			"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship iOS\"\nstatus = \"now\"\ncampaign = \"iOS App\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--theater", "nonexistent")
+	if code == 0 {
+		t.Fatalf("op plan --theater nonexistent unexpectedly succeeded: %s", out)
+	}
+	if !strings.Contains(out, "nonexistent") || !strings.Contains(out, "clients") {
+		t.Fatalf("op plan --theater nonexistent error = %q, want it to name the bad value and the theater that DOES exist", out)
+	}
+}
+
+// TestOpPlanUnknownTheaterWhenNoneDeclaredIsRefused covers the OTHER branch
+// of the actionable error: no project anywhere declares ANY theater yet, so
+// the message must say that plainly rather than printing an empty "known
+// theaters:" list.
+func TestOpPlanUnknownTheaterWhenNoneDeclaredIsRefused(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
+		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--theater", "anything")
+	if code == 0 {
+		t.Fatalf("op plan --theater anything unexpectedly succeeded: %s", out)
+	}
+	if !strings.Contains(out, "anything") {
+		t.Fatalf("op plan --theater anything error = %q, want it to name the bad value", out)
+	}
+}
+
+// TestOpPlanTheaterDispatchesNothing is the TestOpPlanDispatchesNothing
+// pattern applied to the new flag: a theater-scoped `op plan --stage` must
+// still spend and dispatch NOTHING. COMMANDEM_CLAUDE_BIN points at a fake
+// claude that writes a marker and exits 1 if ever invoked.
+func TestOpPlanTheaterDispatchesNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	marker := filepath.Join(t.TempDir(), "fake-claude-was-called")
+	fakeBin := filepath.Join(t.TempDir(), "fake-claude")
+	script := "#!/bin/sh\ntouch " + marker + "\nexit 1\n"
+	if err := os.WriteFile(fakeBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fakeBin)
+
+	opWriteProject(t, "clients-ios", nil, []string{"m-0000000a"},
+		"[[campaign]]\ntitle = \"iOS App\"\ntheater = \"clients\"\n\n"+
+			"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship iOS\"\nstatus = \"now\"\ncampaign = \"iOS App\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--theater", "clients", "--stage", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --theater clients --stage failed: %d %s", code, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("op plan --theater invoked the fake claude binary -- it must dispatch NOTHING")
+	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.ListRuns()); n != 0 {
+		t.Fatalf("op plan --theater --stage created %d AgentRun(s); want 0 (plan stages a DRAFT OPERATION record only)", n)
 	}
 }
 

@@ -139,8 +139,17 @@ type PlanWarning struct {
 // PlanInput bundles every input the planner needs, all of it already
 // resolved data (see the package doc).
 type PlanInput struct {
-	Name       string
-	Week       string
+	Name string
+	Week string
+	// Theater, when set, names the cross-project THEATER this plan was
+	// scoped to (owner decision 5; `op plan --theater <name>`). The planner
+	// itself does no filtering on it -- the caller (opsource.go) has
+	// already narrowed Candidates to that theater's Campaigns' Missions
+	// before calling Plan(); this field is carried through purely so the
+	// resulting draft Operation records what scoped it (frozen into the
+	// record exactly like Name/Week), for display and for a later reader
+	// (`op show`/`op plan --json`) to see without re-deriving it.
+	Theater    string
 	Candidates []Candidate
 	Budgets    []AccountBudget
 	// RunsPerWindow, when > 0, sizes the dry-run renderer's "likely spans N
@@ -301,6 +310,7 @@ func Plan(in PlanInput) PlanResult {
 	if camp.Name == "" {
 		camp.Name = "Week of " + in.Week
 	}
+	camp.Theater = in.Theater
 	camp.Stages = stages
 	camp.Caps = Caps{Fanout: fanout}
 	camp.Status = StatusDraft

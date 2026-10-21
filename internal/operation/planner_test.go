@@ -229,3 +229,25 @@ func TestPlanIsDraftAndUnauthorized(t *testing.T) {
 		t.Fatalf("Plan() produced status %s, want draft (never auto-authorized)", pr.Operation.Status)
 	}
 }
+
+// TestPlanFreezesTheaterIntoRecord is the planner half of P4 (task
+// t-34453b15, owner decision 5): PlanInput.Theater is caller-supplied DATA
+// (the caller, opsource.go's opCandidates, already filtered Candidates to
+// that theater before Plan() ever sees them) that must be carried through
+// to the draft Operation record unchanged -- the same "frozen at plan time"
+// treatment Name/Week already get -- so a later read (`op show`) can see
+// what scoped the plan without re-deriving it. An empty Theater (the
+// ordinary, unscoped case) must round-trip as empty too.
+func TestPlanFreezesTheaterIntoRecord(t *testing.T) {
+	a := Candidate{Project: "a", MissionRef: ref("a", "0000000a"), Title: "A", Tier: TierNow}
+
+	scoped := Plan(PlanInput{Name: "w", Week: "2026-W42", Theater: "clients", Candidates: []Candidate{a}, Now: t0})
+	if scoped.Operation.Theater != "clients" {
+		t.Fatalf("Operation.Theater = %q, want %q", scoped.Operation.Theater, "clients")
+	}
+
+	unscoped := Plan(PlanInput{Name: "w", Week: "2026-W42", Candidates: []Candidate{a}, Now: t0})
+	if unscoped.Operation.Theater != "" {
+		t.Fatalf("Operation.Theater = %q, want empty for an unscoped plan", unscoped.Operation.Theater)
+	}
+}
