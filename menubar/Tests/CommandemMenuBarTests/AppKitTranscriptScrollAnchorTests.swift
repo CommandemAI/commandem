@@ -68,8 +68,42 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
     /// end the wait gives the hop a real floor to have STARTED in, the same
     /// way `ActivityIndicatorSpacingTests.quiesce` keeps its original sleep
     /// as a floor underneath its own adaptive poll.
+    ///
+    /// Even with that floor, genuinely adversarial multi-process CPU
+    /// contention can still fool the quiescence check (t-37a01800 follow-up,
+    /// 2026-10-20): under `swift test --jobs 4 --parallel --num-workers 4`
+    /// the floor (0.35s) is a FIXED guess at how long production's
+    /// `DispatchQueue.main.async` hop takes to even be SERVICED by this
+    /// process's run loop. Several other worker *processes* contending for
+    /// the same cores can push that past 0.35s; once it does, the position
+    /// has been "unchanged" for the whole floor window for a reason that has
+    /// nothing to do with arrival, and the 4-consecutive-stable-tick check
+    /// reads that as settled while the glide (AppKitTranscript.swift:736-758)
+    /// has not even started. Measured on a 16-core host already running a
+    /// full parallel suite: `testLatestReleasesOldFloorAndFollowingStillWorks`
+    /// (AppKitTranscriptScrollAnchorTests.swift:305, the final
+    /// `distanceFromBottom(scroll)` assertion) failed with a distance in the
+    /// thousands of points -- consistent with the pre-glide `readerOrigin`
+    /// fallback (AppKitTranscript.swift:705-711) reading as "settled" before
+    /// the real glide (or, for `scrollToLatest`'s synchronous callers,
+    /// before the NSAnimationContext-driven callback at
+    /// AppKitTranscript.swift:750-756) ever ran; reproduced below under 6
+    /// deliberately induced `yes` burners plus that same ambient load.
+    ///
+    /// `until` closes that gap at the call sites exposed to it: instead of
+    /// inferring "arrived" from geometry quiescence (an ambiguous proxy),
+    /// the caller hands the ACTUAL condition the next assertion is about to
+    /// check (e.g. "within 24pt of the bottom"). Reaching it is unambiguous
+    /// evidence of arrival with no floor needed underneath it -- exiting the
+    /// instant it is true is correct even when it is already true on entry
+    /// (a prior `settle()` already landed it), which is exactly the
+    /// zero-wait case the floor exists to protect the OTHER path from, not
+    /// this one. A caller that never reaches its condition still times out
+    /// at `timeout` (generous, matching the existing cap) and the assertion
+    /// then fails honestly, rather than masking a real regression.
     private func settle(_ hosting: NSHostingView<AppKitTranscriptView>, _ scroll: NSScrollView,
-                        timeout: TimeInterval = 10.0, floor: TimeInterval = 0.35) {
+                        timeout: TimeInterval = 10.0, floor: TimeInterval = 0.35,
+                        until condition: (() -> Bool)? = nil) {
         hosting.layoutSubtreeIfNeeded()
         func signature() -> [CGFloat] {
             let origin = scroll.contentView.bounds.origin
@@ -82,6 +116,7 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.03))
             hosting.layoutSubtreeIfNeeded()
+            if let condition, condition() { break }
             let now = signature()
             if now == last {
                 stableTicks += 1
@@ -232,7 +267,7 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
             defer { window.contentView = nil }
             XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
             hosting.rootView = view(original + messages(3, start: 40))
-            settle(hosting, scroll)
+            settle(hosting, scroll, until: { abs(self.distanceFromBottom(scroll)) < 24 })
             try persist("bottom-follow", ["distance": distanceFromBottom(scroll)])
             XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
         }
@@ -249,7 +284,11 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
                 let marker = try anchor(scroll, text, count: 40)
                 let before = try XCTUnwrap(rect(text, marker)).minY - scroll.contentView.bounds.minY
                 hosting.rootView = view(original + messages(3, start: 40))
-                settle(hosting, scroll)
+                // Only .always schedules production's async follow glide
+                // here (.never retains the anchor synchronously); the
+                // condition is a no-op early-exit for .never, which simply
+                // falls through to the generic stability wait unchanged.
+                settle(hosting, scroll, until: { abs(self.distanceFromBottom(scroll)) < 24 })
                 let after = try XCTUnwrap(rect(text, marker)).minY - scroll.contentView.bounds.minY
                 try persist("policy-\(mode.rawValue)", ["distance": distanceFromBottom(scroll), "offset_before": before, "offset_after": after])
                 if mode == .always { XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24) }
@@ -274,7 +313,9 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
                 let option = TranscriptDoc.registerCopyPayload("Synthetic pending option")
                 TranscriptDoc.toggleOption(option)
                 hosting.rootView = view(grown, identity: destination)
-                settle(hosting, scroll)
+                // navigationChanged forces firstPaint, scheduling production's
+                // async follow glide regardless of mode -- the exposed hop.
+                settle(hosting, scroll, until: { abs(self.distanceFromBottom(scroll)) < 24 })
                 XCTAssertTrue(text.enclosingScrollView === scroll, "Reuse the native view across presentation navigation.")
                 try persist("presentation-\(index)", ["old_floor": oldFloor, "old_floor_visible": rect(text, oldFloor) != nil,
                                                        "distance": distanceFromBottom(scroll), "latest_painted": rect(text, 299) != nil])
@@ -299,7 +340,12 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
             settle(hosting, scroll)
             XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
             hosting.rootView = view(grown + messages(3, start: 300), latest: 1)
-            settle(hosting, scroll)
+            // scrollToLatestToken is unchanged (still 1) on this update, so
+            // the synchronous scrollToLatest() path does NOT fire again --
+            // the only thing that re-follows the new append is production's
+            // async activity-follow glide (AppKitTranscript.swift:720-759),
+            // the exact hop `until` exists for.
+            settle(hosting, scroll, until: { abs(self.distanceFromBottom(scroll)) < 24 })
             try persist("latest", ["old_floor_painted": rect(text, oldFloor) != nil, "distance": distanceFromBottom(scroll)])
             XCTAssertNil(rect(text, oldFloor), "Returning to latest releases retained history on the next activity.")
             XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
@@ -318,10 +364,15 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
                                   "Find must target a row genuinely outside the initial reader viewport.")
                 hosting.rootView = view(original + messages(3, start: 220),
                                         find: requested ? original[target].id : nil)
-                settle(hosting, scroll)
-                let offset = try XCTUnwrap(rect(text, target)).minY - scroll.contentView.bounds.minY
-                // Observe the actual requested message range, including its
+                // Force the synchronous content/layout update now, BEFORE
+                // settle(), so expectedOrigin below is available to hand
+                // settle() as its `until` condition. It is a pure function
+                // of text layout (coordinator.ranges + layoutManager), set
+                // synchronously inside updateNSView -- unaffected by the
+                // async scroll hop settle() is about to wait for. Observe
+                // the actual requested message range, including its
                 // heading, rather than assuming the body marker starts it.
+                hosting.layoutSubtreeIfNeeded()
                 let coordinator = try XCTUnwrap(text.delegate as? AppKitTranscriptView.Coordinator)
                 let range = try XCTUnwrap(coordinator.ranges[original[target].id])
                 let layout = try XCTUnwrap(text.layoutManager)
@@ -330,6 +381,14 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
                                                                                   actualCharacterRange: nil),
                                                   in: container)
                 let expectedOrigin = max(0, heading.minY - 40)
+                // "requested" resolves via applyFindTarget's own async scroll
+                // (AppKitTranscript.swift:775-789); "omitted" resolves via
+                // the ordinary activity-follow glide under .always. Both are
+                // the same class of async hop `until` exists for.
+                settle(hosting, scroll, until: requested
+                    ? { abs(scroll.contentView.bounds.minY - expectedOrigin) < 3 }
+                    : { abs(self.distanceFromBottom(scroll)) < 24 })
+                let offset = try XCTUnwrap(rect(text, target)).minY - scroll.contentView.bounds.minY
                 try persist("find-\(requested ? "requested" : "omitted")",
                             ["marker": target, "initially_outside": true, "offset": offset,
                              "heading_y": heading.minY, "origin": scroll.contentView.bounds.minY,
@@ -380,7 +439,13 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
             })
             let before = try XCTUnwrap(rect(text, marker)).minY - intendedOrigin
             self.scroll(scroll, to: intendedOrigin)
-            settle(hosting, scroll)
+            // maybeLoadMore runs off an NSNotificationCenter `queue: .main`
+            // bounds-changed delivery -- posted asynchronously relative to
+            // this scroll, even though we're already on the main thread
+            // (the same class of main-queue hop `until` exists for). Wait
+            // for the page to have actually landed, not just for geometry
+            // to look quiet.
+            settle(hosting, scroll, until: { text.bounds.height > heightBefore })
             let after = try XCTUnwrap(rect(text, marker)).minY - scroll.contentView.bounds.minY
             let newFirst = try XCTUnwrap((0..<220).first { rect(text, $0) != nil })
             try persist("paging", ["first_before": first, "first_after": newFirst, "height_before": heightBefore,
@@ -403,7 +468,9 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(scroll.contentView.bounds.minY, 0)
             let replacement = messages(8, start: 500)
             hosting.rootView = view(replacement, identity: identity(project: "replacement"))
-            settle(hosting, scroll)
+            // navigationChanged forces firstPaint, scheduling production's
+            // async follow glide -- the exposed hop.
+            settle(hosting, scroll, until: { abs(self.distanceFromBottom(scroll)) < 24 })
             try persist("replacement", ["old_latest_painted": rect(text, 219) != nil,
                                          "new_latest_painted": rect(text, 507) != nil, "distance": distanceFromBottom(scroll)])
             XCTAssertNil(rect(text, 219))
