@@ -20,7 +20,11 @@ func Render(pr PlanResult) string {
 	c := pr.Operation
 	laneCount := c.LaneCount()
 
-	fmt.Fprintf(&b, "%s (%s; %d lane(s) in %d stage(s))\n", displayName(c), c.Status, laneCount, len(c.Stages))
+	theaterNote := ""
+	if c.Theater != "" {
+		theaterNote = fmt.Sprintf("; theater %s", c.Theater)
+	}
+	fmt.Fprintf(&b, "%s (%s%s; %d lane(s) in %d stage(s))\n", displayName(c), c.Status, theaterNote, laneCount, len(c.Stages))
 	if laneCount == 0 {
 		b.WriteString("\nNo candidates survived into this plan.\n")
 	}
