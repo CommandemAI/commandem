@@ -22,6 +22,33 @@ import AppKit
 /// the root subscription and the class of wedge that comes with it.
 struct ChatHeaderTelemetry: View {
     let chat: CommandemChat
+    /// Composer redesign (Mission: composer glass-dock + two-tier strip):
+    /// "Context % and the session id collapse to one quiet telemetry glyph
+    /// in the top strip, with details on hover/click." Default false keeps
+    /// every existing call site (the old standalone header row, Snapshot.swift's
+    /// two fixtures) rendering the full multi-item row byte-identically;
+    /// the top strip passes true. The compact glyph still reads the SAME
+    /// hot `chat.*` properties this already-isolated leaf always read --
+    /// collapsing to one glyph changes what is DRAWN, not what is
+    /// SUBSCRIBED TO, so the render-perf isolation this file's header
+    /// comment documents is unchanged.
+    var compact: Bool = false
+    /// Coordinator review (2026-10-20): the top strip's usage windows, text
+    /// size/zoom, and find were STILL always-visible clutter beside this
+    /// glyph. `extra` lets the ONE caller that needs it (the top strip) fold
+    /// that non-streaming, click-to-open content into THIS SAME glyph's
+    /// popover, after the existing detail row -- never read in `body`
+    /// itself, only built when `showDetail` flips true, so it adds no
+    /// subscription to the hot path this file's header comment protects.
+    /// Type-erased (AnyView), not generic: a generic `ChatHeaderTelemetry<Extra>`
+    /// cannot host this type's own `static let` tooltip constants (Swift:
+    /// "static stored properties not supported in generic types"), and the
+    /// extra content is built at most once per popover open, so one AnyView
+    /// allocation is immaterial. Defaults to an empty view, so the two
+    /// Snapshot.swift fixtures and any other bare `ChatHeaderTelemetry(chat:)`
+    /// call are unaffected.
+    var extra: () -> AnyView = { AnyView(EmptyView()) }
+    @State private var showDetail = false
 
     static func fmtTokens(_ n: Int) -> String {
         n >= 1000 ? String(format: "%.1fk", Double(n) / 1000) : "\(n)"
@@ -110,8 +137,51 @@ struct ChatHeaderTelemetry: View {
         return "\(state) · session \(sessionID)\nClick to copy the session ID."
     }
 
+    /// The compact glyph: one small readout (ctx% or turn-spend, else the
+    /// connection dot) that opens a popover with the full `detailRow` on tap.
+    /// Never both the glyph AND the full row at once -- the strip stays
+    /// "one quiet telemetry glyph", details are opt-in.
+    private var compactLabel: String {
+        if chat.contextWindow > 0 { return meter.isCumulativeTurnSpend ? "turn" : "\(meter.pct)%" }
+        if chat.costUSD > 0 { return String(format: "$%.2f", chat.costUSD) }
+        return ""
+    }
+
+    @ViewBuilder private var compactGlyph: some View {
+        Button { showDetail.toggle() } label: {
+            HStack(spacing: 3) {
+                Circle()
+                    .fill(chat.connected ? StatusPalette.good : Color.secondary)
+                    .frame(width: 6, height: 6)
+                if !compactLabel.isEmpty {
+                    Text(compactLabel).font(.caption2.monospacedDigit())
+                        .foregroundStyle(chat.contextWindow > 0 && meter.isWarn ? StatusPalette.warn : .secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Telemetry: context, cost, files touched, and the session id. Click for detail.")
+        .accessibilityLabel("Chat telemetry")
+        .popover(isPresented: $showDetail, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                detailRow
+                extra()
+            }
+            .padding(10)
+        }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatHeaderTelemetry")
+        if compact {
+            compactGlyph
+        } else {
+            detailRow
+        }
+    }
+
+    @ViewBuilder private var detailRow: some View {
         HStack(spacing: 6) {
             if let continuity = chat.cacheContinuity {
                 Label(continuity.shortLabel, systemImage: "arrow.triangle.2.circlepath")
