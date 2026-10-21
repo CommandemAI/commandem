@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1391,6 +1392,12 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		err = agents.ChatViaAgent(ctx, agent, opts, in, out)
 	}
 	if err != nil && ctx.Err() == nil {
+		// A successful startup privacy event is already safe and complete. Its
+		// returned cause remains available to CLI callers, not for re-encoding.
+		var emitted interface{ PrivacyChatEventEmitted() bool }
+		if errors.As(err, &emitted) && emitted.PrivacyChatEventEmitted() {
+			return
+		}
 		// The stream already started (status 200 sent), so surface the error as
 		// a final NDJSON error event rather than an HTTP code.
 		enc := json.NewEncoder(fw)
