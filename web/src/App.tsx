@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, loadStoredToken } from "./api/client";
-import type { HealthResponse, InboxResponse, ProjectDetail, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
+import type { HealthResponse, InboxResponse, ProjectDetail, ProjectDiffResponse, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
 import { NavTabs } from "./components/NavTabs";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
 import { parsePairingCode } from "./state/pairing";
@@ -10,6 +10,7 @@ import { toastSignal } from "./state/toast";
 import { useIsWide } from "./state/useIsWide";
 import { AuthScreen } from "./screens/AuthScreen";
 import { ChatScreen } from "./screens/ChatScreen";
+import { createProjectDiffResource, DiffScreen } from "./screens/DiffScreen";
 import { InboxScreen } from "./screens/InboxScreen";
 import { PairScreen } from "./screens/PairScreen";
 import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
@@ -169,6 +170,12 @@ function AuthenticatedApp(props: {
     });
   }, [api, projectName]);
 
+  const diffProjectName = route.screen === "diff" ? route.project : null;
+  const diffResource = useMemo((): PolledResource<ProjectDiffResponse> | null => {
+    if (!diffProjectName) return null;
+    return createProjectDiffResource(api, diffProjectName);
+  }, [api, diffProjectName]);
+
   // The Chat project picker needs the flat project list; derived from the
   // SAME status resource everything else already polls (no new fetch).
   // A plain useMemo only recomputes on resource IDENTITY change, so this
@@ -203,6 +210,7 @@ function AuthenticatedApp(props: {
           {route.screen === "project" && projectResource && (
             <ProjectDetailScreen api={api} name={route.name} resource={projectResource} />
           )}
+          {route.screen === "diff" && diffResource && <DiffScreen project={route.project} resource={diffResource} />}
           {route.screen === "chat" && (
             <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} />
           )}

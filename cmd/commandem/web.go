@@ -561,6 +561,7 @@ var webRoutes = []webRoute{
 	{http.MethodGet, "/api/status", false, (*webServer).handleStatus},
 	{http.MethodGet, "/api/project", false, (*webServer).handleProject},
 	{http.MethodGet, "/api/project/news", false, (*webServer).handleProjectNews},
+	{http.MethodGet, "/api/project/diff", false, (*webServer).handleProjectDiff},
 	{http.MethodGet, "/api/queue", false, (*webServer).handleQueue},
 	// /api/swarms + /api/swarm are read-only (S11): no action parameter
 	// exists on either route, so nothing here can launch, stop, kill,
