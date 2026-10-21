@@ -10,6 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/rules"
@@ -349,4 +350,34 @@ func TestInboxKindsMatchContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSetEqual(t, "inbox_kinds", AllInboxKinds(), v.InboxKinds)
+}
+
+// TestMissionStepVocabMatchesContract pins internal/missionstep's
+// Step/Trust/Source closed vocabularies (Mission m-fed79cd3 Slice 1/3: the
+// derived Mission step track) against contract/vocab.json's mission_steps/
+// mission_trust/mission_verify_sources arrays, the same lockstep pattern
+// every other wire vocabulary in this file uses. No Swift mirror exists
+// yet (the Mission's owner-approved launch scope is Roadmap + Receipts
+// Go/JSON only, chat chip/Swarms/web/iOS deferred -- see docs/
+// design-mission-phase-trust.md's "Owner decisions, resolved") and
+// WireVocabTests' fixture struct does not decode these keys, so adding
+// them here does not require (or break) a Swift-side addition; add one
+// only if a future Swift consumer needs it and WireVocabTests would
+// otherwise fail.
+func TestMissionStepVocabMatchesContract(t *testing.T) {
+	var v struct {
+		MissionSteps         []string `json:"mission_steps"`
+		MissionTrust         []string `json:"mission_trust"`
+		MissionVerifySources []string `json:"mission_verify_sources"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "mission_steps", missionstep.Steps(), v.MissionSteps)
+	assertSetEqual(t, "mission_trust", missionstep.Trusts(), v.MissionTrust)
+	assertSetEqual(t, "mission_verify_sources", missionstep.Sources(), v.MissionVerifySources)
 }

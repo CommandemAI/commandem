@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
@@ -85,6 +86,31 @@ func TestReceiptSummaryFieldsExistOnRealReceipt(t *testing.T) {
 		}
 		if sf.kind != rf.kind {
 			t.Errorf("kind for %q: contract.ReceiptSummary.%s is %s, agents.Receipt.%s is %s", name, sf.goName, sf.kind, rf.goName, rf.kind)
+		}
+	}
+}
+
+// TestMissionStepFieldsExistOnRealResult is ONE-DIRECTIONAL by design
+// (see contract.MissionStep's doc comment: it is a documented SUBSET of
+// missionstep.Result, deliberately omitting GateResult -- a hover/context-
+// menu-only payload per the progressive-disclosure render doctrine, not
+// one a mobile client renders always-visible). Every field this package
+// claims must really exist, with the same JSON tag and kind, on the real
+// missionstep.Result, so a rename there is still caught.
+func TestMissionStepFieldsExistOnRealResult(t *testing.T) {
+	wireFields := jsonFields(reflect.TypeOf(contract.MissionStep{}))
+	realFields := jsonFields(reflect.TypeOf(missionstep.Result{}))
+	for name, wf := range wireFields {
+		rf, ok := realFields[name]
+		if !ok {
+			t.Errorf("contract.MissionStep field %s (json %q) has no missionstep.Result counterpart -- it describes a field missionstep.Result doesn't have", wf.goName, name)
+			continue
+		}
+		if wf.tag != rf.tag {
+			t.Errorf("json tag for %q: contract.MissionStep.%s has %q, missionstep.Result.%s has %q", name, wf.goName, wf.tag, rf.goName, rf.tag)
+		}
+		if wf.kind != rf.kind {
+			t.Errorf("kind for %q: contract.MissionStep.%s is %s, missionstep.Result.%s is %s", name, wf.goName, wf.kind, rf.goName, rf.kind)
 		}
 	}
 }

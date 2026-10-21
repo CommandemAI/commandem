@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/workspace"
@@ -597,10 +598,24 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			ms[i].DesignInfo = designs[i].DesignInfo
 		}
 
+		// Mission m-fed79cd3 Slice 3: the additive, derived `step` per Mission
+		// (how far the REAL work has gotten, independent of Status). Gathered
+		// once per invocation, never once per Mission.
+		stepEvidence := loadMissionStepEvidence()
+		steps := missionstep.DeriveAll(cfg, missions, stepEvidence, missionStepBranch(cfg.WorkingDir))
+		if sharedSource != "" {
+			sharedProj := registry.ProjectConfig{Name: sharedSource, WorkingDir: sharedWorkingDir}
+			for id, r := range missionstep.DeriveAll(sharedProj, sharedBaseMissions, stepEvidence, missionStepBranch(sharedWorkingDir)) {
+				if _, exists := steps[id]; !exists {
+					steps[id] = r
+				}
+			}
+		}
+
 		out := map[string]any{
 			"project":   cfg.Name,
 			"campaigns": ms,
-			"missions":  mission,
+			"missions":  attachMissionSteps(mission, steps),
 			"next":      roadmapNextAction(displayRoad),
 		}
 		attachExperimentLinks(out, links)
@@ -1364,7 +1379,10 @@ func roadmapBoardOutput(jsonOut bool) int {
 		if campaigns == nil {
 			campaigns = []roadmap.CampaignCard{}
 		}
-		out := map[string]any{"missions": cards, "campaigns": campaigns}
+		// Mission m-fed79cd3 Slice 3: additive `step` per card, grouped by
+		// owning project so a fleet-wide board render still does one `git
+		// log` per PROJECT, not per Mission (attachCardSteps).
+		out := map[string]any{"missions": attachCardSteps(cards, loadMissionStepEvidence()), "campaigns": campaigns}
 		attachExperimentLinks(out, links)
 		return emitJSON(out)
 	}

@@ -1,0 +1,118 @@
+package missionstep
+
+import (
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
+)
+
+// LaneIndex builds the map[MissionRef][]operation.Lane every Input needs,
+// from every lane in every currently-stored operation. Build this ONCE per
+// invocation (operation.Open().List()), never once per project or Mission
+// -- operations are fleet-wide, not scoped to one project, so there is
+// nothing to repeat per project.
+func LaneIndex(ops []*operation.Operation) map[string][]operation.Lane {
+	idx := map[string][]operation.Lane{}
+	for _, op := range ops {
+		if op == nil {
+			continue
+		}
+		for _, stage := range op.Stages {
+			for _, lane := range stage.Lanes {
+				if lane.MissionRef == "" {
+					continue
+				}
+				idx[lane.MissionRef] = append(idx[lane.MissionRef], lane)
+			}
+		}
+	}
+	return idx
+}
+
+// RunsForProject/ReceiptsForProject/AnchorsForProject filter already-loaded,
+// fleet-wide evidence down to one project. The caller loads each store
+// ONCE per invocation (agents.LoadStore().ListRuns(), agents.
+// RecentReceipts(0), sessiongraph.LoadAnchors()) and reuses the same lists
+// across every project being rendered -- never once per Mission, which
+// would reintroduce the per-Mission-subprocess mistake in memory instead
+// of on disk.
+func RunsForProject(runs []*agents.AgentRun, project string) []agents.AgentRun {
+	out := make([]agents.AgentRun, 0)
+	for _, r := range runs {
+		if r != nil && r.Project == project {
+			out = append(out, *r)
+		}
+	}
+	return out
+}
+
+func ReceiptsForProject(receipts []agents.Receipt, project string) []agents.Receipt {
+	out := make([]agents.Receipt, 0)
+	for _, r := range receipts {
+		if r.Project == project {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func AnchorsForProject(anchors []sessiongraph.Anchor, project string) []sessiongraph.Anchor {
+	out := make([]sessiongraph.Anchor, 0)
+	for _, a := range anchors {
+		if a.Project == project {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// Evidence is the fleet-wide evidence a caller loads once per invocation
+// (not once per project) before calling DeriveAll per project.
+type Evidence struct {
+	Runs          []*agents.AgentRun
+	Receipts      []agents.Receipt
+	Anchors       []sessiongraph.Anchor
+	LaneByMission map[string][]operation.Lane
+}
+
+// DeriveAll computes Step for every Mission of ONE project in one pass:
+// filters the project's runs/receipts/anchors from the already-loaded
+// fleet-wide Evidence, resolves Land evidence with ONE `git log` call
+// (LandEvidenceSet), then calls Derive once per Mission against the
+// shared evidence. This is the shape every call site (`roadmap <project>
+// --json`, `roadmap --board --json`, /api/roadmap) uses, rather than a
+// per-Mission git/store read -- see the Performance measurement in this
+// Mission's commit for the numbers that convicted batching.
+//
+// Land evidence is best-effort: a project whose working_dir is not a git
+// repo (or is unreadable) renders with no Land evidence for any of its
+// Missions rather than failing the whole roadmap -- the same
+// offline-tolerant posture `commandem fleet`'s node pulls use.
+func DeriveAll(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, branch string) map[string]Result {
+	land, _ := LandEvidenceSet(project.WorkingDir, branch)
+	runs := RunsForProject(ev.Runs, project.Name)
+	receipts := ReceiptsForProject(ev.Receipts, project.Name)
+	anchors := AnchorsForProject(ev.Anchors, project.Name)
+
+	out := make(map[string]Result, len(missions))
+	for _, m := range missions {
+		if m.Id == "" {
+			continue
+		}
+		li := LandInfo{}
+		if sha, ok := land[m.Id]; ok {
+			li.Landed, li.SHA = true, sha
+		}
+		out[m.Id] = Derive(Input{
+			Project:       project,
+			Mission:       m,
+			Runs:          runs,
+			Receipts:      receipts,
+			Anchors:       anchors,
+			LaneByMission: ev.LaneByMission,
+			Land:          li,
+		})
+	}
+	return out
+}
