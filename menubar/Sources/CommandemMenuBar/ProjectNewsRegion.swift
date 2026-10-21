@@ -15,38 +15,98 @@ struct ProjectNewsViewConfiguration {
 final class ProjectNewsDocumentMemo {
     private var snapshot: String?
     private var foreground: String?
+    private var filterKey: String?
     private var document: NSAttributedString?
 
-    func text(for value: ProjectNewsSnapshot) -> NSAttributedString {
+    /// `rows` is the CALLER's already-filtered row list (the significance
+    /// filter lives in the view -- see `ProjectNewsCard.filteredRows` --
+    /// not here), and `filterKey` identifies that filter state so a filter
+    /// change invalidates the memo exactly like a theme change already
+    /// does. `onRow`'s index therefore indexes `rows`, not the unfiltered
+    /// snapshot -- callers must resolve a tap against the SAME `rows` they
+    /// passed in, never `snapshot.rows` directly.
+    func text(for value: ProjectNewsSnapshot, rows: [ProjectNewsRow], filterKey: String) -> NSAttributedString {
         let palette = ThemeStore.current?.foreground
-        if snapshot == value.response.snapshotId, foreground == palette, let document { return document }
+        if snapshot == value.response.snapshotId, foreground == palette,
+           self.filterKey == filterKey, let document { return document }
         let primary = palette.flatMap { NSColor(hex: $0) } ?? NSColor.labelColor
+        // `NSColor.labelColor.withAlphaComponent(_:)` does NOT reliably
+        // re-resolve its dynamic (light/dark) provider when the result is
+        // later drawn under a DIFFERENT effective appearance than the one
+        // active at construction time -- it can freeze to whatever shade
+        // was current when the alpha copy was made. Observed concretely:
+        // this memo's own TITLE text (plain `primary`, no alpha) correctly
+        // reads black-on-light / white-on-dark, but the meta line and the
+        // dimmed maintenance title (`primary.withAlphaComponent(...)`) went
+        // NEAR-INVISIBLE in light mode (owner screenshot, 2026-10-20) --
+        // the exact pattern of a frozen dynamic color. A hex-derived THEME
+        // color is already a concrete RGB value, so alpha-blending it is
+        // safe; only the no-theme fallback needs AppKit's own semantic
+        // grays instead, which adapt correctly because they're never run
+        // through withAlphaComponent at all.
+        let secondary = palette.flatMap { NSColor(hex: $0)?.withAlphaComponent(0.65) } ?? NSColor.secondaryLabelColor
+        let dimmedTitle = palette.flatMap { NSColor(hex: $0)?.withAlphaComponent(0.55) } ?? NSColor.tertiaryLabelColor
         let output = NSMutableAttributedString(string: "")
         let titleStyle = NSMutableParagraphStyle()
         titleStyle.lineBreakMode = .byTruncatingTail
         titleStyle.paragraphSpacing = 1
         let metaStyle = titleStyle.mutableCopy() as! NSMutableParagraphStyle
         metaStyle.paragraphSpacing = 6
-        for (index, row) in value.rows.prefix(5).enumerated() {
+        for (index, row) in rows.prefix(5).enumerated() {
             let title = ProjectNewsText.slice(row.event.title, bytes: 1024).value
             let kind = ProjectNewsText.slice(row.event.kind, bytes: 64).value
-            let time = ProjectNewsText.slice(row.event.ts, bytes: 96).value
+            let rawTime = ProjectNewsText.slice(row.event.ts, bytes: 96).value
+            let parsedTime = ActivityFeedView.parseISO(rawTime)
+            // Plain-language relative time ("10h ago"), the same rendering
+            // the Home feed uses -- a raw ISO timestamp ("2026-10-20T16:00:
+            // 00Z") is dev-speak the owner should never have to read (report
+            // 2026-10-20). The absolute time survives as a hover tooltip
+            // (NSAttributedString.Key.toolTip, a real NSTextView attribute)
+            // rather than disappearing, and an unparseable ts degrades to
+            // the raw bounded string rather than showing nothing.
+            let time: String = {
+                guard parsedTime != nil else { return rawTime }
+                let rel = ActivityEventRow.relAge(rawTime)
+                return rel == "now" ? rel : rel + " ago"
+            }()
+            let absoluteTime = parsedTime?.formatted(date: .abbreviated, time: .shortened) ?? rawTime
+            // This wire type has no `significance` field yet (it's Go-
+            // generated and that field lands separately), so classify from
+            // the same title/kind/ok heuristic the Home feed falls back to
+            // -- one shared rule, never a second copy that can drift.
+            let classification = ActivitySignificance.classify(kind: row.event.kind, title: row.event.title,
+                                                                ok: row.event.ok, significance: nil)
+            // Routine maintenance reads at reduced weight. The Home feed
+            // collapses a run of these into one group row; here the
+            // existing 5-row cap already bounds the noise, so dimming is
+            // the proportionate fix rather than adding a second collapse.
+            let titleColor = classification == .maintenance ? dimmedTitle : primary
             // Opaque local row links never attach an unbounded raw URL or
             // interpret a timestamp-based legacy ID as a Replay run identity.
             let link = URL(string: "news-row://record/\(index)")!
             output.append(NSAttributedString(string: (title.isEmpty ? "Recorded update" : title) + "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 11, weight: .medium),
-                .foregroundColor: primary, .paragraphStyle: titleStyle, .link: link,
+                .foregroundColor: titleColor, .paragraphStyle: titleStyle, .link: link,
             ]))
-            let result = row.event.ok.map { $0 ? " · Successful" : " · Needs attention" } ?? ""
+            let result: String
+            if let ok = row.event.ok {
+                result = ok ? " · Successful" : " · Needs attention"
+            } else if classification == .attention {
+                // No ok field at all, but the heuristic itself flagged it
+                // (e.g. a check title naming a failure/error/recovery).
+                result = " · Needs attention"
+            } else {
+                result = ""
+            }
             output.append(NSAttributedString(string: time + " · " + kind + result + "\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 9), .foregroundColor: primary.withAlphaComponent(0.65),
-                .paragraphStyle: metaStyle, .link: link,
+                .font: NSFont.systemFont(ofSize: 9), .foregroundColor: secondary,
+                .paragraphStyle: metaStyle, .link: link, .toolTip: absoluteTime,
             ]))
         }
         precondition(output.string.utf8.count <= 8192)
         let frozen = NSAttributedString(attributedString: output)
-        snapshot = value.response.snapshotId; foreground = palette; document = frozen
+        snapshot = value.response.snapshotId; foreground = palette
+        self.filterKey = filterKey; document = frozen
         return frozen
     }
 }
@@ -204,8 +264,7 @@ struct ProjectNewsRegion: View {
                 HStack {
                     Label("Project news", systemImage: "newspaper").font(.caption.weight(.semibold))
                     Spacer()
-                    Text(mount.state?.scope == scope && mount.state?.unavailable == .busy
-                         ? "Busy — try again" : "Not available yet").font(.caption2).foregroundStyle(.secondary)
+                    Text(fallbackCopy(scope: scope)).font(.caption2).foregroundStyle(.secondary)
                     Button("Retry") { mount.retry() }.buttonStyle(.borderless)
                 }.padding(Space.sm)
             }
@@ -220,6 +279,16 @@ struct ProjectNewsRegion: View {
         .task(id: scope) { mount.configure(project: project, executable: executable, sessions: sessions) }
         .onDisappear { mount.stop(reason: "onDisappear") }
     }
+
+    /// The typed reason, when one is known for THIS scope; otherwise a
+    /// neutral "not ready yet" (covers a stale/mismatched scope and the
+    /// not-yet-acquired state, neither of which is a real failure to name).
+    private func fallbackCopy(scope: ProjectNewsMount.Scope) -> String {
+        guard mount.state?.scope == scope, let unavailable = mount.state?.unavailable else {
+            return "Not available yet"
+        }
+        return unavailable.copy
+    }
 }
 
 @MainActor
@@ -230,6 +299,21 @@ private struct ProjectNewsCard: View {
     @State private var memo = ProjectNewsDocumentMemo()
     @State private var selected: ProjectNewsRow?
     @State private var showingCompactNews = false
+
+    // The same compact significance filter as the Home feed (owner request
+    // 2026-10-20), scoped to the news region globally rather than per
+    // project -- there is no per-project knob here since the region is
+    // already one project. Persisted once per change via @AppStorage, never
+    // on a hot path (the filter only changes on a tap).
+    @AppStorage("commandem.news.significanceFilter") private var significanceFilterRaw = ActivitySignificanceFilter.all.rawValue
+    @AppStorage("commandem.news.showMaintenance") private var showMaintenance = true
+    private var significanceFilter: ActivitySignificanceFilter {
+        ActivitySignificanceFilter(rawValue: significanceFilterRaw) ?? .all
+    }
+    private var filteredRows: [ProjectNewsRow] {
+        guard let snapshot = reader.displayed else { return [] }
+        return significanceFilter.filterProjectNewsRows(snapshot.rows, showMaintenance: showMaintenance)
+    }
 
     var body: some View {
         let _ = RenderWatch.tick("ProjectNewsCard")
@@ -268,18 +352,61 @@ private struct ProjectNewsCard: View {
                         .accessibilityIdentifier("project.news.apply")
                 }
             }.frame(height: 18)
+            significanceFilterRow
             document.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text("Recent retained activity · Older paging unavailable")
+            Text("Recent activity")
                 .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).frame(height: 12)
         }.padding(Space.sm)
     }
+
+    // Plain Buttons, never a Picker (render doctrine -- an AppKitPopUpAdaptor
+    // re-synced on every eager build; see RenderStormGuardTests). No
+    // `systemImage:` here either since this sits in an ordinary view body,
+    // not eager Menu content, but staying consistent with the Home feed's
+    // text-only pills keeps the two surfaces visually matched.
+    private var significanceFilterRow: some View {
+        HStack(spacing: 4) {
+            ForEach(ActivitySignificanceFilter.allCases, id: \.self) { f in
+                let on = significanceFilter == f
+                Button { significanceFilterRaw = f.rawValue } label: {
+                    Text(f.label).font(.caption2)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(on ? Color.accentColor : Color.secondary.opacity(0.1), in: Capsule())
+                        .foregroundStyle(on ? Color.white : .secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+            Spacer(minLength: 4)
+            Button { showMaintenance.toggle() } label: {
+                Text("Show maintenance").font(.caption2)
+                    .foregroundStyle(showMaintenance ? .secondary : Color.secondary.opacity(0.5))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(showMaintenance ? [.isSelected] : [])
+            .help(showMaintenance ? "Routine maintenance commits are shown, dimmed"
+                  : "Routine maintenance commits are hidden")
+        }
+        .frame(height: 18)
+    }
+
     @ViewBuilder private var document: some View {
-        if let snapshot = reader.displayed, !snapshot.rows.isEmpty {
-            ProjectNewsDocumentView(text: memo.text(for: snapshot), onRow: { index in
-                if snapshot.rows.indices.contains(index) { selected = snapshot.rows[index] }
-            })
+        if let snapshot = reader.displayed {
+            let rows = filteredRows
+            if !rows.isEmpty {
+                ProjectNewsDocumentView(
+                    text: memo.text(for: snapshot, rows: rows,
+                                   filterKey: "\(significanceFilter.rawValue)|\(showMaintenance)"),
+                    onRow: { index in if rows.indices.contains(index) { selected = rows[index] } })
+            } else if snapshot.rows.isEmpty {
+                Text("No retained updates for this project.")
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Text("No events match this filter.")
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         } else {
-            Text(reader.displayed != nil ? "No retained updates for this project." : "Waiting for project news…")
+            Text("Waiting for project news…")
                 .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

@@ -37,6 +37,31 @@ struct ActivityFeedView: View {
     @AppStorage("commandem.feed.hiddenKinds") private var hiddenKindsRaw = ""
     @AppStorage("commandem.feed.signalOnly") private var signalOnly = true
 
+    // Significance filtering (owner request 2026-10-20), on top of the
+    // existing kind-hiding/signal curation above: a THIRD, orthogonal knob
+    // over the classification `ActivitySignificance` already computes.
+    // Client-side only -- a parallel Go lane is adding matching CLI flags,
+    // but this filter never depends on them. Default is "All" + maintenance
+    // shown-but-collapsed, i.e. byte-identical to the behavior already
+    // built, so upgrading never silently narrows anyone's feed.
+    @AppStorage("commandem.feed.significanceFilter") private var significanceFilterRaw = ActivitySignificanceFilter.all.rawValue
+    @AppStorage("commandem.feed.showMaintenance") private var showMaintenance = true
+    // Empty = every project. Home-only (the project-news region is already
+    // scoped to one project, so it has no equivalent knob).
+    @AppStorage("commandem.feed.projectFilter") private var projectFilterRaw = ""
+
+    private var significanceFilter: ActivitySignificanceFilter {
+        ActivitySignificanceFilter(rawValue: significanceFilterRaw) ?? .all
+    }
+
+    /// Every project name present in the CURRENT fetch, sorted -- the
+    /// per-project filter's menu options. Derived from `events`, not a
+    /// separate fetch; cheap (at most a few dozen entries) and recomputed
+    /// only when the feed itself reloads, not on a hot path.
+    private var projectsInFeed: [String] {
+        Array(Set(events.map(\.project))).sorted()
+    }
+
     private var hiddenKinds: Set<String> {
         Set(hiddenKindsRaw.split(separator: ",").map(String.init)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -85,11 +110,60 @@ struct ActivityFeedView: View {
         return (shown, byKind.count - shown.count)
     }
 
+    /// The SECOND, orthogonal filter stage: significance selection + the
+    /// maintenance toggle + an optional per-project scope, applied AFTER
+    /// `visible()`'s kind-hiding/signal curation. Pure, so the composed
+    /// behavior (including "All + maintenance shown" being a no-op, byte-
+    /// identical to pre-filter behavior) has a contract a test can hold.
+    static func applySignificanceFilter(_ events: [CommandemActivity.Event],
+                                        filter: ActivitySignificanceFilter,
+                                        showMaintenance: Bool,
+                                        project: String) -> [CommandemActivity.Event] {
+        events.filter { e in
+            (project.isEmpty || e.project == project)
+                && filter.admits(e.classifiedSignificance, showMaintenance: showMaintenance)
+        }
+    }
+
+    /// Folds consecutive MAINTENANCE-classified events of the SAME KIND, on
+    /// the SAME day, into one collapsed summary row -- the "12 maintenance
+    /// commits" row that expands in place. A feature/attention event, a kind
+    /// change, or a day boundary always breaks a run (a maintenance group
+    /// must never swallow a day separator), and a lone maintenance event
+    /// never collapses by itself -- "1 maintenance commit" is not a
+    /// simplification. Pure, so the collapse has a contract a test can hold.
+    static func groupedForDisplay(_ events: [CommandemActivity.Event]) -> [ActivityFeedRow] {
+        var out: [ActivityFeedRow] = []
+        var run: [CommandemActivity.Event] = []
+        func flush() {
+            if run.count > 1 { out.append(.maintenanceGroup(kind: run[0].kind, events: run)) }
+            else if let only = run.first { out.append(.single(only)) }
+            run = []
+        }
+        for e in events {
+            // `run` can hold a single NON-maintenance event too (the pending
+            // buffer before it flushes as its own `.single` row), so the
+            // "same kind" / "same day" checks alone are not enough --
+            // without this, a lone feature event sitting in `run` could be
+            // wrongly absorbed into the NEXT maintenance event's group.
+            let continuesRun = e.classifiedSignificance == .maintenance
+                && run.last?.classifiedSignificance == .maintenance
+                && run.last?.kind == e.kind
+                && run.last.map { dayKey($0.ts) == dayKey(e.ts) } == true
+            if continuesRun { run.append(e) } else { flush(); run = [e] }
+        }
+        flush()
+        return out
+    }
+
     var body: some View {
         let split = Self.visible(events, hidden: hiddenKinds,
                                  signalOnly: signalOnly, significant: isSignificant)
         let shown = split.shown
         let hiddenCount = split.curated
+        let filtered = Self.applySignificanceFilter(shown, filter: significanceFilter,
+                                                     showMaintenance: showMaintenance,
+                                                     project: projectFilterRaw)
         return VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 SectionHeader("Feed")
@@ -101,7 +175,7 @@ struct ActivityFeedView: View {
                 .help("Refresh the feed")
             }
 
-            if !events.isEmpty { filterChips }
+            if !events.isEmpty { combinedFilterRow }
 
             if loading && events.isEmpty {
                 ProgressView().controlSize(.small)
@@ -119,28 +193,43 @@ struct ActivityFeedView: View {
                          : "No events — \(hiddenKinds.count) event type(s) are hidden.")
                         .foregroundStyle(.secondary).font(.callout)
                 }
+            } else if filtered.isEmpty {
+                // The kind/signal curation above left events, but the
+                // significance/project filter excludes all of them --
+                // distinct from "Nothing notable" so a "0 of N" state is
+                // never confused with a quiet day.
+                Text("No events match this filter.")
+                    .foregroundStyle(.secondary).font(.callout)
+                resetSignificanceFilterButton
             } else {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { idx, e in
-                    if idx == 0 || Self.dayKey(e.ts) != Self.dayKey(shown[idx - 1].ts) {
-                        DaySeparator(label: Self.dayLabel(e.ts))
+                let rows = Self.groupedForDisplay(filtered)
+                ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
+                    if idx == 0 || Self.dayKey(row.ts) != Self.dayKey(rows[idx - 1].ts) {
+                        DaySeparator(label: Self.dayLabel(row.ts))
                             .padding(.top, idx == 0 ? 0 : Space.sm)
                     }
-                    ActivityEventRow(
-                        event: e,
-                        avatar: avatarFields(for: e.project),
-                        isComposing: commentingOn == e.id,
-                        onOpenDetail: { detailEvent = e },
-                        onStartComment: { commentingOn = e.id },
-                        onCancelComment: { if commentingOn == e.id { commentingOn = nil } },
-                        onSubmitComment: { text in Task { await submit(eventID: e.id, text: text) } })
-                        // .equatable() makes SwiftUI actually CALL the row's ==
-                        // (which excludes the closures) -- without it the fresh
-                        // per-parent-render closures defeat the default diff and
-                        // every row re-renders on every parent pass. The live
-                        // harness caught this as a 120x/s ActivityEventRow storm
-                        // under real data (60 events); the fixture set was too
-                        // small to trip it.
-                        .equatable()
+                    switch row {
+                    case .single(let e):
+                        ActivityEventRow(
+                            event: e,
+                            avatar: avatarFields(for: e.project),
+                            isComposing: commentingOn == e.id,
+                            onOpenDetail: { detailEvent = e },
+                            onStartComment: { commentingOn = e.id },
+                            onCancelComment: { if commentingOn == e.id { commentingOn = nil } },
+                            onSubmitComment: { text in Task { await submit(eventID: e.id, text: text) } })
+                            // .equatable() makes SwiftUI actually CALL the row's ==
+                            // (which excludes the closures) -- without it the fresh
+                            // per-parent-render closures defeat the default diff and
+                            // every row re-renders on every parent pass. The live
+                            // harness caught this as a 120x/s ActivityEventRow storm
+                            // under real data (60 events); the fixture set was too
+                            // small to trip it.
+                            .equatable()
+                    case .maintenanceGroup(let kind, let events):
+                        MaintenanceGroupRow(kind: kind, events: events, onOpenDetail: { detailEvent = $0 })
+                            .equatable()
+                    }
                 }
                 // Fold routine updates away by default; let the user expand them.
                 if signalOnly, hiddenCount > 0 {
@@ -161,52 +250,122 @@ struct ActivityFeedView: View {
         }
     }
 
-    // Chips are SHOW/HIDE toggles now, not a single-select filter, and every
-    // chip shows its COUNT. Two changes in one: you can build the feed you
-    // actually want (hide check noise, keep deploys) instead of narrowing to
-    // one kind at a time, and the counts make the chips informative on their
-    // own -- "3 deploys today" is worth knowing before you click anything.
-    // Every known kind is listed even at zero, so hiding a kind does not make
-    // its chip vanish and strand the preference somewhere unreachable.
-    private var filterChips: some View {
+    // ONE merged filter row (owner feedback 2026-10-20: two stacked rows --
+    // kind chips and the significance pills -- read as clutter). LEFT: the
+    // significance segments + the maintenance toggle, the controls reached
+    // for most often. RIGHT: a single "Filter" menu pill holding everything
+    // else (kind show/hide, curation mode, project scope), badged with a
+    // count when kinds have been narrowed. Every control is a plain
+    // Button/Menu, never a SwiftUI Picker -- the render doctrine: a Picker
+    // is an AppKitPopUpAdaptor re-synced on every eager build, expensive in
+    // a view that re-renders on every feed poll.
+    private var combinedFilterRow: some View {
         HStack(spacing: 6) {
-            ForEach(ActivityFeedView.kindOrder, id: \.self) { k in
-                chip(k, events.filter { $0.kind == k }.count)
+            ForEach(ActivitySignificanceFilter.allCases, id: \.self) { f in
+                significancePill(f)
             }
+            maintenanceToggle
             Spacer(minLength: 0)
-            Button { signalOnly.toggle() } label: {
-                Label(signalOnly ? "Signal" : "Everything",
-                      systemImage: signalOnly ? "line.3.horizontal.decrease.circle.fill"
-                                              : "line.3.horizontal.circle")
-                    .font(.caption2)
-            }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
-            .help(signalOnly
-                  ? "Showing failures, recoveries, deploys, runs and commits. Click for everything."
-                  : "Showing every event. Click to curate down to the significant ones.")
+            filterMenu
         }
     }
 
-    private func chip(_ kind: String, _ count: Int) -> some View {
-        let on = !hiddenKinds.contains(kind)
-        let tint = ActivityKind.color(for: kind)
-        return Button { toggleKind(kind) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: ActivityKind.glyph(for: kind)).font(.system(size: 8))
-                Text(kind.capitalized).font(.caption2)
-                if count > 0 {
-                    Text("\(count)").font(.caption2.monospacedDigit())
-                        .opacity(on ? 0.85 : 0.5)
-                }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(on ? tint : Color.secondary.opacity(0.12), in: Capsule())
-            .foregroundStyle(on ? Color.white : .secondary)
-            .opacity(on ? 1 : 0.6)
+    private func significancePill(_ f: ActivitySignificanceFilter) -> some View {
+        let on = significanceFilter == f
+        return Button { significanceFilterRaw = f.rawValue } label: {
+            Text(f.label).font(.caption2)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(on ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
+                .foregroundStyle(on ? Color.white : .secondary)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? [.isSelected] : [])
-        .help(on ? "Hide \(kind) events" : "Show \(kind) events")
+        .help("Show: \(f.label)")
+    }
+
+    private var maintenanceToggle: some View {
+        Button { showMaintenance.toggle() } label: {
+            Text("Show maintenance").font(.caption2)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(showMaintenance ? Color.secondary.opacity(0.12) : Color.clear, in: Capsule())
+                .foregroundStyle(showMaintenance ? Color.secondary : Color.secondary.opacity(0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(showMaintenance ? [.isSelected] : [])
+        .help(showMaintenance ? "Routine maintenance commits are shown, collapsed, under All"
+              : "Routine maintenance commits are hidden")
+    }
+
+    // A TEXT checkmark, not an SF Symbol: a Menu builds its content eagerly,
+    // and a `systemImage:` label inside that content resolves an uncached
+    // per-item accessibility description on every evaluation (storm class 9;
+    // see RenderStormGuardTests.testMenuContentAvoidsSymbolLabelsEverywhere,
+    // and ChatComposerClusters.menuItemLabel for the established pattern).
+    private func filterMenuItemLabel(_ title: String, selected: Bool) -> Text {
+        Text(selected ? "✓ \(title)" : "   \(title)")
+    }
+
+    /// Kind show/hide, curation mode, and the project scope, all under one
+    /// menu pill. The pill's own label carries a count badge once a kind
+    /// has been hidden, so the narrowing is visible without opening it.
+    private var filterMenu: some View {
+        Menu {
+            ForEach(ActivityFeedView.kindOrder, id: \.self) { k in
+                let count = events.filter { $0.kind == k }.count
+                Button { toggleKind(k) } label: {
+                    filterMenuItemLabel("\(ActivityKind.label(for: k)) (\(count))", selected: !hiddenKinds.contains(k))
+                }
+            }
+            Divider()
+            Button { signalOnly.toggle() } label: {
+                filterMenuItemLabel("Signal only (hide routine checks)", selected: signalOnly)
+            }
+            if projectsInFeed.count > 1 {
+                Divider()
+                Button { projectFilterRaw = "" } label: {
+                    filterMenuItemLabel("All projects", selected: projectFilterRaw.isEmpty)
+                }
+                ForEach(projectsInFeed, id: \.self) { p in
+                    Button { projectFilterRaw = p } label: {
+                        filterMenuItemLabel(p, selected: projectFilterRaw == p)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text("Filter").font(.caption2)
+                if !hiddenKinds.isEmpty {
+                    Text("\(hiddenKinds.count)").font(.caption2.monospacedDigit())
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(Color.white.opacity(0.3), in: Capsule())
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(isFilterNarrowed ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
+            .foregroundStyle(isFilterNarrowed ? Color.white : .secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Filter by kind, curation mode, or project")
+    }
+
+    /// Whether the Filter pill itself (kinds/signal/project -- NOT the
+    /// significance segments, which have their own always-visible pills)
+    /// differs from its defaults, so the pill can show it's narrowed even
+    /// before the menu is opened.
+    private var isFilterNarrowed: Bool {
+        !hiddenKinds.isEmpty || !projectFilterRaw.isEmpty || !signalOnly
+    }
+
+    private var resetSignificanceFilterButton: some View {
+        Button {
+            significanceFilterRaw = ActivitySignificanceFilter.all.rawValue
+            showMaintenance = true
+            projectFilterRaw = ""
+        } label: {
+            Label("Reset filter", systemImage: "xmark.circle").font(.caption2)
+        }
+        .buttonStyle(.borderless).foregroundStyle(.secondary)
     }
 
     // The reveal-the-routine-updates affordance, shown when curation hid some.
@@ -328,6 +487,30 @@ struct DaySeparator: View {
     }
 }
 
+/// One RENDERED row of the feed: either a single event, or a collapsed run
+/// of consecutive maintenance-classified events (see
+/// `ActivityFeedView.groupedForDisplay`). `ts` is the representative
+/// timestamp used for day-bucketing -- the newest event in the row, which
+/// for a group is always its first element (the source list is newest-first
+/// and a group never spans a day boundary).
+enum ActivityFeedRow: Equatable, Identifiable {
+    case single(CommandemActivity.Event)
+    case maintenanceGroup(kind: String, events: [CommandemActivity.Event])
+
+    var id: String {
+        switch self {
+        case .single(let e): return e.id
+        case .maintenanceGroup(let kind, let events): return "maint:\(kind):\(events.first?.id ?? "")"
+        }
+    }
+    var ts: String {
+        switch self {
+        case .single(let e): return e.ts
+        case .maintenanceGroup(_, let events): return events.first?.ts ?? ""
+        }
+    }
+}
+
 // The avatar identity fields a feed row needs, value-typed so the row stays
 // Equatable (project identity is stable, so it participates in ==).
 struct AvatarFields: Equatable {
@@ -358,7 +541,12 @@ struct ActivityEventRow: View, Equatable {
 
     // The kind's accent, with a pass/fail override when the event carries a
     // boolean outcome (a run/check/deploy). commits have no ok and keep violet.
+    // An ATTENTION classification forces the warning color even when `ok` is
+    // nil or true -- the Go lane can flag attention (e.g. a stalled session)
+    // without a pass/fail outcome field, and that still needs to read as a
+    // warning, not a routine commit.
     private var kindColor: Color {
+        if event.classifiedSignificance == .attention { return StatusPalette.bad }
         if let ok = event.ok { return ok ? StatusPalette.good : StatusPalette.bad }
         return ActivityKind.color(for: event.kind)
     }
@@ -394,7 +582,8 @@ struct ActivityEventRow: View, Equatable {
                         HStack(spacing: 6) {
                             Text(event.project).font(.callout.weight(.semibold))
                                 .lineLimit(1)
-                            KindPill(kind: event.kind, color: accent, ok: event.ok)
+                            KindPill(kind: event.kind, color: accent, ok: event.ok,
+                                     needsAttention: event.classifiedSignificance == .attention)
                             Spacer(minLength: 4)
                             Text(ActivityEventRow.relAge(event.ts)).font(.caption2)
                                 .foregroundStyle(.secondary).monospacedDigit()
@@ -407,6 +596,12 @@ struct ActivityEventRow: View, Equatable {
                             .font(.caption).foregroundStyle(.secondary)
                             .lineLimit(2).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
+                        // A commit the Go lane deduplicated across repos --
+                        // compact, so it reads as a footnote, not a second row.
+                        if let also = event.alsoIn, !also.isEmpty {
+                            Text(also.count == 1 ? "also in \(also[0])" : "also in \(also.count) projects")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
                         // "View on GitHub" for a commit whose repo has a GitHub
                         // remote (event.url set Go-side). A real Link so it
                         // opens the browser; kept small + secondary so the row
@@ -463,6 +658,19 @@ struct ActivityEventRow: View, Equatable {
                 .fill(accent.opacity(0.07))
                 .overlay(RoundedRectangle(cornerRadius: Radius.md).stroke(accent.opacity(0.14), lineWidth: 1))
         )
+        // The leading stripe is `RoundedRectangle().frame(width: 3)` with NO
+        // height given, so it fills whatever height is PROPOSED to it rather
+        // than matching its sibling content -- harmless while the row
+        // competes for scarce space, but with fewer rows on screen (e.g.
+        // three slots after maintenance collapsing, vs five before) the
+        // containing VStack hands each row a bigger proposed height, and the
+        // greedy stripe (then the HStack's own max-of-children sizing) pulls
+        // the WHOLE card up to match it -- a ~130pt card around two lines of
+        // text (owner report 2026-10-20). Pinning the row to its own content
+        // height, regardless of what the parent proposes, is the fix: this
+        // is the same "fixedSize caps a flexible leaf" idiom already used on
+        // the title/comment Text above, just applied to the whole row.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func fire() {
@@ -484,15 +692,77 @@ struct ActivityEventRow: View, Equatable {
     }
 }
 
+/// A collapsed run of routine maintenance events (docs/test/chore/style/
+/// refactor commits, or a routine check) -- "12 maintenance commits" that
+/// expands IN PLACE to the individual rows on tap, rather than disappearing
+/// behind the feed's separate "show N routine updates" curation fold.
+/// Equatable on kind + the member ids only (closures excluded), matching
+/// ActivityEventRow's pattern -- `expanded` is the row's OWN @State, which
+/// SwiftUI preserves across a parent re-render by row identity regardless.
+struct MaintenanceGroupRow: View, Equatable {
+    let kind: String
+    let events: [CommandemActivity.Event]
+    let onOpenDetail: (CommandemActivity.Event) -> Void
+
+    static func == (l: MaintenanceGroupRow, r: MaintenanceGroupRow) -> Bool {
+        l.kind == r.kind && l.events.map(\.id) == r.events.map(\.id)
+    }
+
+    @State private var expanded = false
+
+    private var noun: String {
+        let base = ActivityKind.label(for: kind).lowercased()
+        return events.count == 1 ? base : base + "s"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: ActivityKind.glyph(for: kind)).font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("\(events.count) maintenance \(noun)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 4).padding(.horizontal, Space.sm)
+            if expanded {
+                ForEach(events) { e in
+                    Button { onOpenDetail(e) } label: {
+                        Text(ActivityRefLink.attributed(e.title))
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, Space.sm + 18)
+                }
+                .padding(.bottom, 4)
+            }
+        }
+        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+}
+
 // A small colored capsule naming the event kind (Commit / Run / Check / Deploy),
 // or the pass/fail outcome when the event carries one.
 struct KindPill: View {
     let kind: String
     let color: Color
     let ok: Bool?
+    // The event's own classification overrides a passing `ok`: a run can
+    // exit 0 and still be the thing that needs you (a stalled session, a
+    // flagged check title with no ok field at all). Owner report
+    // 2026-10-20: a red "RUN OK" badge next to a red attention stripe read
+    // as contradictory -- the badge must never say OK in an attention color.
+    var needsAttention: Bool = false
 
     var body: some View {
         let text: String = {
+            if needsAttention { return "Needs you" }
             if let ok { return ok ? "\(ActivityKind.label(for: kind)) OK" : "\(ActivityKind.label(for: kind)) FAIL" }
             return ActivityKind.label(for: kind)
         }()

@@ -930,10 +930,16 @@ struct HomeFleetFeed: View {
     // command center reads as broken.
     static let sectionIDs = HomeWidgetRegistry.all.map(\.id)
     @AppStorage("commandem.homeWidgets") private var homeWidgetsRaw = ""
+    // Versioned default-visibility catch-up (HomeWidget.swift's
+    // `migratingDefaultVisibility`): tracks which such migrations this
+    // installation's saved layout has already had applied, so a later
+    // default-visibility change can reach an EXISTING layout once, without
+    // ever re-overriding a hide the user makes afterward.
+    @AppStorage(HomeLayout.migrationVersionKey) private var homeWidgetsMigrationVersion = 0
     @State private var editingLayout = false
     var fixtureEditLayout = false
 
-    private var layout: HomeLayout {
+    private var storedLayout: HomeLayout {
         if homeWidgetsRaw.isEmpty {
             return HomeLayout.migrate(
                 legacyOrder: UserDefaults.standard.string(forKey: "commandem.homeOrder") ?? "",
@@ -942,10 +948,33 @@ struct HomeFleetFeed: View {
         return HomeLayout(encoded: homeWidgetsRaw).normalized()
     }
 
+    // A pure read: applies any default-visibility migration newer than what
+    // has been PERSISTED yet, so a widget whose default just changed renders
+    // correctly from the very first frame after an upgrade -- without this
+    // getter itself writing anything (that stays a load-time effect, see
+    // `applyPendingHomeWidgetMigrations` below, not a per-render computed
+    // property).
+    private var layout: HomeLayout {
+        storedLayout.migratingDefaultVisibility(fromStoredVersion: homeWidgetsMigrationVersion).layout
+    }
+
     private func updateLayout(_ edit: (inout HomeLayout) -> Void) {
         var next = layout
         edit(&next)
         if homeWidgetsRaw != next.encoded { homeWidgetsRaw = next.encoded }
+    }
+
+    /// Persists any pending default-visibility migration exactly once (the
+    /// version guard makes every call after the first a no-op write-free
+    /// check). Called from the mount-time `.task` below -- a load boundary,
+    /// never a hot per-render path -- so an explicit hide the user makes
+    /// after this version has run is recorded in `homeWidgetsRaw` and is
+    /// never reconsidered by a later launch.
+    private func applyPendingHomeWidgetMigrations() {
+        guard homeWidgetsMigrationVersion < HomeLayout.currentMigrationVersion else { return }
+        let (migrated, version) = storedLayout.migratingDefaultVisibility(fromStoredVersion: homeWidgetsMigrationVersion)
+        homeWidgetsRaw = migrated.encoded
+        homeWidgetsMigrationVersion = version
     }
 
     private var layoutEditor: some View {
@@ -1155,6 +1184,7 @@ struct HomeFleetFeed: View {
         .frame(maxWidth: Self.homeContentMaxWidth, alignment: .leading)
         .task(id: layout.mounted().map(\.id)) {
             if homeWidgetsRaw.isEmpty { homeWidgetsRaw = layout.encoded }
+            applyPendingHomeWidgetMigrations()
             if let f = fixture {
                 runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
                 posture = f.posture; lessons = f.lessons; usageRows = f.usage

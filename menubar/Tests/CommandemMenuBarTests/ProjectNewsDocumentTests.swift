@@ -22,20 +22,32 @@ final class ProjectNewsDocumentTests: XCTestCase {
 
     func testSameSnapshotKeepsTheExactDocumentUntilExplicitReplacement() throws {
         let memo = ProjectNewsDocumentMemo()
-        let original = try memo.text(for: snapshot("one", title: "Original"))
+        let one = try snapshot("one", title: "Original")
+        let original = memo.text(for: one, rows: one.rows, filterKey: "k")
         for _ in 0..<25 {
-            XCTAssertTrue(try memo.text(for: snapshot("one", title: "Digest is the equality token")) === original)
+            let again = try snapshot("one", title: "Digest is the equality token")
+            XCTAssertTrue(memo.text(for: again, rows: again.rows, filterKey: "k") === original)
         }
-        let next = try memo.text(for: snapshot("two", title: "Changed"))
+        let two = try snapshot("two", title: "Changed")
+        let next = memo.text(for: two, rows: two.rows, filterKey: "k")
         XCTAssertFalse(next === original)
         XCTAssertTrue(next.string.contains("Changed"))
         XCTAssertFalse(original.string.contains("Changed"))
     }
 
+    func testAFilterKeyChangeInvalidatesTheMemoLikeASnapshotChangeDoes() throws {
+        let memo = ProjectNewsDocumentMemo()
+        let value = try snapshot("one", title: "Original")
+        let allRows = memo.text(for: value, rows: value.rows, filterKey: "all")
+        let sameRowsDifferentKey = memo.text(for: value, rows: value.rows, filterKey: "attention")
+        XCTAssertFalse(allRows === sameRowsDifferentKey,
+                       "a filter change must invalidate the cache even when the snapshot id is unchanged")
+    }
+
     func testPhysicalDocumentBoundAndOpaqueLinksDoNotExpandLegacyIdentity() throws {
         let long = String(repeating: "e\u{0301}", count: 100_000) + "\n\rInjected row\0"
         let value = try snapshot("bounded", title: long)
-        let text = ProjectNewsDocumentMemo().text(for: value)
+        let text = ProjectNewsDocumentMemo().text(for: value, rows: value.rows, filterKey: "k")
         XCTAssertLessThanOrEqual(text.string.utf8.count, 8192)
         XCTAssertEqual(text.string.filter { $0 == "\n" }.count, 10)
         var urls: [URL] = []

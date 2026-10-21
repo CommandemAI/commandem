@@ -29,9 +29,15 @@ enum HomeWidgetRegistry {
         HomeWidget(id: "stalled", title: "Stalled", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "repos", title: "Repositories", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "reminders", title: "Reminders", minHeight: 120, defaultVisible: false),
-        HomeWidget(id: "machine", title: "Machine and CLIs", minHeight: 120, defaultVisible: false),
-        HomeWidget(id: "monitors", title: "Monitors and deploys", minHeight: 120, defaultVisible: false),
-        HomeWidget(id: "spend", title: "Spend", minHeight: 120, defaultVisible: false),
+        // Owner decision 2026-10-20: machine/monitors/spend show on Home by
+        // default now. A fresh install picks this up from `defaultVisible`
+        // alone (via `normalized()`); an installation with an EXISTING saved
+        // layout needs the versioned migration below, since these ids are
+        // already present there as `visible:false` and `normalized()` only
+        // seeds a widget it has never seen before.
+        HomeWidget(id: "machine", title: "Machine and CLIs", minHeight: 120),
+        HomeWidget(id: "monitors", title: "Monitors and deploys", minHeight: 120),
+        HomeWidget(id: "spend", title: "Spend", minHeight: 120),
     ]
 }
 
@@ -63,6 +69,51 @@ struct HomeLayout: Equatable {
         var result = items.filter { known.contains($0.id) && seen.insert($0.id).inserted }
         result += registry.filter { !seen.contains($0.id) }.map { Item(id: $0.id, visible: $0.defaultVisible) }
         return HomeLayout(items: result)
+    }
+
+    // MARK: - Versioned default-visibility migrations
+    //
+    // `normalized()` above only seeds a widget's `defaultVisible` the FIRST
+    // time a layout ever sees it -- a widget already present (as `false`,
+    // from an EARLIER default) is left alone, which is exactly why flipping
+    // `HomeWidget.defaultVisible` alone does not reach an existing saved
+    // layout (owner trigger, 2026-10-20: "show monitors, spend and machine
+    // on Home by default"). This is the one-time catch-up for that case.
+    //
+    // The stored encoding carries only `id:visible:size` -- no "why is this
+    // hidden" bit -- so an already-hidden widget is honestly
+    // indistinguishable from a deliberate prior hide. Each migration is
+    // therefore named to an EXACT, small id set rather than "restore every
+    // default", and runs exactly once per installation (gated by the
+    // persisted `migrationVersionKey`, bumped by the caller after applying);
+    // a hide the user makes AFTER that version has run is never touched
+    // again, because the version guard stops re-applying it.
+    static let migrationVersionKey = "commandem.homeWidgetsMigrationVersion"
+    static let currentMigrationVersion = 1
+    /// version -> the widget ids that version turns on if still hidden.
+    static let defaultVisibilityMigrations: [Int: Set<String>] = [
+        1: ["monitors", "spend", "machine"], // owner decision 2026-10-20
+    ]
+
+    /// Pure: applies every migration strictly after `storedVersion` and up
+    /// to `currentMigrationVersion`, turning on each named id that is
+    /// PRESENT and currently hidden. A widget absent from `items` entirely
+    /// is untouched here -- that is `normalized()`'s job, reading the
+    /// registry's live `defaultVisible` for a widget this installation has
+    /// never saved at all. Returns the possibly-updated layout and the
+    /// version to persist; when nothing was pending, `layout` is `self` and
+    /// `version` equals `storedVersion` (a no-op, so a caller can always
+    /// write the returned version without a separate "did it change" check).
+    func migratingDefaultVisibility(fromStoredVersion storedVersion: Int) -> (layout: HomeLayout, version: Int) {
+        guard storedVersion < Self.currentMigrationVersion else { return (self, storedVersion) }
+        var next = self
+        for version in (storedVersion + 1)...Self.currentMigrationVersion {
+            guard let ids = Self.defaultVisibilityMigrations[version] else { continue }
+            for i in next.items.indices where ids.contains(next.items[i].id) && !next.items[i].visible {
+                next.items[i].visible = true
+            }
+        }
+        return (next, Self.currentMigrationVersion)
     }
     static func migrate(legacyOrder: String, legacyHidden: String = "",
                         registry: [HomeWidget] = HomeWidgetRegistry.all) -> HomeLayout {

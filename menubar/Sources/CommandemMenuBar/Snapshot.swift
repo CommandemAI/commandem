@@ -2473,6 +2473,107 @@ enum Snapshot {
             .padding()
         }
 
+        // Significance rendering (Mission m-5289c6cc): a feature commit with
+        // `also_in`, an explicit-attention run overriding a passing `ok`, and
+        // three same-day maintenance commits collapsed into one summary row.
+        // Mixed-significance fixture shared by the dark/light/filtered feed
+        // shots below, so the four cases can never silently drift apart.
+        func significanceFixtureEvents() -> [CommandemActivity.Event] {
+            [
+                .init(id: "run:leakcheck:1", kind: "run", project: "leakcheck",
+                      ts: "2026-10-20T16:00:00Z", title: "autopilot stalled waiting for input",
+                      detail: nil, ok: true, url: nil, comments: nil, significance: "attention"),
+                .init(id: "commit:commandem:2", kind: "commit", project: "Commandem",
+                      ts: "2026-10-20T15:00:00Z", title: "feat: ship the new retry policy",
+                      detail: "a1b2c3d", ok: nil, url: nil, comments: nil,
+                      significance: "feature", alsoIn: ["Beacon", "Pathem"]),
+                .init(id: "commit:commandem:3", kind: "commit", project: "Commandem",
+                      ts: "2026-10-20T14:30:00Z", title: "docs: refresh the README install steps",
+                      detail: nil, ok: nil, url: nil, comments: nil),
+                .init(id: "commit:commandem:4", kind: "commit", project: "Commandem",
+                      ts: "2026-10-20T14:00:00Z", title: "test: add a fixture for the retry path",
+                      detail: nil, ok: nil, url: nil, comments: nil),
+                .init(id: "commit:commandem:5", kind: "commit", project: "Commandem",
+                      ts: "2026-10-20T13:30:00Z", title: "chore: bump the toolchain pin",
+                      detail: nil, ok: nil, url: nil, comments: nil),
+            ]
+        }
+
+        trace("36c-feed-significance")
+        shot("36c-feed-significance", into: dir, size: CGSize(width: 620, height: 400)) {
+            ActivityFeedView(model: m, fixture: significanceFixtureEvents())
+                .padding()
+        }
+        trace("36c-feed-significance-light")
+        shot("36c-feed-significance-light", into: dir, size: CGSize(width: 620, height: 400)) {
+            ActivityFeedView(model: m, fixture: significanceFixtureEvents())
+                .padding()
+                .preferredColorScheme(.light)
+        }
+
+        // Filtering options (owner request 2026-10-20): the same mixed-
+        // significance fixture with "Features" selected, so the pill row
+        // reads selected and the attention/maintenance rows are gone. The
+        // filter persists via @AppStorage like every other feed pref, so
+        // this temporarily overrides and restores the real default
+        // (UserDefaults.standard) around the single shot.
+        trace("36d-feed-filter-features")
+        let feedDefaults = UserDefaults.standard
+        let priorSignificanceFilter = feedDefaults.string(forKey: "commandem.feed.significanceFilter")
+        feedDefaults.set("features", forKey: "commandem.feed.significanceFilter")
+        shot("36d-feed-filter-features", into: dir, size: CGSize(width: 620, height: 260)) {
+            ActivityFeedView(model: m, fixture: Array(significanceFixtureEvents().prefix(3)))
+                .padding()
+        }
+        if let priorSignificanceFilter {
+            feedDefaults.set(priorSignificanceFilter, forKey: "commandem.feed.significanceFilter")
+        } else {
+            feedDefaults.removeObject(forKey: "commandem.feed.significanceFilter")
+        }
+
+        // The project-news region (Roadmap pane) with the same mixed
+        // significance: a feature commit, a maintenance commit dimmed, and a
+        // check whose title alone (no `ok`) flags it as needing attention --
+        // this wire type has no `significance` field yet, so this exercises
+        // the title/kind/ok fallback heuristic specifically.
+        func newsRegionSignificanceFixture(executable: String) -> ProjectNewsViewConfiguration {
+            let events: [[String: Any]] = [
+                ["id": "1", "kind": "commit", "project": "Commandem", "ts": "2026-10-20T16:00:00Z",
+                 "title": "feat: ship the new retry policy", "ok": true],
+                ["id": "2", "kind": "commit", "project": "Commandem", "ts": "2026-10-20T15:00:00Z",
+                 "title": "docs: refresh the README install steps"],
+                ["id": "3", "kind": "check", "project": "Commandem", "ts": "2026-10-20T14:00:00Z",
+                 "title": "build failed"],
+            ]
+            let value: [String: Any] = [
+                "project": "Commandem", "snapshot_id": "snap-significance",
+                "observed_from": "2026-10-20T13:00:00Z", "observed_at": "2026-10-20T16:00:01Z",
+                "refresh_ms": 15000, "coverage": "recent_retained_snapshot", "older": "not_supported",
+                "limit": 5, "git_commit_limit": 10, "count": events.count, "events": events,
+            ]
+            let bytes = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data()
+            let sessions = ProjectNewsSessions { executable, _ in
+                ProjectNewsReader(executable: executable, runner: { _, _, _ in
+                    ProjectNewsTransport.Result(output: bytes, exitCode: 0, failure: nil,
+                                                launched: false, childTerminated: false, descriptorsClosed: true)
+                })
+            }
+            return ProjectNewsViewConfiguration(sessions: sessions, visibility: .attachedForTesting)
+        }
+        trace("news-region-significance")
+        shot("news-region-significance", into: dir, size: CGSize(width: 420, height: 220)) {
+            ProjectNewsRegion(project: "Commandem", executable: "/private/snapshot-only",
+                              height: 220, configuration: newsRegionSignificanceFixture(executable: "/private/snapshot-only"))
+                .padding()
+        }
+        trace("news-region-significance-light")
+        shot("news-region-significance-light", into: dir, size: CGSize(width: 420, height: 220)) {
+            ProjectNewsRegion(project: "Commandem", executable: "/private/snapshot-only",
+                              height: 220, configuration: newsRegionSignificanceFixture(executable: "/private/snapshot-only"))
+                .padding()
+                .preferredColorScheme(.light)
+        }
+
         trace("21f-roadmap-lanes")
         shot("21f-roadmap-lanes", into: dir, size: CGSize(width: 900, height: 420)) {
             RoadmapLanes(missions: [
