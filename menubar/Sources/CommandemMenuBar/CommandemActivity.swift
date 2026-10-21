@@ -23,6 +23,33 @@ enum CommandemActivity {
         let ok: Bool?
         let url: String?      // web view (GitHub commit page) when derivable
         let comments: [Comment]?
+        // Additive, optional (absent on an older `commandem` binary -- a
+        // missing field never blanks the row, it just falls back to the
+        // Conventional-Commits heuristic; see ActivitySignificance). The Go
+        // lane sends "feature" | "maintenance" | "attention"; an unknown or
+        // absent value decodes to nil rather than failing the whole event.
+        let significance: String?
+        // Additive, optional: other project names a commit was deduplicated
+        // across (a change landed in more than one tracked repo).
+        let alsoIn: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case id, kind, project, ts, title, detail, ok, url, comments, significance
+            case alsoIn = "also_in"
+        }
+
+        // A `let` stored property with a default-value initializer is
+        // dropped from Swift's IMPLICIT memberwise initializer entirely
+        // (not merely given a default argument) -- so every existing
+        // fixture/call site built before these two fields existed needs
+        // this explicit initializer to keep compiling unchanged.
+        init(id: String, kind: String, project: String, ts: String, title: String,
+             detail: String?, ok: Bool?, url: String?, comments: [Comment]?,
+             significance: String? = nil, alsoIn: [String]? = nil) {
+            self.id = id; self.kind = kind; self.project = project; self.ts = ts; self.title = title
+            self.detail = detail; self.ok = ok; self.url = url; self.comments = comments
+            self.significance = significance; self.alsoIn = alsoIn
+        }
     }
 
     private struct Envelope: Decodable { let events: [Event] }
