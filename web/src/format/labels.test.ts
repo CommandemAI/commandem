@@ -10,6 +10,8 @@ import {
   formatInboxKind,
   formatInboxPrimaryAction,
   formatInboxSecondaryAction,
+  formatMissionDue,
+  formatMissionStatus,
   formatReceiptStats,
   formatRunPhase,
   formatRunTask,
@@ -217,4 +219,55 @@ test("formatAge: derives a relative label from an ISO timestamp, never a raw ISO
   const label = formatAge(fiveMinutesAgo);
   assert.doesNotMatch(label, /\d{4}-\d{2}-\d{2}T/, "should never leak a raw ISO timestamp to the UI");
   assert.equal(label, "5m ago");
+});
+
+test("formatMissionStatus: the four known statuses get plain-language labels; an unknown one falls back to Later", () => {
+  assert.equal(formatMissionStatus("now"), "Now");
+  assert.equal(formatMissionStatus("next"), "Next");
+  assert.equal(formatMissionStatus("later"), "Later");
+  assert.equal(formatMissionStatus("done"), "Done");
+  assert.equal(formatMissionStatus("some-future-status"), "Later");
+});
+
+// Fixed reference day so every case below is deterministic regardless of
+// when the suite runs.
+const TODAY = new Date(2026, 9, 21); // 2026-10-21 (local), matches "today" in this session
+
+test("formatMissionDue: absent or unparseable due dates render nothing, never a false 'today'", () => {
+  assert.equal(formatMissionDue(undefined, "now", TODAY), null);
+  assert.equal(formatMissionDue("", "now", TODAY), null);
+  assert.equal(formatMissionDue("not-a-date", "now", TODAY), null);
+});
+
+test("formatMissionDue: a past date on an open Mission is flagged overdue, in plain language", () => {
+  const due = formatMissionDue("2026-10-15", "now", TODAY);
+  assert.ok(due);
+  assert.equal(due!.overdue, true);
+  assert.equal(due!.dueSoon, false);
+  assert.match(due!.label, /Overdue, was due Oct 15/);
+  assertNoRawCli(due!.label, "overdue mission due label");
+});
+
+test("formatMissionDue: a past date on a DONE Mission is informational only -- never flagged overdue", () => {
+  const due = formatMissionDue("2026-10-15", "done", TODAY);
+  assert.ok(due);
+  assert.equal(due!.overdue, false);
+  assert.equal(due!.dueSoon, false);
+  assert.match(due!.label, /Due Oct 15/);
+});
+
+test("formatMissionDue: today/tomorrow/within-a-week get worded buckets and are flagged due-soon (unless done)", () => {
+  assert.equal(formatMissionDue("2026-10-21", "next", TODAY)!.label, "Due today");
+  assert.equal(formatMissionDue("2026-10-22", "next", TODAY)!.label, "Due tomorrow");
+  const in5 = formatMissionDue("2026-10-26", "next", TODAY)!;
+  assert.equal(in5.label, "Due in 5 days");
+  assert.equal(in5.dueSoon, true);
+  assert.equal(formatMissionDue("2026-10-21", "done", TODAY)!.dueSoon, false, "a done Mission is never due-soon");
+});
+
+test("formatMissionDue: further out renders a plain short date, flagged neither overdue nor due-soon", () => {
+  const due = formatMissionDue("2026-12-25", "later", TODAY)!;
+  assert.equal(due.label, "Due Dec 25");
+  assert.equal(due.overdue, false);
+  assert.equal(due.dueSoon, false);
 });
