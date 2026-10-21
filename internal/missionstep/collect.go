@@ -91,6 +91,28 @@ type Evidence struct {
 // offline-tolerant posture `commandem fleet`'s node pulls use.
 func DeriveAll(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, branch string) map[string]Result {
 	land, _ := LandEvidenceSet(project.WorkingDir, branch)
+	return deriveAllFromLand(project, missions, ev, land)
+}
+
+// DeriveAllCached is DeriveAll's cached counterpart (the fix for the
+// 2026-10-21 `roadmap --board --json` latency regression -- see cache.go's
+// doc comment): Land evidence is resolved through a shared LandCache
+// (loaded once per invocation, passed to every project's call) instead of
+// an unconditional git log. A project whose branch HEAD hasn't moved since
+// the cache's last write skips the expensive git log entirely. Every
+// production call site (the board fan-out, the single-project `roadmap
+// <project> --json` path) uses this; DeriveAll stays uncached for tests
+// and any caller that deliberately wants no cache-file interaction.
+func DeriveAllCached(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, cache *LandCache) map[string]Result {
+	land, _ := cache.Resolve(project.Name, project.WorkingDir)
+	return deriveAllFromLand(project, missions, ev, land)
+}
+
+// deriveAllFromLand is the shared core both DeriveAll and DeriveAllCached
+// reduce to once Land evidence is in hand (fresh or cached) -- filtering
+// the project's own runs/receipts/anchors and calling Derive once per
+// Mission.
+func deriveAllFromLand(project registry.ProjectConfig, missions []registry.Mission, ev Evidence, land map[string]string) map[string]Result {
 	runs := RunsForProject(ev.Runs, project.Name)
 	receipts := ReceiptsForProject(ev.Receipts, project.Name)
 	anchors := AnchorsForProject(ev.Anchors, project.Name)

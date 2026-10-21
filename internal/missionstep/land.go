@@ -6,7 +6,14 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync/atomic"
 )
+
+// landEvidenceSetCalls counts LandEvidenceSet invocations -- a cheap spy
+// counter, never read in production logic, that lets cache_test.go prove
+// LandCache.Resolve actually SKIPPED the expensive git log on a cache hit
+// rather than merely returning the same (coincidentally identical) answer.
+var landEvidenceSetCalls atomic.Int64
 
 // DefaultBranch is the branch LandEvidence/LandEvidenceSet read absent an
 // explicit override -- the same "main" convention internal/pushaudit
@@ -54,29 +61,28 @@ func LandEvidence(workingDir, missionID, branch string) (landed bool, commitSHA 
 // "when did this land" is the first landing, not the most recent mention
 // -- a Mission's trailer often repeats across several follow-up commits).
 //
-// Uncached by design: docs/design-mission-phase-trust.md's "Land evidence
-// cost" owner decision is to ship uncached first and only add caching once
-// measured latency warrants it (the causal-design doctrine's "fix only
-// what the evidence convicts"). An empty workingDir or one with no commits
-// yet returns an empty map, not an error.
+// UNCACHED: this function itself always runs the git log, every call.
+// Callers rendering more than a handful of projects (a fleet-wide board)
+// MUST go through LandCache.Resolve instead, which skips this entirely
+// when a project's HEAD hasn't moved since the last call -- see cache.go's
+// doc comment for the regression this fixes (a 2026-10-21 coordinator
+// measurement found `roadmap --board --json` 2-3x slower than main with
+// this function called once per project, uncached, including ~130
+// workbench-lane clones of this very repo's own multi-thousand-commit
+// history). An empty workingDir or one with no commits yet returns an
+// error (TestLandEvidenceSetEmptyRepoNoCommits); LandCache's caller-facing
+// Resolve degrades that to "no evidence" instead.
 func LandEvidenceSet(workingDir, branch string) (map[string]string, error) {
+	landEvidenceSetCalls.Add(1)
 	if strings.TrimSpace(branch) == "" {
 		branch = DefaultBranch
 	}
-	cmd := exec.Command("git", "-C", workingDir, "log", branch, "--reverse",
-		"--format=%H"+fieldSep+"%B"+recordSep)
-	var out, errb bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &errb
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(errb.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, fmt.Errorf("git log %s: %s", branch, msg)
+	out, err := runGit(workingDir, "log", branch, "--reverse", "--format=%H"+fieldSep+"%B"+recordSep)
+	if err != nil {
+		return nil, err
 	}
 	result := map[string]string{}
-	for _, rec := range strings.Split(out.String(), recordSep) {
+	for _, rec := range strings.Split(out, recordSep) {
 		rec = strings.TrimPrefix(rec, "\n")
 		if strings.TrimSpace(rec) == "" {
 			continue
@@ -93,4 +99,49 @@ func LandEvidenceSet(workingDir, branch string) (map[string]string, error) {
 		}
 	}
 	return result, nil
+}
+
+// runGit runs one git subprocess in workingDir and returns raw (untrimmed)
+// stdout -- LandEvidenceSet's own record format is newline/control-byte
+// sensitive, so trimming here would be wrong for it; callers that want a
+// single trimmed value (headInfo) trim themselves.
+func runGit(workingDir string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", workingDir}, args...)...)
+	var out, errb bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
+	}
+	return out.String(), nil
+}
+
+// headInfo resolves BOTH the current branch and its HEAD sha with a
+// SINGLE git subprocess call: `git rev-parse HEAD --abbrev-ref HEAD`
+// emits the full sha (line 1, --abbrev-ref not yet in effect for this
+// arg) then the branch name (line 2, --abbrev-ref now in effect --
+// confirmed empirically, since the flag is a per-argument mode git
+// applies left-to-right, not a global switch). One call instead of two
+// matters here: LandCache.Resolve runs this once per project in a
+// fan-out that can cover 100+ projects. A detached HEAD (branch=="HEAD")
+// falls back to DefaultBranch.
+func headInfo(workingDir string) (sha, branch string, err error) {
+	out, err := runGit(workingDir, "rev-parse", "HEAD", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return "", "", err
+	}
+	lines := strings.SplitN(strings.TrimRight(out, "\n"), "\n", 2)
+	if len(lines) != 2 {
+		return "", "", fmt.Errorf("unexpected `git rev-parse` output: %q", out)
+	}
+	sha = strings.TrimSpace(lines[0])
+	branch = strings.TrimSpace(lines[1])
+	if branch == "" || branch == "HEAD" {
+		branch = DefaultBranch
+	}
+	return sha, branch, nil
 }
