@@ -49,3 +49,51 @@ public sealed record SuggestionAction
     [JsonPropertyName("label")]
     public string? Label { get; init; }
 }
+
+public sealed record SwarmReportTotals
+{
+    [JsonPropertyName("by_state")]
+    public Dictionary<string, int>? ByState { get; init; }
+
+    [JsonPropertyName("by_phase")]
+    public Dictionary<string, int>? ByPhase { get; init; }
+
+    [JsonPropertyName("passed")]
+    public int Passed { get; init; }
+
+    [JsonPropertyName("failed")]
+    public int Failed { get; init; }
+
+    [JsonPropertyName("killed")]
+    public int Killed { get; init; }
+
+    [JsonPropertyName("pending")]
+    public int Pending { get; init; }
+
+    [JsonPropertyName("removed")]
+    public int Removed { get; init; }
+
+    [JsonPropertyName("ungraded")]
+    public int Ungraded { get; init; }
+
+    [JsonPropertyName("unverified")]
+    public int Unverified { get; init; }
+
+    [JsonPropertyName("cost_usd")]
+    public double CostUsd { get; init; }
+
+    [JsonPropertyName("cost_label")]
+    public string CostLabel { get; init; } = "";
+
+    [JsonPropertyName("turns")]
+    public int Turns { get; init; }
+
+    [JsonPropertyName("in_tokens")]
+    public long InTokens { get; init; }
+
+    [JsonPropertyName("out_tokens")]
+    public long OutTokens { get; init; }
+
+    [JsonPropertyName("duration_s")]
+    public int DurationS { get; init; }
+}

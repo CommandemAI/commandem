@@ -1,0 +1,140 @@
+{
+  "$id": "https://commandem.app/contract/swarms.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Body of GET /api/swarms: the bounded, newest-first swarm list (S11). Generated from internal/contract.SwarmListResponse by `go generate ./internal/contract/...`; do not hand-edit.",
+  "properties": {
+    "count": {
+      "type": "integer"
+    },
+    "swarms": {
+      "items": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          },
+          "worker_counts": {
+            "properties": {
+              "by_phase": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "by_state": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "cost_label": {
+                "type": "string"
+              },
+              "cost_usd": {
+                "type": "number"
+              },
+              "duration_s": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "in_tokens": {
+                "type": "integer"
+              },
+              "killed": {
+                "type": "integer"
+              },
+              "out_tokens": {
+                "type": "integer"
+              },
+              "passed": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "removed": {
+                "type": "integer"
+              },
+              "turns": {
+                "type": "integer"
+              },
+              "ungraded": {
+                "type": "integer"
+              },
+              "unverified": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "by_phase",
+              "by_state",
+              "cost_label",
+              "cost_usd",
+              "duration_s",
+              "failed",
+              "in_tokens",
+              "killed",
+              "out_tokens",
+              "passed",
+              "pending",
+              "removed",
+              "turns",
+              "ungraded",
+              "unverified"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "created_at",
+          "goal",
+          "id",
+          "name",
+          "origin",
+          "status",
+          "verdict",
+          "worker_counts"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "total": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "count",
+    "swarms",
+    "total"
+  ],
+  "title": "commandem /api/swarms v1",
+  "type": "object"
+}
