@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,7 +63,21 @@ fun HomeAdaptiveHost(
             onProjectClick = onNavigateToProjectDetail,
         )
         PaneArrangement.LIST_DETAIL -> {
-            val navigator = rememberListDetailPaneScaffoldNavigator<String>()
+            // The library's PLAIN calculatePaneScaffoldDirective (the
+            // navigator's own default when no directive is passed) only
+            // grants a second horizontal partition at Expanded width
+            // (~840dp+) -- so at genuinely Medium width (a foldable's
+            // unfolded inner display held in portrait, ~674dp on the
+            // AVD profile this was verified against) the list pane
+            // alone filled the screen and tapping a project REPLACED it
+            // full-width instead of splitting beside it, found by a
+            // coordinator screenshot review (2026-10-21). paneArrangementFor
+            // already decided LIST_DETAIL belongs here; honor that
+            // decision with the variant that actually grants two panes
+            // from Medium width up, splitting at a vertical hinge (and
+            // avoiding it) when one is present.
+            val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(currentWindowAdaptiveInfo())
+            val navigator = rememberListDetailPaneScaffoldNavigator<String>(directive)
             val scope = rememberCoroutineScope()
             BackHandler(enabled = navigator.canNavigateBack()) {
                 scope.launch { navigator.navigateBack() }

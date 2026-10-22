@@ -122,4 +122,43 @@ class AdaptiveLayoutTest {
             paneArrangementFor(WindowWidthSizeClass.Compact, FoldPosture.TABLETOP),
         )
     }
+
+    // -- targetHorizontalPanes: the directive-choice spec (coordinator --
+    // -- review, 2026-10-21). Medium width must target 2 panes, not 1 -- --
+    // -- the gap that made HomeAdaptiveHost pass                        --
+    // -- calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth explicitly --
+    // -- instead of relying on the library's own default directive.     --
+
+    @Test
+    fun targetPanes_compact_isOne() {
+        assertEquals(1, targetHorizontalPanes(WindowWidthSizeClass.Compact, FoldPosture.FLAT))
+    }
+
+    @Test
+    fun targetPanes_mediumFlat_isTwo() {
+        assertEquals(2, targetHorizontalPanes(WindowWidthSizeClass.Medium, FoldPosture.FLAT))
+    }
+
+    @Test
+    fun targetPanes_mediumBook_isTwo() {
+        // The unfolded-portrait / half-opened-book case the coordinator
+        // review flagged: Medium width with a vertical hinge must still
+        // target 2 panes, split at the hinge.
+        assertEquals(2, targetHorizontalPanes(WindowWidthSizeClass.Medium, FoldPosture.BOOK))
+    }
+
+    @Test
+    fun targetPanes_expandedFlat_isTwo() {
+        assertEquals(2, targetHorizontalPanes(WindowWidthSizeClass.Expanded, FoldPosture.FLAT))
+    }
+
+    @Test
+    fun targetPanes_mediumTabletop_isOne() {
+        assertEquals(1, targetHorizontalPanes(WindowWidthSizeClass.Medium, FoldPosture.TABLETOP))
+    }
+
+    @Test
+    fun targetPanes_expandedTabletop_isOne() {
+        assertEquals(1, targetHorizontalPanes(WindowWidthSizeClass.Expanded, FoldPosture.TABLETOP))
+    }
 }
