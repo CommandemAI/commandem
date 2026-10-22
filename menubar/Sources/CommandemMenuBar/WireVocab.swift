@@ -79,6 +79,12 @@ enum ChatModeVocab: String, CaseIterable {
 // Observed lane states persisted by the desktop and read by internal/chatlanes.
 // Nil metadata remains unknown; unknown is not a writer-observed state.
 // Both languages pin this triplet against contract/vocab.json.
+// Closed phases emitted by the privacy gate. Presentation has a separate
+// unknown sentinel so a newer phase cannot trigger legacy automatic sends.
+enum ChatPrivacyPhaseVocab: String, CaseIterable {
+    case startup, turn, steer, continuation
+}
+
 enum ChatLaneStateVocab: String, CaseIterable {
     case busy
     case idle

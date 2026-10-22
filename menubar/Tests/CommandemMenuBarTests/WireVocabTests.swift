@@ -13,6 +13,7 @@ final class WireVocabTests: XCTestCase {
         let stream_events: [String]
         // Audit H7 additions.
         let chat_modes: [String]
+        let chat_privacy_phases: [String]
         let chat_lane_states: [String]
         let autonomy_tiers: [String]
         let floor_modes: [String]
@@ -73,6 +74,15 @@ final class WireVocabTests: XCTestCase {
     func testChatLaneStateVocabMatchesContract() throws {
         let v = try loadFixture()
         assertSet("chat_lane_states", ChatLaneStateVocab.allCases.map(\.rawValue), v.chat_lane_states)
+    }
+
+    func testChatPrivacyPhaseVocabMatchesContract() throws {
+        let v = try loadFixture()
+        assertSet("chat_privacy_phases", ChatPrivacyPhaseVocab.allCases.map(\.rawValue), v.chat_privacy_phases)
+        for phase in ChatPrivacyPhaseVocab.allCases {
+            let presentation = try XCTUnwrap(ChatPrivacyIssuePhase(rawValue: phase.rawValue))
+            XCTAssertNotEqual(presentation, .unknown, "known wire phases cannot use the unknown fallback")
+        }
     }
 
     // The phase membership sets back the menubar's Approve/Kill gating and

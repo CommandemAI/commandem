@@ -7,7 +7,9 @@ enum ChatPrivacyIssueKind: String, Decodable {
 }
 
 enum ChatPrivacyIssuePhase: String, Decodable {
-    case startup, turn, steer
+    case startup, turn, steer, continuation
+    // Presentation-only sentinel, never emitted as a canonical wire phase.
+    case unknown
 }
 
 /// Presentation of one refused request, never permission or retry authority.
@@ -30,8 +32,10 @@ struct ChatPrivacyIssueOccurrence: Identifiable, Equatable {
     }
 }
 
-/// Optional metadata must not make a legacy event undecodable. Unknown kinds,
-/// phases, missing fields and malformed objects all retain legacy handling.
+/// Optional metadata must not make an event undecodable. A valid known privacy
+/// kind with an unknown phase keeps a conservative generic privacy boundary:
+/// no guessed draft restoration and no automatic queue/ready sends. Unknown
+/// kinds, missing fields and malformed objects retain legacy handling.
 struct ChatPrivacyIssuePayload: Decodable {
     struct Value {
         let kind: ChatPrivacyIssueKind
@@ -48,11 +52,11 @@ struct ChatPrivacyIssuePayload: Decodable {
     init(from decoder: Decoder) throws {
         guard let fields = try? decoder.container(keyedBy: CodingKeys.self),
               let kind = try? fields.decode(ChatPrivacyIssueKind.self, forKey: .kind),
-              let phase = try? fields.decode(ChatPrivacyIssuePhase.self, forKey: .phase),
+              let rawPhase = try? fields.decode(String.self, forKey: .phase),
               let auditFailed = try? fields.decode(Bool.self, forKey: .auditFailed) else {
             value = nil
             return
         }
-        value = Value(kind: kind, phase: phase, auditFailed: auditFailed)
+        value = Value(kind: kind, phase: ChatPrivacyIssuePhase(rawValue: rawPhase) ?? .unknown, auditFailed: auditFailed)
     }
 }
