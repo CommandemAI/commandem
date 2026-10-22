@@ -183,3 +183,92 @@ building them is explicitly asked for in the task and they do nothing
 destructive on their own (acquire/release/status are inspectable,
 land_slot.sh mirrors the already-shipped land_lane.sh). Their *use* as a
 standing practice is what is gated on the experiment passing.
+
+## Results so far (recorded before the addendum below)
+
+- Warm (cold-path) build of slot1 at `175cc597`: 1664 compile lines, 1830
+  planned tasks, exit 0 (918s, load-confounded, supplementary).
+- Rewind to `59f340f9`: exit 0 build, 11 test failures (expected: the old
+  commit predates the smoke-set fixes; not graded).
+- **Step 4 fast-forward `59f340f9 -> 175cc597`:** 872 compile lines of 882
+  planned. By module: 0 of ~790 vendored-dependency units,
+  364 of 395 `CommandemMenuBar` sources, 506 of 506 test files. No
+  module-cache error. 32/32 smoke tests pass.
+  - **C1 PASS. C2 FAIL** (local code ~97%, far above the 20% bar).
+    **C4 PASS** for step 4.
+  - The failure signature is NOT the one feared (path mismatch or blanket
+    invalidation). The dependencies were fully reused.
+  - The cost sits in the two local modules: real interface changes ripple
+    within `CommandemMenuBar`, and the `@testable` test module rebuilds when
+    the app module changes.
+- **C3 PASS:** a one-comment touch to `WireVocab.swift` compiled exactly one
+  source file plus two plugin stubs, and 32/32 tests passed.
+- **C5 NOT YET MEASURED:** the run was terminated twice by session ends
+  (last at 890 compile lines).
+
+## Addendum A (2026-10-21, before these arms run): drift curve, cold control, caching probe
+
+Trigger: the owner asked "can we improve it more?" and picked two follow-ups:
+a small-jump test plus automatic slot refresh, and a compilation-caching
+probe. The owner also paused every other build until this research is done
+(enforced by `swift-build.hold` in swiftlock plus `native-hold`).
+
+### Arm S, the drift curve (same slot1, same focused command as steps 3-5)
+
+- **S0 settle:** rebuild at `175cc597`. C3's revert bumped one mtime, so this
+  build is expected to recompile one file. Recorded, not graded.
+- **S1:** `175cc597 -> c1f43a0e~1` and back. 1 source file differs
+  (`SettingsWindow.swift`), 0 test files, no `Package.swift` change.
+- **S2:** `175cc597 -> f61794d6~1` and back. 2 source files and 1 test file
+  differ.
+- **S3:** `175cc597 -> c661c1a6` and back. 4 source files and 3 test files
+  differ.
+- Each direction is measured with the same counting method.
+- **Criterion CS (gates "auto-refresh idle slots" as a relied-upon practice):**
+  the S1 forward step compiles at most 20% of the local denominator
+  (395 + 506 = 901 local files, so at most 180).
+- We also report whether the compile count grows with drift (S1 < S2 < S3,
+  all far below step 4's 870). A flat count near 870 at S1 would mean any
+  app change rebuilds everything local, and refresh would not help.
+
+### Arm C5, the cold control (as preregistered, unchanged)
+
+A brand-new workbench builds once with no prior `.build`. It must compile at
+least 80% of its planned tasks.
+
+### Arm P, compilation caching (Swift 6.4 `-cache-compile-job` / `-cas-path` / `-scanner-prefix-map`)
+
+Hypothesis: content-addressed compile caching with the workbench path
+prefix-mapped to a fixed placeholder makes compile results shareable ACROSS
+workbench paths. That would remove the path-keying that killed the
+clone-seed experiment.
+
+- **P-a toy probe (cheap; gates P-b):** a two-module scratch package is
+  built at path A with the caching flags and a shared CAS, then copied to
+  path B (fresh `.build`) and built with the same flags.
+  - **Treatment:** prefix map `A -> /^src` at A and `B -> /^src` at B.
+  - **Control 1 (must differ):** at B with no prefix map; expect cache misses.
+  - **Control 2:** a build without `-cache-compile-job`; expect no cache
+    remarks at all.
+  - **Criterion CP-a:** at least 90% of the treatment's Swift compile jobs at
+    B report a cache hit (`-Rcache-compile-job` remarks), and Control 1 shows
+    clearly fewer hits.
+  - If the flags are rejected under SwiftPM's native build system, P stops
+    with a negative result.
+- **P-b real package (runs only if CP-a passes):** workbench X (warm-path
+  slot) builds menubar cold with the caching flags at `175cc597`. Then a
+  fresh workbench Y at the same commit builds with the same flags and shared
+  CAS.
+  - **Criterion CP-b:** at least 80% of Y's Swift compile jobs are cache
+    hits, AND the smoke set passes in both X and Y (the cache must not break
+    correctness).
+  - Wall-clock is supplementary.
+  - Note that SwiftPM forces `--build-system native` here (Metal workaround),
+    so the flags pass via `-Xswiftc`.
+
+### What would mean the design is broken
+
+- **S:** if S1 recompiles about 870 files, the hit is per-change, not
+  per-drift, and refresh can't fix it.
+- **P:** if Control 1 also hits at about 90%, the hit counter is not
+  measuring path sensitivity, and CP-a cannot be trusted.
