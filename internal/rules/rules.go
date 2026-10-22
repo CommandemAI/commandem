@@ -698,7 +698,7 @@ func Suggest(p project.Project) string {
 		if p.PendingApprovals == 1 {
 			noun = "approval"
 		}
-		return fmt.Sprintf("%d tool %s awaiting Allow/Deny - open the chat or the Approvals inbox",
+		return fmt.Sprintf("%d tool %s waiting for your answer. Open the chat or the Approvals inbox.",
 			p.PendingApprovals, noun)
 	}
 	// A stalled session is high-priority: you're mid-work and it needs a push.
