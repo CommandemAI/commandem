@@ -406,39 +406,49 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 if ok { flashCopied() }
                 return true
             }
-            // MULTI-SELECT: toggle a checkbox, then rebuild so the box redraws.
-            // Handled locally (like the copy control and the expansion toggles)
-            // because selection is this view's display state, not the pane's.
-            if url.scheme == "commandem-chat", url.host == "optiontoggle",
-               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "") {
-                TranscriptDoc.toggleOption(i)
-                rebuild?()
-                return true
+            // MULTI-SELECT: toggle a checkbox, LIVE-MERGE this block's current
+            // selection into the composer draft (owner, 2026-10-21: "i select
+            // multiple options but they don't populate or stack in chat --
+            // i usually need to copy and paste what i'm selecting"), then
+            // rebuild so the box redraws. Handled locally (like the copy
+            // control and the expansion toggles) because the checkbox itself
+            // is this view's display state, not the pane's -- but the merge
+            // closure (onOptionsSelectionChanged) is pane-owned, same as
+            // copyToComposer.
+            if url.scheme == "commandem-chat", url.host == "optiontoggle" {
+                let comps = url.pathComponents.filter { $0 != "/" }
+                if let i = Int(comps.first ?? "") {
+                    TranscriptDoc.toggleOption(i)
+                    if comps.count > 1 {
+                        let selected = TranscriptDoc.checkedOptionTexts(blockSpec: comps[1])
+                        traceLinkEvent("optiontoggle: i=\(i) selected=\(selected) "
+                            + "actionsIsNil=\(actions == nil)")
+                        actions?.onOptionsSelectionChanged?(selected)
+                    }
+                    rebuild?()
+                    return true
+                }
             }
-            // MULTI-SELECT SEND: join the checked options (in block order) and
-            // load them into the composer, then clear so the next block starts
-            // fresh. Still copyToComposer, never an outright send.
+            // MULTI-SELECT SEND: re-affirm the same merge (the draft should
+            // already hold these lines from each toggle above -- this is not
+            // a second write path) and focus the composer, then clear the
+            // checked set so the next block starts fresh.
             // "," not "-": see optionChips()'s construction for why a hyphen
             // separator silently corrupts a negative id (a routine outcome of
             // Swift's per-process hash seed, so this bites hardest right
             // after a relaunch reseeds it).
             if url.scheme == "commandem-chat", url.host == "optionsend",
                let spec = url.pathComponents.filter({ $0 != "/" }).first {
-                let allIDs = spec.split(separator: ",").compactMap { Int($0) }
-                let checkedIDs = allIDs.filter { TranscriptDoc.optionIsChecked($0) }
-                let picked = checkedIDs.compactMap { TranscriptDoc.copyPayload($0) }
-                traceLinkEvent("optionsend: spec=\(spec) allIDs=\(allIDs) checkedIDs=\(checkedIDs) "
-                    + "picked=\(picked) actionsIsNil=\(actions == nil)")
+                let picked = TranscriptDoc.checkedOptionTexts(blockSpec: spec)
+                traceLinkEvent("optionsend: spec=\(spec) picked=\(picked) "
+                    + "actionsIsNil=\(actions == nil)")
                 if !picked.isEmpty {
-                    actions?.copyToComposer(picked.joined(separator: "\n"))
-                    traceLinkEvent("optionsend: copyToComposer called with \""
-                        + picked.joined(separator: "\\n") + "\"")
+                    actions?.onOptionsSelectionChanged?(picked)
+                    traceLinkEvent("optionsend: onOptionsSelectionChanged called with \(picked)")
                     TranscriptDoc.clearOptionChecks()
                     rebuild?()
                 } else {
-                    traceLinkEvent("optionsend: picked is EMPTY, copyToComposer NOT called "
-                        + "(allIDs.count=\(allIDs.count) checkedIDs.count=\(checkedIDs.count) "
-                        + "picked.count=\(picked.count))")
+                    traceLinkEvent("optionsend: picked is EMPTY, onOptionsSelectionChanged NOT called")
                 }
                 return true
             }

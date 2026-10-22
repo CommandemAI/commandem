@@ -1273,13 +1273,25 @@ enum TranscriptDoc {
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: para(before: 8, spacing: 4, indent: 14),
             ]))
-        var ids: [Int] = []
+        // Computed BEFORE the row loop (registerCopyPayload's id IS the
+        // option text's content hash -- see its doc comment -- so this
+        // needs no two-pass registration-order dependency). Every row's
+        // toggle link carries the WHOLE block's id order, comma-joined
+        // (never a hyphen -- see the trailer's own note below on why a
+        // hyphen silently corrupts a negative id), so a single checkbox
+        // click can resolve "every option in THIS block, in order" without
+        // the click handler needing to re-derive which rows belong
+        // together. This is what lets a toggle live-merge the checked
+        // selection into the composer draft (checkedOptionTexts / the
+        // OptionDraftMerge-backed pane handler), not only the explicit
+        // "Send N selected" tap.
+        let ids = opts.map { registerCopyPayload($0) }
+        let blockSpec = ids.map(String.init).joined(separator: ",")
         for (i, o) in opts.enumerated() {
-            let idx = registerCopyPayload(o)
-            ids.append(idx)
+            let idx = ids[i]
             // multi: a toggle that checks the box; single: load it straight in.
             let link = URL(string: multi
-                ? "commandem-chat://optiontoggle/\(idx)"
+                ? "commandem-chat://optiontoggle/\(idx)/\(blockSpec)"
                 : "commandem-chat://option/\(idx)")!
             let row = NSMutableAttributedString()
             let marker = multi
@@ -1338,43 +1350,95 @@ enum TranscriptDoc {
             // nothing", owner report 2026-10-12, worse right after a
             // relaunch because the new process's hash seed can flip a
             // previously-positive id negative). A comma cannot appear inside
-            // an Int's textual form, so it round-trips every sign.
-            let joined = ids.map(String.init).joined(separator: ",")
-            // The trailing "\n" must NOT carry `.link` (owner report
-            // 2026-10-13: the button renders, checking a box works, but
-            // tapping "Use N selected" never reaches the composer). Measured
-            // root cause: this paragraph carries no `tailIndent` (unlike an
-            // option row's `tail: -14`), so its line extends to the FULL
-            // container width -- and a `.link` run ending in a newline makes
-            // `NSLayoutManager` size that attribute's bounding rect to that
-            // same full width (the newline's caret-placement "glyph" fills
-            // the rest of the line). A click aimed at the middle of what
-            // LOOKS like the clickable control -- the real geometry a user's
-            // click and `boundingRect(forGlyphRange:)` both land on -- was
-            // therefore landing well past the visible label, in the
-            // newline's phantom extension, where neither a person's eye nor
-            // AppKit's link dispatch finds anything to hit (live-window
-            // probe: OptionSendLiveProbe/verify-optionsend-click.sh measured
-            // a 303pt-wide rect for a label rendering nowhere near that
-            // wide, and a real NSEvent click at its midpoint never reached
-            // `clickedOnLink`). Splitting the newline into its own,
-            // unlinked run keeps the identical paragraph style (no layout
-            // change) but confines the `.link` attribute -- and therefore
-            // the geometry any reasonable click aims at -- to the rendered
-            // text only.
-            let labelStyle = para(before: 5, indent: 30)
-            let trailer = NSMutableAttributedString(
-                string: n > 0 ? "Use \(n) selected" : "(check one or more)",
-                attributes: [
-                    .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                    .foregroundColor: n > 0 ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor,
-                    .link: URL(string: "commandem-chat://optionsend/\(joined)")!,
-                    .paragraphStyle: labelStyle,
-                ])
+            // an Int's textual form, so it round-trips every sign. (Same
+            // `blockSpec` the per-row toggle links above now carry.)
+            let joined = blockSpec
+            // A REAL, FILLED, button-looking control -- not a colored link.
+            //
+            // Owner, 2026-10-21 (screenshot of the old plain-text trailer):
+            // "i select multiple options but they don't populate or stack in
+            // chat. i usually need to copy and paste what i'm selecting."
+            // Checking a box now live-writes the selection into the composer
+            // draft directly (every `optiontoggle` click -- see
+            // `checkedOptionTexts` and the pane's `applyOptionsSelection`,
+            // OptionDraftMerge-backed), so THIS control is no longer the only
+            // path to a populated composer. The owner's immediate follow-up
+            // ("that option wasn't prominent enough and not visible enough")
+            // asked for both at once: keep the control, but give it the same
+            // visual weight as the composer's own primary Send button
+            // (ChatComposerViews.composerActionButton: a filled accent
+            // circle, white bold glyph, muted/gray when disabled) instead of
+            // small colored text easy to miss at the bottom of a card.
+            //
+            // Reuses the exact pill-fill recipe already proven in this file
+            // for the code-fence/table "Copy" chips: NBSP padding so the
+            // `.backgroundColor` fill reads as a pill rather than a raw text
+            // highlight (a bare space breaks the run across lines and paints
+            // the fill across the rest of the line fragment -- the
+            // 2026-09-08 owner report on those chips), and the trailing
+            // newline carries NO `.link`/`.backgroundColor` of its own (the
+            // 2026-10-13 "Use N selected renders but never reaches the
+            // composer" fix this trailer already needed once, for the exact
+            // same "a linked/filled run ending in \n balloons its hit-rect
+            // to the full line width" mechanism).
+            let labelStyle = para(before: 6, spacing: 4, indent: 30)
+            let trailer = NSMutableAttributedString()
+            // The FILL is drawn by BubbleLayoutManager.drawBackground via a
+            // BlockDecoration (.optionSendActive/.optionSendDisabled, added
+            // below the `.option` case), NEVER `.backgroundColor` -- that
+            // attribute fills the whole LINE FRAGMENT, the exact bug class
+            // `OptionBlockRenderTests.testNoBackgroundFillAnywhere` exists to
+            // catch (the `.option` row chips were already fixed this way
+            // once; see that case's own comment). The NBSP padding below
+            // still matters: `bubblePath` sizes the drawn pill off the
+            // GLYPH bounds, and non-breaking spaces widen those.
+            let label: String
+            if n > 0 {
+                label = "\u{00A0}\u{2191}\u{00A0}Send \(n) selected\u{00A0}"
+            } else {
+                label = "\u{00A0}\u{2191}\u{00A0}check one or more\u{00A0}"
+            }
+            let run = NSMutableAttributedString(string: label, attributes: [
+                .font: NSFont.systemFont(ofSize: 11.5, weight: n > 0 ? .bold : .semibold),
+                .foregroundColor: n > 0 ? NSColor.white : NSColor.tertiaryLabelColor,
+                .paragraphStyle: labelStyle,
+            ])
+            // Tapping this RE-AFFIRMS the live merge (the draft should
+            // already hold these lines from every toggle above) and focuses
+            // the composer -- never a second, competing write path. See
+            // AppKitTranscriptView/TranscriptDocView's `optionsend` handling:
+            // both now route through the SAME onOptionsSelectionChanged
+            // closure a checkbox toggle uses. Disabled (nothing checked):
+            // genuinely inert -- no `.link` at all, so there is nothing to
+            // tap, matching the muted fill.
+            if n > 0 {
+                run.addAttribute(.link, value: URL(string: "commandem-chat://optionsend/\(joined)")!,
+                                 range: NSRange(location: 0, length: run.length))
+            }
+            // The SAME pill shape either way, so the control does not change
+            // SIZE the instant it becomes active -- a second "wasn't visible
+            // enough" failure mode beyond the owner's first report.
+            run.addAttribute(blockAttr,
+                             value: BlockDecoration(kind: n > 0 ? .optionSendActive : .optionSendDisabled),
+                             range: NSRange(location: 0, length: run.length))
+            trailer.append(run)
             trailer.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: labelStyle]))
             out.append(trailer)
         }
         return out
+    }
+
+    /// Given an `optiontoggle`/`optionsend` URL's block-spec path component
+    /// (the comma-joined copy-payload ids for ONE options-multi block, in
+    /// the block's original on-screen order -- see `optionChips`), returns
+    /// the text of every option in that block that is CURRENTLY checked, in
+    /// that same order. Shared by both transcript renderers (AppKitTranscript
+    /// and the settled TranscriptDocView) so a checkbox toggle and the
+    /// "Send N selected" tap resolve the live selection identically.
+    static func checkedOptionTexts(blockSpec: String) -> [String] {
+        blockSpec.split(separator: ",").compactMap { Int($0) }
+            .filter { optionIsChecked($0) }
+            .compactMap { copyPayload($0) }
     }
 
     /// PLAIN-CLICK OPTION RESOLUTION -- the pure, testable core of "a click
@@ -2026,7 +2090,18 @@ final class BubbleDecoration: NSObject {
 
 /// An inner block (code fence, block quote) drawn INSIDE a message bubble.
 final class BlockDecoration: NSObject {
-    enum Kind { case code, quote, option }
+    enum Kind {
+        case code, quote, option
+        /// The multi-select "Send N selected" trailer, enabled (something is
+        /// checked) -- a REAL filled pill, matching the composer's own
+        /// primary Send button's visual weight. See `optionChips`'s trailer
+        /// and `BubbleLayoutManager.drawBackground`'s `.option` case comment
+        /// for why this is a drawn decoration, never `.backgroundColor`.
+        case optionSendActive
+        /// The same trailer, disabled (nothing checked yet) -- same pill
+        /// shape, muted fill, genuinely inert (no `.link`).
+        case optionSendDisabled
+    }
     let kind: Kind
     init(kind: Kind) { self.kind = kind }
 }
@@ -2238,6 +2313,24 @@ final class BubbleLayoutManager: NSLayoutManager {
                                                xRadius: 7, yRadius: 7)
                     outline.lineWidth = 1
                     outline.stroke()
+                case .optionSendActive, .optionSendDisabled:
+                    // The "Send N selected" trailer -- a FULLY filled pill
+                    // (not the thin outline above), the same visual weight
+                    // as the composer's own primary Send button
+                    // (ChatComposerViews.composerActionButton: a filled
+                    // accent circle when enabled, muted/gray when not).
+                    // Owner, 2026-10-21: the old plain-colored-text trailer
+                    // "wasn't prominent enough and not visible enough".
+                    let sendBase = self.bubblePath(for: range, in: tc, origin: origin,
+                                                   dx: -6, dy: -3)?.bounds ?? rect
+                    let pill = sendBase.insetBy(dx: -5, dy: -3)
+                    let radius = pill.height / 2
+                    if deco.kind == .optionSendActive {
+                        NSColor.controlAccentColor.setFill()
+                    } else {
+                        NSColor.tertiaryLabelColor.withAlphaComponent(0.16).setFill()
+                    }
+                    NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
                 case .quote:
                     NSColor.secondaryLabelColor.withAlphaComponent(0.45).setFill()
                     NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
@@ -2977,6 +3070,14 @@ struct TranscriptDocView: NSViewRepresentable {
     /// but `optionsend`/`option` hand text to the composer, which only this
     /// pane-owned closure can do.
     var onCopyToComposer: ((String) -> Void)? = nil
+    /// A multi-select block's checked set changed -- EVERY `optiontoggle`
+    /// click, and the "Send N selected" tap (a re-affirming call, not a
+    /// second write path; see `optionChips`'s trailer). Carries the FULL
+    /// ordered selection for that one block, so the pane can live-merge it
+    /// into the composer draft (OptionDraftMerge) instead of waiting for an
+    /// explicit send. Owner, 2026-10-21: "i select multiple options but they
+    /// don't populate or stack in chat."
+    var onOptionsSelectionChanged: (([String]) -> Void)? = nil
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -3024,6 +3125,8 @@ struct TranscriptDocView: NSViewRepresentable {
         /// An option chip was tapped (single-select load, or multi-select
         /// send). See TranscriptDocView.onCopyToComposer for why this exists.
         var onCopyToComposer: ((String) -> Void)?
+        /// See TranscriptDocView.onOptionsSelectionChanged.
+        var onOptionsSelectionChanged: (([String]) -> Void)?
 
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             // The fold toggle (the elision line's "Show full message" / an
@@ -3065,28 +3168,35 @@ struct TranscriptDocView: NSViewRepresentable {
                 }
                 return true
             }
-            // MULTI-SELECT: toggle a checkbox, then rebuild so the box redraws.
-            // Mirrors AppKitTranscriptView's Coordinator exactly -- this is
-            // pure TranscriptDoc state, independent of onCopyToComposer, so
-            // the checkbox itself still flips even when no composer is wired.
-            if url.host == "optiontoggle",
-               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "") {
-                TranscriptDoc.toggleOption(i)
-                rebuild?()
-                return true
+            // MULTI-SELECT: toggle the checkbox, LIVE-MERGE the block's
+            // current selection into the composer draft (owner, 2026-10-21:
+            // "i select multiple options but they don't populate or stack in
+            // chat"), then rebuild so the box redraws. The toggle itself
+            // stays pure TranscriptDoc state -- it still flips even when no
+            // composer is wired (onOptionsSelectionChanged is optional).
+            if url.host == "optiontoggle" {
+                let comps = url.pathComponents.filter { $0 != "/" }
+                if let i = Int(comps.first ?? "") {
+                    TranscriptDoc.toggleOption(i)
+                    if comps.count > 1 {
+                        onOptionsSelectionChanged?(TranscriptDoc.checkedOptionTexts(blockSpec: comps[1]))
+                    }
+                    rebuild?()
+                    return true
+                }
             }
-            // MULTI-SELECT SEND: join the checked options (in block order) and
-            // load them into the composer, then clear so the next block starts
-            // fresh. Same computation as AppKitTranscriptView's Coordinator.
-            // "," not "-": see optionChips()'s construction for why a hyphen
-            // separator silently corrupts a negative id.
+            // MULTI-SELECT SEND: re-affirm the same merge (the draft should
+            // already hold these lines from each toggle above -- this is not
+            // a second write path) and focus the composer, then clear the
+            // checked set so the next block starts fresh. Same computation
+            // as AppKitTranscriptView's Coordinator. "," not "-": see
+            // optionChips()'s construction for why a hyphen separator
+            // silently corrupts a negative id.
             if url.host == "optionsend",
                let spec = url.pathComponents.filter({ $0 != "/" }).first {
-                let picked = spec.split(separator: ",").compactMap { Int($0) }
-                    .filter { TranscriptDoc.optionIsChecked($0) }
-                    .compactMap { TranscriptDoc.copyPayload($0) }
+                let picked = TranscriptDoc.checkedOptionTexts(blockSpec: spec)
                 if !picked.isEmpty {
-                    onCopyToComposer?(picked.joined(separator: "\n"))
+                    onOptionsSelectionChanged?(picked)
                     TranscriptDoc.clearOptionChecks()
                     rebuild?()
                 }
@@ -3168,6 +3278,7 @@ struct TranscriptDocView: NSViewRepresentable {
         }
         context.coordinator.onToggleFold = onToggleFold
         context.coordinator.onCopyToComposer = onCopyToComposer
+        context.coordinator.onOptionsSelectionChanged = onOptionsSelectionChanged
         // Resolve id -> filePath HERE (msgs is in scope) so the call site keeps
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile

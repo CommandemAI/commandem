@@ -77,6 +77,15 @@ struct ChatRowActions {
     /// way back). nil on the pane's own tab 0, which already resumes the
     /// latest session by default, and in fixtures.
     var resumeLatest: (() -> Void)? = nil
+    /// A multi-select `options-multi` block's checked set changed -- every
+    /// checkbox toggle, plus the "Send N selected" tap (a re-affirming call,
+    /// never a second write path). Carries the block's full ordered
+    /// selection so the pane can live-merge it into the composer draft
+    /// (OptionDraftMerge) instead of only writing on an explicit send.
+    /// Owner, 2026-10-21: "i select multiple options but they don't
+    /// populate or stack in chat. i usually need to copy and paste what i'm
+    /// selecting."
+    var onOptionsSelectionChanged: (([String]) -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -1649,7 +1658,11 @@ struct ChatTranscriptView: View, Equatable {
                                           // the SAME composer the live tail's chips use --
                                           // the fix for a settled-region checkbox or send
                                           // silently no-oping (owner report 2026-10-12).
-                                          onCopyToComposer: actions.copyToComposer)
+                                          onCopyToComposer: actions.copyToComposer,
+                                          // The settled region's checkbox toggles live-merge
+                                          // into the composer draft too (owner, 2026-10-21),
+                                          // through the SAME closure the live tail uses.
+                                          onOptionsSelectionChanged: actions.onOptionsSelectionChanged)
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
@@ -1996,7 +2009,39 @@ extension ChatPaneView {
                 model.pendingContextTurn = turn
                 model.pendingWindowCommand = "context"
             },
-            resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() })
+            resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() },
+            onOptionsSelectionChanged: { applyOptionsSelection($0) })
+    }
+
+    /// Live-merges one `options-multi` block's current checked selection into
+    /// the composer draft (OptionDraftMerge), called on every checkbox toggle
+    /// AND the "Send N selected" tap (a re-affirming call, never a second
+    /// write path -- see `optionChips`'s trailer comment). Owner, 2026-10-21
+    /// (screenshot of the old plain-link trailer): "i select multiple
+    /// options but they don't populate or stack in chat. i usually need to
+    /// copy and paste what i'm selecting."
+    ///
+    /// `optionDraftManagedBlock` tracks the EXACT text this last wrote, so a
+    /// later toggle can find and replace it in place (preserving whatever
+    /// else the user typed, byte for byte) rather than re-appending. If the
+    /// user hand-edited inside that exact text since, OptionDraftMerge stops
+    /// managing it (never clobber a hand edit) and says so once via a flash
+    /// -- EXCEPT when the whole draft is simply empty (the ordinary case
+    /// right after sending a turn), which is normal, not an edit, and stays
+    /// silent.
+    func applyOptionsSelection(_ selected: [String]) {
+        let result = OptionDraftMerge.apply(draft: draft, lastManaged: optionDraftManagedBlock,
+                                            selected: selected)
+        optionDraftManagedBlock = result.managedBlock
+        if let newDraft = result.draft { draft = newDraft }
+        // Same "something just loaded the composer" focus-bump every other
+        // copyToComposer call site already does (ComposerField focuses on
+        // any focusKey CHANGE), so the caret is ready for Return immediately
+        // after a tap.
+        composerFocusNonce += 1
+        if result.editedExternally {
+            model.flash("Kept your edited text -- stopped auto-filling the checked options here.")
+        }
     }
 
     // lastUserText is the most recent user turn's text, for Retry.

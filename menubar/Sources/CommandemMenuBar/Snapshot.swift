@@ -606,6 +606,13 @@ enum Snapshot {
     /// assertions, verify independently of rendering). Left seeded anyway
     /// since it is strictly more correct than leaving `draft` unset, and
     /// self-heals if the harness's NSViewRepresentable sync is ever fixed.
+    /// SELF-HEAL FOUND (claude-optstack, Mission m-816b9cb3, same evening):
+    /// `renderOptionsMultiComposerSample` below hit this identical wall and
+    /// found the actual, reusable fix -- seed `@State` through a dedicated
+    /// view's own `init` via `State(initialValue:)` rather than mutating a
+    /// never-mounted struct's property after construction. That pattern
+    /// (see `OptionsMultiComposerPreview`) would apply here too; left for
+    /// Mission m-cbf4e861's own lane to adopt, out of scope to change here.
     static func renderPrivacyRefusalSamples(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -713,9 +720,73 @@ enum Snapshot {
         }
     }
 
+    /// Mission m-816b9cb3 (owner, 2026-10-21: "i select multiple options but
+    /// they don't populate or stack in chat" + the follow-up asking the send
+    /// action be unmistakable). One illustrative capture: two of three boxes
+    /// checked in a real `options-multi` block, directly above a composer
+    /// showing the SAME merged selection text (`OptionDraftMerge.blockText`,
+    /// the exact text live-population writes), light and dark. The real
+    /// click-driven path is exercised end to end by
+    /// `OptionDraftMergeTests`/`SettledDocOptionChipClickTests`; this is the
+    /// visual read -- is the filled "Send N selected" pill actually
+    /// prominent, and does the stacked draft actually read as populated.
+    static func renderOptionsMultiComposerSample(into dir: String) {
+        let trace = { (name: String) in
+            FileHandle.standardError.write(
+                Data("commandem-snapshot: rendering \(name)\n".utf8))
+        }
+        let m = fixtureModel()
+        let body = "Which should we tackle first?\n\n```options-multi\n"
+            + "Fix the flaky test\nUpdate the roadmap\nWrite the release notes\n```\n"
+        let message = CommandemChat.ChatMessage(role: "assistant", text: body)
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            TranscriptDoc.clearOptionChecks()
+            // Pre-check two of the three boxes. registerCopyPayload's id IS
+            // the option text's own content hash (see its doc comment), so
+            // this keys identically to whatever AppKitTranscriptView's own
+            // render of `message` below registers.
+            TranscriptDoc.toggleOption("Fix the flaky test".hashValue)
+            TranscriptDoc.toggleOption("Write the release notes".hashValue)
+            let draftText = OptionDraftMerge.blockText(
+                for: ["Fix the flaky test", "Write the release notes"])
+
+            trace("options-multi-composer-\(suffix)")
+            shot("options-multi-composer-\(suffix)", into: dir,
+                 size: CGSize(width: 560, height: 480)) {
+                let pane = ChatPaneView(
+                    project: "Options-multi fixture", model: m, chat: CommandemChat(),
+                    mode: .constant("default"), chatModel: .constant("default"),
+                    chatEffort: .constant("default"), chatAgent: .constant("claude"),
+                    chatWorkbench: .constant(false), pick: .constant(.auto),
+                    reloadNonce: .constant(0), findRequest: .constant(0))
+                // @State's setter is nonmutating -- set before the tree below
+                // reads `.composerBox`, same technique composer-00b uses.
+                pane.draft = draftText
+                return VStack(alignment: .leading, spacing: 8) {
+                    AppKitTranscriptView(messages: [message],
+                                         fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop,
+                                         canRetry: false, onShowAllHistory: {})
+                        .frame(height: 320)
+                    pane.composerBox
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+            TranscriptDoc.clearOptionChecks()
+            TranscriptDoc.resetCopyPayloads()
+        }
+    }
+
     static func renderAll(into dir: String) {
         renderComposerRedesignSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
+        renderOptionsMultiComposerSample(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

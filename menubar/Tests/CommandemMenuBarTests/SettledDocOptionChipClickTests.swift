@@ -91,10 +91,17 @@ final class SettledDocOptionChipClickTests: XCTestCase {
 
         let coordinator = TranscriptDocView.Coordinator()
         coordinator.rebuild = {}
+        // "Send N selected" routes through onOptionsSelectionChanged now
+        // (2026-10-21), the SAME closure a checkbox toggle uses -- never a
+        // destructive onCopyToComposer overwrite, which would discard
+        // whatever the live-population merge had already preserved around
+        // the block. See OptionDraftMerge / ChatPaneView.applyOptionsSelection
+        // for the merge itself; this coordinator-level test only pins that
+        // the click DISPATCHES to the right closure with the right payload.
         var sent: String?
-        coordinator.onCopyToComposer = { sent = $0 }
+        coordinator.onOptionsSelectionChanged = { sent = $0.joined(separator: "\n") }
 
-        // Check the box, then rebuild the doc for real so the "Use N
+        // Check the box, then rebuild the doc for real so the "Send N
         // selected" link carries the right spec, exactly like a second
         // click would see after the first click's rebuild.
         TranscriptDoc.toggleOption(i)
@@ -109,7 +116,7 @@ final class SettledDocOptionChipClickTests: XCTestCase {
         _ = coordinator.textView(NSTextView(), clickedOnLink: sendURL, at: 0)
 
         XCTAssertEqual(sent, "Close the issues",
-                       "Use N selected must hand the checked option's text to the composer")
+                       "Send N selected must hand the checked option's text to the composer")
         XCTAssertFalse(TranscriptDoc.optionIsChecked(i), "a successful send clears the check")
     }
 
@@ -122,26 +129,21 @@ final class SettledDocOptionChipClickTests: XCTestCase {
     /// box doesn't handle them correctly. there's no input added to the
     /// input box so the send button never enables itself."
     ///
-    /// This drives the EXACT renderer the owner's running app uses
-    /// (AppKitTranscriptView -- `commandem.appkitChat=1` is this machine's
-    /// live persisted default, confirmed via `defaults read
+    /// SUPERSEDED, STRENGTHENED (2026-10-21): the 2026-10-12 fix made
+    /// checking a box THEN pressing "Use N selected" sufficient. The
+    /// owner's next report ("i select multiple options but they don't
+    /// populate or stack in chat") asked for more: checking a box ALONE now
+    /// live-writes the selection into the draft (OptionDraftMerge via
+    /// `onOptionsSelectionChanged`), so Send enables immediately, before any
+    /// explicit send tap. This drives the EXACT renderer the owner's running
+    /// app uses (AppKitTranscriptView -- `commandem.appkitChat=1` is this
+    /// machine's live persisted default, confirmed via `defaults read
     /// com.scarcrux.commandem.menubar`), through the REAL
-    /// `ChatRowActions.copyToComposer` closure shape `transcriptRowActions`
-    /// builds, and asserts the SAME `canSend` derivation
-    /// ChatComposerViews.swift uses (`!draft.trimmingCharacters(in:
-    /// .whitespacesAndNewlines).isEmpty`) -- not just that some callback
-    /// fired, but that checking a box and pressing "Use N selected" is
-    /// SUFFICIENT, end to end, to flip Send from disabled to enabled. Given
-    /// `canSend` is a pure function of `draft`, and `copyToComposer` already
-    /// writes `draft` synchronously on the main thread (the same call this
-    /// renderer's single-select `option` chip already uses, a shipped,
-    /// working feature), the missing piece was never "does draft drive
-    /// Send" -- it was "does optionsend ever REACH copyToComposer at all",
-    /// which the two bugs fixed above (TranscriptDocView's missing case, and
-    /// the negative-hash separator corruption) are what could silently break
-    /// it, live session or not: the hash sign is a per-PROCESS coin flip, so
-    /// this can reproduce without any relaunch.
-    func testUseNSelectedEnablesSendInTheOwnersActiveRenderer() {
+    /// `ChatRowActions.onOptionsSelectionChanged` closure shape
+    /// `ChatPaneView.applyOptionsSelection` builds (modeled here with
+    /// `OptionDraftMerge.apply` directly, the same call the pane makes), and
+    /// asserts the SAME `canSend` derivation ChatComposerViews.swift uses.
+    func testCheckingABoxAloneEnablesSendInTheOwnersActiveRenderer() {
         let body = "Pick:\n\n```options-multi\nUpdate fig14 to six sourced columns\nFix the 7 flagged claims\n```\n"
         let m = CommandemChat.ChatMessage(role: "assistant", text: body)
         let policy = TranscriptDoc.ActionPolicy(canRetry: false, expanded: [], expandedTools: [])
@@ -154,33 +156,39 @@ final class SettledDocOptionChipClickTests: XCTestCase {
         coordinator.messages = [m]
         coordinator.rebuild = {}
         var draft = ""
+        var managedBlock: String?
         coordinator.actions = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
-            copyToComposer: { draft = $0 },
-            resend: { _ in }, retry: {}, toggleTool: { _ in }, openFile: { _ in })
+            copyToComposer: { _ in },
+            resend: { _ in }, retry: {}, toggleTool: { _ in }, openFile: { _ in },
+            onOptionsSelectionChanged: { selected in
+                let result = OptionDraftMerge.apply(draft: draft, lastManaged: managedBlock,
+                                                    selected: selected)
+                managedBlock = result.managedBlock
+                if let newDraft = result.draft { draft = newDraft }
+            })
 
         func canSend(_ s: String) -> Bool {
             !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         XCTAssertFalse(canSend(draft), "sanity: starts on the empty-draft placeholder state")
 
-        // Check the box (as the owner's screenshot shows).
+        // Check the box (as the owner's screenshot shows) -- NOTHING else.
         _ = coordinator.textView(NSTextView(), clickedOnLink: toggleURL, at: 0)
-        XCTAssertFalse(canSend(draft),
-                       "checking alone must not send; the owner's flow is check-then-Use-N-selected")
 
-        // Press "Use N selected" (the real link the rebuilt, now-checked
-        // document carries).
+        XCTAssertEqual(draft, "Update fig14 to six sourced columns",
+                       "checking the box ALONE must land the option's exact text in the draft")
+        XCTAssertTrue(canSend(draft),
+                      "Send must enable as a DIRECT result of checking a box, with no separate tap")
+
+        // Pressing "Send N selected" afterward must re-affirm, not clobber.
         let rebuiltDoc = TranscriptDoc.buildWithRanges([m], style: style, newMarker: nil, policy: policy).text
         guard let sendURL = firstLink(host: "optionsend", in: rebuiltDoc) else {
             return XCTFail("fixture must render an optionsend link once a box is checked")
         }
         _ = coordinator.textView(NSTextView(), clickedOnLink: sendURL, at: 0)
-
         XCTAssertEqual(draft, "Update fig14 to six sourced columns",
-                       "the checked option's exact text must land in the composer draft")
-        XCTAssertTrue(canSend(draft),
-                      "Send must enable as a DIRECT result of checking a box and pressing Use N selected")
+                       "the explicit send tap must re-affirm the same text, not replace it")
     }
 
     // MARK: - Single-select chip
