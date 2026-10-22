@@ -22842,6 +22842,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-b91a6d2e"
     title = "Render typed privacy decisions inline across startup and turns; retain drafts and offer Settings/Dismiss without Reconnect or automatic resend"
+    done = true
 
   [[mission.task]]
     id = "t-49a4362a"
@@ -22850,6 +22851,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ec9076a5"
     title = "Add typed privacy refusal causes, preserved restricted-context provenance and pure override eligibility/frozen selection helpers; keep launch checks unchanged and no preference writer or provider wiring."
+    done = true
+
+  [[mission.task]]
+    id = "t-641a17fa"
+    title = "Draft the owner-settings privacy override reader and frozen-authorization design on accepted main; explicit approval required before any runtime implementation."
+    done = true
 
   [[mission.comment]]
     text = "First bounded unit: current-source audit-failure matrix qualified RED (6 lost refusals,10 missing categorical causes/path disclosure;5healthy+malformed opposite PASS), same-assertion matching17/17nodes GREEN. Privacygate+receipt exact75IDs normal/race PASS, fake audit-consumer regressions PASS, CLI build PASS. Preserve known Refusal and raw I/O causal chain, display only fixed audit categories; audit failures always remain errors. No preferences/override/classification/UI changes. Normal hooks pending; task af239b39 remains pending host integration. Default-scope and Confidential/Restricted owner option cards unanswered."
@@ -22878,6 +22885,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Approved independent pure Go slice (coordinator 2026-10-21, may start during graceful UI host acceptance): typed comparable primary cause/requirement origin, restricted scan provenance preserving legacy unknown, pure eligibility and copied exact-project/provider/Profile/mode/policy selection binding. Existing launch/acknowledgement/audit decisions unchanged; no preference writer or provider wiring. Existing-API metadata baseline19failed/1healthy ->same20GREEN; new-feature omission controls14healthy/8failed discriminate missing Profile check, separate classified choice and masked Strict, then restored matchingGREEN. Final same216 affected IDs normal/race PASS,169runtime/CLI race PASS,vet/build/design gate PASS. Draft/source-ready only, task ec9076a5 and full override task49a4362a remain pending host acceptance/runtime wiring. Evidence codex-privacy-override-causes-20261021; not an egress grant or settings-enforcement claim."
     at = "2026-10-21T22:59:10Z"
+
+  [[mission.comment]]
+    text = "Coordinator confirmation 2026-10-22: graceful UI landed ada83063, Markdown record ea0bc603, host cases4c0bbcf8+b3ed684a (83/83focusedSwift,364snapshots reported); pure causes/eligibility70063 cherry-only51386e43 accepted focused gate/privacy race,vet/contract. Mark boundedb91/ec907 tasksdone; no installed-app/live-provider claim. Newdesign docs/design-privacy-override-authorization.md on51386e43 proposes exact per-project settings, inert bounded inspection reader, frozen/sticky-invalidated auth and red matrix. Blocking prerequisites explicit: general settings loader/path migration cannot be used as inert reader; ordinary receipt Append lacks fsync/close proof so override-specific durable audit is required before any lifting. Native owner-origin/reconnect and display-write-vs-render contract need review; no preference/runtime code approved or added. Full task49a remains pending, Mission now."
+    at = "2026-10-22T07:17:41Z"
 
 [[mission]]
   id = "m-d9904e45"
