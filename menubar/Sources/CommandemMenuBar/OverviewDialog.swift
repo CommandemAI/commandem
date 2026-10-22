@@ -20,6 +20,10 @@ struct OverviewView: View {
     // Injected fixture for the snapshot harness: threaded to the embedded
     // HomeCommandBar's role-binding caption (see its own doc comment).
     var previewRolePayload: RolesSettingsPayload? = nil
+    // Optional presentation inputs for the isolated website capture. Nil
+    // preserves the real Home data sources for every normal caller.
+    var previewFleetFixture: HomeFleetFixture? = nil
+    var previewLiveSessionCount: Int? = nil
 
     @State private var usageReport: CommandemUsage.Report?
     private var usage: CommandemUsage.Totals? { usageReport?.total }
@@ -146,7 +150,7 @@ struct OverviewView: View {
 
                     // Live cross-project runtime: fleet in flight, approvals,
                     // branches to review, git across projects.
-                    HomeFleetFeed(model: model, onSelect: onSelect)
+                    HomeFleetFeed(model: model, onSelect: onSelect, fixture: previewFleetFixture)
 
                     // Quota worker: turn unused weekly allowance into a
                     // reviewable batch of roadmap work (button-triggered; no
@@ -273,7 +277,7 @@ struct OverviewView: View {
     // The live, checkable span line under the brand header (S7).
     private var spanLine: String {
         var parts = ["\(model.projects.count) repos"]
-        let live = chatRegistry.activeChats.count
+        let live = previewLiveSessionCount ?? chatRegistry.activeChats.count
         if live > 0 { parts.append("\(live) live session\(live == 1 ? "" : "s")") }
         parts.append("all on your machine")
         return parts.joined(separator: " · ")
