@@ -1129,7 +1129,24 @@ struct RoadmapGlanceView: View {
             }
             GeometryReader { geometry in
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height)
+                    // reservingContentHeight (2026-10-22 regression fix, see
+                    // ProjectNewsAllocation's own doc comment): the glance
+                    // list below news needs room too, same as the editor's
+                    // ScrollView does at the other call site. 600 is
+                    // measured, not guessed: an earlier revision of this
+                    // formula validated 480 via a mounted-fixture OCR probe,
+                    // but that value left the SAME probe's "Add task…"
+                    // target cut off by one row at a typical 1200x800
+                    // window (a mounted-fixture capture showed it 27pt from
+                    // the bottom edge, with its own trailing "Add roadmap
+                    // history…" row already clipped) -- the chrome ABOVE
+                    // the Missions list (pulse stats, the Next banner,
+                    // Engineering health, Campaigns) is real, measured
+                    // content this reservation must also cover, not just
+                    // one mission row. 600 was re-verified against the same
+                    // probe before being adopted.
+                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height,
+                        reservingContentHeight: 600)
                     if (preview == nil || newsConfiguration != nil), newsHeight > 0 {
                         ProjectNewsRegion(project: project, executable: model.commandemPath,
                             height: newsHeight, configuration: newsConfiguration)
@@ -1493,7 +1510,18 @@ struct RoadmapView: View {
             Divider()
             GeometryReader { geometry in
                 VStack(alignment: .leading, spacing: 0) {
-                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height)
+                    // reservingContentHeight (2026-10-22 regression fix, see
+                    // ProjectNewsAllocation's own doc comment): the mission
+                    // editor's ScrollView below news needs room too -- the
+                    // SAME control (a selected mission's own "Add task…"
+                    // field) three regressed tests measure. 600 is
+                    // measured, not guessed: see this value's full
+                    // derivation on the sibling RoadmapGlanceView call site
+                    // above (a 480-point reserve, an earlier revision's own
+                    // validated value, still left this exact target cut off
+                    // by one row at a typical 1200x800 window).
+                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height,
+                        reservingContentHeight: 600)
                     if (preview == nil || newsConfiguration != nil), newsHeight > 0 {
                         ProjectNewsRegion(project: project, executable: model.commandemPath,
                             height: newsHeight, configuration: newsConfiguration)

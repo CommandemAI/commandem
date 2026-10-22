@@ -38,6 +38,67 @@ enum ProjectNewsAllocation {
         if available < compactFloor { return compactHeight }
         return max(expandedFloor, available / 2)
     }
+
+    /// `height(available:)`, further bounded so the Roadmap content BELOW
+    /// news (the mission editor's own ScrollView, or the glance list) keeps
+    /// at least `minimumContentHeight` of its own room.
+    ///
+    /// Trigger (2026-10-22): the "no floor" decision recorded on
+    /// `height(available:)` above assumed a control pushed below the fold
+    /// stays "reachable by scrolling, same as any other list content" --
+    /// but at a typical 1200x800 window (`available` ~700), half-pane news
+    /// (~350) left the mission editor's own ScrollView only ~290-360pt of
+    /// VERTICAL ROOM, and for a project with few retained news items the
+    /// card forced that full half-pane height anyway (an unconditional
+    /// `.frame(height:)` in ProjectNewsRegion.swift, independent of actual
+    /// content), so the selected mission's own controls (its "Add task…"
+    /// field) rendered entirely outside the visible window -- not merely
+    /// "below a scroll fold" but OFF THE CAPTURED FRAME, confirmed by three
+    /// regressed tests whose OCR-based opener
+    /// (`ProjectNewsTaskFieldOpener`) found zero matches for "Add task…"
+    /// (`ProjectNewsDraftContinuityTests.testPrimaryTaskDraft...`,
+    /// `.testFullCompanionTaskDraft...`, `ProjectNewsMountedTests.
+    /// testNewsReceivePreservesTheLiveTaskDraftAndFirstResponder`) and by a
+    /// mounted-fixture screenshot showing the card's own background
+    /// spanning ~330pt for a single retained row with ~220pt of empty
+    /// space inside it.
+    ///
+    /// `minimumContentHeight` has no default -- every caller states its own
+    /// reservation explicitly. RoadmapView.swift's two live call sites both
+    /// pass 600, re-derived from (not merely copied off) the 480 an EARLIER
+    /// revision of this file's own `height(available:)` once reserved,
+    /// "discovered necessary via a mounted-fixture OCR probe" per that
+    /// revision's own comment: re-running that same probe against THIS
+    /// regression found 480 insufficient (the "Add task…" target was still
+    /// cut off by one row at a typical 1200x800 window -- the chrome ABOVE
+    /// the Missions list, pulse stats/Next banner/Engineering health/
+    /// Campaigns, is real content this reservation must also cover, not
+    /// just one mission row), while 600 cleared it. This lives as a
+    /// SEPARATE, explicitly-named function rather than restoring the
+    /// reservation inside `height(available:)` itself, so the "exactly half
+    /// everywhere" contract `ProjectNewsTextTests` pins on the plain
+    /// formula stays intact (the news card still computes/reports its full
+    /// half-pane allocation; only the two live call sites that must also
+    /// leave room for content below news take the capped value). This still
+    /// keeps the owner's "too small, make it half" intent: news reaches
+    /// true half on any window tall enough to spare both, and a
+    /// content-sparse project no longer forces that half regardless of what
+    /// it has to show (ProjectNewsCard's own `maxRows`/row-count-driven
+    /// document still decides how much of the allocation is actually used).
+    static func height(available: CGFloat, reservingContentHeight minimumContentHeight: CGFloat) -> CGFloat {
+        let allocation = height(available: available)
+        guard available.isFinite else { return allocation }
+        // Only the EXPANDED (half-pane) allocation needs capping for room
+        // below it -- hidden (0) and the fixed compact strip (48) are
+        // already small on purpose and must never be pushed smaller (or
+        // to zero) by this reservation; a short/compact window was never
+        // the case this regression happened in. Floored at `expandedFloor`
+        // for the same reason `height(available:)` itself floors there:
+        // staying out of the dead zone between compact (48) and
+        // `ProjectNewsCard`'s own `compact: height < 100` threshold.
+        guard allocation > compactHeight else { return allocation }
+        return min(allocation, max(expandedFloor, available - minimumContentHeight))
+    }
 }
 
 enum ProjectNewsText {

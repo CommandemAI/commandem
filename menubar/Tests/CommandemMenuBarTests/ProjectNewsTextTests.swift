@@ -185,6 +185,49 @@ final class ProjectNewsTextTests: XCTestCase {
         XCTAssertEqual(ProjectNewsAllocation.height(available: .infinity), 0)
     }
 
+    /// `height(available:reservingContentHeight:)` (2026-10-22 regression
+    /// fix): the plain `height(available:)` formula above is intentionally
+    /// unchanged (its own "exactly half everywhere" contract stays intact),
+    /// but the two LIVE RoadmapView.swift call sites need the content below
+    /// news to keep a minimum of its own room -- the regression this guards
+    /// against is recorded on the new function's own doc comment.
+    func testReservingContentHeightCapsOnlyTheExpandedAllocation() {
+        // A typical primary/companionFull window: half-pane would be 400,
+        // but reserving 480 for the content below leaves only 320 -- still
+        // well above the compact threshold, and strictly less than the
+        // uncapped half. (480 here is a plain example value for the
+        // function's own general behavior, not RoadmapView.swift's actual
+        // reservation -- see the next assertion for that one.)
+        let capped = ProjectNewsAllocation.height(available: 800, reservingContentHeight: 480)
+        XCTAssertEqual(capped, 320)
+        XCTAssertLessThan(capped, ProjectNewsAllocation.height(available: 800))
+        // RoadmapView.swift's actual two live call sites (2026-10-22
+        // regression fix): 480 alone still left the "Add task…" target cut
+        // off by one row at this exact window size (see
+        // ProjectNewsAllocation.height's own doc comment); 600 is the
+        // value both call sites pass and is what a future change to either
+        // constant should be checked against.
+        XCTAssertEqual(ProjectNewsAllocation.height(available: 800, reservingContentHeight: 600), 200)
+        // A window tall enough to spare both keeps the FULL half -- the cap
+        // must never apply when there's room for it to be a no-op.
+        XCTAssertEqual(ProjectNewsAllocation.height(available: 2000, reservingContentHeight: 480), 1000)
+        // Hidden (0) and the fixed compact strip (48) must NEVER be pushed
+        // smaller -- a short window was never the case this regression
+        // happened in, and over-reserving there would hide news entirely.
+        XCTAssertEqual(ProjectNewsAllocation.height(available: 200, reservingContentHeight: 480), 0)
+        XCTAssertEqual(ProjectNewsAllocation.height(available: 368, reservingContentHeight: 480), 48)
+        // Never drops into the dead zone between compact (48) and
+        // ProjectNewsCard's own `compact: height < 100` threshold --
+        // floored at expandedFloor (101) exactly like the plain formula.
+        for available: CGFloat in [420, 500, 700, 800, 900] {
+            let capped = ProjectNewsAllocation.height(available: available, reservingContentHeight: 480)
+            XCTAssertTrue(capped == 0 || capped >= 100, "available \(available) capped \(capped)")
+        }
+        XCTAssertEqual(ProjectNewsAllocation.height(available: .nan, reservingContentHeight: 480), 0)
+        XCTAssertEqual(ProjectNewsAllocation.height(available: -.infinity, reservingContentHeight: 480), 0)
+        XCTAssertEqual(ProjectNewsAllocation.height(available: .infinity, reservingContentHeight: 480), 0)
+    }
+
     private func physicalViolations(value: String, truncated: Bool, visits: Int, cap: Int) -> [String] {
         var failures: [String] = []
         if value.utf8.count > cap { failures.append("physical UTF8 cap exceeded") }
