@@ -24,8 +24,13 @@ final class ProjectNewsDocumentMemo {
     /// change invalidates the memo exactly like a theme change already
     /// does. `onRow`'s index therefore indexes `rows`, not the unfiltered
     /// snapshot -- callers must resolve a tap against the SAME `rows` they
-    /// passed in, never `snapshot.rows` directly.
-    func text(for value: ProjectNewsSnapshot, rows: [ProjectNewsRow], filterKey: String) -> NSAttributedString {
+    /// passed in, never `snapshot.rows` directly. `maxRows` bounds how many
+    /// of `rows` are actually rendered (ProjectNewsCard.maxRows, sized from
+    /// the region's own allocated height, coordinator review 2026-10-22) --
+    /// the caller is responsible for folding it into `filterKey` so a
+    /// resize invalidates the memo.
+    func text(for value: ProjectNewsSnapshot, rows: [ProjectNewsRow], maxRows: Int,
+              filterKey: String) -> NSAttributedString {
         let palette = ThemeStore.current?.foreground
         if snapshot == value.response.snapshotId, foreground == palette,
            self.filterKey == filterKey, let document { return document }
@@ -52,7 +57,7 @@ final class ProjectNewsDocumentMemo {
         titleStyle.paragraphSpacing = 1
         let metaStyle = titleStyle.mutableCopy() as! NSMutableParagraphStyle
         metaStyle.paragraphSpacing = 6
-        for (index, row) in rows.prefix(5).enumerated() {
+        for (index, row) in rows.prefix(maxRows).enumerated() {
             let title = ProjectNewsText.slice(row.event.title, bytes: 1024).value
             let kind = ProjectNewsText.slice(row.event.kind, bytes: 64).value
             let rawTime = ProjectNewsText.slice(row.event.ts, bytes: 96).value
@@ -103,7 +108,11 @@ final class ProjectNewsDocumentMemo {
                 .paragraphStyle: metaStyle, .link: link, .toolTip: absoluteTime,
             ]))
         }
-        precondition(output.string.utf8.count <= 8192)
+        // Scaled from the original 5-row/8192-byte budget (1638 bytes/row,
+        // ~1024 sliced title + ~100 meta with margin) to the new maximum
+        // row count (ProjectNewsSessions.newsRowLimit) -- a real cap, not
+        // dropped, just sized to what can now actually be asked for.
+        precondition(output.string.utf8.count <= 1638 * ProjectNewsSessions.newsRowLimit)
         let frozen = NSAttributedString(attributedString: output)
         snapshot = value.response.snapshotId; foreground = palette
         self.filterKey = filterKey; document = frozen
@@ -119,8 +128,13 @@ struct ProjectNewsDocumentView: NSViewRepresentable {
         var document: NSAttributedString?
         var onRow: ((Int) -> Void)?
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            // The real bound (how many rows actually rendered, which varies
+            // with the region's height -- ProjectNewsCard.maxRows) is
+            // enforced by the caller's own `onRow` closure via
+            // `rows.indices.contains(index)`; this only rejects a
+            // structurally negative/malformed index before forwarding.
             if let url = link as? URL, url.scheme == "news-row", url.host == "record",
-               let index = Int(url.lastPathComponent), (0..<5).contains(index) { onRow?(index) }
+               let index = Int(url.lastPathComponent), index >= 0 { onRow?(index) }
             return true // No unknown/default URL opening, including custom or file schemes.
         }
     }
@@ -258,7 +272,7 @@ struct ProjectNewsRegion: View {
         // modifier owner while the inner content changes.
         ZStack(alignment: .leading) {
             if let state = mount.state, state.scope == scope, let reader = state.reader {
-                ProjectNewsCard(reader: reader, compact: height < 100, onRefresh: { mount.retry() })
+                ProjectNewsCard(reader: reader, compact: height < 100, height: height, onRefresh: { mount.retry() })
                     .id(scope)
             } else {
                 HStack {
@@ -295,10 +309,37 @@ struct ProjectNewsRegion: View {
 private struct ProjectNewsCard: View {
     @ObservedObject var reader: ProjectNewsReader
     var compact: Bool
+    /// The region's own allocated height (ProjectNewsRegion.height), used
+    /// to size `maxRows` below -- a half-pane box should show more rows
+    /// than the old fixed-size box did, not the same 5 rows plus empty
+    /// space (coordinator review, 2026-10-22).
+    var height: CGFloat
     let onRefresh: () -> Void
     @State private var memo = ProjectNewsDocumentMemo()
     @State private var selected: ProjectNewsRow?
     @State private var showingCompactNews = false
+
+    /// One row's natural rendered height: the title line (11pt, ~1pt
+    /// paragraph spacing) plus the meta line (9pt, ~6pt paragraph spacing).
+    /// A fixed estimate, not a live measurement -- the document still lays
+    /// out on its own and can scroll if this under- or over-estimates for a
+    /// particular font/theme; this only sizes how many rows we ASK for.
+    private static let rowHeight: CGFloat = 32
+    /// Reserve the card's own chrome (title/refresh row, status/apply row,
+    /// filter row, "Recent activity" footer) before dividing the remainder
+    /// into rows, so `maxRows` targets what actually fits rather than
+    /// systematically overshooting by one chrome's worth of rows.
+    private static let chromeHeight: CGFloat = 66
+    /// `rows = available height / row height, at least 5` (coordinator
+    /// review): a half-pane box should actually show more news than the
+    /// old fixed-size box, not the same capped rows with empty space below
+    /// them. Capped by `ProjectNewsSessions.newsRowLimit`, the most the
+    /// reader was ever asked to fetch -- requesting more than that would
+    /// just hand `.prefix` a count it can never fill.
+    private var maxRows: Int {
+        let forRows = max(0, height - Self.chromeHeight)
+        return min(ProjectNewsSessions.newsRowLimit, max(5, Int(forRows / Self.rowHeight)))
+    }
 
     // The same compact significance filter as the Home feed (owner request
     // 2026-10-20), scoped to the news region globally rather than per
@@ -395,8 +436,11 @@ private struct ProjectNewsCard: View {
             let rows = filteredRows
             if !rows.isEmpty {
                 ProjectNewsDocumentView(
-                    text: memo.text(for: snapshot, rows: rows,
-                                   filterKey: "\(significanceFilter.rawValue)|\(showMaintenance)"),
+                    // maxRows rides in the cache key too: a window resize
+                    // changes it without changing the snapshot/filter, and
+                    // the memo must not hand back a stale row count.
+                    text: memo.text(for: snapshot, rows: rows, maxRows: maxRows,
+                                   filterKey: "\(significanceFilter.rawValue)|\(showMaintenance)|\(maxRows)"),
                     onRow: { index in if rows.indices.contains(index) { selected = rows[index] } })
             } else if snapshot.rows.isEmpty {
                 Text("No retained updates for this project.")
