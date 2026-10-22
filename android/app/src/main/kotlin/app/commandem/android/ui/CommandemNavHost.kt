@@ -79,7 +79,8 @@ fun CommandemNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val isTopLevelRoute = currentRoute != null && currentRoute in Routes.TOP_LEVEL
-    val navSuiteType = when (navChromeFor(windowSizeClass.widthSizeClass)) {
+    val navChrome = navChromeFor(windowSizeClass.widthSizeClass)
+    val navSuiteType = when (navChrome) {
         NavChrome.BOTTOM_BAR -> NavigationSuiteType.NavigationBar
         NavChrome.RAIL -> NavigationSuiteType.NavigationRail
     }
@@ -120,6 +121,7 @@ fun CommandemNavHost(
                 HomeAdaptiveHost(
                     api = currentApi,
                     arrangement = paneArrangement,
+                    navChrome = navChrome,
                     onOpenInbox = { navController.navigate(Routes.INBOX) },
                     onOpenQueue = { navController.navigate(Routes.QUEUE) },
                     onOpenApprovals = { navController.navigate(Routes.APPROVALS) },

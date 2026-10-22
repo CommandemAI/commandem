@@ -36,6 +36,7 @@ import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.QueueResponse
 import app.commandem.android.model.RoadmapResponse
 import app.commandem.android.model.StatusResponse
+import app.commandem.android.ui.adaptive.NavChrome
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -79,6 +80,7 @@ fun HomeScreenHost(
     api: CommandemApi,
     modifier: Modifier = Modifier,
     colorBlindSafe: Boolean = false,
+    navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onOpenInbox: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
     onOpenApprovals: () -> Unit = {},
@@ -102,6 +104,7 @@ fun HomeScreenHost(
             status = current.value,
             modifier = modifier,
             colorBlindSafe = colorBlindSafe,
+            navChrome = navChrome,
             onRefresh = { refreshToken++ },
             onProjectClick = onProjectClick,
             onOpenInbox = onOpenInbox,

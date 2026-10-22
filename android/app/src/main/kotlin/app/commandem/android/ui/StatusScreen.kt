@@ -3,6 +3,7 @@ package app.commandem.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,8 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,9 +34,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.commandem.android.model.Project
 import app.commandem.android.model.StatusResponse
+import app.commandem.android.ui.adaptive.AppBarAction
+import app.commandem.android.ui.adaptive.AppBarActionPlan
+import app.commandem.android.ui.adaptive.NavChrome
+import app.commandem.android.ui.adaptive.appBarActionPlanFor
 
 /**
  * The phone's single P0 screen: the attention-bucketed cross-project view
@@ -57,6 +70,18 @@ import app.commandem.android.model.StatusResponse
  * All four default to no-ops so the existing instrumented
  * `StatusScreenTest` (which calls `StatusScreen(status = status)` with no
  * navigation wired up) keeps compiling and passing unchanged.
+ *
+ * [navChrome] (owner/coordinator review, 2026-10-21 rounds 2-3) decides
+ * the app-bar action layout via [appBarActionPlanFor], driven by the
+ * LIVE measured width from the [BoxWithConstraints] this composable
+ * wraps itself in (not just [navChrome] alone -- round 3 found the title
+ * still truncates on [NavChrome.BOTTOM_BAR] below ~400dp, see
+ * `appBarActionPlanFor`'s doc comment for the device evidence): on
+ * [NavChrome.RAIL] (the narrow list pane of a two-pane layout) and on a
+ * narrow [NavChrome.BOTTOM_BAR], the four actions that duplicate a
+ * nav-destination are dropped outright rather than crowding the
+ * "Commandem" title into truncating; on a wide-enough BOTTOM_BAR every
+ * action stays inline, unchanged from round 2.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,49 +89,29 @@ fun StatusScreen(
     status: StatusResponse,
     modifier: Modifier = Modifier,
     colorBlindSafe: Boolean = false,
+    navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onRefresh: () -> Unit = {},
     onProjectClick: (String) -> Unit = {},
     onOpenInbox: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
     onOpenApprovals: () -> Unit = {},
     onOpenRoadmap: () -> Unit = {},
-) {
+) = BoxWithConstraints(modifier) {
+    val actionPlan = remember(navChrome, maxWidth) { appBarActionPlanFor(navChrome, maxWidth) }
     Scaffold(
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = { Text("Commandem", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
-                    IconButton(onClick = onOpenApprovals) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Open approvals",
-                        )
-                    }
-                    IconButton(onClick = onOpenRoadmap) {
-                        Icon(
-                            imageVector = Icons.Filled.DateRange,
-                            contentDescription = "Open roadmap",
-                        )
-                    }
-                    IconButton(onClick = onOpenInbox) {
-                        Icon(
-                            imageVector = Icons.Filled.Notifications,
-                            contentDescription = "Open needs-you inbox",
-                        )
-                    }
-                    IconButton(onClick = onOpenQueue) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.List,
-                            contentDescription = "Open agent run queue",
-                        )
-                    }
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh project status",
-                        )
-                    }
+                    StatusAppBarActions(
+                        plan = actionPlan,
+                        onOpenApprovals = onOpenApprovals,
+                        onOpenRoadmap = onOpenRoadmap,
+                        onOpenInbox = onOpenInbox,
+                        onOpenQueue = onOpenQueue,
+                        onRefresh = onRefresh,
+                    )
                 },
             )
         },
@@ -150,6 +155,96 @@ fun StatusScreen(
         }
     }
 }
+
+/**
+ * Renders an [app.commandem.android.ui.adaptive.AppBarActionPlan]: every
+ * [AppBarActionPlan.inline] action as an ordinary [IconButton] (unchanged
+ * visual/behavior from before the plan existed), then -- only if
+ * [AppBarActionPlan.overflow] is non-empty -- a trailing three-dot
+ * [IconButton] opening a [DropdownMenu] of the rest, each row showing
+ * BOTH the icon and a text label (the coordinator review's explicit
+ * "standard overflow menu with text labels" ask, since an icon alone in
+ * a dropdown loses the affordance a persistent app-bar icon's visible
+ * position otherwise gives it).
+ */
+@Composable
+private fun StatusAppBarActions(
+    plan: AppBarActionPlan,
+    onOpenApprovals: () -> Unit,
+    onOpenRoadmap: () -> Unit,
+    onOpenInbox: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val onClick: (AppBarAction) -> Unit = { action ->
+        when (action) {
+            AppBarAction.APPROVALS -> onOpenApprovals()
+            AppBarAction.ROADMAP -> onOpenRoadmap()
+            AppBarAction.INBOX -> onOpenInbox()
+            AppBarAction.QUEUE -> onOpenQueue()
+            AppBarAction.REFRESH -> onRefresh()
+        }
+    }
+    plan.inline.forEach { action ->
+        IconButton(
+            onClick = { onClick(action) },
+            modifier = Modifier.testTag("status.appbar.${action.testTagSuffix()}"),
+        ) {
+            Icon(imageVector = action.icon(), contentDescription = action.contentDescriptionText())
+        }
+    }
+    if (plan.overflow.isNotEmpty()) {
+        var expanded by remember { mutableStateOf(false) }
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("status.appbar.overflow"),
+        ) {
+            Icon(imageVector = Icons.Filled.MoreVert, contentDescription = "More actions")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            plan.overflow.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label()) },
+                    leadingIcon = { Icon(imageVector = action.icon(), contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onClick(action)
+                    },
+                    modifier = Modifier.testTag("status.appbar.overflow.${action.testTagSuffix()}"),
+                )
+            }
+        }
+    }
+}
+
+private fun AppBarAction.icon(): ImageVector = when (this) {
+    AppBarAction.APPROVALS -> Icons.Filled.CheckCircle
+    AppBarAction.ROADMAP -> Icons.Filled.DateRange
+    AppBarAction.INBOX -> Icons.Filled.Notifications
+    AppBarAction.QUEUE -> Icons.AutoMirrored.Filled.List
+    AppBarAction.REFRESH -> Icons.Filled.Refresh
+}
+
+/** The SAME short label `CommandemNavHost.kt`'s nav-suite items use for
+ * these same four destinations, so an overflow-menu row and the rail
+ * item it stands in for read identically. */
+private fun AppBarAction.label(): String = when (this) {
+    AppBarAction.APPROVALS -> "Approvals"
+    AppBarAction.ROADMAP -> "Roadmap"
+    AppBarAction.INBOX -> "Inbox"
+    AppBarAction.QUEUE -> "Queue"
+    AppBarAction.REFRESH -> "Refresh"
+}
+
+private fun AppBarAction.contentDescriptionText(): String = when (this) {
+    AppBarAction.APPROVALS -> "Open approvals"
+    AppBarAction.ROADMAP -> "Open roadmap"
+    AppBarAction.INBOX -> "Open needs-you inbox"
+    AppBarAction.QUEUE -> "Open agent run queue"
+    AppBarAction.REFRESH -> "Refresh project status"
+}
+
+private fun AppBarAction.testTagSuffix(): String = name.lowercase()
 
 private fun LazyListScope.bucketSection(
     title: String,

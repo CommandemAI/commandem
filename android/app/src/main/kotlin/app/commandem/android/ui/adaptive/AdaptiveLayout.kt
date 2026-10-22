@@ -1,6 +1,8 @@
 package app.commandem.android.ui.adaptive
 
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * Top-level navigation chrome for the app's five primary destinations
@@ -94,4 +96,88 @@ fun targetHorizontalPanes(widthSizeClass: WindowWidthSizeClass, posture: FoldPos
     posture == FoldPosture.TABLETOP -> 1
     widthSizeClass == WindowWidthSizeClass.Compact -> 1
     else -> 2
+}
+
+/**
+ * One of [StatusScreen]'s top-app-bar actions. [duplicatesNavDestination]
+ * marks the four that are ALSO reachable as a `NavigationSuiteScaffold`
+ * item (Approvals/Roadmap/Inbox/Queue, see `CommandemNavHost.kt`'s
+ * `topLevelDestinations`); Refresh is the one action that is never a nav
+ * destination.
+ */
+enum class AppBarAction(val duplicatesNavDestination: Boolean) {
+    APPROVALS(duplicatesNavDestination = true),
+    ROADMAP(duplicatesNavDestination = true),
+    INBOX(duplicatesNavDestination = true),
+    QUEUE(duplicatesNavDestination = true),
+    REFRESH(duplicatesNavDestination = false),
+}
+
+/** [appBarActionPlanFor]'s result: which actions render as an inline
+ * [androidx.compose.material3.IconButton] beside the title, and which
+ * move into the overflow (three-dot) menu as a labelled row. */
+data class AppBarActionPlan(val inline: List<AppBarAction>, val overflow: List<AppBarAction>)
+
+/** StatusScreen's title ("Commandem") was truncating to "Com..." in the
+ * narrow list pane of a two-pane (medium/expanded, [NavChrome.RAIL])
+ * layout -- five action icons left it no room, and truncating the
+ * product name looks broken (coordinator review, 2026-10-21 round 2).
+ * Round 3 (same day, device-screenshot evidence) found the SAME failure
+ * on [NavChrome.BOTTOM_BAR] too, at two real widths round 2's "measured
+ * to fit on a real phone screenshot" claim never covered: a genuinely
+ * narrow phone (945px / 420dpi = 360dp, the common Android `sw360dp`
+ * baseline -- `adb shell wm size 945x2100` on `commandem-fold`
+ * reproduced "Comman...") and `commandem-fold`'s own CLOSED/cover-screen
+ * width (884px / 420dpi = ~337dp, narrower still -- `wm size 884x2208`
+ * reproduced "Comm..."). A THIRD probe at 1080px/420dpi = 411dp (the
+ * width round 2 actually verified against) showed the full title with
+ * all five icons, confirming 411dp genuinely fits and the bug is
+ * specific to narrower BOTTOM_BAR widths round 2's single screenshot
+ * never exercised. [narrowBottomBarWidthThreshold] (400dp) sits between
+ * the measured-failing 360dp and the measured-passing 411dp, so it never
+ * changes round 2's already-verified 411dp-phone behavior while fixing
+ * both newly-reproduced failures.
+ *
+ * One rule now covers both chrome types, captured as one pure function
+ * of [navChrome] and the live [widthDp] so the UI layer only has to call
+ * it, never re-derive it: whenever the available width is narrow enough
+ * that five icons risk crowding the title -- [NavChrome.RAIL] always (its
+ * list pane is narrow by construction), or [NavChrome.BOTTOM_BAR] below
+ * [narrowBottomBarWidthThreshold] -- every action that [AppBarAction.
+ * duplicatesNavDestination] is DROPPED outright (not inlined, not
+ * overflowed). This is not merely a width hack: `CommandemNavHost` shows
+ * a `NavigationSuiteScaffold` destination (a rail on RAIL, a bottom
+ * [androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.
+ * NavigationBar] on BOTTOM_BAR) that ALREADY reaches Approvals/Roadmap/
+ * Inbox/Queue regardless of chrome type, so repeating them as app-bar
+ * icons is pure duplication either way. Only Refresh remains, which
+ * always fits inline (never truncates the title) --
+ * [maxInlineActionsOnRail] is a safety cap in case a future non-duplicate
+ * action is ever added without re-measuring; past the cap it moves to
+ * the overflow (three-dot) menu rather than being silently dropped.
+ * At or above the threshold, BOTTOM_BAR keeps all five actions inline,
+ * unchanged from round 2's verified phone behavior.
+ */
+private const val maxInlineActionsOnRail = 2
+private val narrowBottomBarWidthThreshold = 400.dp
+
+private fun droppingNavDuplicates(actions: List<AppBarAction>): AppBarActionPlan {
+    val nonDuplicates = actions.filterNot { it.duplicatesNavDestination }
+    return AppBarActionPlan(
+        inline = nonDuplicates.take(maxInlineActionsOnRail),
+        overflow = nonDuplicates.drop(maxInlineActionsOnRail),
+    )
+}
+
+fun appBarActionPlanFor(
+    navChrome: NavChrome,
+    widthDp: Dp,
+    actions: List<AppBarAction> = AppBarAction.entries,
+): AppBarActionPlan = when (navChrome) {
+    NavChrome.RAIL -> droppingNavDuplicates(actions)
+    NavChrome.BOTTOM_BAR -> if (widthDp < narrowBottomBarWidthThreshold) {
+        droppingNavDuplicates(actions)
+    } else {
+        AppBarActionPlan(inline = actions, overflow = emptyList())
+    }
 }
