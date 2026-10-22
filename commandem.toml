@@ -22892,6 +22892,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-12127027"
     title = "Wire explicit-owner CLI capture, chat-v1 capability, startup/turn/steer origin and per-use checked disclosure through Go chat runtime; remote/automatic/unattended paths cannot borrow authorization; regenerate contract and help fixtures."
+    done = true
 
   [[mission.task]]
     id = "t-64e36e8a"
@@ -22948,6 +22949,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Runtime/wire t-12127027 source qualification complete pending host integration/native disclosure: exact186 agent test identities GREEN normal+race (164 leaves,0FAIL/SKIP); exact60 CLI identities normal+race (55 leaves,0FAIL/SKIP), contract152 nodes PASS, numbered-design gate PASS, scoped vet/build PASS. Supporting privacygate/privacy/privacyreceipt/support race489 nodes with one Windows-only test skipped on macOS. Missing-feature baseline and candidate-only dispatch/state/RPC/continuation/deadline omissions retained; amended pipe fixture discriminates omitted deadline after prior broad timingFAIL, not recast as unchanged-main defect. Typed admitted-continuation phase preserves original acceptance/no false denied metadata; native unknown-phase safety remains separate before app opt-in. Engine done only, runtime/native/overall pending; no preference writer/UI/provider/fullGo/Swift/install/restart/push. READY packet follows normal hooks."
     at = "2026-10-22T17:59:37Z"
+
+  [[mission.comment]]
+    text = "Host accepted and landed Go runtime9e6b951e as a6c28ac3: host agents/privacygate/contract race PASS, cmd Golden/Privacy/Chat PASS, vet clean; mark only runtime t-12127027 done. Separate native source packet rebased wholea6c: closed4phase WireVocab, continuation/unknown presentation, no guessed draft or queued/ready drain, unknown steer preserves original/reconnect. Four baseline-compilable receiving controls written before treatment for HOST semanticRED/GREEN, now include exact held/text and isolated persisted-unsent ready path plus healthy record-consumption opposite. Existing generation guard wraps persisted restore; no newqueue/latch/store. Unexecuted fixture error (nil stdin makes expected session-ended error unreachable) corrected by source review, not product RED. No local native build/test/snapshot/commit gate claimed; native task and overall remain pending. No captureenablement or preferenceUI; full per-use disclosure remains separate before app opt-in."
+    at = "2026-10-22T18:16:21Z"
 
 [[mission]]
   id = "m-d9904e45"

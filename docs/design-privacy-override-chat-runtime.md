@@ -145,3 +145,30 @@ The generated Markdown reference adds the two new chat flags and also catches up
 four unchanged, already-on-main roadmap pin/unpin flag rows. Those four rows do
 not represent new roadmap behavior. `reference-cli.json` retains its existing
 verb-only chat shape; the supported golden-output update changed no artifacts.
+
+## Separate native continuation safety packet
+
+The Go runtime commit is independent of the native source packet. The latter adds
+a strict four-phase Swift WireVocab mirror and two presentation cases: recognized
+continuation, and a non-wire unknown sentinel. A valid known privacy kind with an
+unknown string phase uses a generic inline privacy issue rather than generic
+transport-error recovery. Neither case guesses an unsent original or restores it
+into the composer. Existing privacy suppression prevents queued/ready automatic
+sends. For `steer_failed` with an unknown phase, the existing original turn stays
+running and the correction remains manual; raw diagnostics are not displayed.
+Malformed payloads, unknown kinds and unrelated events retain their prior handling.
+
+Four receiving controls use only existing APIs and were saved as a tests-only
+patch before treatment. They are preregistered semantic RED candidates for host
+execution, **not locally executed failures**. Host must run them before/after,
+then the existing privacy and WireVocab controls plus appropriate smoke and dark
+snapshot cases. No native build, visual acceptance or native commit gate is
+claimed from source review. This packet does not enable owner capture or provide
+the full per-use override disclosure UI; those remain separate before app opt-in.
+
+Source review also found the inherited persisted-unsent ready path was outside
+the earlier in-memory suppression. The native packet wraps only that existing
+restore call with the same generation guard. Its fourth control seeds real
+isolated saved state and checks privacy leaves it untouched, while healthy ready
+consumes it. That bare fixture has no stdin/process: record consumption is its
+healthy witness, not a delivered-send claim. Host semantic RED/GREEN is pending.

@@ -66,6 +66,124 @@ final class ChatPrivacyIssueTests: XCTestCase {
         chat.handle(data)
     }
 
+    func testContinuationRefusalKeepsAcceptedOriginalOutOfDraftAndQueue() throws {
+        let chat = makeChat()
+        let accepted = CommandemChat.ChatMessage(role: "user", text: "synthetic accepted original",
+                                                originalPlainText: "synthetic accepted original")
+        let queued = CommandemChat.ChatMessage(role: "user", text: "synthetic later queued message", queued: true)
+        chat.messages = [accepted, queued]
+        chat.pendingDraft = "synthetic editable draft"
+        chat.pendingResend = "synthetic pending resend"
+        chat.pendingImages = ["synthetic pending image"]
+        chat.busy = true
+        let held = CommandemChat.HeldSend(id: UUID(), text: "synthetic held message",
+                                         images: ["synthetic held image"], wire: "synthetic held wire", roadmapRef: nil)
+        chat.testSetHeldSends([held])
+        try privacy(chat, kind: "review_required", phase: "continuation")
+        XCTAssertNil(chat.lastError, "CONTINUATION_GENERIC_ERROR: use the inline privacy surface")
+        XCTAssertNotNil(chat.privacyIssue, "CONTINUATION_ISSUE_MISSING: original was already accepted")
+        XCTAssertFalse(chat.busy, "CONTINUATION_QUEUE_DRAIN: later queued message must not start")
+        XCTAssertEqual(chat.pendingDraft, "synthetic editable draft", "never restore or resend the accepted original")
+        XCTAssertEqual(chat.messages.first(where: { $0.id == queued.id })?.queued, true)
+        chat.handle(Data(#"{"event":"ready"}"#.utf8))
+        XCTAssertEqual(chat.pendingResend, "synthetic pending resend")
+        XCTAssertEqual(chat.pendingImages, ["synthetic pending image"])
+        XCTAssertEqual(chat.pendingDraft, "synthetic editable draft")
+        XCTAssertEqual(chat.heldSends, [held], "privacy cannot silently consume held content")
+        XCTAssertEqual(chat.messages.first(where: { $0.id == queued.id })?.text, queued.text)
+        XCTAssertEqual(chat.messages.first(where: { $0.id == accepted.id })?.text, accepted.text)
+        XCTAssertNil(chat.processIdentifierForTesting)
+    }
+
+    func testUnknownPrivacyPhaseUsesGenericIssueWithoutRestoringOrDraining() throws {
+        let chat = makeChat()
+        let original = CommandemChat.ChatMessage(role: "user", text: "synthetic ambiguous original",
+                                                originalPlainText: "synthetic ambiguous original")
+        let queued = CommandemChat.ChatMessage(role: "user", text: "synthetic queued message", queued: true)
+        chat.messages = [original, queued]
+        chat.pendingDraft = "synthetic editable draft"
+        chat.pendingResend = "synthetic held text"
+        chat.pendingImages = ["synthetic held image"]
+        chat.busy = true
+        let held = CommandemChat.HeldSend(id: UUID(), text: "synthetic held message",
+                                         images: ["synthetic held image"], wire: "synthetic held wire", roadmapRef: nil)
+        chat.testSetHeldSends([held])
+        try privacy(chat, phase: "future_phase")
+        XCTAssertNil(chat.lastError, "UNKNOWN_PHASE_GENERIC_ERROR: retain the inline privacy boundary")
+        XCTAssertNotNil(chat.privacyIssue)
+        XCTAssertFalse(chat.busy, "UNKNOWN_PHASE_QUEUE_DRAIN: unknown provenance cannot advance a queue")
+        XCTAssertEqual(chat.pendingDraft, "synthetic editable draft", "unknown phase must never guess an unsent original")
+        XCTAssertEqual(chat.messages.first(where: { $0.id == queued.id })?.queued, true)
+        chat.handle(Data(#"{"event":"ready"}"#.utf8))
+        XCTAssertEqual(chat.pendingResend, "synthetic held text")
+        XCTAssertEqual(chat.pendingImages, ["synthetic held image"])
+        XCTAssertEqual(chat.pendingDraft, "synthetic editable draft")
+        XCTAssertEqual(chat.heldSends, [held], "privacy cannot silently consume held content")
+        XCTAssertEqual(chat.messages.first(where: { $0.id == queued.id })?.text, queued.text)
+        XCTAssertEqual(chat.messages.first(where: { $0.id == original.id })?.text, original.text)
+        XCTAssertNil(chat.processIdentifierForTesting)
+    }
+
+    func testUnknownPrivacyPhaseSteeringKeepsOriginalRunningWithoutRawDetail() throws {
+        let chat = makeChat()
+        let correction = CommandemChat.ChatMessage(role: "user", text: "synthetic correction", queued: true,
+                                                   originalPlainText: "synthetic correction")
+        chat.messages = [.init(role: "user", text: "synthetic accepted original"), correction]
+        chat.pendingDraft = "synthetic editable draft"
+        chat.connected = true
+        chat.busy = true
+        let began = chat.turnStartedAt
+        let reconnect = CommandemChat.ReconnectStatus(reason: "synthetic original reconnect", attempt: 1,
+                                                       maxAttempts: 3, retryAt: Date())
+        chat.reconnectStatus = reconnect
+        try privacy(chat, phase: "future_phase", event: "steer_failed", messageID: correction.id)
+        XCTAssertEqual(chat.reconnectStatus, reconnect, "unknown correction cannot reset original reconnect state")
+        XCTAssertTrue(chat.busy, "unknown correction phase cannot terminate the accepted original")
+        XCTAssertTrue(chat.connected)
+        XCTAssertEqual(chat.turnStartedAt, began)
+        XCTAssertNotNil(chat.privacyIssue)
+        XCTAssertNil(chat.lastError)
+        XCTAssertEqual(chat.pendingDraft, "synthetic editable draft")
+        XCTAssertFalse(chat.notice?.contains(detail) == true, "unknown phase must not expose raw diagnostics")
+        XCTAssertFalse(chat.messages.contains { $0.role == "system" && $0.text.contains(detail) })
+        XCTAssertEqual(chat.messages.first(where: { $0.id == correction.id })?.text, correction.text)
+        XCTAssertEqual(chat.messages.first(where: { $0.role == "user" })?.text, "synthetic accepted original")
+        XCTAssertEqual(chat.heldCount, 0, "unknown correction cannot enter an automatic resend queue")
+        XCTAssertNil(chat.processIdentifierForTesting)
+    }
+
+    func testPrivacyReadyCannotAutoRestorePersistedUnsentButHealthyReadyStillDoes() throws {
+        defaults.removeObject(forKey: ChatLifecyclePrefs.resumeUnsentKey)
+        XCTAssertEqual(ChatLifecyclePrefs.resumeUnsent, .autoResend, "INSTRUMENT_INVALID: auto-resend treatment missing")
+        let phases: [String?] = ["startup", "turn", "continuation", "future_phase", nil]
+        for phase in phases {
+            let chat = makeChat()
+            let project = "synthetic-privacy-persisted-" + UUID().uuidString
+            chat.registryProject = project
+            chat.registryPreferenceKey = project
+            chat.registryAgent = "claude"
+            let key = try XCTUnwrap(chat.unsentStorageKey)
+            ChatUnsentPrefs.save(.init(
+                pendingResend: .init(text: "synthetic persisted text", images: [], wire: nil, roadmapRef: nil),
+                held: []), for: key)
+            XCTAssertEqual(ChatUnsentPrefs.load(for: key)?.pendingResend?.text, "synthetic persisted text",
+                           "INSTRUMENT_INVALID: isolated persisted unsent fixture missing")
+            if let phase { try privacy(chat, phase: phase) }
+            chat.handle(Data(#"{"event":"ready"}"#.utf8))
+            if phase != nil {
+                XCTAssertEqual(ChatUnsentPrefs.load(for: key)?.pendingResend?.text, "synthetic persisted text",
+                               "PRIVACY_PERSISTED_DRAIN: ready cannot consume persisted text after refusal")
+                XCTAssertFalse(chat.messages.contains { $0.role == "user" && $0.text == "synthetic persisted text" })
+                XCTAssertFalse(chat.busy)
+            } else {
+                XCTAssertNil(ChatUnsentPrefs.load(for: key), "healthy ready keeps normal auto-restore behavior")
+                XCTAssertNil(chat.lastError, "bare fixture has no stdin; healthy restore only witnesses record consumption")
+            }
+            ChatUnsentPrefs.clear(for: key)
+            XCTAssertNil(chat.processIdentifierForTesting)
+        }
+    }
+
     func testRecognizedStartupPrivacyKindsAvoidGenericErrorAndKeepDrafts() throws {
         for kind in ["blocked", "review_required", "check_failed"] {
             for auditFailed in [false, true] {
@@ -168,7 +286,6 @@ final class ChatPrivacyIssueTests: XCTestCase {
     func testUnknownOrMalformedOptionalPrivacyDoesNotBreakLegacyErrorDecoding() throws {
         let payloads: [Any] = [
             ["kind": "future_kind", "phase": "startup", "audit_failed": false],
-            ["kind": "blocked", "phase": "future_phase", "audit_failed": false],
             ["kind": "blocked", "phase": "startup", "audit_failed": "invalid-boolean"],
             ["kind": "blocked"], "invalid-object"
         ]
@@ -352,7 +469,7 @@ final class ChatPrivacyIssueTests: XCTestCase {
         let chat = makeChat()
         var ids = Set<UUID>()
         for kind in ["blocked", "review_required", "check_failed"] {
-            for phase in ["startup", "turn", "steer"] {
+            for phase in ["startup", "turn", "steer", "continuation"] {
                 for auditFailed in [false, true] {
                     try privacy(chat, kind: kind, phase: phase, auditFailed: auditFailed)
                     let issue = try XCTUnwrap(chat.privacyIssue)
@@ -404,7 +521,6 @@ final class ChatPrivacyIssueTests: XCTestCase {
     func testMalformedOptionalMetadataAndOrdinaryMessagesHaveNoPrivacyAuthority() throws {
         let payloads: [Any] = [NSNull(), [:], "invalid", 7,
             ["kind": "future_kind", "phase": "turn", "audit_failed": true],
-            ["kind": "blocked", "phase": "future_phase", "audit_failed": false],
             ["kind": "blocked", "phase": "turn", "audit_failed": "true"]]
         for payload in payloads {
             let chat = makeChat()

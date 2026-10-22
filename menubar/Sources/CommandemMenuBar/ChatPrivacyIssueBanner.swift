@@ -11,6 +11,8 @@ struct ChatPrivacyIssueBanner: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.issue == rhs.issue }
 
     private var title: String {
+        if issue.phase == .continuation { return "Privacy stopped the automatic continuation" }
+        if issue.phase == .unknown { return "Privacy needs your attention" }
         switch issue.kind {
         case .blocked: return "Privacy blocked this request"
         case .reviewRequired: return "Privacy review is required"
@@ -23,6 +25,8 @@ struct ChatPrivacyIssueBanner: View, Equatable {
         case .startup: return "When starting this chat. Review Privacy settings before trying again."
         case .turn: return "When sending this message. Review Privacy settings before trying again."
         case .steer: return "When updating the current reply. Review Privacy settings before trying again."
+        case .continuation: return "The original request was already accepted. Its automatic continuation was not sent. Review Privacy settings before choosing how to continue."
+        case .unknown: return "Privacy prevented an operation in this chat. Review Privacy settings before choosing what to do next."
         }
     }
 

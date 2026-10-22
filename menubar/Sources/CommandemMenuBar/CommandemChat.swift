@@ -4630,7 +4630,9 @@ final class CommandemChat {
 
     private func privacyDraftSource(phase: ChatPrivacyIssuePhase, messageID: String?) -> ChatMessage? {
         switch phase {
-        case .startup:
+        case .startup, .continuation, .unknown:
+            // Continuation's original is already accepted. Unknown provenance
+            // cannot identify an unsent original; leave both cases manual.
             return nil
         case .steer:
             guard let messageID, let id = UUID(uuidString: messageID) else { return nil }
@@ -4649,7 +4651,8 @@ final class CommandemChat {
         }
     }
 
-    private func presentPrivacyIssue(_ value: ChatPrivacyIssuePayload.Value, messageID: String?) {
+    private func presentPrivacyIssue(_ value: ChatPrivacyIssuePayload.Value, messageID: String?,
+                                     preserveRunningTurn: Bool = false) {
         // Resolve identity before terminal bookkeeping clears the active turn.
         // Unknown provenance stays manual; user-visible image labels are never
         // parsed to invent original text or recover attachment bytes.
@@ -4663,7 +4666,7 @@ final class CommandemChat {
             imagesNotReattached: original != nil && source?.hadImages == true)
         privacyReadySuppressionGeneration = generation
         lastError = nil
-        if value.phase == .steer {
+        if value.phase == .steer || preserveRunningTurn {
             // Rejected steering leaves the original turn running and retains
             // the existing correction disposition, using only fixed prose.
             holdUnconfirmedSteering(messageID: messageID,
@@ -4769,12 +4772,13 @@ final class CommandemChat {
         }
         defer { mentionEvent?(ev.event) }
         if let privacy = ev.privacy?.value,
-           ev.event == "error" || (ev.event == "steer_failed" && privacy.phase == .steer) {
+           ev.event == "error" || (ev.event == "steer_failed" && (privacy.phase == .steer || privacy.phase == .unknown)) {
             // A refused correction is independent of the original reply's
             // reconnect attempt. Terminal privacy failures retain the old
             // error-event clearing behavior.
-            if privacy.phase != .steer { reconnectStatus = nil }
-            presentPrivacyIssue(privacy, messageID: ev.userMessageID)
+            if privacy.phase != .steer && ev.event != "steer_failed" { reconnectStatus = nil }
+            presentPrivacyIssue(privacy, messageID: ev.userMessageID,
+                                preserveRunningTurn: ev.event == "steer_failed" && privacy.phase == .unknown)
             return
         }
         // Any event other than another `reconnecting` means the proxy is
@@ -5000,7 +5004,9 @@ final class CommandemChat {
             // genuinely live, so restore it per ChatLifecyclePrefs
             // .resumeUnsent. No-ops when nothing was persisted, or when
             // something from THIS session (above) already claimed the slot.
-            applyRestoredUnsentIfAny()
+            if privacyReadySuppressionGeneration != generation {
+                applyRestoredUnsentIfAny()
+            }
             // A crash (kill -9 / OS-killed wedge / power loss) may have left
             // THIS exact lane's previous subprocess running as an orphan,
             // reconciled at this launch before any chat existed
