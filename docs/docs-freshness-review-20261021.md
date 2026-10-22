@@ -107,3 +107,48 @@ The review manifest advances 71 explicitly reviewed or metadata-only pins;
 126 pins are unchanged. Reference coverage changes only its source/date
 metadata. Related area commits form one review stack: intermediate commits
 do not imply that the final shared review manifest is fresh.
+
+
+## Profile picker follow-through, 2026-10-22
+
+The original finding above describes the `5bbddfd6` source checkpoint and
+remains historical evidence. The owner subsequently requested the Profile
+picker repair. The accepted runtime commits are `4c2dcb41` and `2d66763c`;
+this follow-through reviews their behavior at
+`7732f463358c11619c73c93068013d0921ed8ec8`.
+
+The merged provider menu now exposes Profile after Agent and before Model
+for Claude, Codex and Gemini, including while the current account is
+`default`. The separate Profile chip still appears only for a non-default
+account or a pending switch. Both triggers use the same existing account
+and preference actions; a different account requested during a busy turn
+is queued until idle. The account guide, Profiles reference and Project
+Chat reference now describe that reachable path and preserve the distinct
+Loadout missing-account fallback warning.
+
+Source evidence at this checkpoint:
+
+| Reviewed file | Range | Documentation effect |
+|---|---|---|
+| `menubar/Sources/CommandemMenuBar/ComposerProviderPill.swift` | `6c82e9dd..7732f463` | Updated the three pages: supported-provider gate at lines 56–58, Profile section at 131–135 before Model. The supplier stays lazy; unsupported providers get no section. This source is reviewed here even though the existing freshness extractor does not pin this file. |
+| `menubar/Sources/CommandemMenuBar/CommandemChatPane.swift` | `6c82e9dd..7732f463` | Updated the same pages: the conditional chip stays at 591–593; shared native menu actions are at 623–644, deferred switching at 647–660, and merged-menu wiring at 718–722. The extraction preserves global and inherited preferences. |
+| `menubar/Sources/CommandemMenuBar/RoadmapView.swift` | `6c82e9dd..7732f463` | Reviewed the new step-track/trust rendering, shared status palette and selected-row evidence actions. Existing Roadmap prose distinguishes stored completion from verification; no Profile claim depends on these changes. Final pin review is held for the coordinator's pending Roadmap changes. |
+| `menubar/Sources/CommandemMenuBar/RolesSettings.swift` | `6c82e9dd..7732f463` | The Command Center model caption becomes a quiet human-readable capsule; its hover/accessibility detail still names planner/workers and global-default scope. Existing Loadout/account and Local-catalog prose remains valid. No new routing or account-authority claim. |
+
+Host qualification is recorded in the private evidence packet
+`codex-profile-picker-20261021/RESULTS.md`, with the coordinator's correction
+and original `host-baseline-20261021/` log retained: unpatched native menu
+baseline 8 cases, six intended missing-Profile failures and two Local
+unsupported-provider passes; patched exact eight all pass. The supplemental
+four forwarding/lazy/support controls and 36 existing ChatPane tests also
+pass, for 48/48. These are offscreen production menu/handler tests, not
+physical clicks, provider authentication, a live account switch or installed
+app certification. No screenshots were regenerated for this documentation.
+
+This first documentation commit intentionally does not advance review pins
+or the manifest's global source checkpoint: concurrent source lanes are
+still pending. The final review must inspect their landed diffs, then update
+only reviewed pins and run the freshness/gallery/reference gates against the
+coordinator's stable source. It must not restamp this intermediate snapshot
+as a fresh handbook. Mission: `m-914cd4b5`; related picker Mission:
+`m-0e9c5aea`.
