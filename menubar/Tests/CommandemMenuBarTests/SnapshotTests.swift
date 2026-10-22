@@ -69,6 +69,8 @@ final class SnapshotTests: XCTestCase {
             "composer-v2-session-info.png",
             "composer-v2-model-tabs.png",
             "composer-v2-tab-hover.png",
+            "composer-refined-dark-wide.png",
+            "composer-refined-light-360.png",
             "00e-planning-sync.png",
             "00m-planning-preview.png",
             "00n-planning-preview-blocked.png",

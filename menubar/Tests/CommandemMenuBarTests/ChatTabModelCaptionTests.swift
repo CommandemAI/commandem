@@ -27,8 +27,8 @@ final class ChatTabModelCaptionTests: XCTestCase {
                                       busy: { _ in false }, modelLabel: { models[$0] })
         XCTAssertEqual(items.map(\.id), ids)
         XCTAssertEqual(items.map(\.modelLabel), ["gpt-5.1-codex", "opus"])
-        XCTAssertTrue(items[0].displayTitle.contains("gpt-5.1-codex"))
-        XCTAssertTrue(items[1].displayTitle.contains("opus"))
+        XCTAssertEqual(items[0].displayTitle, "Codex GPT-5.1")
+        XCTAssertEqual(items[1].displayTitle, "Claude Opus")
     }
 
     func testSelectedModelChangeInvalidatesItemWithoutChangingTabIdentity() {
@@ -43,7 +43,7 @@ final class ChatTabModelCaptionTests: XCTestCase {
         XCTAssertEqual(before[0], after[0])
         XCTAssertNotEqual(before[1], after[1])
         XCTAssertEqual(before.map(\.id), after.map(\.id))
-        XCTAssertTrue(after[1].displayTitle.contains(selectedModel))
+        XCTAssertEqual(after[1].displayTitle, "Codex GPT-5.2")
     }
 
     func testModelHasItsOwnBudgetAndFullDetailSurvives() {
@@ -51,20 +51,23 @@ final class ChatTabModelCaptionTests: XCTestCase {
         let model = "gpt-5.1-codex"
         let item = ChatTabStrip.Item(id: 5, title: title, agent: "codex", busy: true,
                                     modelLabel: model)
-        XCTAssertLessThanOrEqual(item.displayTitle.count, 32)
-        XCTAssertTrue(item.displayTitle.hasSuffix(model))
-        XCTAssertTrue(item.displayTitle.contains("…"))
+        // Full model metadata is not double-clipped into a short character
+        // caption. Pixel width and a generous shaping admission bound the native
+        // copy; canonical provider formatting does not change full evidence.
+        XCTAssertEqual(item.displayTitle, "Codex GPT-5.1")
         XCTAssertTrue(item.helpText.contains(title))
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertEqual(item.accessibilityText, item.helpText)
+        let longModel = String(repeating: "👩‍💻", count: 30)
         let long = ChatTabStrip.Item(id: 6, title: title, agent: "local", busy: false,
-                                    modelLabel: String(repeating: "👩‍💻", count: 30))
-        XCTAssertLessThanOrEqual(long.displayTitle.count, 32)
-        XCTAssertTrue(long.helpText.contains(String(repeating: "👩‍💻", count: 30)))
+                                    modelLabel: longModel)
+        XCTAssertEqual(long.displayTitle, "Local " + longModel)
+        XCTAssertTrue(long.helpText.contains(longModel))
         let version = "claude-sonnet-5-5"
         let sonnet = ChatTabStrip.Item(id: 7, title: title, agent: "claude", busy: false,
                                       modelLabel: version)
-        XCTAssertTrue(sonnet.displayTitle.hasSuffix(version), "Base clipping must preserve the model version")
+        XCTAssertEqual(sonnet.displayTitle, "Claude Sonnet 5.5", "The actual model version survives formatting")
+        XCTAssertTrue(sonnet.helpText.contains(version), "Raw evidence is not rewritten")
     }
 
     func testFileTabDoesNotReadOrDisplayModel() {

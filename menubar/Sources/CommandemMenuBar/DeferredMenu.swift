@@ -30,6 +30,12 @@ struct DeferredMenu: NSViewRepresentable {
         // A nested item list renders as a native NSMenu submenu (the
         // composer's slash-command list). Built at click time like the rest.
         var submenu: [Item]? = nil
+        // Native custom content remains a builder: even NSView construction
+        // is deferred until Coordinator builds the opened menu. Existing
+        // items and closed triggers retain their zero-content allocation path.
+        var customView: (() -> NSView)? = nil
+        // Keep action as the last closure parameter: ordinary trailing
+        // closures must retain their existing menu-action meaning.
         var action: (() -> Void)?
         // Per-row SF Symbol (the shared LOCAL badge on a local model's row),
         // its accessibility description, and a descriptive tooltip. All optional and additive --
@@ -37,6 +43,30 @@ struct DeferredMenu: NSViewRepresentable {
         var symbolName: String? = nil
         var symbolAccessibilityLabel: String? = nil
         var toolTip: String? = nil
+        // Preserve the original initializer's closure vocabulary. A custom
+        // NSView factory must never compete with ordinary trailing actions.
+        init(title: String, checked: Bool = false, isSeparator: Bool = false,
+             isHeader: Bool = false, disabled: Bool = false, submenu: [Item]? = nil,
+             action: (() -> Void)? = nil, symbolName: String? = nil,
+             symbolAccessibilityLabel: String? = nil, toolTip: String? = nil) {
+            self.title = title
+            self.checked = checked
+            self.isSeparator = isSeparator
+            self.isHeader = isHeader
+            self.disabled = disabled
+            self.submenu = submenu
+            self.action = action
+            self.symbolName = symbolName
+            self.symbolAccessibilityLabel = symbolAccessibilityLabel
+            self.toolTip = toolTip
+        }
+
+        static func custom(title: String, builder: @escaping () -> NSView) -> Item {
+            var item = Item(title: title)
+            item.customView = builder
+            return item
+        }
+
         static let separator = Item(title: "", isSeparator: true)
     }
 
@@ -282,7 +312,10 @@ struct DeferredMenu: NSViewRepresentable {
                                         accessibilityDescription: item.symbolAccessibilityLabel)
                 }
                 if let toolTip = item.toolTip { mi.toolTip = toolTip }
-                if let sub = item.submenu {
+                if let customView = item.customView {
+                    mi.view = customView()
+                    mi.isEnabled = !item.disabled
+                } else if let sub = item.submenu {
                     mi.submenu = build(sub)
                 } else if let action = item.action, !item.disabled {
                     let h = MenuHandler(action)

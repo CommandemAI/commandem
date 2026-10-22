@@ -526,6 +526,8 @@ struct ChatPaneView: View {
         }
     }
 
+    var composerLoadoutIdentity: String { activeWorkModeID + "|" + activeWorkModeName }
+
     func loadoutHeaderControl() -> some View {
         DeferredMenu(title: "",
                      symbolName: "slider.horizontal.3",
@@ -668,8 +670,8 @@ struct ChatPaneView: View {
             agent: chatAgent)
     }
 
-    /// Owner-approved composer v2: fixed icon Loadout and direct slash control,
-    /// provider/model picker, conditional controls, weekly leaf and telemetry.
+    /// One target picker above the editor; Loadout and commands share the footer.
+    /// Conditional privacy/workbench controls and quiet telemetry stay here.
     /// GeometryReader reads the offered width synchronously; rare conditional
     /// chips can scroll instead of clipping. No token-rate reads belong here.
     var chatContextHeader: some View {
@@ -684,12 +686,7 @@ struct ChatPaneView: View {
                 // rare conditional pills visible at once in a tiny pane)
                 // scrolls rather than clips -- the SAME overflow idiom this
                 // app's own toolbar/tab-strip already uses (ChatTabBarHost).
-                HStack(spacing: 4) {
-                    loadoutHeaderControl()
-                    composerCommandControl
-                    if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
-                    if profileHeaderControlVisible { profileHeaderControl(compact: compact) }
-                    workbenchControls(compact: compact)
+                HStack(spacing: 8) {
                     ComposerProviderPill(agent: $chatAgent, model: $chatModel,
                                          commandemPath: model.commandemPath,
                                          account: agentAccount,
@@ -700,15 +697,28 @@ struct ChatPaneView: View {
                                          onOpenSettings: { model.openSettings(.agents) },
                                          compact: compact,
                                          mode: $mode, chat: chat, commandemModel: model,
-                                         onOpenSecuritySettings: { model.openSettings(.security) })
+                                         onOpenSecuritySettings: { model.openSettings(.security) },
+                                         effort: $chatEffort, pendingProfile: pendingAgentAccount,
+                                         accountSelection: $agentAccount)
+                        .layoutPriority(1)
+                    if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
+                    workbenchControls(compact: true)
+                    if pendingAgentAccount != nil {
+                        Text("Profile queued")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .help("The selected Profile will apply after this turn. Open the agent selector to review it.")
+                    }
                     ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                             sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },
                                             sessionLabel: sessionLabel, chatAgent: chatAgent, compact: compact)
                         .equatable()
                     Spacer(minLength: 6)
-                    ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
-                                             claudeUsage: usage, codexQuota: codexQuota,
-                                             claudeDetail: { AnyView(usageDetailPopover) })
+                    if !compact {
+                        ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
+                                                 claudeUsage: usage, codexQuota: codexQuota,
+                                                 claudeDetail: { AnyView(usageDetailPopover) })
+                    }
                     // Quota, text size/zoom, and find all fold into the SAME
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
                     // strip itself shows only the live connection dot + the
@@ -717,8 +727,9 @@ struct ChatPaneView: View {
                                         agent: chatAgent, claudeUsage: usage, codexQuota: codexQuota)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(minWidth: width, alignment: .leading)
             }
         }
         .frame(height: ComposerStripMetrics.stripHeight)

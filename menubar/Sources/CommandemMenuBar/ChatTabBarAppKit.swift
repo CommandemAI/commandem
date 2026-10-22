@@ -179,6 +179,7 @@ final class ChatTabBarView: NSStackView {
         let ids: [Int]
         let titles: [String]
         let modelLabels: [String?]
+        let efforts: [String]
         let busy: [Bool]
         let filePaths: [String?]
         let closableFlags: [Bool]
@@ -233,7 +234,7 @@ final class ChatTabBarView: NSStackView {
         if hoverCapabilityChanged { chipViews.forEach { $0.refreshHoverCapability() } }
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
-            modelLabels: items.map(\.modelLabel),
+            modelLabels: items.map(\.modelLabel), efforts: items.map(\.effort),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
             closableFlags: items.map(closable), paneKey: paneKey, hoverScope: hoverScope,
             canStartDrag: canStartDrag, accent: accent, dark: dark)
@@ -472,6 +473,8 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     private var closeButton: NSButton?
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
+    private var selectedForAppearance = false
+    private var pointerInside = false
     // Always created (never conditionally added post-init); `applySelection`
     // toggles `isHidden` so a selection change can repaint it IN PLACE
     // without rebuilding the chip -- see ChatTabBarView's press-in-flight
@@ -500,9 +503,9 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        layer?.cornerRadius = ChatTabBarView.chipHeight / 2
-        widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
-        build()
+        layer?.cornerRadius = Radius.sm
+        widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
+        build(accent: accent)
         underlineAccentBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(underlineAccentBar)
         NSLayoutConstraint.activate([
@@ -532,6 +535,11 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     /// accent bar). `style` is fixed per chip (a style change always
     /// rebuilds -- see ChatTabBarView), so this only ever varies `selected`.
     fileprivate func applySelection(_ selected: Bool, accent: NSColor) {
+        selectedForAppearance = selected
+        titleField.font = .systemFont(ofSize: 12, weight: selected ? .medium : .regular)
+        titleField.textColor = selected ? .labelColor : .secondaryLabelColor
+        iconView.contentTintColor = item.busy ? accent : .secondaryLabelColor
+        updateCloseAppearance()
         layer?.backgroundColor = ToolbarChromeChip.fill(selected: selected, style: style, accent: accent).cgColor
         if let border = ToolbarChromeChip.border(selected: selected, style: style, accent: accent) {
             layer?.borderWidth = 1
@@ -543,31 +551,47 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         if style == .underline && selected { underlineAccentBar.update(accent: accent) }
     }
 
-    private func build() {
-        let symbolName = item.filePath != nil ? "doc.text" : (item.busy ? "circle.fill" : "bubble.left")
-        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
-        iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
-        iconView.contentTintColor = item.busy ? .controlAccentColor : .secondaryLabelColor
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.setContentHuggingPriority(.required, for: .horizontal)
-        addSubview(iconView)
+    private func updateCloseAppearance() {
+        // Keep the same close target and AX action even while its glyph is quiet.
+        // No hidden/removed view or width change can shift a pressed tab.
+        closeButton?.alphaValue = selectedForAppearance || pointerInside ? 0.85 : 0.45
+    }
 
-        titleField.stringValue = item.displayTitle
-        titleField.font = .systemFont(ofSize: 11)
+    private func build(accent: NSColor) {
+        let showsIcon = item.filePath != nil || item.busy
+        if showsIcon {
+            let symbolName = item.filePath != nil ? "doc.text" : "circle.fill"
+            iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
+            iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: item.busy ? 6 : 10, weight: .regular)
+            iconView.contentTintColor = item.busy ? accent : .secondaryLabelColor
+            iconView.translatesAutoresizingMaskIntoConstraints = false
+            iconView.setContentHuggingPriority(.required, for: .horizontal)
+            addSubview(iconView)
+            NSLayoutConstraint.activate([
+                iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+                iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+                iconView.widthAnchor.constraint(equalToConstant: 12),
+                iconView.heightAnchor.constraint(equalToConstant: 12),
+            ])
+        }
+        titleField.stringValue = ChatTargetCaption.nativeLabel(item.displayTitle,
+            effortBadge: ChatTargetCaption.effortBadge(agent: item.agent, effort: item.effort))
+        titleField.font = .systemFont(ofSize: 12)
         titleField.textColor = .labelColor
-        titleField.lineBreakMode = item.filePath != nil ? .byTruncatingMiddle
-            : (item.modelLabel == nil ? .byTruncatingTail : .byTruncatingHead)
+        // Keep the provider and requested-effort suffix visible when a
+        // model-aware caption exceeds its pixel width. Legacy custom titles
+        // retain their existing tail truncation; full evidence stays in AX.
+        let hasModelCaption = item.modelLabel?.isEmpty == false
+        titleField.lineBreakMode = item.filePath != nil || hasModelCaption
+            ? .byTruncatingMiddle : .byTruncatingTail
         titleField.translatesAutoresizingMaskIntoConstraints = false
+        titleField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         addSubview(titleField)
-
         NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 12),
-            iconView.heightAnchor.constraint(equalToConstant: 12),
-            titleField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4),
+            titleField.leadingAnchor.constraint(equalTo: showsIcon ? iconView.trailingAnchor : leadingAnchor,
+                                                constant: showsIcon ? 4 : 10),
             titleField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleField.widthAnchor.constraint(lessThanOrEqualToConstant: 120),
+            titleField.widthAnchor.constraint(lessThanOrEqualToConstant: 176),
         ])
 
         if isClosable {
@@ -576,6 +600,7 @@ final class ChatTabChipView: NSView, NSDraggingSource {
                                  target: self, action: #selector(closeTapped))
             close.isBordered = false
             close.imagePosition = .imageOnly
+            close.contentTintColor = .secondaryLabelColor
             close.toolTip = "Close \(item.title)"
             close.translatesAutoresizingMaskIntoConstraints = false
             addSubview(close)
@@ -620,6 +645,8 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        pointerInside = true
+        updateCloseAppearance()
         cancelHover()
         guard hasHoverCard, let bar, let window else { return }
         let generation = hoverGeneration
@@ -645,7 +672,11 @@ final class ChatTabChipView: NSView, NSDraggingSource {
             && self.bar === bar && bar.chipView(for: item.id) === self && hasHoverCard
     }
 
-    override func mouseExited(with event: NSEvent) { cancelHover() }
+    override func mouseExited(with event: NSEvent) {
+        pointerInside = false
+        updateCloseAppearance()
+        cancelHover()
+    }
 
     private func cancelHover() {
         hoverGeneration &+= 1
