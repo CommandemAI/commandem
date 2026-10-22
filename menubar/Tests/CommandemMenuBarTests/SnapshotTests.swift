@@ -56,6 +56,19 @@ final class SnapshotTests: XCTestCase {
         // NSHostingView render and is covered by 01+03+07
         // individually (see the comment in Snapshot.swift).
         let expected = [
+            "composer-00a-idle-light.png",
+            "composer-00a-idle-dark.png",
+            "composer-00b-long-draft.png",
+            "composer-00c-running-stop.png",
+            "composer-00d-reply-chips.png",
+            "composer-00e-narrow-strip-compact.png",
+            "composer-00f-codex-agent.png",
+            "composer-00g-default-values.png",
+            "composer-v2-wide.png",
+            "composer-v2-360.png",
+            "composer-v2-session-info.png",
+            "composer-v2-model-tabs.png",
+            "composer-v2-tab-hover.png",
             "00e-planning-sync.png",
             "00m-planning-preview.png",
             "00n-planning-preview-blocked.png",

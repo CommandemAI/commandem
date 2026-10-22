@@ -49,7 +49,6 @@ final class ComposerProviderPillProfileForwardingTests: XCTestCase {
             agent: Binding(get: { inputs.agent }, set: { inputs.agent = $0 }),
             model: Binding(get: { inputs.model }, set: { inputs.model = $0 }),
             commandemPath: nil,
-            effort: Binding(get: { inputs.effort }, set: { inputs.effort = $0 }),
             account: "default", profileItems: items)
         let host = NSHostingView(rootView: AnyView(pill.defaultAppStorage(defaults)))
         host.frame = .init(x: 0, y: 0, width: 400, height: 50)

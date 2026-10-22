@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Composer redesign (Mission: composer glass-dock + two-tier strip, control-
-/// count reduction item 1, owner 2026-10-20): Agent, Model, and Effort merge
-/// into ONE pill ("Claude · Opus · High") opening ONE combined picker with
+/// count reduction item 1, owner 2026-10-20): Agent and Model merge
+/// into one pill opening one combined picker with
 /// each as its own labeled section -- replacing three adjacent
 /// `ProviderSelectionMenu` pills in the top strip. `ChatProviderPicker`
 /// (ChatProviderModels.swift) is left UNTOUCHED: it still backs its other
@@ -19,7 +19,6 @@ struct ComposerProviderPill: View {
     @Binding var agent: String
     @Binding var model: String
     var commandemPath: String? = nil
-    var effort: Binding<String>? = nil
     var account: String = "default"
     /// Supplied by the pane so both Profile triggers share its existing actions.
     /// Evaluated only when opening the menu, never on a streamed body update.
@@ -34,11 +33,10 @@ struct ComposerProviderPill: View {
     /// permission mode + auto-continue loop control, formerly their OWN
     /// visible pill (`ComposerControlsCluster.modeAndAutoContinuePill`,
     /// still kept there as a reusable static items-builder), now live
-    /// as a "Mode" section inside THIS pill's menu instead -- agent/model/
-    /// effort/mode/auto-continue are all "how this turn executes," one
-    /// control to open. `mode`/`chat`/`onOpenSecuritySettings` are all
-    /// optional so a caller that only wants agent/model/effort (none
-    /// exist today, but the type stays usable that way) can omit them.
+    /// as a "Mode" section inside THIS pill's menu instead. Composer v2
+    /// moves Effort to the direct slash menu while retaining these Mode
+    /// actions here. `mode`/`chat`/`onOpenSecuritySettings` stay optional
+    /// for callers that need only Agent and Model.
     var mode: Binding<String>? = nil
     var chat: CommandemChat? = nil
     var commandemModel: CommandemModel? = nil
@@ -57,60 +55,29 @@ struct ComposerProviderPill: View {
         AgentAccountProfiles.supports(agent) && profileItems != nil
     }
 
-    private var showsEffort: Bool {
-        effort != nil && (agent == "codex" || agent == "antigravity" || agent == "claude" || agent.isEmpty)
+    /// Effort lives in the dedicated slash menu. This label never guesses a
+    /// resolved model when the stored selection is the provider default.
+    static func combinedLabel(agentLabel: String, modelLabel: String?) -> String {
+        [agentLabel, modelLabel].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// Pure, so the three-part merge is testable without rendering.
-    /// Coordinator review round 4 (2026-10-21, live-capture evidence): a
-    /// default value spelled its own long name ("Claude · Claude's
-    /// default · Provider default"), which truncated to an unreadable
-    /// "Claude · Claude's default · Provi…" in the real app against real
-    /// (mostly-default) data -- the off-screen fixtures never exercised a
-    /// default model/effort, so round 1-3 review never saw it. The chip
-    /// now shows ONLY the parts that differ from a default: a default
-    /// model or effort is OMITTED here (nil), not spelled out -- the full
-    /// detail (including "Provider default") still lives in the tooltip
-    /// (`.help`) and the menu's own checked rows, so nothing is lost, just
-    /// not duplicated onto the idle chip.
-    static func combinedLabel(agentLabel: String, modelLabel: String?, effortLabel: String?) -> String {
-        var parts = [agentLabel]
-        if let modelLabel { parts.append(modelLabel) }
-        if let effortLabel { parts.append(effortLabel) }
-        return parts.joined(separator: " · ")
-    }
-
-    /// The VISIBLE chip label: default parts collapse away (round 4 fix).
     private var combinedLabel: String {
-        let modelLabel: String? = model == "default"
-            ? nil
-            : ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw)
-        let effortLabel: String? = (showsEffort && effort!.wrappedValue != "default")
-            ? ChatEffortPrefs.label(effort!.wrappedValue)
-            : nil
-        return Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent), modelLabel: modelLabel,
-                                   effortLabel: effortLabel)
+        Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent),
+            modelLabel: model == "default" ? nil
+                : ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw))
     }
 
-    /// The FULL label, defaults spelled out -- used only for the tooltip
-    /// and accessibility label, never the on-screen chip text, so a
-    /// VoiceOver user or a hover still gets the complete picture the
-    /// collapsed chip intentionally omits.
     private var fullLabel: String {
-        let modelLabel = ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw)
-        let effortLabel: String? = showsEffort
-            ? (effort!.wrappedValue == "default" ? "Provider default" : ChatEffortPrefs.label(effort!.wrappedValue))
-            : nil
-        return Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent), modelLabel: modelLabel,
-                                   effortLabel: effortLabel)
+        Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent),
+            modelLabel: ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw))
     }
 
     var body: some View {
         DeferredMenu(title: compact ? "" : ChatPaneView.compactHeaderValue(combinedLabel, cap: 34),
                      symbolName: "sparkles",
                      accessibilityLabel: showsProfiles
-                         ? "Agent, model, effort, and Profile: \(fullLabel)"
-                         : "Agent, model, and effort: \(fullLabel)",
+                         ? "Agent, model, and Profile: \(fullLabel)"
+                         : "Agent, model: \(fullLabel)",
                      tint: ComposerChip.foreground,
                      density: ControlDensityPrefs.current,
                      contextItems: contextItems) {
@@ -169,14 +136,6 @@ struct ComposerProviderPill: View {
                         onHandoff(value)
                     }
                 }))
-            }
-        }
-        if showsEffort, let effort {
-            items.append(.separator)
-            items.append(.init(title: "Effort", isHeader: true))
-            for e in ChatProviderModels.efforts(for: agent, model: model, account: account) {
-                items.append(.init(title: e == "default" ? "Provider default" : ChatEffortPrefs.label(e),
-                                    checked: e == effort.wrappedValue) { effort.wrappedValue = e })
             }
         }
         if let mode, let chat {

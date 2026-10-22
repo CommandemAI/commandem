@@ -115,7 +115,9 @@ struct CodexQuotaIndicator: View {
         .help(helpText(windows: windows, now: now))
         .accessibilityLabel("Codex quota. \(helpText(windows: windows, now: now))")
         .popover(isPresented: $showDetail, arrowEdge: .bottom) {
-            detailPopover(windows: windows, now: now)
+            Self.detailPopover(account: account, windows: windows, checked: checked, now: now,
+                               inputTokens: inputTokens, outputTokens: outputTokens,
+                               tokensReported: tokensReported)
         }
             .task(id: (commandemPath ?? "") + "|" + account) {
                 report = nil; checked = false
@@ -152,7 +154,11 @@ struct CodexQuotaIndicator: View {
                                               tokensReported: tokensReported, footer: footer)
     }
 
-    private func detailPopover(windows: [ProviderQuotaWindow], now: Date) -> some View {
+    /// Existing detail content, shared with the visible weekly-meter leaf.
+    /// Ownership/fetching remains with each caller; opening this adds no reader.
+    static func detailPopover(account: String, windows: [ProviderQuotaWindow], checked: Bool,
+                              now: Date, inputTokens: Int, outputTokens: Int,
+                              tokensReported: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(account == "default" ? "Codex subscription quota" : "Codex quota · \(account)").font(.headline)
             Text("Not the conversation context (that's the token meter, top-right).")
