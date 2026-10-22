@@ -42,29 +42,30 @@ package contract
 // this package does not need its own copy of the enum to describe the wire
 // shape -- shape is the whole contract (see schema.go's doc comment).
 type ChatEvent struct {
-	Capabilities  []string          `json:"capabilities,omitempty"`
-	Provider      string            `json:"provider,omitempty"`
-	Account       string            `json:"account,omitempty"`
-	Event         string            `json:"event"`
-	Ts            string            `json:"ts"`
-	Text          string            `json:"text,omitempty"`
-	Role          string            `json:"role,omitempty"`
-	Tool          string            `json:"tool,omitempty"`
-	Message       string            `json:"message,omitempty"`
-	Privacy       *ChatPrivacyIssue `json:"privacy,omitempty"`
-	ConfirmID     string            `json:"confirm_id,omitempty"`
-	ToolInput     string            `json:"tool_input,omitempty"`
-	FilePath      string            `json:"file_path,omitempty"`
-	Diff          string            `json:"diff,omitempty"`
-	Elevated      bool              `json:"elevated,omitempty"`
-	ElevatedNote  string            `json:"elevated_note,omitempty"`
-	Floor         bool              `json:"floor,omitempty"`
-	FloorNote     string            `json:"floor_note,omitempty"`
-	PolicyAsk     bool              `json:"policy_ask,omitempty"`
-	PolicyAskNote string            `json:"policy_ask_note,omitempty"`
-	Pattern       string            `json:"pattern,omitempty"`
-	ToolID        string            `json:"tool_id,omitempty"`
-	ToolError     bool              `json:"tool_error,omitempty"`
+	Capabilities    []string             `json:"capabilities,omitempty"`
+	Provider        string               `json:"provider,omitempty"`
+	Account         string               `json:"account,omitempty"`
+	Event           string               `json:"event"`
+	Ts              string               `json:"ts"`
+	Text            string               `json:"text,omitempty"`
+	Role            string               `json:"role,omitempty"`
+	Tool            string               `json:"tool,omitempty"`
+	Message         string               `json:"message,omitempty"`
+	Privacy         *ChatPrivacyIssue    `json:"privacy,omitempty"`
+	PrivacyOverride *ChatPrivacyOverride `json:"privacy_override,omitempty"`
+	ConfirmID       string               `json:"confirm_id,omitempty"`
+	ToolInput       string               `json:"tool_input,omitempty"`
+	FilePath        string               `json:"file_path,omitempty"`
+	Diff            string               `json:"diff,omitempty"`
+	Elevated        bool                 `json:"elevated,omitempty"`
+	ElevatedNote    string               `json:"elevated_note,omitempty"`
+	Floor           bool                 `json:"floor,omitempty"`
+	FloorNote       string               `json:"floor_note,omitempty"`
+	PolicyAsk       bool                 `json:"policy_ask,omitempty"`
+	PolicyAskNote   string               `json:"policy_ask_note,omitempty"`
+	Pattern         string               `json:"pattern,omitempty"`
+	ToolID          string               `json:"tool_id,omitempty"`
+	ToolError       bool                 `json:"tool_error,omitempty"`
 	// FailureKind classifies a failed tool_result (ToolError true) into the
 	// closed FailureKind vocabulary (contract/vocab.json's
 	// tool_failure_kinds: exit/blocked/denied/sandbox/timeout/not_found/
@@ -127,4 +128,14 @@ type ChatImageReference struct {
 	Path      string `json:"path"`
 	MediaType string `json:"media_type"`
 	SizeBytes int    `json:"size_bytes"`
+}
+
+// ChatPrivacyOverride mirrors the closed agents per-attempt disclosure. It does
+// not assert that the following provider write succeeded.
+type ChatPrivacyOverride struct {
+	OccurrenceID   string   `json:"occurrence_id"`
+	Route          string   `json:"route"`
+	Classification string   `json:"classification"`
+	Phase          string   `json:"phase"`
+	MessageIDs     []string `json:"message_ids,omitempty"`
 }

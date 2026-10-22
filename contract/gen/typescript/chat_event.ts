@@ -47,6 +47,14 @@ export interface CommandemChatProxyNDJSONEventV1 {
     phase: string;
     [k: string]: unknown;
   };
+  privacy_override?: {
+    classification: string;
+    message_ids?: string[];
+    occurrence_id: string;
+    phase: string;
+    route: string;
+    [k: string]: unknown;
+  };
   project?: string;
   prompt_tokens?: number;
   provider?: string;

@@ -112,3 +112,24 @@ func jsonFields(t reflect.Type) map[string]jsonField {
 	}
 	return out
 }
+
+func TestChatEventPrivacyOverrideMirrorsAgentsType(t *testing.T) {
+	want := map[string]jsonField{
+		"occurrence_id":  {tag: "occurrence_id", kind: reflect.String},
+		"route":          {tag: "route", kind: reflect.String},
+		"classification": {tag: "classification", kind: reflect.String},
+		"phase":          {tag: "phase", kind: reflect.String},
+		"message_ids":    {tag: "message_ids,omitempty", kind: reflect.Slice},
+	}
+	for _, typ := range []reflect.Type{reflect.TypeOf(agents.ChatPrivacyOverride{}), reflect.TypeOf(contract.ChatPrivacyOverride{})} {
+		got := jsonFields(typ)
+		if len(got) != len(want) {
+			t.Errorf("%s unexpected disclosure fields", typ)
+		}
+		for key, value := range want {
+			if actual := got[key]; actual.tag != value.tag || actual.kind != value.kind {
+				t.Errorf("%s field %s drifted", typ, key)
+			}
+		}
+	}
+}

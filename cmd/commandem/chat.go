@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -30,6 +33,9 @@ import (
 func cmdChat(cmd *cobra.Command, args []string) int {
 	restorePipeSignals := protectChatTransportSignals(cmd)
 	defer restorePipeSignals()
+	if err := validateChatPrivacyOverrideEntry(cmd); err != nil {
+		return chatPrivacyCaptureFailure(err)
+	}
 	// --transport-attach is a pure CLIENT bridge (see chat_transport_attach.go):
 	// it dials an ALREADY-RUNNING host, never resolves a project/agent/account,
 	// and never touches claude/codex/gemini itself. Short-circuit before any of
@@ -187,6 +193,19 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: chat using %s at %s.\n", cfg.Name, cfg.WorkingDir)
 		}
 	}
+	privacyAgent := agentName
+	if privacyAgent == "" {
+		privacyAgent = "claude"
+	}
+	privacyOpts := agents.ChatOpts{Project: cfg.Name, WorkingDir: cfg.WorkingDir, Account: accountName, AgentHome: agentHome, PrivacyProfileHome: accountIdentityHome, PrivacyMode: privacyMode}
+	authorization, err := captureChatPrivacyAuthorization(cmd, privacyAgent, privacyOpts)
+	if err != nil {
+		return chatPrivacyCaptureFailure(err)
+	}
+	origin := ""
+	if authorization != nil {
+		origin = "owner_start"
+	}
 	if agentName != "" && agentName != "claude" {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
@@ -298,26 +317,29 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
 		opts := agents.ChatOpts{
-			Project:             cfg.Name,
-			WorkingDir:          cfg.WorkingDir,
-			AgentHome:           agentHome,
-			Account:             accountName,
-			AccountSource:       accountSource,
-			Mode:                mode,
-			ResumeID:            resume,
-			Model:               model,
-			Effort:              effort,
-			MemLimitMB:          resolveMemLimit(cfg),
-			InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
-			AllowElevated:       allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
-			AllowOverride:       allowOverride || os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1",
-			Autonomy:            agents.ParseAutonomyTier(autonomy),
-			HandoffFromSession:  handoffFromSession,
-			HandoffFromAgent:    handoffFromAgent,
-			PrivacyAcknowledged: privacyAck,
-			Incognito:           incognitoMode,
-			PrivacyMode:         privacyMode,
-			ContinuityHint:      continuityHint,
+			Project:               cfg.Name,
+			WorkingDir:            cfg.WorkingDir,
+			AgentHome:             agentHome,
+			Account:               accountName,
+			AccountSource:         accountSource,
+			Mode:                  mode,
+			ResumeID:              resume,
+			Model:                 model,
+			Effort:                effort,
+			MemLimitMB:            resolveMemLimit(cfg),
+			InteractiveApproval:   approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
+			AllowElevated:         allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
+			AllowOverride:         allowOverride || os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1",
+			Autonomy:              agents.ParseAutonomyTier(autonomy),
+			HandoffFromSession:    handoffFromSession,
+			HandoffFromAgent:      handoffFromAgent,
+			PrivacyAcknowledged:   privacyAck,
+			PrivacyAuthorization:  authorization,
+			PrivacyProfileHome:    accountIdentityHome,
+			PrivacyOverrideOrigin: origin,
+			Incognito:             incognitoMode,
+			PrivacyMode:           privacyMode,
+			ContinuityHint:        continuityHint,
 		}
 		err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
 			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
@@ -360,15 +382,18 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// Skew-safe dual source like the approval flags above: the desktop
 		// client sets the env var (its "retry without the carried summary"
 		// recovery action), a human bisecting at the CLI uses the flag.
-		NoSeed:              noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
-		PrivacyAcknowledged: privacyAck,
-		Incognito:           incognitoMode,
-		PrivacyMode:         privacyMode,
-		HandoffFromSession:  handoffFromSession,
-		HandoffFromAgent:    handoffFromAgent,
-		ContinuityHint:      continuityHint,
+		NoSeed:                noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
+		PrivacyAcknowledged:   privacyAck,
+		PrivacyAuthorization:  authorization,
+		PrivacyProfileHome:    accountIdentityHome,
+		PrivacyOverrideOrigin: origin,
+		Incognito:             incognitoMode,
+		PrivacyMode:           privacyMode,
+		HandoffFromSession:    handoffFromSession,
+		HandoffFromAgent:      handoffFromAgent,
+		ContinuityHint:        continuityHint,
 	}
-	err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
+	err = runChatWithTransport(ctx, cmd, chatTransportIdentity{
 		Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
 		ProfileHome: accountIdentityHome, RuntimeHome: agentHome, Privacy: privacyMode, Incognito: incognitoMode,
 	}, func(providerCtx context.Context, input io.Reader, output io.Writer) error {
@@ -394,4 +419,18 @@ func chatAuthAccountSource(agent string, p agentaccount.Profile, explicit bool) 
 		return "env"
 	}
 	return "default"
+}
+
+// No provider, hello or readiness exists when explicit capture fails. Keep the
+// event categorical, with a fixed remedy; raw settings/inspection errors are not
+// serialized into remote-capable chat streams.
+func chatPrivacyCaptureFailure(err error) int {
+	message := "Project privacy override unavailable. Review owner settings.toml [privacy] and explicitly start a supported local stdio session with chat-v1. This request was not sent."
+	var issue interface{ PrivacyOverrideCaptureKind() string }
+	if errors.As(err, &issue) && issue.PrivacyOverrideCaptureKind() == "stale_identity" {
+		message = "Project privacy override is off: saved settings no longer match this exact project name and canonical root. Review owner settings.toml [[privacy.project_overrides]] and explicitly start a new local session. This request was not sent."
+	}
+	fmt.Fprintln(os.Stderr, "commandem:", message)
+	_ = json.NewEncoder(os.Stdout).Encode(agents.ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: message, Privacy: &agents.ChatPrivacyIssue{Kind: "check_failed", Phase: "startup"}})
+	return 1
 }

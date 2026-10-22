@@ -22887,6 +22887,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ed2a7817"
     title = "Qualify frozen project override Go admission engine: exact identity and separate selections, sticky invalidation, unchanged original refusal, checked durable audit then disclosure callback; all existing callers remain nil until the runtime unit."
+    done = true
 
   [[mission.task]]
     id = "t-12127027"
@@ -22939,6 +22940,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner separately approved capture/admission/lift after reader7ee and durableaudit4925619c host acceptance; mark only auditb8e done. Split reviewable units: optional Go engine, Go runtime/versionedwire, then native source/host acceptance. Engine current-source fixture3 intended lift failures+3 healthy opposites, matching six behavioral casesGREEN; candidate lifecycle caught malformed-policy restore re-enable and missing/expired evidence acceptance, exact matched controls retained. Existing Check callers nil/baseline unchanged, no CLI capture/wire/Swift yet. Reader once/frozen separate flags, security revision sticky-invalidated, audit then checked disclosure callback, original Refusal/decision preserved; no prefwriter/UI/provider/newqueue/latch. Full49a remains pending/MissionNOW. Qualification/hook counts follow READY; sourceprivate/no primary land."
     at = "2026-10-22T16:23:48Z"
+
+  [[mission.comment]]
+    text = "Engine prerequisite host-accepted and landed as ba090ff3 (cherry of 35d15a7a): focused vet and race privacygate/privacy/privacyreceipt/support PASS. Runtime/wire t-12127027 now in focused qualification: current-runtime owner-turn/ordinary/classified startup REDs retained; fake origin, batching, mid-queue policy, RPC startup recheck, retry, disclosure failure and owned backpressure controls qualified. No native UI delivery or overall override completion claimed; t-64e36e8a and t-49a4362a remain pending."
+    at = "2026-10-22T17:30:57Z"
+
+  [[mission.comment]]
+    text = "Runtime/wire t-12127027 source qualification complete pending host integration/native disclosure: exact186 agent test identities GREEN normal+race (164 leaves,0FAIL/SKIP); exact60 CLI identities normal+race (55 leaves,0FAIL/SKIP), contract152 nodes PASS, numbered-design gate PASS, scoped vet/build PASS. Supporting privacygate/privacy/privacyreceipt/support race489 nodes with one Windows-only test skipped on macOS. Missing-feature baseline and candidate-only dispatch/state/RPC/continuation/deadline omissions retained; amended pipe fixture discriminates omitted deadline after prior broad timingFAIL, not recast as unchanged-main defect. Typed admitted-continuation phase preserves original acceptance/no false denied metadata; native unknown-phase safety remains separate before app opt-in. Engine done only, runtime/native/overall pending; no preference writer/UI/provider/fullGo/Swift/install/restart/push. READY packet follows normal hooks."
+    at = "2026-10-22T17:59:37Z"
 
 [[mission]]
   id = "m-d9904e45"

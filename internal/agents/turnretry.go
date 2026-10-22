@@ -60,6 +60,7 @@ func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, 
 	}
 	policy := reconnectPolicyFromEnv()
 	sid, prompt := resumeID, text
+	originalAdmitted := false
 	for retries := 0; ; {
 		next, err := runAgentTurnPreflighted(ctx, agent, opts, sid, prompt, emit)
 		if next != "" {
@@ -71,6 +72,10 @@ func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, 
 		if ctx.Err() != nil {
 			return next, ctx.Err()
 		}
+		var privacyFailure *privacyPreflightFailure
+		if originalAdmitted && errors.As(err, &privacyFailure) {
+			return next, &privacyContinuationFailure{cause: err}
+		}
 		var failed *codexTurnAdmissionFailure
 		var capacity *CapacityError
 		if !errors.As(err, &failed) || !errors.As(err, &capacity) || sid == "" {
@@ -81,7 +86,13 @@ func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, 
 		switch failed.state {
 		case codexTurnRejected: // Keep this attempt's prompt EXACTLY, even if it is already a continuation.
 		case codexTurnAdmitted:
+			// Only typed admission, never a session ID or prompt text, grants
+			// this provenance; legacy nil-grant error behavior stays unchanged.
+			if opts.PrivacyAuthorization != nil {
+				originalAdmitted = true
+			}
 			prompt = turnRetryContinuationPrompt
+			opts = privacyAutomaticOpts(opts, "turn")
 		default:
 			return next, err
 		}

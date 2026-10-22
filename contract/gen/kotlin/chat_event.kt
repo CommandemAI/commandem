@@ -81,6 +81,10 @@ data class ChatEvent (
     val policyAskNote: String? = null,
 
     val privacy: Privacy? = null,
+
+    @SerialName("privacy_override")
+    val privacyOverride: PrivacyOverride? = null,
+
     val project: String? = null,
 
     @SerialName("prompt_tokens")
@@ -170,4 +174,18 @@ data class Privacy (
 
     val kind: String? = null,
     val phase: String? = null
+)
+
+@Serializable
+data class PrivacyOverride (
+    val classification: String? = null,
+
+    @SerialName("message_ids")
+    val messageIDS: List<String>? = null,
+
+    @SerialName("occurrence_id")
+    val occurrenceID: String? = null,
+
+    val phase: String? = null,
+    val route: String? = null
 )

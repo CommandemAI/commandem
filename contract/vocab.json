@@ -52,6 +52,7 @@
     "idle",
     "awaiting-approval"
   ],
+  "chat_privacy_phases": ["startup", "turn", "steer", "continuation"],
   "continuity_reasons": [
     "none",
     "fork",

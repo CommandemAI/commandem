@@ -97,7 +97,7 @@ func CaptureProjectOverride(req Request, capture OverrideCapture) (*OverrideAuth
 		return nil, err
 	}
 	if selection.Binding == support.PrivacyOverrideStale {
-		return nil, errors.New("privacy override is off: saved settings no longer bind this exact project name and canonical root. Review owner settings.toml [privacy].project_overrides")
+		return nil, &OverrideCaptureFailure{kind: "stale_identity"}
 	}
 	if !selection.SensitiveReview && !selection.ClassifiedPosture {
 		return nil, nil
@@ -266,3 +266,12 @@ func checkProjectOverride(req Request, result Result, refusal error) (Result, er
 	result.Override = &use
 	return result, nil
 }
+
+// OverrideCaptureFailure exposes a closed categorical remedy, never settings
+// bytes or filesystem diagnostics. It is not an authorization or a Refusal.
+type OverrideCaptureFailure struct{ kind string }
+
+func (e *OverrideCaptureFailure) Error() string {
+	return "privacy override is off: saved settings no longer bind this exact project name and canonical root. Review owner settings.toml [privacy].project_overrides"
+}
+func (e *OverrideCaptureFailure) PrivacyOverrideCaptureKind() string { return e.kind }

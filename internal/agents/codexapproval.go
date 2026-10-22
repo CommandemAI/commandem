@@ -290,6 +290,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// Without this override it may create reasoning items with no summary parts,
 	// leaving Commandem's thinking surface silent for the whole turn.
 	turnParams["summary"] = "detailed"
+	if opts.PrivacyAuthorization != nil {
+		if err := privacyPreflight(opts, "codex", prompt, true); err != nil {
+			return sid, err
+		}
+	}
 	result, err = rpc("turn/start", turnParams)
 	if err != nil {
 		var rejected *codexRPCRejection
@@ -472,7 +477,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			case <-ctx.Done():
 				return sid, ctx.Err()
 			case request := <-opts.codexSteers:
-				if err := privacyPreflight(opts, "codex", request.message.Text, true); err != nil {
+				if err := privacyPreflight(privacyTurnOpts(opts, request.message, "steer"), "codex", request.message.Text, true); err != nil {
 					captureDeniedContext(opts, "codex", opts.approvalConversation, sid, request.message.Text, request.sequence)
 					request.reply <- codexSteerResult{disposition: codexSteerHeld,
 						privacy: privacyChatEvent(ChatEvent{}, err, "steer").Privacy,

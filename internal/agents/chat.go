@@ -39,6 +39,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -252,16 +253,17 @@ type ChatEvent struct {
 	providerTerminal bool // private native result origin; deliberately absent from JSON
 	ownerTerminal    bool // completes an accepted turn, not an unowned duplicate frame
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
-	Capabilities []string          `json:"capabilities,omitempty"`
-	Provider     string            `json:"provider,omitempty"`
-	Account      string            `json:"account,omitempty"`
-	Event        string            `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
-	Ts           string            `json:"ts"`
-	Text         string            `json:"text,omitempty"`    // delta/message/tool_result text
-	Role         string            `json:"role,omitempty"`    // message: assistant|user|system
-	Tool         string            `json:"tool,omitempty"`    // tool/confirm: tool name
-	Message      string            `json:"message,omitempty"` // error: detail
-	Privacy      *ChatPrivacyIssue `json:"privacy,omitempty"`
+	Capabilities    []string             `json:"capabilities,omitempty"`
+	Provider        string               `json:"provider,omitempty"`
+	Account         string               `json:"account,omitempty"`
+	Event           string               `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
+	Ts              string               `json:"ts"`
+	Text            string               `json:"text,omitempty"`    // delta/message/tool_result text
+	Role            string               `json:"role,omitempty"`    // message: assistant|user|system
+	Tool            string               `json:"tool,omitempty"`    // tool/confirm: tool name
+	Message         string               `json:"message,omitempty"` // error: detail
+	Privacy         *ChatPrivacyIssue    `json:"privacy,omitempty"`
+	PrivacyOverride *ChatPrivacyOverride `json:"privacy_override,omitempty"`
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
@@ -526,6 +528,16 @@ type ChatOpts struct {
 	// PrivacyAcknowledged records a human's explicit approval of a reviewable
 	// Data Use Gate decision. It is never honored for Unattended launches.
 	PrivacyAcknowledged bool
+	// Captured only by the explicit owner stdio entry. Never serialized, loaded
+	// from environment, persisted, or reconstructed by an automatic reconnect.
+	PrivacyAuthorization      *privacygate.OverrideAuthorization `json:"-"`
+	PrivacyProfileHome        string                             `json:"-"`
+	PrivacyOverrideOrigin     string                             `json:"-"`
+	privacyOverridePhase      string
+	privacyOverrideMessageIDs []string
+	privacyOverrideOutput     io.Writer
+	privacyOverrideStderr     io.Writer
+	privacyClaudeDispatch     *privacyClaudeDispatch
 	// NoSeed suppresses BOTH invisible context carries: the compaction
 	// re-seed primed from a resumed session's ledger, and the
 	// oversize-continue continuation seed. The turn claude receives is then
@@ -649,10 +661,12 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 // claude's stream-json user envelope so the renderer never has to
 // know claude's wire format.
 type userTurn struct {
-	ID         string   `json:"id,omitempty"` // opaque client steering identity
-	Text       string   `json:"text"`
-	Images     []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
-	RoadmapRef string   `json:"roadmap_ref,omitempty"` // canonical Project@m-id; local graph metadata only
+	ID               string   `json:"id,omitempty"` // opaque client steering identity
+	PrivacyOrigin    string   `json:"privacy_origin,omitempty"`
+	PrivacyMessageID string   `json:"privacy_message_id,omitempty"`
+	Text             string   `json:"text"`
+	Images           []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
+	RoadmapRef       string   `json:"roadmap_ref,omitempty"` // canonical Project@m-id; local graph metadata only
 }
 
 // decisionLine is the other thing the window writes on the proxy
@@ -1679,6 +1693,14 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
 		stderr.Reset()
 		c.Stderr = stderr
+		if opts.PrivacyAuthorization != nil {
+			check := opts
+			check.privacyOverridePhase = "startup"
+			check.privacyOverrideMessageIDs = nil
+			if err := privacyPreflight(check, "claude", "", true); err != nil {
+				return nil, nil, nil, false, err
+			}
+		}
 		si, serr := c.StdinPipe()
 		if serr != nil {
 			return nil, nil, nil, false, fmt.Errorf("chat: stdin pipe: %w", serr)
@@ -1741,6 +1763,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 }
 
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
+	opts, out = preparePrivacyOverrideOutput(opts, out)
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
 	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary
 	// to stderr with cumulative ms since Chat() entry. Cheap when
@@ -2355,6 +2378,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// the retry loop below): classifyInput and the `turns` channel it feeds
 	// are started ONCE for the whole Chat() call, but `stdin` is a NEW pipe
 	// each time claude is respawned.
+	if opts.PrivacyAuthorization != nil {
+		opts.privacyClaudeDispatch = &privacyClaudeDispatch{reseed: rs, recorder: rec, tail: tail, roadmap: roadmap, owner: opts.approvalConversation}
+	}
 	claudeWriter := &swappableWriter{w: stdin}
 	retryNow := make(chan struct{}, 1)
 	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, claudeWriter, &stdinMu, tail, sidecar, rs, rec, roadmap, retryNow, switcher)
@@ -2392,7 +2418,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// longer reads it (see the ctx.Done() fix above), so which channel
 	// reaches classifyInput is immaterial -- only sendTurns' own channel per
 	// call matters.
-	go sendTurns(senderCtx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}))
+	go sendTurns(senderCtx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}), opts)
 
 	var handoff *sessionHandoffRecorder
 	if !opts.Incognito {
@@ -2632,8 +2658,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			var newStdin io.WriteCloser
 			var newStdoutReader io.Reader
 			var serr error
+			if opts.PrivacyAuthorization != nil {
+				automatic := privacyAutomaticOpts(opts, "startup")
+				if err := privacyPreflight(automatic, "claude", "", true); err != nil {
+					emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "startup"))
+					return err
+				}
+			}
 			newCmd, newStdin, newStdoutReader, fellBack, serr = spawnClaudeAttempt(
-				ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
+				ctx, privacyAutomaticOpts(opts, "startup"), &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
 			if serr != nil {
 				if reconnectAttempt >= reconnPolicy.MaxAttempts {
 					emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
@@ -2670,7 +2703,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// A FRESH senderDone per call -- see the comment on the first
 		// sendTurns launch above (reusing one across calls double-closes it
 		// the moment a second sendTurns also exits).
-		go sendTurns(senderCtx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}))
+		go sendTurns(senderCtx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, make(chan struct{}), opts)
 
 		if fellBack {
 			// The session id we tried to resume no longer loads (claude
@@ -2690,6 +2723,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// claude to continue instead, exactly as the Swift quota-hold resume
 		// (CommandemChat.autoContinuePrompt) and the CLI autopilot quota-wait
 		// resume (quotaResumePrompt) already do for the same reason.
+		if opts.PrivacyAuthorization != nil {
+			automatic := privacyAutomaticOpts(opts, "turn")
+			if err := privacyPreflight(automatic, "claude", reconnectContinuationPrompt, true); err != nil {
+				emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "turn"))
+				return err
+			}
+		}
 		if continuationMsg, cerr := claudeUserMessage(reconnectContinuationPrompt, nil); cerr == nil {
 			stdinMu.Lock()
 			_, cwerr := stdin.Write(append(continuationMsg, '\n'))
@@ -2831,9 +2871,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// Gate the same carried context the provider will receive. Checking
 		// only t.Text let an otherwise clean turn carry restricted facts from
 		// a resumed ledger, continuation, or compaction without review.
-		injectedSeed, privacyErr := rs.takeAfterCheck(func(seed string) error {
-			return privacyPreflight(opts, "claude", seed+t.Text, true)
-		})
+		var injectedSeed string
+		var privacyErr error
+		if opts.PrivacyAuthorization == nil {
+			injectedSeed, privacyErr = rs.takeAfterCheck(func(seed string) error { return privacyPreflight(opts, "claude", seed+t.Text, true) })
+		}
 		if privacyErr != nil {
 			captureDeniedContext(opts, "claude", contextOwner, opts.ResumeID, t.Text, contextTurn)
 			kind := "error"
@@ -2863,8 +2905,10 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// Remember what this turn actually carried, so a refusal arriving
 		// from the pump can name it (seed kept separate from the user's
 		// own text -- that separation IS the bisect).
-		rec.recordTurn(t.Text, injectedSeed)
-		if !opts.Incognito {
+		if opts.PrivacyAuthorization == nil {
+			rec.recordTurn(t.Text, injectedSeed)
+		}
+		if !opts.Incognito && opts.PrivacyAuthorization == nil {
 			captureClaudeContext(opts, contextOwner, contextTurn, t.Text, turnText, injectedSeed)
 		}
 		msg, err := claudeUserMessage(turnText, paths)
@@ -2873,7 +2917,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		// Local queue metadata is stripped by sendTurns before the provider
 		// write. It identifies delivery without changing Claude's wire format.
-		if t.ID != "" {
+		if opts.PrivacyAuthorization != nil {
+			msg, _ = json.Marshal(privacyQueuedClaudeInput{Input: msg, ID: t.ID, Privacy: &privacyQueuedOrigin{Origin: t.PrivacyOrigin, MessageID: t.PrivacyMessageID, Text: t.Text, RoadmapRef: t.RoadmapRef, Sequence: contextTurn}})
+		} else if t.ID != "" {
 			msg, _ = json.Marshal(struct {
 				Input json.RawMessage `json:"commandem_input"`
 				ID    string          `json:"commandem_id"`
@@ -2886,15 +2932,17 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		// Record for the sidecar's context tail (before dispatch, so a
 		// sidecar fired right after sees this turn).
-		if tail != nil {
-			tail.add("user", t.Text)
+		if opts.PrivacyAuthorization == nil {
+			if tail != nil {
+				tail.add("user", t.Text)
+			}
+			roadmap.enqueue(t.RoadmapRef)
 		}
-		roadmap.enqueue(t.RoadmapRef)
 		// >1 means a prior turn is still in flight, so this one lands
 		// mid-turn. Write-through (roadmap phase 29): the turn is sent to
 		// claude immediately (sendTurns writes it, claude auto-queues it);
 		// tell the UI it was DELIVERED mid-turn, not held back.
-		if depth := pending.Add(1); depth > 1 {
+		if depth := pending.Add(1); depth > 1 && opts.PrivacyAuthorization == nil {
 			emit(ChatEvent{
 				Event:         "accepted_mid_turn",
 				Ts:            time.Now().UTC().Format(time.RFC3339),
@@ -2997,7 +3045,7 @@ func appendManifestContinuity(m *contextmanifest.Manifest, reason ContinuityReas
 // to correct that" case; the folded turns, already counted in `pending` by
 // classifyInput, are subtracted so the mid-turn depth stays honest. ctx.Done
 // exits promptly on shutdown so the goroutine can't leak waiting on `turns`.
-func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, stdinMu *sync.Mutex, senderDone chan<- struct{}) {
+func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, stdinMu *sync.Mutex, senderDone chan<- struct{}, privacyOpts ...ChatOpts) {
 	defer close(senderDone) // signal classifyInput to stop enqueuing on any exit path
 	for {
 		var msg []byte
@@ -3034,31 +3082,102 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 			}
 		}
 		var ids []string
+		hasPrivacy := len(privacyOpts) > 0 && privacyOpts[0].PrivacyAuthorization != nil
+		var origins []privacyQueuedOrigin
 		for i, input := range batch {
 			var local struct {
-				Input json.RawMessage `json:"commandem_input"`
-				ID    string          `json:"commandem_id"`
+				Input   json.RawMessage      `json:"commandem_input"`
+				ID      string               `json:"commandem_id"`
+				Privacy *privacyQueuedOrigin `json:"commandem_privacy,omitempty"`
 			}
-			if json.Unmarshal(input, &local) == nil && local.ID != "" && len(local.Input) > 0 {
+			if json.Unmarshal(input, &local) == nil && len(local.Input) > 0 && (local.ID != "" || hasPrivacy) {
 				batch[i] = local.Input
-				ids = append(ids, local.ID)
+				if local.ID != "" {
+					ids = append(ids, local.ID)
+				}
+				if hasPrivacy && local.Privacy != nil {
+					o := *local.Privacy
+					if local.ID != "" {
+						o.MessageID = local.ID
+						o.steering = true
+					}
+					origins = append(origins, o)
+				} else if hasPrivacy {
+					origins = append(origins, privacyQueuedOrigin{})
+				}
+			} else if hasPrivacy {
+				origins = append(origins, privacyQueuedOrigin{})
 			}
 		}
 		out := batch[0]
 		if len(batch) > 1 {
 			if combined, err := combineUserTurns(batch); err == nil {
 				out = combined
-				pending.Add(int32(-(len(batch) - 1)))
+				if hasPrivacy {
+					decrementPrivacyPending(pending, int32(len(batch)-1))
+				} else {
+					pending.Add(int32(-(len(batch) - 1)))
+				}
 				emit(ChatEvent{Event: "inputs_merged", Ts: nowRFC(), Pending: len(batch) - 1})
 			}
 		}
-		stdinMu.Lock()
-		wire := append(out, '\n')
-		n, werr := stdin.Write(wire)
-		if werr == nil && n != len(wire) {
-			werr = io.ErrShortWrite
+		var werr error
+		if hasPrivacy {
+			stdinMu.Lock()
+			seed, err := privacyClaudeWrite(privacyOpts[0], origins, out, stdin)
+			stdinMu.Unlock()
+			werr = err
+			if err == nil {
+				privacyClaudeCapture(privacyOpts[0], origins, seed, extractUserText(out))
+			}
+			var failure *privacyPreflightFailure
+			if errors.As(werr, &failure) {
+				decrementPrivacyPending(pending, 1)
+				if len(origins) == 0 {
+					emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, werr, "turn"))
+				}
+				for _, o := range origins {
+					kind, phase := "error", "turn"
+					if o.steering {
+						kind, phase = "steer_failed", "steer"
+					}
+					id := ""
+					if privacyMessageIdentity(o.MessageID) {
+						id = o.MessageID
+					}
+					emit(privacyChatEvent(ChatEvent{Event: kind, Ts: nowRFC(), UserMessageID: id}, werr, phase))
+				}
+				continue
+			}
+		} else {
+			stdinMu.Lock()
+			wire := append(out, '\n')
+			n, err := stdin.Write(wire)
+			werr = err
+			if werr == nil && n != len(wire) {
+				werr = io.ErrShortWrite
+			}
+			stdinMu.Unlock()
 		}
-		stdinMu.Unlock()
+		if werr != nil && hasPrivacy {
+			// This attempt's pipe is unusable/uncertain. Closing only our stdin also
+			// releases a peer that finishes stdout before attempting to drain input.
+			stdinMu.Lock()
+			_ = stdin.Close()
+			stdinMu.Unlock()
+			for _, o := range origins {
+				kind := "error"
+				if o.steering {
+					kind = "steer_failed"
+				}
+				id := ""
+				if privacyMessageIdentity(o.MessageID) {
+					id = o.MessageID
+				}
+				emit(ChatEvent{Event: kind, Ts: nowRFC(), UserMessageID: id, Message: "Privacy override attempt could not be delivered completely. Delivery is unknown; check the transcript before resending. The send channel was closed."})
+			}
+			return
+		}
 		if werr != nil {
 			for _, id := range ids {
 				emit(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: id, Message: "Claude input write failed; delivery is unknown. Do not retry automatically."})

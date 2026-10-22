@@ -1093,6 +1093,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
 				fs.Bool("allow-elevated", false, "With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked.")
 				fs.Bool("allow-override", false, "With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated.")
+				fs.Bool("authorize-project-privacy", false, "Explicit owner session start: freeze the exact project's configured Privacy overrides (local stdio only; never unattended or remote).")
+				fs.String("privacy-override-client", "", "Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1.")
 				fs.Bool("privacy-ack", false, "Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs).")
 				fs.Bool("incognito", false, "Start a fresh no-retention chat and purge Commandem-owned conversational artifacts on exit (supported providers only).")
 				fs.String("autonomy", "", "Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.")

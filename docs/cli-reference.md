@@ -629,6 +629,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | `--allow-elevated` | With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked. |
 | `--allow-override` | With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated. |
 | `--approve` | Enable interactive Allow/Deny PreToolUse approval prompts. |
+| `--authorize-project-privacy` | Explicit owner session start: freeze the exact project's configured Privacy overrides (local stdio only; never unattended or remote). |
 | `--autonomy` | Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor. |
 | `--effort` | Claude effort (low|medium|high; empty = default). |
 | `--fork` | With --resume: branch into a NEW session (leaves the original). |
@@ -637,6 +638,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | `--model` | Claude model (empty = default). |
 | `--no-seed` | Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal. |
 | `--privacy-ack` | Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs). |
+| `--privacy-override-client` | Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1. |
 | `--resume` | Resume a session ID owned by the selected agent. |
 | `--transport` | Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled). |
 | `--transport-attach` | With --transport unix-v1: attach as a CLIENT to an existing host's socket instead of hosting one (bridges stdio over chattransport RPCs). |
@@ -1847,6 +1849,8 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |
 | `--move` | Move Mission N (1-indexed)... |
 | `--note` | Mission note (with --add/--set). |
+| `--pin` | Pin Mission N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders. |
+| `--pin-campaign` | Pin Campaign N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders. |
 | `--planned-end` | With --set/--add: planned end (YYYY-MM-DD); empty clears it. |
 | `--planned-start` | With --set/--add: planned start (YYYY-MM-DD); empty clears it. |
 | `--poll` | Run ONE scheduled fleet-wide sync pass across every project with a linked Mission, recording each project's outcome in the poll health ledger (the launchd/systemd job body; also hand-runnable). |
@@ -1876,6 +1880,8 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--title` | New Mission title (with --set). |
 | `--to` | ...to position M (1-indexed). Used with --move. |
 | `--toggle-task` | With --set N: toggle task M of Mission N done/undone. |
+| `--unpin` | Unpin Mission N (1-indexed). |
+| `--unpin-campaign` | Unpin Campaign N (1-indexed). |
 | `--why` | How the Campaign serves the thesis / its objectives (with --add-campaign/--set-campaign). |
 | `--yes` | Skip the --promote confirmation. |
 

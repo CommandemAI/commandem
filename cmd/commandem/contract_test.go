@@ -26,12 +26,13 @@ import (
 // strings are compared as literals across independently-built binaries,
 // so silent drift mis-buckets projects, hides Approve buttons, etc.
 type wireVocab struct {
-	Buckets         []string `json:"buckets"`
-	AgentPhases     []string `json:"agent_phases"`
-	CheckStatuses   []string `json:"check_statuses"`
-	MonitorStatuses []string `json:"monitor_statuses"`
-	StreamEvents    []string `json:"stream_events"`
-	ChatLaneStates  []string `json:"chat_lane_states"`
+	Buckets           []string `json:"buckets"`
+	AgentPhases       []string `json:"agent_phases"`
+	CheckStatuses     []string `json:"check_statuses"`
+	MonitorStatuses   []string `json:"monitor_statuses"`
+	StreamEvents      []string `json:"stream_events"`
+	ChatLaneStates    []string `json:"chat_lane_states"`
+	ChatPrivacyPhases []string `json:"chat_privacy_phases"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -93,6 +94,11 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "chat_lane_states", []string{
 		chatlanes.StateBusy, chatlanes.StateIdle, chatlanes.StateAwaitingApproval,
 	}, v.ChatLaneStates)
+
+	assertSetEqual(t, "chat_privacy_phases", []string{
+		string(agents.ChatPrivacyPhaseStartup), string(agents.ChatPrivacyPhaseTurn),
+		string(agents.ChatPrivacyPhaseSteer), string(agents.ChatPrivacyPhaseContinuation),
+	}, v.ChatPrivacyPhases)
 
 	assertSetEqual(t, "stream_events", []string{
 		stream.EventHello, stream.EventSnapshot, stream.EventAttentionEnter,

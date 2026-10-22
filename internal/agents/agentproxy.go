@@ -234,6 +234,7 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	opts, out = preparePrivacyOverrideOutput(opts, out)
 	if opts.Incognito {
 		support := incognito.ProviderSupport(agent.Name())
 		return fmt.Errorf("incognito unavailable for %s: %s", support.Provider, support.Reason)
@@ -466,7 +467,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			turnCtx, cancel := context.WithCancel(ctx)
 			cancelTurn = cancel
 			sid := resumeID
-			turnOpts := opts
+			turnOpts := privacyTurnOpts(opts, msg, "turn")
 			steerDeferred = false
 			steerCount, steerBytes = 0, 0
 			if steering {
@@ -501,18 +502,32 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				}
 				var manifest contextmanifest.Manifest
 				var next string
-				err := privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local")
+				var err error
+				if turnOpts.PrivacyAuthorization == nil {
+					err = privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local")
+				}
 				if err != nil {
 					captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
 				} else {
-					manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
+					if turnOpts.PrivacyAuthorization == nil {
+						manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
+					}
 					next, err = runAgentTurnWithRetry(turnCtx, agent, turnOpts, sid, prompt, emitTurn)
+					if turnOpts.PrivacyAuthorization != nil {
+						if err == nil {
+							manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
+						} else {
+							if privacyOriginalWasDenied(err) {
+								captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
+							}
+						}
+					}
 				}
 				providerSession := next
 				if providerSession == "" {
 					providerSession = sid
 				}
-				if providerSession != "" && providerSession != manifest.SessionID {
+				if manifest.RunID != "" && providerSession != "" && providerSession != manifest.SessionID {
 					manifest.SessionID = providerSession
 					if _, writeErr := contextmanifest.Write(manifest); writeErr != nil {
 						contextmanifest.RecordFailure(manifest.RunID, sequence, writeErr)
@@ -718,6 +733,11 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		return "", err
 	}
 	defer release()
+	if opts.PrivacyAuthorization != nil {
+		if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
+			return "", err
+		}
+	}
 	// internal/stashguard: disclosed on stderr for every turn of the three
 	// agent classes it actually wraps PATH for (codex/gemini's EnvAt, the
 	// local tool executor's localShell) -- goose and a bare API-profile
