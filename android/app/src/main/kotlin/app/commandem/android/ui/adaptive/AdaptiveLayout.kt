@@ -70,3 +70,28 @@ fun paneArrangementFor(widthSizeClass: WindowWidthSizeClass, posture: FoldPostur
     widthSizeClass == WindowWidthSizeClass.Compact -> PaneArrangement.SINGLE_PANE
     else -> PaneArrangement.LIST_DETAIL
 }
+
+/**
+ * How many horizontal panes [HomeAdaptiveHost]'s [PaneArrangement.LIST_DETAIL]
+ * branch TARGETS -- a pure specification, independent of whichever
+ * Material3 adaptive library directive calculation implements it. This
+ * function is the reason `HomeAdaptiveHost.kt` passes
+ * `calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth` explicitly
+ * rather than relying on `rememberListDetailPaneScaffoldNavigator`'s own
+ * default directive: the library's PLAIN `calculatePaneScaffoldDirective`
+ * only grants 2 partitions at Expanded width (~840dp+), which disagreed
+ * with this spec at Medium width -- found by a coordinator screenshot
+ * review (2026-10-21) showing an unfolded-portrait foldable (~674dp,
+ * Medium) rendering as an effective single pane despite
+ * [paneArrangementFor] already saying LIST_DETAIL for that case. [posture]
+ * is independent of partition count here: [FoldPosture.TABLETOP] is
+ * excluded upstream by [paneArrangementFor] (this function is never
+ * reached in that case via [HomeAdaptiveHost]), so a direct call with
+ * TABLETOP still reports the single-pane fallback honestly rather than
+ * claiming a pane count that would never actually render.
+ */
+fun targetHorizontalPanes(widthSizeClass: WindowWidthSizeClass, posture: FoldPosture): Int = when {
+    posture == FoldPosture.TABLETOP -> 1
+    widthSizeClass == WindowWidthSizeClass.Compact -> 1
+    else -> 2
+}
