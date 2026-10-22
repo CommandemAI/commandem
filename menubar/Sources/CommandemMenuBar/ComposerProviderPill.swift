@@ -21,6 +21,9 @@ struct ComposerProviderPill: View {
     var commandemPath: String? = nil
     var effort: Binding<String>? = nil
     var account: String = "default"
+    /// Supplied by the pane so both Profile triggers share its existing actions.
+    /// Evaluated only when opening the menu, never on a streamed body update.
+    var profileItems: (() -> [DeferredMenu.Item])? = nil
     var canHandoff = false
     var onHandoff: ((String) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
@@ -48,6 +51,10 @@ struct ComposerProviderPill: View {
 
     private var supportsCustomModel: Bool {
         agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
+    }
+
+    private var showsProfiles: Bool {
+        AgentAccountProfiles.supports(agent) && profileItems != nil
     }
 
     private var showsEffort: Bool {
@@ -101,7 +108,9 @@ struct ComposerProviderPill: View {
     var body: some View {
         DeferredMenu(title: compact ? "" : ChatPaneView.compactHeaderValue(combinedLabel, cap: 34),
                      symbolName: "sparkles",
-                     accessibilityLabel: "Agent, model, and effort: \(fullLabel)",
+                     accessibilityLabel: showsProfiles
+                         ? "Agent, model, effort, and Profile: \(fullLabel)"
+                         : "Agent, model, and effort: \(fullLabel)",
                      tint: ComposerChip.foreground,
                      density: ControlDensityPrefs.current,
                      contextItems: contextItems) {
@@ -118,6 +127,11 @@ struct ComposerProviderPill: View {
         var items: [DeferredMenu.Item] = [.init(title: "Agent", isHeader: true)]
         for a in AgentModelPreferences.visibleAgents(raw: preferencesRaw, selected: agent) {
             items.append(.init(title: ChatAgentPrefs.label(a), checked: a == agent) { agent = a })
+        }
+        if showsProfiles, let profileItems {
+            items.append(.separator)
+            items.append(.init(title: "Profile", isHeader: true))
+            items.append(contentsOf: profileItems())
         }
         items.append(.separator)
         items.append(.init(title: "Model", isHeader: true))
