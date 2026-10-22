@@ -720,6 +720,46 @@ enum Snapshot {
         }
     }
 
+    /// A minimal, directly-seeded composer mock for
+    /// `renderOptionsMultiComposerSample` below. `ChatPaneView.draft` is a
+    /// private `@State` with no init parameter and no external Binding
+    /// injection point, so this fixture cannot hand it a starting value
+    /// through `.composerBox`. The seemingly obvious workaround --
+    /// `var pane = ChatPaneView(...); pane.draft = text` before reading
+    /// `pane.composerBox` -- is CONFIRMED BROKEN in this toolchain: a direct
+    /// debug trace showed `pane.draft` reading back as `""` immediately
+    /// after that assignment, on a View struct that has never been mounted
+    /// by SwiftUI. (The same technique `composer-00b-long-draft` above
+    /// relies on, and its own comment's claim that it works was never
+    /// actually verified by eyeball -- it renders the empty-draft
+    /// placeholder too, confirmed the same way.) Routing through
+    /// `chat.pendingDraft` (consumed by `ChatPaneView.onAppear`) does not
+    /// help either, because `.onAppear` is attached to `ChatPaneView.body`,
+    /// which this fixture (like composer-00b) never renders -- only
+    /// `.composerBox`, a separate computed property, deliberately so no
+    /// provider process or transcript task starts (see the
+    /// "21p-chat-composer-surface" fixture's own comment on the same
+    /// doctrine). The only SwiftUI-correct way to seed `@State` for a view
+    /// that is never mounted before being captured is through the view's
+    /// OWN init, via `State(initialValue:)` -- the standard pattern for
+    /// previews/tests, verified working here by eyeballing the PNG.
+    private struct OptionsMultiComposerPreview: View {
+        @State private var draft: String
+        let project: String
+        init(initialDraft: String, project: String) {
+            self._draft = State(initialValue: initialDraft)
+            self.project = project
+        }
+        var body: some View {
+            ComposerField(text: $draft, placeholder: "What's next for \(project)?",
+                         isEnabled: true, onSend: {})
+                .frame(height: 70)
+                .padding(8)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color(nsColor: .separatorColor)))
+        }
+    }
+
     /// Mission m-816b9cb3 (owner, 2026-10-21: "i select multiple options but
     /// they don't populate or stack in chat" + the follow-up asking the send
     /// action be unmistakable). One illustrative capture: two of three boxes
@@ -730,12 +770,13 @@ enum Snapshot {
     /// `OptionDraftMergeTests`/`SettledDocOptionChipClickTests`; this is the
     /// visual read -- is the filled "Send N selected" pill actually
     /// prominent, and does the stacked draft actually read as populated.
+    /// The composer mock below is `OptionsMultiComposerPreview`, not the
+    /// full production `.composerBox` chrome (see its doc comment for why).
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
                 Data("commandem-snapshot: rendering \(name)\n".utf8))
         }
-        let m = fixtureModel()
         let body = "Which should we tackle first?\n\n```options-multi\n"
             + "Fix the flaky test\nUpdate the roadmap\nWrite the release notes\n```\n"
         let message = CommandemChat.ChatMessage(role: "assistant", text: body)
@@ -759,22 +800,25 @@ enum Snapshot {
             trace("options-multi-composer-\(suffix)")
             shot("options-multi-composer-\(suffix)", into: dir,
                  size: CGSize(width: 560, height: 480)) {
-                let pane = ChatPaneView(
-                    project: "Options-multi fixture", model: m, chat: CommandemChat(),
-                    mode: .constant("default"), chatModel: .constant("default"),
-                    chatEffort: .constant("default"), chatAgent: .constant("claude"),
-                    chatWorkbench: .constant(false), pick: .constant(.auto),
-                    reloadNonce: .constant(0), findRequest: .constant(0))
-                // @State's setter is nonmutating -- set before the tree below
-                // reads `.composerBox`, same technique composer-00b uses.
-                pane.draft = draftText
-                return VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 8) {
                     AppKitTranscriptView(messages: [message],
                                          fontSizeName: "100", fontDesignName: "System",
                                          newMarker: nil, actions: noop,
-                                         canRetry: false, onShowAllHistory: {})
+                                         canRetry: false,
+                                         // windowBase defaults to 0 (show
+                                         // nothing until paged), which every
+                                         // real caller overrides with the
+                                         // full message count -- an omission
+                                         // here silently rendered the fixture
+                                         // as "Show 1 earlier message" with
+                                         // the actual options-multi block
+                                         // never painted (found while
+                                         // eyeballing this exact PNG).
+                                         windowBase: 1,
+                                         onShowAllHistory: {})
                         .frame(height: 320)
-                    pane.composerBox
+                    OptionsMultiComposerPreview(initialDraft: draftText,
+                                                project: "Options-multi fixture")
                 }
                 .preferredColorScheme(dark ? .dark : .light)
             }
