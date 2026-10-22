@@ -22880,12 +22880,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-10-21T22:59:10Z"
 
 [[mission]]
-  id = "m-909cf4ef"
-  title = ""
-  status = ""
-  issue = 0
-
-[[mission]]
   id = "m-d9904e45"
   title = "Marketplace you can preview before you install"
   status = "now"
