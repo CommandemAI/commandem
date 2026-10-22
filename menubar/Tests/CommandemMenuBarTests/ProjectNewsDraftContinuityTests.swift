@@ -77,6 +77,13 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
             let reader = try await initialNews(fixture)
             let captureDir = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_FIELD_CAPTURE_DIR"]
                 .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            // The owner-approved half-pane news allocation can push the
+            // selected mission's own controls below the fold at a typical
+            // window size; the Roadmap pane is a normal ScrollView, so a
+            // real user reaches them by scrolling, same as any other list
+            // content -- scroll here the same way before locating the
+            // field (see scrollMissionEditor's own doc comment).
+            try fixture.scrollMissionEditor(toRevealMission: 1)
             let field = try await ProjectNewsTaskFieldOpener.open(fixture, opening: .initial, captureDir: captureDir)
             let editor = try beginEditing(field, in: fixture.window)
             let draft = "Keep the selected mission draft unsent"
@@ -95,6 +102,7 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
             XCTAssertFalse(installed(field, in: fixture.window))
             XCTAssertNil(field.window)
             try await selectInstalledMission(0, priorSelected: 1, fixture: fixture)
+            try fixture.scrollMissionEditor(toRevealMission: 1)
             let restored = try await ProjectNewsTaskFieldOpener.open(fixture, opening: .afterMissionReturn, captureDir: captureDir)
             XCTAssertFalse(restored === field, "Restoration must use a new native field, not the saved editor")
             XCTAssertEqual(restored.stringValue, draft, "Actual per-mission backing binding must restore exact unsent text")
