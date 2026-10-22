@@ -390,6 +390,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	nextID++
 	promptID := fmt.Sprintf("commandem-%d", nextID)
 	promptJSONID, _ := json.Marshal(promptID)
+	if opts.PrivacyAuthorization != nil {
+		if err := privacyPreflight(opts, cfg.provider, prompt, true); err != nil {
+			return sid, err
+		}
+	}
 	if err := enc.Encode(map[string]any{
 		"jsonrpc": "2.0", "id": promptID, "method": "session/prompt",
 		"params": map[string]any{"sessionId": sid, "prompt": []any{map[string]any{"type": "text", "text": prompt}}},

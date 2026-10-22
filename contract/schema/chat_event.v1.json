@@ -141,6 +141,35 @@
       ],
       "type": "object"
     },
+    "privacy_override": {
+      "properties": {
+        "classification": {
+          "type": "string"
+        },
+        "message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "occurrence_id": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "classification",
+        "occurrence_id",
+        "phase",
+        "route"
+      ],
+      "type": "object"
+    },
     "project": {
       "type": "string"
     },
