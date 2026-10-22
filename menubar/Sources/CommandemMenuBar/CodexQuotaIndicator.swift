@@ -129,6 +129,17 @@ struct CodexQuotaIndicator: View {
     }
 
     private func helpText(windows: [ProviderQuotaWindow], now: Date) -> String {
+        Self.help(report: report, windows: windows, now: now, inputTokens: inputTokens,
+                 outputTokens: outputTokens, tokensReported: tokensReported)
+    }
+
+    /// Pure, static sibling of `helpText` so another caller (the composer
+    /// status strip's HOVER tooltip, `ChatHeaderTelemetry`) builds the exact
+    /// same Codex quota text from the same `CodexQuotaReader.shared`-sourced
+    /// report, rather than forking this logic. `helpText` above delegates
+    /// here unchanged.
+    static func help(report: CodexQuotaReport?, windows: [ProviderQuotaWindow], now: Date,
+                     inputTokens: Int, outputTokens: Int, tokensReported: Bool) -> String {
         var footer: [String] = []
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
