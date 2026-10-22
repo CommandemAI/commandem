@@ -5,7 +5,9 @@ import XCTest
 
 /// Supplemental treatment-only check: deliver the production slash menu's
 /// native action and observe its actual popover. The frozen baseline tests
-/// separately establish the trigger/menu controls. No modal menu or HID.
+/// separately establish the trigger/menu controls. The Oct22 refinement moved
+/// slash into the footer, so mount the real composer containing both rows.
+/// No session-info callback, popover observer or assertion changes. No HID.
 @MainActor
 final class ComposerSessionInfoActionTests: XCTestCase {
     private static let sessionID = "synthetic-session-info-action"
@@ -20,8 +22,8 @@ final class ComposerSessionInfoActionTests: XCTestCase {
                 chatEffort: .constant("high"), chatAgent: .constant("local"),
                 chatWorkbench: .constant(false), pick: .constant(.fresh),
                 reloadNonce: .constant(0), findRequest: .constant(0))
-                .chatContextHeader
-                .frame(width: 360, height: ComposerStripMetrics.stripHeight)
+                .composerBox
+                .frame(width: 360, height: 220)
                 .environment(\.accessibilityEnabled, true)
         }
     }
@@ -105,8 +107,8 @@ final class ComposerSessionInfoActionTests: XCTestCase {
         chat.promptTokens = 4000
         chat.costUSD = 0.1234
         let host = NSHostingView(rootView: Header(model: model, chat: chat).defaultAppStorage(defaults))
-        host.frame = NSRect(x: 0, y: 0, width: 360, height: ComposerStripMetrics.stripHeight)
-        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 360, height: 100),
+        host.frame = NSRect(x: 0, y: 0, width: 360, height: 220)
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 360, height: 260),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none

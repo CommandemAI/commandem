@@ -31,7 +31,7 @@ final class ComposerRedesignTests: XCTestCase {
         XCTAssertTrue(ComposerStripMetrics.isCompact(width: t - 1))
     }
 
-    // MARK: ComposerStripMetrics -- v2 direct controls and weekly budget
+    // MARK: ComposerStripMetrics -- conservative legacy reference budget
 
     func testStripBudgetIncludesWeeklyMeterAndFourDirectTriggers() {
         XCTAssertGreaterThanOrEqual(ComposerStripMetrics.weeklyMeterWidth, ComposerWeeklyQuotaMeter.maxWidth)
@@ -41,9 +41,11 @@ final class ComposerRedesignTests: XCTestCase {
     }
 
     func testEstimatedStripBudgetIsBelowTheNarrowCase() {
-        // This estimate budgets Loadout, slash, provider, telemetry and
-        // weekly quota. Native geometry/PNG review remains required: this
-        // arithmetic alone does not prove the real controls never clip.
+        // This unchanged conservative reference includes the former four
+        // triggers and weekly meter. The Oct22 layout moves some controls
+        // to the footer and hides duplicated narrow quota detail; actual
+        // header/footer geometry remains covered by mounted acceptance.
+        // This arithmetic alone does not prove that controls never clip.
         XCTAssertLessThan(ComposerStripMetrics.worstCaseAlwaysVisibleWidth(), 360)
     }
 
@@ -105,19 +107,17 @@ final class ComposerRedesignTests: XCTestCase {
 
     func testProviderPillCombinedLabelOmitsEffortWhenNotShown() {
         XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus"),
-                      "Claude · Opus")
+                      "Claude Opus")
     }
 
     func testProviderPillCombinedLabelContainsOnlyAgentAndModel() {
         XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus"),
-                      "Claude · Opus")
+                      "Claude Opus")
     }
 
-    // Coordinator review round 4 (2026-10-21, live-capture evidence): a
-    // default model/effort spelled its own long name and truncated
-    // unreadably in the real app ("Claude · Claude's default · Provi…").
-    // The chip must collapse an unset (nil) model/effort to JUST the
-    // agent name -- never spell out a default on the visible chip.
+    // Compatibility helper: nil still contributes no fabricated model.
+    // The Oct22 production selector separately supplies explicit Default
+    // through ChatTargetCaption; its actual title/AX are mounted-tested.
     func testProviderPillCombinedLabelCollapsesToJustTheAgentWhenModelAndEffortAreDefault() {
         XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: nil),
                       "Claude")
@@ -125,10 +125,10 @@ final class ComposerRedesignTests: XCTestCase {
 
     func testProviderPillCombinedLabelShowsOnlyTheNonDefaultParts() {
         XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus 5"),
-                      "Claude · Opus 5")
+                      "Claude Opus 5")
         XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Codex", modelLabel: nil),
                       "Codex",
-                      "effort belongs in the slash menu, not the provider label")
+                      "the legacy two-part helper must not invent a model or effort for missing input")
     }
 
     // MARK: PrivacyPreflightHeader -- the pill's own short, neutral label

@@ -82,6 +82,7 @@ final class ChatOptionsMenuTests: XCTestCase {
     }
 
     func testGroupedMenuUsesExistingSettingsAndCapabilities() throws {
+        _ = NSApplication.shared
         let chat = CommandemChat()
         chat.handle(Data(#"{"event":"hello","provider":"antigravity","capabilities":["interrupt"]}"#.utf8))
         XCTAssertFalse(chat.supportsAction("images", agent: "antigravity"))
@@ -100,9 +101,9 @@ final class ChatOptionsMenuTests: XCTestCase {
             models: [], efforts: ["default", "low", "medium", "high"],
             attachImage: {}, forkConversation: {}, exportConversation: {}, mode: binding)
         let items = menu.menuItems()
-        // Composer v2 adds Effort and Session info before the existing
-        // groups. Locate groups by identity, while still requiring all five
-        // exactly once and in their established relative order.
+        // The owner's Oct22 consolidation moves Effort into the unified
+        // agent/model selector. Slash keeps Session info and all five groups
+        // exactly once in their established relative order.
         let groupNames = ["Model & reasoning", "Permissions", "Prompt review",
                           "Conversation", "Tools & context"]
         let groups = items.filter { $0.submenu != nil && groupNames.contains($0.title) }
@@ -117,17 +118,10 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
         XCTAssertTrue(permissions.contains { $0.disabled && $0.title.contains("unavailable") })
         XCTAssertFalse(permissions.contains { $0.title.contains("Guarded auto") })
-        XCTAssertEqual(items.first?.title, "Effort")
-        XCTAssertTrue(items.first?.isHeader == true)
-        let effortItems = Array(items.dropFirst().prefix { !$0.isSeparator && !$0.isHeader })
-        XCTAssertEqual(effortItems.map(\.title), ["Provider default", "Low", "Medium", "High"])
-        XCTAssertEqual(effortItems.filter(\.checked).map(\.title), ["High"])
-        let low = try XCTUnwrap(effortItems.first { $0.title == "Low" })
-        XCTAssertFalse(low.disabled)
-        try XCTUnwrap(low.action)()
-        XCTAssertEqual(effort, "low", "The first-class Effort control must use the pane binding")
-        let rebuiltEfforts = Array(menu.menuItems().dropFirst().prefix { !$0.isSeparator && !$0.isHeader })
-        XCTAssertEqual(rebuiltEfforts.filter(\.checked).map(\.title), ["Low"])
+        XCTAssertEqual(items.first?.title, "Session info…")
+        XCTAssertFalse(items.contains { $0.title == "Effort" && $0.isHeader },
+                       "the slash menu must not duplicate the unified selector's effort editor")
+        XCTAssertEqual(effort, "high", "opening the slash menu must not change reasoning effort")
         XCTAssertNotNil(items.first { $0.title == "Session info…" }?.action)
         // ISOLATION: the menu action toggles the GLOBAL showThinkingKey via
         // ChatComposerClusters' production code, which has no injectable
@@ -140,6 +134,35 @@ final class ChatOptionsMenuTests: XCTestCase {
             TestPrefsOverride.active = nil
             isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
+        // Keep the original exact effort values and binding action checks,
+        // now through the native slider in their owner-selected location.
+        let effortPicker = ComposerProviderPill(agent: .constant("antigravity"),
+            model: .constant("default"), effort: effortBinding)
+        let pickerHost = NSHostingView(rootView: effortPicker.defaultAppStorage(isolatedDefaults))
+        pickerHost.frame = NSRect(x: 0, y: 0, width: 360, height: 48)
+        let pickerWindow = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 360, height: 48),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        pickerWindow.isReleasedWhenClosed = false
+        pickerWindow.contentView = pickerHost
+        defer { pickerWindow.contentView = nil; pickerWindow.orderOut(nil); pickerWindow.close() }
+        pickerHost.layoutSubtreeIfNeeded()
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let pickerButton = try XCTUnwrap(descendants(pickerHost).compactMap { $0 as? NSButton }.first {
+            ($0.accessibilityLabel()?.hasPrefix("Agent, ") ?? false) && $0.target is DeferredMenu.Coordinator
+        })
+        let pickerCoordinator = try XCTUnwrap(pickerButton.target as? DeferredMenu.Coordinator)
+        let effortMenu = pickerCoordinator.makePrimaryMenu()
+        let editor = try XCTUnwrap(effortMenu.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+        XCTAssertEqual(editor.levels, ["default", "low", "medium", "high"])
+        XCTAssertEqual(editor.valueLabel.stringValue, "High")
+        XCTAssertTrue(editor.slider.isEnabled)
+        editor.slider.doubleValue = Double(try XCTUnwrap(editor.levels.firstIndex(of: "low")))
+        XCTAssertTrue(editor.slider.sendAction(try XCTUnwrap(editor.slider.action), to: editor.slider.target))
+        XCTAssertEqual(effort, "low", "the unified Effort control must use the same pane binding")
+        let rebuiltEfforts = pickerCoordinator.makePrimaryMenu()
+        let rebuiltEditor = try XCTUnwrap(rebuiltEfforts.items.compactMap { $0.view as? ComposerEffortSliderView }.first)
+        XCTAssertEqual(rebuiltEditor.valueLabel.stringValue, "Low")
+        XCTAssertEqual(rebuiltEditor.slider.doubleValue, 1)
         let before = ChatAppearancePrefs.showThinking
         let thinking = try XCTUnwrap(modelSettings.first { $0.title == "Show thinking updates" })
         try XCTUnwrap(thinking.action)()

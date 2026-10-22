@@ -23094,4 +23094,53 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Source review 2026-10-22: composer v2 draft and host-only RED/GREEN/snapshot instruments prepared. Local Swift syntax parse passed; no typecheck, native tests, PNG or runtime verdict. Per-tab stalled remains unqualified because only project-wide stall metadata is currently shared. All four qualification/delivery tasks remain pending; host coordinator owns native acceptance and commit/integration."
     at = "2026-10-22T16:41:30Z"
+
+[[mission]]
+  id = "m-e6db295d"
+  design = "docs/design-composer-refinement.md"
+  title = "Refine the composer and tab hierarchy with one clear agent selector"
+  status = "now"
+  note = "Owner highest priority2026-10-22: screenshot composer feels fragmented; both tab rows messy; remove dot separators, clean Claude Opus5.5(H) labels, unify agent/Profile/model and add effort slider. Three-reviewer source+pixel audit found duplicate Profile entry, split effort menu, unreadable compact selector and double-clipped tab captions. Implement presentation-only consolidation with exact existing binding/authority semantics, baseline controls then matching/360+wide synthetic images. Privacy E11 and resizable R6 remain separate frozen host work; no provider/install/restart/push."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-b5d59c75"
+    title = "Qualify existing-API failing-first controls for unified selector, readable compact labels and plain tab captions"
+    done = true
+
+  [[mission.task]]
+    id = "t-b6546f64"
+    title = "Implement one Agent/Profile/Model/Effort selector with lazy model-aware stepped slider and stale-control guards"
+    done = true
+
+  [[mission.task]]
+    id = "t-e8ac5681"
+    title = "Refine both tab rows and consolidate composer tools while preserving tab and chat behavior"
+    done = true
+
+  [[mission.task]]
+    id = "t-b9e5a237"
+    title = "Verify affected native tests and grade wide/dark plus compact/light synthetic captures"
+
+  [[mission.task]]
+    id = "t-39652829"
+    title = "Commit and integrate the accepted UI unit through normal gates without interrupting the running app"
+
+  [[mission.comment]]
+    text = "Failing-first baseline qualified on unchanged f14ebae7 native source: 7 methods, 6 intended semantic failures, 1 healthy opposite, 10 assertions, no unexpected failures; compile and native menu delivery succeeded. Natural exit1 after824.383s, no deadline/signals/source drift. Candidate R1 later stopped at compile (new customView trailing-closure overload), zero tests; retained INVALID_COMPILE. Repair keeps action the last closure parameter; candidate R2 is active. Native geometry and initial-state fixtures do not establish live pending-Profile lifecycle."
+    at = "2026-10-22T21:14:40Z"
+
+[[mission]]
+  id = "m-4af0507b"
+  title = "Show a busy multi-project workspace in website captures"
+  status = "next"
+  note = "Owner request2026-10-22: website graphics and screenshots should feel more impressive, with dozens of projects rather than two; corrected away from enterprise branding. Read-only source and original-image audit found the Home hero uses a dedicated two-project synthetic stream with zero activity, while the Plan showcase is sparse. Prepare separate deterministic ~30-project synthetic Home/Plan/attention fixtures using shipped UI, criteria and a small rendered sample first. Keep global regression fixtures and owner data untouched; no provider/network workload or enterprise capability claim. Composer refinement remains first."
+  issue = 0
+
+[[mission]]
+  id = "m-9a1ead44"
+  title = "Diagnose workspace selection that does not take effect"
+  status = "next"
+  note = "Owner report2026-10-22: cannot select workspaces. Requested investigation after the current composer/screenshot work. No mechanism assumed and no selection fix started. Trace the actual desktop selector, selection identity and delivered callback/state transition with a failing-first scripted control; preserve workspace identity, drafts, sessions and unrelated concurrent work."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -20,7 +20,7 @@ struct ComposerProviderPill: View {
     @Binding var model: String
     var commandemPath: String? = nil
     var account: String = "default"
-    /// Supplied by the pane so both Profile triggers share its existing actions.
+    /// Supplied by the pane so the unified Profile section uses its existing actions.
     /// Evaluated only when opening the menu, never on a streamed body update.
     var profileItems: (() -> [DeferredMenu.Item])? = nil
     var canHandoff = false
@@ -41,6 +41,14 @@ struct ComposerProviderPill: View {
     var chat: CommandemChat? = nil
     var commandemModel: CommandemModel? = nil
     var onOpenSecuritySettings: (() -> Void)? = nil
+    /// Same pane reasoning binding, consolidated with the model selection.
+    /// Nil preserves callers that expose only the agent/model picker.
+    var effort: Binding<String>? = nil
+    /// A deferred Profile switch stays a pending choice, never an active label.
+    var pendingProfile: String? = nil
+    /// Supplied by the pane for an old open menu's current account check.
+    /// A snapshot-only caller keeps its existing account attribution.
+    var accountSelection: Binding<String>? = nil
 
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @State private var editingModel = false
@@ -55,29 +63,56 @@ struct ComposerProviderPill: View {
         AgentAccountProfiles.supports(agent) && profileItems != nil
     }
 
-    /// Effort lives in the dedicated slash menu. This label never guesses a
-    /// resolved model when the stored selection is the provider default.
+    /// The selected agent/model and optional reasoning setting share one
+    /// label. Provider default remains explicit rather than guessing a model.
     static func combinedLabel(agentLabel: String, modelLabel: String?) -> String {
-        [agentLabel, modelLabel].compactMap { $0 }.joined(separator: " · ")
+        [agentLabel, modelLabel].compactMap { $0 }.joined(separator: " ")
     }
 
-    private var combinedLabel: String {
-        Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent),
-            modelLabel: model == "default" ? nil
-                : ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw))
+    /// The supported effort badge has its own budget. A long arbitrary model
+    /// name cannot consume the selected effort, and parentheses in model text
+    /// never become an inferred effort setting.
+    static func visibleLabel(agent: String, model: String?, effort: String,
+                             compact: Bool) -> String {
+        let base = ChatTargetCaption.label(agent: agent, model: model ?? "Default", effort: "default")
+        let suffix = ChatTargetCaption.effortBadge(agent: agent, effort: effort).map { " (" + $0 + ")" } ?? ""
+        let cap = compact ? 28 : 40
+        return ChatPaneView.compactHeaderValue(base, cap: max(1, cap - suffix.count)) + suffix
+    }
+
+    private var selectedModelCaption: String {
+        model == "default" ? "Default" : ChatTabStrip.modelCaption(agent: agent, configured: model)
     }
 
     private var fullLabel: String {
-        Self.combinedLabel(agentLabel: ChatAgentPrefs.label(agent),
-            modelLabel: ChatProviderModels.label(model, agent: agent, preferencesRaw: preferencesRaw))
+        ChatTargetCaption.label(agent: agent, model: selectedModelCaption,
+                                effort: effort?.wrappedValue ?? "default")
+    }
+
+    private var profileDescription: String {
+        guard showsProfiles else { return "" }
+        if let pendingProfile {
+            return "Profile \(account), switching to \(pendingProfile) after the current turn."
+        }
+        return "Profile \(account)."
+    }
+
+    private var accessibilityDescription: String {
+        let identity = showsProfiles ? "Agent, model, Profile, and effort" : "Agent, model, and effort"
+        let effortDescription = effort.map {
+            "Reasoning effort \(ComposerEffortSliderView.label($0.wrappedValue, agent: agent))."
+        } ?? ""
+        return ["\(identity): \(fullLabel).", profileDescription, effortDescription]
+            .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     var body: some View {
-        DeferredMenu(title: compact ? "" : ChatPaneView.compactHeaderValue(combinedLabel, cap: 34),
-                     symbolName: "sparkles",
-                     accessibilityLabel: showsProfiles
-                         ? "Agent, model, and Profile: \(fullLabel)"
-                         : "Agent, model: \(fullLabel)",
+        // Compact panes keep their selected target readable. The header owns
+        // width allocation; changing to a glyph would conceal the model/effort.
+        DeferredMenu(title: Self.visibleLabel(agent: agent, model: selectedModelCaption,
+                                               effort: effort?.wrappedValue ?? "default", compact: compact),
+                     symbolName: nil,
+                     accessibilityLabel: accessibilityDescription,
                      tint: ComposerChip.foreground,
                      density: ControlDensityPrefs.current,
                      contextItems: contextItems) {
@@ -85,7 +120,9 @@ struct ComposerProviderPill: View {
         }
         .fixedSize()
         .composerChip()
-        .help("\(fullLabel). Right-click for Agents & Models Settings.")
+        .help([fullLabel + ".", profileDescription,
+               "Choose agent, Profile, model and reasoning effort. Right-click for Agents & Models Settings."]
+            .filter { !$0.isEmpty }.joined(separator: " "))
         .popover(isPresented: $editingModel) { customModelPopover }
         .task(id: agent + "|" + account) { await syncCatalogs() }
     }
@@ -114,6 +151,28 @@ struct ComposerProviderPill: View {
                 item.toolTip = LocalModelBadge.tooltip
             }
             items.append(item)
+        }
+        if let effort {
+            let admitted = ChatProviderModels.efforts(for: agent, model: model, account: account)
+            if ComposerEffortSliderView.supports(agent: agent, levels: admitted) {
+                items.append(.separator)
+                items.append(.init(title: "Effort", isHeader: true))
+                let selectedAgent = agent
+                let selectedModel = model
+                let selectedAccount = account
+                items.append(.custom(title: "Reasoning effort", builder: {
+                    ComposerEffortSliderView(agent: selectedAgent, selected: effort.wrappedValue,
+                                             readCurrentValue: { effort.wrappedValue }, levels: admitted) { value in
+                        // Native menus can outlive an external target change.
+                        // Their old vocabulary must not mutate another target.
+                        guard agent == selectedAgent, model == selectedModel,
+                              (accountSelection?.wrappedValue ?? account) == selectedAccount,
+                              ChatProviderModels.efforts(for: selectedAgent, model: selectedModel,
+                                                        account: selectedAccount).contains(value) else { return }
+                        effort.wrappedValue = value
+                    }
+                }))
+            }
         }
         if supportsCustomModel {
             items.append(.init(title: "Enter Custom \(ChatAgentPrefs.label(agent)) Model…") {

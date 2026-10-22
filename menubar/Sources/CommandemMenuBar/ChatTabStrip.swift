@@ -100,6 +100,8 @@ struct ChatTabStrip: View {
         var filePath: String? = nil
         /// Full model display name, retained in hover/accessibility detail.
         var modelLabel: String? = nil
+        /// Requested configuration, never a provider-reported effective effort.
+        var effort: String = "default"
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -107,38 +109,31 @@ struct ChatTabStrip: View {
             let caption = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             if filePath == nil, let modelLabel,
                !modelLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let model = modelLabel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                // Reserve the model's own budget before clipping the base: a
-                // long project name must never consume the model/version.
-                let modelCaption = Self.clipped(model, cap: 24)
-                return Self.clipped(caption, cap: 32 - modelCaption.count - 3)
-                    + " · " + modelCaption
+                return ChatTargetCaption.label(agent: agent, model: modelLabel, effort: effort)
             }
+            // Legacy custom-title callers without model metadata keep their
+            // established20-character caption contract. Model-aware production
+            // tabs use the new target grammar and native pixel truncation.
             guard caption.count > 20 else { return caption }
-            if filePath != nil {
-                return String(caption.prefix(12)) + "…" + String(caption.suffix(7))
-            }
-            return String(caption.prefix(19)) + "…"
-        }
-
-        private static func clipped(_ text: String, cap: Int) -> String {
-            text.count > cap ? String(text.prefix(max(0, cap - 1))) + "…" : text
+            return filePath != nil ? String(caption.prefix(12)) + "…" + String(caption.suffix(7))
+                : String(caption.prefix(19)) + "…"
         }
 
         var helpText: String {
             guard let filePath else {
-                // The title IS the agent label for a chat tab now, so don't repeat it
-                // ("Claude · Claude") -- only append it when the two actually differ.
                 let agentLabel = ChatAgentPrefs.label(agent)
-                var base = title == agentLabel ? title : title + " · " + agentLabel
-                if let modelLabel, !modelLabel.isEmpty { base += " · " + modelLabel }
-                return base + (busy ? " · working" : "")
+                var detail = title == agentLabel ? title : title + " (" + agentLabel + ")"
+                if let modelLabel, !modelLabel.isEmpty { detail += "\nModel: " + modelLabel }
+                let requested = effort == "default" || effort.isEmpty ? "Provider default" : effort
+                detail += "\nRequested effort: " + requested + ". Effective effort is not reported."
+                if busy { detail += "\nWorking" }
+                return detail
             }
             return filePath
         }
 
         var accessibilityText: String {
-            filePath.map { title + " · " + $0 } ?? helpText
+            filePath.map { title + "\n" + $0 } ?? helpText
         }
     }
 
@@ -258,6 +253,7 @@ struct ChatTabStrip: View {
     static func items(ids: [Int], file: (Int) -> ChatFileTab? = { _ in nil },
                       agent: (Int) -> String, busy: (Int) -> Bool,
                       modelLabel: (Int) -> String? = { _ in nil },
+                      effort: (Int) -> String = { _ in "default" },
                       label: (Int, String) -> String = { _, fallback in fallback }) -> [Item] {
         var chatNumber = 0
         return ids.map { id in
@@ -268,7 +264,7 @@ struct ChatTabStrip: View {
             chatNumber += 1
             let fallback = "Chat \(chatNumber)"
             return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id),
-                        modelLabel: modelLabel(id))
+                        modelLabel: modelLabel(id), effort: effort(id))
         }
     }
 

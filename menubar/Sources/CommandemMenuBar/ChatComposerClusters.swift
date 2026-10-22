@@ -266,15 +266,6 @@ struct ComposerCommandMenu: View, Equatable {
     /// Empty until the catalog loads, which collapses the section rather than
     /// showing a stub.
 
-    func effortMenuItems() -> [DeferredMenu.Item] {
-        guard chatAgent == "claude" || chatAgent.isEmpty || chatAgent == "codex" || chatAgent == "antigravity" else { return [] }
-        return [.init(title: "Effort", isHeader: true)]
-            + efforts.map { value in
-                .init(title: value == "default" ? "Provider default" : ChatEffortPrefs.label(value),
-                      checked: value == chatEffort) { chatEffort = value }
-            }
-    }
-
     func menuItems() -> [DeferredMenu.Item] {
             // Sections are ordered by how often a chat user reaches for them:
             // conversation actions first, then the slash-command palette, then
@@ -519,8 +510,9 @@ struct ComposerCommandMenu: View, Equatable {
                     }
                 }))
             }
-            let configuration: [DeferredMenu.Item] = effortMenuItems()
-                + [.separator, .init(title: "Session info…") { showSessionInfo = true }, .separator]
+            let configuration: [DeferredMenu.Item] = [
+                .init(title: "Session info…") { showSessionInfo = true }, .separator
+            ]
             return configuration + items
     }
     private func allVerbItems(project: String) -> [DeferredMenu.Item] {

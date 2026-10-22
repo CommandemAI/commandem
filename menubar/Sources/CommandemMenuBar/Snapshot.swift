@@ -893,9 +893,132 @@ enum Snapshot {
         }
     }
 
+    /// Two composed visual samples for the owner-requested composer refinement.
+    /// Real project tabs, conversation tabs and composer subtree; no pane
+    /// lifecycle, provider process, owner preference mutation or reconstructed editor.
+    private struct ComposerRefinementPreview: View {
+        let model: CommandemModel
+        let chat: CommandemChat
+        let modelID: String
+        let initialDraft: String
+        let profile: String
+        let dark: Bool
+
+        private var tabItems: [ChatTabStrip.Item] {
+            ChatTabStrip.items(ids: [0, 3, 7],
+                file: { id in
+                    id == 7 ? ChatFileTab(id: id, project: "Synthetic workspace", path: "docs/review-notes.md") : nil
+                },
+                agent: { $0 == 3 ? "codex" : "claude" },
+                busy: { $0 == 0 && chat.busy },
+                modelLabel: { id in
+                    id == 3 ? ChatTabStrip.modelCaption(agent: "codex", configured: "gpt-5.1-codex")
+                        : ChatTabStrip.modelCaption(agent: "claude", configured: modelID)
+                },
+                effort: { $0 == 7 ? "default" : "high" },
+                label: { id, _ in ChatAgentPrefs.label(id == 3 ? "codex" : "claude") })
+        }
+
+        var body: some View {
+            let pane = ChatPaneView(project: "Synthetic workspace", model: model, chat: chat,
+                mode: .constant("default"), chatModel: .constant(modelID),
+                chatEffort: .constant("high"), chatAgent: .constant("claude"),
+                chatWorkbench: .constant(false), pick: .constant(.auto),
+                reloadNonce: .constant(0), findRequest: .constant(0),
+                draft: initialDraft,
+                agentAccount: profile,
+                agentAccounts: [.init(name: "default", managed: false),
+                                .init(name: profile, managed: false)])
+            // Wrapped-state values above enter through State(initialValue:)
+            // in the memberwise initializer, never setters on an unmounted view.
+            VStack(alignment: .leading, spacing: 8) {
+                ProjectTabBar(chat: chat, tab: .constant(.chat))
+                ChatTabStrip(items: tabItems, selected: 0,
+                    onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                if let issue = chat.privacyIssue {
+                    // Actual fixed-copy refusal component, not a manufactured
+                    // preflight result or evidence of current launch permission.
+                    ChatPrivacyIssueBanner(issue: issue, onSettings: {}, onDismiss: {})
+                        .padding(.horizontal, Space.sm)
+                }
+                pane.composerBox
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 10)
+            .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            .themedForeground()
+            .preferredColorScheme(dark ? .dark : .light)
+        }
+    }
+
+    static func renderComposerRefinementSamples(into dir: String) {
+        let suiteName = "snapshot-composer-refinement-" + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        let priorTheme = ThemeStore.verificationOverride
+        let priorJournal = InteractionEventJournal.pathOverride
+        let privateRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("snapshot-composer-refinement-" + UUID().uuidString, isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: privateRoot, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700])) != nil else { return }
+        let supportKeys = ["COMMANDEM_HOME", "POLARIS_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]
+        let oldEnvironment = ProcessInfo.processInfo.environment
+        for key in supportKeys { setenv(key, privateRoot.path, 1) }
+        TestPrefsOverride.active = defaults
+        ThemeStore.verificationOverride = nil
+        _ = ThemeStore.reload() // empty private support means a real default palette
+        InteractionEventJournal.pathOverride = privateRoot.appendingPathComponent("interaction_events.jsonl")
+        InteractionEventJournal.resetForTesting()
+        defer {
+            InteractionEventJournal.flushForTesting()
+            InteractionEventJournal.pathOverride = priorJournal
+            InteractionEventJournal.resetForTesting()
+            for key in supportKeys {
+                if let value = oldEnvironment[key] { setenv(key, value, 1) }
+                else { unsetenv(key) }
+            }
+            _ = ThemeStore.reload()
+            ThemeStore.verificationOverride = priorTheme
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: privateRoot)
+        }
+        defaults.set("glass", forKey: ThemePrefs.toolbarStyleKey)
+        defaults.set("regular", forKey: ControlDensityPrefs.key)
+        let model = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: PrivateDemoMemoryPreferences()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        model.commandemPath = nil
+
+        let cases: [(name: String, width: CGFloat, height: CGFloat, dark: Bool, busy: Bool, model: String, draft: String)] = [
+            ("composer-refined-dark-wide", 820, 330, true, true, "claude-opus-5-5",
+             "Review the open tasks and show me the proposed changes before applying them."),
+            ("composer-refined-light-360", 360, 420, false, false,
+             "custom-reasoning-model-2026-extended-context", ""),
+        ]
+        for sample in cases {
+            defaults.set(sample.dark ? "dark" : "light", forKey: ThemePrefs.modeKey)
+            let chat = CommandemChat()
+            chat.connected = sample.busy
+            chat.busy = sample.busy
+            if !sample.busy {
+                let event: [String: Any] = ["event": "error", "message": "Synthetic privacy refusal",
+                    "privacy": ["kind": "review_required", "phase": "startup", "audit_failed": false]]
+                if let raw = try? JSONSerialization.data(withJSONObject: event) { chat.handle(raw) }
+            }
+            FileHandle.standardError.write(Data("commandem-snapshot: rendering \(sample.name)\n".utf8))
+            shot(sample.name, into: dir, size: CGSize(width: sample.width, height: sample.height)) {
+                ComposerRefinementPreview(model: model, chat: chat, modelID: sample.model,
+                    initialDraft: sample.draft, profile: "fixture-profile", dark: sample.dark)
+                    .defaultAppStorage(defaults)
+            }
+        }
+    }
+
     static func renderAll(into dir: String) {
         renderComposerRedesignSamples(into: dir)
         renderComposerV2Samples(into: dir)
+        renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar

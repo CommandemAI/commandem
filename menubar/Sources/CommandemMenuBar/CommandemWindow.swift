@@ -6025,6 +6025,7 @@ struct ProjectDetailView: View {
         let tabs = chatTabs
         let selectedAgent = selectedChatState.chatAgent
         let selectedModel = selectedChatState.chatModel
+        let selectedEffort = selectedChatState.chatEffort
         // The SELECTED tab's agent comes from its live view state, not
         // defaults: an agent switch in a new tab otherwise kept the old label
         // until something else redrew the strip (owner report, 2026-10-09).
@@ -6045,6 +6046,10 @@ struct ProjectDetailView: View {
             let reported = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id),
                                                        agent: agent)?.sessionModel ?? ""
             return ChatTabStrip.modelCaption(agent: agent, configured: configured, reported: reported)
+        }, effort: { id in
+            id == tabs.selected ? selectedEffort
+                : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),
+                                        preferenceKey: chatNamespace(id))
         }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) })
     }
 
