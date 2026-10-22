@@ -152,3 +152,90 @@ only reviewed pins and run the freshness/gallery/reference gates against the
 coordinator's stable source. It must not restamp this intermediate snapshot
 as a fresh handbook. Mission: `m-914cd4b5`; related picker Mission:
 `m-0e9c5aea`.
+
+
+## Final source review for the Profile follow-through, 2026-10-22
+
+The coordinator's stable landed checkpoint is
+`6a1b057ce14c0b5983782454d331176dca005f76`. The first prose commit was
+rebased onto it without source edits. Before advancing the global review
+checkpoint, each stale contract was compared against the previous pinned
+source `6c82e9dd134b76a64cf79efe5582d428e1e400f6`; unchanged contract
+hashes remain unchanged. The following is source review, not a new native,
+provider, installed-app or website-deployment verdict.
+
+| Changed contract | Range | Doc impact | Reviewed mechanism and target |
+|---|---|---|---|
+| `cmd/commandem/cobracmd.go` | `6c82e9dd..6a1b057c` | updated | Four explicit Mission/Campaign pin flags, lines 1755–1756 and 1798–1799. Added their write scope and one-based selection to `gallery/reference-cli.html#command-roadmap`; command identities and summaries remain unchanged. |
+| `cmd/commandem/roadmap.go` | `6c82e9dd..6a1b057c` | updated | Lines 239–251 and 681–775 route pin actions to local owner view state using durable references, with missing-ID refusal. Pins do not edit the authored manifest. The same CLI paragraph names these limits; no owner pin was changed by this review. |
+| `menubar/Sources/CommandemMenuBar/SettingsWindow.swift` | `6c82e9dd..6a1b057c` | none | Lines 1100 and 1115 preserve per-project Roadmap and global Plan sort choices during Reset; loop at 1121–1131 retains them. Existing reset/retained-state prose does not promise they are erased. No new extracted control. |
+| `menubar/Sources/CommandemMenuBar/AppKitTranscript.swift` | `6c82e9dd..6a1b057c` | updated | Lines 420–448 route multi-select changes through draft merge rather than provider send. `gallery/reference-project.html#current-chat-boundaries` now explains live draft updates and the separate manual send. |
+| `menubar/Sources/CommandemMenuBar/CommandemChatPane.swift` | `6c82e9dd..6a1b057c` | updated | Profile shared-menu wiring remains as reviewed above. Lines 145–149 track one inserted option block; lines 840–845 render typed privacy notices. Updated Project Chat and Profiles privacy guidance. No general first-request privacy-admission certification. |
+| `menubar/Sources/CommandemMenuBar/RoadmapView.swift` | `6c82e9dd..6a1b057c` | updated | Sort declarations at 1799–1817, preference at 1969–1974, trust rendering at 2607 and 2674–2698, and pin actions at 4231–4242/4290–4301. Added visible track/trust and List sort/pin descriptions to `gallery/reference-project.html#roadmap`. Workflow bypasses the comparator (1984); Done reverses its ordering (3231); Campaigns retain status/file order (2202–2207). No universal pinned-first or effective ordering promise. |
+| `menubar/Sources/CommandemMenuBar/ChatTranscriptViews.swift` | `6c82e9dd..6a1b057c` | updated | Lines 2032–2043 forward multi-select changes to the shared merge. The Project Chat paragraph now describes edited-selection preservation without promising that all later autofill remains disabled. |
+| `menubar/Sources/CommandemMenuBar/ChatTranscriptDoc.swift` | `6c82e9dd..6a1b057c` | updated | Lines 3177–3201 handle selection and confirmation in the native document. The same paragraph explains that the control labeled Send N selected confirms/focuses the draft rather than sending provider work. |
+| `menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift` | `6c82e9dd..6a1b057c` | updated | Lines 327–341 estimate a height-dependent row limit capped at twenty; 438–444 include it in memo identity. Removed the two fixed-five claims from `gallery/reference-project.html#project-news` and mirrored sizing in the existing reference search summary. Scrolling remains possible; no exact-fitting or full-history guarantee. |
+| `menubar/Sources/CommandemMenuBar/ProjectNewsText.swift` | `6c82e9dd..6a1b057c` | updated | Lines 5–16/35–39 retain hidden/compact states and allocate half the available height in the expanded state. The same News prose describes allocation, not measured pixel fit. |
+| `menubar/Sources/CommandemMenuBar/ProjectNewsSessions.swift` | `6c82e9dd..6a1b057c` | updated | Lines 21/63–65 pass the twenty-row production reader limit; session/subscription bounds at 9–10 remain. News prose retains the no-older-paging and no-complete-history limits. |
+| `menubar/Sources/CommandemMenuBar/CommandemWindow.swift` | `6c82e9dd..6a1b057c` | none | Lines 68/88–93 add Roadmap sort to project-key rename migration. No tab, navigation or conversation-ownership change; existing rename guidance does not promise a different preference lifetime. |
+| `menubar/Sources/CommandemMenuBar/RolesSettings.swift` | `6c82e9dd..6a1b057c` | updated | Lines 95–118/421–447 display a human-readable global planner/worker summary with hover/accessibility scope. `gallery/reference-workspaces.html#commandcenter` now explains global defaults and project override scope without promising full model/effort identifiers. No new settings control or authority. |
+
+Supporting source outside the existing extractor was also read rather than
+silently added to its certification surface: `RoadmapSortMenu.swift` lines
+15–27/182–191 and `RoadmapBoardView.swift` lines 50–54/120–131 support the
+Plan sort/pin paragraph. Plan's Step key is absent at this checkpoint, so
+the page explicitly declines a step-ordering promise. `ReceiptsView.swift`
+lines 348–376/442–507 support the receipt trust explanation;
+`OverviewDialog.swift` lines 371–388 support the Review/inbox count
+boundary. `internal/rules/rules.go` lines 701–702 only changes suggestion
+copy that these pages did not quote, so it needs no prose correction.
+
+`OptionDraftMerge.swift` lines 53–118 preserves surrounding text, replaces
+or removes the tracked selection, and keeps text unchanged when an update cannot safely locate the previous
+selection. A later selection may append a new block; the docs say so
+rather than copying an overbroad comment about permanently stopping autofill.
+`ChatPrivacyIssueBanner.swift` lines 13–54 and `CommandemChat.swift` lines
+4631–4679 support the privacy recovery paragraphs: recognized typed refusal
+notices, Settings/Dismiss without retry or override, available plain-text
+return, no automatic image reattachment and continuity of a refused
+correction's original reply. This is not a claim that every malformed error
+uses the new banner or that all automatic retry policies changed.
+
+The published review date/source metadata and reference-coverage date/source
+advance together. All 336 surface evidence entries and all 547 reference
+identity tuples stay intact. Screenshots, research assets, source code and
+review predicates are unchanged. Verification results are recorded below
+only after the actual required gallery/freshness/reference runs finish.
+
+
+The first focused Site/Reference/Docs run failed the two existing primary
+source-notice controls: the review manifest had advanced to October 22,
+but the handbook's visible `time` element still said October 21. This was
+an omission in this documentation update, not an inherited test failure.
+The notice and its reviewed pin were corrected together; original failing
+JSON output and its natural exit-one receipt are retained. Browser-opt-in
+cases remain explicitly skipped because this unit does not regenerate
+screenshots or claim fresh browser/native rendering.
+
+
+### Final verification
+
+The final source-frozen checks passed naturally: registry overrides unset,
+`make site-verify` completed in 101.207 seconds. It includes `make gallery`,
+74 site, 16 freshness and eight package Python controls, JavaScript controls,
+all 41 page/reference checks, exact tracked-input package verification and
+`verify_docs_freshness.py` against the exact `6a1b057c` source checkpoint.
+The final focused `go test ./test/e2e -run 'Site|Reference|Docs'` completed in
+5.809 seconds with 53 unique TestIDs PASS, zero FAIL and five explicit
+browser-opt-in SKIPs. This includes the unchanged reference-identity guard
+and primary-notice healthy/negative controls. The skipped browser tests are
+not reported as rendered-page evidence. No test predicate was changed.
+
+The manifest advances 48 reviewed or metadata-only pins and preserves 149
+pins. All 336 surface evidence entries and 547 reference identity tuples
+remain unchanged. Only seven HTML pages have substantive prose changes;
+the remaining HTML changes carry the coherent source/date metadata. Source,
+tests, image bytes and deployment configuration are unchanged. No native
+build, provider call, install, screenshot regeneration or publication was
+performed. The coordinator owns integration and any separately approved
+website deployment. The parent documentation Mission remains open.
