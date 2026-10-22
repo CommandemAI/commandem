@@ -364,8 +364,17 @@ struct ReceiptRow: View, Equatable {
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
                 Spacer()
-                Text(r.reasonLabel)
+                // Coordinator review (Mission m-fed79cd3): the label text
+                // must say what the COLOR means, not just echo the coarse
+                // stop reason -- "done" rendered red/orange/green with no
+                // explanation was exactly the confusion the trust glyph
+                // exists to remove. receiptDisplayLabel replaces the bare
+                // word for the done/verified reasons; every other stop
+                // reason (error/quota_exhausted/verify-failed/max-turns/
+                // budget/stopped) keeps its own existing word untouched.
+                Text(receiptDisplayLabel(r))
                     .font(.caption).foregroundStyle(receiptReasonColor(r))
+                    .lineLimit(1)
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.durationLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
@@ -471,6 +480,31 @@ func receiptTrustLabel(_ trust: String, _ source: String) -> String {
         return "evaluated and found wanting"
     default:
         return "no outcome gate or project test evaluated this run"
+    }
+}
+
+/// The receipt row's displayed OUTCOME label (coordinator review 2026-10-21,
+/// Mission m-fed79cd3): a raw `reason` of "done" rendered red (gate
+/// rejected), orange (vacuous gate), or green (project tests passed) with
+/// the SAME word "done" in every case -- the label must say what the color
+/// means, short enough to cost no new row height. Only the done/verified
+/// stop reasons are replaced; every other reason (error/quota_exhausted/
+/// verify-failed/max-turns/budget/stopped) keeps `reasonLabel` unchanged,
+/// since those already name a real run-outcome event the trust axis
+/// doesn't speak to.
+func receiptDisplayLabel(_ r: ReceiptJSON) -> String {
+    guard r.reason == "done" || r.reason == "verified" else { return r.reasonLabel }
+    let (trust, source) = receiptTrust(r)
+    switch trust {
+    case MissionTrustVocab.verified.rawValue:
+        return source == MissionVerifySourceVocab.projectTests.rawValue
+            ? "verified - project tests" : "verified - outcome gate"
+    case MissionTrustVocab.integrityWarning.rawValue:
+        return "done - hollow check"
+    case MissionTrustVocab.failed.rawValue:
+        return "done - gate failed"
+    default:
+        return "done - not verified"
     }
 }
 
