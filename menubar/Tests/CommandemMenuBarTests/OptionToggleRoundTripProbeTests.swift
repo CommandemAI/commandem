@@ -31,7 +31,11 @@ final class OptionToggleRoundTripProbeTests: XCTestCase {
         let after = TranscriptDoc.fragment(m, style: style)   // what rebuild() does
         XCTAssertTrue(after.string.contains("\u{2611}"),
                       "rebuild must redraw the checked box, not serve the cached unchecked one")
-        XCTAssertTrue(after.string.contains("Use 1 selected"))
+        // "Send N selected" (2026-10-21): renamed from "Use N selected" when
+        // the trailer became a real filled button and checking a box
+        // started live-populating the composer directly -- see
+        // OptionDraftMergeTests / ChatTranscriptDoc.optionChips.
+        XCTAssertTrue(after.string.contains("Send 1 selected"))
         TranscriptDoc.clearOptionChecks()
     }
 }

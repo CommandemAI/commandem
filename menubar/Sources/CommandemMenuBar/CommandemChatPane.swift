@@ -142,6 +142,11 @@ struct ChatPaneView: View {
             if !draft.isEmpty, chat.pendingDemotion != nil { chat.cancelPendingDemotion() }
         }
     }
+    // The exact text OptionDraftMerge last wrote into `draft` as the one
+    // managed options-multi selection block (nil = nothing currently
+    // managed). See applyOptionsSelection (ChatTranscriptViews.swift) and
+    // OptionDraftMerge.swift for the merge itself.
+    @State var optionDraftManagedBlock: String? = nil
     // Editable, opt-in replacement for a quota-held burst. The original sends
     // remain in CommandemChat until submit atomically consumes the exact ids,
     // so closing the pane, a reset firing, or cancelling can never lose work.
@@ -1634,6 +1639,7 @@ struct ChatPaneView: View {
             privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
             if loadedDraftKey != key {
                 draft = privacyMode.usesEphemeralRetention ? "" : ChatDraftPrefs.draft(for: key)
+                optionDraftManagedBlock = nil
                 loadedDraftKey = key
             }
             consumePendingDraft()
@@ -1684,6 +1690,10 @@ struct ChatPaneView: View {
             let newAgent = ChatRegistry.shared.viewState(project: newProject, key: key).chatAgent
             let nextPrivacyMode = PrivacyModePrefs.effective(project: newProject, paneKey: key)
             draft = nextPrivacyMode.usesEphemeralRetention ? "" : ChatDraftPrefs.draft(for: key)
+            // The managed block's recorded text belongs to the OLD draft;
+            // carrying it forward would misread the new project's own draft
+            // as "hand-edited" on the next toggle. Not an edit -- a switch.
+            optionDraftManagedBlock = nil
             showAllHistory = false
             expandedTools.removeAll()
             spokenTurnLoop = false
