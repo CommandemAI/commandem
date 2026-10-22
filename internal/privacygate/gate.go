@@ -34,6 +34,12 @@ type Request struct {
 	// WorkingDir after spawn. Classification and configured restricted paths
 	// therefore apply even when the current prompt does not name a file.
 	OpaqueWorkspace bool
+	// Only the explicit owner chat entry may supply these. No default grant.
+	OverrideAuthorization *OverrideAuthorization         `json:"-"`
+	OverrideOrigin        string                         `json:"-"`
+	OverrideDisclose      func(OverrideDisclosure) error `json:"-"`
+	ProfileHome           string                         `json:"-"`
+	RuntimeHome           string                         `json:"-"`
 }
 
 type Result struct {
@@ -43,9 +49,12 @@ type Result struct {
 	Posture  privacy.Posture `json:"posture"`
 	// Scope names what the decision was computed over. A prompt-scope decision
 	// is not a claim about the workspace, and says so rather than implying one.
-	Scope    Scope              `json:"scope"`
-	Scan     privacy.ScanResult `json:"scan"`
-	Decision privacy.Decision   `json:"decision"`
+	Scope    Scope               `json:"scope"`
+	Scan     privacy.ScanResult  `json:"scan"`
+	Decision privacy.Decision    `json:"decision"`
+	Override *OverrideDisclosure `json:"-"`
+	policy   privacy.ProjectPolicy
+	root     string
 }
 
 // Refusal is safe to display: it names policy and posture, never prompt text
@@ -121,9 +130,17 @@ func (e *auditFailure) Unwrap() []error {
 func Check(req Request) (Result, error) {
 	result, err := Decide(req)
 	if err != nil {
+		if req.OverrideAuthorization != nil {
+			req.OverrideAuthorization.invalidate()
+		}
 		return result, err
 	}
 	decision := result.Decision
+	if req.OverrideAuthorization != nil {
+		// Observe security mismatches even if the compatibility audit below
+		// fails; restoring inputs afterward must not revive this occurrence.
+		req.OverrideAuthorization.observe(req, result)
+	}
 	// Determine admission before audit work can fail, but still require that
 	// audit to complete. A recording failure must not erase a known refusal or
 	// authorize an otherwise allowed request.
@@ -167,7 +184,7 @@ func Check(req Request) (Result, error) {
 	}); err != nil {
 		return result, &auditFailure{refusal: refusal, stage: auditReceipt, cause: err}
 	}
-	return result, refusal
+	return checkProjectOverride(req, result, refusal)
 }
 
 // Return an error interface explicitly so an admitted request cannot become a
@@ -237,7 +254,7 @@ func Decide(req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("privacy gate: %w", err)
 	}
-	return Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision}, nil
+	return Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision, policy: policy, root: dir}, nil
 }
 
 func mergeScans(prompt, workspace privacy.ScanResult) privacy.ScanResult {
