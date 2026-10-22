@@ -609,27 +609,7 @@ struct ChatPaneView: View {
                         model.openSettings(.agents)
                     }]
                 }) {
-                    var items = agentAccounts.map { account in
-                        DeferredMenu.Item(
-                            title: account.name + (pendingAgentAccount == account.name ? " (after current turn)" : ""),
-                            checked: account.name == (pendingAgentAccount ?? agentAccount)) {
-                            requestAgentAccount(account.name)
-                        }
-                    }
-                    items.append(.separator)
-                    items.append(.init(title: "Use \(agentAccount) as global default") {
-                        AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
-                    })
-                    if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
-                        preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
-                        let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-                        let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
-                            : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
-                        items.append(.init(title: "Use inherited account (\(inherited))") {
-                            requestAgentAccount(inherited, clearOverride: true)
-                        })
-                    }
-                    return items
+                    profileMenuItems()
                 }
                 .fixedSize()
                 .composerChip()
@@ -637,6 +617,31 @@ struct ChatPaneView: View {
                 "Profile \(agentAccount) is running. Switches to \($0) after the current turn."
             } ?? "Profile \(agentAccount). Each Profile has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
         }
+    }
+
+    /// Both the conditional chip and merged picker use the same deferred-switch actions.
+    private func profileMenuItems() -> [DeferredMenu.Item] {
+        var items = agentAccounts.map { account in
+            DeferredMenu.Item(
+                title: account.name + (pendingAgentAccount == account.name ? " (after current turn)" : ""),
+                checked: account.name == (pendingAgentAccount ?? agentAccount)) {
+                requestAgentAccount(account.name)
+            }
+        }
+        items.append(.separator)
+        items.append(.init(title: "Use \(agentAccount) as global default") {
+            AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
+        })
+        if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
+            preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
+            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
+                : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
+            items.append(.init(title: "Use inherited account (\(inherited))") {
+                requestAgentAccount(inherited, clearOverride: true)
+            })
+        }
+        return items
     }
 
     private func requestAgentAccount(_ name: String, clearOverride: Bool = false) {
@@ -713,6 +718,8 @@ struct ChatPaneView: View {
                     ComposerProviderPill(agent: $chatAgent, model: $chatModel,
                                          commandemPath: model.commandemPath, effort: $chatEffort,
                                          account: agentAccount,
+                                         profileItems: AgentAccountProfiles.supports(chatAgent)
+                                             ? { profileMenuItems() } : nil,
                                          canHandoff: !chat.messages.isEmpty,
                                          onHandoff: beginAgentHandoff,
                                          onOpenSettings: { model.openSettings(.agents) },
