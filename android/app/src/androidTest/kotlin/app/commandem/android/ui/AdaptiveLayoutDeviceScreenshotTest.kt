@@ -15,6 +15,7 @@ import app.commandem.android.model.Project
 import app.commandem.android.model.ProjectCheck
 import app.commandem.android.model.ProjectDetail
 import app.commandem.android.model.StatusResponse
+import app.commandem.android.ui.adaptive.navChromeFor
 import app.commandem.android.ui.adaptive.paneArrangementFor
 import app.commandem.android.ui.adaptive.rememberAppWindowSizeClass
 import app.commandem.android.ui.adaptive.rememberFoldPosture
@@ -94,8 +95,18 @@ class AdaptiveLayoutDeviceScreenshotTest {
             val windowSizeClass = rememberAppWindowSizeClass(activity)
             val foldPosture = rememberFoldPosture(activity)
             val arrangement = paneArrangementFor(windowSizeClass.widthSizeClass, foldPosture)
+            // Real bug, found by eyeballing this test's OWN first screenshot
+            // (2026-10-21 round 3): this composable used to omit navChrome
+            // entirely, silently defaulting to NavChrome.BOTTOM_BAR even on
+            // the rail-worthy AVDs this test exists to exercise -- so the
+            // "drop nav-duplicate actions on RAIL" fix never actually ran
+            // here, even though CommandemNavHost.kt (the real app) always
+            // computes and passes it correctly. Compute it the same way
+            // CommandemNavHost does so this capture is honest about what a
+            // real user on this device would see.
+            val navChrome = navChromeFor(windowSizeClass.widthSizeClass)
             CommandemTheme {
-                HomeAdaptiveHost(api = api, arrangement = arrangement)
+                HomeAdaptiveHost(api = api, arrangement = arrangement, navChrome = navChrome)
             }
         }
 
