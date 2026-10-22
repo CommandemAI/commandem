@@ -258,8 +258,8 @@ enum Snapshot {
             "projects": [
                 // "suggest" + "pending_approvals" match the 3 synthetic
                 // approvals seeded below verbatim (internal/rules.Suggest's
-                // own approvals wording, rules.go: "%d tool %s awaiting
-                // Allow/Deny - open the chat or the Approvals inbox") --
+                // own approvals wording, rules.go: "%d tool %s waiting for
+                // your answer. Open the chat or the Approvals inbox.") --
                 // coordinator critique #5/#7: this fixture used to leave
                 // both fields unset, so the published screenshot showed
                 // "alpha - Idle" in Needs Attention directly above "3
@@ -272,7 +272,7 @@ enum Snapshot {
                 // also showed.
                 ["name": "alpha", "working_dir": "/synthetic/alpha", "bucket": "attention",
                  "monogram": "AL", "pending_approvals": 3,
-                 "suggest": "3 tool approvals awaiting Allow/Deny - open the chat or the Approvals inbox"],
+                 "suggest": "3 tool approvals waiting for your answer. Open the chat or the Approvals inbox."],
                 ["name": "beta", "working_dir": "/synthetic/beta", "bucket": "quiet"]
             ]
         ]

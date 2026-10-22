@@ -33,7 +33,7 @@ func TestHardeningPolicyExplanations(t *testing.T) {
 	}{
 		{"quiet", project.Project{}, BucketQuiet, 10, "no action suggested"},
 		{"running hides completion", project.Project{RunningPID: &pid, LastCompletion: "run.log"}, BucketActive, 10, "no action suggested"},
-		{"approvals outrank error", project.Project{PendingApprovals: 2, Error: "broken"}, BucketAttention, 100, "2 tool approvals awaiting Allow/Deny - open the chat or the Approvals inbox"},
+		{"approvals outrank error", project.Project{PendingApprovals: 2, Error: "broken"}, BucketAttention, 100, "2 tool approvals waiting for your answer. Open the chat or the Approvals inbox."},
 		{"monitor outranks error", project.Project{Monitor: &project.MonitorInfo{Status: "down", ConsecutiveDown: 3}, Error: "broken"}, BucketAttention, 80, "service is down (check deployment) - `commandem monitor --history demo`"},
 		{"one vulnerability", project.Project{Vuln: &project.VulnInfo{High: 1}}, BucketAttention, 78, "1 critical/high dependency vulnerability - `commandem vulns demo`"},
 		{"multiple vulnerabilities", project.Project{Vuln: &project.VulnInfo{Critical: 1, High: 2}}, BucketAttention, 78, "3 critical/high dependency vulnerabilities - `commandem vulns demo`"},
