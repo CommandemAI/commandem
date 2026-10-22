@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import app.commandem.android.data.ApiException
 import app.commandem.android.data.ChatEvent
 import app.commandem.android.data.ChatTurnState
@@ -108,14 +109,14 @@ fun HomeScreenHost(
             onOpenApprovals = onOpenApprovals,
             onOpenRoadmap = onOpenRoadmap,
         )
-        is LoadState.Loading -> Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Commandem") }) }) { _ ->
+        is LoadState.Loading -> Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Commandem", maxLines = 1, overflow = TextOverflow.Ellipsis) }) }) { _ ->
             LoadingBox(Modifier.fillMaxSize())
         }
         is LoadState.Error -> Scaffold(
             modifier = modifier,
             topBar = {
                 TopAppBar(
-                    title = { Text("Commandem") },
+                    title = { Text("Commandem", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
                         IconButton(onClick = { refreshToken++ }) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Retry")
