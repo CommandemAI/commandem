@@ -22882,6 +22882,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-b8e35d54"
     title = "After reader prerequisite, implement and qualify override-specific durable audit with checked write, fsync and close; no send lift until both safeguards are landed and host-accepted plus a separate coordinator go."
+    done = true
+
+  [[mission.task]]
+    id = "t-ed2a7817"
+    title = "Qualify frozen project override Go admission engine: exact identity and separate selections, sticky invalidation, unchanged original refusal, checked durable audit then disclosure callback; all existing callers remain nil until the runtime unit."
+
+  [[mission.task]]
+    id = "t-12127027"
+    title = "Wire explicit-owner CLI capture, chat-v1 capability, startup/turn/steer origin and per-use checked disclosure through Go chat runtime; remote/automatic/unattended paths cannot borrow authorization; regenerate contract and help fixtures."
+
+  [[mission.task]]
+    id = "t-64e36e8a"
+    title = "Wire explicit-owner native start and per-message origin; visibly mark each lifted send using privacy banner/pill; source patch and failing-first tests for host Swift acceptance, no automatic capture or preference writer."
 
   [[mission.comment]]
     text = "First bounded unit: current-source audit-failure matrix qualified RED (6 lost refusals,10 missing categorical causes/path disclosure;5healthy+malformed opposite PASS), same-assertion matching17/17nodes GREEN. Privacygate+receipt exact75IDs normal/race PASS, fake audit-consumer regressions PASS, CLI build PASS. Preserve known Refusal and raw I/O causal chain, display only fixed audit categories; audit failures always remain errors. No preferences/override/classification/UI changes. Normal hooks pending; task af239b39 remains pending host integration. Default-scope and Confidential/Restricted owner option cards unanswered."
@@ -22922,6 +22935,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Reader prerequisite host-accepted and landed7ee2435c (cherry9b45c807; coordinator vet/support race PASS), mark only reader6a76 done. Safeguard2 new override-specific audit API with no runtime callers: qualified unlanded functional prototype21healthyPASS/6FAILnodes incl parent ->same27GREEN; expanded48PASS. Matching affected privacyreceipt/privacygate/privacy/support normal and race same-ID PASS, prior existing Windows-only skip retained, no racewarning. Full write +fileSync+parentDirSync+both checkedcloses under cooperative nonblocking lock; partial tail/capacity/unsafe file failures deny, attemptedwrite errors disclose uncertainty and never auto-retry. No directory creation/rotation; preexisting parent required, OS acknowledged persistence only, no physical powerloss/hostile sameUID proof. Existing telemetry Append/store and capture/admission/Check/UI/provider unchanged. Auditb8e pending hostacceptance; capture49a/Missionnow remain pending separate coordinatorgo after both safeguards land."
     at = "2026-10-22T15:43:12Z"
+
+  [[mission.comment]]
+    text = "Owner separately approved capture/admission/lift after reader7ee and durableaudit4925619c host acceptance; mark only auditb8e done. Split reviewable units: optional Go engine, Go runtime/versionedwire, then native source/host acceptance. Engine current-source fixture3 intended lift failures+3 healthy opposites, matching six behavioral casesGREEN; candidate lifecycle caught malformed-policy restore re-enable and missing/expired evidence acceptance, exact matched controls retained. Existing Check callers nil/baseline unchanged, no CLI capture/wire/Swift yet. Reader once/frozen separate flags, security revision sticky-invalidated, audit then checked disclosure callback, original Refusal/decision preserved; no prefwriter/UI/provider/newqueue/latch. Full49a remains pending/MissionNOW. Qualification/hook counts follow READY; sourceprivate/no primary land."
+    at = "2026-10-22T16:23:48Z"
 
 [[mission]]
   id = "m-d9904e45"
