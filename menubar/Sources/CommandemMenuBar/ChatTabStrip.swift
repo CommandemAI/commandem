@@ -123,9 +123,12 @@ struct ChatTabStrip: View {
             guard let filePath else {
                 let agentLabel = ChatAgentPrefs.label(agent)
                 var detail = title == agentLabel ? title : title + " (" + agentLabel + ")"
-                if let modelLabel, !modelLabel.isEmpty { detail += "\nModel: " + modelLabel }
-                let requested = effort == "default" || effort.isEmpty ? "Provider default" : effort
-                detail += "\nRequested effort: " + requested + ". Effective effort is not reported."
+                let hasModel = modelLabel.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+                if hasModel, let modelLabel { detail += "\nModel: " + modelLabel }
+                if hasModel || (!effort.isEmpty && effort != "default") {
+                    let requested = effort == "default" || effort.isEmpty ? "Provider default" : effort
+                    detail += "\nRequested effort: " + requested + ". Effective effort is not reported."
+                }
                 if busy { detail += "\nWorking" }
                 return detail
             }

@@ -4,7 +4,8 @@ import XCTest
 /// Compact captions bound the strip without discarding the title or tab identity
 /// needed to distinguish conversations and files in hover/accessibility detail.
 /// Owner2026-10-22 supersedes separator punctuation only: accessible detail now
-/// uses the full title/provider plus named requested-effort/working lines.
+/// uses the full title/provider plus working status. Requested-effort detail
+/// requires model metadata or an explicit effort; legacy default help stays exact.
 /// All byte, identity, budget, whitespace and status assertions are retained.
 @MainActor
 final class ChatTabCaptionTests: XCTestCase {
@@ -67,8 +68,8 @@ final class ChatTabCaptionTests: XCTestCase {
         let item = ChatTabStrip.Item(id: 8, title: title, agent: "codex", busy: false)
         XCTAssertEqual(item.displayTitle, "Keep every detail")
         XCTAssertEqual(item.title, title)
-        XCTAssertEqual(item.helpText, title + " (Codex)\nRequested effort: Provider default. Effective effort is not reported.")
-        XCTAssertEqual(item.accessibilityText, title + " (Codex)\nRequested effort: Provider default. Effective effort is not reported.")
+        XCTAssertEqual(item.helpText, title + " (Codex)")
+        XCTAssertEqual(item.accessibilityText, title + " (Codex)")
     }
 
     func testFileCaptionWhitespaceDoesNotChangeTheFilenameOrPath() {
@@ -87,15 +88,15 @@ final class ChatTabCaptionTests: XCTestCase {
     func testProviderAndWorkingStatusDoNotConsumeTheCaptionBudget() {
         let title = "abcdefghijklmnopqrstu"
         let cases = [
-            ("claude", false, "Claude", "Requested effort: Provider default. Effective effort is not reported."),
-            ("codex", true, "Codex", "Requested effort: Provider default. Effective effort is not reported.\nWorking"),
-            ("api:Example", true, "Example API", "Requested effort: Provider default. Effective effort is not reported.\nWorking")
+            ("claude", false, "Claude", ""),
+            ("codex", true, "Codex", "\nWorking"),
+            ("api:Example", true, "Example API", "\nWorking")
         ]
-        for (agent, busy, provider, requested) in cases {
+        for (agent, busy, provider, statusSuffix) in cases {
             let item = ChatTabStrip.Item(id: 5, title: title, agent: agent, busy: busy)
             XCTAssertEqual(item.displayTitle, "abcdefghijklmnopqrs…")
-            XCTAssertEqual(item.helpText, title + " (" + provider + ")\n" + requested)
-            XCTAssertEqual(item.accessibilityText, title + " (" + provider + ")\n" + requested)
+            XCTAssertEqual(item.helpText, title + " (" + provider + ")" + statusSuffix)
+            XCTAssertEqual(item.accessibilityText, title + " (" + provider + ")" + statusSuffix)
             XCTAssertEqual(item.agent, agent)
             XCTAssertEqual(item.busy, busy)
             XCTAssertEqual(item.id, 5)
@@ -117,7 +118,7 @@ final class ChatTabCaptionTests: XCTestCase {
         XCTAssertEqual(items[1].helpText, path)
         XCTAssertEqual(items[1].agent, "")
         XCTAssertFalse(items[1].busy)
-        XCTAssertEqual(items[2].helpText, title + " (Codex)\nRequested effort: Provider default. Effective effort is not reported.\nWorking")
+        XCTAssertEqual(items[2].helpText, title + " (Codex)\nWorking")
         XCTAssertTrue(items.allSatisfy { $0.displayTitle.count <= 20 })
         XCTAssertEqual(items.map(\.id), ids, "reading captions must not retarget the tabs")
     }
