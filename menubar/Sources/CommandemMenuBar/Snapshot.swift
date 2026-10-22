@@ -2575,19 +2575,26 @@ enum Snapshot {
         }
 
         // docs/design-roadmap-pin-sort.md: the Roadmap pane's own Sort menu,
-        // set to Priority, with two Missions pinned -- the eyeball check
-        // that the pinned glyph (📌) shows on the document rows and that a
-        // pinned Mission floats above its unpinned, lower-priority-number
-        // siblings. Dark, per the lane's own task.
+        // set to Priority, with two Missions AND one Campaign pinned -- the
+        // eyeball check (coordinator review, 2026-10-22) that the pin mark
+        // is a quiet SF Symbol (never a colored emoji), shown ONLY on
+        // pinned rows with its own leading slot (never overlapping the
+        // status pill), and that a pinned Mission floats above its
+        // unpinned, lower-priority-number siblings. Dark, per the lane's
+        // own task.
         trace("21q-roadmap-sort-pinned")
         var sortPreviewMissions = rmPreview.missions
         sortPreviewMissions[2].priority = 2       // "Editable per-project roadmaps" (now)
         sortPreviewMissions[3].priority = 1       // "Roadmap campaigns in digest" (next)
         sortPreviewMissions[3].pinned = true      // pinned despite a "next" (non-"now") status
         sortPreviewMissions[4].pinned = true      // "Cross-project roadmap rollup" (later), no priority set
+        var sortPreviewCampaigns = rmPreview.campaigns
+        sortPreviewCampaigns[1].pinned = true     // "Prove the moat" -- the campaign-row half of
+                                                   // the coordinator's eyeball check (SF Symbol,
+                                                   // not an emoji, shown only when pinned)
         let sortPreview = RoadmapPreview(missions: sortPreviewMissions, passed: rmPreview.passed,
                                          total: rmPreview.total, failing: rmPreview.failing,
-                                         campaigns: rmPreview.campaigns, next: rmPreview.next)
+                                         campaigns: sortPreviewCampaigns, next: rmPreview.next)
         let priorRoadmapSort = UserDefaults.standard.string(forKey: "commandem.roadmapSort.Commandem")
         UserDefaults.standard.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.roadmapSort.Commandem")
         shot("21q-roadmap-sort-pinned", into: dir, size: CGSize(width: 560, height: 700)) {

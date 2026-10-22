@@ -125,6 +125,18 @@ struct RoadmapSortMenuView: View {
     /// Plan board shows it since its cards span many projects' own authored
     /// orders.
     var showsManual: Bool = true
+    /// Icon-only trigger, matching `scenarioMenu`/`queueMenu`'s compact
+    /// toolbar buttons beside it (coordinator review, 2026-10-22): the
+    /// Plan board toolbar already packs a title, a search field, two menu
+    /// buttons, a four-way mode picker, refresh and Done into one row --
+    /// adding this control with its full mode-name label ("Workflow")
+    /// pushed the title into a two-line wrap and truncated Done at
+    /// narrower widths (DIRECTLY reproduced: removing the control restored
+    /// both at an unchanged 980pt width). The Roadmap pane header has no
+    /// such pressure (one title, a search icon, a list/grid toggle), so it
+    /// keeps the label -- the mode name is useful context there and the
+    /// row has room for it.
+    var iconOnly: Bool = false
 
     private var modes: [RoadmapSortMode] {
         showsManual ? RoadmapSortMode.allCases : RoadmapSortMode.allCases.filter { $0 != .manual }
@@ -144,7 +156,15 @@ struct RoadmapSortMenuView: View {
                 }
             }
         } label: {
-            Label(mode.label, systemImage: "arrow.up.arrow.down")
+            // Two concrete label types (icon-only vs title+icon), so this
+            // branches at the view level rather than via `.labelStyle(...)`
+            // -- a ternary over the two static members fails to typecheck
+            // (each resolves to a DIFFERENT LabelStyle conformance).
+            if iconOnly {
+                Image(systemName: "arrow.up.arrow.down")
+            } else {
+                Label(mode.label, systemImage: "arrow.up.arrow.down")
+            }
         }
         .menuStyle(.borderlessButton)
         .accessibilityIdentifier("roadmap.sort.menu")

@@ -50,6 +50,13 @@ enum DocDecor {
     static let pillAttr = NSAttributedString.Key("commandemPill")
     static let barAttr = NSAttributedString.Key("commandemBar")
     static let cardAttr = NSAttributedString.Key("commandemCard")
+    /// Tags a card's full range with the caller's own item index (an Int --
+    /// a Mission or Campaign array offset, whichever this document holds),
+    /// so a right-click anywhere in that card can look up which item it
+    /// landed on (DecoratedDocInlineView's contextMenuAttr/contextMenuItems).
+    /// One shared key is safe across document TYPES because each document
+    /// instance (editorDoc vs campaignsDoc) only ever holds one kind of item.
+    static let itemIndexAttr = NSAttributedString.Key("commandemItemIndex")
 
     /// Tag `text` as a pill and return it -- the builders' convenience.
     static func pill(_ text: String, fill: NSColor, textColor: NSColor,
@@ -59,6 +66,39 @@ enum DocDecor {
             .foregroundColor: textColor,
             pillAttr: PillDecoration(fill: fill),
         ])
+    }
+
+    /// An inline SF Symbol, the attachment-based equivalent of a SwiftUI
+    /// `Image(systemName:)` leaf -- for the one case in these documents
+    /// where a plain Unicode stand-in (TrustGlyph.character's own documented
+    /// reason: "SF Symbols cannot appear inside an AttributedString") is not
+    /// good enough, because the owner wants this mark visually DISTINCT from
+    /// the quiet trust/status glyphs beside it, not a differently-shaped
+    /// character in the same family (docs/design-roadmap-pin-sort.md,
+    /// coordinator review: a colored emoji read as loud/inconsistent with
+    /// "trust glyphs are subtle"). Tinted via the modern palette symbol
+    /// configuration (never raw emoji color), vertically centered on the
+    /// surrounding font's cap height so it sits level with adjacent text
+    /// instead of AppKit's default (frequently high) attachment baseline.
+    static func symbolRun(_ name: String, color: NSColor, font: NSFont,
+                          link: URL? = nil) -> NSAttributedString {
+        let pointSize = max(8, font.pointSize - 1)
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
+            .applying(.init(paletteColors: [color]))
+        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return NSAttributedString() }
+        let attachment = NSTextAttachment()
+        attachment.image = img
+        let size = img.size
+        attachment.bounds = CGRect(x: 0, y: (font.capHeight - size.height) / 2,
+                                   width: size.width, height: size.height)
+        let out = NSMutableAttributedString(attachment: attachment)
+        var attrs: [NSAttributedString.Key: Any] = [:]
+        if let link { attrs[.link] = link }
+        if !attrs.isEmpty {
+            out.addAttributes(attrs, range: NSRange(location: 0, length: out.length))
+        }
+        return out
     }
 
     /// A blank run that paints as a progress bar. Uses figure-space glyphs so
@@ -383,14 +423,52 @@ struct DecoratedDocView: NSViewRepresentable {
 struct DecoratedDocInlineView: NSViewRepresentable {
     let text: NSAttributedString
     var onLink: ((URL) -> Bool)?
+    /// Per-item right-click menu (docs/design-roadmap-pin-sort.md, coordinator
+    /// review): the custom attribute a builder tagged each card's range with
+    /// (DocDecor.itemIndexAttr) and a provider that turns the tagged value
+    /// (an Int item index) into (title, action) entries, prepended to
+    /// AppKit's own default menu at the clicked location. nil when a
+    /// document has no per-item menu to offer (every existing call site
+    /// before this feature).
+    var contextMenuAttr: NSAttributedString.Key? = nil
+    var contextMenuItems: ((Any) -> [(title: String, action: () -> Void)])? = nil
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var key: Int = 0
         var heights: [CGFloat: CGFloat] = [:]
         var onLink: ((URL) -> Bool)?
+        var contextMenuAttr: NSAttributedString.Key?
+        var contextMenuItems: ((Any) -> [(title: String, action: () -> Void)])?
+        // Retained for the handler's lifetime -- NSMenuItem.target is weak,
+        // so an unretained MenuHandler would fire into a deallocated object
+        // the moment the menu closure that created it returns. Cleared and
+        // rebuilt on every menu request; DeferredMenu's own Coordinator
+        // follows the identical "handlers.removeAll() then append" pattern.
+        private var handlers: [DeferredMenu.MenuHandler] = []
+
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL else { return false }
             return onLink?(url) ?? false
+        }
+
+        func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+            guard let key = contextMenuAttr, let provider = contextMenuItems,
+                  charIndex < (view.textStorage?.length ?? 0),
+                  let value = view.textStorage?.attribute(key, at: charIndex, effectiveRange: nil)
+            else { return menu }
+            let entries = provider(value)
+            guard !entries.isEmpty else { return menu }
+            handlers.removeAll()
+            if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
+            for entry in entries.reversed() {
+                let h = DeferredMenu.MenuHandler(entry.action)
+                handlers.append(h)
+                let mi = NSMenuItem(title: entry.title, action: #selector(DeferredMenu.MenuHandler.fire),
+                                    keyEquivalent: "")
+                mi.target = h
+                menu.insertItem(mi, at: 0)
+            }
+            return menu
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -456,6 +534,8 @@ struct DecoratedDocInlineView: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         context.coordinator.onLink = onLink
+        context.coordinator.contextMenuAttr = contextMenuAttr
+        context.coordinator.contextMenuItems = contextMenuItems
         // IDENTITY, not a content hash.
         //
         // This was `text.string.hashValue ^ text.length`, which materialises

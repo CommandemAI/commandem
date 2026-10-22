@@ -371,16 +371,22 @@ extension RoadmapView {
             let cardStart = out.length
             let pinnedFlag = mission.pinned ?? false
 
-            // Pin toggle (docs/design-roadmap-pin-sort.md): ALWAYS present and
-            // clickable (colored to show state), mirroring the campaign
-            // glance row's own "mpin" run and missionHeader's live-row pin
-            // button -- so the document, not just the selected row, can pin
-            // a mission. `order` already has pinned missions floated to the
-            // top (RoadmapSortMenu, applied before this function ever sees
-            // the list); this glyph only shows/toggles state, never reorders.
-            out.append(run("\u{1F4CC} ", small,
-                           pinnedFlag ? .controlAccentColor : .tertiaryLabelColor,
-                           link: glanceLink("pin", idx)))
+            // Pin indicator (docs/design-roadmap-pin-sort.md; revised per
+            // coordinator review, 2026-10-22): shown ONLY when pinned -- a
+            // colored emoji on EVERY row read as loud and inconsistent with
+            // this product's "trust glyphs are subtle" direction, and it
+            // visually ran into the status pill with no gap. An SF Symbol
+            // (never an emoji), its own leading slot with a trailing space
+            // before the pill, clickable for a quick unpin. `order` already
+            // has pinned missions floated to the top (RoadmapSortMenu,
+            // applied before this function ever sees the list); this glyph
+            // only shows/toggles state, never reorders. An UNPINNED mission
+            // still gets Pin via the card's right-click menu (below).
+            if pinnedFlag {
+                out.append(DocDecor.symbolRun("pin.fill", color: .controlAccentColor,
+                                              font: small, link: glanceLink("pin", idx)))
+                out.append(run(" ", small, .clear))
+            }
 
             // Status pill -- tap cycles it.
             let pill = NSMutableAttributedString(
@@ -469,6 +475,12 @@ extension RoadmapView {
                                       : NSColor.separatorColor.withAlphaComponent(0.5),
                                   edge: statusNSColor(st)),
                                range: NSRange(location: cardStart, length: out.length - cardStart))
+            // Right-click Pin/Unpin (docs/design-roadmap-pin-sort.md):
+            // tags the WHOLE card so the menu is reachable anywhere in the
+            // row, not just over the pin glyph itself -- the discovery path
+            // for an unpinned mission, which shows no glyph at all.
+            out.addAttribute(DocDecor.itemIndexAttr, value: idx,
+                             range: NSRange(location: cardStart, length: out.length - cardStart))
             // The gap lives OUTSIDE the card range: paragraph spacing lands
             // inside the last line fragment and would grow the card instead.
             out.append(NSAttributedString(string: "\n", attributes: [
@@ -1745,7 +1757,9 @@ struct RoadmapView: View {
                 DecoratedDocInlineView(
                     text: DocMemo.doc(Self.memoSite(project: project,
                                                    document: "campaigns"),
-                                      key: Self.genKey(dataGen, 1, 0)) {
+                                      key: Self.campaignsKey(generation: dataGen,
+                                                             campaigns: campaigns,
+                                                             display: campaignDisplay)) {
                         Self.campaignsDoc(campaigns: campaigns,
                                            display: campaignDisplay,
                                            missions: missions,
@@ -1776,6 +1790,14 @@ struct RoadmapView: View {
                             return false
                         }
                         return true
+                    },
+                    contextMenuAttr: DocDecor.itemIndexAttr,
+                    contextMenuItems: { value in
+                        // docs/design-roadmap-pin-sort.md (coordinator review):
+                        // the discovery path for Pin on an unpinned campaign.
+                        guard let mi = value as? Int, mi < campaigns.count else { return [] }
+                        let pinned = campaigns[mi].pinned ?? false
+                        return [(pinned ? "Unpin" : "Pin", { Task { await togglePinCampaign(mi) } })]
                     })
                 if let del = pendingDeleteCampaign, del < campaigns.count {
                     HStack(spacing: Space.sm) {
@@ -1961,6 +1983,27 @@ struct RoadmapView: View {
         return h.finalize()
     }
 
+    /// `campaignsDoc`'s memo key (found while verifying docs/design-roadmap-
+    /// pin-sort.md's pin glyph, 2026-10-22): the call site used to pass a
+    /// bare `genKey(dataGen, 1, 0)` -- generation only, no identity term at
+    /// all. `memoSite` is keyed by PROJECT NAME, and `DocMemo.cache` is a
+    /// process-global dictionary, so two separately-mounted RoadmapViews for
+    /// the same project name (a real case in the snapshot harness, which
+    /// renders many fixtures under "Commandem" in one process; also possible
+    /// for a project a user has open in more than one window/workbench) both
+    /// resolve to generation 0 on first mount and therefore the SAME key --
+    /// whichever one builds first wins the cache, and the second's campaigns
+    /// (silently) render the FIRST one's content. This is the exact collision
+    /// class `editorKey`'s own doc comment already names for missions
+    /// (`count`/`identity`), just never closed for campaigns. Hashing the
+    /// actual campaigns + display order closes it the same way: content-
+    /// sensitive, not merely generation-sensitive.
+    static func campaignsKey(generation: Int, campaigns: [RoadmapCampaign], display: [Int]) -> Int {
+        var h = Hasher()
+        h.combine(generation); h.combine(campaigns); h.combine(display)
+        return h.finalize()
+    }
+
     /// A process-global DocMemo entry must also carry the project identity.
     ///
     /// Each RoadmapView owns a local `dataGen` that starts at zero. Without a
@@ -2066,12 +2109,17 @@ struct RoadmapView: View {
             }
             out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
                            link: glanceLink("mchat", mi)))
-            // Pin (docs/design-roadmap-pin-sort.md): owner view state, a
-            // link run exactly like the other per-campaign actions beside it.
+            // Pin (docs/design-roadmap-pin-sort.md; revised per coordinator
+            // review, 2026-10-22): shown ONLY when pinned, an SF Symbol
+            // (never an emoji) -- see editorDoc's matching comment. An
+            // unpinned campaign still gets Pin via the card's right-click
+            // menu (itemIndexAttr, tagged below).
             let pinned = m.pinned ?? false
-            out.append(run("  \u{1F4CC}", small,
-                           pinned ? .controlAccentColor : .tertiaryLabelColor,
-                           link: glanceLink("mpin", mi)))
+            if pinned {
+                out.append(run("  ", small, .clear))
+                out.append(DocDecor.symbolRun("pin.fill", color: .controlAccentColor,
+                                              font: small, link: glanceLink("mpin", mi)))
+            }
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor,
                            link: glanceLink("mrm", mi)))
             out.append(NSAttributedString(string: "\n"))
@@ -2117,6 +2165,11 @@ struct RoadmapView: View {
                                 fill: NSColor.textBackgroundColor.withAlphaComponent(0.45),
                                 stroke: NSColor.separatorColor.withAlphaComponent(0.5),
                                 edge: tint),
+                             range: NSRange(location: cardStart, length: out.length - cardStart))
+            // Right-click Pin/Unpin (docs/design-roadmap-pin-sort.md): see
+            // editorDoc's matching comment -- the discovery path for an
+            // unpinned campaign, which shows no always-visible glyph.
+            out.addAttribute(DocDecor.itemIndexAttr, value: mi,
                              range: NSRange(location: cardStart, length: out.length - cardStart))
             out.append(NSAttributedString(string: "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 7),
@@ -3302,6 +3355,16 @@ struct RoadmapView: View {
                     return false
                 }
                 return true
+            },
+            contextMenuAttr: DocDecor.itemIndexAttr,
+            contextMenuItems: { value in
+                // docs/design-roadmap-pin-sort.md (coordinator review): the
+                // discovery path for Pin on an UNPINNED mission, which shows
+                // no always-visible glyph by design -- right-click anywhere
+                // in the card.
+                guard let idx = value as? Int, idx < missions.count else { return [] }
+                let pinned = missions[idx].pinned ?? false
+                return [(pinned ? "Unpin" : "Pin", { Task { await togglePinMission(idx) } })]
             })
             .frame(maxWidth: .infinity, alignment: .leading)
     }

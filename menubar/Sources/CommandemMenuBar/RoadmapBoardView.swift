@@ -181,14 +181,27 @@ struct RoadmapBoardView: View {
                     }
                 }
                 .padding(.horizontal, Space.sm)
-                .frame(width: embedded ? 160 : 180, height: 26)
+                // Narrowed 180/160 -> 130/120 (coordinator review, 2026-10-22):
+                // this toolbar was ALREADY packing title + search + two icon
+                // menus + a 4-way segmented mode picker + refresh + Done into
+                // one row with near-zero slack at a realistic narrow window
+                // width -- DIRECTLY measured: even an ICON-ONLY Sort trigger
+                // (the first fix tried) still wrapped "Plan" to two lines and
+                // truncated "Done" to "D...", and removing the new control
+                // entirely was the only thing that restored both at an
+                // otherwise-unchanged width. The segmented picker's four
+                // labels and the title's own font are the wrong things to
+                // shrink (they carry real meaning); the search field was the
+                // one oversized, purely-cosmetic fixed width with slack to
+                // give back. Still a real usable search box at this width.
+                .frame(width: embedded ? 120 : 130, height: 26)
                 .background(RoundedRectangle(cornerRadius: Radius.sm)
                     .fill(Color.secondary.opacity(0.10)))
                 scenarioMenu
                 queueMenu
                 RoadmapSortMenuView(mode: Binding(
                     get: { planSort },
-                    set: { planSortRaw = $0.rawValue }))
+                    set: { planSortRaw = $0.rawValue }), iconOnly: true)
                 Picker("", selection: $modeRaw) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
                 }
