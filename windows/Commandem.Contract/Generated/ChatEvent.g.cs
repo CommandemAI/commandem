@@ -49,6 +49,9 @@ public sealed record ChatEvent
     [JsonPropertyName("privacy")]
     public ChatPrivacyIssue? Privacy { get; init; }
 
+    [JsonPropertyName("privacy_override")]
+    public ChatPrivacyOverride? PrivacyOverride { get; init; }
+
     [JsonPropertyName("confirm_id")]
     public string? ConfirmId { get; init; }
 
@@ -204,6 +207,24 @@ public sealed record ChatPrivacyIssue
 
     [JsonPropertyName("audit_failed")]
     public bool AuditFailed { get; init; }
+}
+
+public sealed record ChatPrivacyOverride
+{
+    [JsonPropertyName("occurrence_id")]
+    public string OccurrenceId { get; init; } = "";
+
+    [JsonPropertyName("route")]
+    public string Route { get; init; } = "";
+
+    [JsonPropertyName("classification")]
+    public string Classification { get; init; } = "";
+
+    [JsonPropertyName("phase")]
+    public string Phase { get; init; } = "";
+
+    [JsonPropertyName("message_ids")]
+    public List<string>? MessageIds { get; init; }
 }
 
 public sealed record ChatImageReference
