@@ -371,21 +371,38 @@ extension RoadmapView {
             let cardStart = out.length
             let pinnedFlag = mission.pinned ?? false
 
-            // Pin indicator (docs/design-roadmap-pin-sort.md; revised per
-            // coordinator review, 2026-10-22): shown ONLY when pinned -- a
-            // colored emoji on EVERY row read as loud and inconsistent with
-            // this product's "trust glyphs are subtle" direction, and it
-            // visually ran into the status pill with no gap. An SF Symbol
-            // (never an emoji), its own leading slot with a trailing space
-            // before the pill, clickable for a quick unpin. `order` already
-            // has pinned missions floated to the top (RoadmapSortMenu,
-            // applied before this function ever sees the list); this glyph
-            // only shows/toggles state, never reorders. An UNPINNED mission
-            // still gets Pin via the card's right-click menu (below).
+            // Pin indicator (docs/design-roadmap-pin-sort.md; revised TWICE
+            // per coordinator review, 2026-10-22). Round 1: a colored emoji
+            // on EVERY row read as loud and ran into the status pill with no
+            // gap -- tried an NSTextAttachment-embedded SF Symbol instead.
+            // Round 2: that attachment CONVICTED of a real AppKit layout bug
+            // (see DecoratedDoc.swift's removed `symbolRun`, where the full
+            // evidence lives) -- it caused this document's measured height
+            // to intermittently collapse to ~0 when another attachment-
+            // bearing document (the Campaign card's own pin mark) laid out
+            // nearby, and the per-width height cache then PERSISTED that
+            // wrong answer, so the following "Done" section was drawn on
+            // top of these Missions. Fixed by returning to this file's own
+            // established, measured-safe pattern (TrustGlyph.character: a
+            // plain Unicode stand-in, never an attachment, for a document-
+            // rendered glyph) -- a star reads as "pinned/kept at the top"
+            // exactly as reliably as a pushpin would, without the risk.
+            // Shown ONLY when pinned, own leading slot with a trailing space
+            // before the pill so it never touches it, clickable for a quick
+            // unpin. `order` already has pinned missions floated to the top
+            // (RoadmapSortMenu, applied before this function ever sees the
+            // list); this glyph only shows/toggles state, never reorders.
+            // An UNPINNED mission still gets Pin via the card's right-click
+            // menu (below).
             if pinnedFlag {
-                out.append(DocDecor.symbolRun("pin.fill", color: .controlAccentColor,
-                                              font: small, link: glanceLink("pin", idx)))
-                out.append(run(" ", small, .clear))
+                // TWO trailing spaces, not one: DocDecor's pill decoration
+                // draws 5pt to the LEFT of its own text range ("HUG THE
+                // TEXT", DecoratedLayoutManager's own comment), so a single
+                // space left the star's point and the pill's rounded edge
+                // almost touching at normal zoom (coordinator review,
+                // 2026-10-22 round 2) -- a real, if narrow, gap is not the
+                // same as a wide one once that -5pt bleed is accounted for.
+                out.append(run("\u{2605}  ", small, .controlAccentColor, link: glanceLink("pin", idx)))
             }
 
             // Status pill -- tap cycles it.
@@ -2109,16 +2126,17 @@ struct RoadmapView: View {
             }
             out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
                            link: glanceLink("mchat", mi)))
-            // Pin (docs/design-roadmap-pin-sort.md; revised per coordinator
-            // review, 2026-10-22): shown ONLY when pinned, an SF Symbol
-            // (never an emoji) -- see editorDoc's matching comment. An
+            // Pin (docs/design-roadmap-pin-sort.md; revised TWICE per
+            // coordinator review, 2026-10-22) -- see editorDoc's matching
+            // comment for the full conviction: an SF-Symbol attachment here
+            // was the OTHER half of the measured-height collapse that let
+            // "Done" overlap the open Missions, so this now uses the same
+            // plain-Unicode-star pattern, shown ONLY when pinned. An
             // unpinned campaign still gets Pin via the card's right-click
             // menu (itemIndexAttr, tagged below).
             let pinned = m.pinned ?? false
             if pinned {
-                out.append(run("  ", small, .clear))
-                out.append(DocDecor.symbolRun("pin.fill", color: .controlAccentColor,
-                                              font: small, link: glanceLink("mpin", mi)))
+                out.append(run("  \u{2605}", small, .controlAccentColor, link: glanceLink("mpin", mi)))
             }
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor,
                            link: glanceLink("mrm", mi)))
