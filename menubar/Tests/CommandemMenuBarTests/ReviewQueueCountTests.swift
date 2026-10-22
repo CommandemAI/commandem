@@ -17,7 +17,14 @@ final class ReviewQueueCountTests: XCTestCase {
         return (model, CommandemStream(model: model))
     }
 
-    private let snapshot = Data(#"{"event":"snapshot","projects":[{"name":"alpha","working_dir":"/synthetic/alpha","bucket":"attention"},{"name":"beta","working_dir":"/synthetic/beta","bucket":"quiet"}],"review_total":7}"#.utf8)
+    // Kept byte-for-byte in parity with Snapshot.reviewQueueFixtureModel's own
+    // "alpha" project JSON (monogram/pending_approvals/suggest, added for the
+    // coordinator's Command Center polish pass): testCanonicalReviewProject-
+    // AndNotificationCountsRemainDistinct redelivers this literal over a model
+    // built from that fixture and asserts the project LIST does not churn --
+    // an out-of-sync pair here would make a truly "unchanged" redelivery look
+    // like real project content changed.
+    private let snapshot = Data(#"{"event":"snapshot","projects":[{"name":"alpha","working_dir":"/synthetic/alpha","bucket":"attention","monogram":"AL","pending_approvals":3,"suggest":"3 tool approvals awaiting Allow/Deny - open the chat or the Approvals inbox"},{"name":"beta","working_dir":"/synthetic/beta","bucket":"quiet"}],"review_total":7}"#.utf8)
 
     // This baseline deliberately compiles before the missing model projection
     // exists. It observes storage only; no second decoder or aggregation is used.
