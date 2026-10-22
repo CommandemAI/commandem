@@ -303,6 +303,244 @@ enum Snapshot {
     // Deterministic fixture: projects across every bucket + an agent
     // "planned" task, so the audit shows real layout with real-ish
     // strings (long names, failing/finished/running states).
+    // Mission m-4af0507b: dedicated website examples, separate from the small
+    // correctness fixtures. Every identity, task and observation is synthetic.
+    struct WebsiteShowcaseFixture {
+        let model: CommandemModel
+        let fleet: HomeFleetFixture
+        let cards: [CommandemRoadmapBoard.Mission]
+        let tasks: [String: [RoadmapTask]]
+    }
+
+    static func websiteShowcaseFixture(captureAsOf: Date = Date()) -> WebsiteShowcaseFixture {
+        let names = [
+            "Cedar API", "Willow Desktop", "Flint Site", "Slate CLI", "Pocket Reader",
+            "Acorn Search", "Marble Data", "Pine Export", "Harbor Auth", "Copper Metrics",
+            "Bridge Queue", "Lantern Tests", "Meadow Sync", "Aspen Tasks", "Ember Storage",
+            "Grove Site", "Trail Mobile", "Kite Render", "Bloom Assets", "Delta Parser",
+            "Stone Release", "Spruce Docs", "Cloud Ledger", "Lake Cache", "Reed Forms",
+            "Summit Build", "Orchard Notes", "Moss Index", "Birch Relay", "Echo Sandbox",
+        ]
+        let model = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        model.commandemPath = nil
+        let suggestions = [
+            "2 tool approvals waiting for your answer. Open the chat or the Approvals inbox.",
+            "1 tool approval and a plan are ready for your decision.",
+            "A plan and 2 completed branches are ready for review.",
+        ]
+        let colors = ["#5b9dd4", "#9b83d9", "#d79453", "#5eae95", "#c67ea0"]
+        let projects: [[String: Any]] = names.enumerated().map { index, name in
+            let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
+            var row: [String: Any] = [
+                "name": name, "working_dir": "/synthetic/" + slug,
+                "bucket": index < 3 ? "attention" : (index < 9 ? "active" : "quiet"),
+                "is_periodic": false, "icon_color": colors[index % colors.count],
+                "monogram": name.split(separator: " ").prefix(2).map { String($0.prefix(1)) }.joined(),
+                "git": ["branch": "main", "dirty": index < 8,
+                        "ahead": index < 5 ? 1 : 0, "behind": 0],
+            ]
+            if index < suggestions.count { row["suggest"] = suggestions[index] }
+            if index < 2 { row["pending_approvals"] = index == 0 ? 2 : 1 }
+            return row
+        }
+        let stream = CommandemStream(model: model)
+        let snapshot: [String: Any] = [
+            "event": "snapshot", "projects": projects, "review_total": 7,
+        ]
+        stream.handle(line: try! JSONSerialization.data(withJSONObject: snapshot))
+        model.streamConnected = true
+        model.lastUpdated = captureAsOf
+        model.pendingApprovals = [
+            .init(id: "showcase-tool-1", project: names[0], tool: "Read", preview: "Inspect the validation fixtures"),
+            .init(id: "showcase-tool-2", project: names[0], tool: "Bash", preview: "Run the focused request tests"),
+            .init(id: "showcase-tool-3", project: names[1], tool: "Bash", preview: "Run the keyboard navigation tests"),
+        ]
+        model.refreshNotificationCount()
+
+        let runTitles = [
+            "Tighten command argument handling", "Preserve reading position", "Improve result ranking",
+            "Verify schema migration", "Add export format tests", "Review token expiry paths",
+            "Add request timing summary", "Test cancellation ordering", "Isolate temporary directories",
+            "Verify conflict resolution", "Review keyboard navigation plan", "Review publishing plan",
+        ]
+        let runProjects = Array(names[3...12]) + [names[1], names[2]]
+        let phases = Array(repeating: "executing", count: 5) + ["planning"]
+            + Array(repeating: "queued", count: 4) + Array(repeating: "awaiting_approval", count: 2)
+        let runs = runProjects.enumerated().map { index, project in
+            AgentRunJSON(run_id: "showcase-run-\(index + 1)", project: project,
+                task: runTitles[index], phase: phases[index], model: index.isMultiple(of: 2) ? "codex" : "claude",
+                out_tokens: index < 6 ? 480 + index * 210 : nil, started_at: nil,
+                live: index < 5 ? "Checking the focused fixtures" : nil)
+        }
+        let receipts = [
+            AgentReceipt(project: names[2], task: "Clarify navigation labels", kind: "autopilot", reason: "done",
+                turns: 4, cost_usd: nil, duration_s: 164, branch: "showcase/navigation-labels",
+                diff_stat: "3 files changed, 28 insertions(+), 11 deletions(-)", finished_at: nil),
+            AgentReceipt(project: names[2], task: "Check asset references", kind: "autopilot", reason: "done",
+                turns: 3, cost_usd: nil, duration_s: 92, branch: "showcase/asset-references",
+                diff_stat: "2 files changed, 17 insertions(+), 6 deletions(-)", finished_at: nil),
+            AgentReceipt(project: names[13], task: "Verify task ordering", kind: "autopilot", reason: "done",
+                turns: 3, cost_usd: nil, duration_s: 87, branch: nil, diff_stat: nil, finished_at: nil),
+            AgentReceipt(project: names[14], task: "Check storage cleanup", kind: "autopilot", reason: "done",
+                turns: 2, cost_usd: nil, duration_s: 63, branch: nil, diff_stat: nil, finished_at: nil),
+        ]
+        var inbox: [InboxWidgetRow] = model.pendingApprovals.map { approval in
+            .init(kind: "approval", urgency: 100, project: approval.project,
+                title: approval.preview, detail: "Tool approval needed", ref: approval.id,
+                action: "approve-tool " + approval.id, url: nil, age: "2 min ago", node: nil)
+        }
+        inbox += [
+            .init(kind: "plan", urgency: 70, project: names[1], title: "Review keyboard navigation plan",
+                detail: "Keep the existing shortcuts and add focus controls", ref: "showcase-run-11",
+                action: "approve --run showcase-run-11", url: nil, age: "4 min ago", node: nil),
+            .init(kind: "plan", urgency: 70, project: names[2], title: "Review publishing plan",
+                detail: "Preview the proposed document changes", ref: "showcase-run-12",
+                action: "approve --run showcase-run-12", url: nil, age: "6 min ago", node: nil),
+            .init(kind: "run", urgency: 60, project: names[2], title: "Review navigation labels",
+                detail: "Completed branch with focused checks", ref: "showcase/navigation-labels",
+                action: "queue --receipts", url: nil, age: "12 min ago", node: nil),
+            .init(kind: "run", urgency: 60, project: names[2], title: "Review asset references",
+                detail: "Completed branch with focused checks", ref: "showcase/asset-references",
+                action: "queue --receipts", url: nil, age: "18 min ago", node: nil),
+        ]
+        var fleet = HomeFleetFixture()
+        fleet.runs = runs
+        fleet.approvals = model.pendingApprovals.map {
+            ApprovalEntryJSON(id: $0.id, project: $0.project, tool: $0.tool, preview: $0.preview)
+        }
+        fleet.receipts = receipts
+        fleet.git = ReposSummary(total: 30, git: 30, dirty: 8, ahead: 5, behind: 0, extra_branches: 2)
+        fleet.inbox = inbox
+        fleet.nextaction = []
+        fleet.flow = []
+        fleet.fleetNodes = []
+        fleet.usage = []
+        fleet.messages = []
+        fleet.lessons = []
+        fleet.posture = nil
+
+        let primaryTitles = [
+            "Review request validation", "Finish keyboard navigation", "Check publishing plan",
+            "Harden argument parsing", "Preserve reading position", "Improve result ranking",
+            "Verify schema migration", "Add export format tests", "Review token expiry",
+            "Add timing summary", "Test cancellation order", "Isolate test directories",
+            "Verify conflict handling", "Improve task ordering", "Check storage cleanup",
+            "Improve navigation labels", "Review offline state", "Simplify empty state",
+            "Document asset names", "Add malformed-input corpus", "Draft release checklist",
+            "Improve setup examples", "Verify rounding rules", "Measure cache eviction",
+            "Improve validation copy", "Audit reproducibility", "Improve Markdown shortcuts",
+            "Verify index rebuild", "Bound reconnect attempts", "Record healthy smoke check",
+        ]
+        var cards: [CommandemRoadmapBoard.Mission] = []
+        var tasks: [String: [RoadmapTask]] = [:]
+        var missionCounts: [Int: Int] = [:]
+        func appendCard(projectIndex: Int, secondary: Bool, status: String, title: String) {
+            let ordinal = (missionCounts[projectIndex] ?? 0) + 1
+            missionCounts[projectIndex] = ordinal
+            let id = String(format: "m-%08x", 0x60000000 + projectIndex * 16 + ordinal - 1)
+            let checklist = [
+                RoadmapTask(title: "Review the current behavior", done: true),
+                RoadmapTask(title: "Add the focused controls", done: true),
+                RoadmapTask(title: "Check the candidate change", done: status == "done"),
+                RoadmapTask(title: "Record the result", done: status == "done"),
+            ]
+            var card = CommandemRoadmapBoard.Mission(project: names[projectIndex],
+                workingDir: "/synthetic/" + names[projectIndex].lowercased().replacingOccurrences(of: " ", with: "-"),
+                missionID: id, index: ordinal, title: title, status: status,
+                note: "Synthetic workspace example", issue: nil,
+                tasksDone: status == "done" ? 4 : 2, tasksTotal: 4, due: nil,
+                priority: status == "now" ? 1 : 2, estimate: projectIndex.isMultiple(of: 3) ? "M" : "S")
+            if projectIndex == 2 && !secondary { card.dependsOn = ["Cedar API@m-60000000"] }
+            tasks[card.id] = checklist
+            cards.append(card)
+        }
+        for index in names.indices {
+            let status = index < 9 ? "now" : index < 19 ? "next" : index < 27 ? "later" : "done"
+            appendCard(projectIndex: index, secondary: false, status: status, title: primaryTitles[index])
+        }
+        // Secondary missions keep the proposed distribution at 10/18/12/8.
+        appendCard(projectIndex: 3, secondary: true, status: "now", title: "Document command examples")
+        for index in 0..<8 {
+            appendCard(projectIndex: index, secondary: true, status: "next", title: "Expand focused regression coverage")
+        }
+        for index in 8..<12 {
+            appendCard(projectIndex: index, secondary: true, status: "later", title: "Document recovery behavior")
+        }
+        for index in 12..<17 {
+            appendCard(projectIndex: index, secondary: true, status: "done", title: "Record the healthy baseline")
+        }
+        return WebsiteShowcaseFixture(model: model, fleet: fleet, cards: cards, tasks: tasks)
+    }
+
+    /// Dedicated bounded route. Run only in a fresh capture process whose HOME,
+    /// CFFIXED_USER_HOME, support and TMP roots were isolated before startup.
+    /// These are actual components with synthetic inputs, not an installed-app
+    /// interaction claim. The canonical unisolated renderAll route is unchanged.
+    static func renderWebsiteShowcaseSamples(into dir: String) {
+        let suiteName = "snapshot-website-showcase-" + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        let priorTheme = ThemeStore.verificationOverride
+        let priorJournal = InteractionEventJournal.pathOverride
+        let priorProjectNames = TranscriptDoc.knownProjectNames
+        let privateRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("snapshot-website-showcase-" + UUID().uuidString, isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: privateRoot, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700])) != nil else { return }
+        let supportKeys = ["COMMANDEM_HOME", "POLARIS_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]
+        let oldEnvironment = ProcessInfo.processInfo.environment
+        for key in supportKeys { setenv(key, privateRoot.path, 1) }
+        TestPrefsOverride.active = defaults
+        ThemeStore.verificationOverride = nil
+        _ = ThemeStore.reload()
+        InteractionEventJournal.pathOverride = privateRoot.appendingPathComponent("interaction_events.jsonl")
+        InteractionEventJournal.resetForTesting()
+        let existingWindows = Set(NSApp.windows.map(ObjectIdentifier.init))
+        defer {
+            for window in NSApp.windows where !existingWindows.contains(ObjectIdentifier(window)) {
+                window.isReleasedWhenClosed = false
+                window.close()
+            }
+            InteractionEventJournal.flushForTesting()
+            InteractionEventJournal.pathOverride = priorJournal
+            InteractionEventJournal.resetForTesting()
+            TranscriptDoc.knownProjectNames = priorProjectNames
+            for key in supportKeys {
+                if let value = oldEnvironment[key] { setenv(key, value, 1) }
+                else { unsetenv(key) }
+            }
+            _ = ThemeStore.reload()
+            ThemeStore.verificationOverride = priorTheme
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: privateRoot)
+        }
+        defaults.set("dark", forKey: ThemePrefs.modeKey)
+        defaults.set("regular", forKey: ControlDensityPrefs.key)
+        let visible = Set(["fleet", "inbox", "branches"])
+        let orderedIDs = ["fleet", "inbox", "branches"]
+            + HomeWidgetRegistry.all.map(\.id).filter { !visible.contains($0) }
+        let layout = HomeLayout(items: orderedIDs.map { .init(id: $0, visible: visible.contains($0)) })
+        defaults.set(layout.encoded, forKey: HomeLayout.key)
+        defaults.set(HomeLayout.currentMigrationVersion, forKey: HomeLayout.migrationVersionKey)
+        let captureAsOf = Date()
+        let fixture = websiteShowcaseFixture(captureAsOf: captureAsOf)
+        print("website_showcase_capture_as_of=\(ISO8601DateFormatter().string(from: captureAsOf))")
+        shot("01-command-center-current", into: dir, size: CGSize(width: 760, height: 1080)) {
+            WebsiteShowcaseHome(model: fixture.model, fleet: fixture.fleet)
+                .defaultAppStorage(defaults)
+                .preferredColorScheme(.dark)
+        }
+        shot("23-plan-current", into: dir, size: CGSize(width: 1160, height: 730)) {
+            RoadmapBoardView(model: fixture.model, previewCards: fixture.cards,
+                previewCapacity: [], previewTasks: fixture.tasks, previewGateEntries: [:])
+                .defaultAppStorage(defaults)
+                .preferredColorScheme(.dark)
+        }
+    }
+
     static func fixtureModel() -> CommandemModel {
         let json = """
         [
@@ -6926,4 +7164,28 @@ private final class ReviewQueueFixtureDefaults: NotificationPreferenceStore {
     func string(forKey key: String) -> String? { values[key] as? String }
     func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
     func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+// Real Home view, with a visible sample disclosure and deterministic fixture
+// forwarding. No substitute cards or manually painted activity counters.
+private struct WebsiteShowcaseHome: View {
+    let model: CommandemModel
+    let fleet: HomeFleetFixture
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Sample workspace").font(.caption2.weight(.semibold))
+                Spacer()
+                Text("Fictional projects and activity").font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(12)
+            Divider()
+            OverviewView(model: model, chatRegistry: ChatRegistry.shared,
+                onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
+                onHealth: {}, onMonitor: {}, onBoard: {},
+                previewRolePayload: RolesSettingsPayload.fixture,
+                previewFleetFixture: fleet, previewLiveSessionCount: 0)
+        }
+    }
 }

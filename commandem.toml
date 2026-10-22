@@ -23121,6 +23121,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-b9e5a237"
     title = "Verify affected native tests and grade wide/dark plus compact/light synthetic captures"
+    done = true
 
   [[mission.task]]
     id = "t-39652829"
@@ -23130,12 +23131,39 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Failing-first baseline qualified on unchanged f14ebae7 native source: 7 methods, 6 intended semantic failures, 1 healthy opposite, 10 assertions, no unexpected failures; compile and native menu delivery succeeded. Natural exit1 after824.383s, no deadline/signals/source drift. Candidate R1 later stopped at compile (new customView trailing-closure overload), zero tests; retained INVALID_COMPILE. Repair keeps action the last closure parameter; candidate R2 is active. Native geometry and initial-state fixtures do not establish live pending-Profile lifecycle."
     at = "2026-10-22T21:14:40Z"
 
+  [[mission.comment]]
+    text = "Composer coherent runtime dbeb4247 normally committed after six baseline semantic failures plus healthy opposite, final221 methods217PASS4opt-inSKIP0FAIL and three independently viewed synthetic originals. Normal hook r1 retained a private support-directory suffix fixture failure; unchanged-source environment-only r2 normal hooks PASS0/382.772s, all31pins exact. Full unfiltered merge gate, main integration and installation remain pending."
+    at = "2026-10-22T22:15:07Z"
+
 [[mission]]
   id = "m-4af0507b"
+  design = "docs/design-website-busy-workspace.md"
   title = "Show a busy multi-project workspace in website captures"
   status = "next"
   note = "Owner request2026-10-22: website graphics and screenshots should feel more impressive, with dozens of projects rather than two; corrected away from enterprise branding. Read-only source and original-image audit found the Home hero uses a dedicated two-project synthetic stream with zero activity, while the Plan showcase is sparse. Prepare separate deterministic ~30-project synthetic Home/Plan/attention fixtures using shipped UI, criteria and a small rendered sample first. Keep global regression fixtures and owner data untouched; no provider/network workload or enterprise capability claim. Composer refinement remains first."
   issue = 0
+
+  [[mission.task]]
+    id = "t-c37b75fb"
+    title = "Qualify the dedicated synthetic inputs and real mounted populated/empty delivery controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-61aeaabb"
+    title = "Review the two original Home/Plan samples before replacing website assets"
+    done = true
+
+  [[mission.task]]
+    id = "t-1bfedddf"
+    title = "Update every image consumer and a new truthful source-bound media bundle"
+
+  [[mission.task]]
+    id = "t-eb280e6c"
+    title = "Pass native merge and local site gates, then integrate normally without publication"
+
+  [[mission.comment]]
+    text = "R4 original Home760x1080 and Plan1160x730 independently pixel-reviewed PASS. Eight data methods preserved; AX crash/unavailable observer and failed Vision numeric/deadline controls remain retained, never regraded. Artifact R5 failed5s; prospective15s R6 delivered but transparent backing failed visual review; R7 canonical opaque backing, ten methods PASS0FAIL/SKIP, exact30/2/empty originals independently graded by two reviewers. No automated numeric readback, performance, live workflow or publication claim. Native full merge, media consumer update, integration and installation remain pending."
+    at = "2026-10-22T23:05:36Z"
 
 [[mission]]
   id = "m-9a1ead44"
