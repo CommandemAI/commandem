@@ -68,38 +68,34 @@ enum DocDecor {
         ])
     }
 
-    /// An inline SF Symbol, the attachment-based equivalent of a SwiftUI
-    /// `Image(systemName:)` leaf -- for the one case in these documents
-    /// where a plain Unicode stand-in (TrustGlyph.character's own documented
-    /// reason: "SF Symbols cannot appear inside an AttributedString") is not
-    /// good enough, because the owner wants this mark visually DISTINCT from
-    /// the quiet trust/status glyphs beside it, not a differently-shaped
-    /// character in the same family (docs/design-roadmap-pin-sort.md,
-    /// coordinator review: a colored emoji read as loud/inconsistent with
-    /// "trust glyphs are subtle"). Tinted via the modern palette symbol
-    /// configuration (never raw emoji color), vertically centered on the
-    /// surrounding font's cap height so it sits level with adjacent text
-    /// instead of AppKit's default (frequently high) attachment baseline.
-    static func symbolRun(_ name: String, color: NSColor, font: NSFont,
-                          link: URL? = nil) -> NSAttributedString {
-        let pointSize = max(8, font.pointSize - 1)
-        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
-            .applying(.init(paletteColors: [color]))
-        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config) else { return NSAttributedString() }
-        let attachment = NSTextAttachment()
-        attachment.image = img
-        let size = img.size
-        attachment.bounds = CGRect(x: 0, y: (font.capHeight - size.height) / 2,
-                                   width: size.width, height: size.height)
-        let out = NSMutableAttributedString(attachment: attachment)
-        var attrs: [NSAttributedString.Key: Any] = [:]
-        if let link { attrs[.link] = link }
-        if !attrs.isEmpty {
-            out.addAttributes(attrs, range: NSRange(location: 0, length: out.length))
-        }
-        return out
-    }
+    // An inline SF Symbol (NSTextAttachment) was tried here for the pin mark
+    // (docs/design-roadmap-pin-sort.md, coordinator review round 1:
+    // `pin.fill`, never an emoji) and REMOVED after convicting a real AppKit
+    // layout bug, not merely a style preference (coordinator review round
+    // 2, 2026-10-22). Evidence: COMMANDEM_DEBUG_DOCHEIGHT=1 against a real
+    // `make snapshots` run logged the editor.head document (containing this
+    // attachment) measured TWICE on the SAME (NSLayoutManager,
+    // NSTextContainer) pair during one SwiftUI width-negotiation pass --
+    // correctly at w=532 (h=162) and then, after an UNRELATED sibling
+    // DecoratedDocInlineView (the campaigns document, which ALSO carried a
+    // pin.fill attachment) ran its own layout pass in between, incorrectly
+    // at w=515 (h=12 -- `usedRect` reporting ZERO laid-out glyphs for a
+    // non-empty document). DecoratedDocInlineView's per-width `heights`
+    // cache then PERSISTED that wrong zero answer, so SwiftUI allocated
+    // almost no vertical space for the Missions document and the following
+    // "Done" section was drawn on top of it (v2-21q). The formula itself is
+    // innocent (DocHeightTests' own suite, plus an isolated single-shot
+    // measurement of this exact pinned-mission content, both proved
+    // correct); a SYNTHETIC two-document interleave in a unit test did not
+    // reproduce it either, which is consistent with a live-NSTextView /
+    // real-window-hierarchy TextKit quirk specific to attachments, not a
+    // bug in this file's own code the unit layer can see. This is exactly
+    // the risk TrustGlyph.character's own doc comment already named
+    // ("SF Symbols cannot appear inside an AttributedString") -- the
+    // pin mark now follows that same established, measured-safe pattern
+    // instead (see RoadmapView's pinGlyph character below). Removed rather
+    // than kept-with-a-warning: it had no other caller, and a known-unsafe
+    // helper left in place is a future footgun, not a convenience.
 
     /// A blank run that paints as a progress bar. Uses figure-space glyphs so
     /// the bar has width without carrying visible text.
