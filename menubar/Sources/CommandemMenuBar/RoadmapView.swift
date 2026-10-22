@@ -3763,7 +3763,7 @@ struct RoadmapView: View {
                     }
                     if let ref = (step.run_ref?.isEmpty == false ? step.run_ref : step.receipt_ref),
                        !ref.isEmpty {
-                        Button("Replay run") {
+                        Button(ProductWorkspace.replay.title) {
                             model.pendingReplayRunID = ref
                             model.pendingWindowCommand = "replay"
                         }
