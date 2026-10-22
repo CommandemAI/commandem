@@ -8,6 +8,17 @@ final class ProjectNewsSessions {
     static let shared = ProjectNewsSessions()
     static let maximumSessions = 2 // includes physically retiring readers
     static let maximumVisibleSubscriptions = 16
+    /// The most rows the production reader ever asks the backend for.
+    /// Raised from the original 5 (coordinator review, 2026-10-22): a
+    /// half-pane news region can now be tall enough to actually need more
+    /// than 5 rows (`ProjectNewsCard.maxRows`), and asking for only 5 would
+    /// leave it showing the same 5 rows with empty space below them no
+    /// matter how much room `ProjectNewsAllocation.height` gives it. ONLY
+    /// `.shared`'s default factory below uses this -- every test fixture
+    /// constructs its OWN `ProjectNewsSessions(makeReader:)` with an
+    /// explicit reader, so this is scoped to the real app, not the test
+    /// suite's many hardcoded `limit == 5` assertions.
+    static let newsRowLimit = 20
 
     typealias ReaderFactory = (_ executable: String, _ project: String) -> ProjectNewsReader
 
@@ -50,7 +61,9 @@ final class ProjectNewsSessions {
     var visibleSubscriptionCount: Int { entries.values.reduce(0) { $0 + $1.tokens.count } }
 
     init(makeReader: ReaderFactory? = nil) {
-        self.makeReader = makeReader ?? { executable, _ in ProjectNewsReader(executable: executable) }
+        self.makeReader = makeReader ?? { executable, _ in
+            ProjectNewsReader(executable: executable, limit: Self.newsRowLimit)
+        }
     }
 
     /// Busy is an immediate, mount-local refusal. No waiter, timer, queue or

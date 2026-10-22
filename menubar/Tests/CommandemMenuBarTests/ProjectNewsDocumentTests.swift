@@ -23,13 +23,13 @@ final class ProjectNewsDocumentTests: XCTestCase {
     func testSameSnapshotKeepsTheExactDocumentUntilExplicitReplacement() throws {
         let memo = ProjectNewsDocumentMemo()
         let one = try snapshot("one", title: "Original")
-        let original = memo.text(for: one, rows: one.rows, filterKey: "k")
+        let original = memo.text(for: one, rows: one.rows, maxRows: 5, filterKey: "k")
         for _ in 0..<25 {
             let again = try snapshot("one", title: "Digest is the equality token")
-            XCTAssertTrue(memo.text(for: again, rows: again.rows, filterKey: "k") === original)
+            XCTAssertTrue(memo.text(for: again, rows: again.rows, maxRows: 5, filterKey: "k") === original)
         }
         let two = try snapshot("two", title: "Changed")
-        let next = memo.text(for: two, rows: two.rows, filterKey: "k")
+        let next = memo.text(for: two, rows: two.rows, maxRows: 5, filterKey: "k")
         XCTAssertFalse(next === original)
         XCTAssertTrue(next.string.contains("Changed"))
         XCTAssertFalse(original.string.contains("Changed"))
@@ -38,16 +38,35 @@ final class ProjectNewsDocumentTests: XCTestCase {
     func testAFilterKeyChangeInvalidatesTheMemoLikeASnapshotChangeDoes() throws {
         let memo = ProjectNewsDocumentMemo()
         let value = try snapshot("one", title: "Original")
-        let allRows = memo.text(for: value, rows: value.rows, filterKey: "all")
-        let sameRowsDifferentKey = memo.text(for: value, rows: value.rows, filterKey: "attention")
+        let allRows = memo.text(for: value, rows: value.rows, maxRows: 5, filterKey: "all")
+        let sameRowsDifferentKey = memo.text(for: value, rows: value.rows, maxRows: 5, filterKey: "attention")
         XCTAssertFalse(allRows === sameRowsDifferentKey,
                        "a filter change must invalidate the cache even when the snapshot id is unchanged")
+    }
+
+    func testMaxRowsChangeInvalidatesTheMemoLikeASnapshotChangeDoes() throws {
+        let memo = ProjectNewsDocumentMemo()
+        let value = try snapshot("one", title: "Original", count: 12)
+        let five = memo.text(for: value, rows: value.rows, maxRows: 5, filterKey: "k|5")
+        let ten = memo.text(for: value, rows: value.rows, maxRows: 10, filterKey: "k|10")
+        XCTAssertFalse(five === ten,
+                       "a maxRows change (e.g. a window resize) must invalidate the cache like a filter change does")
+        XCTAssertEqual(Set(linkIndices(five)).count, 5)
+        XCTAssertEqual(Set(linkIndices(ten)).count, 10)
+    }
+
+    private func linkIndices(_ text: NSAttributedString) -> [Int] {
+        var urls: [URL] = []
+        text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { link, _, _ in
+            if let url = link as? URL { urls.append(url) }
+        }
+        return urls.compactMap { Int($0.lastPathComponent) }
     }
 
     func testPhysicalDocumentBoundAndOpaqueLinksDoNotExpandLegacyIdentity() throws {
         let long = String(repeating: "e\u{0301}", count: 100_000) + "\n\rInjected row\0"
         let value = try snapshot("bounded", title: long)
-        let text = ProjectNewsDocumentMemo().text(for: value, rows: value.rows, filterKey: "k")
+        let text = ProjectNewsDocumentMemo().text(for: value, rows: value.rows, maxRows: 5, filterKey: "k")
         XCTAssertLessThanOrEqual(text.string.utf8.count, 8192)
         XCTAssertEqual(text.string.filter { $0 == "\n" }.count, 10)
         var urls: [URL] = []

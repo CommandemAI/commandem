@@ -21,13 +21,13 @@ final class ProjectNewsSampleTests: XCTestCase {
 
     func testNormalPrimaryFullLightInitialCapture() async throws {
         try await sample(name: "normal-primary-full-light", placement: .primary,
-                         width: 920, height: 700, dark: false, expectedNews: 180)
+                         width: 920, height: 700, dark: false)
     }
 
     func testShortGlanceDarkInitialCapture() async throws {
         // Real split geometry: (649 - 9pt divider) / 2 = 320pt companion.
         try await sample(name: "short-glance-dark", placement: .companionGlance,
-                         width: 649, height: 380, dark: true, expectedNews: 48)
+                         width: 649, height: 380, dark: true)
     }
 
     /// One extra image only: admit caption pixels and mapping, never perform an action.
@@ -450,7 +450,7 @@ final class ProjectNewsSampleTests: XCTestCase {
     }
 
     private func sample(name: String, placement: ProjectNewsMountedFixture.Placement,
-                        width: CGFloat, height: CGFloat, dark: Bool, expectedNews: CGFloat) async throws {
+                        width: CGFloat, height: CGFloat, dark: Bool) async throws {
         guard let path = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_CAPTURE_DIR"], !path.isEmpty else {
             throw XCTSkip("first two mounted images require an explicit private COMMANDEM_NEWS_CAPTURE_DIR")
         }
@@ -504,6 +504,16 @@ final class ProjectNewsSampleTests: XCTestCase {
                 return reader.currentTask == nil && (try? self.geometry(fixture)) != nil
             }
             let observed = try geometry(fixture)
+            // Derived, not hand-guessed (coordinator review, 2026-10-22): a
+            // hardcoded pixel value here went stale the moment
+            // ProjectNewsAllocation.height's FORMULA changed, twice, in one
+            // day (180 fixed -> half+floor -> half only). The real window
+            // chrome this harness measures via `observed.available` is the
+            // ground truth; computing the expectation FROM it, the same way
+            // the "allocation_matches_available_mode" check below already
+            // does, means a future formula change can never leave this
+            // specific number stale again.
+            let expectedNews = ProjectNewsAllocation.height(available: observed.available)
             let calls = fixture.script.calls.map { call -> [String: Any] in
                 ["id": call.id, "project": call.project, "project_utf8": Array(call.project.utf8),
                  "executable": call.executable, "limit": call.limit, "reader_index": call.readerIndex]
@@ -524,8 +534,17 @@ final class ProjectNewsSampleTests: XCTestCase {
                 "duplicate_source_ids_preserved": Set(reader.displayed?.rows.map { $0.event.id } ?? []).count == 1,
                 "unknown_kind_retained": reader.displayed?.rows.first?.event.kind == "future_fixture_kind",
                 "receivers_completed": fixture.script.pendingCount == 0,
+                // expectedNews is now DERIVED from observed.available (see
+                // its own comment above), so this compares two
+                // INDEPENDENTLY obtained quantities: the REAL rendered box
+                // height vs. what the pure formula says it should be given
+                // the REAL measured available space -- still a meaningful
+                // check (a rendering/layout bug could make them diverge).
+                // The prior sibling check here ("allocation_matches_
+                // available_mode") became tautological under this change
+                // (it compared the formula's own output to itself) and was
+                // removed rather than kept as dead weight.
                 "exact_news_allocation": abs(observed.news.height - expectedNews) <= 0.5,
-                "allocation_matches_available_mode": ProjectNewsAllocation.height(available: observed.available) == expectedNews,
                 "mission_clip_at_least_96_points": observed.mission.height >= 96,
                 "news_contained_in_actual_pane": observed.pane.insetBy(dx: -0.5, dy: -0.5).contains(observed.news),
                 "mission_clip_contained_in_actual_pane": observed.pane.insetBy(dx: -0.5, dy: -0.5).contains(observed.mission),

@@ -132,19 +132,57 @@ final class ProjectNewsTextTests: XCTestCase {
         XCTAssertNil(ProjectNewsText.sourceURL(multibyte))
     }
 
-    func testAllocationThresholdsLeave240PointsBeforePanePaddingAndControls() {
-        let cases: [(CGFloat, CGFloat)] = [(-1, 0), (0, 0), (CGFloat(288).nextDown, 0),
-                                           (288, 48), (CGFloat(420).nextDown, 48),
-                                           (420, 180), (640, 180)]
+    // Owner request 2026-10-21: "the project news section is too small, it
+    // should be half the size." Below the hidden floor (288) nothing shows;
+    // in the compact band (288..<420) the small fixed strip is unchanged.
+    // At and above 420, news claims exactly HALF the available height,
+    // floored at `expandedFloor` (101, one above ProjectNewsCard's own
+    // `height < 100` compact threshold) so the half rule can never
+    // accidentally flip the card into compact mode.
+    //
+    // REVISED (coordinator review, same day): an earlier version also
+    // reserved a `minimumRoadmapHeight` floor for the Roadmap content below
+    // news (480pt, raised from 240pt after a mounted-fixture OCR probe
+    // showed the "Add task..." field pushed below the fold). That floor
+    // halved the box right back down at typical window sizes, defeating the
+    // owner's actual ask -- the Roadmap content below news is a normal
+    // scrolling document, not a fixed region that runs out of room, so a
+    // control below the fold is reachable by scrolling. Dropped entirely;
+    // the rule is now the simple one below.
+    func testAllocationThresholdsClaimExactlyHalfAboveCompactFloor() {
+        let cases: [(CGFloat, CGFloat)] = [
+            (-1, 0), (0, 0), (CGFloat(288).nextDown, 0),
+            (288, 48), (CGFloat(420).nextDown, 48),
+            (420, 210),      // half: available/2.
+            (500, 250),
+            (800, 400),      // a typical primary/companionFull window.
+            (1100, 550),     // a tall window.
+            (2000, 1000),
+        ]
         for (available, expected) in cases {
             let height = ProjectNewsAllocation.height(available: available)
-            XCTAssertEqual(height, expected)
+            XCTAssertEqual(height, expected, "available \(available)")
             XCTAssertTrue(height.isFinite)
             XCTAssertGreaterThanOrEqual(height, 0)
-            if height > 0 { XCTAssertGreaterThanOrEqual(available - height, 240) }
+        }
+        // It must be exactly half everywhere the expanded rule applies --
+        // not merely "bigger than before".
+        for available: CGFloat in [420, 500, 800, 1100, 2000, 4000] {
+            XCTAssertEqual(ProjectNewsAllocation.height(available: available), available / 2,
+                            "available \(available) should get exactly half")
+        }
+        // Never compact (ProjectNewsCard's own `height < 100` threshold)
+        // once `available` clears `compactFloor` -- the expandedFloor
+        // regression guard from the earlier lane's `.companionGlance` find.
+        // At `available == 420` half is already 210, well above the floor;
+        // the floor only matters if a future change reintroduces a clamp
+        // that can push the result back down.
+        for available: CGFloat in [420, 500, 800, 1100, 2000] {
+            XCTAssertGreaterThanOrEqual(ProjectNewsAllocation.height(available: available), 100)
         }
         XCTAssertEqual(ProjectNewsAllocation.height(available: .nan), 0)
         XCTAssertEqual(ProjectNewsAllocation.height(available: -.infinity), 0)
+        XCTAssertEqual(ProjectNewsAllocation.height(available: .infinity), 0)
     }
 
     private func physicalViolations(value: String, truncated: Bool, visits: Int, cap: Int) -> [String] {

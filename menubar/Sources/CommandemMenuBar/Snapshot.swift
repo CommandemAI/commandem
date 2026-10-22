@@ -3133,6 +3133,46 @@ enum Snapshot {
             }
             return ProjectNewsViewConfiguration(sessions: sessions, visibility: .attachedForTesting)
         }
+        // Twelve realistic rows (coordinator review, 2026-10-22): the
+        // significance fixture above has only 3 rows specifically to
+        // exercise the significance/dimming heuristic, which can never
+        // visually prove the half-pane row-count change (ProjectNewsCard.
+        // maxRows) -- a bigger box showing the SAME 3 rows plus empty space
+        // looks identical to a bug. This fixture seeds enough rows (well
+        // under ProjectNewsSessions.newsRowLimit, the reader's own request
+        // cap) that 21i/21j below can visibly show MORE of them than the
+        // old fixed-180pt box (which only ever fit ~4-5) ever could.
+        func newsRegionManyRowsFixture(executable: String) -> ProjectNewsViewConfiguration {
+            let titles = [
+                "feat: ship the new retry policy", "docs: refresh the README install steps",
+                "build failed", "fix: close the dangling file handle on retry",
+                "perf: cache the parsed manifest between runs", "chore: bump the pinned toolchain version",
+                "test: cover the empty-registry edge case", "refactor: extract the shared validation helper",
+                "docs: document the new allocation formula", "fix: handle a nil executable path gracefully",
+                "feat: add a dismiss affordance to the banner", "check passed",
+            ]
+            let events: [[String: Any]] = titles.enumerated().map { index, title in
+                ["id": "\(index + 1)", "kind": title == "check passed" || title == "build failed" ? "check" : "commit",
+                 "project": "Commandem", "ts": "2026-10-20T\(String(format: "%02d", 16 - index)):00:00Z",
+                 "title": title, "ok": title != "build failed"]
+            }
+            let value: [String: Any] = [
+                "project": "Commandem", "snapshot_id": "snap-many-rows",
+                "observed_from": "2026-10-20T04:00:00Z", "observed_at": "2026-10-20T16:00:01Z",
+                "refresh_ms": 15000, "coverage": "recent_retained_snapshot", "older": "not_supported",
+                "limit": ProjectNewsSessions.newsRowLimit, "git_commit_limit": 10,
+                "count": events.count, "events": events,
+            ]
+            let bytes = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data()
+            let sessions = ProjectNewsSessions { executable, _ in
+                ProjectNewsReader(executable: executable, limit: ProjectNewsSessions.newsRowLimit,
+                    runner: { _, _, _ in
+                        ProjectNewsTransport.Result(output: bytes, exitCode: 0, failure: nil,
+                                                    launched: false, childTerminated: false, descriptorsClosed: true)
+                    })
+            }
+            return ProjectNewsViewConfiguration(sessions: sessions, visibility: .attachedForTesting)
+        }
         trace("news-region-significance")
         shot("news-region-significance", into: dir, size: CGSize(width: 420, height: 220)) {
             ProjectNewsRegion(project: "Commandem", executable: "/private/snapshot-only",
@@ -3145,6 +3185,56 @@ enum Snapshot {
                               height: 220, configuration: newsRegionSignificanceFixture(executable: "/private/snapshot-only"))
                 .padding()
                 .preferredColorScheme(.light)
+        }
+
+        // Proves the ProjectNewsAllocation half-height rule (owner request
+        // 2026-10-21) AND the maxRows row-count scaling (coordinator review,
+        // 2026-10-22) visually, at a typical pane height and a tall one.
+        //
+        // NOT composed through the full RoadmapView (an earlier version of
+        // this case was, and it rendered the "Commandem isn't available
+        // yet" fallback instead of real news every time): Snapshot.swift's
+        // fixture model deliberately sets `m.commandemPath = nil` (see
+        // `fixtureModel()`, "dispatch inert; panes show their static
+        // layout"), and RoadmapView always passes `model.commandemPath` as
+        // the news region's `executable`, so `ProjectNewsSessions.acquire`
+        // hits its `guard let executable else { return .unavailable(.
+        // missingExecutable) }` immediately -- no `newsConfiguration`
+        // override can reach past that, because RoadmapView builds the
+        // scope key from `model.commandemPath`, not from anything this
+        // preview controls. Rather than change RoadmapView.swift's layout
+        // (owned by a concurrent lane) to thread through an override, this
+        // renders the SAME real `ProjectNewsRegion` standalone -- the exact
+        // pattern `news-region-significance` above already uses
+        // successfully -- sized by calling the real
+        // `ProjectNewsAllocation.height(available:)` for each window
+        // height (minus a header/divider estimate matching RoadmapView's
+        // own chrome), so the proof is the real allocation + row-count
+        // logic, just not nested inside the full pane.
+        let headerEstimate: CGFloat = 60
+        trace("21i-roadmap-with-news-typical-dark")
+        shot("21i-roadmap-with-news-typical-dark", into: dir, size: CGSize(width: 560, height: 700)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Label("Roadmap", systemImage: "map").font(.headline).padding(.bottom, 8)
+                ProjectNewsRegion(project: "Commandem", executable: "/private/snapshot-only",
+                    height: ProjectNewsAllocation.height(available: 700 - headerEstimate),
+                    configuration: newsRegionManyRowsFixture(executable: "/private/snapshot-only"))
+                Spacer(minLength: 0)
+            }
+            .padding().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .preferredColorScheme(.dark)
+        }
+        trace("21j-roadmap-with-news-tall-dark")
+        shot("21j-roadmap-with-news-tall-dark", into: dir, size: CGSize(width: 560, height: 1100)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Label("Roadmap", systemImage: "map").font(.headline).padding(.bottom, 8)
+                ProjectNewsRegion(project: "Commandem", executable: "/private/snapshot-only",
+                    height: ProjectNewsAllocation.height(available: 1100 - headerEstimate),
+                    configuration: newsRegionManyRowsFixture(executable: "/private/snapshot-only"))
+                Spacer(minLength: 0)
+            }
+            .padding().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .preferredColorScheme(.dark)
         }
 
         trace("21f-roadmap-lanes")

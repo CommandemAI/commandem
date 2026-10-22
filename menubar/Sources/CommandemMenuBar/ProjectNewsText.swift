@@ -1,12 +1,42 @@
 import Foundation
 
 enum ProjectNewsAllocation {
+    /// Below this, there is no room for a readable news strip at all.
+    private static let hiddenFloor: CGFloat = 288
+    /// Below this, show only the small fixed compact strip.
+    private static let compactFloor: CGFloat = 420
+    private static let compactHeight: CGFloat = 48
+    /// `ProjectNewsCard` reads `compact: height < 100` (ProjectNewsRegion.swift)
+    /// to decide whether to render the real scrollable news document or a
+    /// one-line summary strip with no document at all. ONE point above that
+    /// threshold, named so the two call sites can't silently drift apart.
+    private static let expandedFloor: CGFloat = 101
+
     /// The available region excludes the existing Roadmap header. These are
     /// proposal-driven allocations, never document fitting-size measurements.
+    ///
+    /// Owner request 2026-10-21: "the project news section is too small, it
+    /// should be half the size." At and above `compactFloor`, news claims
+    /// HALF of the available pane height, floored at `expandedFloor` so the
+    /// half rule can never accidentally flip the card into compact mode.
+    ///
+    /// REVISED (coordinator review, same day): an earlier version of this
+    /// also reserved a `minimumRoadmapHeight` floor for the Roadmap content
+    /// below news, discovered necessary because a mounted-fixture OCR probe
+    /// showed the "Add task..." field pushed below the fold at a smaller
+    /// floor. That floor is DROPPED here: the Roadmap content below news is
+    /// a normal scrolling document (`RoadmapView.body_`'s `ScrollView`), not
+    /// a fixed-height region that can run out of room -- a control below the
+    /// fold is reachable by scrolling, same as any other list content. A
+    /// reserved floor that halves the box at typical window sizes
+    /// contradicted the owner's actual ask ("too small, make it half"), so
+    /// the simpler, truer-to-half rule stands: `available / 2`, floored only
+    /// at `expandedFloor` to stay out of compact mode.
     static func height(available: CGFloat) -> CGFloat {
-        if available >= 420 { return 180 }
-        if available >= 288 { return 48 }
-        return 0
+        guard available.isFinite else { return 0 }
+        if available < hiddenFloor { return 0 }
+        if available < compactFloor { return compactHeight }
+        return max(expandedFloor, available / 2)
     }
 }
 
