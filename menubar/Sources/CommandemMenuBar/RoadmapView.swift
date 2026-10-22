@@ -369,6 +369,18 @@ extension RoadmapView {
             let st = mission.status ?? "later"
             let isSel = idx == selected
             let cardStart = out.length
+            let pinnedFlag = mission.pinned ?? false
+
+            // Pin toggle (docs/design-roadmap-pin-sort.md): ALWAYS present and
+            // clickable (colored to show state), mirroring the campaign
+            // glance row's own "mpin" run and missionHeader's live-row pin
+            // button -- so the document, not just the selected row, can pin
+            // a mission. `order` already has pinned missions floated to the
+            // top (RoadmapSortMenu, applied before this function ever sees
+            // the list); this glyph only shows/toggles state, never reorders.
+            out.append(run("\u{1F4CC} ", small,
+                           pinnedFlag ? .controlAccentColor : .tertiaryLabelColor,
+                           link: glanceLink("pin", idx)))
 
             // Status pill -- tap cycles it.
             let pill = NSMutableAttributedString(
@@ -3253,6 +3265,11 @@ struct RoadmapView: View {
                     }
                 case "status":
                     Task { await cycleStatusInEditor(a) }
+                case "pin":
+                    // docs/design-roadmap-pin-sort.md: the document's own pin
+                    // glyph, the same CLI round-trip the live row's pin
+                    // button and the campaign glance link both already use.
+                    Task { await togglePinMission(a) }
                 case "task":
                     if let b { Task { await cycleTask(a, b) } }
                 case "rmtask":
