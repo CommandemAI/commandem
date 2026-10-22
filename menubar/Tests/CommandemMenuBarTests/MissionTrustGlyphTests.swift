@@ -160,6 +160,93 @@ final class MissionTrustGlyphTests: XCTestCase {
         XCTAssertNil(m.step, "an older CLI that omits `step` entirely must decode to nil, never an error")
     }
 
+    // Coordinator review 2026-10-21: the unreached-step track dot ("◦",
+    // U+25E6) must stay legible and must NOT collide with TrustGlyph's own
+    // `unverified` shape ("○", U+25CB, a full-size open circle) -- two
+    // visually identical hollow circles sitting next to each other on one
+    // row would be exactly the kind of ambiguity this Mission removes
+    // elsewhere. Also pins that the old barely-visible "·" (U+00B7) is gone.
+    func testStepTrackDotsAreLegibleAndDistinctFromTheUnverifiedGlyph() {
+        let track = RoadmapView.missionStepTrackString(1) // build: 2 filled, 3 open
+        XCTAssertFalse(track.contains("\u{00B7}"), "the old thin middle dot must not reappear")
+        XCTAssertTrue(track.contains("\u{25E6}"), "an unreached step draws the legible hollow bullet")
+        XCTAssertEqual(track.filter { $0 == "\u{25CF}" }.count, 2, "step_index 1 fills exactly 2 of 5")
+        let unverifiedGlyph = TrustGlyph.character(for: TrustGlyph.forTrust(MissionTrustVocab.unverified.rawValue).shape)
+        XCTAssertFalse(track.contains(unverifiedGlyph),
+            "the track's own 'not reached' mark must never equal the unverified trust glyph")
+    }
+
+    // Coordinator review 2026-10-21: a DONE row used to lead with a green
+    // status checkmark, then -- right after it -- the trust glyph, which is
+    // ALSO a filled checkmark for `verified`. Two check-like marks with
+    // opposite meanings (stored "done" vs. real "verified") on one row was
+    // exactly the done==verified confusion this Mission removes. The "Done
+    // (N)" section header already states status; the trust glyph is now
+    // the ONLY check-shaped mark on a done row.
+    func testDoneDocHasNoLeadingStatusCheckmarkBesideTheTrustGlyph() {
+        let m = RoadmapMission(title: "shipped", status: "done", note: nil, campaign: nil,
+                                step: MissionStepJSON(step: "land", step_index: 3, trust: "verified", source: "gate"))
+        let s = String(RoadmapView.doneDocText([m], order: [0]).text.characters)
+        XCTAssertEqual(s.filter { $0 == "\u{2713}" }.count, 1,
+            "exactly ONE checkmark on the row -- the trust glyph's, not a duplicated status glyph")
+    }
+
+    // Same rule applied to openDocText (kept in lockstep though confirmed
+    // dead at runtime, see missionProgressRunNS's doc comment): a "done"
+    // status mission skips its own checkmark-shaped status glyph so it
+    // never doubles up with a `verified` trust glyph.
+    func testOpenDocSkipsTheStatusCheckmarkForADoneMission() {
+        let m = RoadmapMission(title: "shipped", status: "done", note: nil, campaign: nil,
+                                step: MissionStepJSON(step: "land", step_index: 3, trust: "verified", source: "gate"))
+        let s = String(RoadmapView.openDocText([m], order: [0]).characters)
+        XCTAssertEqual(s.filter { $0 == "\u{2713}" }.count, 1)
+    }
+
+    // receiptDisplayLabel (coordinator review 2026-10-21): the label text
+    // must itself say what the row's color means -- a bare "done" rendered
+    // red/orange/green with no explanation was the exact confusion this
+    // Mission removes. Each of the 5 receipt-reachable trust states gets
+    // its own short phrase; a non-done/verified stop reason (budget,
+    // killed, ...) is untouched.
+    func testReceiptDisplayLabelNamesWhatTheColorMeans() {
+        let verifiedByGate = receipt(#"""
+        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
+         "gate":{"status":"passed"}}
+        """#)
+        let verifiedByTests = receipt(#"""
+        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z",
+         "graded":"pass"}
+        """#)
+        let hollowCheck = receipt(#"""
+        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z",
+         "vacuous_verify":true}
+        """#)
+        let gateFailed = receipt(#"""
+        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
+         "gate":{"status":"rejected"}}
+        """#)
+        let notVerified = receipt(#"""
+        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z"}
+        """#)
+        XCTAssertEqual(receiptDisplayLabel(verifiedByGate), "verified - outcome gate")
+        XCTAssertEqual(receiptDisplayLabel(verifiedByTests), "verified - project tests")
+        XCTAssertEqual(receiptDisplayLabel(hollowCheck), "done - hollow check")
+        XCTAssertEqual(receiptDisplayLabel(gateFailed), "done - gate failed")
+        XCTAssertEqual(receiptDisplayLabel(notVerified), "done - not verified")
+        // Every label distinct -- no two different colors sharing one word.
+        let labels = Set([verifiedByGate, verifiedByTests, hollowCheck, gateFailed, notVerified]
+            .map(receiptDisplayLabel))
+        XCTAssertEqual(labels.count, 5)
+    }
+
+    func testReceiptDisplayLabelLeavesOtherStopReasonsUntouched() {
+        let budget = receipt(#"""
+        {"project":"P","task":"t","kind":"autopilot","reason":"budget","finished_at":"2026-10-21T00:00:00Z"}
+        """#)
+        XCTAssertEqual(receiptDisplayLabel(budget), budget.reasonLabel)
+        XCTAssertEqual(receiptDisplayLabel(budget), "budget cap")
+    }
+
     // MissionStatusPalette (the SCHEDULING-status axis, deliberately
     // distinct from trust): pins the ONE canonical mapping every view now
     // routes through, so a future per-view drift is caught here instead of

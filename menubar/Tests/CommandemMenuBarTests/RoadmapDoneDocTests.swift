@@ -71,10 +71,39 @@ final class RoadmapDoneDocTests: XCTestCase {
         XCTAssertTrue(firstLine.contains("\u{2026}"), "truncation visible, never silent")
     }
 
+    // Mission m-fed79cd3 coordinator review (2026-10-21): before the trust
+    // glyph existed, doneDocText always drew its OWN "done" status
+    // checkmark colored StatusPalette.good -- this test originally pinned
+    // that. Once the trust glyph landed, a done row showed BOTH that
+    // status checkmark AND the trust glyph's own filled check for
+    // `verified` -- two check-shaped marks on one row, exactly the
+    // confusion the coordinator sent the work back over. The status
+    // checkmark is gone now (the "Done (N)" section header already states
+    // status); the trust glyph is the row's only check-shaped mark, and
+    // for a `verified` Mission it carries the SAME StatusPalette.good
+    // color this test originally pinned -- so the intent survives through
+    // the trust axis instead of the status axis.
     func testDoneDocGlyphCarriesStatusColor() {
-        let doc = RoadmapView.doneDocText([mission("x", "done")], order: [0])
+        let verified = RoadmapMission(title: "x", status: "done", note: nil, campaign: nil,
+            step: MissionStepJSON(step: "land", step_index: 3, trust: "verified", source: "gate"))
+        let doc = RoadmapView.doneDocText([verified], order: [0])
         XCTAssertTrue(doc.text.runs.contains { $0.foregroundColor == StatusPalette.good },
-                      "the checkmark carries the done color as an attribute run")
+                      "the trust glyph's filled check carries the done/verified color as an attribute run")
+        XCTAssertEqual(String(doc.text.characters).filter { $0 == "\u{2713}" }.count, 1,
+                      "exactly one checkmark -- the status checkmark no longer renders separately")
+    }
+
+    // Companion case, recorded so a future reader does not mistake this
+    // for an accidental regression: a done Mission with NO step data (an
+    // older CLI, or one missionstep.Derive could not compute) now renders
+    // NO checkmark at all -- the done-status glyph this suite used to draw
+    // unconditionally is gone, and there is no trust glyph to show in its
+    // place without evidence. The "Done (N)" section header still states
+    // status either way.
+    func testDoneDocHasNoCheckmarkWhenNoStepDataExists() {
+        let doc = RoadmapView.doneDocText([mission("x", "done")], order: [0])
+        XCTAssertFalse(String(doc.text.characters).contains("\u{2713}"),
+                      "no trust step means no check-shaped mark to show")
     }
 
     func testDeepLinkedCompletedMissionGetsOneBoundedFocusRow() {

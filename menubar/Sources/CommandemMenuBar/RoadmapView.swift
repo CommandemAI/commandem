@@ -2471,6 +2471,23 @@ struct RoadmapView: View {
         missionQueryFocused = false
     }
 
+    /// The step track's characters: filled "●" through the derived step
+    /// index, a small hollow bullet "◦" beyond it. Coordinator review
+    /// (Mission m-fed79cd3): the original "·" (a thin middle dot, U+00B7)
+    /// for an unreached step read as barely-there at a glance; "◦" (white
+    /// bullet, U+25E6) stays exactly as quiet in intent (no fill = nothing
+    /// earned yet) while staying a real, legible shape -- and deliberately
+    /// NOT the full-size open circle "○" `TrustGlyph` uses for `unverified`,
+    /// so an unreached track step never reads as the SAME mark as the
+    /// unverified trust glyph sitting right next to it.
+    static func missionStepTrackString(_ stepIndex: Int) -> String {
+        var track = ""
+        for i in 0..<MissionStepVocab.allCases.count {
+            track += i <= stepIndex ? "\u{25CF}" : "\u{25E6}"
+        }
+        return track
+    }
+
     /// The compact step-track + trust glyph for a document-rendered Mission
     /// row (Mission m-fed79cd3 Slice 5): a small 5-dot track (filled up to
     /// the derived step index, open beyond it) followed by ONE colored
@@ -2491,15 +2508,12 @@ struct RoadmapView: View {
     /// `openDocText`/`openDocSegment` (kept in lockstep and unit-tested,
     /// but confirmed DEAD at runtime -- see `missionProgressRunNS`'s doc
     /// comment below for how that was found and what the actual live
-    /// open-missions surface is).
+    /// open-missions surface is). This run inherits the HOST Text's own
+    /// `.font()` (both live call sites use `.callout`), so it is already
+    /// legible at body size without an explicit per-run font.
     static func missionProgressRun(_ step: MissionStepJSON?) -> AttributedString {
         guard let step else { return AttributedString() }
-        let total = MissionStepVocab.allCases.count
-        var track = ""
-        for i in 0..<total {
-            track += i <= step.step_index ? "\u{25CF}" : "\u{00B7}"
-        }
-        var out = AttributedString(track + " ")
+        var out = AttributedString(Self.missionStepTrackString(step.step_index) + " ")
         out.foregroundColor = .secondary
 
         let (shape, color) = TrustGlyph.forTrust(step.trust)
@@ -2535,24 +2549,27 @@ struct RoadmapView: View {
     /// as a native hover tooltip, no live-row fallback required.
     static func missionProgressRunNS(_ step: MissionStepJSON?) -> NSAttributedString {
         guard let step else { return NSAttributedString() }
-        let total = MissionStepVocab.allCases.count
-        var track = ""
-        for i in 0..<total {
-            track += i <= step.step_index ? "\u{25CF}" : "\u{00B7}"
-        }
+        let track = Self.missionStepTrackString(step.step_index)
         let (shape, color) = TrustGlyph.forTrust(step.trust)
         var tip = step.why
         if let reasons = step.reasons, !reasons.isEmpty {
             tip += "\n" + reasons.joined(separator: "; ")
         }
+        // Coordinator review (Mission m-fed79cd3): these were 10/11pt against
+        // an ~12-13pt surrounding row (editorDoc's EditorDocStyle.bodySize
+        // default is 13, its own "#idx" run is bodySize-1) and read as
+        // "very small" next to the pill/number/title. The track now matches
+        // the "#idx" run's size exactly; the trust glyph is a point larger
+        // and bold -- it is the PRIMARY signal on the row and must read at
+        // a glance, not merely be present.
         let out = NSMutableAttributedString()
         out.append(NSAttributedString(string: "  " + track, attributes: [
-            .font: NSFont.systemFont(ofSize: 10),
+            .font: NSFont.systemFont(ofSize: 12),
             .foregroundColor: NSColor.secondaryLabelColor,
             .toolTip: tip,
         ]))
         out.append(NSAttributedString(string: " " + TrustGlyph.character(for: shape), attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: 13, weight: .bold),
             .foregroundColor: NSColor(color),
             .toolTip: tip,
         ]))
@@ -2570,9 +2587,16 @@ struct RoadmapView: View {
             guard idx < missions.count else { continue }
             if !first { out += AttributedString("\n") }
             first = false
-            var glyph = AttributedString("\u{2713} ")
-            glyph.foregroundColor = StatusPalette.good
-            out += glyph
+            // NO leading done-status checkmark here (coordinator review,
+            // Mission m-fed79cd3): the "Done (N)" section header already
+            // states every row's status, and a row used to lead with a
+            // GREEN CHECK for "done" and then, right after it, the trust
+            // glyph -- which is ALSO a filled check for `verified`. Two
+            // check-like marks with opposite meanings on one row
+            // ("done" the stored status vs "verified" the real evidence)
+            // was exactly the done==verified confusion this Mission exists
+            // to remove. The trust glyph (missionProgressRun) is now the
+            // ONLY check-shaped mark on a done row.
             out += Self.missionProgressRun(missions[idx].step)
             var num = AttributedString("#\(idx + 1)  ")
             num.foregroundColor = .secondary
@@ -2698,9 +2722,17 @@ struct RoadmapView: View {
             first = false
             let mission = missions[idx]
 
-            var glyph = AttributedString(statusGlyph(mission.status) + " ")
-            glyph.foregroundColor = statusDocColor(mission.status)
-            out += glyph
+            // Same "no two check-marks" rule as doneDocText (coordinator
+            // review, Mission m-fed79cd3): `statusGlyph("done")` is itself
+            // a checkmark, so a done-status row here would duplicate the
+            // trust glyph's own filled-check for `verified`. now/next/later
+            // are circle-shaped glyphs with no such ambiguity and keep
+            // their status mark unchanged.
+            if mission.status != "done" {
+                var glyph = AttributedString(statusGlyph(mission.status) + " ")
+                glyph.foregroundColor = statusDocColor(mission.status)
+                out += glyph
+            }
             out += Self.missionProgressRun(mission.step)
 
             // THE WHOLE TITLE LINE IS THE TAP TARGET, not just the number.
