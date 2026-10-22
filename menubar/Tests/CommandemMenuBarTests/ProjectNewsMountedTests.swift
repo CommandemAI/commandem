@@ -290,6 +290,10 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
             try await fixture.settleUntil { (try? fixture.newsText()) != nil }
             let captureDir = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_FIELD_CAPTURE_DIR"]
                 .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            // Owner-approved half-pane news can push the selected mission's
+            // controls below the fold; scroll to reveal them the way a
+            // real user would (see scrollMissionEditor's own doc comment).
+            try fixture.scrollMissionEditor(toRevealMission: 1)
             let field = try await ProjectNewsTaskFieldOpener.open(fixture, opening: .initial, captureDir: captureDir)
             field.selectText(nil)
             let editor = try XCTUnwrap(fixture.window.fieldEditor(true, for: field) as? NSTextView)

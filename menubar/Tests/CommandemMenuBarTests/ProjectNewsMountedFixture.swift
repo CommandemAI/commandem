@@ -178,6 +178,59 @@ final class ProjectNewsMountedFixture {
             .filter { !$0.isEditable && $0.accessibilityIdentifier() != "project.news.document" }
     }
 
+    /// Scrolls the shared mission-editor NSScrollView the way a real user
+    /// would, by bringing the `commandem://mission/<missionIndex>` document
+    /// anchor into view via the actual AppKit `scrollToVisible(_:)` route
+    /// (never a synthetic offset/jump).
+    ///
+    /// Trigger (2026-10-22, coordinator review): a first attempt at this
+    /// regression tried to GUARANTEE the selected mission's own controls
+    /// (its "Add task…" row) stay on-screen without scrolling, by capping
+    /// how much height the owner-approved half-pane news allocation could
+    /// claim. Rejected: the owner's request was "project news should be
+    /// half the pane", not "half unless something below it would need to
+    /// scroll" -- the Roadmap content below news IS a normal scrolling
+    /// ScrollView (RoadmapView.body_), and a control below the fold is
+    /// reachable by scrolling, same as any other list content. The real
+    /// product contract was never "visible without scrolling"; the test
+    /// had baked in that assumption, so the test is what changes here, not
+    /// the layout.
+    ///
+    /// Scrolling to the SELECTED mission's own row directly isn't possible
+    /// -- it has no backing NSView of its own (a plain SwiftUI row, not an
+    /// NSViewRepresentable document). Scrolling to the NEXT mission's
+    /// document link instead works because that link IS backed by a real
+    /// NSTextView glyph range, and it sits immediately after the selected
+    /// row's trailing controls in document flow: `scrollToVisible(_:)`
+    /// scrolls the MINIMUM amount needed to reveal its target, so bringing
+    /// `missionIndex`'s link onscreen necessarily also reveals everything
+    /// between the previous visible bottom and that link -- which is
+    /// exactly the selected mission's own "Add task…" row.
+    func scrollMissionEditor(toRevealMission missionIndex: Int) throws {
+        for text in missionTexts where text.delegate is DecoratedDocInlineView.Coordinator {
+            guard let storage = text.textStorage, let layout = text.layoutManager,
+                  let container = text.textContainer else { continue }
+            var found: NSRange?
+            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                guard let url = value as? URL, url.scheme == "commandem", url.host == "mission",
+                      url.path == "/\(missionIndex)" else { return }
+                found = range
+                stop.pointee = true
+            }
+            guard let range = found else { continue }
+            let glyphRange = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let rect = layout.boundingRect(forGlyphRange: glyphRange, in: container)
+            guard text.scrollToVisible(rect) || text.enclosingScrollView != nil else {
+                throw Failure(description: "Actual installed mission/\(missionIndex) link has no enclosing scroll view to reveal it in")
+            }
+            settle()
+            print("news_mounted_scroll_to_reveal mission=\(missionIndex) rect=\(NSStringFromRect(rect)) "
+                + "scrolled=true clip_origin=\(NSStringFromPoint(text.enclosingScrollView?.contentView.bounds.origin ?? .zero))")
+            return
+        }
+        throw Failure(description: "No installed mission/\(missionIndex) document link found to scroll to")
+    }
+
     func liveDraftField(placeholder: String) throws -> NSTextField {
         let matches = views().compactMap { $0 as? NSTextField }
             .filter { $0.isEditable && $0.placeholderString == placeholder }
