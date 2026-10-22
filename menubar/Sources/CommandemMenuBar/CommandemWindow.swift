@@ -65,7 +65,7 @@ enum ProjectPrefs {
         "commandem.chatModel.codex.", "commandem.chatModel.gemini.",
         "commandem.chatAgent.", "commandem.chatPick.", "commandem.chatDraft.",
         "commandem.chatLastRead.", "commandem.chatAutoContinue.",
-        "commandem.defaultView.",
+        "commandem.defaultView.", "commandem.roadmapSort.",
     ]
 
     static func rename(from old: String, to new: String,

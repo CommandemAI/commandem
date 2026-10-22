@@ -1097,6 +1097,7 @@ struct SettingsWindowView: View {
         "commandem.chatPickByProvider.", // provider-specific session selections
         "commandem.chatDraft.",     // unsent composer drafts (user content)
         "commandem.chatUnsent.",    // unsent/held text restored after quit (state)
+        "commandem.roadmapSort.",  // per-project Roadmap pane sort mode (view state)
     ]
     static let resetKeepKeys: [String] = [
         "commandem.pinnedProjects", "commandem.hiddenProjects", // curation
@@ -1111,6 +1112,7 @@ struct SettingsWindowView: View {
         WebServerPrefs.keepAvailableKey,           // explicit network-access authorization
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
+        "commandem.planSort",                     // Plan board sort mode (view state)
         "commandem.plan.view", "commandem.plan.scope", // Plan workspace state
 		"commandem.experimentsSuite",              // one-shot deep-link navigation state
         NotificationCenterStore.seenDefaultsKey,       // notification state, not a preference

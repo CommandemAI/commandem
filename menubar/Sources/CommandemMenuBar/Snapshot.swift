@@ -2574,6 +2574,29 @@ enum Snapshot {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
+        // docs/design-roadmap-pin-sort.md: the Roadmap pane's own Sort menu,
+        // set to Priority, with two Missions pinned -- the eyeball check
+        // that the pinned glyph (📌) shows on the document rows and that a
+        // pinned Mission floats above its unpinned, lower-priority-number
+        // siblings. Dark, per the lane's own task.
+        trace("21q-roadmap-sort-pinned")
+        var sortPreviewMissions = rmPreview.missions
+        sortPreviewMissions[2].priority = 2       // "Editable per-project roadmaps" (now)
+        sortPreviewMissions[3].priority = 1       // "Roadmap campaigns in digest" (next)
+        sortPreviewMissions[3].pinned = true      // pinned despite a "next" (non-"now") status
+        sortPreviewMissions[4].pinned = true      // "Cross-project roadmap rollup" (later), no priority set
+        let sortPreview = RoadmapPreview(missions: sortPreviewMissions, passed: rmPreview.passed,
+                                         total: rmPreview.total, failing: rmPreview.failing,
+                                         campaigns: rmPreview.campaigns, next: rmPreview.next)
+        let priorRoadmapSort = UserDefaults.standard.string(forKey: "commandem.roadmapSort.Commandem")
+        UserDefaults.standard.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.roadmapSort.Commandem")
+        shot("21q-roadmap-sort-pinned", into: dir, size: CGSize(width: 560, height: 700)) {
+            RoadmapView(project: "Commandem", model: m, preview: sortPreview)
+                .preferredColorScheme(.dark)
+        }
+        if let priorRoadmapSort { UserDefaults.standard.set(priorRoadmapSort, forKey: "commandem.roadmapSort.Commandem") }
+        else { UserDefaults.standard.removeObject(forKey: "commandem.roadmapSort.Commandem") }
+
         // Board Messages are addressed project-to-project handoffs, visually
         // separate from native Comments and agent Chat. Mount the real pane with
         // a deterministic thread so its label, transport icon, and composer are
@@ -3515,6 +3538,25 @@ enum Snapshot {
             }
             .frame(width: 310, height: 430)
         }
+
+        // docs/design-roadmap-pin-sort.md: the Plan board's Sort menu, set to
+        // Priority, with two cards pinned -- the eyeball check that the
+        // Pinned group floats above the priority order (the toolbar's
+        // RoadmapSortMenuView + the per-card pin glyph in both the table row
+        // and the kanban card). Dark, per the lane's own task.
+        trace("23j-plan-sort-menu-pinned")
+        let priorPlanSort = UserDefaults.standard.string(forKey: "commandem.planSort")
+        UserDefaults.standard.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.planSort")
+        var pinnedBoardCards = boardCards
+        pinnedBoardCards[1].pinned = true // "web / Fuzzy search", priority nil -- would sort last unpinned
+        pinnedBoardCards[4].pinned = true // "api / Response caching", priority 3
+        shot("23j-plan-sort-menu-pinned", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: pinnedBoardCards,
+                             previewCampaigns: [], previewTasks: boardTasks)
+                .preferredColorScheme(.dark)
+        }
+        if let priorPlanSort { UserDefaults.standard.set(priorPlanSort, forKey: "commandem.planSort") }
+        else { UserDefaults.standard.removeObject(forKey: "commandem.planSort") }
 
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [

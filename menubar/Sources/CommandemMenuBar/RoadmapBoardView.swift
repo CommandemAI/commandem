@@ -49,6 +49,11 @@ struct RoadmapBoardView: View {
     @State private var working = false
     @AppStorage("commandem.plan.view") private var modeRaw = Mode.table.rawValue
     @AppStorage("commandem.plan.scope") private var scopeKey = "active"
+    // Sort menu (docs/design-roadmap-pin-sort.md). A single global key: the
+    // Plan board has no one project to scope it to (unlike the per-project
+    // Roadmap pane's RoadmapSortPrefs).
+    @AppStorage("commandem.planSort") private var planSortRaw = RoadmapSortMode.workflow.rawValue
+    private var planSort: RoadmapSortMode { RoadmapSortMode(rawValue: planSortRaw) ?? .workflow }
     @State private var selectedCardID: String?
     @State private var committedRefs: Set<String> = []
     @State private var planMutator: PlanMutator?
@@ -96,17 +101,34 @@ struct RoadmapBoardView: View {
     }
 
     private var scopedCards: [CommandemRoadmapBoard.Mission] {
+        let scoped: [CommandemRoadmapBoard.Mission]
         switch scopeKey {
-        case "active": return cards.filter { $0.status == "now" || $0.status == "next" }
-        case "week": return cards.filter { committedRefs.contains("\($0.project)#\($0.index)") }
-        case "now", "next", "later", "done": return cards.filter { $0.status == scopeKey }
-        case "gated": return cards.filter { ($0.gateReadiness ?? "missing") != "missing" }
+        case "active": scoped = cards.filter { $0.status == "now" || $0.status == "next" }
+        case "week": scoped = cards.filter { committedRefs.contains("\($0.project)#\($0.index)") }
+        case "now", "next", "later", "done": scoped = cards.filter { $0.status == scopeKey }
+        case "gated": scoped = cards.filter { ($0.gateReadiness ?? "missing") != "missing" }
         default:
             if scopeKey.hasPrefix("project:") {
-                return cards.filter { $0.project == String(scopeKey.dropFirst("project:".count)) }
+                scoped = cards.filter { $0.project == String(scopeKey.dropFirst("project:".count)) }
+            } else {
+                scoped = cards
             }
-            return cards
         }
+        // Sort menu (docs/design-roadmap-pin-sort.md): pinned-first, then
+        // planSort. `.workflow` reproduces the scope filter's own order
+        // (today's behavior) exactly.
+        guard planSort != .workflow else { return scoped }
+        return RoadmapSortMenu.sorted(scoped, keys: Self.cardSortKey, mode: planSort)
+    }
+
+    /// One Mission card's RoadmapSortMenu.SortKey. `due`/`priority` already
+    /// exist on the board card; `stepIndex` stays nil until a `step` field
+    /// is attached to CommandemRoadmapBoard.Mission (a separate, concurrent
+    /// change) -- `.step` sort degrades to the pinned-then-incoming-order
+    /// tiebreak until then, never crashing or misordering.
+    private static func cardSortKey(_ c: CommandemRoadmapBoard.Mission) -> RoadmapSortMenu.SortKey {
+        RoadmapSortMenu.SortKey(pinned: c.pinned ?? false, priority: c.priority, due: c.due,
+                                 stepIndex: nil, updatedAt: c.lastCommentAt)
     }
 
     private var selectedCard: CommandemRoadmapBoard.Mission? {
@@ -164,6 +186,9 @@ struct RoadmapBoardView: View {
                     .fill(Color.secondary.opacity(0.10)))
                 scenarioMenu
                 queueMenu
+                RoadmapSortMenuView(mode: Binding(
+                    get: { planSort },
+                    set: { planSortRaw = $0.rawValue }))
                 Picker("", selection: $modeRaw) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
                 }
@@ -598,7 +623,8 @@ struct RoadmapBoardView: View {
                             onComment: { card in localCommentTarget = commentTarget(card) },
                             onDrop: { id in Task { await move(id, to: status) } },
                             onPromote: { card in Task { await promote(card) } },
-                            onToggleTask: { card, t in Task { await toggleTask(card, t) } })
+                            onToggleTask: { card, t in Task { await toggleTask(card, t) } },
+                            onTogglePin: { card in Task { await togglePin(card) } })
             }
         }
     }
@@ -611,7 +637,8 @@ struct RoadmapBoardView: View {
                     PlanTableRow(card: c, selected: selectedCardID == c.id,
                                  commentCount: commentCount(c),
                                  onSelect: { selectedCardID = c.id },
-                                 onComment: { localCommentTarget = commentTarget(c) })
+                                 onComment: { localCommentTarget = commentTarget(c) },
+                                 onTogglePin: { Task { await togglePin(c) } })
                     Divider().padding(.leading, Space.sm)
                 }
             }
@@ -1346,6 +1373,13 @@ struct RoadmapBoardView: View {
         working = false
     }
 
+    private func togglePin(_ card: CommandemRoadmapBoard.Mission) async {
+        working = true
+        let ok = await CommandemRoadmapBoard.togglePin(commandemPath: model.commandemPath, card: card)
+        if ok { await refresh() }
+        working = false
+    }
+
     private func move(_ cardID: String, to status: String) async {
         guard !working,
               let card = cards.first(where: { $0.id == cardID }), card.status != status else { return }
@@ -1460,6 +1494,7 @@ private struct PlanTableRow: View {
     let commentCount: Int
     let onSelect: () -> Void
     let onComment: () -> Void
+    let onTogglePin: () -> Void
 
     var body: some View {
         let _ = RenderWatch.tick("PlanTableRow")
@@ -1474,6 +1509,10 @@ private struct PlanTableRow: View {
                     .foregroundStyle(.tertiary).frame(width: 32, alignment: .leading)
                 Text(boardLabel(card.status)).font(.caption)
                     .frame(width: 40, alignment: .leading)
+                if card.pinned ?? false {
+                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Color.accentColor)
+                        .help("Pinned")
+                }
                 Text(card.title).font(.callout).lineLimit(1)
                 Spacer(minLength: 2)
                 Text(card.priority.map { "P\($0)" } ?? "—")
@@ -1503,6 +1542,9 @@ private struct PlanTableRow: View {
                 .padding(.trailing, Space.sm)
         }
         .background(selected ? Color.accentColor.opacity(0.13) : Color.clear)
+        .contextMenu {
+            Button((card.pinned ?? false) ? "Unpin" : "Pin", action: onTogglePin)
+        }
     }
 }
 
@@ -1652,6 +1694,7 @@ private struct BoardColumn: View {
     let onDrop: (String) -> Void
     let onPromote: (CommandemRoadmapBoard.Mission) -> Void
     let onToggleTask: (CommandemRoadmapBoard.Mission, Int) -> Void
+    var onTogglePin: (CommandemRoadmapBoard.Mission) -> Void = { _ in }
     @State private var targeted = false
 
     var body: some View {
@@ -1674,7 +1717,8 @@ private struct BoardColumn: View {
                         BoardCard(card: card, tasks: tasks[card.id] ?? [],
                                   commentCount: commentCount(card),
                                   onComment: { onComment(card) },
-                                  onToggleTask: { t in onToggleTask(card, t) })
+                                  onToggleTask: { t in onToggleTask(card, t) },
+                                  onTogglePin: { onTogglePin(card) })
                             .draggable(card.id)
                             .contextMenu {
                                 // Context-menu builders are eager in SwiftUI;
@@ -1729,10 +1773,17 @@ private struct BoardCard: View {
     var commentCount = 0
     var onComment: () -> Void = {}
     var onToggleTask: (Int) -> Void = { _ in }
+    var onTogglePin: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(card.title).font(.callout).fontWeight(.medium)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 4) {
+                if card.pinned ?? false {
+                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Color.accentColor)
+                        .help("Pinned")
+                }
+                Text(card.title).font(.callout).fontWeight(.medium)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // A card is NARROW, so every chip declares lineLimit(1) + fixedSize
             // and the project name is the one element allowed to truncate. Left
             // to negotiate freely, SwiftUI wraps a name character-by-character
@@ -1850,6 +1901,9 @@ private struct BoardCard: View {
             RoundedRectangle(cornerRadius: Radius.sm)
                 .strokeBorder(.secondary.opacity(0.18))
         )
+        .contextMenu {
+            Button((card.pinned ?? false) ? "Unpin" : "Pin", action: onTogglePin)
+        }
     }
 }
 

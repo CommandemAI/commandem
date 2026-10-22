@@ -41,6 +41,10 @@ enum CommandemRoadmapBoard {
         // workbench-lane/un-derivable card -- read as "no evidence
         // computed", never fabricated.
         var step: MissionStepJSON? = nil
+        // Owner view state from the support-dir pin store (docs/design-
+        // roadmap-pin-sort.md); additive decode of the CLI's `pinned`
+        // (omitempty). Never written back from here.
+        var pinned: Bool? = nil
 
         var id: String { "\(project)\t\(missionID ?? String(index))" }
         var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
@@ -62,6 +66,7 @@ enum CommandemRoadmapBoard {
             case lastCommentAt = "last_comment_at"
             case localCommentCount = "local_comment_count"
             case step
+            case pinned
         }
     }
 
@@ -77,13 +82,15 @@ enum CommandemRoadmapBoard {
         let missionsDone: Int?
         let missionsTotal: Int?
         var localCommentCount: Int = 0
+        // Owner view state from the support-dir pin store; see Mission.pinned.
+        var pinned: Bool? = nil
 
         var id: String { "\(project)\tcampaign\t\(campaignID ?? String(index))" }
 
         init(project: String, workingDir: String, campaignID: String? = nil,
              index: Int, title: String,
              status: String, why: String?, due: String?, missionsDone: Int?,
-             missionsTotal: Int?, localCommentCount: Int = 0) {
+             missionsTotal: Int?, localCommentCount: Int = 0, pinned: Bool? = nil) {
             self.project = project
             self.workingDir = workingDir
             self.campaignID = campaignID
@@ -95,6 +102,7 @@ enum CommandemRoadmapBoard {
             self.missionsDone = missionsDone
             self.missionsTotal = missionsTotal
             self.localCommentCount = localCommentCount
+            self.pinned = pinned
         }
 
         enum CodingKeys: String, CodingKey {
@@ -106,6 +114,7 @@ enum CommandemRoadmapBoard {
             case legacyMissionsDone = "phases_done"
             case legacyMissionsTotal = "phases_total"
             case localCommentCount = "local_comment_count"
+            case pinned
         }
 
         init(from decoder: Decoder) throws {
@@ -123,6 +132,7 @@ enum CommandemRoadmapBoard {
             missionsTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
                 ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsTotal)
             localCommentCount = try c.decodeIfPresent(Int.self, forKey: .localCommentCount) ?? 0
+            pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
         }
     }
 
@@ -631,6 +641,18 @@ enum CommandemRoadmapBoard {
     static func promote(commandemPath: String?, card: Mission) async -> Bool {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
             ["roadmap", card.project, "--promote", String(card.index), "--yes"])
+        return r.ok
+    }
+
+    // togglePin pins/unpins a Mission card -- owner view state (docs/
+    // design-roadmap-pin-sort.md), never a commandem.toml write, so unlike
+    // every other mutation here it needs no scenario-mode detour and no
+    // planning-revision bump.
+    @discardableResult
+    static func togglePin(commandemPath: String?, card: Mission) async -> Bool {
+        let flag = (card.pinned ?? false) ? "--unpin" : "--pin"
+        let r = await CommandemExec.capture(commandemPath: commandemPath,
+            ["roadmap", card.project, flag, String(card.index)])
         return r.ok
     }
 }

@@ -1374,6 +1374,11 @@ struct RoadmapView: View {
     @State private var showAllDone = false
     // Owner pref: always show the FULL done section (skip the 10-cap).
     @AppStorage("commandem.roadmapAlwaysExpandDone") private var alwaysExpandDone = false
+    // Sort menu (docs/design-roadmap-pin-sort.md): persisted per-project via
+    // RoadmapSortPrefs (a dynamic key, so not @AppStorage directly -- see
+    // that enum's doc comment), loaded/reset in beginProject alongside the
+    // rest of this view's per-project state.
+    @State private var sortMode: RoadmapSortMode = .workflow
     // The default number of recent done missions shown before "Show all".
     private static let doneRecentCap = 10
     // The one mission whose campaign-link popover is open (design (b): a single
@@ -1751,6 +1756,8 @@ struct RoadmapView: View {
                             openLocalComments(kind: .campaign, index: a)
                         case "mrm":
                             pendingDeleteCampaign = a
+                        case "mpin":
+                            if a < campaigns.count { Task { await togglePinCampaign(a) } }
                         case "mission", "phase": // legacy deep-link host
                             selectedOpen = a
                         default:
@@ -1899,6 +1906,34 @@ struct RoadmapView: View {
         return v
     }
     private static let lockSplit = NSLock()
+
+    /// A Mission's RoadmapSortMenu.SortKey (docs/design-roadmap-pin-sort.md):
+    /// pinned-first, then by the chosen sort mode. Not memoized separately --
+    /// it runs over the already-memoized memoSplit output, so the cost is
+    /// one more O(n log n) pass over a handful of ints, not a second walk of
+    /// every mission's fields.
+    static func missionSortKey(_ missions: [RoadmapMission]) -> (Int) -> RoadmapSortMenu.SortKey {
+        { i in
+            guard missions.indices.contains(i) else { return RoadmapSortMenu.SortKey() }
+            let m = missions[i]
+            return RoadmapSortMenu.SortKey(pinned: m.pinned ?? false, priority: m.priority,
+                                            due: m.due, stepIndex: m.step?.step_index,
+                                            updatedAt: m.comments?.last?.at)
+        }
+    }
+
+    /// `memoSplit`, reordered by `mode` -- pinned Missions float to the top
+    /// of EACH of the two existing sections (interactive/done) rather than
+    /// introducing a third cross-cutting section, keeping the open/done
+    /// architecture (and its render-doctrine-mandated document rendering)
+    /// unchanged. `.workflow` reproduces `memoSplit`'s own order exactly.
+    static func sortedSplit(_ missions: [RoadmapMission], mode: RoadmapSortMode) -> (interactive: [Int], done: [Int]) {
+        let base = memoSplit(missions)
+        guard mode != .workflow else { return base }
+        let keys = missionSortKey(missions)
+        return (RoadmapSortMenu.orderedIndices(base.interactive, keys: keys, mode: mode),
+                RoadmapSortMenu.orderedIndices(base.done, keys: keys, mode: mode))
+    }
     private static var cachedSplitKey: Int?
     private static var cachedSplit: (interactive: [Int], done: [Int])?
 
@@ -2019,6 +2054,12 @@ struct RoadmapView: View {
             }
             out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
                            link: glanceLink("mchat", mi)))
+            // Pin (docs/design-roadmap-pin-sort.md): owner view state, a
+            // link run exactly like the other per-campaign actions beside it.
+            let pinned = m.pinned ?? false
+            out.append(run("  \u{1F4CC}", small,
+                           pinned ? .controlAccentColor : .tertiaryLabelColor,
+                           link: glanceLink("mpin", mi)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor,
                            link: glanceLink("mrm", mi)))
             out.append(NSAttributedString(string: "\n"))
@@ -2597,6 +2638,15 @@ struct RoadmapView: View {
             // was exactly the done==verified confusion this Mission exists
             // to remove. The trust glyph (missionProgressRun) is now the
             // ONLY check-shaped mark on a done row.
+            //
+            // Pin indicator (docs/design-roadmap-pin-sort.md) leads even
+            // that: it is owner view state, not a status/evidence mark, so
+            // it is never confusable with the trust glyph beside it.
+            if missions[idx].pinned ?? false {
+                var pin = AttributedString("\u{1F4CC} ")
+                pin.foregroundColor = .accentColor
+                out += pin
+            }
             out += Self.missionProgressRun(missions[idx].step)
             var num = AttributedString("#\(idx + 1)  ")
             num.foregroundColor = .secondary
@@ -2721,6 +2771,17 @@ struct RoadmapView: View {
             if !first { out += AttributedString("\n") }
             first = false
             let mission = missions[idx]
+
+            // Pinned indicator (docs/design-roadmap-pin-sort.md): a quiet
+            // glyph, not a reordering of the document build itself -- the
+            // caller (sortedSplit) already floated pinned items to the top
+            // of `order` when a sort mode wants that; this document just
+            // shows WHICH ones are pinned.
+            if mission.pinned ?? false {
+                var pin = AttributedString("\u{1F4CC} ")
+                pin.foregroundColor = .accentColor
+                out += pin
+            }
 
             // Same "no two check-marks" rule as doneDocText (coordinator
             // review, Mission m-fed79cd3): `statusGlyph("done")` is itself
@@ -2868,7 +2929,7 @@ struct RoadmapView: View {
 
     private var cappedOrder: [Int] {
         if !missionQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let matches = Self.searchFiltered(Self.memoSplit(missions), missions: missions,
+            let matches = Self.searchFiltered(Self.sortedSplit(missions, mode: sortMode), missions: missions,
                                                query: missionQuery, campaigns: campaigns)
             let page = Self.searchResultPage(matches, query: missionQuery, page: missionSearchPage)
             return page.interactive + Array(page.done.reversed())
@@ -2900,6 +2961,16 @@ struct RoadmapView: View {
                     RoadmapMissionHeader(missionView: missionView,
                                        onSelect: { missionView = $0 },
                                        onSearch: { openMissionSearch() }))
+                // Sort menu (docs/design-roadmap-pin-sort.md): list view only --
+                // the board/lane sub-view (RoadmapLanes) has its own kanban
+                // grouping by status, which a linear sort mode doesn't apply to.
+                if missionView == .list {
+                    HStack {
+                        Spacer()
+                        RoadmapSortMenuView(mode: Binding(get: { sortMode }, set: setSortMode),
+                                            showsManual: false)
+                    }
+                }
                 if missions.contains(where: { ($0.issue ?? 0) > 0 }) {
                     HStack(spacing: Space.sm) {
                         Button {
@@ -2946,7 +3017,7 @@ struct RoadmapView: View {
                           note.userInfo?["pane"] as? String == key else { return }
                     openMissionSearch()
                 }
-            let matches = Self.searchFiltered(Self.memoSplit(missions),
+            let matches = Self.searchFiltered(Self.sortedSplit(missions, mode: sortMode),
                 missions: missions, query: missionQuery, campaigns: campaigns)
             let page = Self.searchResultPage(matches, query: missionQuery, page: missionSearchPage)
             let split = (interactive: page.interactive, done: page.done)
@@ -3142,11 +3213,13 @@ struct RoadmapView: View {
     // edits the right mission: only the display order changes, never the mapping
     // the `--set N` / move / remove commands rely on.
     private var displayOrder: [Int] {
-        missions.indices.sorted {
+        let workflow = missions.indices.sorted {
             let ra = statuses.firstIndex(of: missions[$0].status) ?? statuses.count
             let rb = statuses.firstIndex(of: missions[$1].status) ?? statuses.count
             return ra != rb ? ra < rb : $0 < $1
         }
+        guard sortMode != .workflow else { return workflow }
+        return RoadmapSortMenu.orderedIndices(workflow, keys: Self.missionSortKey(missions), mode: sortMode)
     }
 
     /// One document segment of the open-mission list, carrying the link handler
@@ -3446,6 +3519,13 @@ struct RoadmapView: View {
             rowActionButton("Work on this mission in \(project)'s chat",
                             ConversationLanguage.workInChatIcon) {
                 sendToChat(missionPrompt(idx))
+            }
+            rowActionButton(
+                (missions[idx].pinned ?? false) ? "Unpin this mission" : "Pin this mission",
+                (missions[idx].pinned ?? false) ? "pin.fill" : "pin",
+                tint: (missions[idx].pinned ?? false) ? .accentColor : .secondary,
+                disabled: busy) {
+                Task { await togglePinMission(idx) }
             }
             rowActionButton("Move up", "chevron.up", disabled: busy || idx == 0) {
                 Task { await move(idx, idx - 1) }
@@ -4050,8 +4130,18 @@ struct RoadmapView: View {
         showAllDone = false
         editDone = false
         docExpanded = false
+        sortMode = RoadmapSortPrefs.get(project)
         dataGen &+= 1
         return request
+    }
+
+    /// Sets the Sort menu's mode and persists it per-project. The write
+    /// itself is cheap and infrequent (a menu selection, not a per-render
+    /// path), so no coalescing is needed the way ChatLastRead's per-message
+    /// writes required.
+    private func setSortMode(_ mode: RoadmapSortMode) {
+        sortMode = mode
+        RoadmapSortPrefs.set(project, mode)
     }
 
     private func addMission() async {
@@ -4095,6 +4185,20 @@ struct RoadmapView: View {
         guard idx < missions.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--rm", "\(idx + 1)"])
+        busy = false
+        await reload()
+    }
+
+    /// Pin/unpin a Mission (docs/design-roadmap-pin-sort.md): owner view
+    /// state, not a manifest edit, so `--pin`/`--unpin` never touch
+    /// commandem.toml -- but the pane still re-fetches to pick up the
+    /// server's `pinned` annotation rather than optimistically flipping a
+    /// local flag out of step with what a concurrent CLI call might do.
+    private func togglePinMission(_ idx: Int) async {
+        guard idx < missions.count else { return }
+        busy = true
+        let flag = (missions[idx].pinned ?? false) ? "--unpin" : "--pin"
+        _ = await run(["roadmap", project, flag, "\(idx + 1)"])
         busy = false
         await reload()
     }
@@ -4189,6 +4293,17 @@ struct RoadmapView: View {
         guard mi < campaigns.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--rm-campaign", "\(mi + 1)"])
+        busy = false
+        await reload()
+    }
+
+    /// Pin/unpin a Campaign; see togglePinMission's doc comment -- same
+    /// owner-view-state contract, --pin-campaign/--unpin-campaign naming.
+    private func togglePinCampaign(_ mi: Int) async {
+        guard mi < campaigns.count else { return }
+        busy = true
+        let flag = (campaigns[mi].pinned ?? false) ? "--unpin-campaign" : "--pin-campaign"
+        _ = await run(["roadmap", project, flag, "\(mi + 1)"])
         busy = false
         await reload()
     }
@@ -4290,8 +4405,18 @@ struct RoadmapMission: Codable, Hashable {
     /// independent of `status`'s scheduling intent. nil on an older CLI
     /// (the key is omitted entirely, `omitempty`) or an un-derivable
     /// Mission (no durable id) -- both read as "no evidence computed",
-    /// never a fabricated step/trust.
+    /// never a fabricated step/trust. Also the Sort menu's Step mode source
+    /// (`step?.step_index`, docs/design-roadmap-pin-sort.md) -- no separate
+    /// sort-only field needed, MissionStepJSON already carries step_index.
     var step: MissionStepJSON? = nil
+    /// Owner view state from the support-dir pin store (docs/design-roadmap-
+    /// pin-sort.md); additive decode of the CLI's `pinned` (omitempty).
+    /// Never written back -- pinning goes through `roadmap --pin`, not a
+    /// JSON patch of this struct.
+    var pinned: Bool?
+    /// Shared integer priority (additive decode of registry.Mission's
+    /// `priority`), surfaced only for the Sort menu's Priority mode.
+    var priority: Int?
 }
 
 extension RoadmapMission {
@@ -4299,7 +4424,7 @@ extension RoadmapMission {
         case stableID = "id"
         case design, design_resolved, design_status, design_body, design_truncated
         case title, status, note, campaign, legacyCampaign = "milestone", tasks, due, issue
-        case sync_hash, synced_at, comments, step
+        case sync_hash, synced_at, comments, step, pinned, priority
     }
 
     init(from decoder: Decoder) throws {
@@ -4322,6 +4447,8 @@ extension RoadmapMission {
         synced_at = try c.decodeIfPresent(String.self, forKey: .synced_at)
         comments = try c.decodeIfPresent([RoadmapComment].self, forKey: .comments)
         step = try c.decodeIfPresent(MissionStepJSON.self, forKey: .step)
+        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
+        priority = try c.decodeIfPresent(Int.self, forKey: .priority)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -4424,6 +4551,9 @@ struct RoadmapCampaign: Codable, Hashable {
     /// Distinct from `why`: why states what done MEANS, comments record how the
     /// goal evolved.
     var comments: [RoadmapComment]?
+    /// Owner view state from the support-dir pin store (docs/design-roadmap-
+    /// pin-sort.md); additive decode of the CLI's `pinned` (omitempty).
+    var pinned: Bool?
 }
 
 extension RoadmapCampaign {
@@ -4431,7 +4561,7 @@ extension RoadmapCampaign {
         case stableID = "id"
         case design, design_resolved, design_status, design_body, design_truncated
         case title, why, status, due, missions_done, missions_total
-        case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total", comments
+        case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total", comments, pinned
     }
 
     init(from decoder: Decoder) throws {
@@ -4451,6 +4581,7 @@ extension RoadmapCampaign {
         missions_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
             ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsTotal)
         comments = try c.decodeIfPresent([RoadmapComment].self, forKey: .comments)
+        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -4468,6 +4599,7 @@ extension RoadmapCampaign {
         try c.encodeIfPresent(missions_done, forKey: .missions_done)
         try c.encodeIfPresent(missions_total, forKey: .missions_total)
         try c.encodeIfPresent(comments, forKey: .comments)
+        try c.encodeIfPresent(pinned, forKey: .pinned)
     }
 }
 

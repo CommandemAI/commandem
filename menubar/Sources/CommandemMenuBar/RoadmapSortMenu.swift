@@ -1,0 +1,173 @@
+import SwiftUI
+
+// docs/design-roadmap-pin-sort.md: a Sort menu for the Roadmap pane AND the
+// Plan board, sharing ONE comparator + ONE SwiftUI menu so the two surfaces'
+// option lists never drift. The comparator is deliberately decoupled from
+// either surface's own Codable model (RoadmapMission for the pane,
+// CommandemRoadmapBoard.Mission for the board) -- each call site builds a
+// plain RoadmapSortMenu.SortKey from whichever model it has, so this file
+// has no dependency on either and cannot collide with concurrent decode
+// changes to those types.
+
+/// One sort mode, shared by the Roadmap pane header and the Plan board
+/// toolbar. `.workflow` is the default and reproduces today's fixed order
+/// byte-for-byte (a pure tiebreak, see RoadmapSortMenu.orderedIndices).
+enum RoadmapSortMode: String, CaseIterable, Identifiable {
+    case workflow, priority, due, step, updated, manual
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .workflow: return "Workflow"
+        case .priority: return "Priority"
+        case .due: return "Due date"
+        case .step: return "Step"
+        case .updated: return "Recently updated"
+        case .manual: return "Manual (authored order)"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .workflow: return "list.bullet"
+        case .priority: return "flag"
+        case .due: return "calendar"
+        case .step: return "stairs"
+        case .updated: return "clock.arrow.circlepath"
+        case .manual: return "hand.draw"
+        }
+    }
+}
+
+enum RoadmapSortMenu {
+    /// The comparison-ready fields one item contributes to sorting, built by
+    /// the caller from its own model. Every field is optional because a mode
+    /// that needs one (e.g. `.priority`) may simply have nothing to compare
+    /// for a given item -- those sort LAST within their mode, never crash,
+    /// never silently drop the item.
+    struct SortKey {
+        var pinned: Bool = false
+        /// Lower sorts first (registry.Mission's own `priority` convention).
+        var priority: Int? = nil
+        /// YYYY-MM-DD; lexicographic compare is correct for that format.
+        var due: String? = nil
+        /// 0 (shape) .. 4 (done); from the derived `step` object. nil until a
+        /// surface attaches one (e.g. before the board-card decode exists).
+        var stepIndex: Int? = nil
+        /// RFC3339-ish timestamp (the mission/campaign thread's newest
+        /// comment); lexicographic compare is correct for that format.
+        var updatedAt: String? = nil
+    }
+
+    /// Reorders `base` (the caller's own already-workflow-ordered index
+    /// list, e.g. RoadmapView.workflowSplit's `interactive`/`done`, or the
+    /// board's project-grouped card index list) by `mode`.
+    ///
+    /// PINNED-FIRST, always, regardless of mode: every index whose `keys`
+    /// reports `pinned == true` sorts before every unpinned index. Within
+    /// each of those two groups, `mode` applies.
+    ///
+    /// STABLE: two indices that tie on `mode`'s own key (or `mode ==
+    /// .workflow`/`.manual`, which never compares by anything else) keep
+    /// their relative position in `base` -- so `.workflow` reproduces
+    /// today's order byte-for-byte, and every other mode degrades
+    /// predictably on a tie instead of reordering unrelated items.
+    static func orderedIndices(_ base: [Int], keys: (Int) -> SortKey, mode: RoadmapSortMode) -> [Int] {
+        let basePosition = Dictionary(uniqueKeysWithValues: base.enumerated().map { ($1, $0) })
+        func modeLess(_ a: Int, _ b: Int) -> Bool? {
+            let ka = keys(a), kb = keys(b)
+            switch mode {
+            case .workflow, .manual:
+                return nil
+            case .priority:
+                let pa = ka.priority ?? Int.max, pb = kb.priority ?? Int.max
+                return pa == pb ? nil : pa < pb
+            case .due:
+                if (ka.due == nil) != (kb.due == nil) { return ka.due != nil }
+                guard let da = ka.due, let db = kb.due, da != db else { return nil }
+                return da < db
+            case .step:
+                let sa = ka.stepIndex ?? Int.max, sb = kb.stepIndex ?? Int.max
+                return sa == sb ? nil : sa < sb
+            case .updated:
+                if (ka.updatedAt == nil) != (kb.updatedAt == nil) { return ka.updatedAt != nil }
+                guard let ua = ka.updatedAt, let ub = kb.updatedAt, ua != ub else { return nil }
+                return ua > ub // most-recent first
+            }
+        }
+        return base.sorted { a, b in
+            let pa = keys(a).pinned, pb = keys(b).pinned
+            if pa != pb { return pa }
+            if let less = modeLess(a, b) { return less }
+            return basePosition[a]! < basePosition[b]!
+        }
+    }
+
+    /// `orderedIndices`'s array-of-elements sibling, for a caller (the Plan
+    /// board's `scopedCards`) that has no original-index addressing concern
+    /// of its own to preserve -- it just wants the elements themselves back
+    /// in order. `items`'s OWN incoming order is the tiebreak, same as
+    /// `orderedIndices` using `base`'s order.
+    static func sorted<T>(_ items: [T], keys: (T) -> SortKey, mode: RoadmapSortMode) -> [T] {
+        let order = orderedIndices(Array(items.indices), keys: { keys(items[$0]) }, mode: mode)
+        return order.map { items[$0] }
+    }
+}
+
+/// One shared Menu for both the Roadmap pane header and the Plan board
+/// toolbar -- a single option-list implementation so the two surfaces can
+/// never drift apart.
+struct RoadmapSortMenuView: View {
+    @Binding var mode: RoadmapSortMode
+    /// Hidden on the per-project Roadmap pane (its own stored-order concept
+    /// is "file order", already covered by `.workflow`'s tiebreak); the
+    /// Plan board shows it since its cards span many projects' own authored
+    /// orders.
+    var showsManual: Bool = true
+
+    private var modes: [RoadmapSortMode] {
+        showsManual ? RoadmapSortMode.allCases : RoadmapSortMode.allCases.filter { $0 != .manual }
+    }
+
+    var body: some View {
+        Menu {
+            // Text checkmark, never an SF Symbol (MenuCheck.swift): Menu
+            // builds its content EAGERLY on every evaluation, and a symbol
+            // label resolves an uncached accessibility description per item
+            // per build (RenderStormGuardTests' menu-content scan).
+            ForEach(modes) { m in
+                Button {
+                    mode = m
+                } label: {
+                    menuCheck(m.label, selected: m == mode)
+                }
+            }
+        } label: {
+            Label(mode.label, systemImage: "arrow.up.arrow.down")
+        }
+        .menuStyle(.borderlessButton)
+        .accessibilityIdentifier("roadmap.sort.menu")
+        .help("Sort: \(mode.label)")
+    }
+}
+
+/// Per-project persistence for the Roadmap pane's sort mode. A plain
+/// UserDefaults-backed helper (ChatLastRead's pattern), not @AppStorage,
+/// because the key is dynamic per project; a single global key (like the
+/// Plan board's "commandem.planSort") can use @AppStorage directly.
+/// ProjectPrefs.perProjectPrefixes (CommandemWindow.swift) carries this key
+/// across a project rename; SettingsWindow.resetKeepPrefixes classifies it
+/// as per-view state a settings reset leaves untouched.
+enum RoadmapSortPrefs {
+    private static func key(_ project: String) -> String { "commandem.roadmapSort.\(project)" }
+
+    static func get(_ project: String) -> RoadmapSortMode {
+        guard let raw = TestPrefsOverride.defaults.string(forKey: key(project)) else { return .workflow }
+        return RoadmapSortMode(rawValue: raw) ?? .workflow
+    }
+
+    static func set(_ project: String, _ mode: RoadmapSortMode) {
+        TestPrefsOverride.defaults.set(mode.rawValue, forKey: key(project))
+    }
+}
