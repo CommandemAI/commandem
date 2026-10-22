@@ -31,30 +31,19 @@ final class ComposerRedesignTests: XCTestCase {
         XCTAssertTrue(ComposerStripMetrics.isCompact(width: t - 1))
     }
 
-    // MARK: ComposerStripMetrics -- round 2, the Loadout overflow collapse
-    // ("drop whole chips, never partial ones", coordinator review 2026-10-20)
+    // MARK: ComposerStripMetrics -- v2 direct controls and weekly budget
 
-    func testLoadoutShowsInlineAtARealisticNarrowPaneWidth() {
-        // The coordinator's own "roughly 360pt" narrow case: Loadout must
-        // still render (icon-only, by the compact test above) rather than
-        // collapsing into the overflow menu -- there is real headroom at
-        // this width.
-        XCTAssertTrue(ComposerStripMetrics.showsLoadoutInline(width: 360))
+    func testStripBudgetIncludesWeeklyMeterAndFourDirectTriggers() {
+        XCTAssertGreaterThanOrEqual(ComposerStripMetrics.weeklyMeterWidth, ComposerWeeklyQuotaMeter.maxWidth)
+        XCTAssertEqual(ComposerStripMetrics.worstCaseAlwaysVisibleWidth(),
+                       ComposerStripMetrics.stripChromeWidth + 4 * ComposerStripMetrics.essentialChipWidth
+                           + ComposerStripMetrics.weeklyMeterWidth)
     }
 
-    func testLoadoutFoldsIntoOverflowOnlyBelowItsOwnNarrowerThreshold() {
-        let t = ComposerStripMetrics.loadoutOverflowThreshold
-        XCTAssertTrue(ComposerStripMetrics.showsLoadoutInline(width: t))
-        XCTAssertFalse(ComposerStripMetrics.showsLoadoutInline(width: t - 1),
-                       "below the threshold Loadout must fold WHOLE into the overflow menu, never render partially")
-    }
-
-    func testStripNeverClipsAtTheNarrowCaseByArithmetic() {
-        // The worst-case ALWAYS-visible width (provider pill + telemetry
-        // glyph + exactly one of {Loadout inline, the overflow trigger} --
-        // never both, never neither) must fit inside the coordinator's
-        // ~360pt narrow case with real headroom, proving "never clips" by
-        // arithmetic rather than by eyeballing a screenshot.
+    func testEstimatedStripBudgetIsBelowTheNarrowCase() {
+        // This estimate budgets Loadout, slash, provider, telemetry and
+        // weekly quota. Native geometry/PNG review remains required: this
+        // arithmetic alone does not prove the real controls never clip.
         XCTAssertLessThan(ComposerStripMetrics.worstCaseAlwaysVisibleWidth(), 360)
     }
 
@@ -115,13 +104,13 @@ final class ComposerRedesignTests: XCTestCase {
     // MARK: ComposerProviderPill -- the merged agent/model/effort label
 
     func testProviderPillCombinedLabelOmitsEffortWhenNotShown() {
-        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus", effortLabel: nil),
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus"),
                       "Claude · Opus")
     }
 
-    func testProviderPillCombinedLabelIncludesEffortWhenShown() {
-        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus", effortLabel: "High"),
-                      "Claude · Opus · High")
+    func testProviderPillCombinedLabelContainsOnlyAgentAndModel() {
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus"),
+                      "Claude · Opus")
     }
 
     // Coordinator review round 4 (2026-10-21, live-capture evidence): a
@@ -130,16 +119,16 @@ final class ComposerRedesignTests: XCTestCase {
     // The chip must collapse an unset (nil) model/effort to JUST the
     // agent name -- never spell out a default on the visible chip.
     func testProviderPillCombinedLabelCollapsesToJustTheAgentWhenModelAndEffortAreDefault() {
-        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: nil, effortLabel: nil),
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: nil),
                       "Claude")
     }
 
     func testProviderPillCombinedLabelShowsOnlyTheNonDefaultParts() {
-        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus 5", effortLabel: "High"),
-                      "Claude · Opus 5 · High")
-        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Codex", modelLabel: nil, effortLabel: "High"),
-                      "Codex · High",
-                      "a non-default effort must still surface even when the model itself is left at its default")
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Claude", modelLabel: "Opus 5"),
+                      "Claude · Opus 5")
+        XCTAssertEqual(ComposerProviderPill.combinedLabel(agentLabel: "Codex", modelLabel: nil),
+                      "Codex",
+                      "effort belongs in the slash menu, not the provider label")
     }
 
     // MARK: PrivacyPreflightHeader -- the pill's own short, neutral label

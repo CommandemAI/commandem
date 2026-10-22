@@ -515,10 +515,8 @@ struct ChatPaneView: View {
         return "\(transitionValue(current)) → \(transitionValue(pending))"
     }
 
-    /// Extracted so the overflow "…" menu (chatContextHeader, coordinator
-    /// review 2026-10-20) can reuse the SAME item list when Loadout folds
-    /// into it at a narrow strip width -- one source of truth, never a
-    /// second copy that could drift.
+    /// The icon-only Loadout trigger retains its existing item list and
+    /// permission semantics; only the always-visible trigger changes.
     private func loadoutMenuItems() -> [DeferredMenu.Item] {
         WorkModeStore.all().map { workMode in
             DeferredMenu.Item(
@@ -528,8 +526,8 @@ struct ChatPaneView: View {
         }
     }
 
-    func loadoutHeaderControl(compact: Bool) -> some View {
-        DeferredMenu(title: compact ? "" : ChatPaneView.compactHeaderValue(activeWorkModeName, cap: 20),
+    func loadoutHeaderControl() -> some View {
+        DeferredMenu(title: "",
                      symbolName: "slider.horizontal.3",
                      accessibilityLabel: "Loadout: \(activeWorkModeName)", tint: ComposerChip.foreground,
                      density: ControlDensityPrefs.current,
@@ -542,22 +540,7 @@ struct ChatPaneView: View {
         }
         .fixedSize()
         .composerChip()
-        .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
-    }
-
-    /// The narrow-width overflow trigger (coordinator review, 2026-10-20,
-    /// "drop whole chips... fold into one '…' overflow menu"): shown ONLY
-    /// in place of `loadoutHeaderControl` when
-    /// `ComposerStripMetrics.showsLoadoutInline` says the strip is too
-    /// narrow for even Loadout's icon-only form -- never a partially-
-    /// rendered chip, always a full swap to this one quiet glyph.
-    private var stripOverflowMenu: some View {
-        DeferredMenu(symbolName: "ellipsis.circle", accessibilityLabel: "More: Loadout") {
-            [.init(title: "Loadout: \(self.activeWorkModeName)", submenu: self.loadoutMenuItems())]
-        }
-        .fixedSize()
-        .composerChip()
-        .help("Loadout (hidden at this width to avoid clipping; tap for the full menu).")
+        .help("Loadout: \(activeWorkModeName). Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings.")
     }
 
     private var privacyRequest: PrivacyPreviewRequest {
@@ -685,36 +668,14 @@ struct ChatPaneView: View {
             agent: chatAgent)
     }
 
-    /// THE TOP STATUS STRIP (composer redesign, Mission: composer glass-dock
-    /// + two-tier strip, owner 2026-10-20; see commandem.toml for the full
-    /// decision trail across two coordinator review rounds). Replaces the
-    /// old `ViewThatFits` two-row fallback with ONE row on the shared glass
-    /// card: a handful of read-mostly pills, each opening its existing
-    /// picker/menu untouched.
-    ///
-    /// WIDTH comes from a `GeometryReader` wrapping the strip's content
-    /// DIRECTLY (not a `.background`-attached one feeding a round-tripped
-    /// `@State`, which round 2 convicted: every pill carries `.fixedSize()`,
-    /// so a background reader measured the PILLS' OWN wider-than-offered
-    /// width, and `compact` could never trigger at a narrow pane). Reading
-    /// `geo.size.width` synchronously, in the SAME body evaluation that
-    /// builds the pills, needs no render-pass timing to get right.
-    /// `ComposerStripMetrics.isCompact` turns it into the icon-only
-    /// threshold every pill's label reads; `showsLoadoutInline` is the
-    /// SECOND, narrower threshold below which even icon-only Loadout folds
-    /// WHOLE into the trailing "…" overflow menu rather than partially
-    /// rendering -- round 2's "drop whole chips, never partial ones."
-    /// Verified at 720pt and narrower (ComposerRedesignTests).
-    ///
-    /// CONTROL-COUNT REDUCTION (same Mission): Agent/Model/Effort/Mode/
-    /// auto-continue are now ONE pill (`ComposerProviderPill`); privacy,
-    /// profile, and the session pill render ONLY when non-default (see each
-    /// property's own doc comment).
+    /// Owner-approved composer v2: fixed icon Loadout and direct slash control,
+    /// provider/model picker, conditional controls, weekly leaf and telemetry.
+    /// GeometryReader reads the offered width synchronously; rare conditional
+    /// chips can scroll instead of clipping. No token-rate reads belong here.
     var chatContextHeader: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let compact = ComposerStripMetrics.isCompact(width: width)
-            let showsLoadout = ComposerStripMetrics.showsLoadoutInline(width: width)
             ScrollView(.horizontal, showsIndicators: false) {
                 // A SAFETY NET under the priority collapse above, not the
                 // primary mechanism: the collapse keeps the common case on
@@ -724,16 +685,17 @@ struct ChatPaneView: View {
                 // scrolls rather than clips -- the SAME overflow idiom this
                 // app's own toolbar/tab-strip already uses (ChatTabBarHost).
                 HStack(spacing: 4) {
-                    if showsLoadout { loadoutHeaderControl(compact: compact) } else { stripOverflowMenu }
+                    loadoutHeaderControl()
+                    composerCommandControl
                     if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
                     if profileHeaderControlVisible { profileHeaderControl(compact: compact) }
                     workbenchControls(compact: compact)
                     ComposerProviderPill(agent: $chatAgent, model: $chatModel,
-                                         commandemPath: model.commandemPath, effort: $chatEffort,
+                                         commandemPath: model.commandemPath,
                                          account: agentAccount,
                                          profileItems: AgentAccountProfiles.supports(chatAgent)
                                              ? { profileMenuItems() } : nil,
-                                         canHandoff: !chat.messages.isEmpty,
+                                         canHandoff: chat.hasMessages,
                                          onHandoff: beginAgentHandoff,
                                          onOpenSettings: { model.openSettings(.agents) },
                                          compact: compact,
@@ -744,6 +706,9 @@ struct ChatPaneView: View {
                                             sessionLabel: sessionLabel, chatAgent: chatAgent, compact: compact)
                         .equatable()
                     Spacer(minLength: 6)
+                    ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
+                                             claudeUsage: usage, codexQuota: codexQuota,
+                                             claudeDetail: { AnyView(usageDetailPopover) })
                     // Quota, text size/zoom, and find all fold into the SAME
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
                     // strip itself shows only the live connection dot + the

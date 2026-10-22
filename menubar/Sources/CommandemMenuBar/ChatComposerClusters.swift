@@ -104,6 +104,7 @@ struct ComposerCommandMenu: View, Equatable {
     var sessions: [CommandemSessions.SessionInfo] = []
     @State private var showPermissions = false
     @State private var showProviderAccount = false
+    @State private var showSessionInfo = false
 
     static func == (a: Self, b: Self) -> Bool {
         a.project == b.project
@@ -196,14 +197,8 @@ struct ComposerCommandMenu: View, Equatable {
         // (never .menuStyle(.button) + custom ButtonStyle) is preserved by
         // construction: there is no SwiftUI Menu label to restyle at all.
         //
-        // Trigger glyph is "+" (composer redesign, coordinator review round
-        // 2, clutter-budget item: "fold '/' into '+' -- one menu with
-        // Attach and Commands"). The standalone attach button is GONE (not
-        // hidden -- the bottom row no longer builds one at all); its action
-        // is menuItems()'s existing FIRST item ("Attach image…"/"Attach
-        // file…"), already built before this commit, so no menu-content
-        // change was needed here, only the trigger's own glyph + label.
-        DeferredMenu(glyph: "+", accessibilityLabel: "Attach and commands",
+        // A first-class slash trigger; attachment keeps its separate + action.
+        DeferredMenu(glyph: "/", accessibilityLabel: "Chat commands",
                      tint: .secondaryLabelColor) {
             menuItems()
         }
@@ -212,8 +207,12 @@ struct ComposerCommandMenu: View, Equatable {
         // so shelling the CLI there would block it. The section simply does not
         // appear until the catalog lands (first open of a fresh launch).
         .task { VerbCatalog.shared.loadIfNeeded(commandemPath: model.commandemPath) }
-        .help("Attach an image, or browse chat actions + project commands (commandem CLI)")
-        .accessibilityLabel("Attach and commands")
+        .help("Chat commands, effort and session info")
+        .accessibilityLabel("Chat commands")
+        .popover(isPresented: $showSessionInfo, arrowEdge: .bottom) {
+            ChatHeaderTelemetry(chat: chat, expandedSession: true)
+                .padding(12).frame(width: 330)
+        }
         .sheet(isPresented: $showPermissions) { SharedPermissionsView(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showProviderAccount) {
             ProviderAccountView(provider: chatAgent, account: agentAccount,
@@ -266,6 +265,15 @@ struct ComposerCommandMenu: View, Equatable {
     /// One submenu per CLI group, each entry drafting its command line.
     /// Empty until the catalog loads, which collapses the section rather than
     /// showing a stub.
+
+    func effortMenuItems() -> [DeferredMenu.Item] {
+        guard chatAgent == "claude" || chatAgent.isEmpty || chatAgent == "codex" || chatAgent == "antigravity" else { return [] }
+        return [.init(title: "Effort", isHeader: true)]
+            + efforts.map { value in
+                .init(title: value == "default" ? "Provider default" : ChatEffortPrefs.label(value),
+                      checked: value == chatEffort) { chatEffort = value }
+            }
+    }
 
     func menuItems() -> [DeferredMenu.Item] {
             // Sections are ordered by how often a chat user reaches for them:
@@ -378,23 +386,13 @@ struct ComposerCommandMenu: View, Equatable {
                 }
             }
 
-            if chatAgent == "codex" || chatAgent == "antigravity" {
-                items.append(.separator)
-                items.append(.init(title: "Reasoning effort", isHeader: true))
-                for e in ChatProviderModels.efforts(for: chatAgent, model: chatModel,
-                                                     account: agentAccount) {
-                    items.append(.init(title: e == "default" ? "Provider default" : e.capitalized,
-                                       checked: e == chatEffort) { chatEffort = e })
-                }
-            }
-
             // 4. MODEL & EFFORT -- claude-only (a claude model id is invalid
             // for codex/gemini, which use their own default). Model, effort,
             // and the flagged-fallback behaviour all configure the same choice,
             // so they live in one section separated by hairlines.
             if chatAgent == "claude" {
                 items.append(.separator)
-                items.append(.init(title: "Model & effort", isHeader: true))
+                items.append(.init(title: "Model", isHeader: true))
                 // What claude actually RESOLVED this session to -- so "Default"
                 // isn't a mystery (which exact version am I on?). Disabled info.
                 if !state.sessionModel.isEmpty {
@@ -404,11 +402,6 @@ struct ComposerCommandMenu: View, Equatable {
                 for m in models {
                     items.append(.init(title: ChatModelPrefs.label(m),
                                        checked: m == chatModel) { chatModel = m })
-                }
-                items.append(.separator)
-                for e in efforts {
-                    items.append(.init(title: "Effort: \(e)",
-                                       checked: e == chatEffort) { chatEffort = e })
                 }
                 // When a turn is flagged, optionally fall back to a heavier
                 // model. Kept beside model/effort (it configures the same
@@ -526,7 +519,9 @@ struct ComposerCommandMenu: View, Equatable {
                     }
                 }))
             }
-            return items
+            let configuration: [DeferredMenu.Item] = effortMenuItems()
+                + [.separator, .init(title: "Session info…") { showSessionInfo = true }, .separator]
+            return configuration + items
     }
     private func allVerbItems(project: String) -> [DeferredMenu.Item] {
         let groups = VerbCatalog.shared.grouped

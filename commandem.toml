@@ -23052,4 +23052,32 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Coordinator review round 2 (v2-21q), two blockers, both fixed: (1) Done section drawn on top of open Missions -- root-caused via temporary debug instrumentation against a REAL make-snapshots render (not a synthetic test, which could not reproduce it): the pin glyph's NSTextAttachment made editorDoc's measured height collapse to near-zero on a second sizeThatFits call at a different width, specifically when the Campaign card's own attachment-bearing pin mark laid out nearby in the same pass, and the per-width height cache then persisted that wrong answer. fittedHeight's formula itself was proven correct twice (isolated and via the existing DocHeightTests suite). Fixed by removing the NSTextAttachment entirely and reverting to a plain Unicode glyph (a star) for the pin mark, matching this file's own established safe pattern (TrustGlyphs character-based document glyphs) instead of chasing the exact AppKit internal. Added PinOverlapProbeTests.swift as a permanent guard: asserts neither editorDoc nor campaignsDoc ever emits an attachment attribute for a pinned item. (2) the star still nearly touched the status pill after round 1's single-space gap, because the pill decoration draws 5pt to the left of its own text range -- widened to two trailing spaces, verified at 8x zoom. Also fixed, separate commit per coordinator request: RoadmapViews trust-chip context menu had a literal Button(Replay run) failing ProductLanguageRolloutTests on main -- changed to ProductWorkspace.replay.title matching every other Replay label in the app. Verified: make snapshots re-rendered after every change; v3-prefixed screenshots inspected at 100 percent zoom including the full pane bottom (no overlap) and at 8x crop on the pin-plus-pill junction (clear gap). Tests: PinOverlapProbeTests (3, new), ProductLanguageRolloutTests (4), full focused Roadmap/Reset/AgentCopyGuard suite (175, 0 failures), all via swiftlock, post-rebase (0 behind main). Commits on agent/claude-pinsort (unlanded): dd81d52f (the overlap fix), 793f5d57 (the Replay label fix). Not landed or pushed per lane rules."
     at = "2026-10-22T11:18:26Z"
+
+[[mission]]
+  id = "m-9661d232"
+  design = "docs/design-composer-strip-v2.md"
+  title = "Composer strip v2: explicit commands, weekly usage and model-aware tabs"
+  status = "now"
+  note = "Owner approved 2026-10-22 via coordinator SPEC composer-strip-v2-20261022: icon Loadout; dedicated slash with Effort and reused session details; weekly percentage meter; resolved model-version tabs and lazy hover card. Source-only prep here; native host RED/GREEN, snapshots, normal commit and delivery remain unqualified until host acceptance. No provider spend or install."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-f882f433"
+    title = "Qualify unchanged host reachability baseline: intended RED plus healthy controls"
+
+  [[mission.task]]
+    id = "t-fc7a4cc5"
+    title = "Run matching native composer, meter, model, hover and render/identity/reset guards"
+
+  [[mission.task]]
+    id = "t-44c19154"
+    title = "Review wide and 360pt composer, session and model-hover PNGs"
+
+  [[mission.task]]
+    id = "t-d0714d32"
+    title = "Integrate approved source and verify separately authorized delivery"
+
+  [[mission.comment]]
+    text = "Source review 2026-10-22: composer v2 draft and host-only RED/GREEN/snapshot instruments prepared. Local Swift syntax parse passed; no typecheck, native tests, PNG or runtime verdict. Per-tab stalled remains unqualified because only project-wide stall metadata is currently shared. All four qualification/delivery tasks remain pending; host coordinator owns native acceptance and commit/integration."
+    at = "2026-10-22T16:41:30Z"
 # <<< commandem roadmap <<<

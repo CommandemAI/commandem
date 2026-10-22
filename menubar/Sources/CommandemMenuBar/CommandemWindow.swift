@@ -5992,9 +5992,39 @@ struct ProjectDetailView: View {
         target.pendingDraft = merged
     }
 
+    /// Invoked by the native tab's dwell task, not by this window's body.
+    private func chatTabHoverSnapshot(_ id: Int) async -> ChatTabHoverSnapshot? {
+        func request() -> (identity: ChatTabHoverSnapshotProvider.RequestIdentity, chat: CommandemChat?)? {
+            guard chatTabs.ids.contains(id), chatTabs.fileTab(id) == nil else { return nil }
+            let ns = chatNamespace(id)
+            let agent = id == 0 ? state.chatAgent : id == chatTabs.selected
+                ? selectedChatState.chatAgent : ChatAgentPrefs.agent(for: project.name, preferenceKey: ns)
+            let configured = id == chatTabs.selected ? selectedChatState.chatModel
+                : ChatModelPrefs.model(for: project.name, agent: agent, preferenceKey: ns)
+            let effort = id == chatTabs.selected ? selectedChatState.chatEffort
+                : ChatEffortPrefs.effort(for: project.name, agent: agent, preferenceKey: ns)
+            let account = AgentAccountPrefs.account(agent: agent, for: project.name, preferenceKey: ns)
+            let existing = chatRegistry?.existingChat(project: project.name, key: ns, agent: agent)
+            return (.init(project: project.name, namespace: ns, agent: agent,
+                          configuredModel: configured, effort: effort, account: account,
+                          sessionID: existing?.sessionID, chatIdentity: existing.map { ObjectIdentifier($0) }), existing)
+        }
+        guard let before = request() else { return nil }
+        let identity = before.identity
+        let snapshot = await ChatTabHoverSnapshotProvider.load(project: identity.project, agent: identity.agent,
+            configuredModel: identity.configuredModel, effort: identity.effort, account: identity.account,
+            chat: before.chat, commandemPath: model.commandemPath)
+        // Re-read identity after the await: an account-only switch may leave
+        // every caption unchanged. Never admit old-account quota with the
+        // newly selected account/session's live metadata.
+        guard let after = request(), after.identity == identity else { return nil }
+        return snapshot
+    }
+
     private var chatTabItems: [ChatTabStrip.Item] {
         let tabs = chatTabs
         let selectedAgent = selectedChatState.chatAgent
+        let selectedModel = selectedChatState.chatModel
         // The SELECTED tab's agent comes from its live view state, not
         // defaults: an agent switch in a new tab otherwise kept the old label
         // until something else redrew the strip (owner report, 2026-10-09).
@@ -6008,6 +6038,13 @@ struct ProjectDetailView: View {
         return ChatTabStrip.items(ids: tabs.ids, file: { tabs.fileTab($0) }, agent: agentFor,
         busy: { id in
             chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))?.busy ?? false
+        }, modelLabel: { id in
+            let agent = agentFor(id)
+            let configured = id == tabs.selected ? selectedModel
+                : ChatModelPrefs.model(for: project.name, agent: agent, preferenceKey: chatNamespace(id))
+            let reported = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id),
+                                                       agent: agent)?.sessionModel ?? ""
+            return ChatTabStrip.modelCaption(agent: agent, configured: configured, reported: reported)
         }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) })
     }
 
@@ -6252,7 +6289,9 @@ struct ProjectDetailView: View {
                                          onAdd: addChatTab,
                                          paneKey: state.prefKey,
                                          onMove: handleTabMove,
-                                         onMoveToOtherPane: moveTabToOtherPane)
+                                         onMoveToOtherPane: moveTabToOtherPane,
+                                         hoverSnapshot: { id in await chatTabHoverSnapshot(id) },
+                                         hoverScope: project.name + "\u{1}" + state.prefKey)
                         }
                     }
                     if let file = tabs.fileTab(tabs.selected) {

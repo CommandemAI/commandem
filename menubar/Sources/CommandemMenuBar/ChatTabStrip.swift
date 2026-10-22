@@ -98,11 +98,22 @@ struct ChatTabStrip: View {
         let busy: Bool
         /// The project-relative path for a file tab; nil for a chat tab.
         var filePath: String? = nil
+        /// Full model display name, retained in hover/accessibility detail.
+        var modelLabel: String? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
         var displayTitle: String {
             let caption = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if filePath == nil, let modelLabel,
+               !modelLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let model = modelLabel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                // Reserve the model's own budget before clipping the base: a
+                // long project name must never consume the model/version.
+                let modelCaption = Self.clipped(model, cap: 24)
+                return Self.clipped(caption, cap: 32 - modelCaption.count - 3)
+                    + " · " + modelCaption
+            }
             guard caption.count > 20 else { return caption }
             if filePath != nil {
                 return String(caption.prefix(12)) + "…" + String(caption.suffix(7))
@@ -110,12 +121,17 @@ struct ChatTabStrip: View {
             return String(caption.prefix(19)) + "…"
         }
 
+        private static func clipped(_ text: String, cap: Int) -> String {
+            text.count > cap ? String(text.prefix(max(0, cap - 1))) + "…" : text
+        }
+
         var helpText: String {
             guard let filePath else {
                 // The title IS the agent label for a chat tab now, so don't repeat it
                 // ("Claude · Claude") -- only append it when the two actually differ.
                 let agentLabel = ChatAgentPrefs.label(agent)
-                let base = title == agentLabel ? title : title + " · " + agentLabel
+                var base = title == agentLabel ? title : title + " · " + agentLabel
+                if let modelLabel, !modelLabel.isEmpty { base += " · " + modelLabel }
                 return base + (busy ? " · working" : "")
             }
             return filePath
@@ -152,6 +168,10 @@ struct ChatTabStrip: View {
     /// resolution. nil hides the action (no companion to move to / the
     /// caller doesn't support it, e.g. a snapshot or test call site).
     var onMoveToOtherPane: ((_ sourceID: Int) -> Void)? = nil
+    /// Called only after native hover dwell, never while building this view.
+    var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
+    /// Project/namespace ownership for panes reused without changing tab ids.
+    var hoverScope: String = ""
 
     /// Every chip identifies its literal insertion position, regardless of
     /// the conversation's original namespace or current display position.
@@ -224,7 +244,8 @@ struct ChatTabStrip: View {
         ChatTabBarHost(items: items, selected: selected, paneKey: paneKey,
                        onSelect: onSelect, onClose: onClose, onAdd: onAdd,
                        closable: closable, onMove: onMove,
-                       onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction)
+                       onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
+                       hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
     }
 
     /// A chat tab titles itself by its OWN agent (owner, 2026-10-06: "change
@@ -236,6 +257,7 @@ struct ChatTabStrip: View {
     /// all. Ids stay stable underneath regardless of what the label says.
     static func items(ids: [Int], file: (Int) -> ChatFileTab? = { _ in nil },
                       agent: (Int) -> String, busy: (Int) -> Bool,
+                      modelLabel: (Int) -> String? = { _ in nil },
                       label: (Int, String) -> String = { _, fallback in fallback }) -> [Item] {
         var chatNumber = 0
         return ids.map { id in
@@ -245,8 +267,53 @@ struct ChatTabStrip: View {
             }
             chatNumber += 1
             let fallback = "Chat \(chatNumber)"
-            return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id))
+            return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id),
+                        modelLabel: modelLabel(id))
         }
+    }
+
+    /// A reported id outranks configuration and user aliases. Only numeric
+    /// version components actually present in the id may appear in the short
+    /// caption; the alias-version table is not a session-resolution source.
+    static func modelCaption(agent: String, configured: String, reported: String = "") -> String {
+        let reported = reported.trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = reported.isEmpty ? configured.trimmingCharacters(in: .whitespacesAndNewlines) : reported
+        if let caption = versionedModelCaption(agent: agent, model: model) { return caption }
+        if agent == "claude", ChatModelPrefs.aliasVersion[model] != nil {
+            return ChatTierRouting.modelLabel(agent: agent, model: model)
+        }
+        // An unfamiliar reported id is still evidence. Preserve it verbatim;
+        // a user display alias could otherwise erase its version entirely.
+        if !reported.isEmpty { return reported }
+        return ChatProviderModels.label(model.isEmpty ? "default" : model, agent: agent, preferencesRaw: "")
+    }
+
+    private static func versionedModelCaption(agent: String, model: String) -> String? {
+        func digits(_ part: Substring, maximum: Int) -> Bool {
+            !part.isEmpty && part.count <= maximum && part.utf8.allSatisfy { (48...57).contains($0) }
+        }
+        if agent == "claude", model.hasPrefix(agent + "-") {
+            var parts = model.dropFirst(agent.count + 1).split(separator: "-", omittingEmptySubsequences: false)
+            // A trailing eight-digit stamp is not a minor version. Other
+            // suffixes stay raw rather than guessing how to interpret them.
+            if parts.count >= 3, let last = parts.last, last.count == 8, digits(last, maximum: 8) {
+                parts.removeLast()
+            }
+            guard (2...3).contains(parts.count), !parts[0].isEmpty,
+                  parts[0].utf8.allSatisfy({ (97...122).contains($0) }),
+                  parts.dropFirst().allSatisfy({ digits($0, maximum: 3) }) else { return nil }
+            let family = ChatTierRouting.modelLabel(agent: agent, model: String(parts[0]))
+            return family + " " + parts.dropFirst().joined(separator: ".")
+        }
+        if agent == "codex" {
+            let parts = model.split(separator: "-", omittingEmptySubsequences: false)
+            if parts.count == 3, parts[0] == "gpt", parts[2] == agent {
+                let version = parts[1].split(separator: ".", omittingEmptySubsequences: false)
+                guard (1...2).contains(version.count), version.allSatisfy({ digits($0, maximum: 3) }) else { return nil }
+                return parts[0].uppercased() + "-" + String(parts[1]) + " " + ChatAgentPrefs.label(agent)
+            }
+        }
+        return nil
     }
 }
 

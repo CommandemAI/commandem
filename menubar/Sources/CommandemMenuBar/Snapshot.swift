@@ -583,6 +583,72 @@ enum Snapshot {
         }
     }
 
+    /// Composer v2: production computed subtrees only, no ChatPane lifecycle.
+    /// Synthetic quota/version data never contacts a provider. Named cases
+    /// are registered in SnapshotTests; host review must inspect the PNGs.
+    static func renderComposerV2Samples(into dir: String) {
+        // The real session-event seam persists picks. Keep those fixture-only
+        // writes in an explicitly private suite, never the owner's defaults.
+        let suite = "snapshot-composer-v2-" + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { return }
+        let previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
+        let m = fixtureModel()
+        m.commandemPath = nil
+        let now = Date()
+        let quota = CodexQuotaReport(
+            rateLimits: .init(limitId: "codex", limitName: nil,
+                primary: .init(usedPercent: 74, windowDurationMins: 10080,
+                               resetsAt: now.addingTimeInterval(86400).timeIntervalSince1970),
+                secondary: nil), rateLimitsByLimitId: nil,
+            checkedAt: ISO8601DateFormatter().string(from: now), account: "default")
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"session","session_id":"synthetic-composer-session"}"#.utf8))
+        chat.sessionModel = "gpt-5.1-codex"
+        chat.contextWindow = 200000
+        chat.promptTokens = 64000
+        chat.costUSD = 0.1234
+        chat.connected = true
+
+        func pane() -> ChatPaneView {
+            // Memberwise wrapped-state initialization uses State(initialValue:),
+            // rather than mutating an unmounted view's State afterward.
+            ChatPaneView(project: "Synthetic workspace", model: m, chat: chat,
+                mode: .constant("default"), chatModel: .constant("default"),
+                chatEffort: .constant("high"), chatAgent: .constant("codex"),
+                chatWorkbench: .constant(false), pick: .constant(.fresh),
+                reloadNonce: .constant(0), findRequest: .constant(0), codexQuota: quota)
+        }
+        shot("composer-v2-wide", into: dir, size: CGSize(width: 820, height: 220)) {
+            pane().composerBox
+        }
+        shot("composer-v2-360", into: dir, size: CGSize(width: 360, height: 220)) {
+            pane().composerBox
+        }
+        shot("composer-v2-session-info", into: dir, size: CGSize(width: 360, height: 260)) {
+            ChatHeaderTelemetry(chat: chat, expandedSession: true, copySessionID: { _ in })
+                .padding(12)
+        }
+        shot("composer-v2-model-tabs", into: dir, size: CGSize(width: 680, height: 70)) {
+            ChatTabStrip(items: ChatTabStrip.items(ids: [0, 1],
+                agent: { $0 == 0 ? "codex" : "claude" }, busy: { _ in false },
+                modelLabel: { id in ChatTabStrip.modelCaption(agent: id == 0 ? "codex" : "claude",
+                    configured: "default", reported: id == 0 ? "gpt-5.1-codex" : "claude-opus-5-5") },
+                label: { id, _ in ChatAgentPrefs.label(id == 0 ? "codex" : "claude") }),
+                selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                .padding(12)
+        }
+        let hover = ChatTabHoverSnapshotProvider.capture(project: "Synthetic workspace", agent: "codex",
+            configuredModel: "default", effort: "high", account: "fixture-profile",
+            chat: chat, codexQuota: quota, now: now)
+        shot("composer-v2-tab-hover", into: dir, size: CGSize(width: 380, height: 380)) {
+            ChatTabHoverCard(snapshot: hover).padding(20)
+        }
+        // An NSMenu is built/tested through DeferredMenu.Coordinator in hosted
+        // tests. This case is session content, not a fabricated open-menu shot.
+    }
+
     /// Mission m-cbf4e861, host acceptance of the graceful in-app privacy
     /// refusal UI (ChatPrivacyIssue/ChatPrivacyIssueBanner): drives a real
     /// CommandemChat through its existing public `handle(_:)` JSON seam --
@@ -829,6 +895,7 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
         renderComposerRedesignSamples(into: dir)
+        renderComposerV2Samples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar

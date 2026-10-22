@@ -33,6 +33,12 @@ struct ChatHeaderTelemetry: View {
     /// SUBSCRIBED TO, so the render-perf isolation this file's header
     /// comment documents is unchanged.
     var compact: Bool = false
+    /// Only materialized by the slash control's explicit Session info action.
+    var expandedSession: Bool = false
+    var copySessionID: (String) -> Void = { id in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(id, forType: .string)
+    }
     /// Coordinator review (2026-10-20): the top strip's usage windows, text
     /// size/zoom, and find were STILL always-visible clutter beside this
     /// glyph. `extra` lets the ONE caller that needs it (the top strip) fold
@@ -248,10 +254,58 @@ struct ChatHeaderTelemetry: View {
 
     var body: some View {
         let _ = RenderWatch.tick("ChatHeaderTelemetry")
-        if compact {
+        if expandedSession {
+            sessionDetail
+        } else if compact {
             compactGlyph
         } else {
             detailRow
+        }
+    }
+
+    struct SessionDetails: Equatable {
+        let sessionID: String?
+        let state: String
+        let meter: ContextMeter
+        let costUSD: Double
+        let filesTouched: Int
+
+        var contextText: String { meter.contextWindow > 0 ? meter.label : "Unavailable" }
+        var costText: String {
+            costUSD.isFinite && costUSD >= 0 ? String(format: "$%.4f", costUSD) : "Unavailable"
+        }
+    }
+
+    @MainActor static func sessionDetails(for chat: CommandemChat) -> SessionDetails {
+        let state = chat.pendingConfirm != nil || chat.pendingPlan != nil ? "Awaiting approval"
+            : chat.busy ? "Working" : chat.connected ? "Connected, idle" : "Disconnected"
+        return .init(sessionID: chat.sessionID.flatMap { $0.isEmpty ? nil : $0 }, state: state,
+                     meter: ContextMeter(promptTokens: chat.promptTokens, outputTokens: chat.outputTokens,
+                                         contextWindow: chat.contextWindow),
+                     costUSD: chat.costUSD, filesTouched: chat.filesTouchedCount)
+    }
+
+    private var sessionDetail: some View {
+        let snapshot = Self.sessionDetails(for: chat)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Session info").font(.headline)
+            Text(snapshot.state).font(.subheadline)
+            HStack {
+                Text(snapshot.sessionID ?? "No session ID reported").font(.caption.monospaced())
+                    .lineLimit(2).textSelection(.enabled)
+                Button("Copy") { if let id = snapshot.sessionID { copySessionID(id) } }
+                    .disabled(snapshot.sessionID == nil)
+                    .accessibilityLabel("Copy session ID")
+            }
+            Divider()
+            Text("Context: \(snapshot.contextText)").font(.caption)
+                .help(snapshot.meter.help)
+            Text("Estimated session cost: \(snapshot.costText)").font(.caption)
+                .help(Self.costTooltip)
+            Text("Files touched: \(snapshot.filesTouched)").font(.caption)
+            if let continuity = chat.cacheContinuity {
+                Text(continuity.shortLabel).font(.caption).help(continuity.explanation)
+            }
         }
     }
 
@@ -291,8 +345,7 @@ struct ChatHeaderTelemetry: View {
             let sid = chat.sessionID ?? ""
             Button {
                 guard !sid.isEmpty else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(sid, forType: .string)
+                copySessionID(sid)
             } label: {
                 Circle()
                     .fill(chat.connected ? StatusPalette.good : Color.secondary)
