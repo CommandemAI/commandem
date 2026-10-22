@@ -22874,6 +22874,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Draft the owner-settings privacy override reader and frozen-authorization design on accepted main; explicit approval required before any runtime implementation."
     done = true
 
+  [[mission.task]]
+    id = "t-6a76d842"
+    title = "Implement and qualify inert InspectionPath project privacy settings reader: exact tuple, strict schema, bounded safe read and checked close; no migration, writer, capture or admission changes."
+
+  [[mission.task]]
+    id = "t-b8e35d54"
+    title = "After reader prerequisite, implement and qualify override-specific durable audit with checked write, fsync and close; no send lift until both safeguards are landed and host-accepted plus a separate coordinator go."
+
   [[mission.comment]]
     text = "First bounded unit: current-source audit-failure matrix qualified RED (6 lost refusals,10 missing categorical causes/path disclosure;5healthy+malformed opposite PASS), same-assertion matching17/17nodes GREEN. Privacygate+receipt exact75IDs normal/race PASS, fake audit-consumer regressions PASS, CLI build PASS. Preserve known Refusal and raw I/O causal chain, display only fixed audit categories; audit failures always remain errors. No preferences/override/classification/UI changes. Normal hooks pending; task af239b39 remains pending host integration. Default-scope and Confidential/Restricted owner option cards unanswered."
     at = "2026-10-21T16:59:30Z"
@@ -22905,6 +22913,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Coordinator confirmation 2026-10-22: graceful UI landed ada83063, Markdown record ea0bc603, host cases4c0bbcf8+b3ed684a (83/83focusedSwift,364snapshots reported); pure causes/eligibility70063 cherry-only51386e43 accepted focused gate/privacy race,vet/contract. Mark boundedb91/ec907 tasksdone; no installed-app/live-provider claim. Newdesign docs/design-privacy-override-authorization.md on51386e43 proposes exact per-project settings, inert bounded inspection reader, frozen/sticky-invalidated auth and red matrix. Blocking prerequisites explicit: general settings loader/path migration cannot be used as inert reader; ordinary receipt Append lacks fsync/close proof so override-specific durable audit is required before any lifting. Native owner-origin/reconnect and display-write-vs-render contract need review; no preference/runtime code approved or added. Full task49a remains pending, Mission now."
     at = "2026-10-22T07:17:41Z"
+
+  [[mission.comment]]
+    text = "OWNER implementation approval relayed2026-10-22: start ONLY the two blocking safeguards, each reviewed separately and in order: inert inspection settings reader, then override-specific durable audit. No capture/admission/lift before BOTH land/host acceptance and separate coordinator go. Reader new-feature prototype (not historicalmain) qualified9healthy17FAIL ->same26GREEN, expanded60normal/race and explicit migration/close omission controls preserved. Final canonical-NUL-root candidate refusal control RED thenone-shapecheckfix; current final support normal/race/vet/contracts PASS, ready counts/hooks pending. CurrentAPI reports configured values only, no runtimecallers, Prefs writer/capture/Check/UI/provider unchanged. Recordscope docdesign-privacy-override-settings-reader; task49a remainspending/Missionnow."
+    at = "2026-10-22T15:19:40Z"
 
 [[mission]]
   id = "m-d9904e45"
