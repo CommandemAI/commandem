@@ -83,6 +83,40 @@ struct RolesSettingsPayload: Decodable, Equatable {
     var commandCenterCaption: String {
         "plan: \(binding(for: "plan")) · workers: \(binding(for: "implement"))"
     }
+    // Plain-language display names for the Command Center's quiet "Models"
+    // affordance (coordinator critique, Mission m-c5179ff7 follow-up): the
+    // body text used to show the raw `agent/model@effort` binding format
+    // ("claude/opus@medium"), which reads as a developer leak on a screen
+    // meant for plain language. These render "Claude Opus" / "Codex" the
+    // way the critique's own example asked for -- agent name capitalized
+    // via the existing ChatAgentPrefs.label, model name title-cased, effort
+    // dropped (it is not meaningful to a reader deciding whether to trust
+    // the fleet, and stays inspectable in full in Settings > Roles).
+    var plannerDisplayName: String { Self.humanBinding(binding(for: "plan")) }
+    var workersDisplayName: String { Self.humanAgentOnly(binding(for: "implement")) }
+    static func humanBinding(_ raw: String) -> String {
+        guard raw != "unavailable" else { return "Unavailable" }
+        let withoutEffort = raw.split(separator: "@", maxSplits: 1).first.map(String.init) ?? raw
+        let parts = withoutEffort.split(separator: "/", maxSplits: 1)
+        let agent = parts.first.map(String.init) ?? withoutEffort
+        let agentLabel = ChatAgentPrefs.label(agent)
+        // Claude's model aliases are short, branded words (opus/sonnet/
+        // haiku/fable) that read fine as copy ("Claude Opus"). Other
+        // providers' model ids are raw SKU-shaped strings (e.g.
+        // "gpt-5-codex") that would just re-introduce the "raw id" leak
+        // this helper exists to avoid, so only claude's model name joins
+        // the agent; every other agent shows by name alone.
+        guard agent == "claude", parts.count > 1, !parts[1].isEmpty else { return agentLabel }
+        let model = String(parts[1])
+        let modelLabel = model.prefix(1).uppercased() + model.dropFirst()
+        return "\(agentLabel) \(modelLabel)"
+    }
+    static func humanAgentOnly(_ raw: String) -> String {
+        guard raw != "unavailable" else { return "Unavailable" }
+        let withoutEffort = raw.split(separator: "@", maxSplits: 1).first.map(String.init) ?? raw
+        let agent = withoutEffort.split(separator: "/", maxSplits: 1).first.map(String.init) ?? withoutEffort
+        return ChatAgentPrefs.label(agent)
+    }
     static let fixture = RolesSettingsPayload(
         roles: [
             .init(role: "super", agent: "claude", model: "opus", source: "default", effort: "medium"),
@@ -377,10 +411,39 @@ struct CommandCenterRoleCaption: View {
         _model = State(initialValue: RolesSettingsModel(fixture: previewPayload))
     }
 
+    // Model routing is a QUIET SECONDARY affordance here (coordinator
+    // critique): the Command Center's job is to say what happens when you
+    // click Plan fleet, not to recite `agent/model@effort` bindings as body
+    // prose. This renders as a small capsule chip (PostureChip's own
+    // convention, same file family) carrying only "Claude Opus · Codex";
+    // the full "Planner: ... Workers: ..." sentence lives in .help, a hover
+    // away, exactly where a developer-facing detail belongs.
+    private var summary: String {
+        guard let payload = model.payload else {
+            return model.error.isEmpty ? "Loading models…" : "Models unavailable"
+        }
+        return "\(payload.plannerDisplayName) · \(payload.workersDisplayName)"
+    }
+    private var detail: String {
+        guard let payload = model.payload else {
+            return model.error.isEmpty ? "Loading which models plan and run this work…" : "Couldn't load model routing."
+        }
+        return "Planner: \(payload.plannerDisplayName). Workers: \(payload.workersDisplayName). "
+            + "These are your global defaults; a project can use different ones in Roles settings."
+    }
+
     var body: some View {
-        Text(model.payload.map { $0.commandCenterCaption + " (global defaults; projects may override)" }
-             ?? (model.error.isEmpty ? "Loading role bindings…" : "Role bindings unavailable"))
-            .font(.caption).foregroundStyle(.secondary)
-            .task { await model.reload(path: commandemPath, project: "") }
+        HStack(spacing: 4) {
+            Image(systemName: "cpu").imageScale(.small)
+            Text(summary)
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(Color.secondary.opacity(0.10), in: Capsule())
+        .help(detail)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(detail)
+        .task { await model.reload(path: commandemPath, project: "") }
     }
 }
