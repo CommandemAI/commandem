@@ -361,8 +361,16 @@ func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) 
 		if ssnPattern.MatchString(value) {
 			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line})
 		}
-		for _, candidate := range cardPattern.FindAllString(value, -1) {
-			if validLuhn(candidate) {
+		cardCandidates := cardPattern.FindAllStringIndex(value, -1)
+		var urlIdentifiers []urlIdentifierRange
+		if len(cardCandidates) > 0 {
+			urlIdentifiers = opaqueURLIdentifierRanges(value)
+		}
+		for _, candidate := range cardCandidates {
+			if inOpaqueURLIdentifier(candidate[0], candidate[1], urlIdentifiers) {
+				continue
+			}
+			if validLuhn(value[candidate[0]:candidate[1]]) {
 				addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line})
 				break
 			}

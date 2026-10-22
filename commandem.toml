@@ -23175,4 +23175,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner report2026-10-22: cannot select workspaces. Requested investigation after the current composer/screenshot work. No mechanism assumed and no selection fix started. Trace the actual desktop selector, selection identity and delivered callback/state transition with a failing-first scripted control; preserve workspace identity, drafts, sessions and unrelated concurrent work."
   issue = 0
+
+[[mission]]
+  id = "m-18138eb1"
+  design = "docs/design-url-privacy-review.md"
+  title = "Avoid spurious financial review for numeric link identifiers"
+  status = "now"
+  note = "Owner report, 2026-10-22: sending a message containing a link triggered Privacy review, and Security settings offered no approval. The recent content-free Commandem receipt records internal require_ack with one financial finding; it does not retain matched text or prove which digits matched. Scanner source applies Luhn to every 13-19 digit sequence, including URL identifiers. Qualify reserved synthetic URL cases through the real scanner/gate before a narrow financial-only precision change; retain plain payment data, explicit payment URL context, credentials and all other detectors. No URL fetch or owner prompt scan. Separate per-request acknowledgement needs an exact consumable request identity; never substitute a process-wide grant."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-34ffe107"
+    title = "Qualify numeric URL precision with unchanged-source failures and preserved sensitive-data controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-070e2fe7"
+    title = "Integrate the accepted scanner unit and verify separately authorized CLI delivery"
+
+  [[mission.comment]]
+    text = "2026-10-22 qualification: real scanner/gate baseline reproduced four spurious financial URL cases with eight healthy controls. Independent review then convicted four first-treatment boundary regressions; all negatives retained before correction. Final 19 leaf cases (21 total identities) and affected privacy/privacygate race 265 identities passed with zero skips/failures. Financial-only path/query precision retains explicit payment context, authority/fragment/malformed boundaries and every other detector. This is not proof of the exact historical URL or live accuracy. The separate desktop per-message approval gap is documented; no global acknowledgement, new grant, E11 change, provider call, app install or running-proxy update. Parent remains now pending integration/delivery."
+    at = "2026-10-22T23:03:03Z"
 # <<< commandem roadmap <<<
