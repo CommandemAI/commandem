@@ -224,12 +224,12 @@ func TestAttentionHash_LongRunSensitive(t *testing.T) {
 // because of a deliberate format change, update the constant AND note in
 // the commit that existing acks will re-surface once.
 func TestBucket_PendingApprovals(t *testing.T) {
-	// A tool gate awaiting Allow/Deny blocks the turn -> attention.
+	// A tool gate waiting for an answer blocks the turn -> attention.
 	p := project.Project{Name: "pathem", PendingApprovals: 1}
 	if got := Bucket(p); got != BucketAttention {
 		t.Errorf("pending approval bucket = %q, want %q", got, BucketAttention)
 	}
-	if s := Suggest(p); !strings.Contains(s, "Allow/Deny") {
+	if s := Suggest(p); !strings.Contains(s, "waiting for your answer") {
 		t.Errorf("suggest should headline the approval: %q", s)
 	}
 	// Zero -> not surfaced by this signal.

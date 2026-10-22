@@ -385,7 +385,7 @@ struct ReviewQueueSummary: View, Equatable {
                 Button("Open inbox", action: onOpen)
                     .help("Open the full review inbox, which also checks pull requests and may have a different total")
             }
-            Text("Excludes pull requests. The inbox also checks pull requests.")
+            Text("Pull requests are counted in the inbox.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
