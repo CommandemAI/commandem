@@ -300,3 +300,70 @@ Two-module scratch package; logs under the coordinator's private scratch dir.
   - Both binaries print the correct result (6).
   - **CP-a PASS** (100% vs the 90% bar; the control discriminates).
   - P-b is therefore run.
+
+## Addendum A results (2026-10-21 21:45-22:36; all other builds paused)
+
+Same focused smoke-set command throughout. Compile = `Compiling` lines.
+Local denominator = 901 files (395 app sources + 506 test files).
+
+| Arm | Transition | Changed menubar files | Compiled | Build s | Tests |
+|---|---|---|---|---|---|
+| S0 | settle at 175cc597 | (C3 mtime) | 3 | 81 total | 32/0 |
+| S1 back / fwd | 175cc597 <-> c1f43a0e~1 | 1 src | 12 / 12 | 161 / 155 total | back rc=1 (12 run, 0 fail) / 32/0 |
+| S2 back / fwd | <-> f61794d6~1 | 2 src + 1 test | 18 / 18 | 179 / 232 total | 32/11 (old commit) / 32/0 |
+| S3 back / fwd | <-> c661c1a6 | 4 src + 3 test | 22 / 22 | 179 / 167 total | 32/11 (old commit) / 32/0 |
+| step 4 (earlier) | 59f340f9 -> 175cc597 | 9 src + 9 test | 872 | 421 build | 32/0 |
+| C5 cold | new workbench at cfc07e1c (no menubar change vs 175cc597) | all | 1682 of 1830 | 639 build | 32/0 |
+| P-b X | slot2 cold, caching flags | all | 1718, 0 hits / 1756 misses | 591 build | 32/**21** |
+| P-b Y | slot3 cold, shared CAS | all | 1698, 10639 hits / 1135 misses | 577 build | 32/**21** |
+
+Notes:
+- S1's back-step rc=1 ran only 12 tests: the older commit predates two of
+  the five smoke classes. Back steps are not graded.
+- Load averages were not captured (the probe printed empty), so all times
+  are supplementary.
+
+### Verdicts
+
+- **CS PASS.** S1 forward compiled 12 files, 1.3% of 901 (bar: 20%).
+  - The cost grows modestly with the files changed (12, 18, 22), not with
+    commits jumped. S3 spans 27 commits and still compiled 22.
+  - Step 4's 872 therefore came from what those particular 18 files touched,
+    most plausibly a widely used declaration. Drift alone did not cause it.
+    Which file did it is not identified (unconvicted).
+- **C5 PASS.** The cold control compiled 92% of planned tasks (bar: 80%), so
+  the baseline is genuinely cold.
+- Practical comparison under the same conditions:
+
+  | Build | Build seconds |
+  |---|---|
+  | Warm slot, one land behind | 130-230 |
+  | Fresh workbench | 639 |
+
+  The fresh workbench also clones and resolves 18 packages each time.
+- **CP-b FAIL**, on both conditions:
+  1. **Correctness:** 21 smoke tests fail under the prefix map. All of them
+     locate repo files from their own `#filePath` (contract `vocab.json`,
+     source scanners), which became `/^src/...`. Convicted from the error
+     text; no product logic failed.
+  2. **No reuse where it matters:** every app (396) and test (507) job
+     missed.
+     - Convicted input: the app module compiles
+       `<repo>/contract/gen/swift/*.g.swift`, outside the mapped `menubar/`
+       root, so those paths stayed absolute and changed every key in the
+       module. The tests depend on the app module, so they missed too.
+     - SwiftTerm and CodeEditLanguages also missed, plausibly their
+       generated resource accessors (absolute paths); CodeEditSourceEditor
+       sits downstream. These are hypotheses, not convicted.
+     - The dependency hits (swift-collections etc.) produced no measurable
+       wall-clock gain (577 vs 591 s).
+
+### Decision implied by the preregistration
+
+- Fixed-path slots kept near main are supported as a relied-upon practice,
+  justified by the drift curve.
+- Compilation caching is NOT adopted. A follow-up would need three things:
+  1. map the workbench ROOT, not `menubar/`;
+  2. make the repo-file-locating tests resolve their root without
+     `#filePath`;
+  3. show a wall-clock gain that the dependency hits did not show here.
