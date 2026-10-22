@@ -23139,6 +23139,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Docs follow-through, 2026-10-22, exact runtime dbeb4247: reviewed all four freshness contracts changed since 6a1b057c (Cobra Privacy flags, ChatPane, Window, DeferredMenu) and corrected three composer/Profile paragraphs. Retained all 197 manifest keys, 336 surface records and 547 reference identities; existing image/research bytes are unchanged. Env-unset gallery, make site-verify and freshness passed. Focused Site|Reference|Docs: 53 passed, five explicit browser opt-in skips; reference 777: 10 passed; screenshot checks: 15 passed. The skips do not certify browser rendering. Independent R6 original pixels and 221 native identities were reviewed separately, with no full, installed or live-provider claim. An initial module-style Python import failure is retained; direct unchanged scripts passed. No Swift run, provider call, install, restart, publication or primary mutation from the docs lane. Parent remains now; runtime integration and full acceptance belong to the UI author."
     at = "2026-10-22T22:19:16Z"
 
+  [[mission.comment]]
+    text = "Whole batch full R1 naturally completed724.001s:4355unique identities,4285PASS69explicitSKIP1FAIL0unexpected, source/file set exact. Sole owned regression: legacy no-model/default tabs acquired extra effort help text, violating unchanged ChatTabsTests exactClaude assertion. Restored legacy help for nil/blank model+default effort while keeping rich model/explicit-effort/Working/file detail. Original assertion unchanged; reviewed three-file repair matching52PASS0FAIL/SKIP natural106.079s. FullR2 plus real discrimination/privacy race/vet remain pending; R1 remains failed, no main/install clearance."
+    at = "2026-10-22T23:28:45Z"
+
 [[mission]]
   id = "m-4af0507b"
   design = "docs/design-website-busy-workspace.md"

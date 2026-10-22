@@ -138,3 +138,18 @@ geometry observations cover Claude6/Codex8/Antigravity4/subset3 at320/360, with
 all center, containment, neighbor and no-write controls passing. All three actual
 synthetic PNGs were viewed; the original baseline and every negative result remain
 retained. Full merge acceptance, normal hooks and distribution are still pending.
+
+
+## Full-suite legacy help regression
+
+The first unfiltered batch completed 4,355 unique identities: 4,285 passed,
+69 explicitly skipped and one failed. The unchanged ChatTabsTests legacy
+help assertion exposed our unconditional default-effort detail on callers that
+supply no model metadata. This was an owned compatibility regression. Keep
+exact legacy help for nil or blank model plus default effort, while preserving
+model-aware default, explicit effort, Working and file-path detail. The original
+assertion stays unchanged; all eight owned caption methods and their 47
+assertions stay, with their contradictory no-metadata expectations corrected.
+Two new controls cover legacy nil/blank/default and explicit/model-aware/file
+opposites. Matching 52 identities passed; the required full rerun is recorded
+separately. No failed full run is treated as acceptance.
