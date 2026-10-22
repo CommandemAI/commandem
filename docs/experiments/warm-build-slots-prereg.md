@@ -272,3 +272,31 @@ clone-seed experiment.
   per-drift, and refresh can't fix it.
 - **P:** if Control 1 also hits at about 90%, the hit counter is not
   measuring path sensitivity, and CP-a cannot be trusted.
+
+## Arm P-a result (toy probe, 2026-10-21 ~21:50)
+
+Two-module scratch package; logs under the coordinator's private scratch dir.
+
+- **Run 1 (invalid):** `-cache-compile-job` alone printed "cannot be used
+  without explicit module build, turn off caching". Caching was silently
+  off, with 0 hits and 0 misses. Fix: add `-explicit-module-build`.
+- **Run 2 (invalid, my bug):** I mapped `/tmp/...` while SwiftPM resolves
+  `/private/tmp/...`. After fixing that, the same-path positive control hit
+  9/9, but cross-path still missed 9/9.
+  - An argument diff of the same job at A vs B showed the only key
+    difference was `-package-name a` vs `b`: SwiftPM names a root package
+    after its folder.
+  - That is a toy confound. Every real workbench builds from a folder named
+    `menubar`.
+- **Run 3 (valid; packages at `xA/pkg`, `xB/pkg`):**
+
+  | Build | Hits/misses | Expected |
+  |---|---|---|
+  | Populate | 0/9 | all misses |
+  | Same-path positive control, clean `.build` | 9/9 hits | hits |
+  | **Treatment: different path, prefix-mapped** | **9/9 hits** | hits |
+  | **Control 1: different path, no map** | **0/9 hits** | misses |
+
+  - Both binaries print the correct result (6).
+  - **CP-a PASS** (100% vs the 90% bar; the control discriminates).
+  - P-b is therefore run.
