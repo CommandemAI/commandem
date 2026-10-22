@@ -75,7 +75,7 @@ fun StatusScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Commandem") },
+                title = { Text("Commandem", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
                     IconButton(onClick = onOpenApprovals) {
                         Icon(
