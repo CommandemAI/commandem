@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "mission_id": "m-4af0507b",
+  "status": "accepted_synthetic_originals_and_selected_local_media_geometry_publication_not_performed",
+  "reviewed": "2026-10-22",
+  "source_commit": "6f0e55e7d02faf363e6c2f3ec6e828cf525a459c",
+  "capture_as_of": "2026-10-22T22:46:39Z",
+  "capture_entrypoint": "Snapshot.renderWebsiteShowcaseSamples(into:)",
+  "source_binding": {
+    "menubar/Sources/CommandemMenuBar/Snapshot.swift": "9be43d4e2f28fb98e414d3ecf36c5825bc2926f75c1e4b2d8bf6c85480556475",
+    "menubar/Sources/CommandemMenuBar/OverviewDialog.swift": "09561a566de260f4ba435508dd908e36e2ad2268531bec3d5f687f39d0e5abcc"
+  },
+  "capture_binary_sha256": null,
+  "capture_binary_limit": "capture-time binary hash not retained; do not substitute a later rebuilt binary",
+  "capture_tests": {
+    "menubar/Tests/CommandemMenuBarTests/WebsiteShowcaseFixtureTests.swift": {
+      "R4_capture_test_sha256": "7a2b414745fc52f6c64a1aa296968df719604f021ea8c69940e6b30d1e15ebec",
+      "website_commit_test_sha256": "bd4483692280a286cc1b46c2ed43e1cb5c24e1cd0d471da5d619ec5e7435f87c"
+    },
+    "menubar/Tests/CommandemMenuBarTests/WebsiteShowcaseSampleTests.swift": {
+      "R4_capture_test_sha256": "a57fa7adcb6f9b6c48a3226d34a031c7cdbee60c7aa5e9a6ec49cceb7022c228",
+      "website_commit_test_sha256": "a57fa7adcb6f9b6c48a3226d34a031c7cdbee60c7aa5e9a6ec49cceb7022c228"
+    }
+  },
+  "capture_test_binding_limit": "R4 working helper bytes match the verified website commit; final test source may differ. R7 controls are independent evidence, never replacement publication originals.",
+  "assets": [
+    {
+      "png": "01-command-center-current.png",
+      "png_sha256": "429feaa7230464cc5aa3616f85a58a9cc7d627824db340a1086a20fa8b5d869a",
+      "webp": "01-command-center-current.webp",
+      "webp_sha256": "9a518de384c4b66146230c4503f97053c4b661c15c0a1b5a2b67a761d2de20af",
+      "pixels": [
+        760,
+        1080
+      ],
+      "expected_built_aliases": {
+        "png": "./shots/01-command-center-current.429feaa7230464cc.png",
+        "webp": "./shots/01-command-center-current.9a518de384c4b661.webp"
+      },
+      "webp_pixel_equality": [
+        {
+          "operation": "lossless_encode",
+          "exit_code": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "zero_pixel_differences_by_compare_exit": false
+        },
+        {
+          "operation": "lossless_decode",
+          "exit_code": 0,
+          "stderr_sha256": "e01ae7ddd7d31c6b408c72aad87ce44d68be5276ccb86f72af3832cf19a8e6fa",
+          "zero_pixel_differences_by_compare_exit": false
+        },
+        {
+          "operation": "decoded_pixel_equality",
+          "exit_code": 0,
+          "stderr_sha256": "e6e8cf12adb38a8b31e7785b4309ae3556d68af23736b0ee7ee71f15a369a858",
+          "zero_pixel_differences_by_compare_exit": true
+        }
+      ]
+    },
+    {
+      "png": "23-plan-current.png",
+      "png_sha256": "99f0fad108bbe4ffb4874bc073726e0cb8840e51752f45d26dd00679e01d345d",
+      "webp": "23-plan-current.webp",
+      "webp_sha256": "0e85c502aef470de70d33a84dc5bddb7fa4942e7b3aeb410f2b4edc2305f6b6f",
+      "pixels": [
+        1160,
+        730
+      ],
+      "expected_built_aliases": {
+        "png": "./shots/23-plan-current.99f0fad108bbe4ff.png",
+        "webp": "./shots/23-plan-current.0e85c502aef470de.webp"
+      },
+      "webp_pixel_equality": [
+        {
+          "operation": "lossless_encode",
+          "exit_code": 0,
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "zero_pixel_differences_by_compare_exit": false
+        },
+        {
+          "operation": "lossless_decode",
+          "exit_code": 0,
+          "stderr_sha256": "ba93f382a771a990889881b8447039d8633068b24a8f88b94aa3b1956cd87468",
+          "zero_pixel_differences_by_compare_exit": false
+        },
+        {
+          "operation": "decoded_pixel_equality",
+          "exit_code": 0,
+          "stderr_sha256": "e6e8cf12adb38a8b31e7785b4309ae3556d68af23736b0ee7ee71f15a369a858",
+          "zero_pixel_differences_by_compare_exit": true
+        }
+      ]
+    }
+  ],
+  "five_html_regions": [
+    {
+      "path": "gallery/index.html",
+      "stem": "01-command-center-current",
+      "before_sha256": "fbad59358adac11f9ed70026a2d136d996914643e025e5e537d82545ffebe5bd",
+      "after_sha256": "4c4c7225cfd6963f5fca73eb743aec0360e905d4c49973dba4b48f39f5ba9b2e"
+    },
+    {
+      "path": "gallery/index.html",
+      "stem": "23-plan-current",
+      "before_sha256": "29725f7b97643ce37704c3b07eff78b97fcea1c988f2457a3d43b7fa49a7b8e4",
+      "after_sha256": "19217692c90c58e6f29da2c9be4b1e7e289bd9be805a78cdd6afc3c263ff8d9d"
+    },
+    {
+      "path": "gallery/reference-workspaces.html",
+      "stem": "01-command-center-current",
+      "before_sha256": "ca8b00da417be950e2907e306f920887f9fe4abed3cdf7f3638d5266dac5e368",
+      "after_sha256": "feb679651efd27dc348ba7d57bb25656cd37013e407ae7b1a68af6ef0baf02b7"
+    },
+    {
+      "path": "gallery/reference-planning.html",
+      "stem": "23-plan-current",
+      "before_sha256": "94af45124c45a4bed1540dc730d3011e79c45597172b41b0270525f034f933ab",
+      "after_sha256": "ca53278aa3f0891747c2ea1f784045c36d670065a04b868e838c874be40b06a6"
+    },
+    {
+      "path": "gallery/reference-project.html",
+      "stem": "23-plan-current",
+      "before_sha256": "184659cca6162142798f7e2a3eb12093eb307f46f80e52da280bf4911620690b",
+      "after_sha256": "ea35402ad06131d43ce4fa45c17d546dc45425ec05f6ba865bb7c06c1f3b32cf"
+    }
+  ],
+  "source_freeze_receipt_sha256": "addbcb91b6c741bb1f84bc4ddc97c835df9645f000c7d7c4b8e678f481c70b38",
+  "R4_raw_stdout_sha256": "f94c9b0fa8dd2a0d8d5eedfad533367717c2a6dcb0c8d0351a9662ea6e513757",
+  "R4_grade": {
+    "grade": "OCR_INSTRUMENT_INVALID__FINAL_ORIGINALS_REQUIRE_INDEPENDENT_REVIEW",
+    "exit_code": 1,
+    "elapsed_seconds": 279.27727007865906,
+    "data_methods": "8 PASS, byte-exact source assertions",
+    "capture_wrapper": "PASS2originals760x1080and1160x730",
+    "pixel_observer": "INVALID57.5468seconds exceeds5; strictattentionnil because actualVisionrecognitionU+0417, notdigit3; no characterrewrite",
+    "ocr_actual_counts": {
+      "Active": 6,
+      "Idle": 21,
+      "Projects": 30,
+      "Projects needing attention": null,
+      "queued": 6,
+      "running": 6
+    },
+    "root_original_pixel_review": "PASS: Home endsafterthirdFleetrow, PlanStoneReleasecomplete andsidebarletterscontained; no AXframecauseclaim",
+    "root_images": {
+      "01-command-center-current.png": "429feaa7230464cc5aa3616f85a58a9cc7d627824db340a1086a20fa8b5d869a",
+      "23-plan-current.png": "99f0fad108bbe4ffb4874bc073726e0cb8840e51752f45d26dd00679e01d345d"
+    },
+    "next": "Retire never-qualified experimental AX/OCR observer;8data checks plus actual three-input bitmap artifact controls; require independent actual image semantic grade of unchangedcounts/row/oppositecriteria before UIacceptance. No automated numericreadbackclaim."
+  },
+  "root_pixel_review": "PASS: Home endsafterthirdFleetrow, PlanStoneReleasecomplete andsidebarletterscontained; no AXframecauseclaim",
+  "peer_pixel_review": {
+    "status": "TWO_PUBLICATION_SAMPLE_PIXELS_ACCEPTED_ONLY",
+    "artifacts": [
+      {
+        "name": "01-command-center-current.png",
+        "sha256": "429feaa7230464cc5aa3616f85a58a9cc7d627824db340a1086a20fa8b5d869a",
+        "bytes": 142648,
+        "pixels": [
+          760,
+          1080
+        ],
+        "viewed_original": true
+      },
+      {
+        "name": "23-plan-current.png",
+        "sha256": "99f0fad108bbe4ffb4874bc073726e0cb8840e51752f45d26dd00679e01d345d",
+        "bytes": 184728,
+        "pixels": [
+          1160,
+          730
+        ],
+        "viewed_original": true
+      }
+    ],
+    "home": {
+      "geometry": "PASS: three complete Fleet cards and no partial fourth; bottom of third card clear before1080edge. Prior1100failure preserved.",
+      "actual_counts": "PASS_VISIBLE:30projects,3attention,6active,21idle,review7;Fleet6running6queued3approvals2review.",
+      "real_rows": "PASS_VISIBLE:SlateCLI/Tightencommandargumenthandling;PocketReader/Preservereadingposition;AcornSearch/Improveresultranking, with status/details and Kill controls.",
+      "privacy_disclosure": "PASS_VISIBLE:Sampleworkspace/Fictionalprojectsandactivity;onlyfictionalnamesobserved."
+    },
+    "plan": {
+      "geometry": "PASS:StoneRelease finalrow/control/divider complete at730;projectsidebarMeadowSync complete;prior720failure preserved.",
+      "data": "PASS_VISIBLE_LIMITED:Allwork48/Now10/Next18/Later12;selectedCedar2of4,fictionalprojects/tasktitles;full48identities aredata-test evidence,not allvisible.",
+      "evidence": "PASS:no invented numericcapacity or passinggate;Noevidencecontractattached noticeexplicit."
+    },
+    "limitations": [
+      "No product/selectionheight mechanism inferred from failed PlanAX diagnostic.",
+      "AX and Vision numeric observers remain unqualified failures, never regraded.",
+      "Three30/2/0semantic screenshotcontrols still pending root+peer independentreview.",
+      "Originals only;website desktop/mobile footprint browserreview pending.",
+      "No installed/live/provider/interaction/publication/scale acceptance."
+    ]
+  },
+  "peer_pixel_review_sha256": "bc463580985bec77c155e1946dc59cc1ce31ece9f06d79715e7734d75b7db1ad",
+  "claim": "Two off-screen production component samples with fictional projects, nil CLI and private capture state, not a full installed window or live provider activity.",
+  "negative_evidence": "R4 combined run exit1 retained: numeric Vision/OCR admission exceeded its deadline and misrecognized attention3; no numeric OCR pass is claimed. Prior clipped sizes remain failed. Do not infer a Plan geometry mechanism from the failed AX diagnostic.",
+  "publication": "not performed",
+  "local_browser_geometry": {
+    "grade": "PASS_selected_Home_and_Plan_only",
+    "viewports": [
+      1280,
+      390
+    ],
+    "result_sha256": "6081c31d6c2fdd378909f0df2722a8bd0ee791756d8a20cfaf407abace92cc90",
+    "fixed_height_and_clipping_opposites_rejected": true,
+    "own_browser_natural_close": true,
+    "root_original_review": "PASS Home/Plan geometry, captions, samplelabel and fullsizelinks, mobile stacking. Illustrative overview, no tiny nativeUItext readability claim. Other lazy images were not eagerly loaded and remain blank/unqualified in fullpage captures; no productfailure inferred.",
+    "limits": "local static selected media only; no native workflow, accessibility, liveprovider, interactive or publication acceptance"
+  },
+  "historical_Oct19_bundle": "unchanged; no deployment or portfolio restamp",
+  "calibration_controls": {
+    "run": "website-sample-r7",
+    "scripted_grade": "10exactPASS/0FAIL/SKIP",
+    "root_criteria_grade": {
+      "grade": "SCRIPTED_DELIVERY_AND_TWO_INDEPENDENT_SEMANTIC_REVIEWS_PASS",
+      "identities": [
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testCanonicalReviewCategoriesAndNotificationsRemainDistinct",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testDedicatedRegistryHasThirtyExactSyntheticIdentitiesAndBuckets",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testExistingGlobalFixturesKeepTheirSmallContracts",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testFortyEightPlanIdentitiesStatusesTasksAndDependenciesAgree",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testFourCompletedReceiptsContainOnlyTwoDistinctReviewBranches",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testRunsUseActualProductionClassifiersAndExactProjectBindings",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testSameDependencyValidatorRejectsARealPrivateDanglingInput",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testSameRegistryObserverDiscriminatesExistingSmallAndEmptyInputs",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseFixtureTests testThreeActualHomeArtifactsForIndependentImageAcceptance",
+          "passed"
+        ],
+        [
+          "CommandemMenuBarTests.WebsiteShowcaseSampleTests testTwoWebsiteShowcaseSamples",
+          "passed"
+        ]
+      ],
+      "original_bound_revision": "R6 prospective15s retained; R5failed5s unchanged",
+      "count_readback": "direct original-image review; no automated OCR/AX claim",
+      "root_criteria": {
+        "large_counts_30_3_6_21": true,
+        "large_fleet_6_6": true,
+        "large_slate_and_pocket_rows_tasks": true,
+        "small_counts_2_1_0_1": true,
+        "small_fleet_0_0_no_agents": true,
+        "empty_welcome_no_stats_or_tasks": true
+      },
+      "limits": [
+        "controls are isolated offscreen actualcomponentfixtures",
+        "large fourthrow beyondframe not graded; firsttwo rows required",
+        "small mock Gitstats retained intentionally; notpublic or allstatscoherence",
+        "actualHome/Plan publication originals remain R4 only"
+      ],
+      "controls": {
+        "large": "2170369cb3e51003b4cac1b88e155872a8cc4372b7e2a7b82162cd4761227d96",
+        "small": "a5adf65a1e165289737a5abead01807d50721f4c1facdc75c1bea3d528ec0808",
+        "empty": "67a9ac052f6d4c54ea83fc121a0844f9d682c276194bb0ce88ad26320239b73c"
+      },
+      "independent_review": "website-control-review-r7/INDEPENDENT_SEMANTIC_REVIEW.json"
+    },
+    "independent_grade": {
+      "status": "PASS_MANUAL_SEMANTIC_CONTROL_CRITERIA_ONLY",
+      "artifacts": [
+        {
+          "arm": "large",
+          "sha256": "2170369cb3e51003b4cac1b88e155872a8cc4372b7e2a7b82162cd4761227d96",
+          "bytes": 157405,
+          "pixels": [
+            1160,
+            1100
+          ],
+          "alpha_extrema": [
+            255,
+            255
+          ],
+          "viewed_original": true
+        },
+        {
+          "arm": "small",
+          "sha256": "a5adf65a1e165289737a5abead01807d50721f4c1facdc75c1bea3d528ec0808",
+          "bytes": 130789,
+          "pixels": [
+            1160,
+            1100
+          ],
+          "alpha_extrema": [
+            255,
+            255
+          ],
+          "viewed_original": true
+        },
+        {
+          "arm": "empty",
+          "sha256": "67a9ac052f6d4c54ea83fc121a0844f9d682c276194bb0ce88ad26320239b73c",
+          "bytes": 66584,
+          "pixels": [
+            1160,
+            1100
+          ],
+          "alpha_extrema": [
+            255,
+            255
+          ],
+          "viewed_original": true
+        }
+      ],
+      "criteria": [
+        {
+          "arm": "large",
+          "grade": "PASS",
+          "actual_visible": {
+            "projects": 30,
+            "attention": 3,
+            "active": 6,
+            "idle": 21,
+            "running": 6,
+            "queued": 6
+          },
+          "real_rows": [
+            "Slate CLI / Tighten command argument handling / executing / Kill",
+            "Pocket Reader / Preserve reading position / executing / Kill"
+          ],
+          "opposite_discrimination": "actualsixrunningrowsource is visiblynonempty;doesnotmatch2or0inputclaims"
+        },
+        {
+          "arm": "small",
+          "grade": "PASS",
+          "actual_visible": {
+            "projects": 2,
+            "attention": 1,
+            "active": 0,
+            "idle": 1,
+            "running": 0,
+            "queued": 0
+          },
+          "empty_fleet": "No agents running. Broadcast a goal above to dispatch a fleet.",
+          "absent_tasks": [
+            "Tighten command argument handling",
+            "Preserve reading position"
+          ],
+          "opposite_discrimination": "visible2/1/0/1andemptyFleet rejectlarge30/3/6/21/6/6"
+        },
+        {
+          "arm": "empty",
+          "grade": "PASS",
+          "actual_visible": "Welcome to Commandem;0reposheader;nostatisticscards,Fleetrowsorrunningtasktext",
+          "opposite_discrimination": "Welcomestateandnostatcardsrejectlarge30tuple;noimplicitnil=>0statfabrication"
+        }
+      ],
+      "scope_limits": [
+        "ManualindependentreviewofactualownedhostPNGs,notautomatednumericreadback.",
+        "Largecontrolfourthrowpartiallyclippedbelowframe;controlcriterionrequiresfirsttwocompleteactualrows,notpublicationgeometry.",
+        "Smallcontrolretainsmockgit30/30byconstruction;notallstatscoherence/publicationapproval.",
+        "Small/emptyheaderappearsnearupperedge;notapprovedaspublicationsamples.",
+        "Canonicalopaquebackgroundrestoredreadability;R6transparentfailedimagesretained.",
+        "PriorAX/OCR/deadlinefailuresretainedandnotregraded.",
+        "No provider,installed,interaction,capacity,release,performanceorpublicationclaim."
+      ],
+      "relationship_to_publication_samples": "DistinctfromseparateacceptedHome760x1080andPlan1160x730originals;these3controlsarenotpublicassets."
+    },
+    "prior_failed_instruments": "R1-R6 raw/source retained; no automatednumericreadback or speedclaim"
+  },
+  "local_site_gate": {
+    "command": "make site-verify",
+    "exit_code": 0,
+    "elapsed_seconds": 146.62758588790894,
+    "tests": [
+      74,
+      16,
+      8
+    ],
+    "pages": 41,
+    "sourcepins_changed": [],
+    "result_sha256": "3cb71165bccfc85f71aece1b0b8a4f9a06842e02ddcb31df23a130980434800f",
+    "note": "Ran on finalHTML/assets/capturemetadata/197reviewpins before this evidence-only newbundle annotation; no deploy."
+  }
+}

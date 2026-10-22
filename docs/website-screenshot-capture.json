@@ -6,22 +6,36 @@
     "01-command-center-current.png": {
       "source_case": "01-command-center-current",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderWebsiteShowcaseSamples(into:)",
       "appearance": "dark",
       "appearance_forced": true,
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "Case from commit 59f340f9, re-measured 2026-10-21 (Mission m-914cd4b5 coordinator visual review): the 760pt capture frame cut through the Fleet widget's header row mid-button ('Workspace...' sliced off at the bottom edge). Re-measured the real content height and set the frame to 800pt, which lands in the genuine whitespace gap right after the Fleet section's own complete one-line empty state and before the next widget -- the Fleet section now renders in full, nothing partial. Gated going forward by ScreenshotAppearanceTests' edge-clip check (scripts/png_luminance.py's edge_clip_fraction), confirmed red against the original 760pt image before this fix."
+      "media_bundle": "website-media-bundle-20261022-busy-workspace.json",
+      "png_sha256": "429feaa7230464cc5aa3616f85a58a9cc7d627824db340a1086a20fa8b5d869a",
+      "pixels": [
+        760,
+        1080
+      ],
+      "note": "Accepted R4 actual original, captured 2026-10-22 under the dedicated busy-workspace renderer and root plus peer original pixel review. Eight data methods passed; numeric Vision/OCR attempt remains INVALID, never a numeric OCR pass. Off-screen synthetic sample only; no installed/provider/interaction/browser/publication acceptance. Historical prior capture is retained in Git and the Oct19 bundle is unchanged."
     },
     "23-plan-current.png": {
       "source_case": "23-plan-current",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderWebsiteShowcaseSamples(into:)",
       "appearance": "dark",
       "appearance_forced": true,
       "stream_connected": true,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "Case from commit 59f340f9, re-fixed 2026-10-21 (Mission m-914cd4b5 coordinator visual review, two passes). Pass 1: the Project column (RoadmapBoardView.swift, a shared 72pt-fixed width) truncated 'commandem' to 'command...' on every row, a real product truncation bug not unique to this fixture -- widened to 92pt (RoadmapBoardView.planProjectColumnWidth). The fixture's own commandem#3 Mission declared a dependency on a nonexistent api Mission id, rendering a fabricated 'missing dependency' amber warning; the api project's own Response caching Mission now carries that exact id so the dependency resolves to a real target, and the now-stale dependencyIssues string was dropped (renders as a plain 'Blocked by ...' caption). The Gemini capacity row genuinely has no numeric usage (source: 'no numeric quota feed'), which rendered as an honest but marketing-unfriendly amber 'unknown' chip; omitted from this capture's planCapacityClean rather than inventing a number. Pass 2 (same-day coordinator follow-up): pass 1's 980pt capture width was this view's own MINIMUM width, not its default -- widening the Project column at that floor width pushed the Work/title column into worse truncation than before ('Roadmap PM board' -> 'R...', 'Secrets masking' -> 'Secrets...'). Recaptured at 1160pt, this view's own declared idealWidth (`.frame(minWidth: 980, idealWidth: 1160, ...)`), where every Work title in this fixture now reads in full; measured the 72->92 change's cost at that real default width separately (see the case's own Snapshot.swift doc comment) at about 3 fewer characters of Work budget (~46 -> ~43), which does not affect any title in this fixture (longest 16 characters) and is a real, disclosed, but minor trade-off for a real title in that range. The prior note's 'no partial-plan banner'/'complete fixtures' claims stand; its 'short project names that never truncate' claim did not and is corrected here. HTML width attributes on every page referencing this asset (index.html, reference-planning.html, reference-project.html) updated 980->1160 to match; index.html's caption's stale 'Gemini usage unmeasured' parenthetical (no longer accurate once Gemini was omitted in pass 1) corrected to 'account capacity for two providers'."
+      "media_bundle": "website-media-bundle-20261022-busy-workspace.json",
+      "png_sha256": "99f0fad108bbe4ffb4874bc073726e0cb8840e51752f45d26dd00679e01d345d",
+      "pixels": [
+        1160,
+        730
+      ],
+      "note": "Accepted R4 actual original, captured 2026-10-22 under the dedicated busy-workspace renderer and root plus peer original pixel review. Eight data methods passed; numeric Vision/OCR attempt remains INVALID, never a numeric OCR pass. Off-screen synthetic sample only; no installed/provider/interaction/browser/publication acceptance. Historical prior capture is retained in Git and the Oct19 bundle is unchanged."
     },
     "01-overview.png": {
       "source_case": "01-overview",
