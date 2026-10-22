@@ -298,6 +298,15 @@ enum Radius {
 enum Typography {
     static let projectName = Font.callout.weight(.semibold)
     static let projectNameCompact = Font.caption.weight(.semibold)
+    // The one caption-scale token for small, secondary meta text (hints,
+    // field labels, inline status) -- coordinator critique on the Home
+    // Command Center (Mission m-72cbcb8e, item 6): the dispatch bar mixed
+    // `.caption` and `.caption2` ad hoc with no shared name, which read as
+    // an accumulation of similar-but-not-identical styles rather than one
+    // considered caption system. `.caption` was already the dominant choice
+    // in that family, so this token names the existing choice rather than
+    // changing it -- adopting it elsewhere is visually a no-op.
+    static let meta = Font.caption
 }
 
 // ControlDensityPrefs is the global CONTROL DENSITY: one scale for buttons,

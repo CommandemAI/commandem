@@ -10,7 +10,7 @@ import SwiftUI
 // render the results. Rows reuse the Equatable Mission* structs so a 3s poll or
 // a keystroke re-renders only what changed (the render-storm lesson).
 
-// MARK: - Command inlet
+// MARK: - Dispatch (the Command Center's one place to start work)
 
 struct HomeCommandBar: View {
     let model: CommandemModel
@@ -125,19 +125,40 @@ struct HomeCommandBar: View {
         VStack(alignment: .leading, spacing: dim(Space.sm)) {
             HStack(spacing: 6) {
                 Image(systemName: "wave.3.forward").foregroundStyle(StatusPalette.info)
-                Text("Command inlet").font(.headline)
+                // "Dispatch" (design-531 product vocabulary: "Starting or
+                // routing work"). Was "Command inlet", a name that describes
+                // nothing a first-time reader could act on (coordinator
+                // critique); matched to the Fleet header's own weight below
+                // so the panel's two section titles read as one family
+                // instead of two different sizes.
+                Text("Dispatch").font(.subheadline.weight(.semibold))
                 Spacer()
             }
             HomeInletModePicker(selection: $mode)
 
+            // ONE compact, labeled row for "who this runs on and how many
+            // at once" -- was a bare segmented control plus an unlabeled
+            // "Workers: 3" stepper with no visual relationship between them
+            // (coordinator critique #3). "Projects:" names what the
+            // All/Group/Tag/Pinned control picks; a divider + "Workers"
+            // label give the stepper the same treatment.
             HomeInletResponsiveRow(spacing: Space.sm) {
+                if mode != .message {
+                    Text("Projects:").font(Typography.meta).foregroundStyle(.secondary)
+                }
                 scopeSelector
                 if mode == .goal {
-                    Stepper("Workers: \(requestedWorkers)", value: Binding(
-                        get: { requestedWorkers },
-                        set: { fanout = $0; fanoutOverride = true }), in: 1...16)
-                        .fixedSize()
-                        .help("Requested Commandem workers. CLI ceiling, accounts and available tasks may reduce concurrency.")
+                    Divider().frame(height: 14)
+                    HStack(spacing: 4) {
+                        Text("Workers").font(Typography.meta).foregroundStyle(.secondary)
+                        Stepper("\(requestedWorkers)", value: Binding(
+                            get: { requestedWorkers },
+                            set: { fanout = $0; fanoutOverride = true }), in: 1...16)
+                            .fixedSize()
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Workers: \(requestedWorkers)")
+                    .help("Runs up to \(requestedWorkers) projects at once. Your plan and how much work is ready may lower this.")
                     if fanoutOverride {
                         Button("Use Loadout") { fanoutOverride = false }.controlSize(.small)
                     }
@@ -164,12 +185,9 @@ struct HomeCommandBar: View {
                 CommandCenterRoleCaption(commandemPath: model.commandemPath,
                                          previewPayload: previewRolePayload)
             }
-            Text(hint).font(.caption).foregroundStyle(.secondary)
-            if mode == .goal {
-                Text(workerCountCaption).font(.caption).foregroundStyle(.secondary)
-            }
+            Text(hint).font(Typography.meta).foregroundStyle(.secondary)
             if !error.isEmpty {
-                Text(error).font(.caption).foregroundStyle(StatusPalette.bad)
+                Text(error).font(Typography.meta).foregroundStyle(StatusPalette.bad)
             }
             if mode == .goal, !plan.isEmpty { planSection }
             if mode == .command, !execResults.isEmpty { execSection }
@@ -270,13 +288,17 @@ struct HomeCommandBar: View {
         case .announce: return "megaphone"
         }
     }
+    // Sentence case, phrased as the question the operator is actually
+    // answering (design-531 voice: "lead with the operator's question, not
+    // a metaphor") -- was lowercase dev-note shorthand ("goal for the
+    // fleet, e.g. ...", coordinator critique #4).
     private var placeholder: String {
         switch mode {
-        case .message: return "work request for the project's chat"
-        case .goal: return "goal for the fleet, e.g. add a CI badge and fix lint"
-        case .command: return "shell command, e.g. git status -s"
-        case .queue: return "task to stage, e.g. bump deps and run tests"
-        case .announce: return "operator note for live chats, e.g. pausing pushes, hold"
+        case .message: return "What should this project's chat do?"
+        case .goal: return "What should the fleet do? e.g. add a CI badge and fix lint"
+        case .command: return "Shell command, e.g. git status -s"
+        case .queue: return "What should be queued? e.g. bump deps and run tests"
+        case .announce: return "Note for live chats, e.g. pausing pushes, hold"
         }
     }
     private var sendLabel: String {
@@ -288,13 +310,19 @@ struct HomeCommandBar: View {
         case .announce: return "Announce"
         }
     }
+    // Plain language, one sentence, says what happens when the user clicks
+    // the send button -- never the CLI verb that happens to implement it
+    // (coordinator critique #1: "plan: claude/opus@medium" and friends read
+    // as a developer leak). The full mechanics (isolation, review-before-
+    // merge) are in the dispatch confirmation dialog, which is the moment
+    // they actually matter.
     private var hint: String {
         switch mode {
         case .message: return "Delivers straight to that project's chat (starting a session if needed) and opens it."
-        case .goal: return "Decomposes the goal into a tailored task per project (dry-run first), then dispatches isolated worktree agents. commandem conduct."
-        case .command: return "Runs in each selected project in parallel; output is secret-redacted. commandem exec."
-        case .queue: return "Stages the SAME task (plan-only) for every project in the group/tag. Nothing runs until the runner starts. commandem enqueue."
-        case .announce: return "Delivers an operator note into each selected project's LIVE chat as the next turn, marked [operator] (spends a turn per live session). Non-live are skipped. commandem announce."
+        case .goal: return "Splits the goal into a task per project and previews the plan before any agent runs."
+        case .command: return "Runs in each selected project at the same time; output is secret-redacted."
+        case .queue: return "Stages the same task for every selected project. Nothing runs until you start the runner."
+        case .announce: return "Delivers a note into each selected project's live chat as its next turn. Projects without a live chat are skipped."
         }
     }
 
@@ -306,7 +334,7 @@ struct HomeCommandBar: View {
                 Spacer()
                 if dispatching {
                     ProgressView().controlSize(.small)
-                    Text("fleet in flight").font(.caption).foregroundStyle(StatusPalette.info)
+                    Text("fleet in flight").font(Typography.meta).foregroundStyle(StatusPalette.info)
                 } else {
                     Button("Dispatch fleet (\(plan.count))") { confirmDispatch = true }
                         .buttonStyle(.borderedProminent)
@@ -315,7 +343,7 @@ struct HomeCommandBar: View {
             ForEach(plan) { p in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.project).font(Typography.projectNameCompact)
-                    Text(p.task).font(.caption).foregroundStyle(.secondary)
+                    Text(p.task).font(Typography.meta).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -334,8 +362,8 @@ struct HomeCommandBar: View {
                     HStack(spacing: 6) {
                         Circle().fill(r.ok ? StatusPalette.good : StatusPalette.bad)
                             .frame(width: 7, height: 7)
-                        Text(r.project).font(.caption.weight(.semibold))
-                        Text(r.statusLabel).font(.caption2).foregroundStyle(.secondary)
+                        Text(r.project).font(Typography.projectNameCompact)
+                        Text(r.statusLabel).font(Typography.meta).foregroundStyle(.secondary)
                     }
                     let out = r.displayText
                     if !out.isEmpty {
@@ -434,13 +462,6 @@ struct HomeCommandBar: View {
     private var requestedWorkers: Int {
         Self.requestedWorkerCount(override: fanoutOverride ? fanout : nil,
             loadouts: workerLoadouts, activeGlobalID: activeGlobalLoadoutID, remembered: fanout)
-    }
-
-    private var workerCountCaption: String {
-        let source = fanoutOverride ? "Invocation override" :
-            (LoadoutWorkerPolicy.globalCount(loadouts: workerLoadouts, activeGlobalID: activeGlobalLoadoutID) == nil
-                ? "Remembered request" : "Global Loadout")
-        return "\(source): \(requestedWorkers) requested workers. CLI ceiling and account limits still apply."
     }
 
     private func refreshWorkerLoadouts() {
@@ -1333,9 +1354,14 @@ struct HomeFleetFeed: View {
                 // Mission m-7aaf3a41 (Swarms workspace, S13): the Fleet
                 // workspace's own entry point, same discoverability as
                 // "Stop all" -- a standalone window (FleetWindow.show), so
-                // this adds no modifier to CommandemWindow.body.
-                Button("Workspace…") { FleetWindow.show(model: model) }
+                // this adds no modifier to CommandemWindow.body. Named
+                // after what it opens (ProductWorkspace.fleet.title, the
+                // same "Fleet…" label CommandemApp's own menu uses for the
+                // identical action) -- was the content-free "Workspace…"
+                // (coordinator critique #2).
+                Button(ProductWorkspace.fleet.title + "…") { FleetWindow.show(model: model) }
                     .controlSize(.small)
+                    .help("Open the \(ProductWorkspace.fleet.title) workspace: " + ProductWorkspace.fleet.explanation)
                 if !running.isEmpty || !queued.isEmpty {
                     Button("Stop all", role: .destructive) { Task { await killAll() } }
                         .controlSize(.small)

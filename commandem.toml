@@ -22838,6 +22838,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-10-21T16:59:30Z"
 
 [[mission]]
+[[mission]]
   id = "m-d9904e45"
   title = "Marketplace you can preview before you install"
   status = "now"
@@ -22880,4 +22881,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: owner asked to optimize the build queue (cold per-task workbenches, ~640s+ each under load). Evidence (docs/experiments/warm-build-slots-prereg.md, preregistered): a slot one land behind main compiled 12 files / ~130-230s vs a fresh workbench 1682 files / 639s; cost tracks files changed (12/18/22 for 1/3/7 files), not commits; cold control 92% cold (valid baseline). Compilation caching (Swift 6.4 CAS + prefix map) REJECTED for now: 9/9 cross-path hits on a toy, but on the app 21 #filePath-locating tests broke and app/test modules missed entirely (contract/gen inputs outside the mapped root), no wall-clock gain. Change: coordinator tooling slot.sh/land_slot.sh/slot_refresh.sh (auto-refresh idle slots only when the Swift queue is idle) + WARM SLOTS lane rule. Owner adopted 2026-10-22."
     at = "2026-10-22T04:02:25Z"
+
+[[mission]]
+  id = "m-72cbcb8e"
+  title = "Polish the Home Command Center copy and layout"
+  status = "now"
+  note = "Owner (2026-10-21, screenshot of Home Command Center): \"the text looks unpolished and amateur.\" Coordinator critique (7 items): dev-text leaks under the goal field (raw agent/model@effort bindings, a literal commandem conduct mention, a \"remembered request\" caption) move to a quiet secondary Models affordance; \"Command inlet\" has no plain name and \"Workspace...\" does not say what it opens; two stacked controls with a bare stepper need one labeled Projects/Workers row; placeholder copy needs sentence case; the stats strip number for approvals must not silently disagree with the Needs Attention list beside it; too many small-gray-text sizes need one caption token; the alpha fixture needs a real monogram instead of a question mark."
+  issue = 0
 # <<< commandem roadmap <<<
