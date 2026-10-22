@@ -441,10 +441,11 @@ extension ChatPaneView {
                 // it in .frame(minHeight:maxHeight:) re-adds the flex-frame
                 // negotiation that stormed (see ComposerField.sizeThatFits).
                 .padding(.horizontal, 12)
-                .padding(.top, Space.sm)
-                .padding(.bottom, Space.xs)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
 
-            Divider().opacity(0.25).padding(.horizontal, 12)
+            // One quiet canvas: toolbar spacing, rather than a second border,
+            // separates the writing surface from its actions.
 
             // The bottom bar behind an ISOLATION BOUNDARY (phase 18,
             // probe-convicted): its Menus/Pickers are eager AppKit pop-ups
@@ -497,8 +498,10 @@ extension ChatPaneView {
     }
 
     @ViewBuilder func bottomBar(canSend: Bool) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             attachButton
+            composerCommandControl
+            loadoutHeaderControl()
             Spacer(minLength: 8)
             // Quick Answer stays beside Send/Stop (not a "configuration"
             // control the top strip owns, and not one of the redesign's
@@ -537,7 +540,7 @@ extension ChatPaneView {
         "project", "agent", "account", "model", "effort", "mode", "pick", "sessionLabel",
         "canSend", "switchOnFlag", "flagFallback", "models", "efforts",
         "sessionsIdentity", "promptTokens", "outputTokens", "tokensReported",
-        "appearanceMode", "accentName", "themeGeneration", "controlDensityName",
+        "appearanceMode", "accentName", "themeGeneration", "controlDensityName", "loadoutIdentity",
     ]
 
     /// Every BY-VALUE capture the bar's content reads from the outer view --
@@ -560,11 +563,11 @@ extension ChatPaneView {
                                  promptTokens: Int, outputTokens: Int,
                                  tokensReported: Bool, appearanceMode: String,
                                  accentName: String, themeGeneration: Int,
-                                 controlDensityName: String) -> [AnyHashable] {
+                                 controlDensityName: String, loadoutIdentity: String = "") -> [AnyHashable] {
         [project, agent, account, model, effort, mode, pick, sessionLabel,
          canSend, switchOnFlag, flagFallback, models, efforts,
          sessionsIdentity, promptTokens, outputTokens, tokensReported,
-         appearanceMode, accentName, themeGeneration, controlDensityName]
+         appearanceMode, accentName, themeGeneration, controlDensityName, loadoutIdentity]
     }
 
     private func bottomBarKey(canSend: Bool) -> [AnyHashable] {
@@ -583,7 +586,8 @@ extension ChatPaneView {
             tokensReported: chat.tokenUsageReported,
             appearanceMode: composerAppearanceMode, accentName: composerAccentName,
             themeGeneration: composerThemeGeneration,
-            controlDensityName: ControlDensityPrefs.effective(controlDensityName))
+            controlDensityName: ControlDensityPrefs.effective(controlDensityName),
+            loadoutIdentity: composerLoadoutIdentity)
     }
 
     // rewindBar appears only while edit-rewind is active. It shows which

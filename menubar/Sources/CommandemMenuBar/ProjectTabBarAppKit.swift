@@ -568,7 +568,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         iconView.image = NSImage(systemSymbolName: group.icon, accessibilityDescription: nil)
         iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: iconPointSize,
                                                                     weight: active ? .semibold : .regular)
-        iconView.contentTintColor = active ? accent : .labelColor
+        iconView.contentTintColor = active ? accent : .secondaryLabelColor
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
         heightAnchor.constraint(equalToConstant: ProjectGroupChipBarView.barHeight).isActive = true
@@ -584,8 +584,8 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         var trailingInset: CGFloat = -8
         if !iconsOnly {
             let field = NSTextField(labelWithString: displayTitle)
-            field.font = .systemFont(ofSize: 12, weight: active ? .semibold : .regular)
-            field.textColor = .labelColor
+            field.font = .systemFont(ofSize: 12, weight: active ? .medium : .regular)
+            field.textColor = active ? .labelColor : .secondaryLabelColor
             field.lineBreakMode = .byTruncatingTail
             field.translatesAutoresizingMaskIntoConstraints = false
             addSubview(field)

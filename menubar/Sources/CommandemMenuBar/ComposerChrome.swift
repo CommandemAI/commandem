@@ -54,7 +54,7 @@ struct ComposerChromeBackground: View {
             accessibility: ChromeAccessibility(reduceTransparency: reduceTransparency,
                                                 increaseContrast: contrast == .increased))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(focused ? accent : .clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(focused ? accent.opacity(0.65) : Color.primary.opacity(0.08), lineWidth: 1))
             .environment(\.colorScheme, isDark ? .dark : .light)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

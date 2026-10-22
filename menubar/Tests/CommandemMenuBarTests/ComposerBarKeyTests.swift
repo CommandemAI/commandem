@@ -15,7 +15,8 @@ final class ComposerBarKeyTests: XCTestCase {
                      sessionsIdentity: String = "s1", promptTokens: Int = 0,
                      outputTokens: Int = 0, tokensReported: Bool = false,
                      appearanceMode: String = "system", accentName: String = "system",
-                     themeGeneration: Int = 0, controlDensityName: String = "regular") -> [AnyHashable] {
+                     themeGeneration: Int = 0, controlDensityName: String = "regular",
+                     loadoutIdentity: String = "loadout-a|Focused") -> [AnyHashable] {
         ChatPaneView.makeBottomBarKey(
             project: project, agent: agent, account: account, model: model, effort: effort,
             mode: mode, pick: pick, sessionLabel: sessionLabel, canSend: canSend,
@@ -24,7 +25,7 @@ final class ComposerBarKeyTests: XCTestCase {
             promptTokens: promptTokens, outputTokens: outputTokens,
             tokensReported: tokensReported, appearanceMode: appearanceMode,
             accentName: accentName, themeGeneration: themeGeneration,
-            controlDensityName: controlDensityName)
+            controlDensityName: controlDensityName, loadoutIdentity: loadoutIdentity)
     }
 
     func testKeyCountMatchesNames() {
@@ -49,6 +50,7 @@ final class ComposerBarKeyTests: XCTestCase {
             ("accentName", key(accentName: "purple")),
             ("themeGeneration", key(themeGeneration: 1)),
             ("controlDensityName", key(controlDensityName: "compact")),
+            ("loadoutIdentity", key(loadoutIdentity: "loadout-b|Review")),
         ]
         XCTAssertEqual(variants.count, base.count, "every component gets a variant")
         for (name, v) in variants {
