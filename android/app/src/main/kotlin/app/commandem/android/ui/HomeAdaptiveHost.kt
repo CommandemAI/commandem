@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.commandem.android.data.CommandemApi
+import app.commandem.android.ui.adaptive.NavChrome
 import app.commandem.android.ui.adaptive.PaneArrangement
 import kotlinx.coroutines.launch
 
@@ -44,6 +45,7 @@ fun HomeAdaptiveHost(
     arrangement: PaneArrangement,
     modifier: Modifier = Modifier,
     colorBlindSafe: Boolean = false,
+    navChrome: NavChrome = NavChrome.BOTTOM_BAR,
     onOpenInbox: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
     onOpenApprovals: () -> Unit = {},
@@ -56,6 +58,7 @@ fun HomeAdaptiveHost(
             api = api,
             modifier = modifier,
             colorBlindSafe = colorBlindSafe,
+            navChrome = navChrome,
             onOpenInbox = onOpenInbox,
             onOpenQueue = onOpenQueue,
             onOpenApprovals = onOpenApprovals,
@@ -91,6 +94,7 @@ fun HomeAdaptiveHost(
                         HomeScreenHost(
                             api = api,
                             colorBlindSafe = colorBlindSafe,
+                            navChrome = navChrome,
                             onOpenInbox = onOpenInbox,
                             onOpenQueue = onOpenQueue,
                             onOpenApprovals = onOpenApprovals,
