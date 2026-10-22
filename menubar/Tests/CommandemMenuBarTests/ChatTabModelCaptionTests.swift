@@ -130,4 +130,38 @@ final class ChatTabModelCaptionTests: XCTestCase {
         XCTAssertEqual(ChatTabStrip.modelCaption(agent: "codex", configured: "default",
                                                 reported: "gpt-5.1-sol"), "gpt-5.1-sol")
     }
+    func testLegacyDefaultHelpRemainsExactWithoutModelMetadata() {
+        let models: [String?] = [nil, "", " \n"]
+        for model in models {
+            for effort in ["default", ""] {
+                let item = ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false,
+                    modelLabel: model, effort: effort)
+                XCTAssertEqual(item.helpText, "Claude", "Absent or blank model metadata must keep the legacy help contract")
+                XCTAssertEqual(item.accessibilityText, "Claude")
+                let working = ChatTabStrip.Item(id: item.id, title: item.title, agent: item.agent, busy: true,
+                    modelLabel: model, effort: effort)
+                XCTAssertEqual(working.helpText, "Claude\nWorking")
+            }
+        }
+        let modelAware = ChatTabStrip.Item(id: 1, title: "Claude", agent: "claude", busy: true,
+            modelLabel: "opus", effort: "default")
+        XCTAssertEqual(modelAware.helpText,
+            "Claude\nModel: opus\nRequested effort: Provider default. Effective effort is not reported.\nWorking")
+    }
+
+    func testExplicitEffortStillHasHelpWithoutModelAndFileHelpStaysPathOnly() {
+        let models: [String?] = [nil, "", " \n"]
+        for model in models {
+            let item = ChatTabStrip.Item(id: 2, title: "Claude", agent: "claude", busy: true,
+                modelLabel: model, effort: "high")
+            XCTAssertEqual(item.helpText,
+                "Claude\nRequested effort: high. Effective effort is not reported.\nWorking")
+            XCTAssertEqual(item.accessibilityText, item.helpText)
+        }
+        let file = ChatTabStrip.Item(id: 3, title: "readme.md", agent: "claude", busy: true,
+            filePath: "docs/readme.md", modelLabel: "opus", effort: "high")
+        XCTAssertEqual(file.helpText, "docs/readme.md")
+        XCTAssertEqual(file.accessibilityText, "readme.md\ndocs/readme.md")
+    }
+
 }
