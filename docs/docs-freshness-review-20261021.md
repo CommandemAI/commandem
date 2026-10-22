@@ -239,3 +239,68 @@ tests, image bytes and deployment configuration are unchanged. No native
 build, provider call, install, screenshot regeneration or publication was
 performed. The coordinator owns integration and any separately approved
 website deployment. The parent documentation Mission remains open.
+
+## Composer refinement source review (2026-10-22)
+
+The owner prioritized a less cluttered input area and both tab rows. The
+runtime author owns Mission `m-e6db295d`; this lane owns the selected docs
+follow-through. This review uses committed source
+`dbeb4247cae672c023da9aa81cb4b372d9835abf`, composed by a normal fast-forward
+in the docs workbench. The earlier source checkpoints and verification
+receipts above remain historical; this is not an installed-app observation.
+
+Three authored blocks needed correction. `reference-project.html#chat` still
+placed Loadout behind a narrow-width More menu and described a second Profile
+chip. `reference-profiles.html#loadouts` and `guide-accounts.html#select`
+repeated that separate-chip path. Their new text follows the one target
+selector and preserves the existing active-turn switch, explicit identity,
+Loadout missing-account fallback and privacy limitations.
+
+| Reviewed committed source | Corresponding doc impact |
+| --- | --- |
+| `ComposerProviderPill.swift:75–174,200–209` | Agent/Profile/Model/Effort share a deferred selector. Its description retains current/pending Profile information; an old slider checks supplied live agent/model/account and current catalog before changing effort. Snapshot-only callers are not upgraded to live-account admission. Mode/continuation actions remain. |
+| `ComposerEffortSlider.swift:20–41,55–94,96–175` and `DeferredMenu.swift:315–317,351–355` | Provider/model/account choices bound the discrete native slider, including provider default. Construction is lazy; requested effort is not provider-reported effective effort. Native labels use actual tick geometry with room for endpoint captions. |
+| `CommandemChatPane.swift:567–576,620–670,677–735,1857–1863` | Existing deferred account-switch actions remain, with one Profile selector, meaningful privacy/workbench controls and compact quota access through telemetry. Control absence does not certify a passed privacy check. Missing saved Loadout accounts retain the documented default fallback. |
+| `ChatComposerViews.swift:358–477,500–533` and `ChatComposerClusters.swift:201–215,513–516` | The actual composer places the target above the editor and attachment, commands and Loadout in the footer. Session info remains in the command menu. Send/Stop behavior remains existing runtime behavior. |
+| `ChatTabStrip.swift:108–136,274–313`, `ChatTargetCaption.swift:7–38,109–143`, `CommandemWindow.swift:6039–6053` and `ChatTabHoverSnapshotProvider.swift:41–69` | Plain captions preserve reported-model priority without inventing alias versions. Effort is requested configuration; hover/session details and accessibility model/effort descriptions have distinct scopes. Tab identity, move, close and sole-tab fallback claims remain unchanged. |
+
+The four required source contracts that changed since the preceding reviewed
+commit `6a1b057c` were inspected individually, rather than restamped:
+
+| Contract, range `6a1b057c..dbeb4247` | Doc impact / review result |
+| --- | --- |
+| `cmd/commandem/cobracmd.go:1096–1097` | No contradiction in the selected account/Profile prose. Two additive flags authorize a checked local interactive session-start Privacy override; they do not turn Settings/Dismiss into a grant. Detailed flag documentation and the separate E11 host acceptance are outside this composer follow-through. |
+| `CommandemChatPane.swift` | Updated the three composer/Profile blocks for the single selector, footer Loadout and compact telemetry. The added Codex quota mirror uses its existing reader; missing quota stays unknown. |
+| `CommandemWindow.swift` | Updated the Chat paragraph for plain model/effort tab captions. Dwell snapshots recheck request identity after awaiting; this does not certify provider data availability. |
+| `DeferredMenu.swift` | Reviewed the legacy action-only initializer and separate lazy custom-view factory. The new effort view is built at menu opening, not by the closed SwiftUI trigger. |
+
+The review manifest preserves all 197 required keys and the 336 reference
+surface records. Its coherent source advances to the exact runtime commit
+above; all other required source-contract bytes were checked unchanged.
+The showcase-only `Snapshot.swift` and `OverviewDialog.swift` are outside the
+146 required source contracts and remain subject to separate media provenance,
+pixel review and publication gates. No screenshot, research asset, release
+availability statement, CLI identity or coverage declaration changes here.
+
+Runtime-author R6 evidence reports 221 selected native methods: 217 passed,
+four explicit capture opt-in skips, zero failures. This docs lane independently
+reparsed those exact identities and eight native tick observations (Claude,
+Codex, Antigravity and a subset at 320/360 points), and viewed the original
+slider plus the unchanged accepted wide/dark and compact/light captures.
+These are synthetic offscreen controls and pixels, not physical menu tracking,
+live pending-Profile transactions, provider behavior, a full merge gate or an
+installed-app certification. Earlier compile, fixture and hook failures remain
+in the runtime packet; its successful normal commit did not erase them.
+
+The four separately supplied whole-composer acceptance methods qualify
+geometry, initial Profile presentation and an externally supplied model
+binding. They do not install detached pane State or certify a live draft or
+Loadout transaction. This docs lane started no Swift compiler, native test,
+capture, install, restart, provider call or publication. The env-unset gallery
+build, `make site-verify` and freshness checks passed. The focused Go
+`Site|Reference|Docs` group completed with 53 passing identities and five
+explicit browser opt-in skips; those skips are not browser-rendering evidence.
+The unchanged reference-coverage and screenshot script suites passed 10 and
+15 checks respectively. An initial module-style Python invocation could not
+import the scripts' sibling modules; the normal direct-script invocations
+passed without source changes. Website deployment remains separate.
