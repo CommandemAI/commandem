@@ -587,10 +587,25 @@ enum Snapshot {
     /// refusal UI (ChatPrivacyIssue/ChatPrivacyIssueBanner): drives a real
     /// CommandemChat through its existing public `handle(_:)` JSON seam --
     /// the SAME mechanism ChatPrivacyIssueTests.swift uses -- then renders
-    /// the full ChatPaneView body (banner + composer together) so the
-    /// restored draft and the banner are visible in the SAME frame. No
-    /// provider process, no network: `handle` only parses a synthetic
-    /// ChatEvent payload.
+    /// the full ChatPaneView body (banner + composer together) in one
+    /// frame. No provider process, no network: `handle` only parses a
+    /// synthetic ChatEvent payload.
+    ///
+    /// KNOWN HARNESS LIMITATION (found during host acceptance, pre-existing
+    /// and not specific to this case): `view.draft = chat.pendingDraft`
+    /// below seeds the real @State value before `.body` evaluates (the
+    /// composer-00b-long-draft pattern above), but the rendered PNG still
+    /// shows ComposerField's empty placeholder rather than the seeded text.
+    /// ComposerField is NSViewRepresentable-backed (ComposerField.swift);
+    /// composer-00b-long-draft -- an already-landed case using the
+    /// identical technique -- exhibits the same symptom, so this is a
+    /// structural gap in how this offscreen harness syncs an
+    /// NSViewRepresentable's initial text, not a defect in the privacy
+    /// banner or the draft-retention logic itself (which 21/21
+    /// ChatPrivacyIssueTests, including explicit draft-restoration
+    /// assertions, verify independently of rendering). Left seeded anyway
+    /// since it is strictly more correct than leaving `draft` unset, and
+    /// self-heals if the harness's NSViewRepresentable sync is ever fixed.
     static func renderPrivacyRefusalSamples(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -617,9 +632,10 @@ enum Snapshot {
 
         // (a) A plain-text turn BLOCKED mid-conversation: the exact manual
         // text returns to the composer draft via the existing pendingDraft
-        // tee, and the banner names the cause with Settings/Dismiss -- no
-        // Reconnect action, since a privacy refusal is not a transient
-        // network failure.
+        // tee (seeded into view.draft directly -- see the KNOWN HARNESS
+        // LIMITATION note above), and the banner names the cause with
+        // Settings/Dismiss -- no Reconnect action, since a privacy refusal
+        // is not a transient network failure.
         trace("69a-chat-privacy-block-turn")
         shot("69a-chat-privacy-block-turn", into: dir, size: CGSize(width: 820, height: 460)) {
             let chat = CommandemChat()
@@ -630,7 +646,9 @@ enum Snapshot {
             chat.messages = [refused]
             chat.busy = true
             deliverPrivacy(chat, kind: "blocked", phase: "turn", auditFailed: false)
-            return pane(chat: chat).body
+            var view = pane(chat: chat)
+            view.draft = chat.pendingDraft ?? ""
+            return view.body
                 .frame(width: 820, height: 460)
                 .preferredColorScheme(.dark)
         }
@@ -638,7 +656,14 @@ enum Snapshot {
         // (b) The same block, but the refused turn carried images. Images
         // are never silently re-attached -- the banner discloses that in
         // plain text and the draft restores only the known manual plain
-        // text, never the decorated "🖼" label.
+        // text, never the decorated "🖼" label. `chat.pendingImages` (the
+        // COMPOSER's own next-send staging list, distinct from the refused
+        // message's own `hadImages`) is deliberately left empty: the real
+        // send path (ChatComposerViews.swift, chat.send(...) immediately
+        // followed by chat.pendingImages.removeAll()) clears it
+        // synchronously at send time, well before any async privacy
+        // response can arrive, so a refusal is never seen alongside a
+        // populated "N images / Clear all" composer row.
         trace("69b-chat-privacy-block-images")
         shot("69b-chat-privacy-block-images", into: dir, size: CGSize(width: 820, height: 480)) {
             let chat = CommandemChat()
@@ -647,9 +672,10 @@ enum Snapshot {
                 originalPlainText: "What's wrong in this error screenshot?", hadImages: true)
             chat.messages = [refused]
             chat.busy = true
-            chat.pendingImages = ["fixture-image-bytes"]
             deliverPrivacy(chat, kind: "review_required", phase: "turn", auditFailed: false)
-            return pane(chat: chat).body
+            var view = pane(chat: chat)
+            view.draft = chat.pendingDraft ?? ""
+            return view.body
                 .frame(width: 820, height: 480)
                 .preferredColorScheme(.dark)
         }
@@ -666,7 +692,9 @@ enum Snapshot {
             chat.messages = [refused]
             chat.busy = true
             deliverPrivacy(chat, kind: "check_failed", phase: "turn", auditFailed: true)
-            return pane(chat: chat).body
+            var view = pane(chat: chat)
+            view.draft = chat.pendingDraft ?? ""
+            return view.body
                 .frame(width: 820, height: 480)
                 .preferredColorScheme(.dark)
         }
