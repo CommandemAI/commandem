@@ -22840,4 +22840,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Round 3 (coordinator caught real defects in the rendered dark screenshot, not just source): (1) descriptions were lowercase in dark render because I'd fixed displayDescription() but only re-shot the LIGHT screenshot after -- the dark/390/detail shots were stale under the same v2- name; fix itself was already correct, confirmed by rebuilding fresh. (2) em-dashes I'd introduced in the prior round's own header rewrite, missed by only grepping HTML source; replaced with periods/colons. (3) status line was genuinely still full-weight in dark mode -- root-caused with a computed-style probe (not a screenshot guess): gallery/site.css already has a same-specificity #catalog-status rule loaded after mine, silently winning the cascade; fixed with an ancestor selector, no shared-file edit. Switching the legend back to a colon reproduced the ORIGINAL 'stray space before colon' bug for a now-diagnosed reason: flex gap applies to a bare trailing text node; fixed by wrapping the label text in a span. Added a real regression gate (storefront_errors in scripts/verify-site.py, reading the BUILT dist/storefront.json + dist/storefront.html/gallery.html, wired into make site-verify) plus 2 red-verified tests, instead of just promising to look harder. Verified directly against dist output (0 bad descriptions of 38, 0 em dashes) and a computed-style probe, not eyeballing alone. Re-rendered v3 screenshots and looked at each."
     at = "2026-10-21T23:31:18Z"
+
+[[mission]]
+  id = "m-8fe99896"
+  title = "Warm app-build slots: fixed-path workbenches kept near main (adopted)"
+  status = "done"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: owner asked to optimize the build queue (cold per-task workbenches, ~640s+ each under load). Evidence (docs/experiments/warm-build-slots-prereg.md, preregistered): a slot one land behind main compiled 12 files / ~130-230s vs a fresh workbench 1682 files / 639s; cost tracks files changed (12/18/22 for 1/3/7 files), not commits; cold control 92% cold (valid baseline). Compilation caching (Swift 6.4 CAS + prefix map) REJECTED for now: 9/9 cross-path hits on a toy, but on the app 21 #filePath-locating tests broke and app/test modules missed entirely (contract/gen inputs outside the mapped root), no wall-clock gain. Change: coordinator tooling slot.sh/land_slot.sh/slot_refresh.sh (auto-refresh idle slots only when the Swift queue is idle) + WARM SLOTS lane rule. Owner adopted 2026-10-22."
+    at = "2026-10-22T04:02:25Z"
 # <<< commandem roadmap <<<
