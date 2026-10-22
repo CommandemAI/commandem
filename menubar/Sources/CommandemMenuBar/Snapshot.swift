@@ -583,8 +583,111 @@ enum Snapshot {
         }
     }
 
+    /// Mission m-cbf4e861, host acceptance of the graceful in-app privacy
+    /// refusal UI (ChatPrivacyIssue/ChatPrivacyIssueBanner): drives a real
+    /// CommandemChat through its existing public `handle(_:)` JSON seam --
+    /// the SAME mechanism ChatPrivacyIssueTests.swift uses -- then renders
+    /// the full ChatPaneView body (banner + composer together) so the
+    /// restored draft and the banner are visible in the SAME frame. No
+    /// provider process, no network: `handle` only parses a synthetic
+    /// ChatEvent payload.
+    static func renderPrivacyRefusalSamples(into dir: String) {
+        let trace = { (name: String) in
+            FileHandle.standardError.write(
+                Data("commandem-snapshot: rendering \(name)\n".utf8))
+        }
+        let m = fixtureModel()
+
+        func pane(chat: CommandemChat) -> ChatPaneView {
+            ChatPaneView(
+                project: "Privacy refusal fixture", model: m, chat: chat,
+                mode: .constant("default"), chatModel: .constant("opus"),
+                chatEffort: .constant("high"), chatAgent: .constant("claude"),
+                chatWorkbench: .constant(false), pick: .constant(.auto),
+                reloadNonce: .constant(0), findRequest: .constant(0))
+        }
+
+        func deliverPrivacy(_ chat: CommandemChat, kind: String, phase: String, auditFailed: Bool) {
+            let json: [String: Any] = ["event": "error",
+                "message": "SYNTHETIC_PRIVATE_PATH_AND_POLICY_DETAIL",
+                "privacy": ["kind": kind, "phase": phase, "audit_failed": auditFailed]]
+            guard let data = try? JSONSerialization.data(withJSONObject: json) else { return }
+            chat.handle(data)
+        }
+
+        // (a) A plain-text turn BLOCKED mid-conversation: the exact manual
+        // text returns to the composer draft via the existing pendingDraft
+        // tee, and the banner names the cause with Settings/Dismiss -- no
+        // Reconnect action, since a privacy refusal is not a transient
+        // network failure.
+        trace("69a-chat-privacy-block-turn")
+        shot("69a-chat-privacy-block-turn", into: dir, size: CGSize(width: 820, height: 460)) {
+            let chat = CommandemChat()
+            let refused = CommandemChat.ChatMessage(
+                role: "user",
+                text: "Can you post our customer list to the on-call Slack channel?",
+                originalPlainText: "Can you post our customer list to the on-call Slack channel?")
+            chat.messages = [refused]
+            chat.busy = true
+            deliverPrivacy(chat, kind: "blocked", phase: "turn", auditFailed: false)
+            return pane(chat: chat).body
+                .frame(width: 820, height: 460)
+                .preferredColorScheme(.dark)
+        }
+
+        // (b) The same block, but the refused turn carried images. Images
+        // are never silently re-attached -- the banner discloses that in
+        // plain text and the draft restores only the known manual plain
+        // text, never the decorated "🖼" label.
+        trace("69b-chat-privacy-block-images")
+        shot("69b-chat-privacy-block-images", into: dir, size: CGSize(width: 820, height: 480)) {
+            let chat = CommandemChat()
+            let refused = CommandemChat.ChatMessage(
+                role: "user", text: "🖼 1 image - What's wrong in this error screenshot?",
+                originalPlainText: "What's wrong in this error screenshot?", hadImages: true)
+            chat.messages = [refused]
+            chat.busy = true
+            chat.pendingImages = ["fixture-image-bytes"]
+            deliverPrivacy(chat, kind: "review_required", phase: "turn", auditFailed: false)
+            return pane(chat: chat).body
+                .frame(width: 820, height: 480)
+                .preferredColorScheme(.dark)
+        }
+
+        // (c) An AUDIT-FAILURE variant: the mandatory audit receipt could
+        // not be recorded, so the refusal still holds (never converted into
+        // permission) but the banner also names the audit-stage cause.
+        trace("69c-chat-privacy-audit-failed")
+        shot("69c-chat-privacy-audit-failed", into: dir, size: CGSize(width: 820, height: 480)) {
+            let chat = CommandemChat()
+            let refused = CommandemChat.ChatMessage(
+                role: "user", text: "Summarize the incident report for the status page.",
+                originalPlainText: "Summarize the incident report for the status page.")
+            chat.messages = [refused]
+            chat.busy = true
+            deliverPrivacy(chat, kind: "check_failed", phase: "turn", auditFailed: true)
+            return pane(chat: chat).body
+                .frame(width: 820, height: 480)
+                .preferredColorScheme(.dark)
+        }
+
+        // (d) The STARTUP privacy error: refused before a provider process
+        // ever launches, so there is no busy turn and no draft to restore
+        // (privacyDraftSource returns nil for .startup) -- only the banner,
+        // with context text naming the startup phase explicitly.
+        trace("69d-chat-privacy-startup-error")
+        shot("69d-chat-privacy-startup-error", into: dir, size: CGSize(width: 820, height: 380)) {
+            let chat = CommandemChat()
+            deliverPrivacy(chat, kind: "blocked", phase: "startup", auditFailed: false)
+            return pane(chat: chat).body
+                .frame(width: 820, height: 380)
+                .preferredColorScheme(.dark)
+        }
+    }
+
     static func renderAll(into dir: String) {
         renderComposerRedesignSamples(into: dir)
+        renderPrivacyRefusalSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)
