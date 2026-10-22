@@ -104,7 +104,7 @@
       "path": "gallery/index.html",
       "stem": "23-plan-current",
       "before_sha256": "29725f7b97643ce37704c3b07eff78b97fcea1c988f2457a3d43b7fa49a7b8e4",
-      "after_sha256": "19217692c90c58e6f29da2c9be4b1e7e289bd9be805a78cdd6afc3c263ff8d9d"
+      "after_sha256": "1fe357fd883ec6571b0db91eb2c8d9b7c336332eb8fecf0616f11d441e4b3c53"
     },
     {
       "path": "gallery/reference-workspaces.html",
@@ -116,13 +116,13 @@
       "path": "gallery/reference-planning.html",
       "stem": "23-plan-current",
       "before_sha256": "94af45124c45a4bed1540dc730d3011e79c45597172b41b0270525f034f933ab",
-      "after_sha256": "ca53278aa3f0891747c2ea1f784045c36d670065a04b868e838c874be40b06a6"
+      "after_sha256": "cfa36516d11cef4c712a0f6b583d1f4cc3fc82a3a3396cf58483cf4b2289aadd"
     },
     {
       "path": "gallery/reference-project.html",
       "stem": "23-plan-current",
       "before_sha256": "184659cca6162142798f7e2a3eb12093eb307f46f80e52da280bf4911620690b",
-      "after_sha256": "ea35402ad06131d43ce4fa45c17d546dc45425ec05f6ba865bb7c06c1f3b32cf"
+      "after_sha256": "8f68b0bcf9fd602a106cb375ba720510df8ab44d5e1f3c17a220b6794886767f"
     }
   ],
   "source_freeze_receipt_sha256": "addbcb91b6c741bb1f84bc4ddc97c835df9645f000c7d7c4b8e678f481c70b38",

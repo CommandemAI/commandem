@@ -437,3 +437,20 @@ and `reference-project.html` (re-touched by the width-attribute fix) and
 pytest fixtures (16/16) re-verified after this change. Full `make site-verify`
 re-run; the only failure remains the same pre-existing, out-of-scope
 `verify_docs_freshness.py` handbook drift disclosed in the section above.
+
+## 2026-10-22 accepted local candidate, not published
+
+The [busy-workspace bundle](website-media-bundle-20261022-busy-workspace.json)
+records accepted Home and Plan originals with fictional projects and selected
+local media geometry review. Media source commit `84ec8fe9` incorporates those
+assets; the bundle identifies capture source `6f0e55e7`. These are off-screen
+production component samples with nil CLI and private capture state, not a
+full installed window or live provider activity.
+
+This bundle has not been published. Its source consumers are Home in
+`gallery/index.html` and `gallery/reference-workspaces.html`, and Plan in
+`gallery/index.html`, `gallery/reference-planning.html` and
+`gallery/reference-project.html`. The [consumer inventory](website-media-inventory.json)
+now records this as a separate local candidate. The October 19 live deployment,
+portfolio and cache receipts above remain historical evidence for that older
+bundle; they do not establish publication of these new assets.

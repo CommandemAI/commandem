@@ -209,5 +209,38 @@
     "portfolio-scarcrux-com/app/assets/tex-commandem.webp"
   ],
   "replacement_bundle": "website-media-bundle-20261019.json",
-  "replacement_scope": "Reviewed Home/Table replacements live on Commandem and Scarcrux; shared Home live on Scarpelli. Portfolio Git main integration pending; four other Commandem screenshot families retained with freshness review pending."
+  "replacement_scope": "Reviewed Home/Table replacements live on Commandem and Scarcrux; shared Home live on Scarpelli. Portfolio Git main integration pending; four other Commandem screenshot families retained with freshness review pending.",
+  "local_candidate": {
+    "bundle": "website-media-bundle-20261022-busy-workspace.json",
+    "status": "accepted_local_unpublished",
+    "reviewed": "2026-10-22",
+    "media_source_commit": "84ec8fe95262d073786b9e5f184c721544fb57e3",
+    "capture_source_commit": "6f0e55e7d02faf363e6c2f3ec6e828cf525a459c",
+    "publication": "not performed",
+    "claim": "Two off-screen production component samples with fictional projects, nil CLI and private capture state, not a full installed window or live provider activity.",
+    "scope": "Commandem Home and Plan source consumers only; no portfolio or live deployment update is claimed.",
+    "consumer_regions": [
+      {
+        "consumer": "gallery/index.html",
+        "asset": "gallery/shots/01-command-center-current.png"
+      },
+      {
+        "consumer": "gallery/reference-workspaces.html",
+        "asset": "gallery/shots/01-command-center-current.png"
+      },
+      {
+        "consumer": "gallery/index.html",
+        "asset": "gallery/shots/23-plan-current.png"
+      },
+      {
+        "consumer": "gallery/reference-planning.html",
+        "asset": "gallery/shots/23-plan-current.png"
+      },
+      {
+        "consumer": "gallery/reference-project.html",
+        "asset": "gallery/shots/23-plan-current.png"
+      }
+    ],
+    "historical_live_bundle": "replacement_bundle and existing consumer deployment/status fields remain the October 19 live record."
+  }
 }
