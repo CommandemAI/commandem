@@ -1,0 +1,130 @@
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class ChatTabModelCaptionTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "commandem-chat-model-caption-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        TestPrefsOverride.active = defaults
+    }
+
+    override func tearDown() {
+        TestPrefsOverride.active = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        super.tearDown()
+    }
+
+    func testRootAndSiblingKeepIdentityAndTheirOwnModel() {
+        let ids = [8, 0]
+        let models = [0: "opus", 8: "gpt-5.1-codex"]
+        let items = ChatTabStrip.items(ids: ids, agent: { $0 == 0 ? "claude" : "codex" },
+                                      busy: { _ in false }, modelLabel: { models[$0] })
+        XCTAssertEqual(items.map(\.id), ids)
+        XCTAssertEqual(items.map(\.modelLabel), ["gpt-5.1-codex", "opus"])
+        XCTAssertTrue(items[0].displayTitle.contains("gpt-5.1-codex"))
+        XCTAssertTrue(items[1].displayTitle.contains("opus"))
+    }
+
+    func testSelectedModelChangeInvalidatesItemWithoutChangingTabIdentity() {
+        var selectedModel = "gpt-5.1-codex"
+        func items() -> [ChatTabStrip.Item] {
+            ChatTabStrip.items(ids: [0, 4], agent: { _ in "codex" }, busy: { _ in false },
+                               modelLabel: { $0 == 4 ? selectedModel : "gpt-5-codex" })
+        }
+        let before = items()
+        selectedModel = "gpt-5.2-codex"
+        let after = items()
+        XCTAssertEqual(before[0], after[0])
+        XCTAssertNotEqual(before[1], after[1])
+        XCTAssertEqual(before.map(\.id), after.map(\.id))
+        XCTAssertTrue(after[1].displayTitle.contains(selectedModel))
+    }
+
+    func testModelHasItsOwnBudgetAndFullDetailSurvives() {
+        let title = "A project name longer than the tab caption can display"
+        let model = "gpt-5.1-codex"
+        let item = ChatTabStrip.Item(id: 5, title: title, agent: "codex", busy: true,
+                                    modelLabel: model)
+        XCTAssertLessThanOrEqual(item.displayTitle.count, 32)
+        XCTAssertTrue(item.displayTitle.hasSuffix(model))
+        XCTAssertTrue(item.displayTitle.contains("…"))
+        XCTAssertTrue(item.helpText.contains(title))
+        XCTAssertTrue(item.helpText.contains(model))
+        XCTAssertEqual(item.accessibilityText, item.helpText)
+        let long = ChatTabStrip.Item(id: 6, title: title, agent: "local", busy: false,
+                                    modelLabel: String(repeating: "👩‍💻", count: 30))
+        XCTAssertLessThanOrEqual(long.displayTitle.count, 32)
+        XCTAssertTrue(long.helpText.contains(String(repeating: "👩‍💻", count: 30)))
+        let version = "claude-sonnet-5-5"
+        let sonnet = ChatTabStrip.Item(id: 7, title: title, agent: "claude", busy: false,
+                                      modelLabel: version)
+        XCTAssertTrue(sonnet.displayTitle.hasSuffix(version), "Base clipping must preserve the model version")
+    }
+
+    func testFileTabDoesNotReadOrDisplayModel() {
+        var modelReads = 0
+        let items = ChatTabStrip.items(ids: [7],
+            file: { ChatFileTab(id: $0, project: "Fixture", path: "docs/readme.md") },
+            agent: { _ in "codex" }, busy: { _ in true }, modelLabel: { _ in
+                modelReads += 1
+                return "gpt-5.1-codex"
+            })
+        XCTAssertEqual(modelReads, 0)
+        XCTAssertNil(items[0].modelLabel)
+        XCTAssertEqual(items[0].displayTitle, "readme.md")
+        XCTAssertEqual(items[0].helpText, "docs/readme.md")
+    }
+
+    func testReportedVersionWinsAndConfiguredAliasDoesNotInventVersion() {
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "opus",
+                                                 reported: "claude-opus-5-5"),
+                       "Opus 5.5")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "opus"), "Opus")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "default", reported: "opus"), "Opus")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "codex", configured: "default"),
+                       ChatProviderModels.label("default", agent: "codex"))
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "codex", configured: "gpt-5.1-codex"),
+                       "GPT-5.1 " + ChatAgentPrefs.label("codex"))
+    }
+
+    func testObservedVersionCannotBeHiddenByUserAlias() {
+        var config = AgentModelCatalogConfig()
+        var claude = AgentModelCatalogConfig.Provider()
+        claude.aliases["claude-opus-5-5"] = "Quick"
+        claude.aliases["custom-model-8.2"] = "Friendly"
+        var codex = AgentModelCatalogConfig.Provider()
+        codex.aliases["gpt-5.1-codex"] = "Worker"
+        codex.aliases["default"] = "Pretend model 9.9"
+        config.providers = ["claude": claude, "codex": codex]
+        defaults.set(AgentModelPreferences.encode(config), forKey: AgentModelPreferences.key)
+        XCTAssertEqual(ChatProviderModels.label("claude-opus-5-5", agent: "claude"), "Quick",
+                       "The control must prove the hiding alias is active")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "default",
+                                                reported: "claude-opus-5-5"), "Opus 5.5")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "codex", configured: "default",
+                                                reported: "gpt-5.1-codex"),
+                       "GPT-5.1 " + ChatAgentPrefs.label("codex"))
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "default",
+                                                reported: "custom-model-8.2"), "custom-model-8.2")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "codex", configured: "default"),
+                       ChatProviderModels.label("default", agent: "codex", preferencesRaw: ""))
+    }
+
+    func testOnlyObservedVersionShapesAreShortened() {
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "default",
+                                                reported: "claude-opus-5-20261022"), "Opus 5")
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "default",
+                                                reported: "claude-opus-5-5-20261022"), "Opus 5.5")
+        for raw in ["claude-opus-next", "claude-opus-5-5-preview", "gpt-5.1-codex-preview"] {
+            XCTAssertEqual(ChatTabStrip.modelCaption(agent: "claude", configured: "default", reported: raw), raw)
+        }
+        XCTAssertEqual(ChatTabStrip.modelCaption(agent: "codex", configured: "default",
+                                                reported: "gpt-5.1-sol"), "gpt-5.1-sol")
+    }
+}

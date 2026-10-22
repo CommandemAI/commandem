@@ -478,23 +478,12 @@ extension ChatPaneView {
         .padding(Space.sm)
     }
 
-    // The composer's bottom bar -- THE CLEAN INPUT ROW (composer redesign,
-    // Mission: composer glass-dock + two-tier strip, owner 2026-10-20):
-    // the combined "+" (attach + commands) menu, mic, and the round Send/
-    // Stop button. Everything that moved UP into the top strip
-    // (`chatContextHeader`): Shared permissions (redundant with the "+"
-    // menu's own "Permissions > Shared permissions…" entry -- removed
-    // outright, not moved, since that menu already carried it), usage/
-    // quota telemetry, the text-size zoom control, and the Mode/auto-
-    // continue/session cluster. The standalone attach ("+") icon button is
-    // ALSO gone (coordinator review round 2, clutter-budget item): its
-    // action is now the FIRST entry inside the combined menu below, which
-    // took over the "+" glyph itself. Extracted whole so it can render
-    // behind the isolation boundary above (or inline, pref off) without
-    // duplication.
-    @ViewBuilder func bottomBar(canSend: Bool) -> some View {
-        HStack(spacing: 6) {
-            ComposerCommandMenu(project: project, chat: chat,
+    // The direct slash control lives in the top strip; attachment keeps its
+    // dedicated + action in the isolated input row. Both use their existing
+    // implementations, with this shared builder keeping the command bindings
+    // and callbacks identical at the new call site.
+    var composerCommandControl: some View {
+        ComposerCommandMenu(project: project, chat: chat,
                                 state: ComposerChatState(chat), model: model,
                                 chatAgent: $chatAgent, chatModel: $chatModel,
                                 chatEffort: $chatEffort, agentAccount: agentAccount,
@@ -505,6 +494,11 @@ extension ChatPaneView {
                                 forkConversation: forkConversation,
                                 exportConversation: exportConversation, mode: $mode, sessions: sessions)
                 .equatable()
+    }
+
+    @ViewBuilder func bottomBar(canSend: Bool) -> some View {
+        HStack(spacing: 6) {
+            attachButton
             Spacer(minLength: 8)
             // Quick Answer stays beside Send/Stop (not a "configuration"
             // control the top strip owns, and not one of the redesign's
@@ -757,7 +751,7 @@ extension ChatPaneView {
 
     // The click-through breakdown: each window labeled with a bar + % + reset,
     // per-model weekly when present, a staleness note, and the refresh action.
-    private var usageDetailPopover: some View {
+    var usageDetailPopover: some View {
         let now = Date()
         return VStack(alignment: .leading, spacing: 10) {
             Text("Claude subscription quota").font(.headline)

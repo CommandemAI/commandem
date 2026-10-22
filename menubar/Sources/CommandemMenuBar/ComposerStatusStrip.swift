@@ -22,39 +22,15 @@ enum ComposerStripMetrics {
 
     static func isCompact(width: CGFloat) -> Bool { width < compactThreshold }
 
-    /// Coordinator review (round 2, 2026-10-20): icon-only collapse alone
-    /// was not enough -- the owner-visible complaint was a chip "cut off at
-    /// the edge," which icon-only shrinks but a sufficiently narrow pane
-    /// can still exceed. Below this width, the strip's one generic
-    /// always-optional chip (Loadout; Privacy/Profile/Workbench/Session
-    /// are each already conditional on actually mattering, so collapsing
-    /// THEM further would bury something the user specifically needs to
-    /// see) folds WHOLE into a trailing "…" overflow menu instead of
-    /// rendering inline -- never a partially-visible chip. Chosen with
-    /// real headroom under the essential-only width: the always-shown
-    /// provider pill + telemetry glyph, both icon-only (~34pt each), plus
-    /// strip padding/spacer (~22pt) leaves comfortable room for Loadout's
-    /// own icon-only form (~34pt) down to a narrow pane; below this
-    /// threshold even that no longer reliably fits.
-    static let loadoutOverflowThreshold: CGFloat = 140
-
-    static func showsLoadoutInline(width: CGFloat) -> Bool { width >= loadoutOverflowThreshold }
-
-    /// The icon-only chip width estimate every threshold above is derived
-    /// from (icon + padding + inter-chip spacing), and the strip's own
-    /// horizontal padding + the Spacer before the telemetry glyph. Exposed
-    /// so a test can prove -- by arithmetic, not by rendering -- that the
-    /// WORST CASE always-present width (provider pill + telemetry glyph +
-    /// exactly one of {Loadout inline, the "…" overflow trigger} -- the
-    /// overflow decision never ADDS a chip, it only swaps one fixed-size
-    /// chip for another) fits comfortably inside a real narrow pane.
-    static let essentialChipWidth: CGFloat = 34
-    static let stripChromeWidth: CGFloat = 22
+    // Four always-present triggers: icon Loadout, slash, provider and
+    // telemetry. The weekly leaf has its own explicit bound; unsupported
+    // providers may omit it. This budget includes it even when unknown.
+    static let essentialChipWidth: CGFloat = 44
+    static let weeklyMeterWidth: CGFloat = 76
+    static let stripChromeWidth: CGFloat = 38
 
     static func worstCaseAlwaysVisibleWidth() -> CGFloat {
-        // provider pill + telemetry glyph + (Loadout OR the overflow "…"
-        // trigger, always exactly one).
-        stripChromeWidth + essentialChipWidth * 3
+        stripChromeWidth + essentialChipWidth * 4 + weeklyMeterWidth
     }
 
     /// A fixed height for the strip's GeometryReader (which otherwise

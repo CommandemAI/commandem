@@ -27,6 +27,8 @@ struct ChatTabBarHost: View {
     let onMove: ((_ sourcePane: String, _ sourceID: Int, _ beforeID: Int?) -> Void)?
     let onMoveToOtherPane: ((_ sourceID: Int) -> Void)?
     let moveAction: (_ id: Int, _ offset: Int) -> (() -> Void)?
+    var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
+    var hoverScope: String = ""
 
     // Theming (design doc's "Theming" section): resolved exactly the way
     // `TerminalPane` resolves its own AppKit-surface accent -- the one
@@ -54,7 +56,8 @@ struct ChatTabBarHost: View {
                                      dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
                                      onSelect: onSelect, onClose: onClose,
                                      onAdd: onAdd, closable: closable, onMove: onMove,
-                                     onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction)
+                                     onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
+                                     hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
@@ -79,6 +82,8 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let onMove: ((String, Int, Int?) -> Void)?
     let onMoveToOtherPane: ((Int) -> Void)?
     let moveAction: (Int, Int) -> (() -> Void)?
+    var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
+    var hoverScope: String = ""
 
     func makeNSView(context: Context) -> ChatTabBarView { ChatTabBarView() }
 
@@ -92,7 +97,8 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: onMove != nil && !paneKey.isEmpty,
                   onSelect: onSelect, onClose: onClose, onAdd: onAdd, closable: closable,
-                  onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction)
+                  onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
+                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarView, context: Context) -> CGSize? {
@@ -116,6 +122,8 @@ final class ChatTabBarView: NSStackView {
     private(set) var items: [ChatTabStrip.Item] = []
     private(set) var selectedID: Int = -1
     private(set) var paneKey: String = ""
+    private(set) var mountGeneration: UInt64 = 0
+    private(set) var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)?
 
     private var onSelectCallback: ((Int) -> Void)?
     private var onCloseCallback: ((Int) -> Void)?
@@ -170,10 +178,12 @@ final class ChatTabBarView: NSStackView {
     private struct Signature: Equatable {
         let ids: [Int]
         let titles: [String]
+        let modelLabels: [String?]
         let busy: [Bool]
         let filePaths: [String?]
         let closableFlags: [Bool]
         let paneKey: String
+        let hoverScope: String
         let canStartDrag: Bool
         let accent: NSColor
         let dark: Bool
@@ -208,7 +218,9 @@ final class ChatTabBarView: NSStackView {
                onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void,
                onAdd: @escaping () -> Void, closable: @escaping (ChatTabStrip.Item) -> Bool,
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
-               moveAction: @escaping (Int, Int) -> (() -> Void)?) {
+               moveAction: @escaping (Int, Int) -> (() -> Void)?,
+               hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
+               hoverScope: String = "") {
         onSelectCallback = onSelect
         onCloseCallback = onClose
         onAddCallback = onAdd
@@ -216,10 +228,14 @@ final class ChatTabBarView: NSStackView {
         onMoveCallback = onMove
         onMoveToOtherPaneCallback = onMoveToOtherPane
         moveActionCheck = moveAction
+        let hoverCapabilityChanged = (self.hoverSnapshot != nil) != (hoverSnapshot != nil)
+        self.hoverSnapshot = hoverSnapshot
+        if hoverCapabilityChanged { chipViews.forEach { $0.refreshHoverCapability() } }
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
+            modelLabels: items.map(\.modelLabel),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
-            closableFlags: items.map(closable), paneKey: paneKey,
+            closableFlags: items.map(closable), paneKey: paneKey, hoverScope: hoverScope,
             canStartDrag: canStartDrag, accent: accent, dark: dark)
         let selectionChanged = selectedID != selected
         let structuralChanged = signature != lastSignature
@@ -283,6 +299,7 @@ final class ChatTabBarView: NSStackView {
     }
 
     private func rebuild(canStartDrag: Bool, accent: NSColor) {
+        mountGeneration &+= 1
         for view in arrangedSubviews {
             removeArrangedSubview(view)
             view.removeFromSuperview()
@@ -302,6 +319,7 @@ final class ChatTabBarView: NSStackView {
                                         closable: closableCheck(item), paneKey: paneKey,
                                         canStartDrag: canStartDrag, accent: accent, style: style)
             chip.bar = self
+            chip.refreshHoverCapability()
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.chipHeight).isActive = true
         }
@@ -467,6 +485,10 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     private var pendingMoveLeft: (() -> Void)?
     private var pendingMoveRight: (() -> Void)?
     private var pendingMoveOther: (() -> Void)?
+    private let hoverOwner = UUID()
+    private var hoverGeneration: UInt64 = 0
+    private var hoverTask: Task<Void, Never>?
+    private var hoverTrackingArea: NSTrackingArea?
 
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
          canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle) {
@@ -533,7 +555,8 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         titleField.stringValue = item.displayTitle
         titleField.font = .systemFont(ofSize: 11)
         titleField.textColor = .labelColor
-        titleField.lineBreakMode = item.filePath == nil ? .byTruncatingTail : .byTruncatingMiddle
+        titleField.lineBreakMode = item.filePath != nil ? .byTruncatingMiddle
+            : (item.modelLabel == nil ? .byTruncatingTail : .byTruncatingHead)
         titleField.translatesAutoresizingMaskIntoConstraints = false
         addSubview(titleField)
 
@@ -569,7 +592,67 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         }
     }
 
-    @objc private func closeTapped() { bar?.closeChip(item.id) }
+    @objc private func closeTapped() {
+        cancelHover()
+        bar?.closeChip(item.id)
+    }
+
+    private var hasHoverCard: Bool { item.filePath == nil && bar?.hoverSnapshot != nil }
+
+    fileprivate func refreshHoverCapability() {
+        toolTip = hasHoverCard ? nil : item.helpText
+        if !hasHoverCard { cancelHover() }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
+        let area = NSTrackingArea(rect: .zero,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { cancelHover() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        cancelHover()
+        guard hasHoverCard, let bar, let window else { return }
+        let generation = hoverGeneration
+        let mountGeneration = bar.mountGeneration
+        hoverTask = Task { @MainActor [weak self, weak bar, weak window] in
+            do { try await Task.sleep(nanoseconds: UInt64(SidebarCardHoverIntent.delay * 1_000_000_000)) }
+            catch { return }
+            guard let self, let bar, let window,
+                  self.admitsHover(generation: generation, mount: mountGeneration, bar: bar, window: window),
+                  let provider = bar.hoverSnapshot else { return }
+            let snapshot = await provider(self.item.id)
+            guard !Task.isCancelled,
+                  self.admitsHover(generation: generation, mount: mountGeneration, bar: bar, window: window),
+                  let snapshot else { return }
+            let anchor = window.convertPoint(toScreen: self.convert(NSPoint(x: self.bounds.midX,
+                                                                           y: self.bounds.minY), to: nil))
+            ChatTabHoverCardController.shared.show(snapshot, owner: self.hoverOwner, near: anchor)
+        }
+    }
+
+    private func admitsHover(generation: UInt64, mount: UInt64, bar: ChatTabBarView, window: NSWindow) -> Bool {
+        hoverGeneration == generation && bar.mountGeneration == mount && self.window === window
+            && self.bar === bar && bar.chipView(for: item.id) === self && hasHoverCard
+    }
+
+    override func mouseExited(with event: NSEvent) { cancelHover() }
+
+    private func cancelHover() {
+        hoverGeneration &+= 1
+        hoverTask?.cancel()
+        hoverTask = nil
+        ChatTabHoverCardController.shared.hide(owner: hoverOwner)
+    }
 
     /// The whole chip selects (clicking padding or empty space counts, not
     /// just the label); only the close button is carved out. Mirrors
@@ -588,6 +671,7 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     // only fires while the button is down, so a session can never begin
     // after release.
     override func mouseDown(with event: NSEvent) {
+        cancelHover()
         pressStart = event.locationInWindow
         dragging = false
         pressCounted = true
@@ -688,7 +772,7 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityLabel() -> String? { item.accessibilityText }
-    override func accessibilityHelp() -> String? { item.helpText }
+    override func accessibilityHelp() -> String? { hasHoverCard ? nil : item.helpText }
     override func accessibilityPerformPress() -> Bool {
         bar?.selectChip(item.id)
         return true
