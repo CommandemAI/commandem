@@ -751,32 +751,8 @@ extension ChatPaneView {
             || !(usage?.windows?.isEmpty ?? true) || chat.rateLimit != nil
     }
 
-    private func lightWindow(_ type: String) -> CommandemUsage.LightWindow? {
-        if let cached = usage?.windows?.first(where: { $0.type == type }) {
-            return cached
-        }
-        guard let live = chat.rateLimit, live.type == type else { return nil }
-        return .init(type: type, status: live.status, overage: live.overage,
-                     resetsAt: live.resetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? "",
-                     stale: live.resetsAt.map { $0 < Date() } ?? false)
-    }
-
-    private func quotaWindow(tag: String, title: String, exact: Double?,
-                             live: CommandemUsage.LightWindow?) -> ProviderQuotaWindow {
-        let reset = live.flatMap { ISO8601DateFormatter().date(from: $0.resetsAt) }
-        return ProviderQuotaWindow(tag: tag, title: title, usedPercentage: exact,
-                                   status: live?.status ?? "", overage: live?.overage ?? false,
-                                   stale: (live?.stale ?? false) || (usage?.real?.isStale ?? false),
-                                   resetsAt: reset)
-    }
-
     private var claudeQuotaWindows: [ProviderQuotaWindow] {
-        [quotaWindow(tag: "5h", title: "Session (5h)",
-                     exact: usage?.real?.fiveHour?.usedPercentage,
-                     live: lightWindow("five_hour")),
-         quotaWindow(tag: "7d", title: "Weekly (7d)",
-                     exact: usage?.real?.sevenDay?.usedPercentage,
-                     live: lightWindow("seven_day"))]
+        ClaudeQuotaPresentation.windows(usage: usage, rateLimit: chat.rateLimit)
     }
 
     // The click-through breakdown: each window labeled with a bar + % + reset,
@@ -813,25 +789,9 @@ extension ChatPaneView {
     }
 
     private var usageHelp: String {
-        var footer: [String] = []
-        if let r = usage?.real {
-            if r.isStale {
-                footer.append("Exact percentages are \(r.ageShort) old and may be stale; refresh them from an interactive terminal.")
-            }
-        } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
-            let pct = w.pctUsed ?? 0
-            footer.append("Activity estimate: ~\(pct)% of the current window; exact percentages need an interactive terminal.")
-        } else if usage?.real == nil {
-            footer.append("No exact percentage is cached for this Profile yet; Refresh exact % runs one minimal provider turn.")
-        }
-        if let rl = chat.rateLimit {
-            footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
-        }
-        return ProviderQuotaPresentation.help(provider: "Claude", windows: claudeQuotaWindows,
-                                              now: Date(), inputTokens: chat.promptTokens,
-                                              outputTokens: chat.outputTokens,
-                                              tokensReported: chat.tokenUsageReported,
-                                              footer: footer)
+        ClaudeQuotaPresentation.help(usage: usage, rateLimit: chat.rateLimit,
+                                     promptTokens: chat.promptTokens, outputTokens: chat.outputTokens,
+                                     tokenUsageReported: chat.tokenUsageReported)
     }
 
 

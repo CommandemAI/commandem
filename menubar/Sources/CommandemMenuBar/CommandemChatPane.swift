@@ -296,6 +296,14 @@ struct ChatPaneView: View {
     @State var refreshingUsage = false
     // Whether the quota-detail popover (both windows + resets) is open.
     @State var showUsageDetail = false
+    // Codex's OWN quota report (CodexQuotaReader.shared, reused unchanged --
+    // see CodexQuotaIndicator.help). Mirrors `usage` above: fetched on mount/
+    // identity change so the status strip's hover tooltip already has data
+    // the first time the user hovers, matching Claude's own behavior rather
+    // than requiring a click first. CodexQuotaIndicator keeps its OWN copy +
+    // its own 30s poll while its popover is open; this is a second, lighter
+    // subscriber to the SAME cached actor, not a fork of its fetch logic.
+    @State var codexQuota: CodexQuotaReport?
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript. Stays
     // pane-owned @State (the project-switch reset below clears it);
@@ -740,7 +748,8 @@ struct ChatPaneView: View {
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
                     // strip itself shows only the live connection dot + the
                     // compact ctx%/cost readout.
-                    ChatHeaderTelemetry(chat: chat, compact: true, extra: { AnyView(overflowDetail) })
+                    ChatHeaderTelemetry(chat: chat, compact: true, extra: { AnyView(overflowDetail) },
+                                        agent: chatAgent, claudeUsage: usage, codexQuota: codexQuota)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
@@ -1516,6 +1525,20 @@ struct ChatPaneView: View {
                                                      account: agentAccount)
             guard !Task.isCancelled else { return }
             usage = report
+        }
+        // Codex's quota mirror of the `usage` task above: loads once on
+        // mount/identity change so the strip's hover tooltip (compactGlyph
+        // in ChatHeaderTelemetry) has real data on the FIRST hover, rather
+        // than only after the click popover (CodexQuotaIndicator) has been
+        // opened once. CodexQuotaReader.shared's own 25s cache + per-key
+        // task dedup means this never doubles the actual `commandem usage`
+        // spawn count when the popover is also open.
+        .task(id: "codexQuota|\(project)|\(chatAgent)|\(agentAccount)") {
+            guard chatAgent == "codex" else { codexQuota = nil; return }
+            codexQuota = nil
+            let report = await CodexQuotaReader.shared.fetch(path: model.commandemPath, account: agentAccount)
+            guard !Task.isCancelled else { return }
+            codexQuota = report
         }
         .onChange(of: chat.rateLimit) { _ in
             guard chatAgent == "claude" else { return }

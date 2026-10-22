@@ -105,6 +105,81 @@ enum ProviderQuotaPresentation {
     }
 }
 
+/// Claude's own two-window (5h session + 7d weekly) quota presentation,
+/// factored out of ChatPaneView (ChatComposerViews.swift) so the composer's
+/// click popover (`usageIndicator`/`usageHelp`, unchanged) and the status
+/// strip's HOVER tooltip (ChatHeaderTelemetry.swift, added for the "usage
+/// info on mouseover" request -- the composer redesign's doc comment always
+/// promised "details on hover/click" but only click ever shipped) build the
+/// identical windows/help text from one place, never two copies that can
+/// drift apart.
+///
+/// Pure: every input is an explicit parameter, nothing is read off `chat`/
+/// `usage` here. That is deliberate, not incidental -- `rateLimit`/
+/// `promptTokens`/`outputTokens` are CommandemChat properties that update on
+/// every `usage`/`result` stream event (not every streamed token, but far
+/// more often than this type's own non-hot inputs), so the READ of them must
+/// happen inside whichever View's own body actually needs it, to keep that
+/// leaf's render-perf isolation intact (see ChatHeaderTelemetry's header
+/// comment). This type only decides what the text SAYS once the caller has
+/// already done that read.
+enum ClaudeQuotaPresentation {
+    static func lightWindow(type: String, cached: [CommandemUsage.LightWindow]?,
+                            live: CommandemChat.RateLimit?) -> CommandemUsage.LightWindow? {
+        if let cached = cached?.first(where: { $0.type == type }) { return cached }
+        guard let live, live.type == type else { return nil }
+        return .init(type: type, status: live.status, overage: live.overage,
+                     resetsAt: live.resetsAt.map { ISO8601DateFormatter().string(from: $0) } ?? "",
+                     stale: live.resetsAt.map { $0 < Date() } ?? false)
+    }
+
+    static func window(tag: String, title: String, exact: Double?,
+                       live: CommandemUsage.LightWindow?, staleOverride: Bool) -> ProviderQuotaWindow {
+        let reset = live.flatMap { ISO8601DateFormatter().date(from: $0.resetsAt) }
+        return ProviderQuotaWindow(tag: tag, title: title, usedPercentage: exact,
+                                   status: live?.status ?? "", overage: live?.overage ?? false,
+                                   stale: (live?.stale ?? false) || staleOverride,
+                                   resetsAt: reset)
+    }
+
+    static func windows(usage: CommandemUsage.Report?,
+                        rateLimit: CommandemChat.RateLimit?) -> [ProviderQuotaWindow] {
+        let staleOverride = usage?.real?.isStale ?? false
+        return [
+            window(tag: "5h", title: "Session (5h)", exact: usage?.real?.fiveHour?.usedPercentage,
+                   live: lightWindow(type: "five_hour", cached: usage?.windows, live: rateLimit),
+                   staleOverride: staleOverride),
+            window(tag: "7d", title: "Weekly (7d)", exact: usage?.real?.sevenDay?.usedPercentage,
+                   live: lightWindow(type: "seven_day", cached: usage?.windows, live: rateLimit),
+                   staleOverride: staleOverride),
+        ]
+    }
+
+    static func help(usage: CommandemUsage.Report?, rateLimit: CommandemChat.RateLimit?,
+                     promptTokens: Int, outputTokens: Int, tokenUsageReported: Bool,
+                     now: Date = Date()) -> String {
+        var footer: [String] = []
+        if let r = usage?.real {
+            if r.isStale {
+                footer.append("Exact percentages are \(r.ageShort) old and may be stale; refresh them from an interactive terminal.")
+            }
+        } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
+            let pct = w.pctUsed ?? 0
+            footer.append("Activity estimate: ~\(pct)% of the current window; exact percentages need an interactive terminal.")
+        } else if usage?.real == nil {
+            footer.append("No exact percentage is cached for this Profile yet; Refresh exact % runs one minimal provider turn.")
+        }
+        if let rl = rateLimit {
+            footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
+        }
+        return ProviderQuotaPresentation.help(provider: "Claude",
+                                              windows: windows(usage: usage, rateLimit: rateLimit),
+                                              now: now, inputTokens: promptTokens,
+                                              outputTokens: outputTokens,
+                                              tokensReported: tokenUsageReported, footer: footer)
+    }
+}
+
 struct ProviderQuotaChip: View {
     let window: ProviderQuotaWindow
 

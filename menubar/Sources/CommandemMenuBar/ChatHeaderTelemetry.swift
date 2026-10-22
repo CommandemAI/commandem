@@ -48,6 +48,33 @@ struct ChatHeaderTelemetry: View {
     /// Snapshot.swift fixtures and any other bare `ChatHeaderTelemetry(chat:)`
     /// call are unaffected.
     var extra: () -> AnyView = { AnyView(EmptyView()) }
+
+    /// Owner request, 2026-10-22: "what happened to the usage info in the
+    /// chat input areas? i want the info on mouseover" -- the composer
+    /// redesign (d895330c) moved the quota chips out of the always-visible
+    /// strip into THIS glyph's click popover (`extra`), but the strip's own
+    /// doc comment always promised "details on hover/click" and only click
+    /// shipped. These three plus `chat` itself are everything `compactHoverHelp`
+    /// needs to build the per-agent hover text; every default reproduces a
+    /// bare `ChatHeaderTelemetry(chat:)` call (the two Snapshot.swift
+    /// fixtures, this file's own tests) with an inert ("claude", no cached
+    /// quota) hover -- unchanged from before this was added.
+    /// Which chat agent this telemetry belongs to -- selects which
+    /// provider's quota text `compactHoverHelp` shows.
+    var agent: String = "claude"
+    /// Claude's own cached exact-usage report (ChatPaneView's `usage`
+    /// @State). Refreshed on mount/identity change and on a rate-limit
+    /// event, never per token, so holding it as a plain value here adds no
+    /// hot-path subscription -- see `ClaudeQuotaPresentation`'s own header
+    /// comment for why the `chat.rateLimit`/`promptTokens`/`outputTokens`
+    /// reads it's combined with must still happen INSIDE this leaf.
+    var claudeUsage: CommandemUsage.Report? = nil
+    /// Codex's own cached quota report (ChatPaneView's `codexQuota` @State,
+    /// sourced from the SAME `CodexQuotaReader.shared` actor
+    /// `CodexQuotaIndicator` uses -- reused, never forked). Same
+    /// not-token-rate refresh cadence as `claudeUsage` above.
+    var codexQuota: CodexQuotaReport? = nil
+
     @State private var showDetail = false
 
     static func fmtTokens(_ n: Int) -> String {
@@ -147,6 +174,53 @@ struct ChatHeaderTelemetry: View {
         return ""
     }
 
+    /// Pure builder for the compact glyph's HOVER text, so a test can assert
+    /// the exact per-agent copy without rendering SwiftUI (the
+    /// `ChatHeaderTelemetryTests` pattern every other tooltip in this file
+    /// already follows). Every CommandemChat-sourced value is an explicit
+    /// parameter -- never `chat` itself -- for the same render-perf reason
+    /// `ClaudeQuotaPresentation` states in its own header comment: the
+    /// property READS have to happen in `compactHoverHelp` below (this
+    /// leaf's own body-reachable code), this function only decides what the
+    /// already-read values say.
+    static func quotaOrTokensHoverText(agent: String, claudeUsage: CommandemUsage.Report?,
+                                       codexQuota: CodexQuotaReport?, rateLimit: CommandemChat.RateLimit?,
+                                       promptTokens: Int, outputTokens: Int, tokenUsageReported: Bool,
+                                       contextLabel: String, hasContext: Bool, now: Date = Date()) -> String {
+        switch agent {
+        case "claude":
+            return ClaudeQuotaPresentation.help(usage: claudeUsage, rateLimit: rateLimit,
+                                                promptTokens: promptTokens, outputTokens: outputTokens,
+                                                tokenUsageReported: tokenUsageReported, now: now)
+        case "codex":
+            let windows = codexQuota?.presentationWindows(now: now) ?? []
+            return CodexQuotaIndicator.help(report: codexQuota, windows: windows, now: now,
+                                            inputTokens: promptTokens, outputTokens: outputTokens,
+                                            tokensReported: tokenUsageReported)
+        default:
+            let base = "\(ChatAgentPrefs.label(agent)): \(promptTokens) in \u{00B7} \(outputTokens) out"
+            return hasContext ? base + "\n" + contextLabel : base
+        }
+    }
+
+    /// The compact glyph's hover tooltip (owner request, 2026-10-22: "what
+    /// happened to the usage info in the chat input areas? i want the info
+    /// on mouseover"). Reads `chat.rateLimit`/`promptTokens`/`outputTokens`
+    /// directly -- the same hot-ish reads `meter`/`compactLabel` above
+    /// already make in this already-isolated leaf, so this adds no NEW
+    /// subscription, only a new use of ones that exist. `claudeUsage`/
+    /// `codexQuota` are plain, rarely-changing values owned by the caller
+    /// (ChatPaneView's `usage`/`codexQuota` @State).
+    private var compactHoverHelp: String {
+        let quota = Self.quotaOrTokensHoverText(agent: agent, claudeUsage: claudeUsage,
+                                                codexQuota: codexQuota, rateLimit: chat.rateLimit,
+                                                promptTokens: chat.promptTokens,
+                                                outputTokens: chat.outputTokens,
+                                                tokenUsageReported: chat.tokenUsageReported,
+                                                contextLabel: meter.label, hasContext: chat.contextWindow > 0)
+        return quota + "\nClick for the full breakdown (context, cost, files touched, session id)."
+    }
+
     @ViewBuilder private var compactGlyph: some View {
         Button { showDetail.toggle() } label: {
             HStack(spacing: 3) {
@@ -161,8 +235,8 @@ struct ChatHeaderTelemetry: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Telemetry: context, cost, files touched, and the session id. Click for detail.")
-        .accessibilityLabel("Chat telemetry")
+        .help(compactHoverHelp)
+        .accessibilityLabel("Chat telemetry. \(compactHoverHelp)")
         .popover(isPresented: $showDetail, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 detailRow
