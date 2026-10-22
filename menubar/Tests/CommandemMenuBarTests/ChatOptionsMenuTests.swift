@@ -90,19 +90,26 @@ final class ChatOptionsMenuTests: XCTestCase {
                        "Quick Answer is unavailable for Antigravity. Use Send to queue the question for the running agent.")
         var mode = "default"
         let binding = Binding<String>(get: { mode }, set: { mode = $0 })
+        var effort = "high"
+        let effortBinding = Binding<String>(get: { effort }, set: { effort = $0 })
         let menu = ComposerCommandMenu(project: "menu-fixture", chat: chat,
             state: ComposerChatState(chat), model: CommandemModel(),
             chatAgent: .constant("antigravity"), chatModel: .constant("default"),
-            chatEffort: .constant("high"), switchOnFlag: .constant(false),
+            chatEffort: effortBinding, switchOnFlag: .constant(false),
             flagFallbackModel: .constant("default"), pick: .constant(.auto),
             models: [], efforts: ["default", "low", "medium", "high"],
             attachImage: {}, forkConversation: {}, exportConversation: {}, mode: binding)
         let items = menu.menuItems()
-        XCTAssertEqual(Array(items.prefix(5).map(\.title)),
-                       ["Model & reasoning", "Permissions", "Prompt review",
-                        "Conversation", "Tools & context"])
-        XCTAssertTrue(items[0].submenu?.contains { $0.title == "Account & sign-in…" } == true)
-        let permissions = try XCTUnwrap(items[1].submenu)
+        // Composer v2 adds Effort and Session info before the existing
+        // groups. Locate groups by identity, while still requiring all five
+        // exactly once and in their established relative order.
+        let groupNames = ["Model & reasoning", "Permissions", "Prompt review",
+                          "Conversation", "Tools & context"]
+        let groups = items.filter { $0.submenu != nil && groupNames.contains($0.title) }
+        XCTAssertEqual(groups.map(\.title), groupNames)
+        let modelSettings = try XCTUnwrap(groups.first { $0.title == "Model & reasoning" }?.submenu)
+        XCTAssertTrue(modelSettings.contains { $0.title == "Account & sign-in…" })
+        let permissions = try XCTUnwrap(groups.first { $0.title == "Permissions" }?.submenu)
         XCTAssertTrue(permissions.contains {
             $0.disabled && $0.title == "No approval cards: tools needing confirmation are denied"
         })
@@ -110,6 +117,18 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
         XCTAssertTrue(permissions.contains { $0.disabled && $0.title.contains("unavailable") })
         XCTAssertFalse(permissions.contains { $0.title.contains("Guarded auto") })
+        XCTAssertEqual(items.first?.title, "Effort")
+        XCTAssertTrue(items.first?.isHeader == true)
+        let effortItems = Array(items.dropFirst().prefix { !$0.isSeparator && !$0.isHeader })
+        XCTAssertEqual(effortItems.map(\.title), ["Provider default", "Low", "Medium", "High"])
+        XCTAssertEqual(effortItems.filter(\.checked).map(\.title), ["High"])
+        let low = try XCTUnwrap(effortItems.first { $0.title == "Low" })
+        XCTAssertFalse(low.disabled)
+        try XCTUnwrap(low.action)()
+        XCTAssertEqual(effort, "low", "The first-class Effort control must use the pane binding")
+        let rebuiltEfforts = Array(menu.menuItems().dropFirst().prefix { !$0.isSeparator && !$0.isHeader })
+        XCTAssertEqual(rebuiltEfforts.filter(\.checked).map(\.title), ["Low"])
+        XCTAssertNotNil(items.first { $0.title == "Session info…" }?.action)
         // ISOLATION: the menu action toggles the GLOBAL showThinkingKey via
         // ChatComposerClusters' production code, which has no injectable
         // `defaults` parameter -- redirected through TestPrefsOverride into
@@ -122,14 +141,17 @@ final class ChatOptionsMenuTests: XCTestCase {
             isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
         let before = ChatAppearancePrefs.showThinking
-        let thinking = try XCTUnwrap(items[0].submenu?.first { $0.title == "Show thinking updates" })
+        let thinking = try XCTUnwrap(modelSettings.first { $0.title == "Show thinking updates" })
         try XCTUnwrap(thinking.action)()
         XCTAssertEqual(ChatAppearancePrefs.showThinking, !before)
-        XCTAssertTrue(items[2].submenu?.contains { $0.title.hasPrefix("Effective:") } == true)
-        XCTAssertTrue(items[2].submenu?.contains { $0.title == "This project" } == true)
-        XCTAssertTrue(items[2].submenu?.contains { $0.title.hasPrefix("Profile:") } == true)
-        XCTAssertTrue(items[3].submenu?.contains { $0.title == "Auto-continue settings" } == true)
-        XCTAssertTrue(items[4].submenu?.contains { $0.disabled && $0.title.contains("Images unavailable") } == true)
+        let promptReview = try XCTUnwrap(groups.first { $0.title == "Prompt review" }?.submenu)
+        XCTAssertTrue(promptReview.contains { $0.title.hasPrefix("Effective:") })
+        XCTAssertTrue(promptReview.contains { $0.title == "This project" })
+        XCTAssertTrue(promptReview.contains { $0.title.hasPrefix("Profile:") })
+        let conversation = try XCTUnwrap(groups.first { $0.title == "Conversation" }?.submenu)
+        XCTAssertTrue(conversation.contains { $0.title == "Auto-continue settings" })
+        let context = try XCTUnwrap(groups.first { $0.title == "Tools & context" }?.submenu)
+        XCTAssertTrue(context.contains { $0.disabled && $0.title.contains("Images unavailable") })
         let host = NSHostingView(rootView: menu)
         host.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(host.fittingSize.width, 30)
