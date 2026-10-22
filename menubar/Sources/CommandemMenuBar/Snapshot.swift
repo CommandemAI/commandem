@@ -256,7 +256,23 @@ enum Snapshot {
         var event: [String: Any] = [
             "event": "snapshot",
             "projects": [
-                ["name": "alpha", "working_dir": "/synthetic/alpha", "bucket": "attention"],
+                // "suggest" + "pending_approvals" match the 3 synthetic
+                // approvals seeded below verbatim (internal/rules.Suggest's
+                // own approvals wording, rules.go: "%d tool %s awaiting
+                // Allow/Deny - open the chat or the Approvals inbox") --
+                // coordinator critique #5/#7: this fixture used to leave
+                // both fields unset, so the published screenshot showed
+                // "alpha - Idle" in Needs Attention directly above "3
+                // approvals" in the stats strip, an owner-eye render-
+                // sentinel (a count disagreeing with the list beside it)
+                // that was a FIXTURE gap, not a real product bug -- in the
+                // real app, project.PendingApprovals feeds both numbers
+                // from the same source. "monogram" gives the row a real
+                // avatar instead of the "?" fallback this published asset
+                // also showed.
+                ["name": "alpha", "working_dir": "/synthetic/alpha", "bucket": "attention",
+                 "monogram": "AL", "pending_approvals": 3,
+                 "suggest": "3 tool approvals awaiting Allow/Deny - open the chat or the Approvals inbox"],
                 ["name": "beta", "working_dir": "/synthetic/beta", "bucket": "quiet"]
             ]
         ]
