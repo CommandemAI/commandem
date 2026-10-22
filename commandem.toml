@@ -22877,6 +22877,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-6a76d842"
     title = "Implement and qualify inert InspectionPath project privacy settings reader: exact tuple, strict schema, bounded safe read and checked close; no migration, writer, capture or admission changes."
+    done = true
 
   [[mission.task]]
     id = "t-b8e35d54"
@@ -22917,6 +22918,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "OWNER implementation approval relayed2026-10-22: start ONLY the two blocking safeguards, each reviewed separately and in order: inert inspection settings reader, then override-specific durable audit. No capture/admission/lift before BOTH land/host acceptance and separate coordinator go. Reader new-feature prototype (not historicalmain) qualified9healthy17FAIL ->same26GREEN, expanded60normal/race and explicit migration/close omission controls preserved. Final canonical-NUL-root candidate refusal control RED thenone-shapecheckfix; current final support normal/race/vet/contracts PASS, ready counts/hooks pending. CurrentAPI reports configured values only, no runtimecallers, Prefs writer/capture/Check/UI/provider unchanged. Recordscope docdesign-privacy-override-settings-reader; task49a remainspending/Missionnow."
     at = "2026-10-22T15:19:40Z"
+
+  [[mission.comment]]
+    text = "Reader prerequisite host-accepted and landed7ee2435c (cherry9b45c807; coordinator vet/support race PASS), mark only reader6a76 done. Safeguard2 new override-specific audit API with no runtime callers: qualified unlanded functional prototype21healthyPASS/6FAILnodes incl parent ->same27GREEN; expanded48PASS. Matching affected privacyreceipt/privacygate/privacy/support normal and race same-ID PASS, prior existing Windows-only skip retained, no racewarning. Full write +fileSync+parentDirSync+both checkedcloses under cooperative nonblocking lock; partial tail/capacity/unsafe file failures deny, attemptedwrite errors disclose uncertainty and never auto-retry. No directory creation/rotation; preexisting parent required, OS acknowledged persistence only, no physical powerloss/hostile sameUID proof. Existing telemetry Append/store and capture/admission/Check/UI/provider unchanged. Auditb8e pending hostacceptance; capture49a/Missionnow remain pending separate coordinatorgo after both safeguards land."
+    at = "2026-10-22T15:43:12Z"
 
 [[mission]]
   id = "m-d9904e45"
