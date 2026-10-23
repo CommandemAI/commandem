@@ -381,6 +381,13 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 					Label:      fmt.Sprintf("turn %d · %d entries", manifest.TurnSeq, len(manifest.Entries)),
 					ObservedAt: manifest.CapturedAt, Confidence: "observed"})
 				for _, entry := range manifest.Entries {
+					// A discoverable/selected reference is not delivered context.
+					// Keep that weaker evidence in the manifest, without turning
+					// it into shared-file evidence or a SharedFile learning signal.
+					// Even delivered context does not prove a provider read/edit.
+					if entry.State != "delivered" || entry.Permission != "allowed" || strings.TrimSpace(entry.Exclusion) != "" {
+						continue
+					}
 					if entry.Ref == nil || entry.Ref.Kind != "file" || strings.TrimSpace(entry.Ref.ID) == "" {
 						continue
 					}
