@@ -18683,6 +18683,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   estimate = "XL"
 
   [[mission.task]]
+    id = "t-9b837d32"
+    title = "Resolve transient post-Wait unknown process-group state only after explicit absence, preserving all refusal gates"
+    done = true
+
+  [[mission.task]]
     id = "t-357fb979"
     title = "S1 [claude-swarmlead] Record+store+vocab: internal/swarm/{swarm,store,derive}.go+tests, contract/vocab.json (swarm_statuses/verdicts/worker_states/origins/events), contract_test.go TestSwarmVocabMatchesContract, AgentRun+Receipt swarm_id/swarm_worker omitempty. Tests: StoreCreateLoadRoundTrip, CreateRefusesDuplicateID, UpdateRefusesNewerSchema, QuarantinesCorruptRecord, UpdateSerializesConcurrentWriters, ResolveByIDPrefixAndName, DeriveStatus, Verdict, AddRemoveWorkerRules, RecordBoundsTruncate, NewIDShape, AgentRunSwarmFieldsAreAdditive. Deps: none."
     done = true
@@ -19037,6 +19042,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "S14 done (t-df61990d): SwarmLiveDoc.swift adds per-worker commandem://swarm-worker link runs -- [Open run] whenever a run id exists, [Steer]/[Budget]/[Kill] gated on roster state=launched AND run phase still in-flight (state never reverts after finishing, so phase is the real live/terminal signal), [Remove] only for pending. SwarmLiveView.swift adds the control bar (Stop all/Steer all/Budget/Add worker/Export) via new SwarmsModel argv builders (argv-exact tested); every mutating call surfaces the CLI's own stderr verbatim via a new CommandemModel.runCaptured(onSuccess:) hook, never re-deriving a refusal reason. SwarmListDoc.detailText gained an optional workerLinks closure (default nil, byte-identical for every prior caller) so the live page decorates S13's document builder rather than forking it; FleetArea.swift's detail pane now hosts SwarmLiveView, keeping the poll loop in FleetAreaView and refreshing immediately on a successful control via onMutated. Verified by hand against a REAL seeded swarm.json+agents.json+live launcher PID/lstart through the actual built binary (not guessed) -- stop/kill/remove/steer/budget/add/report --md all exercised, including the above-authorized-caps refusal and the remove-launched-worker-redirects-to-kill message -- before writing the argv builders from that evidence. 88 focused Swift tests green (SwarmsModelTests/SwarmListDocTests/SwarmLiveDocTests/FleetAreaTests/FleetRowsTests/WireVocabTests/RenderStormGuardTests/StreamArgumentsTests/CommandemDispatchArgsTests), including every pre-existing SwarmListDocTests case proving back-compat. make snapshots: new 66-fleet-swarms-live-running/67-fleet-swarms-live-finished/68-fleet-swarms-live-killed eyeballed correct (running shows Steer/Budget/Kill on in-flight workers + Remove on pending; finished/killed show only Open run, confirming the phase gate); 65/65b/65c/65e/65f unaffected or correctly now routed through the live control bar. make live-snapshots COMMANDEM_LIVE_COMPOSITE=1: new live-13-fleet-swarm-live-page.png (fully composited assembled window) confirms the same rendering in the real window; 25 states captured, no truncation. No Go changes. No soak (out of this task's scope). Left uncommitted locally -- commits not yet made; will commit before reporting to the coordinator."
     at = "2026-10-21T13:33:13Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 bounded source qualification t-9b837d32: retained original failed guard runs; source-bound first-probe race recorded EPERM with an empty exact-PGID kernel snapshot, then explicit ESRCH at 6.133ms. Only realExecuteRunner post-Wait unknown state now re-probes under the command context for at most 100ms of observation checkpoints; only later explicit absence admits, persistent unknown/present/cancellation/expiry still refuse. Source-derived old-policy adapter baseline RED; unchanged fake tests and real lifecycle opposites GREEN. Full swarmmerge normal/race each 401/401 exact test IDs PASS with zero skips/failures, including all six opt-in diagnostic fixture children; vet PASS. Other guardGit/branchGit callers inventoried only, original S10 and parent NOW unchanged. Source-ready for coordinator integration; no install/provider/native/training/activation. Evidence: codex-swarmmerge-flake-20261023."
+    at = "2026-10-23T17:49:37Z"
 
 [[mission]]
   id = "m-58d35481"
