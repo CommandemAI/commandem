@@ -170,7 +170,19 @@ func MeaningfulPrompt(s string) string {
 //
 // recorded (authoritative lineage from Record) is merged in and de-duplicated.
 func Generate(project string, data []SessionData, recorded []Branch, embed func(string) ([]float32, error)) Graph {
-	var g Graph
+	return generate(project, data, recorded, embed, nil)
+}
+
+// GenerateWithOptions adds explicit build provenance. Generate retains its
+// historical JSON shape; both entry points use the same scoring decisions.
+func GenerateWithOptions(project string, data []SessionData, recorded []Branch,
+	embed func(string) ([]float32, error), options GenerateOptions) Graph {
+	return generate(project, data, recorded, embed, newScorerProvenance(embed != nil, options))
+}
+
+func generate(project string, data []SessionData, recorded []Branch,
+	embed func(string) ([]float32, error), scorer *ScorerProvenance) Graph {
+	g := Graph{Scorer: scorer}
 	nodeKeys := make([]string, len(data))
 	for i, sd := range data {
 		p := sd.Project // per-session project wins (cross-project graph); else the arg
@@ -250,15 +262,28 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 
 	// 3. Similarity edges (cosine when embed available, else keyword overlap).
 	vecs := make([][]float32, len(data))
-	useEmbed := embed != nil
-	if useEmbed {
+	if embed != nil {
 		for i := range data {
+			if scorer != nil {
+				scorer.EmbeddingCallbackAttempts++
+			}
 			v, err := embed(data[i].Summary)
+			cause := ""
 			if err != nil {
-				useEmbed = false // a failure disables embeddings for the whole build
-				break
+				cause = "embedding_error"
+			} else {
+				cause = validateEmbeddingVector(v)
+			}
+			if cause != "" {
+				if scorer != nil {
+					scorer.ItemFailureCauses[cause]++
+				}
+				continue // Only pairs touching this item need lexical fallback.
 			}
 			vecs[i] = v
+			if scorer != nil {
+				scorer.UsableEmbeddings++
+			}
 		}
 	}
 
@@ -292,14 +317,31 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 		for j := i + 1; j < len(data); j++ {
 			var w float64
 			threshold := 0.18
-			if useEmbed && len(vecs[i]) > 0 && len(vecs[j]) > 0 {
+			if len(vecs[i]) > 0 && len(vecs[i]) == len(vecs[j]) {
 				threshold = 0.55
 				w = cosine(vecs[i], vecs[j])
+				if scorer != nil {
+					scorer.CosinePairs++
+				}
 			} else {
 				if boilerplate(i) || boilerplate(j) {
+					if scorer != nil {
+						scorer.SkippedLexicalPairs++
+					}
 					continue // recurring template: no discriminating topic signal
 				}
 				w = weightedJaccard(sets[i], sets[j], idf)
+				if scorer != nil {
+					scorer.LexicalPairs++
+					if embed != nil {
+						cause := "unusable_embedding"
+						if len(vecs[i]) > 0 && len(vecs[j]) > 0 {
+							cause = "dimension_mismatch"
+						}
+						scorer.FallbackPairs++
+						scorer.PairFallbackCauses[cause]++
+					}
+				}
 			}
 			if w < threshold {
 				// Cross-provider coverage cannot be learned solely from links that
@@ -330,6 +372,9 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 	}
 	sort.SliceStable(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
 	Annotate(&g)
+	if scorer != nil {
+		scorer.finalize()
+	}
 	return g
 }
 

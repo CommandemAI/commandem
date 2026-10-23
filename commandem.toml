@@ -11153,6 +11153,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Expose non-mutating capture-store observations and explicit scoped recorder participation, without training or alerts"
     done = true
 
+  [[mission.task]]
+    id = "t-d4dc411e"
+    title = "Qualify item-local Matrix embedding failure handling and additive scorer provenance with synthetic RED/GREEN controls, then obtain host integration acceptance"
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -11284,6 +11288,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 coordinator cf3 accepted and LANDED source bb9d0de4 plus separately reviewed partial docs9db89631 on main9db89631; host vet and CaptureStatus/Golden/EveryVerb PASS. Closing only bounded capture-inspection childt-92df71ee after actual acceptance. Local exact274 normal/race IDs272PASS2platformSKIP,15binary/reference/designPASS; original negatives retained. Four UI-source handbook pins remain explicitly held until peer fixes land. No full freshness/site-green, installed CLI delivery, fitting, activation or learning-quality claim. ParentNOW and original research/feedback/learning tasks remain open."
     at = "2026-10-23T13:27:13Z"
+
+  [[mission.comment]]
+    text = "Coordinator-approved P1 scorer unit: unchanged Generate controls naturally reproduced global first-error fallback and skipped later callbacks, plus NaN/infinite vectors producing nonfinite edges and JSON encoding failure. Baseline15identities:7PASS8FAIL including2parentduplicates,13substantive leaves7healthyPASS6intendedRED,21named assertions, no skips/setup failure. Preserve legacy Generate healthy JSON and add GenerateWithOptions plus Graph.scorer/caller wiring; pair-local fallback with unchanged0.55cosine/0.18lexical thresholds, explicit callback/pair/failure counts and unknown actual embedding runtime identity. No memory/coderag, provider, training/activation, native/install/main work. Matching/source review pending."
+    at = "2026-10-23T15:47:14Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 scorer source qualification: unchanged-source synthetic baseline had 7 healthy PASS and 6 intended failing leaves (15 terminal IDs including parents), convicting first-error global semantic disable/skipped callbacks and nonfinite-vector JSON failures. Item-local validation and pair-local lexical fallback now pass the exact original controls unchanged. Matching 39 PASS; full sessiongraph race 109 PASS and affected Matrix command race 148 PASS, zero skips/failures; contract 152 PASS, scoped vet and private CLI build PASS. Existing thresholds/lineage/learned scoring and healthy legacy Generate JSON remain unchanged; additive scorer reports callback attempts, closed item/pair causes and actual cosine/lexical counts. Actual embedding identity stays unknown where caller cannot attest it. No provider/training/activation/native/install; cached legacy provenance remains unknown. Source-ready pending normal commit and coordinator host integration; t-d4dc411e remains pending until that acceptance."
+    at = "2026-10-23T15:59:34Z"
 
 [[mission]]
   id = "m-cc030d2b"
