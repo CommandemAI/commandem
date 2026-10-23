@@ -304,3 +304,65 @@ The unchanged reference-coverage and screenshot script suites passed 10 and
 15 checks respectively. An initial module-style Python invocation could not
 import the scripts' sibling modules; the normal direct-script invocations
 passed without source changes. Website deployment remains separate.
+
+## Clean-target clarification source review (2026-10-22)
+
+The owner superseded the previous parenthesized effort captions with clean
+chat targets and explicit requested reasoning in the composer: `Codex Sol`
+on the tab and `Codex GPT-6.1-Sol · High` in the composer. The updated
+`reference-project.html#chat` distinguishes those surfaces and documents
+Thinking → Show thinking updates as the existing all-chat appearance
+preference, not a model-reasoning switch. The existing Show thinking row in
+`reference-preferences.html#item-65` names that shared preference. Earlier
+accepted source and test receipts above remain historical.
+
+This review follows exact runtime commit
+`d53e3baa4560169799c75d5fbcefbf950c33bfb1`, fast-forward landed on main and
+present unchanged in this workbench. Source inspection covers
+`ChatTargetCaption.swift`, `ChatTabBarAppKit.swift`, `ComposerProviderPill.swift`
+and `DeferredMenu.swift`. Known Codex family IDs receive separate tab and
+composer presentations without inferring versions for aliases. The Thinking
+action writes the existing display preference rather than a target binding,
+provider flag or send path.
+
+All 146 required handbook source contracts were byte-compared between
+`dbeb4247` and `d53e3baa`. Only `DeferredMenu.swift` changed: its coordinator
+seeds and refreshes the mounted trigger’s accessibility label when the
+supplied value changes. The applied-value cache preserves the unchanged path
+without AppKit reads or eager menu construction. The other 145 required
+source contracts are unchanged. The review manifest keeps all 197 required
+keys and advances to the exact committed source above; all 33 content/article
+source tokens, the handbook index token and reference-coverage metadata follow
+that source. The 336 surface records, 547 reference search identities, 168 CLI
+verbs and media/provenance declarations are unchanged.
+
+The runtime packet `codex-clean-targets-20261022` records 144 terminal native
+methods in matching-r3: 144 passed, zero failed and zero skipped. Its source
+pins stayed unchanged. The normal runtime commit completed its hooks in
+81.596 seconds: focused Swift tests, secret scan, roadmap guard and workbench
+gate passed; non-applicable Go/schema/gesture checks were explicitly skipped.
+The workbench post-commit skipped installation. These receipts do not claim a
+full merge-suite pass or installed-app behavior.
+
+The lead Codex lane and independent reviewer inspected both original synthetic
+captures, wide/dark and 360-point/light. Their recorded review confirms clean
+selected tabs, full High wording with a dot, and legible narrow composer
+controls. Those pixels do not qualify the exact Codex wording, provider-default
+wording or open Thinking menu; matching mounted native controls cover those
+assertions. The sample was offscreen and makes no live-provider, physical-input
+or installed-app claim. Earlier failed runs and the owner’s later wording
+clarification remain in the runtime packet and are not erased by these passes.
+
+This documentation author started no compiler, native test, capture, build,
+install or release gate. The lead lane subsequently ran the local verification
+below against the frozen author bytes.
+
+Root follow-through: `make site-verify` (including the gallery build) passed
+in 128.735 seconds: 74 site controls, 16 freshness controls and eight package
+controls passed; static site/package checks and the exact-source handbook
+freshness check passed. Focused site/reference/design-ID Go controls also
+passed; the five browser opt-in checks were explicitly skipped. No browser
+navigation, publication, app installation or unfiltered native suite is claimed.
+All frozen authored bytes stayed exact during those gates. This final paragraph
+and reviewer attribution correction record the completed outcomes afterward;
+they change no product promise, metadata pin or media provenance.
