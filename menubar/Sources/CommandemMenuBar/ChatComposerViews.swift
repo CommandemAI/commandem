@@ -1006,12 +1006,12 @@ extension ChatPaneView {
             // Addressed to the super-agent by name ("@Commander ..." or spoken
             // "Commander, ..."): the bubble stays as typed, the wire delegates to
             // the orchestrator subagent (claude's documented delegation).
-            chat.send(text, images: chat.pendingImages,
+            chat.sendOwnerMessage(text, images: chat.pendingImages,
                       wire: CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name),
                       roadmapRef: roadmapRef)
             chat.pendingImages.removeAll()
         } else {
-            chat.send(text, images: chat.pendingImages, roadmapRef: roadmapRef)
+            chat.sendOwnerMessage(text, images: chat.pendingImages, roadmapRef: roadmapRef)
             chat.pendingImages.removeAll()
         }
         draft = ""
