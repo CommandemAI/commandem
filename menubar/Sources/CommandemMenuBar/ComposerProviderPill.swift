@@ -124,8 +124,8 @@ struct ComposerProviderPill: View {
         .composerChip()
         .help([fullLabel + ".", "Model: \(selectedModelCaption).", profileDescription,
                effort.map { "Requested reasoning: " + ComposerEffortSliderView.label($0.wrappedValue, agent: agent) + "." } ?? "",
-               "Choose agent, Profile, model, reasoning effort and thinking visibility. Right-click for Agents & Models Settings."]
-            .filter { !$0.isEmpty }.joined(separator: " "))
+               "\nChoose agent, Profile, model, reasoning effort and thinking visibility.\nRight-click for Agents & Models Settings."]
+            .filter { !$0.isEmpty }.joined(separator: "\n"))
         .popover(isPresented: $editingModel) { customModelPopover }
         .task(id: agent + "|" + account) { await syncCatalogs() }
     }

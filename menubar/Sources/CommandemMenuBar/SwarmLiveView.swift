@@ -112,8 +112,8 @@ struct SwarmLiveView: View {
             Button(role: .destructive) { stopAll() } label: {
                 Label("Stop all", systemImage: "stop.fill")
             }
-            .help("Marks the swarm stopping: no further pending worker starts, and every live "
-                + "worker halts at its next turn boundary. No confirmation -- this is the brake.")
+            .help("Marks the swarm stopping:\nno further pending worker starts,\n"
+                + "and every live worker halts at its next turn boundary.\n\nNo confirmation -- this is the brake.")
 
             Button { steerSheet = SteerSheetState(worker: nil) } label: {
                 Label("Steer all…", systemImage: "megaphone")
@@ -132,7 +132,7 @@ struct SwarmLiveView: View {
             Button { addSheetOpen = true } label: {
                 Label("Add worker…", systemImage: "plus")
             }
-            .help("Add a new pending worker to this swarm. Only takes effect while the swarm's launcher is alive and the swarm isn't stopping or finished.")
+            .help("Add a new pending worker to this swarm.\n\nOnly takes effect while the swarm's launcher is alive\nand the swarm isn't stopping or finished.")
 
             Spacer()
 

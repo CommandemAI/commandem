@@ -137,15 +137,15 @@ struct ChatHeaderTelemetry: View {
 
         var help: String {
             if isCumulativeTurnSpend {
-                return "Cumulative tokens this turn: \(promptTokens) in, summed across "
-                    + "every internal model call (each re-reads the cached prefix). "
+                return "Cumulative tokens this turn: \(promptTokens) in,\n"
+                    + "summed across every internal model call\n(each re-reads the cached prefix).\n\n"
                     + "This is turn SPEND, not how full the \(contextWindow)-token "
-                    + "window is, so it can exceed the window. Last turn ↓\(outputTokens) out.\n"
-                    + "Compacting the conversation will not reduce this; it comes from "
-                    + "this turn's tool-call round trips, not conversation length."
+                    + "window is,\nso it can exceed the window.\nLast turn ↓\(outputTokens) out.\n\n"
+                    + "Compacting the conversation will not reduce this;\n"
+                    + "it comes from this turn's tool-call round trips,\nnot conversation length."
             }
-            return "Context: \(promptTokens) of \(contextWindow) tokens used. "
-                + "Last turn ↑\(promptTokens) in, ↓\(outputTokens) out.\n"
+            return "Context: \(promptTokens) of \(contextWindow) tokens used.\n"
+                + "Last turn ↑\(promptTokens) in, ↓\(outputTokens) out.\n\n"
                 + "Condense it via the / menu → Compact conversation (or send /compact)."
         }
     }
@@ -160,14 +160,14 @@ struct ChatHeaderTelemetry: View {
     /// header can't imply the figure is a billed amount on a flat-rate plan.
     /// (Mission 673 task 2.)
     static let costTooltip = "Estimated cost of this session vs published list "
-        + "pricing. On a flat-rate plan actual spend differs; use it for relative "
+        + "pricing.\nOn a flat-rate plan actual spend differs;\nuse it for relative "
         + "analysis, not as a billed amount."
 
     /// Pure, so the tooltip copy is testable without rendering.
     static func connectionHelp(connected: Bool, sessionID: String) -> String {
         let state = connected ? "Connected" : "Disconnected"
         guard !sessionID.isEmpty else { return state }
-        return "\(state) · session \(sessionID)\nClick to copy the session ID."
+        return "\(state) · session \(sessionID)\n\nClick to copy the session ID."
     }
 
     /// The compact glyph: one small readout (ctx% or turn-spend, else the
@@ -224,7 +224,7 @@ struct ChatHeaderTelemetry: View {
                                                 outputTokens: chat.outputTokens,
                                                 tokenUsageReported: chat.tokenUsageReported,
                                                 contextLabel: meter.label, hasContext: chat.contextWindow > 0)
-        return quota + "\nClick for the full breakdown (context, cost, files touched, session id)."
+        return quota + "\n\nClick for the full breakdown\n(context, cost, files touched, session id)."
     }
 
     @ViewBuilder private var compactGlyph: some View {

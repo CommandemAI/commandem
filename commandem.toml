@@ -23283,4 +23283,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Coordinator fast-forward landed the exact qualified source d53e3baa on main; no rebase or duplicate full/install was performed. Reviewed handbook follow-through now binds that exact ancestor, with only DeferredMenu changed among 146 required contracts and all 197 review keys preserved. Local site-verify/gallery/freshness/package gates passed, plus 53 focused site/reference/design-ID Go identities; five browser opt-in checks explicitly skipped. Independent review preserved all 30 protected media/provenance files, 53 image tags, 336 surface mappings, 547 search identities and 168 CLI anchors. Normal docs commit and coordinator land remain pending; parent stays now through distribution, no new installed-runtime claim."
     at = "2026-10-23T01:30:26Z"
+
+[[mission]]
+  id = "m-ca84e384"
+  design = "docs/design-tooltip-readability.md"
+  title = "Make long tooltips readable by topic"
+  status = "now"
+  note = "Owner report: long tooltips need line breaks and clearer grouping. Read-only audits found the composer selector space-joins five clauses and policy lock help has422 characters in one paragraph. Preserve every existing word, warning, interpolation and action; change plain-text whitespace only across six approved builders. Existing focused/native-hover controls qualify semantics/delivery; no screenshot or installed-runtime claim."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-48eb21a6"
+    title = "Format approved tooltip topics and qualify focused native help delivery"
+    done = true
+
+  [[mission.task]]
+    id = "t-ed03eaf9"
+    title = "Integrate the accepted tooltip unit and verify separately authorized app delivery"
+
+  [[mission.comment]]
+    text = "Approved six-builder formatting qualified under canonical FIFO: exact 91 existing native methods PASS with zero failures/skips, including actual mounted hover text, quota freshness/missing-data, cumulative token spend/context opposites, Profile forwarding, Policy and Swarm contracts. No test predicates changed; two independent source reviews confirm all original words, punctuation and interpolations preserved. Policy lock source shape changed from one 422-character line to 13 lines (longest 65); not an OS tooltip-height certification. Natural 198.864s, source pins exact, child joined and owned group absent. Normal hooks, reviewed documentation pin and coordinator integration/delivery remain separate; parent stays now."
+    at = "2026-10-23T03:09:24Z"
 # <<< commandem roadmap <<<

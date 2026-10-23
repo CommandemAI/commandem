@@ -359,7 +359,7 @@ struct PolicyEditorSheet: View {
                                 disableWholeFloor()
                             }
                         }
-                        .help("Lift every gated command for \(scopeProject ?? "all projects"). Global requires typing to confirm; a single project is one click. Stays disclosed at every run start; a banner shows while off.")
+                        .help("Lift every gated command for \(scopeProject ?? "all projects").\n\nGlobal requires typing to confirm;\na single project is one click.\n\nStays disclosed at every run start;\na banner shows while off.")
                     }
                     Button("Reset to safe defaults", role: .destructive) { resetAll() }
                         .help("Remove every override — every command back to its default deny.")
@@ -653,7 +653,7 @@ struct PolicyCommandRow: View, Equatable {
                 Label("Agent-proof", systemImage: "lock.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("Not human-proof -- agent-proof. YOU can run this live in chat (one-time override at the gate, chat_allow_override). What no SETTING can do is grant it to an UNATTENDED run, because every setting is a file the agent itself can write -- honoring one lets the agent impersonate you (the 2026-07-24 incident). A forgery-proof grant channel (CapBroker: Touch ID / phone approval at spawn or pause-and-page) is the designed fix.")
+                    .help("Not human-proof -- agent-proof.\n\nYOU can run this live in chat\n(one-time override at the gate, chat_allow_override).\n\nWhat no SETTING can do is grant it to an UNATTENDED run,\nbecause every setting is a file the agent itself can write --\nhonoring one lets the agent impersonate you\n(the 2026-07-24 incident).\n\nA forgery-proof grant channel\n(CapBroker: Touch ID / phone approval at spawn or pause-and-page)\nis the designed fix.")
             } else {
                 Picker("", selection: Binding(get: { tier }, set: { onChange($0) })) {
                     Text("Deny").tag(PolicyTier.deny)
