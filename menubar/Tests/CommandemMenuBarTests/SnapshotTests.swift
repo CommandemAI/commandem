@@ -56,6 +56,11 @@ final class SnapshotTests: XCTestCase {
         // NSHostingView render and is covered by 01+03+07
         // individually (see the comment in Snapshot.swift).
         let expected = [
+            "resizable-roadmap-full-700.png",
+            "resizable-roadmap-full-1100.png",
+            "resizable-roadmap-glance-700.png",
+            "resizable-roadmap-glance-1100.png",
+            "resizable-runner-520.png",
             "composer-00a-idle-light.png",
             "composer-00a-idle-dark.png",
             "composer-00b-long-draft.png",

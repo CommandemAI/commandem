@@ -258,8 +258,12 @@ private final class ProjectNewsMount: ObservableObject {
 struct ProjectNewsRegion: View {
     let project: String
     let executable: String?
+    /// Committed document budget, not the native viewport's live drag size.
     let height: CGFloat
     var configuration: ProjectNewsViewConfiguration? = nil
+    /// The native splitter owns the viewport. Keep its content flexible while
+    /// changing the row-budget height only at completed gestures/tier changes.
+    var fillsViewport: Bool = false
     @StateObject private var mount = ProjectNewsMount()
 
     var body: some View {
@@ -283,7 +287,9 @@ struct ProjectNewsRegion: View {
                 }.padding(Space.sm)
             }
         }
-        .frame(maxWidth: .infinity).frame(height: height)
+        .frame(maxWidth: .infinity)
+        .frame(height: fillsViewport ? nil : height)
+        .frame(maxHeight: fillsViewport ? .infinity : nil, alignment: .top)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.sm))
         .accessibilityElement(children: .contain)
