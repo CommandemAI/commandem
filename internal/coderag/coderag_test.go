@@ -77,7 +77,10 @@ func write(t *testing.T, dir, rel, content string) {
 // lock chunk, st.Semantic flips true, and the per-chunk vectors are cached so a
 // second query re-embeds only the query (not the chunks).
 func TestSearchSemanticAndCache(t *testing.T) {
-	t.Setenv("HOME", t.TempDir()) // isolate the on-disk vector cache
+	home := t.TempDir()
+	t.Setenv("HOME", home) // isolate the on-disk vector cache
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
+	space := namespaceTestSpace(t, "synthetic-existing-cache-test")
 	dir := t.TempDir()
 	gitInit(t, dir)
 	write(t, dir, "lock.go", "package a\n// mutex lock serializes concurrent runs\n")
@@ -100,7 +103,7 @@ func TestSearchSemanticAndCache(t *testing.T) {
 		return []float32{lock, parse}, nil
 	}
 
-	results, st, err := Search(context.Background(), "proj", dir, "mutex lock concurrent", 5, embed, false)
+	results, st, err := SearchWithSpace(context.Background(), "proj", dir, "mutex lock concurrent", 5, embed, space, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +117,7 @@ func TestSearchSemanticAndCache(t *testing.T) {
 
 	// Second query: chunk vectors are cached on disk, so only the new query is
 	// embedded (not the two chunks again).
-	if _, _, err := Search(context.Background(), "proj", dir, "another lock question", 5, embed, false); err != nil {
+	if _, _, err := SearchWithSpace(context.Background(), "proj", dir, "another lock question", 5, embed, space, false); err != nil {
 		t.Fatal(err)
 	}
 	if delta := embedCalls - firstCalls; delta != 1 {
@@ -122,7 +125,7 @@ func TestSearchSemanticAndCache(t *testing.T) {
 	}
 
 	// --reindex drops the cache: chunks get re-embedded.
-	if _, _, err := Search(context.Background(), "proj", dir, "reindex lock", 5, embed, true); err != nil {
+	if _, _, err := SearchWithSpace(context.Background(), "proj", dir, "reindex lock", 5, embed, space, true); err != nil {
 		t.Fatal(err)
 	}
 	if embedCalls <= firstCalls+1 {

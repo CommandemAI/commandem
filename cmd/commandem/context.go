@@ -48,12 +48,9 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	var embed coderag.EmbedFn
-	if memory.EmbedAvailable() {
-		embed = memory.Embed
-	}
+	embed, space := configuredCodeEmbedding()
 
-	results, st, err := coderag.Search(context.Background(), cfg.Name, cfg.WorkingDir, query, k, embed, reindex)
+	results, st, err := coderag.SearchWithSpace(context.Background(), cfg.Name, cfg.WorkingDir, query, k, embed, space, reindex)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -63,7 +60,7 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 		return emitJSON(map[string]any{
 			"project": cfg.Name, "query": query, "semantic": st.Semantic,
 			"files_indexed": st.Files, "chunks": st.Chunks, "truncated": st.Truncated,
-			"results": results,
+			"results": results, "fallback_reason": st.FallbackReason, "rebuild_command": st.RebuildCommand,
 		})
 	}
 
@@ -73,6 +70,12 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("%s - %q\n", cfg.Name, query)
 	fmt.Printf("%d files, %d chunks indexed - ranked by %s\n", st.Files, st.Chunks, mode)
+	if st.FallbackReason != "" {
+		fmt.Printf("Embedding fallback: %s\n", st.FallbackReason)
+		if st.RebuildCommand != "" {
+			fmt.Printf("Rebuild needed: %s\n", st.RebuildCommand)
+		}
+	}
 	if st.Truncated {
 		fmt.Println("(index truncated at the chunk ceiling; results may be incomplete)")
 	}
@@ -87,4 +90,14 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 		}
 	}
 	return 0
+}
+
+// configuredCodeEmbedding binds this request to its configured route. Unknown
+// identities remain unknown; the retrieval layer refuses unbound cache reuse.
+func configuredCodeEmbedding() (coderag.EmbedFn, memory.EmbeddingSpace) {
+	space, _ := memory.CurrentEmbeddingSpace()
+	if !memory.EmbedAvailable() {
+		return nil, space
+	}
+	return memory.EmbedForSpace(space), space
 }

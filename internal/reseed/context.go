@@ -39,11 +39,12 @@ func CodeContext(ctx context.Context, workingDir, project, query string, k int) 
 	if workingDir == "" || query == "" || k <= 0 {
 		return ""
 	}
+	space, _ := memory.CurrentEmbeddingSpace()
 	var embed coderag.EmbedFn
 	if memory.EmbedAvailable() {
-		embed = memory.Embed
+		embed = memory.EmbedForSpace(space)
 	}
-	results, _, err := coderag.Search(ctx, project, workingDir, query, k, embed, false)
+	results, _, err := coderag.SearchWithSpace(ctx, project, workingDir, query, k, embed, space, false)
 	if err != nil || len(results) == 0 {
 		return ""
 	}

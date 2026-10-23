@@ -12,10 +12,13 @@
 package coderag
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -23,6 +26,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/polarisignore"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -64,10 +68,13 @@ type Result struct {
 // Truncated reports whether the index hit the maxChunks ceiling (so the caller
 // can be honest that coverage was bounded).
 type Stats struct {
-	Files     int
-	Chunks    int
-	Truncated bool
-	Semantic  bool // embeddings were used (vs term-overlap fallback)
+	Files          int
+	Chunks         int
+	Truncated      bool
+	Semantic       bool   // validated, same-space embeddings were used (vs term overlap)
+	FallbackReason string // categorical only; never a raw provider/filesystem error
+	RebuildNeeded  bool   // retained cache requires an explicit rebuild
+	RebuildCommand string // exact existing command; empty when rebuilding cannot resolve the fallback
 }
 
 // gather walks the project's git-tracked files (so .gitignore is respected for
@@ -148,11 +155,23 @@ func isBinary(b []byte) bool {
 // selects the term-overlap fallback.
 type EmbedFn func(ctx context.Context, text string) ([]float32, error)
 
-// Search returns the top-k most relevant chunks for the query. When embed is
-// non-nil and works, retrieval is cosine over embeddings (cached on disk per
-// chunk content, so a re-query only embeds changed regions); otherwise it ranks
-// by term overlap. reindex drops the cached vectors first.
+// Search preserves the original opaque-callback API. A callback alone does not
+// establish a vector-space identity, so this entry point uses term overlap and
+// never reads or writes a vector cache. Explicit callers use SearchWithSpace.
 func Search(ctx context.Context, project, root, query string, k int, embed EmbedFn, reindex bool) ([]Result, Stats, error) {
+	return SearchWithSpace(ctx, project, root, query, k, embed, memory.EmbeddingSpace{}, reindex)
+}
+
+// SearchWithSpace ranks using vectors only when the caller supplies the exact
+// configured namespace together with its callback. Dimensions may be zero before
+// the query; the validated query binds the actual dimension. Callers using
+// memory.Embed capture CurrentEmbeddingSpace and bind EmbedForSpace before this
+// call. The descriptor is configured identity, not provider/model attestation.
+//
+// A missing cache can be built. Legacy, incompatible or malformed retained
+// caches are preserved and require reindex=true before replacement. No callback
+// identity is guessed from environment variables or function addresses here.
+func SearchWithSpace(ctx context.Context, project, root, query string, k int, embed EmbedFn, space memory.EmbeddingSpace, reindex bool) ([]Result, Stats, error) {
 	chunks, st, err := gather(root)
 	if err != nil {
 		return nil, st, err
@@ -161,57 +180,34 @@ func Search(ctx context.Context, project, root, query string, k int, embed Embed
 		return nil, st, nil
 	}
 
+	var semanticScores []float64
+	switch {
+	case embed == nil:
+		st.FallbackReason = "embedding_unavailable"
+	case !space.SameConfiguration(space):
+		st.FallbackReason = "embedding_space_unknown"
+	default:
+		semanticScores, st.FallbackReason = rankSemantic(ctx, project, query, chunks, embed, space, reindex)
+		st.Semantic = st.FallbackReason == ""
+		if strings.HasPrefix(st.FallbackReason, "cache_") {
+			st.RebuildNeeded = true
+			st.RebuildCommand = "commandem context " + quoteArgument(project) + " " + quoteArgument(query) + " --reindex"
+		}
+	}
+
 	type scored struct {
 		c     Chunk
 		score float64
 	}
-	var ranked []scored
-
-	if embed != nil {
-		cache := loadCache(project, reindex)
-		qv, qerr := embed(ctx, query)
-		if qerr == nil && len(qv) > 0 {
-			dirty := false
-			for _, c := range chunks {
-				key := hashText(c.Text)
-				vec, ok := cache[key]
-				if !ok {
-					v, eerr := embed(ctx, c.Text)
-					if eerr != nil {
-						// an embed failure mid-run drops us to the fallback wholesale
-						ranked = nil
-						embed = nil
-						break
-					}
-					vec = v
-					cache[key] = v
-					dirty = true
-				}
-				ranked = append(ranked, scored{c, cosine(qv, vec)})
-			}
-			// Persist any newly-computed vectors even if an embed failed mid-run
-			// and dropped us to the fallback (embed==nil): the embeddings already
-			// paid for are cache-reusable on the next query, so a single transient
-			// failure doesn't discard all the work done before it.
-			if dirty {
-				saveCache(project, cache)
-			}
-			if embed != nil {
-				st.Semantic = true
-			}
-		} else {
-			embed = nil // query embed failed -> fallback
+	ranked := make([]scored, 0, len(chunks))
+	qset := wordSet(query)
+	for i, c := range chunks {
+		score := overlap(qset, wordSet(c.Text))
+		if st.Semantic {
+			score = semanticScores[i]
 		}
+		ranked = append(ranked, scored{c, score})
 	}
-
-	if !st.Semantic {
-		qset := wordSet(query)
-		ranked = ranked[:0]
-		for _, c := range chunks {
-			ranked = append(ranked, scored{c, overlap(qset, wordSet(c.Text))})
-		}
-	}
-
 	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
 	if k <= 0 {
 		k = 8
@@ -221,12 +217,77 @@ func Search(ctx context.Context, project, root, query string, k int, embed Embed
 		if len(results) >= k || r.score <= 0 {
 			break
 		}
-		results = append(results, Result{
-			File: r.c.File, Start: r.c.Start, End: r.c.End,
-			Score: round2(r.score), Excerpt: excerpt(r.c.Text),
-		})
+		results = append(results, Result{File: r.c.File, Start: r.c.Start, End: r.c.End, Score: round2(r.score), Excerpt: excerpt(r.c.Text)})
 	}
 	return results, st, nil
+}
+
+func rankSemantic(ctx context.Context, project, query string, chunks []Chunk, embed EmbedFn, space memory.EmbeddingSpace, reindex bool) ([]float64, string) {
+	qv, err := embed(ctx, query)
+	if err != nil {
+		return nil, embeddingFailureReason(err, "query")
+	}
+	if memory.ValidateVector(qv, space.Dimensions) != nil {
+		return nil, "query_vector_invalid"
+	}
+	qv = append([]float32(nil), qv...)
+	bound, err := space.WithDimensions(len(qv))
+	if err != nil {
+		return nil, "embedding_space_unknown"
+	}
+	cached, reason := loadSpaceCache(project, bound, reindex)
+	if reason != "" {
+		return nil, reason
+	}
+	scores := make([]float64, 0, len(chunks))
+	current := make(map[string][]float32, len(chunks))
+	dirty := reindex || cached == nil
+	for _, c := range chunks {
+		key := hashText(c.Text)
+		vec, ok := current[key]
+		if !ok {
+			vec, ok = cached[key]
+		}
+		if !ok {
+			vec, err = embed(ctx, c.Text)
+			if err != nil {
+				return nil, embeddingFailureReason(err, "chunk")
+			}
+			dirty = true
+		}
+		if memory.ValidateVector(vec, bound.Dimensions) != nil {
+			return nil, "chunk_vector_invalid"
+		}
+		score := cosine(qv, vec)
+		if math.IsNaN(score) || math.IsInf(score, 0) {
+			return nil, "chunk_vector_invalid"
+		}
+		scores = append(scores, score)
+		current[key] = append([]float32(nil), vec...)
+	}
+	// Never retain a partial run or an invalid vector. A cache write failure
+	// does not invalidate the validated vectors used by this request.
+	if dirty {
+		saveSpaceCache(project, bound, current)
+	}
+	return scores, ""
+}
+
+func embeddingFailureReason(err error, stage string) string {
+	switch {
+	case errors.Is(err, memory.ErrEmbeddingEmptyVector), errors.Is(err, memory.ErrEmbeddingInvalidVector):
+		return stage + "_vector_invalid"
+	case errors.Is(err, memory.ErrEmbeddingConfigurationChanged):
+		return "embedding_configuration_changed"
+	case errors.Is(err, memory.ErrEmbeddingSpaceUnavailable):
+		return "embedding_space_unknown"
+	default:
+		return stage + "_embedding_failed"
+	}
+}
+
+func quoteArgument(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
 }
 
 func excerpt(text string) string {
@@ -238,38 +299,94 @@ func excerpt(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// --- embedding cache (per-project, keyed by chunk content hash) ---
+// --- versioned embedding cache (exact configured space + actual dimension) ---
+
+const codeCacheSchemaVersion = 2
+const maxCodeCacheBytes int64 = 64 << 20
+
+type embeddingCache struct {
+	SchemaVersion int                   `json:"schema_version"`
+	Space         memory.EmbeddingSpace `json:"space"`
+	Vectors       map[string][]float32  `json:"vectors"`
+}
 
 func cachePath(project string) string {
 	return support.Path("coderag", hashText(project)+".json")
 }
 
-func loadCache(project string, reindex bool) map[string][]float32 {
+func loadSpaceCache(project string, space memory.EmbeddingSpace, reindex bool) (map[string][]float32, string) {
 	if reindex {
-		return map[string][]float32{}
+		return nil, ""
 	}
-	p := cachePath(project)
-	if p == "" {
-		return map[string][]float32{}
+	path := cachePath(project)
+	if path == "" {
+		return nil, "cache_unavailable"
 	}
-	b, err := os.ReadFile(p)
+	before, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ""
+	}
+	if err != nil || !before.Mode().IsRegular() || before.Size() < 0 || before.Size() > maxCodeCacheBytes {
+		return nil, "cache_invalid"
+	}
+	file, err := os.Open(path)
 	if err != nil {
-		return map[string][]float32{}
+		return nil, "cache_unavailable"
 	}
-	m := map[string][]float32{}
-	if json.Unmarshal(b, &m) != nil {
-		return map[string][]float32{}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(before, info) {
+		_ = file.Close()
+		return nil, "cache_invalid"
 	}
-	return m
+	body, readErr := io.ReadAll(io.LimitReader(file, maxCodeCacheBytes+1))
+	after, statErr := file.Stat()
+	closeErr := file.Close()
+	if readErr != nil || statErr != nil || closeErr != nil || int64(len(body)) > maxCodeCacheBytes || info.Size() != int64(len(body)) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
+		return nil, "cache_invalid"
+	}
+
+	var header struct {
+		SchemaVersion *int `json:"schema_version"`
+	}
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' || json.Unmarshal(body, &header) != nil {
+		return nil, "cache_invalid"
+	}
+	if header.SchemaVersion == nil {
+		return nil, "cache_legacy_space_unknown"
+	}
+
+	var cached embeddingCache
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	var trailing any
+	if decoder.Decode(&cached) != nil || decoder.Decode(&trailing) != io.EOF || cached.SchemaVersion != codeCacheSchemaVersion || cached.Vectors == nil || len(cached.Vectors) > maxChunks {
+		return nil, "cache_invalid"
+	}
+	if !cached.Space.Compatible(space) {
+		return nil, "cache_space_mismatch"
+	}
+	for key, vec := range cached.Vectors {
+		if len(key) != 32 || !validChunkHash(key) || memory.ValidateVector(vec, space.Dimensions) != nil {
+			return nil, "cache_invalid"
+		}
+	}
+	return cached.Vectors, ""
 }
 
-func saveCache(project string, m map[string][]float32) {
-	p := cachePath(project)
-	if p == "" {
+func validChunkHash(value string) bool {
+	_, err := hex.DecodeString(value)
+	return err == nil && value == strings.ToLower(value)
+}
+
+func saveSpaceCache(project string, space memory.EmbeddingSpace, vectors map[string][]float32) {
+	path := cachePath(project)
+	if path == "" {
 		return
 	}
-	if b, err := json.Marshal(m); err == nil {
-		_ = store.WriteAtomic(p, b, 0o644)
+	cached := embeddingCache{SchemaVersion: codeCacheSchemaVersion, Space: space, Vectors: vectors}
+	if body, err := json.Marshal(cached); err == nil && int64(len(body)) <= maxCodeCacheBytes {
+		_ = store.WriteAtomic(path, body, 0o600)
 	}
 }
 

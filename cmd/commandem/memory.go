@@ -191,13 +191,14 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	// --reindex is a maintenance action: backfill embeddings, then exit.
+	// --reindex is explicit maintenance: regenerate vectors in the current
+	// configured space, including same-alias dimension changes, then exit.
 	if reindex {
 		if !memory.EmbedAvailable() {
 			fmt.Fprintln(os.Stderr, "commandem: embeddings not configured (set COMMANDEM_EMBED_MODEL=apple for on-device, or a model name + COMMANDEM_EMBED_URL).")
 			return 1
 		}
-		n, err := memory.Reindex(context.Background())
+		n, err := memory.Rebuild(context.Background())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: reindex: %v\n", err)
 			return 1
@@ -231,7 +232,7 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
-	results, err := memory.SearchScoped(query, callerCtx.Project, scopeRes.Scope, callerCtx.Excluded, limit)
+	results, retrievalTrace, err := memory.SearchScopedWithTrace(query, callerCtx.Project, scopeRes.Scope, callerCtx.Excluded, limit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -240,12 +241,18 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 		results = []memory.Scored{} // emit [] not null on empty (audit M5)
 	}
 	if jsonOut {
-		return emitJSON(map[string]any{"query": query, "scope": scopeRes, "results": results})
+		return emitJSON(map[string]any{"query": query, "scope": scopeRes, "results": results, "retrieval_trace": retrievalTrace})
 	}
 	// Self-describing output (CLAUDE.md): state which scope applied and why,
 	// even on a result-free query -- a silently narrowed/widened recall is
 	// exactly the surprise this rule exists to prevent.
 	fmt.Fprintf(os.Stderr, "commandem: recall scope: %s (%s)\n", scopeRes.Scope, scopeRes.Reason)
+	if retrievalTrace.FallbackReason != "" {
+		fmt.Fprintf(os.Stderr, "commandem: embedding fallback: %s\n", retrievalTrace.FallbackReason)
+		if retrievalTrace.RebuildCommand != "" {
+			fmt.Fprintf(os.Stderr, "commandem: rebuild needed: %s\n", retrievalTrace.RebuildCommand)
+		}
+	}
 	if len(results) == 0 {
 		fmt.Println("commandem: no matching memory.")
 		return 0

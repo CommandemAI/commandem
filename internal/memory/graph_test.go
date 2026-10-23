@@ -6,12 +6,25 @@ import (
 )
 
 func TestBuildGraphSemanticAndTopicEdges(t *testing.T) {
+	t.Setenv("COMMANDEM_EMBED_MODEL", "synthetic-graph")
+	t.Setenv("COMMANDEM_EMBED_URL", "http://unused.invalid/graph/v1")
+	configured, err := CurrentEmbeddingSpace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, err := configured.WithDimensions(3)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// a~b: near-parallel embeddings (cosine ~0.998) -> a "similar" edge.
 	// c: orthogonal embedding + different tag -> unconnected.
 	entries := []Entry{
 		{ID: "a", Project: "p1", Kind: "fix", Text: "mutex on stdin queue", Tags: []string{"concurrency"}, Embedding: []float32{1, 0, 0}},
 		{ID: "b", Project: "p2", Kind: "fix", Text: "race in the queue", Tags: []string{"concurrency"}, Embedding: []float32{0.95, 0.05, 0}},
 		{ID: "c", Project: "p3", Kind: "note", Text: "unrelated ui thing", Tags: []string{"ui"}, Embedding: []float32{0, 1, 0}},
+	}
+	for i := range entries {
+		entries[i].EmbeddingSpace = &space
 	}
 	g := BuildGraph(entries)
 	if len(g.Nodes) != 3 {

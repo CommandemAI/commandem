@@ -247,3 +247,16 @@ func TestMCPTruncateRuneSafe(t *testing.T) {
 		t.Error("short strings must pass through")
 	}
 }
+
+// Namespace metadata is linkable embedding state too, not public lesson text.
+// Both recall and the memory resource share this projection.
+func TestMCPLessonStripsEmbeddingNamespace(t *testing.T) {
+	original := memory.Entry{ID: "synthetic", Text: "mutex", Embedding: []float32{1, 0}, EmbeddingSpace: &memory.EmbeddingSpace{SchemaVersion: 1, Backend: "remote", ModelHash: "PRIVATE_MODEL_HASH", EndpointHash: "PRIVATE_ENDPOINT_HASH", Dimensions: 2, ModelRevision: "unknown"}}
+	got := mcpLesson(original)
+	if got.Embedding != nil || got.EmbeddingSpace != nil {
+		t.Fatalf("embedding metadata exposed: %+v", got)
+	}
+	if original.EmbeddingSpace == nil || got.ID != original.ID || got.Text != original.Text {
+		t.Fatal("projection mutated its input or lesson fields")
+	}
+}

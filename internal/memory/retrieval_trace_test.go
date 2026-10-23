@@ -18,6 +18,17 @@ func writeSearchTraceEntries(t *testing.T, entries []Entry) {
 	var body []byte
 	for _, entry := range entries {
 		entry.CreatedAt = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		// Healthy semantic fixtures declare their synthetic configured space.
+		// Legacy unbound vectors are exercised separately as fallback evidence.
+		if len(entry.Embedding) > 0 {
+			if configured, err := CurrentEmbeddingSpace(); err == nil {
+				bound, err := configured.WithDimensions(len(entry.Embedding))
+				if err != nil {
+					t.Fatal(err)
+				}
+				entry.EmbeddingSpace = &bound
+			}
+		}
 		line, err := json.Marshal(entry)
 		if err != nil {
 			t.Fatal(err)
@@ -46,7 +57,7 @@ func TestSearchScopedWithTraceReportsActualBranch(t *testing.T) {
 		{name: "remote_unavailable", model: "fixture", backend: "remote", ranker: "term-overlap", reason: "embedding_unavailable", ids: []string{"keyword"}, scores: []float64{math.Log(3)}},
 		{name: "apple_unavailable", model: "apple", backend: "apple", ranker: "term-overlap", reason: "embedding_unavailable", ids: []string{"keyword"}, scores: []float64{math.Log(3)}},
 		{name: "apple_hybrid", model: "apple", backend: "apple", ranker: "embedding", helper: true, vector: []float32{1, 0}, calls: 1, ids: []string{"semantic", "keyword"}, scores: []float64{1, .16}},
-		{name: "config_snapshot", model: "fixture", url: "http://unused.invalid/v1", backend: "remote", ranker: "embedding", vector: []float32{1, 0}, mutateConfig: true, calls: 1, ids: []string{"semantic", "keyword"}, scores: []float64{1, .16}},
+		{name: "config_snapshot", model: "fixture", url: "http://unused.invalid/v1", backend: "remote", ranker: "term-overlap", reason: "embedding_configuration_changed", vector: []float32{1, 0}, mutateConfig: true, calls: 1, ids: []string{"keyword"}, scores: []float64{math.Log(3)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,6 +65,7 @@ func TestSearchScopedWithTraceReportsActualBranch(t *testing.T) {
 			t.Setenv("COMMANDEM_EMBED_MODEL", tc.model)
 			t.Setenv("COMMANDEM_EMBED_URL", tc.url)
 			t.Setenv("COMMANDEM_LOCAL_LLM_URL", "")
+			t.Setenv("POLARIS_EMBED_NL", "")
 			t.Setenv("PATH", t.TempDir())
 			helper := filepath.Join(t.TempDir(), "fixture-helper")
 			t.Setenv("COMMANDEM_EMBED_HELPER", helper)

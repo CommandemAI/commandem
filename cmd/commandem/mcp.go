@@ -1163,14 +1163,11 @@ func mcpToolContext(ctx context.Context, rawArgs json.RawMessage) mcpToolResult 
 	if err != nil {
 		return mcpErrorResult(err.Error())
 	}
-	var embed coderag.EmbedFn
-	if memory.EmbedAvailable() {
-		embed = memory.Embed
-	}
+	embed, space := configuredCodeEmbedding()
 	if args.K > mcpMaxContextK {
 		args.K = mcpMaxContextK
 	}
-	results, st, err := coderag.Search(ctx, cfg.Name, cfg.WorkingDir, args.Query, args.K, embed, false)
+	results, st, err := coderag.SearchWithSpace(ctx, cfg.Name, cfg.WorkingDir, args.Query, args.K, embed, space, false)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("context: %v", err))
 	}
@@ -1185,6 +1182,7 @@ func mcpToolContext(ctx context.Context, rawArgs json.RawMessage) mcpToolResult 
 		"project": cfg.Name, "query": args.Query, "semantic": st.Semantic,
 		"files_indexed": st.Files, "chunks": st.Chunks, "truncated": st.Truncated,
 		"results": results, "content_notice": mcpUntrustedNotice,
+		"fallback_reason": st.FallbackReason, "rebuild_command": st.RebuildCommand,
 	}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal context: %v", err))

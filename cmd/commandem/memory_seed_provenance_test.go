@@ -36,7 +36,7 @@ func TestMemorySeedTraceReportsEffectiveRanker(t *testing.T) {
 		// embedRemote rejects empty HTTP vectors, so this is an embedding
 		// error; the core fake-function test covers nil-error empty returns.
 		{"empty_vector", http.StatusOK, []float32{}, "lexical", "term-overlap", "query_embedding_failed"},
-		{"healthy_no_results", http.StatusOK, []float32{0, 0}, "", "embedding", ""},
+		{"healthy_no_results", http.StatusOK, []float32{-1, 0}, "", "embedding", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -60,15 +60,6 @@ func TestMemorySeedTraceReportsEffectiveRanker(t *testing.T) {
 			}
 			if got := registry.Dir(); got != filepath.Join(state, "projects") {
 				t.Fatalf("registry escaped fixture: %q", got)
-			}
-			created := time.Now().UTC()
-			for _, e := range []memory.Entry{
-				{ID: "semantic", Project: "fixture", Text: "coordinate concurrent workers", Embedding: []float32{1, 0}, CreatedAt: created},
-				{ID: "lexical", Project: "fixture", Text: "retry mutex", Embedding: []float32{0, 1}, CreatedAt: created},
-			} {
-				if _, err := memory.Add(e); err != nil {
-					t.Fatal(err)
-				}
 			}
 			var mu sync.Mutex
 			var inputs []string
@@ -95,6 +86,33 @@ func TestMemorySeedTraceReportsEffectiveRanker(t *testing.T) {
 			defer server.Close()
 			t.Setenv("COMMANDEM_EMBED_MODEL", "fixture-embedding")
 			t.Setenv("COMMANDEM_EMBED_URL", server.URL)
+			// These are explicit provenance-bearing fixtures, not caller vectors
+			// silently bound by Add. No extra fake HTTP call is hidden here.
+			space, err := memory.CurrentEmbeddingSpace()
+			if err != nil {
+				t.Fatal(err)
+			}
+			space, err = space.WithDimensions(2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			created := time.Now().UTC()
+			var storedRows []byte
+			for _, e := range []memory.Entry{
+				{ID: "semantic", Project: "fixture", Text: "coordinate concurrent workers", Embedding: []float32{1, 0}, EmbeddingSpace: &space, CreatedAt: created},
+				{ID: "lexical", Project: "fixture", Text: "retry mutex", Embedding: []float32{0, 1}, EmbeddingSpace: &space, CreatedAt: created},
+			} {
+				raw, err := json.Marshal(e)
+				if err != nil {
+					t.Fatal(err)
+				}
+				storedRows = append(storedRows, raw...)
+				storedRows = append(storedRows, '\n')
+			}
+			if err := os.WriteFile(filepath.Join(state, "memory.jsonl"), storedRows, 0600); err != nil {
+				t.Fatal(err)
+			}
+
 			trace := buildMemorySeedTrace("fixture", "retry mutex", 1, 2)
 			mu.Lock()
 			gotInputs := append([]string(nil), inputs...)
@@ -115,7 +133,7 @@ func TestMemorySeedTraceReportsEffectiveRanker(t *testing.T) {
 			}
 			wantTrace := &memory.SearchTrace{
 				ConfiguredBackend: "remote", Attempted: true, EffectiveRanker: tc.wantRanker,
-				FallbackReason: tc.wantReason, AlgorithmRevision: "memory-scoped-ranking-v1", ModelRevision: "unknown",
+				FallbackReason: tc.wantReason, AlgorithmRevision: "memory-scoped-ranking-v2", ModelRevision: "unknown",
 			}
 			if !reflect.DeepEqual(trace.Trace, wantTrace) {
 				t.Fatalf("search provenance=%+v want=%+v", trace.Trace, wantTrace)
@@ -138,7 +156,7 @@ func TestMemorySeedTraceReportsEffectiveRanker(t *testing.T) {
 			}
 			wantStored := &contextmanifest.RankingTrace{
 				ConfiguredBackend: "remote", Attempted: true, EffectiveRanker: tc.wantRanker,
-				FallbackReason: tc.wantReason, AlgorithmRevision: "memory-scoped-ranking-v1", ModelRevision: "unknown",
+				FallbackReason: tc.wantReason, AlgorithmRevision: "memory-scoped-ranking-v2", ModelRevision: "unknown",
 			}
 			searchResults := 0
 			for _, entry := range stored.Entries {
@@ -198,7 +216,7 @@ func TestMemorySeedTraceRetainsStoreFailure(t *testing.T) {
 	trace := buildMemorySeedTrace("fixture", "retry mutex", 1, 2)
 	want := &memory.SearchTrace{
 		ConfiguredBackend: "remote", EffectiveRanker: "none",
-		AlgorithmRevision: "memory-scoped-ranking-v1", ModelRevision: "unknown",
+		AlgorithmRevision: "memory-scoped-ranking-v2", ModelRevision: "unknown",
 	}
 	if calls.Load() != 0 || trace.Ranker != "none" || !reflect.DeepEqual(trace.Trace, want) {
 		t.Fatalf("store failure lost pre-ranking provenance: calls=%d capture=%+v trace=%+v", calls.Load(), trace, trace.Trace)

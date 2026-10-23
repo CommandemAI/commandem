@@ -81,7 +81,7 @@ func appendSeedContext(m *contextmanifest.Manifest, capture turnContextCapture, 
 	if trace := capture.Memory.Trace; trace != nil {
 		rankingTrace = &contextmanifest.RankingTrace{
 			ConfiguredBackend: trace.ConfiguredBackend, Attempted: trace.Attempted,
-			EffectiveRanker: trace.EffectiveRanker, FallbackReason: trace.FallbackReason,
+			EffectiveRanker: trace.EffectiveRanker, FallbackReason: trace.FallbackReason, RebuildCommand: trace.RebuildCommand,
 			AlgorithmRevision: trace.AlgorithmRevision, ModelRevision: trace.ModelRevision,
 		}
 	}

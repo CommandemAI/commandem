@@ -11157,6 +11157,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-d4dc411e"
     title = "Qualify item-local Matrix embedding failure handling and additive scorer provenance with synthetic RED/GREEN controls, then obtain host integration acceptance"
 
+  [[mission.task]]
+    id = "t-a254d395"
+    title = "Bind lesson and code-retrieval vectors to explicit configured embedding spaces with validated fallback and rebuild"
+    done = true
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -11296,6 +11301,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 scorer source qualification: unchanged-source synthetic baseline had 7 healthy PASS and 6 intended failing leaves (15 terminal IDs including parents), convicting first-error global semantic disable/skipped callbacks and nonfinite-vector JSON failures. Item-local validation and pair-local lexical fallback now pass the exact original controls unchanged. Matching 39 PASS; full sessiongraph race 109 PASS and affected Matrix command race 148 PASS, zero skips/failures; contract 152 PASS, scoped vet and private CLI build PASS. Existing thresholds/lineage/learned scoring and healthy legacy Generate JSON remain unchanged; additive scorer reports callback attempts, closed item/pair causes and actual cosine/lexical counts. Actual embedding identity stays unknown where caller cannot attest it. No provider/training/activation/native/install; cached legacy provenance remains unknown. Source-ready pending normal commit and coordinator host integration; t-d4dc411e remains pending until that acceptance."
     at = "2026-10-23T15:59:34Z"
+
+  [[mission.comment]]
+    text = "Source-qualified embedding compatibility, awaiting coordinator integration: retained unchanged-source fake RED for model/route/dimension reuse and malformed vectors; configured namespace plus actual dimensions, fail-soft lexical/rebuild disclosures and MCP namespace stripping now pass broad R2 and final endpoint-corrected R3 normal/race, vet/build and compile-only Windows/Linux checks. Explicit recall maintenance probes once and repairs only missing or incompatible vectors. Provider weights/effective Apple engine remain unattested; no owner reindex/provider/helper call, fitting, activation, native or installation. Evidence: docs/embedding-space-compatibility-2026-10-23.md and support evidence codex-embedding-namespace-20261023. Only this bounded child completes; parent and learning/promotion tasks remain open."
+    at = "2026-10-23T16:15:37Z"
 
 [[mission]]
   id = "m-cc030d2b"
