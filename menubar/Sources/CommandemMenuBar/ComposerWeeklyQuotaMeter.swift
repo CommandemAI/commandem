@@ -101,6 +101,10 @@ struct ComposerWeeklyQuotaPresentation {
 struct ComposerWeeklyQuotaMeter: View {
     static let maxWidth: CGFloat = 76
 
+    static func percentageLabel(_ percentageText: String) -> Text {
+        Text(percentageText).font(Typography.compactQuotaValue)
+    }
+
     let chat: CommandemChat
     let agent: String
     let claudeUsage: CommandemUsage.Report?
@@ -126,7 +130,7 @@ struct ComposerWeeklyQuotaMeter: View {
                         Capsule().fill(meter.tone.color)
                             .frame(width: 12 * CGFloat(meter.fillFraction))
                     }.frame(width: 12, height: 5)
-                    Text(meter.percentageText).monospacedDigit().foregroundStyle(meter.tone.color)
+                    Self.percentageLabel(meter.percentageText).foregroundStyle(meter.tone.color)
                 }
                 .font(.system(size: 9, weight: .semibold))
                 .frame(width: Self.maxWidth, height: 24)

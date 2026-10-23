@@ -77,7 +77,7 @@ struct ChatTabHoverCard: View {
                 HStack(spacing: Space.xs) {
                     Circle().fill(quota.tone.color).frame(width: 6, height: 6)
                     Text("Weekly quota: \(quota.percentageText) used\(quota.stale ? " · stale" : "")")
-                        .font(.caption2)
+                        .font(.caption2.monospacedDigit())
                 }
             }
         }
