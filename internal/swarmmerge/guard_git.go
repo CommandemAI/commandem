@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // guardGit accepts a closed set of object-reading commands. No shell or caller
@@ -46,6 +47,12 @@ func guardArgumentsAllowed(args []string) bool {
 	return false
 }
 func (g guardGit) run(parent context.Context, limit int64, args ...string) guardReply {
+	return g.runWithGroupProbe(parent, limit, guardGroupState, args...)
+}
+
+// runWithGroupProbe keeps the observation instance-local for deterministic
+// refusal controls. Production run always supplies the real owned-group probe.
+func (g guardGit) runWithGroupProbe(parent context.Context, limit int64, probe func(int) string, args ...string) guardReply {
 	if !guardPlatformSupported() {
 		return guardReply{reason: "unsupported_platform"}
 	}
@@ -71,8 +78,11 @@ func (g guardGit) run(parent context.Context, limit int64, args ...string) guard
 	pid := cmd.Process.Pid
 	err := cmd.Wait()
 	// Wait's direct-child success does not prove its owned group is absent.
-	// A remaining/unknown group blocks; terminate only this established group.
-	group := guardGroupState(pid)
+	// A present or unresolved group blocks; terminate only this established group.
+	group := probe(pid)
+	if group == "unknown" {
+		group = guardGroupAfterWait(ctx, pid, group, 100*time.Millisecond, probe)
+	}
 	if group != "absent" {
 		_ = terminateGuardGroup(pid)
 		// Bounded observation after cancelling the exact established group.
