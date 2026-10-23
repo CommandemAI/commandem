@@ -23477,4 +23477,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "R7 source correction for m-79d32556: retained measured float assertion and AX-return failures; the numeric assertion uses existing frame precision, and a six-phase host diagnostic proved one actual restore dispatch/state/frame change despite false AX return, calibrated by an enabled native button with the same false return. Final test observes one real AX press, restored state/frame parity and fresh private-store persistence. No product solver or action change. Keep original tasks pending until final matching/affected/snapshot/soak requirements and normal commit are accepted; record their actual grades afterward."
     at = "2026-10-23T08:30:00Z"
+
+[[mission]]
+  id = "m-d2804bfb"
+  title = "Name composer usage measures and lead hover with the displayed metric"
+  status = "now"
+  note = "Owner reports visible roughly80percent but hover session3percent. Source audit: wide weekly meter selects7d yet reuses session-first detail help; at360 weekly is intentionally hidden and telemetry shows bare context percentage with the same quota-first hover. Name Weekly, Context, Turn spend or Cost and lead hover with that exact metric; preserve provider detail numbers and quota selection. Qualify failing-first mounted controls, actual360/wide synthetic originals, unknown/stale/overflow opposites before host acceptance. No quota arithmetic or policy change."
+  issue = 0
 # <<< commandem roadmap <<<

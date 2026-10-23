@@ -824,6 +824,66 @@ enum Snapshot {
     /// Composer v2: production computed subtrees only, no ChatPane lifecycle.
     /// Synthetic quota/version data never contacts a provider. Named cases
     /// are registered in SnapshotTests; host review must inspect the PNGs.
+    /// Intentionally different measures: the first hover line must explain the
+    /// visible number, not substitute the 3% session quota for 80% context/weekly.
+    static func renderComposerMetricClaritySamples(into dir: String) {
+        let suite = "snapshot-composer-metrics-" + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { return }
+        let previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: PrivateDemoMemoryPreferences()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        model.commandemPath = nil
+        let wire: [String: Any] = ["total": [:], "projects": [], "claude": [
+            "captured_at": "2099-01-01T00:00:00Z",
+            "five_hour": ["used_percentage": 3], "seven_day": ["used_percentage": 80],
+        ]]
+        guard let bytes = try? JSONSerialization.data(withJSONObject: wire),
+              let report = try? JSONDecoder().decode(CommandemUsage.Report.self, from: bytes) else { return }
+        let chat = CommandemChat()
+        chat.connected = true // Presentation only: no start/session event.
+        chat.contextWindow = 200_000
+        chat.promptTokens = 160_000
+        chat.tokenUsageReported = true
+        for (name, width) in [("composer-usage-clarity-wide", CGFloat(820)),
+                              ("composer-usage-clarity-360", CGFloat(360))] {
+            shot(name, into: dir, size: CGSize(width: width, height: 240)) {
+                ChatPaneView(project: "Synthetic metrics", model: model, chat: chat,
+                    mode: .constant("default"), chatModel: .constant("opus"),
+                    chatEffort: .constant("high"), chatAgent: .constant("claude"),
+                    chatWorkbench: .constant(false), pick: .constant(.fresh),
+                    reloadNonce: .constant(0), findRequest: .constant(0), usage: report)
+                    .composerBox
+                    .defaultAppStorage(defaults)
+                    .preferredColorScheme(.dark)
+            }
+        }
+        shot("composer-usage-weekly-extremes", into: dir, size: CGSize(width: 360, height: 190)) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Weekly usage, synthetic values").font(.headline)
+                compactWeeklyExtremeRow("Unknown", weekly: nil)
+                compactWeeklyExtremeRow("Above reporting cap", weekly: 1000)
+            }.padding(16).preferredColorScheme(.dark)
+        }
+    }
+
+    private static func compactWeeklyExtremeRow(_ title: String, weekly: Double?) -> some View {
+        var exact: [String: Any] = ["captured_at": "2099-01-01T00:00:00Z",
+                                    "five_hour": ["used_percentage": 3]]
+        if let weekly { exact["seven_day"] = ["used_percentage": weekly] }
+        let wire: [String: Any] = ["total": [:], "projects": [], "claude": exact]
+        let report = try! JSONDecoder().decode(CommandemUsage.Report.self,
+            from: JSONSerialization.data(withJSONObject: wire))
+        return HStack(spacing: 14) {
+            Text(title).font(.caption).frame(width: 140, alignment: .leading)
+            ComposerWeeklyQuotaMeter(chat: CommandemChat(), agent: "claude",
+                                     claudeUsage: report, codexQuota: nil)
+                .overlay(Rectangle().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
+        }
+    }
+
     static func renderComposerV2Samples(into dir: String) {
         // The real session-event seam persists picks. Keep those fixture-only
         // writes in an explicitly private suite, never the owner's defaults.
@@ -1256,6 +1316,7 @@ enum Snapshot {
     static func renderAll(into dir: String) {
         renderComposerRedesignSamples(into: dir)
         renderComposerV2Samples(into: dir)
+        renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)

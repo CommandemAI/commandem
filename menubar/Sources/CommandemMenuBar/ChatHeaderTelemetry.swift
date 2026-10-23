@@ -175,9 +175,26 @@ struct ChatHeaderTelemetry: View {
     /// Never both the glyph AND the full row at once -- the strip stays
     /// "one quiet telemetry glyph", details are opt-in.
     private var compactLabel: String {
-        if chat.contextWindow > 0 { return meter.isCumulativeTurnSpend ? "turn" : "\(meter.pct)%" }
-        if chat.costUSD > 0 { return String(format: "$%.2f", chat.costUSD) }
+        if chat.contextWindow > 0 {
+            return meter.isCumulativeTurnSpend ? "Turn spend" : "Context \(meter.pct)%"
+        }
+        if chat.costUSD > 0 { return String(format: "Cost $%.2f", chat.costUSD) }
         return ""
+    }
+
+    /// The first hover line describes the number drawn by this control. Provider
+    /// quota is a separate measure and belongs after that explanation.
+    private var compactMetricHelp: String {
+        if chat.contextWindow > 0 {
+            if meter.isCumulativeTurnSpend {
+                return "Turn spend: \(chat.promptTokens) cumulative input tokens.\n" + meter.help
+            }
+            return "Context \(meter.pct)%: \(chat.promptTokens) of \(chat.contextWindow) tokens.\n" + meter.help
+        }
+        if chat.costUSD > 0 {
+            return String(format: "Cost $%.2f: estimated session cost.\n", chat.costUSD) + Self.costTooltip
+        }
+        return chat.connected ? "Connected" : "Disconnected"
     }
 
     /// Pure builder for the compact glyph's HOVER text, so a test can assert
@@ -224,7 +241,8 @@ struct ChatHeaderTelemetry: View {
                                                 outputTokens: chat.outputTokens,
                                                 tokenUsageReported: chat.tokenUsageReported,
                                                 contextLabel: meter.label, hasContext: chat.contextWindow > 0)
-        return quota + "\n\nClick for the full breakdown\n(context, cost, files touched, session id)."
+        return compactMetricHelp + "\n\n" + quota
+            + "\n\nClick for the full breakdown\n(context, cost, files touched, session id)."
     }
 
     @ViewBuilder private var compactGlyph: some View {

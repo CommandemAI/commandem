@@ -124,12 +124,9 @@ struct ComposerWeeklyQuotaMeter: View {
                                                               hasCodexReport: codexQuota != nil) {
             Button { showDetail.toggle() } label: {
                 HStack(spacing: 3) {
-                    Text("7d").foregroundStyle(.secondary)
-                    ZStack(alignment: .leading) {
-                        Capsule().strokeBorder(meter.tone.color.opacity(0.5), lineWidth: 1)
-                        Capsule().fill(meter.tone.color)
-                            .frame(width: 12 * CGFloat(meter.fillFraction))
-                    }.frame(width: 12, height: 5)
+                    Text("Weekly").foregroundStyle(.secondary)
+                    // Use the existing 76pt budget for the metric's name and
+                    // value rather than an unlabeled miniature progress bar.
                     Self.percentageLabel(meter.percentageText).foregroundStyle(meter.tone.color)
                 }
                 .font(.system(size: 9, weight: .semibold))
@@ -137,7 +134,7 @@ struct ComposerWeeklyQuotaMeter: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(hoverHelp(claudeWindows: claudeWindows, codexWindows: codexWindows, now: now))
+            .help(hoverHelp(meter: meter, claudeWindows: claudeWindows, codexWindows: codexWindows, now: now))
             .accessibilityLabel("Weekly quota: \(meter.percentageText) used\(meter.stale ? ", stale" : "")")
             .accessibilityIdentifier("composer.weeklyQuota")
             .popover(isPresented: $showDetail, arrowEdge: .bottom) {
@@ -165,7 +162,8 @@ struct ComposerWeeklyQuotaMeter: View {
         }
     }
 
-    private func hoverHelp(claudeWindows: [ProviderQuotaWindow], codexWindows: [ProviderQuotaWindow],
+    private func hoverHelp(meter: ComposerWeeklyQuotaPresentation,
+                           claudeWindows: [ProviderQuotaWindow], codexWindows: [ProviderQuotaWindow],
                            now: Date) -> String {
         let safe = ComposerWeeklyQuotaPresentation.canUseExistingDetails(
             agent == "claude" ? claudeWindows : codexWindows)
@@ -174,6 +172,10 @@ struct ComposerWeeklyQuotaMeter: View {
             rateLimit: safe ? chat.rateLimit : nil, promptTokens: chat.promptTokens,
             outputTokens: chat.outputTokens, tokenUsageReported: chat.tokenUsageReported,
             contextLabel: "", hasContext: false, now: now)
-        return text + (safe ? "" : "\nInvalid quota detail values are unavailable.")
+        let headline = meter.percentageText == "?"
+            ? "Weekly quota: exact percentage unavailable."
+            : "Weekly \(meter.percentageText) used\(meter.stale ? " (stale)" : "")."
+        return headline + "\n\n" + text
+            + (safe ? "" : "\nInvalid quota detail values are unavailable.")
     }
 }
