@@ -4,6 +4,8 @@ import SwiftUI
 // Start/stop the runner, view its status, configure options.
 struct RunnerPanelView: View {
     let model: CommandemModel
+    /// Snapshot/tests isolate the one layout store without changing actions.
+    var sectionsStore: ResizableSectionsStore? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var status = ""
     @State private var loading = false
@@ -46,89 +48,104 @@ struct RunnerPanelView: View {
 
             Divider().padding(.top, Space.sm)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.lg) {
-                    Group {
-                        SectionHeader("Status", topPadding: 0)
-                        if loading {
-                            ProgressView().controlSize(.small)
-                        } else if status.isEmpty {
-                            Text("No status loaded yet.")
-                                .font(.callout).foregroundStyle(.secondary)
-                        } else {
-                            // Audit #8: queue --json is routinely 100s of KB.
-                            Text(String(DisplaySlice.head(status, cap: 16 * 1024).shown))
-                                .font(.system(.callout, design: .monospaced))
-                                .textSelection(.enabled)
-                        }
-                    }
-
-                    Divider()
-
-                    Group {
-                        SectionHeader("Configuration")
-                        Toggle("Auto-execute (write permission)", isOn: $autoExecute)
-                            .toggleStyle(.checkbox)
-                        HStack {
-                            Stepper("Workers: \(requestedWorkers)", value: Binding(
-                                get: { requestedWorkers }, set: { workersOverride = $0 }), in: 1...16)
-                            if workersOverride != nil {
-                                Button("Use Loadout") { workersOverride = nil }
-                            }
-                        }
-                        Text("\(workersOverride == nil ? "Global Loadout or default" : "Invocation override"): requested Commandem workers. CLI ceiling and account limits may reduce concurrency.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        HStack {
-                            Text("Budget runs:")
-                            TextField("runs", text: $budgetRuns)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 80)
-                            Text("Max budget USD:")
-                            TextField("e.g. 5.00", text: $maxBudget)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 80)
-                        }
-                    }
-
-                    Divider()
-
-                    Group {
-                        SectionHeader("Actions")
-                        HStack(spacing: Space.md) {
-                            Button("Start Runner") {
-                                Task { await startRunner() }
-                            }
-                            Button("Kill All") {
-                                Task { await kill() }
-                            }
-                            Button("Approve All") {
-                                Task { await approveAll() }
-                            }
-                            Button("Install launchd") {
-                                Task { await install() }
-                            }
-                        }
-                    }
-
-                    if !lastOutput.isEmpty {
-                        Divider()
-                        SectionHeader("Output")
-                        Text(String(DisplaySlice.tail(lastOutput, cap: 8 * 1024).shown))
-                            .font(.system(.caption, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Space.sm)
-                            .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
-                                           in: RoundedRectangle(cornerRadius: Radius.sm))
-                    }
-                }
-                .padding()
-            }
+            ResizableSections(id: "runner", project: nil, sections: [
+                .init(id: "status", title: "Status", minHeight: 80,
+                      defaultFraction: 0.35, collapsible: true, content: { _ in AnyView(statusSection) }),
+                .init(id: "controls-output", title: "Configuration and output", minHeight: 160,
+                      defaultFraction: 0.65, collapsible: false, content: { _ in AnyView(controlsSection) })
+            ], store: sectionsStore ?? .shared)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 680, idealWidth: 680, minHeight: 520, idealHeight: 520)
         .task { await loadStatus() }
         .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in refreshWorkerLoadouts() }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)) { _ in refreshWorkerLoadouts() }
+    }
+
+    // Stable, separately scrollable sections. The parent keeps all state and
+    // actions; native divider tracking never republishes its SwiftUI state.
+    private var statusSection: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.lg) {
+                Group {
+                    SectionHeader("Status", topPadding: 0)
+                    if loading {
+                        ProgressView().controlSize(.small)
+                    } else if status.isEmpty {
+                        Text("No status loaded yet.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        // Audit #8: queue --json is routinely 100s of KB.
+                        Text(String(DisplaySlice.head(status, cap: 16 * 1024).shown))
+                            .font(.system(.callout, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+            }.padding()
+        }
+    }
+
+    private var controlsSection: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.lg) {
+                Group {
+                    SectionHeader("Configuration")
+                    Toggle("Auto-execute (write permission)", isOn: $autoExecute)
+                        .toggleStyle(.checkbox)
+                    HStack {
+                        Stepper("Workers: \(requestedWorkers)", value: Binding(
+                            get: { requestedWorkers }, set: { workersOverride = $0 }), in: 1...16)
+                        if workersOverride != nil {
+                            Button("Use Loadout") { workersOverride = nil }
+                        }
+                    }
+                    Text("\(workersOverride == nil ? "Global Loadout or default" : "Invocation override"): requested Commandem workers. CLI ceiling and account limits may reduce concurrency.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text("Budget runs:")
+                        TextField("runs", text: $budgetRuns)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 80)
+                        Text("Max budget USD:")
+                        TextField("e.g. 5.00", text: $maxBudget)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 80)
+                    }
+                }
+
+                Divider()
+
+                Group {
+                    SectionHeader("Actions")
+                    HStack(spacing: Space.md) {
+                        Button("Start Runner") {
+                            Task { await startRunner() }
+                        }
+                        Button("Kill All") {
+                            Task { await kill() }
+                        }
+                        Button("Approve All") {
+                            Task { await approveAll() }
+                        }
+                        Button("Install launchd") {
+                            Task { await install() }
+                        }
+                    }
+                }
+
+                if !lastOutput.isEmpty {
+                    Divider()
+                    SectionHeader("Output")
+                    Text(String(DisplaySlice.tail(lastOutput, cap: 8 * 1024).shown))
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.sm)
+                        .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
+                                       in: RoundedRectangle(cornerRadius: Radius.sm))
+                }
+            }.padding()
+        }
     }
 
     private func loadStatus() async {
