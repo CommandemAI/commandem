@@ -4,13 +4,83 @@ import Vision
 import XCTest
 @testable import CommandemMenuBar
 
+/// Pure test-observer transform. The pixel rectangle uses the CGImage's
+/// top-left origin; Vision boxes use a lower-left origin within that crop.
+struct ProjectNewsTaskViewportGeometry {
+    struct Failure: Error, CustomStringConvertible { let description: String }
+    let rootBounds: NSRect
+    let rootIsFlipped: Bool
+    let viewportInRoot: NSRect
+    let pixelRect: CGRect
+    let scaleX: CGFloat
+    let scaleY: CGFloat
+
+    init(rootBounds: NSRect, rootIsFlipped: Bool, viewportInRoot: NSRect,
+         pixelsWide: Int, pixelsHigh: Int) throws {
+        guard rootBounds.size.width > 0, rootBounds.size.height > 0, pixelsWide > 0, pixelsHigh > 0,
+              [rootBounds.minX, rootBounds.minY, rootBounds.width, rootBounds.height,
+               viewportInRoot.minX, viewportInRoot.minY, viewportInRoot.width, viewportInRoot.height].allSatisfy(\.isFinite),
+              viewportInRoot.size.width > 0, viewportInRoot.size.height > 0,
+              rootBounds.contains(viewportInRoot) else {
+            throw Failure(description: "INVALID viewport crop: nonfinite, empty, or outside root")
+        }
+        let sx = CGFloat(pixelsWide) / rootBounds.width
+        let sy = CGFloat(pixelsHigh) / rootBounds.height
+        let left = (viewportInRoot.minX - rootBounds.minX) * sx
+        let right = (viewportInRoot.maxX - rootBounds.minX) * sx
+        let top = (rootIsFlipped ? viewportInRoot.minY - rootBounds.minY : rootBounds.maxY - viewportInRoot.maxY) * sy
+        let bottom = top + viewportInRoot.height * sy
+        // Admit whole native pixels wholly inside the actual viewport. Never
+        // expand into another section or interpolate/rescale rendered pixels.
+        let pixelLeft = ceil(left), pixelTop = ceil(top)
+        let pixelRight = floor(right), pixelBottom = floor(bottom)
+        // Validate the ordered edges BEFORE constructing CGRect. An inward
+        // interval containing no whole pixel can have a negative difference;
+        // CGRect's derived dimensions cannot establish that edge ordering.
+        guard [pixelLeft, pixelTop, pixelRight, pixelBottom].allSatisfy(\.isFinite),
+              pixelRight > pixelLeft, pixelBottom > pixelTop else {
+            throw Failure(description: "INVALID viewport crop: no contained integral pixels")
+        }
+        let crop = CGRect(x: pixelLeft, y: pixelTop,
+                          width: pixelRight - pixelLeft, height: pixelBottom - pixelTop)
+        guard crop.width > 0, crop.height > 0,
+              CGRect(x: 0, y: 0, width: CGFloat(pixelsWide), height: CGFloat(pixelsHigh)).contains(crop) else {
+            throw Failure(description: "INVALID viewport crop: no contained integral pixels")
+        }
+        self.rootBounds = rootBounds
+        self.rootIsFlipped = rootIsFlipped
+        self.viewportInRoot = viewportInRoot
+        self.pixelRect = crop
+        self.scaleX = sx
+        self.scaleY = sy
+    }
+
+    func rootRect(forVisionBox box: CGRect) throws -> NSRect {
+        guard [box.minX, box.minY, box.width, box.height].allSatisfy(\.isFinite),
+              box.size.width > 0, box.size.height > 0, CGRect(x: 0, y: 0, width: 1, height: 1).contains(box) else {
+            throw Failure(description: "INVALID viewport crop: Vision box outside admitted crop")
+        }
+        let x = rootBounds.minX + (pixelRect.minX + box.minX * pixelRect.width) / scaleX
+        let top = pixelRect.minY + (1 - box.maxY) * pixelRect.height
+        let y = rootIsFlipped ? rootBounds.minY + top / scaleY
+            : rootBounds.maxY - (top + box.height * pixelRect.height) / scaleY
+        let result = NSRect(x: x, y: y, width: box.width * pixelRect.width / scaleX,
+                            height: box.height * pixelRect.height / scaleY)
+        guard viewportInRoot.contains(result) else {
+            throw Failure(description: "INVALID viewport crop: mapped target outside actual viewport")
+        }
+        return result
+    }
+}
+
 /// Test-only opener for the admitted synthetic full Roadmap placements.
 /// Each opening requires a fresh witnessed frame; this helper returns only the
 /// installed field, leaving native editing and continuity assertions to callers.
 /// Preregistered: each initial/afterMissionReturn opening gets ONE fresh full
 /// owned raster (memory by default), qualified source-over/known2x2 controls,
-/// fixed accurate en-US top1 OCR >=0.5, exactly one fixed task-caption variant,
-/// known Refresh AND Roadmap positives, and SAME blank negative. No crop/resize,
+/// fixed accurate en-US top1 OCR >=0.5 on the actual unscaled mission viewport,
+/// exactly one fixed task-caption variant, known Campaigns AND Missions
+/// positives, and SAME-size blank negative. Full originals retained; no resize,
 /// source-coordinate guessing, OCR retries, key request, activation or submit.
 /// Public fitting+ordering precedes capture; exact qualified ReadingState and
 /// host observers must survive preparation/capture/OCR unchanged. Fresh demand
@@ -143,12 +213,16 @@ struct ProjectNewsTaskFieldOpener {
         guard image.width <= 4096, image.height <= 4096, image.width * image.height <= 16_000_000,
               abs(CGFloat(image.width) / bounds.width - backing) < 0.000001,
               abs(CGFloat(image.height) / bounds.height - backing) < 0.000001 else { throw invalid("native full-raster scale/cap mismatch") }
+        let cropGeometry = try ProjectNewsTaskViewportGeometry(rootBounds: bounds, rootIsFlipped: flipped,
+            viewportInRoot: root.convert(missionClip, from: nil), pixelsWide: image.width, pixelsHigh: image.height)
+        let crop = try XCTUnwrap(image.cropping(to: cropGeometry.pixelRect))
         let blank = try ocrBlankImage(width: image.width, height: image.height, background: background)
-        let observations = try ocr(image), negative = try ocr(blank)
+        let blankCrop = try XCTUnwrap(blank.cropping(to: cropGeometry.pixelRect))
+        let observations = try Self.ocr(crop), negative = try Self.ocr(blankCrop)
         try checkpoint()
-        let eligible = observations.filter { $0.confidence >= 0.5 && exactTaskCaption($0.text) }
-        let blankMatches = negative.filter { $0.confidence >= 0.5 && exactTaskCaption($0.text) }
-        let knownControls = Dictionary(uniqueKeysWithValues: ["Refresh", "Roadmap"].map { word in
+        let eligible = observations.filter { $0.confidence >= 0.5 && Self.exactTaskCaption($0.text) }
+        let blankMatches = negative.filter { $0.confidence >= 0.5 && Self.exactTaskCaption($0.text) }
+        let knownControls = Dictionary(uniqueKeysWithValues: ["Campaigns", "Missions"].map { word in
             (word, observations.contains {
                 $0.confidence >= 0.5 && $0.text.range(of: "\\b" + word + "\\b", options: .regularExpression) != nil
             })
@@ -157,23 +231,40 @@ struct ProjectNewsTaskFieldOpener {
         let rawBytes = try XCTUnwrap(raw.representation(using: .png, properties: [:]))
         let bytes = try XCTUnwrap(result.representation(using: .png, properties: [:]))
         let blankBytes = try XCTUnwrap(NSBitmapImageRep(cgImage: blank).representation(using: .png, properties: [:]))
+        let cropBytes = try XCTUnwrap(NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:]))
+        let cropPixels = try canonicalRGBA(NSBitmapImageRep(cgImage: crop))
         let identity = opening.rawValue + "-" + UUID().uuidString
         let imageHash = sha(bytes)
+        // Diagnostic only: preserve every actual top candidate, including
+        // ineligible text, without changing recognition or admission criteria.
+        func observationRows(_ values: [OCRText]) -> [[String: Any]] {
+            values.map { value in
+                ["text": value.text, "confidence": value.confidence,
+                 "normalized_box": ["x": Double(value.box.origin.x), "y": Double(value.box.origin.y),
+                                    "width": Double(value.box.width), "height": Double(value.box.height)]]
+            }
+        }
         var receipt: [String: Any] = ["opening": opening.rawValue, "witness": identity, "raw_sha256": sha(rawBytes),
             "image_sha256": imageHash, "blank_sha256": sha(blankBytes), "calls": expectedDemand.calls,
             "window_number": window.windowNumber, "window_frame": NSStringFromRect(frame), "root_bounds": NSStringFromRect(bounds),
             "mission_clip_window": NSStringFromRect(missionClip), "backing_scale": backing,
+            "ocr_coordinate_space": "unscaled_native_mission_viewport_crop",
+            "crop_pixel_rect": NSStringFromRect(cropGeometry.pixelRect), "crop_width": crop.width, "crop_height": crop.height,
+            "crop_png_sha256": sha(cropBytes), "crop_pixel_sha256": sha(Data(cropPixels.bytes)),
+            "crop_pixel_format": "canonical_sRGB_premultiplied_RGBA8_row_major", "viewport_root": NSStringFromRect(cropGeometry.viewportInRoot),
+            "root_flipped": flipped, "crop_scale_x": cropGeometry.scaleX, "crop_scale_y": cropGeometry.scaleY,
             "composition_controls": controls, "composition_checks": checks, "eligible_count": eligible.count,
             "blank_matches": blankMatches.count, "known_ocr_controls": knownControls,
+            "ocr_observations": observationRows(observations), "blank_ocr_observations": observationRows(negative),
             "known_ocr_positive": knownPositive, "click_performed": false,
             "claim": "fresh frame witness only; no UI acceptance verdict"]
         if eligible.count == 1 {
             receipt["caption"] = eligible[0].text; receipt["confidence"] = eligible[0].confidence
-            receipt["target_window"] = NSStringFromRect(root.convert(ocrRootRect(eligible[0].box, root: root), to: nil))
+            receipt["target_window"] = NSStringFromRect(root.convert(try cropGeometry.rootRect(forVisionBox: eligible[0].box), to: nil))
         }
         try record(receipt, identity: identity, captureDir: captureDir, raw: rawBytes, image: bytes, blank: blankBytes)
         guard eligible.count == 1, blankMatches.isEmpty, knownPositive else { throw invalid("fresh OCR target/positive/negative admission failed") }
-        let local = ocrRootRect(eligible[0].box, root: root), target = root.convert(local, to: nil)
+        let local = try cropGeometry.rootRect(forVisionBox: eligible[0].box), target = root.convert(local, to: nil)
         guard bounds.insetBy(dx: -0.5, dy: -0.5).contains(local), missionClip.contains(target) else { throw invalid("positive target is not fully inside actual mission clip") }
         let witness = LocalTaskFieldOpenWitness(evidence: .uniqueValidatedOCR(receipt: sha(bytes) + "#" + identity),
             caption: "Add task…", windowNumber: window.windowNumber, frameInWindow: target,
@@ -374,13 +465,13 @@ struct ProjectNewsTaskFieldOpener {
         SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
 
-    private struct OCRText {
+    struct OCRText {
         let text: String
         let confidence: Double
         let box: CGRect // Vision normalized, lower-left origin.
     }
 
-    private func ocr(_ image: CGImage) throws -> [OCRText] {
+    static func ocr(_ image: CGImage) throws -> [OCRText] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
@@ -392,17 +483,10 @@ struct ProjectNewsTaskFieldOpener {
         }
     }
 
-    private func exactTaskCaption(_ text: String) -> Bool {
+    static func exactTaskCaption(_ text: String) -> Bool {
         var caption = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if caption.first == "+" { caption.removeFirst(); caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
         return caption == "Add task…" || caption == "Add task..." || caption == "Add task.."
-    }
-
-    private func ocrRootRect(_ box: CGRect, root: NSView) -> NSRect {
-        let b = root.bounds
-        return NSRect(x: b.minX + box.minX * b.width,
-            y: b.minY + (root.isFlipped ? 1 - box.maxY : box.minY) * b.height,
-            width: box.width * b.width, height: box.height * b.height)
     }
 
     private func ocrBlankImage(width: Int, height: Int, background: NSColor) throws -> CGImage {

@@ -14,12 +14,12 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
     }
     private struct MissionTarget { let text: NSTextView; let url: URL; let range: NSRange }
 
-    func testPrimaryTaskDraftSurvivesSameStagedErrorRecoveryAndBackingRoundTrip() async throws {
-        try await taskDraft(.primary)
+    func testPrimaryTaskDraftSurvivesSameStagedErrorRecoveryAndBackingRoundTrip() throws {
+        try taskDraft(.primary)
     }
 
-    func testFullCompanionTaskDraftSurvivesSameStagedErrorRecoveryAndBackingRoundTrip() async throws {
-        try await taskDraft(.companionFull)
+    func testFullCompanionTaskDraftSurvivesSameStagedErrorRecoveryAndBackingRoundTrip() throws {
+        try taskDraft(.companionFull)
     }
 
     func testGlanceMissionDraftBindingAndNativeEditorSurviveSameStagedErrorRecovery() async throws {
@@ -70,9 +70,49 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
         }
     }
 
-    private func taskDraft(_ placement: ProjectNewsMountedFixture.Placement) async throws {
+    /// Keep the XCTest entry point and its native window owner synchronous.
+    /// The unchanged async scenario still drives the receiver and native action;
+    /// this isolates the XCTest/window ownership boundary implicated by the
+    /// observed idle -> failed(deinit) transition during native event tracking.
+    private func taskDraft(_ placement: ProjectNewsMountedFixture.Placement) throws {
         let fixture = try ProjectNewsMountedFixture(placement: placement, width: 1200, height: 800,
             project: "synthetic-task-draft-" + UUID().uuidString)
+        var result: Result<Void, Error>?
+        let operation = Task { @MainActor in
+            do {
+                try await self.exerciseTaskDraft(fixture, placement: placement)
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 30
+        while result == nil, ProcessInfo.processInfo.systemUptime < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        if result == nil {
+            // The outer bound qualifies this instrument, not product readiness.
+            // Release only this fixture's continuations and retain its native
+            // owner while the async scenario runs its existing catch/close.
+            operation.cancel()
+            fixture.readers.forEach { $0.deactivate() }
+            fixture.script.close()
+            fixture.clock.close()
+            let joinDeadline = ProcessInfo.processInfo.systemUptime + 5
+            while result == nil, ProcessInfo.processInfo.systemUptime < joinDeadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            }
+            withExtendedLifetime((fixture, operation)) {}
+            throw ProjectNewsMountedFixture.Failure(description:
+                "INSTRUMENT_INVALID synchronous draft scenario exceeded 30s; owned task joined=\(result != nil). Run this arm in an isolated test process; do not continue a suite after nonjoin.")
+        }
+        let completed = try XCTUnwrap(result, "Synchronous draft scenario must have a terminal result")
+        withExtendedLifetime((fixture, operation)) {}
+        try completed.get()
+    }
+
+    private func exerciseTaskDraft(_ fixture: ProjectNewsMountedFixture,
+                                   placement: ProjectNewsMountedFixture.Placement) async throws {
         do {
             let reader = try await initialNews(fixture)
             let captureDir = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_FIELD_CAPTURE_DIR"]
