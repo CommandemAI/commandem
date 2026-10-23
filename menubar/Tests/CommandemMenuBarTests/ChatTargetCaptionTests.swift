@@ -5,17 +5,17 @@ import XCTest
 final class ChatTargetCaptionTests: XCTestCase {
     func testPlainRequestedTargetUsesReadableActualVersionWithoutSeparator() {
         XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: "claude-opus-5-5", effort: "high"),
-                       "Claude Opus 5.5 (H)")
+                       "Claude Opus 5.5")
         XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: "Opus 5.5", effort: "high"),
-                       "Claude Opus 5.5 (H)")
+                       "Claude Opus 5.5")
         XCTAssertFalse(ChatTargetCaption.label(agent: "claude", model: "Opus 5.5").contains("·"))
     }
 
     func testRecognizedCodexIDNamesProviderOnce() {
         XCTAssertEqual(ChatTargetCaption.label(agent: "codex", model: "gpt-5.1-codex", effort: "high"),
-                       "Codex GPT-5.1 (H)")
+                       "Codex GPT-5.1")
         XCTAssertEqual(ChatTargetCaption.label(agent: "codex", model: "GPT-5.1 Codex", effort: "high"),
-                       "Codex GPT-5.1 (H)")
+                       "Codex GPT-5.1")
     }
 
     func testNoVersionIsInventedForAliasAndDateStampIsNotAMinorVersion() {
@@ -65,7 +65,7 @@ final class ChatTargetCaptionTests: XCTestCase {
                                               reported: "claude-sonnet-5-5")
         let item = ChatTabStrip.Item(id: 7, title: "Claude", agent: "claude", busy: false,
                                     modelLabel: model, effort: "high")
-        XCTAssertEqual(item.displayTitle, "Claude Sonnet 5.5 (H)")
+        XCTAssertEqual(item.displayTitle, "Claude Sonnet 5.5")
         XCTAssertTrue(item.helpText.contains("Requested effort: high"))
         XCTAssertTrue(item.accessibilityText.contains("Effective effort is not reported"))
     }
@@ -77,7 +77,7 @@ final class ChatTargetCaptionTests: XCTestCase {
                                      modelLabel: { _ in "Opus 5.5" }, effort: { effort[$0] ?? "default" },
                                      label: { _, _ in "Claude" })
         XCTAssertEqual(tabs.map(\.id), ids)
-        XCTAssertEqual(tabs.map(\.displayTitle), ["Claude Opus 5.5 (L)", "Claude Opus 5.5 (H)", "Claude Opus 5.5 (XH)"])
+        XCTAssertEqual(tabs.map(\.displayTitle), ["Claude Opus 5.5", "Claude Opus 5.5", "Claude Opus 5.5"])
         var changed = tabs[1]
         changed.effort = "medium"
         XCTAssertNotEqual(changed, tabs[1])
@@ -108,11 +108,11 @@ final class ChatTargetCaptionTests: XCTestCase {
     func testKnownDefaultLabelsStayExplicitWithoutRepeatingTheProvider() {
         for label in ["default", "Default", "Claude's default", "Claude’s default"] {
             XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: label, effort: "high"),
-                           "Claude Default (H)")
+                           "Claude Default")
         }
         for label in ["Codex's default", "Codex’s default"] {
             XCTAssertEqual(ChatTargetCaption.label(agent: "codex", model: label, effort: "high"),
-                           "Codex Default (H)")
+                           "Codex Default")
         }
         XCTAssertEqual(ChatTargetCaption.label(agent: "api:Example", model: "Profile default"),
                        "Example API Default")
@@ -131,7 +131,7 @@ final class ChatTargetCaptionTests: XCTestCase {
                        "Chat 3")
         let modelAware = ChatTabStrip.Item(id: 3, title: title, agent: "claude", busy: false,
                                          modelLabel: "Default", effort: "high")
-        XCTAssertEqual(modelAware.displayTitle, "Claude Default (H)")
+        XCTAssertEqual(modelAware.displayTitle, "Claude Default")
     }
 
 }

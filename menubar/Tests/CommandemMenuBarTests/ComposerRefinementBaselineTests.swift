@@ -108,7 +108,7 @@ final class ComposerRefinementBaselineTests: XCTestCase {
             XCTAssertFalse(button.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 "the current agent/model must remain visible in a narrow pane")
             XCTAssertTrue(button.title.contains("Claude"))
-            XCTAssertFalse(button.title.contains("·"))
+            XCTAssertTrue(button.title.contains(" · "), "owner now prefers a dot before the full effort name")
         }
     }
 

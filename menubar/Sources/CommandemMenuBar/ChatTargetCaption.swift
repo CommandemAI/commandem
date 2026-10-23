@@ -14,8 +14,26 @@ enum ChatTargetCaption {
         if !projected.isEmpty {
             result += " " + projected
         }
-        if let badge = effortBadge(agent: agent, effort: effort) { result += " (" + badge + ")" }
         return result
+    }
+
+    /// The composer keeps the full known model ID; tab captions can stay short.
+    /// Unknown aliases stay literal and no version is inferred for a family.
+    static func composerLabel(agent: String, model: String?) -> String {
+        let supplied = compact(model ?? "")
+        if agent == "codex" {
+            let parts = supplied.lowercased().split(separator: "-", omittingEmptySubsequences: false)
+            if parts.count == 3, parts[0] == "gpt", dottedVersion(parts[1]),
+               let family = ["sol": "Sol", "astra": "Astra", "luna": "Luna", "codex": "Codex"][String(parts[2])] {
+                return "Codex GPT-" + String(parts[1]) + "-" + family
+            }
+            let words = supplied.split(separator: " ")
+            if words.count == 2, words[0].hasPrefix("GPT-"), words[1] == "Codex",
+               dottedVersion(words[0].dropFirst(4)) {
+                return "Codex " + String(words[0]) + "-Codex"
+            }
+        }
+        return label(agent: agent, model: model)
     }
 
     static func effortBadge(agent: String, effort: String) -> String? {
@@ -132,6 +150,10 @@ enum ChatTargetCaption {
         }
         if agent == "codex" {
             let parts = model.split(separator: "-", omittingEmptySubsequences: false)
+            if parts.count == 3, parts[0] == "gpt", dottedVersion(parts[1]),
+               let family = ["sol": "Sol", "astra": "Astra", "luna": "Luna"][String(parts[2])] {
+                return family
+            }
             if parts.count == 3, parts[0] == "gpt", parts[2] == "codex", dottedVersion(parts[1]) {
                 return "GPT-" + String(parts[1])
             }

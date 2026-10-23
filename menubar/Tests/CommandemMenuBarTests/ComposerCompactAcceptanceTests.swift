@@ -219,7 +219,8 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
         try check(fixture)
     }
 
-    private func assertGeometry(_ fixture: Fixture, actionName: String) throws {
+    private func assertGeometry(_ fixture: Fixture, actionName: String,
+                                expectedAgent: String = "Claude", expectedModel: String = "Opus") throws {
         let target = try selector(fixture)
         let editor = try XCTUnwrap(try views(fixture.host).compactMap { $0 as? ComposerTextView }.first)
         let viewport = try XCTUnwrap(editor.enclosingScrollView)
@@ -256,9 +257,9 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
                     "each visible footer action needs its own nonoverlapping hit area")
             }
         }
-        XCTAssertTrue(target.title.contains("Claude"), "compact target must remain readable, not an icon alone")
-        XCTAssertTrue(target.title.contains("Opus"), "selected model retains visible space at narrow width")
-        XCTAssertFalse(target.title.contains("·"), "target caption uses plain text, not dot-separated fragments")
+        XCTAssertTrue(target.title.contains(expectedAgent), "compact target must remain readable, not an icon alone")
+        XCTAssertTrue(target.title.contains(expectedModel), "selected model retains visible space at narrow width")
+        XCTAssertTrue(target.title.contains(" · "), "composer separates full reasoning with the owner-selected dot")
         let naturalWidth = try XCTUnwrap(target.cell).cellSize.width
         guard naturalWidth.isFinite, naturalWidth > 1 else {
             throw InvalidObserver.unavailable("native selector cell did not provide its natural title/image width")
@@ -322,4 +323,43 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             XCTAssertFalse(fixture.chat.connected)
         }
     }
+    func testNarrowCodexFullModelAndReasoningRemainReadable() throws {
+        try withComposer(width: 360, profile: "synthetic") { fixture in
+            fixture.input.agent = "codex"
+            fixture.input.model = "gpt-6.1-sol"
+            for _ in 0..<20 { fixture.settle() }
+            try assertGeometry(fixture, actionName: "Send message",
+                               expectedAgent: "Codex", expectedModel: "GPT-6.1-Sol")
+            let target = try selector(fixture)
+            XCTAssertEqual(target.title, "Codex GPT-6.1-Sol · High")
+            XCTAssertTrue(target.accessibilityLabel()?.contains("gpt-6.1-sol") == true)
+            XCTAssertTrue(fixture.input.modelWrites.isEmpty)
+            XCTAssertFalse(fixture.chat.connected)
+        }
+    }
+
+    func testNarrowFullReasoningDefaultAndLongModelKeepTheirNativeViewport() throws {
+        try withComposer(width: 360, profile: "synthetic") { fixture in
+            fixture.input.effort = "default"
+            for _ in 0..<20 { fixture.settle() }
+            try assertGeometry(fixture, actionName: "Send message")
+            XCTAssertTrue(try selector(fixture).title.contains("· Provider default"))
+            let longModel = String(repeating: "synthetic-model-", count: 12)
+            fixture.input.model = longModel
+            for _ in 0..<20 { fixture.settle() }
+            let target = try selector(fixture)
+            XCTAssertTrue(target.title.hasSuffix("· Provider default"))
+            print("clean_model_observation input=\(fixture.input.model) title=\(target.title) AX=\(target.accessibilityLabel() ?? "<nil>")")
+            XCTAssertTrue(target.title.contains("synthetic"), "the actual selector must receive the changed model before its accessibility description is graded")
+            XCTAssertTrue(target.accessibilityLabel()?.contains(longModel) == true)
+            let naturalWidth = try XCTUnwrap(target.cell).cellSize.width
+            XCTAssertTrue(hasNaturalWidth(target.bounds.width, required: naturalWidth))
+            XCTAssertGreaterThanOrEqual(target.visibleRect.width + 1, target.bounds.width,
+                "full reasoning words must not push the selected target outside its viewport")
+            XCTAssertFalse(hasNaturalWidth(1, required: naturalWidth))
+            XCTAssertTrue(fixture.input.modelWrites.isEmpty)
+            XCTAssertFalse(fixture.chat.connected)
+        }
+    }
+
 }
