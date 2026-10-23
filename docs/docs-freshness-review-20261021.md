@@ -402,3 +402,36 @@ they are not substituted for checks of this combined source. Local gates for
 the final bytes are recorded in the combined follow-through READY packet.
 No browser, semantic-accuracy, provider, training, activation, app-install or
 public-release acceptance is claimed.
+
+
+## 2026-10-23 exact Operation selection source review
+
+Reviewed exact coordinator-accepted source
+`a314c80a5a0ceca986e50d27070f63c36e690333` after A0 host integration. Only
+`cmd/commandem/cobracmd.go` differs among 146 handbook source contracts from
+the prior reviewed `02cca9e4` source; the other 145 remain byte-identical.
+Its diff adds only the Operation `--mission` StringArray flag and Operation
+help paragraph. The earlier recall help and capture-status documentation are
+retained. Canonical help generation and the final built command tree updated
+`help_op` and CLI markdown; live man JSON still matches the pinned 168-verb
+summary exactly.
+
+One planning-reference paragraph explains CLI exact selection, existing opt-in,
+unselected-dependency deferrals, quota estimates and unresolved routing. It
+separates read-only preview, `--stage` draft persistence, `op start`
+authorization and `--execute` dispatch. It promises no native multi-selection
+UI or editable runtime routing. The same date/release label and all 197 pin
+keys, 336 surface records and 547 reference search identities remain intact;
+source tokens advance to the actual integrated ancestor above. No screenshot,
+PDF, media bundle or publication provenance changed.
+
+The coordinator accepted the rebased A0 with vet, operation, broad command and
+binary flag/inventory checks. Source qualification retains the invalid first
+fixture, the qualified missing-feature baseline, the empty-cause copy failure
+and normal commit index-contention refusal. Final source checks passed 60
+matching identities, 459 race identities, 33 binary/design identities, vet,
+private build, offline client drift and normal hooks. These are synthetic
+software controls; they do not establish live quota accuracy or runtime route
+identity. Only the bounded A0 integration task closes; the parent stays open.
+Final local documentation gate receipts are in the A0 docs READY packet.
+No browser, native UI, provider, owner dispatch, install or release is claimed.

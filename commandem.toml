@@ -21561,6 +21561,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0b9cc796"
     title = "Qualify exact op plan Mission selection before gate/study resolution, truthful sizing/routing JSON and non-dispatch controls; obtain host integration acceptance"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
@@ -21606,6 +21607,9 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-23 A0 source qualification complete, host acceptance pending t-0b9cc796. Qualified unchanged-product baseline:50terminalIDs4PASS46FAIL inclparents;42leaves3healthy39featuregaps (29unsupportedselector,6missing sizing,4missing routing),0setupinvalid. Original r1 instrument failure retained (duplicate encoder-emitted agent key), repaired with actual registry readback; first treatment48/50 passed, empty-ref cause copy fixed without changing assertions; final matching60PASS. Composed onto fa3 preserving namespace/recall/docs; broad affected race459PASS (cmd229,operation78,contract152), binary/design33PASS, vet/build/offlineclients PASS, no skips/failures. Canonical help_op and generated CLI markdown updated; live man JSON proves all168 summary verbs byte/semantic unchanged, local778 inventories unchanged and exercised. Exact selection narrows opt-in/current manifests before gate/study, explicit-only dependency deferral and truthful sizing/unresolved-route JSON; no provider or owner dispatch, native, install, authority/policy widening. Normal commit and READY follow; parent stays now, integration child pending. Cobra freshness followthrough awaits exact accepted source hash; no blind pins."
     at = "2026-10-23T16:48:56Z"
 
+  [[mission.comment]]
+    text = "2026-10-23 A0 host acceptance complete: coordinator rebased source3184 onto capture ed958 and landed exact a314c80a; host vet/operation and broad Op/Golden/EveryVerb/Contract/Inventory/Flag/Capture command plus binary Op/Flag/Inventory/778 checks passed. Close only bounded t-0b9cc796; parent remains now. Approved docs-only closure reviews changed Cobra contract (145othercontracts exact), preserves197keys/336surfaces/547referenceidentities/168CLIverbs/media provenance, and documents CLI preview vs draft vs authorization vs execution without claiming native UI. Final docs gate and normal-hook receipts in codex-operation-plan-20261023/docs-final-r1; no provider, owner Operation dispatch, native/install/publication."
+    at = "2026-10-23T16:57:47Z"
   [[mission.comment]]
     text = "2026-10-23 OWNER DECISION: approved (1) the native Plan-view operation screen (multi-Mission selection -> op plan --mission preview sheet -> stage draft from actual returned JSON; per docs/design-operation-plan-selection.md + codex A1 read-only finding) and (2) per-lane agent/model editing. Coordinator sequencing: per-lane routing Go wiring first (dispatch currently ignores lane Agent/Model/Account; routing must be shown and frozen at op start authorization, guardrail floor unchanged), then the native screen. Assigned to codex f9c26906."
     at = "2026-10-23T16:59:43Z"
