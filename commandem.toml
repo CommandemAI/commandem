@@ -23407,4 +23407,21 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Approved six-builder formatting qualified under canonical FIFO: exact 91 existing native methods PASS with zero failures/skips, including actual mounted hover text, quota freshness/missing-data, cumulative token spend/context opposites, Profile forwarding, Policy and Swarm contracts. No test predicates changed; two independent source reviews confirm all original words, punctuation and interpolations preserved. Policy lock source shape changed from one 422-character line to 13 lines (longest 65); not an OS tooltip-height certification. Natural 198.864s, source pins exact, child joined and owned group absent. Normal hooks, reviewed documentation pin and coordinator integration/delivery remain separate; parent stays now."
     at = "2026-10-23T03:09:24Z"
+
+[[mission]]
+  id = "m-534c131b"
+  design = "docs/compact-quota-typography.md"
+  title = "Align compact quota percentage typography"
+  status = "now"
+  note = "Owner reports that the Claude 5-hour and weekly numbers look different. Source confirms a compact quota chip at 10pt beside a weekly meter at 9pt. Share one 10pt semibold monospaced numeric style, preserve label/detail sizes and unknown states, and host-verify matched values, swapped windows and missing percentages before the combined install."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-a4ad4d41"
+    title = "Host-verify compact quota font parity, affected tests and synthetic snapshots before the combined install"
+    done = true
+
+  [[mission.comment]]
+    text = "Host acceptance (claude-slot3): hashes verified against READY.json. Baseline (SNAPSHOT_ONLY.diff on clean main 12ca46ac) rendered 55a-compact-quota-type showing the chip percentages visibly larger than the weekly-meter percentage, confirming the source-identified 10pt-vs-9pt mismatch. Candidate (CANDIDATE.diff) built clean; swift test --filter over the 10 required classes (CompactQuotaTypographyTests, ComposerWeeklyQuotaMeterTests, CodexQuotaTests, ChatTabHoverCardHostedTests, ChatTabHoverSnapshotProviderTests, ChatHeaderUsageHoverTests, AgentCopyGuardTests, ResetCompletenessTests, RenderStormGuardTests, WireVocabTests) passed 78/78, 0 failures, including all 4 new CompactQuotaTypographyTests methods. make snapshots rendered 378 views; 55a-compact-quota-type now shows matched glyph sizes across chip and weekly-meter percentages for the 55/55, 42/68, 68/42 and missing-weekly rows, and 55-provider-usage-parity's expanded detail rows are visually unchanged with no clipping/overlap. Before/after PNGs saved under orchestration/screens/quotatype/. Not done here: combined app+CLI install, full unfiltered suite, land, or push -- coordinator-owned per host instructions."
+    at = "2026-10-23T08:30:43Z"
 # <<< commandem roadmap <<<

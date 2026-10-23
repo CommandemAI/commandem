@@ -5511,6 +5511,20 @@ enum Snapshot {
             }
             .padding(16)
         }
+        // Identical glyphs expose compact font drift without conflating it
+        // with quota values. These are synthetic reports, never refreshed.
+        trace("55a-compact-quota-type")
+        shot("55a-compact-quota-type", into: dir, size: CGSize(width: 560, height: 230)) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Compact quota numbers").font(.headline)
+                compactQuotaTypeRow("Matched values", session: 55, weekly: 55)
+                compactQuotaTypeRow("Session / weekly", session: 42, weekly: 68)
+                compactQuotaTypeRow("Swapped values", session: 68, weekly: 42)
+                compactQuotaTypeRow("Weekly unavailable", session: 55, weekly: nil)
+                Text("Synthetic data. Chips and weekly meter use the actual controls.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.padding(16)
+        }
         // Mission 443: chat checkout routing. Both states share a row so the
         // branch label and compact Land/main controls stay visually reviewable.
         trace("57-chat-quota-hold")
@@ -6987,6 +7001,35 @@ enum Snapshot {
         let recovery = GestureBindingSettingsModel(supportDirectoryURL: recoverySupport)
         recovery.inspectIfNeeded()
         return .init(neutral: neutral, editable: editable, protected: protected, recovery: recovery)
+    }
+
+    private static func compactQuotaTypeRow(_ title: String, session: Double?,
+                                            weekly: Double?) -> some View {
+        func window(_ tag: String, _ value: Double?) -> ProviderQuotaWindow {
+            ProviderQuotaWindow(tag: tag, title: tag == "5h" ? "Session (5h)" : "Weekly (7d)",
+                                usedPercentage: value, status: "allowed", overage: false,
+                                stale: false, resetsAt: nil)
+        }
+        var exact: [String: Any] = ["captured_at": "2099-01-01T00:00:00Z"]
+        if let session { exact["five_hour"] = ["used_percentage": session] }
+        if let weekly { exact["seven_day"] = ["used_percentage": weekly] }
+        let wire: [String: Any] = [
+            "total": ["sessions": 0, "user_messages": 0, "assistant_messages": 0,
+                      "input_tokens": 0, "output_tokens": 0],
+            "projects": [], "claude": exact,
+        ]
+        let report = try! JSONDecoder().decode(CommandemUsage.Report.self,
+            from: JSONSerialization.data(withJSONObject: wire))
+        let chat = CommandemChat()
+        return HStack(spacing: 14) {
+            Text(title).font(.caption).frame(width: 140, alignment: .leading)
+            ProviderQuotaChip(window: window("5h", session))
+                .frame(width: 60, alignment: .leading)
+            ProviderQuotaChip(window: window("7d", weekly))
+                .frame(width: 60, alignment: .leading)
+            ComposerWeeklyQuotaMeter(chat: chat, agent: "claude", claudeUsage: report,
+                                     codexQuota: nil)
+        }
     }
 
     private static func shot(_ name: String, into dir: String,

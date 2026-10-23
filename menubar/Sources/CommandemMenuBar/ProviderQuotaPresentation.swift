@@ -187,6 +187,11 @@ enum ClaudeQuotaPresentation {
 struct ProviderQuotaChip: View {
     let window: ProviderQuotaWindow
 
+    static func percentageLabel(_ percentage: Double) -> Text {
+        Text(String(Int(percentage.rounded())) + "%")
+            .font(Typography.compactQuotaValue)
+    }
+
     var body: some View {
         let tone = ProviderQuotaPresentation.tone(for: window)
         HStack(spacing: 3) {
@@ -194,9 +199,7 @@ struct ProviderQuotaChip: View {
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
             if let percentage = window.usedPercentage {
-                Text("\(Int(percentage.rounded()))%")
-                    .font(.system(size: 10, weight: .semibold))
-                    .monospacedDigit()
+                Self.percentageLabel(percentage)
                     .foregroundStyle(tone.color)
             } else {
                 Circle().fill(tone.color).frame(width: 6, height: 6)
