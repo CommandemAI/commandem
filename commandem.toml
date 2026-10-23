@@ -23099,7 +23099,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-e6db295d"
   design = "docs/design-composer-refinement.md"
   title = "Refine the composer and tab hierarchy with one clear agent selector"
-  status = "now"
+  status = "done"
   note = "Owner highest priority2026-10-22: screenshot composer feels fragmented; both tab rows messy; remove dot separators, clean Claude Opus5.5(H) labels, unify agent/Profile/model and add effort slider. Three-reviewer source+pixel audit found duplicate Profile entry, split effort menu, unreadable compact selector and double-clipped tab captions. Implement presentation-only consolidation with exact existing binding/authority semantics, baseline controls then matching/360+wide synthetic images. Privacy E11 and resizable R6 remain separate frozen host work; no provider/install/restart/push."
   issue = 0
 
@@ -23126,6 +23126,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-39652829"
     title = "Commit and integrate the accepted UI unit through normal gates without interrupting the running app"
+    done = true
 
   [[mission.comment]]
     text = "Failing-first baseline qualified on unchanged f14ebae7 native source: 7 methods, 6 intended semantic failures, 1 healthy opposite, 10 assertions, no unexpected failures; compile and native menu delivery succeeded. Natural exit1 after824.383s, no deadline/signals/source drift. Candidate R1 later stopped at compile (new customView trailing-closure overload), zero tests; retained INVALID_COMPILE. Repair keeps action the last closure parameter; candidate R2 is active. Native geometry and initial-state fixtures do not establish live pending-Profile lifecycle."
@@ -23143,11 +23144,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Whole batch full R1 naturally completed724.001s:4355unique identities,4285PASS69explicitSKIP1FAIL0unexpected, source/file set exact. Sole owned regression: legacy no-model/default tabs acquired extra effort help text, violating unchanged ChatTabsTests exactClaude assertion. Restored legacy help for nil/blank model+default effort while keeping rich model/explicit-effort/Working/file detail. Original assertion unchanged; reviewed three-file repair matching52PASS0FAIL/SKIP natural106.079s. FullR2 plus real discrimination/privacy race/vet remain pending; R1 remains failed, no main/install clearance."
     at = "2026-10-22T23:28:45Z"
 
+  [[mission.comment]]
+    text = "Accepted UI batch normally integrated as 89babe8b. Six intended baseline failures and the healthy opposite informed the unified selector, supported discrete effort slider, consolidated composer and clean tab captions. Full R1 exposed our legacy-help compatibility regression; its failed receipt remains and the original assertion was not changed. Corrected unfiltered full R2: 4357 exact identities, 4288 PASS, the same 69 explicit skips, zero failures, only two new repair controls. Real focused-hook discrimination, privacy race 265 identities and vet passed. Three synthetic composer/slider originals were independently viewed. One standard no-kill app release install, universal CLI install and canonical verify-install naturally passed (1114.950s/66.757s/2.852s); 131 bundle entries match the package, persistent deep/strict signing requirement holds, app ARM64 and both CLI slices have clean exact 89babe source. Owner PID/birth unchanged; the running app retains its previous loaded code until next launch. Full failed runs and off-screen/live-menu/provider limits remain explicit. No push, provider call or restart."
+    at = "2026-10-23T00:11:51Z"
+
 [[mission]]
   id = "m-4af0507b"
   design = "docs/design-website-busy-workspace.md"
   title = "Show a busy multi-project workspace in website captures"
-  status = "next"
+  status = "done"
   note = "Owner request2026-10-22: website graphics and screenshots should feel more impressive, with dozens of projects rather than two; corrected away from enterprise branding. Read-only source and original-image audit found the Home hero uses a dedicated two-project synthetic stream with zero activity, while the Plan showcase is sparse. Prepare separate deterministic ~30-project synthetic Home/Plan/attention fixtures using shipped UI, criteria and a small rendered sample first. Keep global regression fixtures and owner data untouched; no provider/network workload or enterprise capability claim. Composer refinement remains first."
   issue = 0
 
@@ -23164,14 +23169,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-1bfedddf"
     title = "Update every image consumer and a new truthful source-bound media bundle"
+    done = true
 
   [[mission.task]]
     id = "t-eb280e6c"
     title = "Pass native merge and local site gates, then integrate normally without publication"
+    done = true
 
   [[mission.comment]]
     text = "R4 original Home760x1080 and Plan1160x730 independently pixel-reviewed PASS. Eight data methods preserved; AX crash/unavailable observer and failed Vision numeric/deadline controls remain retained, never regraded. Artifact R5 failed5s; prospective15s R6 delivered but transparent backing failed visual review; R7 canonical opaque backing, ten methods PASS0FAIL/SKIP, exact30/2/empty originals independently graded by two reviewers. No automated numeric readback, performance, live workflow or publication claim. Native full merge, media consumer update, integration and installation remain pending."
     at = "2026-10-22T23:05:36Z"
+
+  [[mission.comment]]
+    text = "Local source/media integration complete in accepted 89babe8b. Dedicated 30-project Home and 48-Mission Plan fixtures and real 30/2/empty controls passed qualification; all AX/OCR/deadline/transparent negatives remain retained. Home760x1080 and Plan1160x730 originals plus selected 1280/390 browser geometry were independently reviewed. Five consumers, truthful source-bound bundle and local-candidate inventory/status are updated; Plan alt/aria says selected Mission details, matching actual pixels. Site verification after that text correction passed naturally118.492s, full R2 passed, and accepted source was installed and verified without restarting the owner app. This closes local integration only: assets are NOT published, October19 deployment/provenance remains unchanged, and no installed workflow, live provider, capacity or scale claim is made."
+    at = "2026-10-23T00:11:53Z"
 
 [[mission]]
   id = "m-9a1ead44"
@@ -23196,8 +23207,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-070e2fe7"
     title = "Integrate the accepted scanner unit and verify separately authorized CLI delivery"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-22 qualification: real scanner/gate baseline reproduced four spurious financial URL cases with eight healthy controls. Independent review then convicted four first-treatment boundary regressions; all negatives retained before correction. Final 19 leaf cases (21 total identities) and affected privacy/privacygate race 265 identities passed with zero skips/failures. Financial-only path/query precision retains explicit payment context, authority/fragment/malformed boundaries and every other detector. This is not proof of the exact historical URL or live accuracy. The separate desktop per-message approval gap is documented; no global acknowledgement, new grant, E11 change, provider call, app install or running-proxy update. Parent remains now pending integration/delivery."
     at = "2026-10-22T23:03:03Z"
+
+  [[mission.comment]]
+    text = "Accepted five-file scanner candidate 908608b9 was independently source/pin/manifest reviewed and integrated in 89babe8b. Nineteen leaf controls and 265 affected race identities passed after retaining four baseline precision failures and four first-treatment boundary regressions; whole-batch privacy race/vet passed again. One standard universal CLI install and canonical verify-install naturally passed; both ARM64/x86_64 slices report exact clean 89babe VCS. Owner app PID/birth was preserved and existing proxies retain loaded code. Finite payment-context heuristic and unknown exact historical match remain limits. Integration child closed; parent stays now for the genuinely absent one-message recovery UI/design, without a generic acknowledgement grant, new detectors, E11 change, provider call or automatic resend."
+    at = "2026-10-23T00:11:55Z"
 # <<< commandem roadmap <<<
