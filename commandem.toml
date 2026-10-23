@@ -21610,9 +21610,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 A0 host acceptance complete: coordinator rebased source3184 onto capture ed958 and landed exact a314c80a; host vet/operation and broad Op/Golden/EveryVerb/Contract/Inventory/Flag/Capture command plus binary Op/Flag/Inventory/778 checks passed. Close only bounded t-0b9cc796; parent remains now. Approved docs-only closure reviews changed Cobra contract (145othercontracts exact), preserves197keys/336surfaces/547referenceidentities/168CLIverbs/media provenance, and documents CLI preview vs draft vs authorization vs execution without claiming native UI. Final docs gate and normal-hook receipts in codex-operation-plan-20261023/docs-final-r1; no provider, owner Operation dispatch, native/install/publication."
     at = "2026-10-23T16:57:47Z"
+
   [[mission.comment]]
     text = "2026-10-23 OWNER DECISION: approved (1) the native Plan-view operation screen (multi-Mission selection -> op plan --mission preview sheet -> stage draft from actual returned JSON; per docs/design-operation-plan-selection.md + codex A1 read-only finding) and (2) per-lane agent/model editing. Coordinator sequencing: per-lane routing Go wiring first (dispatch currently ignores lane Agent/Model/Account; routing must be shown and frozen at op start authorization, guardrail floor unchanged), then the native screen. Assigned to codex f9c26906."
     at = "2026-10-23T16:59:43Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 owner-approved Operation screen/routing follow-through: docs closure63012572 landed. Source audit convicts saved lane Agent/Model/Account ignored by dispatch plus late blank/default and Profile inheritance. Add a design-only routing addendum proposing draft edits, atomic frozen authorization, exact identity/model validation, stale refusal and unchanged guardrail floors. Model-catalog, nonClaude verifier and legacy-record boundaries explicitly require coordinator scope review before product code; no runtime/native/provider change."
+    at = "2026-10-23T17:08:01Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 coordinator approved routing scope before code: editable v1 Claude/Codex local-catalog selectors, unresolved/unknown refused; other agents explicitly not editable/resolved at dispatch. NonClaude requires its actual frozen reviewed Mission outcome gate via existing verification-floor seam, never force/synthetic verifier. Legacy authorization requires a new reviewed draft; fallback chain frozen or unsupported policy refused; schema ceiling retained. Addendum is docs-only first, then fake RED-first implementation."
+    at = "2026-10-23T17:09:45Z"
 
 [[mission]]
   id = "m-9a41596e"

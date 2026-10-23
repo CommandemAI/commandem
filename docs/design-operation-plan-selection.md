@@ -149,3 +149,148 @@ then composed onto current accepted main to preserve the separate recall-help
 and embedding namespace changes before final generated-help and regression
 checks. Actual final counts, source pins and normal-hook closure live in the
 A0 READY packet; no host integration or installed behavior is claimed here.
+
+
+## Per-lane routing addendum (2026-10-23, proposed implementation scope)
+
+The owner approved the native Operation screen and per-lane agent/model editing,
+recorded in `3cc04d08`. A0 and its reviewed documentation are on main as
+`a314c80a` and `63012572`. This addendum specifies the next Go unit; it does not
+claim that saved route choices are honored yet. Native implementation follows
+only after the Go contract is accepted and landed.
+
+### Observed mechanism and authority boundary
+
+`operation.Lane` already stores Agent, Model and Account. `opDispatchStage`
+currently forwards only MissionRef. `runAcrossProjects` then resolves task roles,
+model, Profile and failover from current settings. Copying the three strings
+into that path would still be insufficient: empty fields inherit, a same-agent
+selection can retain live role effort/fallback, and the default Profile can
+follow the invoking environment. A saved hint is therefore not frozen consent.
+
+Keep draft route choices separate from an authorized route snapshot. Plan and
+status JSON show both their resolution state and the exact selected agent,
+model and Profile. No guessed provider default or provider-attested model
+revision is implied. At draft `op start`, validate every planned lane and resolve each editable
+Claude/Codex route, then persist its snapshot (or an explicit non-editable
+`resolved_at_dispatch` mode for other agents) with scheduled status and the authorization
+event in the existing store transaction. One invalid lane prevents the whole
+authorization; no partial snapshots, run records or provider calls. Resume and
+stage dispatch consume editable-route snapshots, never recapture their defaults.
+Other agents retain their existing late-resolution path, explicitly labeled as
+not editable and not frozen; the JSON must never imply the same route guarantee.
+
+For editable routes, the snapshot includes the selected provider/agent, exact model selector,
+canonical Profile name, resolved effort and any approved fallback bindings that
+could change those fields. It also carries a route revision and a content-free
+Profile binding digest over provider, canonical name and canonical runtime-home
+identity. Raw home paths and credentials remain runtime-only. This is namespace
+continuity, not proof of which person or credential a provider authenticates.
+Before dispatch, resolve the named Profile and compare its binding; a removed,
+moved or rebound Profile refuses with a named stale-route cause. A changed
+project/task role must not replace the authorized route.
+
+### Draft editing and validation
+
+Proposed CLI: `op adjust ID --lane LANE --agent AGENT --model MODEL
+--account PROFILE --if-route-revision REV`. Changed flags distinguish omission
+from an explicit reset; the result returns the actual saved draft plus its new
+revision. The exact lane must still be planned in a pending stage, and the
+Operation must still be draft. The expected revision is checked under the
+store lock. Route edits are mutually exclusive with add/drop. Unknown lane,
+stale revision or authorized Operation refuses without changing bytes. Editing
+an authorized route needs a fresh draft and explicit authorization; resume is
+not that authorization. Legacy add/drop behavior is outside this change.
+
+Use existing unattended adapter validation, not the broader interactive-agent
+list. Use passive Profile inspection for preview and existing dispatch-account
+policies for binding. An explicit unknown agent/Profile/model never substitutes
+another value. Case-insensitive Profile lookup returns its canonical name;
+ambiguous registry identity refuses. No generic `model` subprocess may run
+inside planning or authorization: Local and Antigravity discovery can contact a
+server or launch a CLI.
+
+There is no shared authoritative offline model validator today. The coordinator
+approved Claude/Codex selectors only for editable v1, present in the selected
+Profile's existing local catalog, with the actual local evidence identified.
+Missing, malformed or insufficient model evidence refuses and directs the owner
+to refresh that provider's catalog and select a known model. An unresolved
+blank/default model is not frozen by silently consulting later settings: resolve
+a known selector before authorization or refuse. Aliases freeze the requested
+selector, not a vendor's immutable underlying model version. Other agents remain `resolved_at_dispatch` and not editable in plan/status,
+rather than being refused merely because their model validation is unavailable.
+Their existing dispatch support and independent guardrails still apply. The UI
+must disclose this distinction rather than offer an inert route editor.
+
+Model evidence carries a versioned digest of the selected provider/Profile,
+selector and its admitted effort vocabulary, plus the catalog source and vendor
+freshness stamp when supplied. Recheck membership and that selected-entry digest
+before dispatch; missing/unreadable evidence, removal or changed admitted effort
+refuses rather than choosing a neighbor. An unrelated catalog entry or a new
+fetch timestamp with the same selected contract does not invalidate the route.
+There is no invented wall-clock freshness guarantee or provider availability
+claim: the freeze binds local selector evidence, not immutable vendor weights.
+
+### Guardrails, failover and compatibility
+
+The Claude tool floor, non-Claude verifier requirement, Mission gate/study
+bindings, caps, kill checks and integration policy remain unchanged. In
+particular, Operation dispatch intentionally does not run Lane.Verify as a
+mid-turn self-check, while `validateAgentFlags` requires a verifier for
+non-Claude. The coordinator approved the existing frozen-gate seam for this unit: the
+lane's frozen, reviewed Mission outcome gate can satisfy the non-Claude verifier
+floor. A non-Claude lane without such a reviewed gate refuses at authorization.
+Carry that real gate binding through the existing run verification-floor seam;
+never pass force, synthesize a verifier, or reinterpret an integration-only
+command as a runtime verifier. Gate validation and actual outcome evaluation
+remain authoritative and unchanged.
+
+Failover must not restore mutable routing through a side door. Freeze and
+validate the existing authorized fallback chain with the primary route, or
+refuse authorization when the requested policy requires a chain this unit
+cannot represent. Never silently drop a declared fallback or add a newer one
+on resume. Waiting, quotas and stopping retain their existing semantics.
+
+Bump the Operation schema for frozen-route authorization so an older binary
+refuses execution/write rather than ignoring the binding. Older records remain
+readable. Legacy already-authorized records have no frozen route evidence:
+report that explicitly and require a newly reviewed draft before dispatching
+through the new route contract; do not manufacture a snapshot on resume.
+Existing unrelated orchestration callers keep the nil-binding path unchanged.
+
+### Proposed source scope and red controls
+
+Go scope: `internal/operation/operation.go` plus a new route value/validation
+file; new `cmd/commandem/op_route.go`; narrow authorization/adjust changes in
+`op.go`; consumption in `op_dispatch.go`; an optional frozen-binding branch in
+`initialWorkerRoute`/`runAcrossProjects` in `orchestrate.go`. Reuse existing role,
+Profile, adapter and guardrail helpers without changing their shared policy.
+Any missing validation helper expansion comes back for review. New CLI flags
+require help_op, flag inventories and generated CLI references in the same unit.
+Native files, preference writers and provider adapters are outside this scope.
+
+Write criteria before the unchanged-source fake run. Controls must show:
+
+- Saved lane choices currently fail to reach actual fake provider argv/Profile;
+  the treatment delivers two independently selected lane routes and receipts.
+- Unknown agent/Profile/model, missing catalog and mixed valid/invalid lanes
+  refuse atomically before authorization, run records or spawn.
+- For editable routes, role/default/environment edits after authorization cannot
+  reroute. Removed or
+  rebound Profile and stale model evidence refuse with closed causes; unchanged
+  bindings remain usable. No credentials or raw home path enter saved JSON.
+- For editable routes, empty/inherited selections resolve once or refuse; resume
+  never recaptures.
+  Stale revisions, unauthorized edits and terminal lanes leave stored bytes exact.
+- Missing non-Claude verifier and incompatible floor options still refuse;
+  approved Claude floor, gates, studies, caps, kill and integration controls hold.
+- Fallback cannot introduce a new agent/model/Profile after authorization.
+  New-schema records fail closed in the older execution-ceiling control.
+- Preview, adjust and authorization invoke no provider/network, and the nil-route
+  orchestration path preserves existing dispatch tests and behavior.
+
+This is source-backed design, not runtime validation. Coordinator review approved
+the exact scope and the bounded model, frozen-gate, legacy-record and fallback
+decisions above before product code. The addendum lands as its own docs unit;
+implementation remains failing-first. Host native snapshots and live capture
+remain required for the later Plan screen.
