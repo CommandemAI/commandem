@@ -60,6 +60,7 @@ func writeMatrixCaptureStatus(w io.Writer, report matrixCaptureStatusReport) {
 	fmt.Fprintf(w, "Inspection complete=%v; snapshot consistency=%s.\n", capture.Store.Complete, capture.Store.SnapshotConsistency)
 	fmt.Fprintf(w, "Observed global envelopes: %d prepared, %d reviewed, %d delivered.\n",
 		capture.Store.PreparedEnvelopes, capture.Store.ReviewedEnvelopes, capture.Store.DeliveredEnvelopes)
+	writeMatrixCaptureLinkIntegrity(w, capture.Store.LinkIntegrity)
 	fmt.Fprintf(w, "Evidence entries: %d invalid, %d unsafe, %d pending, %d other; %d quarantined.\n",
 		capture.Store.InvalidEntries, capture.Store.UnsafeEntries, capture.Store.PendingEntries, capture.Store.OtherEntries, capture.Store.QuarantineEntries)
 	fmt.Fprintf(w, "Capacity: %d/%d charged entries; %d/%d quarantine entries.\n",
@@ -71,6 +72,26 @@ func writeMatrixCaptureStatus(w io.Writer, report matrixCaptureStatusReport) {
 	fmt.Fprintln(w, "Store state describes inspection access; available does not mean healthy evidence.")
 	fmt.Fprintln(w, "Counts cover the global capture store; a project pattern checks only its current configuration gate.")
 	fmt.Fprintln(w, "Observation metadata only. No exposure, usefulness, or training readiness assessment.")
+	fmt.Fprintln(w, "Consistency describes retained record links, not authenticated delivery or training readiness.")
+}
+
+// The inspector owns relationship evaluation. A missing/invalid projection
+// never becomes zero consistent links in the human presentation.
+func writeMatrixCaptureLinkIntegrity(w io.Writer, links matrixlearning.InspectionLinks) {
+	if links.State != "evaluated" || links.Reviewed == nil || links.Delivered == nil {
+		reason := links.Reason
+		if links.State == "evaluated" {
+			reason = "link_counts_unavailable"
+		}
+		if reason == "" {
+			reason = "link_evidence_unavailable"
+		}
+		fmt.Fprintf(w, "Link integrity: not_evaluated (%s).\n", reason)
+		return
+	}
+	fmt.Fprintf(w, "Link integrity: evaluated; reviewed %d consistent, %d preparation unavailable, %d conflicting; delivered %d consistent, %d preparation unavailable, %d review unavailable, %d conflicting.\n",
+		links.Reviewed.Consistent, links.Reviewed.PreparedUnavailable, links.Reviewed.Conflicting,
+		links.Delivered.Consistent, links.Delivered.PreparedUnavailable, links.Delivered.ReviewUnavailable, links.Delivered.Conflicting)
 }
 
 func buildMatrixCaptureStatus(args []string) (matrixCaptureStatusReport, error) {

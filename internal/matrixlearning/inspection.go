@@ -14,37 +14,39 @@ import (
 
 const MaxInspectionDecodeBytes int64 = 8 << 20
 
-// Inspection describes stage-valid envelopes, not linked or admitted training
-// examples. Complete means the bounded namespace was fully inspected, not that
-// its contents are healthy. Incomplete counts describe only observed entries;
-// best-effort inspection does not establish an atomic current-store count.
+// Inspection preserves stage-valid envelope counts and separately observes
+// retained reference consistency. Neither admits training examples. Complete
+// means the bounded namespace was inspected, not that its contents are healthy.
+// Incomplete counts describe only observed entries; best-effort inspection does
+// not establish an atomic current-store count or evaluable link relationships.
 type Inspection struct {
-	State                string     `json:"state"`
-	Complete             bool       `json:"complete"`
-	SnapshotConsistency  string     `json:"snapshot_consistency"`
-	SchemaVersion        int        `json:"schema_version"`
-	Target               string     `json:"target"`
-	FeatureRevision      string     `json:"feature_revision"`
-	PreparedEnvelopes    int        `json:"prepared_envelopes"`
-	ReviewedEnvelopes    int        `json:"reviewed_envelopes"`
-	DeliveredEnvelopes   int        `json:"delivered_envelopes"`
-	ChargedEntries       int        `json:"charged_entries"`
-	PendingEntries       int        `json:"pending_entries"`
-	OtherEntries         int        `json:"other_entries"`
-	InvalidEntries       int        `json:"invalid_records"`
-	UnsafeEntries        int        `json:"unsafe_entries"`
-	QuarantineEntries    int        `json:"quarantine_entries"`
-	ObservedRegularBytes int64      `json:"observed_regular_bytes"`
-	DecodedBytes         int64      `json:"decoded_bytes"`
-	MaxRecordBytes       int64      `json:"max_record_bytes"`
-	MaxStoreRecords      int        `json:"max_store_records"`
-	MaxQuarantineRecords int        `json:"max_quarantine_records"`
-	DecodeBudgetBytes    int64      `json:"decode_budget_bytes"`
-	ListingBudgetEntries int        `json:"listing_budget_entries"`
-	LatestPreparedAt     *time.Time `json:"latest_prepared_at,omitempty"`
-	LatestDeliveredAt    *time.Time `json:"latest_delivered_at,omitempty"`
-	Reason               string     `json:"reason,omitempty"`
-	ObservationOnly      bool       `json:"observation_only"`
+	State                string          `json:"state"`
+	Complete             bool            `json:"complete"`
+	SnapshotConsistency  string          `json:"snapshot_consistency"`
+	SchemaVersion        int             `json:"schema_version"`
+	Target               string          `json:"target"`
+	FeatureRevision      string          `json:"feature_revision"`
+	PreparedEnvelopes    int             `json:"prepared_envelopes"`
+	ReviewedEnvelopes    int             `json:"reviewed_envelopes"`
+	DeliveredEnvelopes   int             `json:"delivered_envelopes"`
+	ChargedEntries       int             `json:"charged_entries"`
+	PendingEntries       int             `json:"pending_entries"`
+	OtherEntries         int             `json:"other_entries"`
+	InvalidEntries       int             `json:"invalid_records"`
+	UnsafeEntries        int             `json:"unsafe_entries"`
+	QuarantineEntries    int             `json:"quarantine_entries"`
+	ObservedRegularBytes int64           `json:"observed_regular_bytes"`
+	DecodedBytes         int64           `json:"decoded_bytes"`
+	MaxRecordBytes       int64           `json:"max_record_bytes"`
+	MaxStoreRecords      int             `json:"max_store_records"`
+	MaxQuarantineRecords int             `json:"max_quarantine_records"`
+	DecodeBudgetBytes    int64           `json:"decode_budget_bytes"`
+	ListingBudgetEntries int             `json:"listing_budget_entries"`
+	LatestPreparedAt     *time.Time      `json:"latest_prepared_at,omitempty"`
+	LatestDeliveredAt    *time.Time      `json:"latest_delivered_at,omitempty"`
+	Reason               string          `json:"reason,omitempty"`
+	ObservationOnly      bool            `json:"observation_only"`
+	LinkIntegrity        InspectionLinks `json:"link_integrity"`
 }
 
 // Inspect never creates a store or lock, repairs records, or changes quarantine.
@@ -56,6 +58,10 @@ func (s Store) Inspect(ctx context.Context) (out Inspection) {
 		Target: TargetOpportunitySelectedDelivered, FeatureRevision: ProductFeatureRevision,
 		MaxRecordBytes: MaxRecordBytes, MaxStoreRecords: MaxStoreRecords, MaxQuarantineRecords: MaxQuarantineRecords,
 		DecodeBudgetBytes: MaxInspectionDecodeBytes, ListingBudgetEntries: MaxStoreRecords + 3}
+	var events []Event
+	// Registered first so this runs AFTER every existing unlock/close defer.
+	// Cleanup can invalidate Complete; it must also invalidate link counts.
+	defer func() { finalizeInspectionLinks(ctx, &out, events) }()
 	fail := func(state, reason string) Inspection {
 		out.State, out.Reason, out.Complete = state, reason, false
 		return out
@@ -232,6 +238,12 @@ func (s Store) Inspect(ctx context.Context) (out Inspection) {
 			out.DeliveredEnvelopes++
 			inspectLatest(&out.LatestDeliveredAt, event.Delivery.WrittenAt)
 		}
+		// Retain only the already validated bounded projection, without another
+		// scan, open or mutating writer read. Over-capacity inspection remains
+		// incomplete and cannot turn this partial projection into link counts.
+		if len(events) < MaxStoreRecords {
+			events = append(events, event)
+		}
 	}
 	if out.ChargedEntries > MaxStoreRecords {
 		out.State, out.Reason = "incomplete", "store_capacity_exceeded"
@@ -246,6 +258,31 @@ func (s Store) Inspect(ctx context.Context) (out Inspection) {
 	}
 	out.Complete = out.State == "available"
 	return out
+}
+
+func finalizeInspectionLinks(ctx context.Context, out *Inspection, events []Event) {
+	refuse := func(reason string) {
+		out.LinkIntegrity = InspectionLinks{State: "not_evaluated", Reason: reason}
+	}
+	switch {
+	case ctx == nil:
+		refuse("context_unavailable")
+	case ctx.Err() != nil:
+		refuse("context_canceled")
+	case !out.Complete:
+		refuse("snapshot_incomplete")
+	case out.State != "available":
+		refuse("snapshot_unavailable")
+	case out.SnapshotConsistency != "cooperating_lock":
+		refuse("snapshot_not_coordinated")
+	case out.PreparedEnvelopes+out.ReviewedEnvelopes+out.DeliveredEnvelopes != len(events):
+		refuse("projection_incomplete")
+	default:
+		out.LinkIntegrity = inspectEventLinks(events)
+		if ctx.Err() != nil {
+			refuse("context_canceled")
+		}
+	}
 }
 
 func inspectStableFile(dir, file *os.File, name string, before os.FileInfo) bool {
