@@ -30,12 +30,26 @@ const (
 )
 
 type Retrieval struct {
-	Query       string  `json:"query,omitempty"`
-	Ranker      string  `json:"ranker,omitempty"`
-	Score       float64 `json:"score,omitempty"`
-	ScoreSource string  `json:"score_source,omitempty"`
-	Rank        int     `json:"rank,omitempty"`
-	Candidates  int     `json:"candidates,omitempty"`
+	Query        string        `json:"query,omitempty"`
+	Ranker       string        `json:"ranker,omitempty"`
+	Score        float64       `json:"score,omitempty"`
+	ScoreSource  string        `json:"score_source,omitempty"`
+	Rank         int           `json:"rank,omitempty"`
+	Candidates   int           `json:"candidates,omitempty"`
+	RankingTrace *RankingTrace `json:"ranking_trace,omitempty"`
+}
+
+// RankingTrace describes the selected search algorithm. The embedding ranker
+// can include keyword fallback for entries without vectors; it does not attest
+// that every returned entry was scored by cosine or that a provider was reached.
+// Absence means legacy/unknown provenance, distinct from an explicit no-attempt.
+type RankingTrace struct {
+	ConfiguredBackend string `json:"configured_backend"`
+	Attempted         bool   `json:"attempted"`
+	EffectiveRanker   string `json:"effective_ranker"`
+	FallbackReason    string `json:"fallback_reason,omitempty"`
+	AlgorithmRevision string `json:"algorithm_revision"`
+	ModelRevision     string `json:"model_revision"`
 }
 
 type Ref struct {

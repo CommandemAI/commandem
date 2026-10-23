@@ -77,6 +77,14 @@ func appendSeedContext(m *contextmanifest.Manifest, capture turnContextCapture, 
 	m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "memory_seed",
 		"commandem:cross-project-memory", capture.Memory.Text, capture.Project, role.Account, "mission", nil))
 	query, _ := secrets.Redact(capture.FirstTask)
+	var rankingTrace *contextmanifest.RankingTrace
+	if trace := capture.Memory.Trace; trace != nil {
+		rankingTrace = &contextmanifest.RankingTrace{
+			ConfiguredBackend: trace.ConfiguredBackend, Attempted: trace.Attempted,
+			EffectiveRanker: trace.EffectiveRanker, FallbackReason: trace.FallbackReason,
+			AlgorithmRevision: trace.AlgorithmRevision, ModelRevision: trace.ModelRevision,
+		}
+	}
 	for i, candidate := range capture.Memory.Candidates {
 		state, exclusion := "considered", "not_selected"
 		if i < len(capture.Memory.Delivered) {
@@ -86,7 +94,7 @@ func appendSeedContext(m *contextmanifest.Manifest, capture turnContextCapture, 
 			"memory:"+candidate.ID, revision([]byte(candidate.Text)), candidate.Project, role.Account,
 			"allowed", "mission", exclusion, len([]byte(candidate.Text)),
 			&contextmanifest.Retrieval{Query: query, Ranker: capture.Memory.Ranker,
-				Score: candidate.Score, Rank: i + 1, Candidates: len(capture.Memory.Candidates)},
+				Score: candidate.Score, Rank: i + 1, Candidates: len(capture.Memory.Candidates), RankingTrace: rankingTrace},
 			&contextmanifest.Ref{Kind: "memory", ID: candidate.ID, URL: "commandem://memory/" + candidate.ID}))
 	}
 }
