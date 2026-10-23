@@ -161,6 +161,7 @@ func opGateSetFutureSchema(t *testing.T, id string) {
 
 func TestOpMissionGateFutureSchemaRefusedBeforeProvider(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	opGateFixtureProject(t, "gatefuture", "m-0000000a", "file-a.txt", "")
 	id, _ := opGateStage(t)
 	if code, out := execVerb(t, "op", "start", id, "--yes", "--json"); code != 0 {

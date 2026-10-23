@@ -154,6 +154,7 @@ func opDecodeOperation(t *testing.T, out string) operation.Operation {
 // at once.
 func TestOpStartExecuteDispatchesAndAdvancesStages(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	dirA := opGitProject(t, "proja", `check_command = "true"
 
 [op]
@@ -248,6 +249,7 @@ depends_on = ["proja@m-0000000a"]
 // never dispatched on the unfinished dependency.
 func TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent(t *testing.T) {
 	opDispatchFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	opGitProject(t, "proja", `check_command = "test -f file-a.txt"
 
 [op]
@@ -289,9 +291,11 @@ depends_on = ["proja@m-0000000a"]
 		t.Fatalf("expected a 2-stage dependency-ordered plan: %s", out)
 	}
 
-	// op start --execute itself may exit nonzero (the agent errored) -- the
-	// assertions below are what actually matter, so don't gate on code here.
-	execVerbStdout(t, "op", "start", id, "--execute", "--yes", "--json")
+	// Preserve the scheduler diagnostic without gating on exit: a crashed
+	// provider legitimately returns nonzero, and the state assertions below
+	// remain the outcome contract.
+	code, out = execVerb(t, "op", "start", id, "--execute", "--yes", "--json")
+	t.Logf("scheduler exit %d: %s", code, out)
 
 	final := opShowOperation(t, id)
 	if final.Status != operation.StatusDegraded {
@@ -351,6 +355,7 @@ func gitLog(t *testing.T, dir string) string {
 // the real dispatch that follows lands in awaiting_review, never merged.
 func TestOpStartResumeHonorsManualOverride(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	dir := opGitProject(t, "demo", `check_command = "true"
 
 [op]
@@ -414,6 +419,7 @@ status = "now"
 // fake claude so a refusal that still somehow dispatched would be caught.
 func TestOpStartResumeRefusesAutoIntegrateWidening(t *testing.T) {
 	opDispatchFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	opGitProject(t, "demo", `check_command = "test -f file-a.txt"
 
 [op]
@@ -471,6 +477,7 @@ status = "now"
 // status string.
 func TestOpStartExecuteKillSentinelStopsDispatch(t *testing.T) {
 	opDispatchFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	opGitProject(t, "demo", `check_command = "test -f file-a.txt"
 
 [op]
@@ -535,6 +542,7 @@ status = "now"
 // -- until the owner explicitly runs `op integrate --execute`.
 func TestOpStartExecuteManualPrefThenManualIntegrate(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	dir := opGitProject(t, "demo", `check_command = "true"
 
 [op]
@@ -657,6 +665,7 @@ status = "now"
 // the way, the same gap AgentRun/Receipt had everywhere before this Mission.
 func TestOpStartExecuteCarriesLaneMissionRefOntoReceipt(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	dir := opGitProject(t, "proja", `check_command = "true"
 
 [op]

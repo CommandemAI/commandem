@@ -1213,7 +1213,9 @@ Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERAT
 
 | flag | meaning |
 |---|---|
+| `--account` | op adjust route: exact registered Profile; empty resets to the project role. |
 | `--add-lane` | op adjust: add a lane ("<project>=<task>") to --stage-index, which must not have dispatched yet. |
+| `--agent` | op adjust route: Claude or Codex; an empty value resets to the project role. |
 | `--all` | op ls: list every operation. |
 | `--auto-integrate` | op start: force AUTO-MERGE for this operation even if the global op_auto_integrate preference is "manual" (frozen at authorization only -- refused on an already-authorized op; widening must happen at a fresh `op start`). |
 | `--avg-cost` | op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses). |
@@ -1221,10 +1223,13 @@ Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERAT
 | `--drop-lane` | op adjust: mark a still-pending lane id skipped. |
 | `--execute` | op start: authorize AND dispatch now, rather than only persisting the draft as scheduled. op integrate: actually run the integrator (default previews only). A landed stage fast-forward-merges in the project's PRIMARY checkout, which fires that repo's post-merge hook (e.g. `make install`); a stacking merge in the scratch worktree also fires post-commit memory capture. |
 | `--fanout` | op plan: per-stage concurrency recorded on the plan; op start's dispatch bounds to this (clamped by the fleet-wide fan-out ceiling). |
+| `--if-route-revision` | op adjust route: current opaque lane route_revision, required to reject stale edits. |
 | `--json` | Emit a named JSON object. |
+| `--lane` | op adjust: edit the route of this exact draft lane ID. |
 | `--manual` | op start: force MANUAL review for this operation even if the global default is auto-merge. Frozen at authorization, but also honored when resuming an already-authorized op (--manual only ever narrows, the safe direction). |
 | `--md` | op report: render as Markdown (reserved; currently same as text). |
 | `--mission` | op plan: exact Project@m-id selection; repeat for multiple Missions. Narrows existing [op] opt-in before gate/study resolution; never adds dependencies or dispatches. |
+| `--model` | op adjust route: exact selector from this Profile's local model catalog. |
 | `-n, --n` | op ls: maximum operations to list (0 = all). |
 | `--name` | op plan: override the proposed operation's display name. |
 | `--runs-per-week` | op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base). |

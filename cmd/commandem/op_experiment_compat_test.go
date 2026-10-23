@@ -1,7 +1,10 @@
 package main
 
-// Compatibility opposites also use existing APIs and can run before treatment.
+// Registered metadata remains optional for ordinary preparation. The approved
+// routing contract now refuses unregistered projects at authorization; these
+// cases preserve both the supersession and the healthy metadata advisory.
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -29,15 +32,32 @@ func TestOpUnboundStartPreservesMissingMetadataCompatibility(t *testing.T) {
 				if _, err := registry.Register(registry.ProjectConfig{Name: "ordinary-project", WorkingDir: t.TempDir()}); err != nil {
 					t.Fatal(err)
 				}
+				opRouteFixturePrivateClaudeCatalog(t)
 			}
 			op := operation.New("ordinary operation", "2026-W42", time.Now())
 			op.Stages = []operation.Stage{{Index: 0, Lanes: []operation.Lane{{ID: "s0-l1", Project: "ordinary-project", MissionRef: "ordinary-project@m-0000000a", Task: "Ordinary preparation", State: operation.LanePlanned}}}}
 			if err := operation.Open().Create(op); err != nil {
 				t.Fatal(err)
 			}
+			before := opGateCompatBytes(t, op.ID)
 			code, out := execVerb(t, "op", "start", op.ID, "--yes", "--json")
+			if !registered {
+				if code == 0 {
+					t.Errorf("unregistered project must refuse at authorization: %s", out)
+				}
+				for _, required := range []string{"ordinary-project", "re-register", "replan"} {
+					if !strings.Contains(strings.ToLower(out), required) {
+						t.Errorf("missing-project refusal omits project/action %q: %s", required, out)
+					}
+				}
+				if after := opGateCompatBytes(t, op.ID); !bytes.Equal(before, after) {
+					t.Error("unregistered refusal changed durable operation bytes/status/events")
+				}
+				opExperimentAssertNoDispatch(t, marker)
+				return
+			}
 			if code != 0 {
-				t.Fatalf("unbound ordinary work gained a metadata prerequisite: %d %s", code, out)
+				t.Fatalf("registered unbound ordinary work gained a metadata prerequisite: %d %s", code, out)
 			}
 			loaded, err := operation.Open().Load(op.ID)
 			if err != nil {
@@ -45,6 +65,9 @@ func TestOpUnboundStartPreservesMissingMetadataCompatibility(t *testing.T) {
 			}
 			if loaded.Status != operation.StatusScheduled {
 				t.Errorf("ordinary status=%s; want scheduled", loaded.Status)
+			}
+			if !strings.Contains(out, "study_metadata_unavailable") {
+				t.Errorf("registered missing-metadata success lost its named advisory: %s", out)
 			}
 			opExperimentAssertNoDispatch(t, marker)
 		})
@@ -106,6 +129,7 @@ func TestOpUnboundMetadataAdvisoryJSONIsNamed(t *testing.T) {
 	if _, err := registry.Register(registry.ProjectConfig{Name: "ordinary-project", WorkingDir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
+	opRouteFixturePrivateClaudeCatalog(t)
 	op := operation.New("ordinary operation", "2026-W42", time.Now())
 	op.Stages = []operation.Stage{{Index: 0, Lanes: []operation.Lane{{ID: "s0-l1", Project: "ordinary-project", MissionRef: "ordinary-project@m-0000000a", Task: "Ordinary preparation", State: operation.LanePlanned}}}}
 	if err := operation.Open().Create(op); err != nil {

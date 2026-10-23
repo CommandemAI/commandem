@@ -55,7 +55,7 @@ func TestOpPlanDispatchesNothingAndStartAuthorizesOnly(t *testing.T) {
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake}
+	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake, "CLAUDE_CONFIG_DIR=" + opE2EPrivateRouteCatalog(t, c)}
 
 	planOut, planErr, code := c.runEnv(env, "op", "plan", "--stage", "--json")
 	if code != 0 {
@@ -274,7 +274,7 @@ func TestOpStartExecuteDispatchesThroughTheRealBinary(t *testing.T) {
 	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	env := []string{"COMMANDEM_CLAUDE_BIN=" + fake, "CLAUDE_CONFIG_DIR=" + opE2EPrivateRouteCatalog(t, c), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
 
 	// Repo health is deliberately green on unchanged trunk. Mission proof
 	// comes only from the separately authored, reviewed and preflighted gate.

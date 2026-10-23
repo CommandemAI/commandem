@@ -62,6 +62,9 @@ type SubResult struct {
 	QuotaResetAt       string   `json:"quota_reset_at,omitempty"`
 	ReadOnlyBase       string   `json:"read_only_base,omitempty"`
 	ReadOnlyDivergence []string `json:"read_only_divergence,omitempty"`
+	// RouteEscalationRefusals counts worker requests outside a frozen Operation route.
+	RouteEscalationRefusals  int    `json:"route_escalation_refusals,omitempty"`
+	RouteConfigurationSource string `json:"route_configuration_source,omitempty"`
 }
 
 // Config bounds the fan-out.

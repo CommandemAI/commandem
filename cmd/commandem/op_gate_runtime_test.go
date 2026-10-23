@@ -28,6 +28,7 @@ func opGateFakeProvider(t *testing.T, change bool) (string, string) {
 
 func TestOpMissionGateAutoIntegrationUsesOutcome(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	root := opGateFixtureProject(t, "gateauto", "m-0000000a", "file-a.txt", "")
 	contract := opGateFixtureContract(t, root, "gateauto", "m-0000000a", "outcome.json", "test -f file-a.txt")
 	before := opGateGit(t, root, "rev-parse", "HEAD")
@@ -88,6 +89,7 @@ func TestOpMissionGateAutoIntegrationUsesOutcome(t *testing.T) {
 
 func TestOpMissionGateMissingIsReviewOnly(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	root := opGateFixtureProject(t, "gatemissing", "m-0000000a", "file-a.txt", "")
 	opGateFixtureProject(t, "gatechild", "m-0000000b", "file-b.txt", "gatemissing@m-0000000a")
 	before := opGateGit(t, root, "rev-parse", "HEAD")
@@ -118,6 +120,7 @@ func TestOpMissionGateMissingIsReviewOnly(t *testing.T) {
 
 func TestOpMissionGateNoOpNeverAdvances(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	root := opGateFixtureProject(t, "gatenoop", "m-0000000a", "file-a.txt", "")
 	opGateFixtureContract(t, root, "gatenoop", "m-0000000a", "outcome.json", "test -f file-a.txt")
 	opGateFixtureProject(t, "gatechild", "m-0000000b", "file-b.txt", "gatenoop@m-0000000a")

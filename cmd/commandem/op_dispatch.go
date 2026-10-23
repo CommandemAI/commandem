@@ -46,7 +46,7 @@ func opResolveRegistryProject(name string) (registry.ProjectConfig, error) {
 			return p, nil
 		}
 	}
-	return registry.ProjectConfig{}, fmt.Errorf("lane project %q no longer resolves in the registry: %w", name, registry.ErrNotRegistered)
+	return registry.ProjectConfig{}, fmt.Errorf("lane project %q no longer resolves in the registry; re-register the project or replan: %w", name, registry.ErrNotRegistered)
 }
 
 // opDispatchStage dispatches every still-LanePlanned lane of stage idx with a
@@ -68,6 +68,9 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 	if _, err := opCheckExperimentIntents(o, stageIdx); err != nil {
 		return nil, nil, err
 	}
+	if err := opCheckRouteBindings(o, stageIdx); err != nil {
+		return nil, nil, err
+	}
 	stage := &o.Stages[stageIdx]
 	var lanes []operation.Lane
 	var assignments []projectAssignment
@@ -86,10 +89,7 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 		// as a per-assignment initialWorkerRoute override rather than one
 		// shared acrossRunOpts.missionRef for the whole stage (lanes in one
 		// stage can belong to different Missions).
-		var route *initialWorkerRoute
-		if lane.MissionRef != "" {
-			route = &initialWorkerRoute{missionRef: lane.MissionRef}
-		}
+		route := &initialWorkerRoute{missionRef: lane.MissionRef, frozen: lane.AuthorizedRoute, gate: lane.GateContract}
 		assignments = append(assignments, projectAssignment{proj: proj, task: lane.Task, route: route})
 	}
 	if len(assignments) == 0 {
@@ -185,6 +185,7 @@ func opApplyDispatchResults(operationID string, stageIdx int, lanes []operation.
 			lane.Reason = res.Reason
 			lane.RunID = res.RunID
 			lane.Err = res.Err
+			lane.RouteEscalationRefusals = res.RouteEscalationRefusals
 		}
 		op.AppendEvent(operation.Event{At: now, Kind: operation.EventStageDispatched, StageIndex: &stageIdx,
 			Detail: fmt.Sprintf("%d lane(s) dispatched", len(lanes)), Actor: "scheduler"})
