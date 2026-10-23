@@ -23205,6 +23205,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-c5cd6172"
     title = "Integrate the qualified window workspace selector and record delivery separately"
 
+  [[mission.task]]
+    id = "t-598fbb0b"
+    title = "Verify persisted workspace changes across real fresh snapshots in one process"
+    done = true
+
   [[mission.comment]]
     text = "Owner-priority continuation after composer/media delivery. Whole bc89897d adopted after accepted e7/908 ancestry and source review; no shipped prerequisites are replayed. External R3 four-method existing-API baseline is source-reviewed but UNCOMPILED/UNRUN: one healthy configured path, completed-zero-workspace path-change and exit23 controls, nil-first-task explicitly INCONCLUSIVE. Preserve 5s/2s bounds, retained argv/payload/PID ledger and source bytes; native through canonical FIFO only. No selection treatment until qualified evidence; ordinary links/privacy review remain a separate precision task."
     at = "2026-10-23T00:17:30Z"
@@ -23220,6 +23225,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Source qualification complete, not installed: exact49 native identities in candidate-matching-r2 passed48 with one explicit nil-arm INCONCLUSIVE skip, zero failures, natural0/61.473s. Productioned223f0b/test4b9a290c unchanged through ownedgroup closure. The two baseline defects now pass; exact clear0/23, fixed failure feedback, held old-path result suppression, actual disabled row/create entry and one use invocation also passed. R1 observer protocol-cast INVALID and cleanup97 remain retained; only observer access changed for R2. Source guards cannot undo a running CLI command, and effective stream/sidebar scope remains separately limited by environment overrides and fetch completion. Normal hooks and coordinator integration/delivery remain pending; parent stays now."
     at = "2026-10-23T01:58:05Z"
+
+  [[mission.comment]]
+    text = "Coordinator integrated the qualified selector as d37a5684 (cherry of67c5347c). Normal commit gates had passed; no separate new installed-app or effective-sidebar receipt is claimed. Coordinator approved one additional Go-test-only filesystem verification: persist disjoint workspaceA thenB and call real FetchFreshWithOptions twice in the same process/options; check exact saved records, scoped singleton results and full2-project cache each time. New private-root/emptyPATH test authored and source-reviewed; compilation and actual results pending. No product hook, new format, provider, socket, UI run or owner-state access."
+    at = "2026-10-23T02:13:53Z"
+
+  [[mission.comment]]
+    text = "Approved snapshot verification now passed once normally and once under the race detector: exact TestFetchFreshWithOptionsRereadsPersistedWorkspaceBetweenCalls, no skips/failures/race report. Both verbose logs witness scope-a returning SyntheticAlpha then scope-b returning SyntheticBeta, while each fresh call leaves the full SyntheticAlpha+SyntheticBeta cache intact; exact saved definitions/members/active checked in both phases. Same process/context/options with no between-phase invalidation/reset; private support/home/provider roots and owned empty PATH. Source57dc03aa remained unchanged, natural external exits8.398s/14.396s and ownedgroups absent. This verifies the existing backend contract, not a new product defect or live stream/sidebar latency; no product code changed. Normal commit and coordinator integration remain separate; parent stays now."
+    at = "2026-10-23T02:17:56Z"
 
 [[mission]]
   id = "m-18138eb1"
