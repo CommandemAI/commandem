@@ -23187,9 +23187,39 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-9a1ead44"
   title = "Diagnose workspace selection that does not take effect"
-  status = "next"
-  note = "Owner report2026-10-22: cannot select workspaces. Requested investigation after the current composer/screenshot work. No mechanism assumed and no selection fix started. Trace the actual desktop selector, selection identity and delivered callback/state transition with a failing-first scripted control; preserve workspace identity, drafts, sessions and unrelated concurrent work."
+  status = "now"
+  note = "Owner could not select workspaces. Qualified synthetic mounted controls reproduced an unkeyed CLI-path load and optimistic success after exit23. Window-only source repair now passed48 native checks with one explicit inconclusive skip; normal commit, coordinator integration and delivery remain separate. Preserve workspace identity, unrelated drafts/sessions and legacy-menu/create boundaries."
   issue = 0
+
+  [[mission.task]]
+    id = "t-09596520"
+    title = "Qualify the mounted workspace selector with finite fake-CLI reload and failed-selection controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-17a2b2ec"
+    title = "Repair and qualify window workspace reload and truthful selection outcomes"
+    done = true
+
+  [[mission.task]]
+    id = "t-c5cd6172"
+    title = "Integrate the qualified window workspace selector and record delivery separately"
+
+  [[mission.comment]]
+    text = "Owner-priority continuation after composer/media delivery. Whole bc89897d adopted after accepted e7/908 ancestry and source review; no shipped prerequisites are replayed. External R3 four-method existing-API baseline is source-reviewed but UNCOMPILED/UNRUN: one healthy configured path, completed-zero-workspace path-change and exit23 controls, nil-first-task explicitly INCONCLUSIVE. Preserve 5s/2s bounds, retained argv/payload/PID ledger and source bytes; native through canonical FIFO only. No selection treatment until qualified evidence; ordinary links/privacy review remain a separate precision task."
+    at = "2026-10-23T00:17:30Z"
+
+  [[mission.comment]]
+    text = "R3 baseline completed naturally on unchanged bc89897d production: build698.48s, total721.228s, four generic INVALID readiness failures plus four secondary deadline errors. No healthy calibration, intended selector RED or nil skip qualified; no product fix is authorized by this result. Three finite fake list payloads returned0, known fixture children absent and native group absent; stdout buffering/interleaving limits retained in independent GRADE_R3_RUN_R1. Observer inspection found heading recognition omits AXValue used by an existing hosted-popover test; this remains a hypothesis pending one finite phase/owned-AX diagnostic. Source and 5s/2s bounds preserved; no owner app/provider/main mutation."
+    at = "2026-10-23T00:46:10Z"
+
+  [[mission.comment]]
+    text = "Qualified baseline R2 on unchanged bc89897d: exact four methods gave one healthy real selection PASS, path-change stale-list failure, failed-selection false success/final active Atlas after actual exit23, and one explicit nil-arm INCONCLUSIVE skip. Both populated arms witnessed installed Tide within the original5s before opening. Natural1/44.746s, source/group closure exact; independent grade10c74e689525 retained. Earlier compile/readiness/AX-invalid negatives remain. Window-only candidate now keys loads by CLI path, awaits use results, guards originating listing and pending selection; matching tests PENDING. Existing empty-active first-open, legacy menu/create sequencing, running-child cancellation and effective stream scope remain unqualified."
+    at = "2026-10-23T01:37:18Z"
+
+  [[mission.comment]]
+    text = "Source qualification complete, not installed: exact49 native identities in candidate-matching-r2 passed48 with one explicit nil-arm INCONCLUSIVE skip, zero failures, natural0/61.473s. Productioned223f0b/test4b9a290c unchanged through ownedgroup closure. The two baseline defects now pass; exact clear0/23, fixed failure feedback, held old-path result suppression, actual disabled row/create entry and one use invocation also passed. R1 observer protocol-cast INVALID and cleanup97 remain retained; only observer access changed for R2. Source guards cannot undo a running CLI command, and effective stream/sidebar scope remains separately limited by environment overrides and fetch completion. Normal hooks and coordinator integration/delivery remain pending; parent stays now."
+    at = "2026-10-23T01:58:05Z"
 
 [[mission]]
   id = "m-18138eb1"

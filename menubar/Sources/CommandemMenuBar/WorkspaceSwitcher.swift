@@ -24,10 +24,16 @@ enum WorkspaceStore {
     /// Reads the workspaces + the active name (nil path or a decode failure
     /// yields an empty list, not a crash -- degrade, don't blank the menu).
     static func list(commandemPath: String?) async -> (items: [WorkspaceInfo], active: String) {
+        await read(commandemPath: commandemPath) ?? ([], "")
+    }
+
+    /// The window selector must distinguish an unavailable listing from a
+    /// successfully loaded empty workspace. Keep the legacy menu's fallback.
+    fileprivate static func read(commandemPath: String?) async -> (items: [WorkspaceInfo], active: String)? {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["workspace", "ls", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
               let parsed = try? JSONDecoder().decode(WorkspaceList.self, from: data) else {
-            return ([], "")
+            return nil
         }
         return (parsed.workspaces ?? [], parsed.active ?? "")
     }
@@ -96,39 +102,63 @@ struct WorkspacePopoverButton: View {
     @State private var creating = false
     @State private var newName = ""
     @State private var picked: Set<String> = []
+    @State private var loadedPath: String?
+    @State private var loadID: UUID?
+    @State private var loading = false
+    @State private var loadFailed = false
+    @State private var pendingSelection: UUID?
+    @State private var selectionTask: Task<Void, Never>?
+
+    private var hasCurrentListing: Bool {
+        loadedPath != nil && loadedPath == model.commandemPath && !loading
+    }
+    private var currentActive: String { hasCurrentListing ? active : "" }
 
     var body: some View {
         Button { show.toggle() } label: {
-            Image(systemName: active.isEmpty ? "rectangle.3.group" : "rectangle.3.group.fill")
+            Image(systemName: currentActive.isEmpty ? "rectangle.3.group" : "rectangle.3.group.fill")
         }
-        .help(active.isEmpty ? "Workspaces (scope the sidebar to a project set)"
-                             : "Workspace: \(active) — click to switch")
-        .task { await reload() }
+        .help(currentActive.isEmpty ? "Workspaces (scope the sidebar to a project set)"
+                                    : "Workspace: \(currentActive) — click to switch")
+        .task(id: model.commandemPath) { await reload() }
+        .onDisappear {
+            loadID = nil
+            cancelSelection()
+        }
         .popover(isPresented: $show, arrowEdge: .bottom) {
             popoverBody.frame(width: 300)
         }
     }
 
     @ViewBuilder private var popoverBody: some View {
+        let listingID = loadID
+        let listingPath = loadedPath
         VStack(alignment: .leading, spacing: 6) {
             Text("Workspaces").font(.headline)
-            row(label: "All projects", checked: active.isEmpty) {
-                CommandemDispatch.workspaceUse(commandemPath: model.commandemPath, name: "")
-                active = ""; model.flash("All projects"); show = false
+            if loading {
+                Text("Loading workspaces…").font(.caption).foregroundStyle(.secondary)
+            } else if loadFailed {
+                Text("Couldn't load workspaces.").font(.caption).foregroundStyle(.secondary)
+                Button("Retry") { Task { await reload() } }
             }
-            if !items.isEmpty { Divider() }
-            ForEach(items) { w in
+            row(label: "All projects", checked: hasCurrentListing && active.isEmpty) {
+                selectWorkspace("", from: listingID, path: listingPath)
+            }
+            if hasCurrentListing && !items.isEmpty { Divider() }
+            ForEach(hasCurrentListing ? items : []) { w in
                 row(label: "\(w.name)  (\(w.count))",
                     checked: active.caseInsensitiveCompare(w.name) == .orderedSame) {
-                    CommandemDispatch.workspaceUse(commandemPath: model.commandemPath, name: w.name)
-                    active = w.name; model.flash("Workspace: \(w.name)"); show = false
+                    selectWorkspace(w.name, from: listingID, path: listingPath)
                 }
             }
             Divider()
-            if creating { createForm } else {
-                Button { creating = true } label: {
+            if creating { createForm.disabled(pendingSelection != nil) } else {
+                Button {
+                    guard pendingSelection == nil else { return }
+                    creating = true
+                } label: {
                     Label("New workspace…", systemImage: "plus")
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).disabled(pendingSelection != nil)
             }
         }
         .padding(12)
@@ -141,6 +171,7 @@ struct WorkspacePopoverButton: View {
                 Text(label); Spacer()
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
+        .disabled(!hasCurrentListing || pendingSelection != nil)
     }
 
     @ViewBuilder private var createForm: some View {
@@ -162,6 +193,7 @@ struct WorkspacePopoverButton: View {
                 Button("Cancel") { creating = false; newName = ""; picked = [] }
                 Spacer()
                 Button("Create & activate") {
+                    guard pendingSelection == nil else { return }
                     let n = newName.trimmingCharacters(in: .whitespaces)
                     guard !n.isEmpty, !picked.isEmpty else { return }
                     CommandemDispatch.workspaceCreate(commandemPath: model.commandemPath,
@@ -177,9 +209,58 @@ struct WorkspacePopoverButton: View {
         }
     }
 
-    private func reload() async {
-        let (i, a) = await WorkspaceStore.list(commandemPath: model.commandemPath)
-        items = i; active = a
+    private func cancelSelection() {
+        pendingSelection = nil
+        selectionTask?.cancel()
+        selectionTask = nil
+    }
+
+    private func selectWorkspace(_ name: String, from listingID: UUID?, path: String?) {
+        guard hasCurrentListing, pendingSelection == nil,
+              let listingID, listingID == loadID,
+              let path, path == loadedPath, path == model.commandemPath,
+              name.isEmpty || items.contains(where: { $0.name == name }) else { return }
+        let request = UUID()
+        pendingSelection = request
+        selectionTask = Task { @MainActor in
+            guard !Task.isCancelled, pendingSelection == request,
+                  loadID == listingID, loadedPath == path, model.commandemPath == path else { return }
+            let arguments = name.isEmpty ? ["workspace", "use", "--clear"] : ["workspace", "use", name]
+            let result = await CommandemExec.capture(commandemPath: path, arguments)
+            // Cancellation invalidates publication, not the capture's child.
+            // Never publish a result into a different CLI's workspace list.
+            guard !Task.isCancelled, pendingSelection == request,
+                  loadID == listingID, loadedPath == path, model.commandemPath == path else { return }
+            pendingSelection = nil
+            selectionTask = nil
+            guard result.ok else {
+                model.flash("Couldn't switch workspace. Try again.")
+                return
+            }
+            active = name
+            model.flash(name.isEmpty ? "All projects" : "Workspace: \(name)")
+            show = false
+        }
+    }
+
+    @MainActor private func reload() async {
+        let path = model.commandemPath
+        let request = UUID()
+        loadID = request
+        cancelSelection()
+        loadedPath = nil
+        loading = true
+        loadFailed = false
+        let listing = await WorkspaceStore.read(commandemPath: path)
+        guard !Task.isCancelled, loadID == request, model.commandemPath == path else { return }
+        loading = false
+        guard let listing, let path else {
+            loadFailed = true
+            return
+        }
+        items = listing.items
+        active = listing.active
+        loadedPath = path
     }
 }
 
