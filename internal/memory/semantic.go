@@ -17,17 +17,18 @@ const (
 	recencyWeight       = 0.02 // tiebreaker weight; relevance stays primary
 )
 
-// rankSemantic scores pool against a query embedding: cosine for entries that
-// HAVE an embedding, a low term-overlap fallback for those that don't (so an
-// entry recorded before embeddings were configured still appears, ranked below
-// real semantic matches). Pure -- no network -- so it is unit-tested with
-// fixture vectors. After `recall --reindex` every entry has an embedding and
-// this is pure cosine.
+// rankSemantic is the pure vector-ranking helper. Production retrieval adds
+// namespace admission through rankSemanticWithAdmission. Invalid vectors use
+// the existing low term-overlap fallback, preserving the original Entry bytes.
 func rankSemantic(pool []Entry, qv []float32, terms []string, now time.Time, limit int) []Scored {
+	return rankSemanticWithAdmission(pool, qv, terms, now, limit, nil)
+}
+
+func rankSemanticWithAdmission(pool []Entry, qv []float32, terms []string, now time.Time, limit int, admit func(Entry) bool) []Scored {
 	var scored []Scored
 	for _, e := range pool {
 		var s float64
-		if len(e.Embedding) > 0 {
+		if ValidateVector(qv, 0) == nil && ValidateVector(e.Embedding, len(qv)) == nil && (admit == nil || admit(e)) {
 			c := cosine(qv, e.Embedding)
 			if c < semanticFloor {
 				continue // unrelated; drop
@@ -56,6 +57,38 @@ func rankSemantic(pool []Entry, qv []float32, terms []string, now time.Time, lim
 	return scored
 }
 
+// Missing vectors already use lexical fallback. Retained vectors that cannot
+// be compared need an explicit rebuild, not a guessed namespace or zero score.
+func embeddingEntryFallbackReason(e Entry, querySpace EmbeddingSpace) string {
+	if len(e.Embedding) == 0 {
+		return ""
+	}
+	if ValidateVector(e.Embedding, 0) != nil {
+		return "invalid_row_embedding"
+	}
+	if e.EmbeddingSpace == nil || !e.EmbeddingSpace.Compatible(*e.EmbeddingSpace) {
+		return "unknown_embedding_namespace"
+	}
+	if ValidateVector(e.Embedding, e.EmbeddingSpace.Dimensions) != nil {
+		return "invalid_row_embedding"
+	}
+	if !querySpace.Compatible(*e.EmbeddingSpace) {
+		return "incompatible_embedding_namespace"
+	}
+	return ""
+}
+
+func embeddingPoolFallbackReason(pool []Entry, space EmbeddingSpace) string {
+	priority := map[string]int{"": 0, "incompatible_embedding_namespace": 1, "unknown_embedding_namespace": 2, "invalid_row_embedding": 3}
+	reason := ""
+	for _, e := range pool {
+		if candidate := embeddingEntryFallbackReason(e, space); priority[candidate] > priority[reason] {
+			reason = candidate
+		}
+	}
+	return reason
+}
+
 // recencyNorm is 1 for a just-now entry decaying linearly to 0 by ~90 days.
 func recencyNorm(t, now time.Time) float64 {
 	d := now.Sub(t).Hours() / 24 / 90
@@ -69,10 +102,10 @@ func recencyNorm(t, now time.Time) float64 {
 }
 
 // cosine is the cosine similarity of two equal-length vectors, in [-1, 1].
-// Mismatched lengths (e.g. an entry embedded by a different model) or a zero
-// vector return 0, so such an entry is simply treated as unrelated.
+// Invalid inputs return 0. Callers must admit namespace compatibility separately;
+// a shared dimension is not evidence that two vectors use the same model.
 func cosine(a, b []float32) float64 {
-	if len(a) != len(b) || len(a) == 0 {
+	if ValidateVector(a, 0) != nil || ValidateVector(b, len(a)) != nil {
 		return 0
 	}
 	var dot, na, nb float64

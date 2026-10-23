@@ -41,8 +41,9 @@ type GraphEdge struct {
 
 // Graph is the node/edge view of the memory store.
 type Graph struct {
-	Nodes []GraphNode `json:"nodes"`
-	Edges []GraphEdge `json:"edges"`
+	Nodes          []GraphNode `json:"nodes"`
+	Edges          []GraphEdge `json:"edges"`
+	RebuildCommand string      `json:"rebuild_command,omitempty"`
 }
 
 // BuildGraph turns entries into a relationship graph: one edge per related pair,
@@ -52,6 +53,10 @@ type Graph struct {
 func BuildGraph(entries []Entry) Graph {
 	g := Graph{Nodes: make([]GraphNode, 0, len(entries))}
 	for _, e := range entries {
+		if len(e.Embedding) > 0 && (e.EmbeddingSpace == nil || !e.EmbeddingSpace.Compatible(*e.EmbeddingSpace) ||
+			ValidateVector(e.Embedding, e.EmbeddingSpace.Dimensions) != nil) {
+			g.RebuildCommand = "commandem recall --reindex"
+		}
 		g.Nodes = append(g.Nodes, GraphNode{
 			ID: e.ID, Project: e.Project, Kind: e.Kind, Text: e.Text, Tags: e.Tags,
 		})
@@ -60,7 +65,13 @@ func BuildGraph(entries []Entry) Graph {
 		for j := i + 1; j < len(entries); j++ {
 			a, b := entries[i], entries[j]
 			if len(a.Embedding) > 0 && len(b.Embedding) > 0 {
-				if c := cosine(a.Embedding, b.Embedding); c >= graphSimilarThreshold {
+				compatible := a.EmbeddingSpace != nil && b.EmbeddingSpace != nil &&
+					a.EmbeddingSpace.Compatible(*b.EmbeddingSpace) &&
+					ValidateVector(a.Embedding, a.EmbeddingSpace.Dimensions) == nil &&
+					ValidateVector(b.Embedding, b.EmbeddingSpace.Dimensions) == nil
+				if !compatible {
+					g.RebuildCommand = "commandem recall --reindex"
+				} else if c := cosine(a.Embedding, b.Embedding); c >= graphSimilarThreshold {
 					g.Edges = append(g.Edges, GraphEdge{From: a.ID, To: b.ID, Kind: "similar", Weight: c})
 					continue
 				}
@@ -113,6 +124,9 @@ func (g Graph) Text() string {
 	}
 	if len(g.Edges) == 0 {
 		b.WriteString("\n(no relationships found -- add more lessons or `recall --reindex` for semantic links)\n")
+	}
+	if g.RebuildCommand != "" {
+		fmt.Fprintf(&b, "\nStored embeddings are unbound, incompatible or invalid; explicitly rebuild with `%s` for compatible semantic links.\n", g.RebuildCommand)
 	}
 	return b.String()
 }

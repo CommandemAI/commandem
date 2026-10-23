@@ -140,7 +140,10 @@ func embedDispatch(ctx context.Context, text string) ([]float32, error) {
 }
 
 // Embed returns the vector for text via the configured backend.
-func Embed(ctx context.Context, text string) ([]float32, error) { return embedFn(ctx, text) }
+func Embed(ctx context.Context, text string) ([]float32, error) {
+	vector, _, err := EmbedWithSpace(ctx, text)
+	return vector, err
+}
 
 func embedRemote(ctx context.Context, text string) ([]float32, error) {
 	base := embedURL()

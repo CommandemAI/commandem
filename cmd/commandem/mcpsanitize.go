@@ -84,10 +84,11 @@ func mcpSanitizeBlock(s string, maxTotal int) string {
 	return mcpTruncate(strings.Join(lines, "\n"), maxTotal)
 }
 
-// mcpLesson strips the embedding vector (hundreds of KB of floats a client
-// has no use for) and redacts + caps the lesson text.
+// mcpLesson strips embedding vectors and their linkable namespace metadata,
+// then redacts and caps lesson text.
 func mcpLesson(e memory.Entry) memory.Entry {
 	e.Embedding = nil
+	e.EmbeddingSpace = nil
 	e.Text = mcpSanitizeBlock(e.Text, mcpMaxLessonBytes)
 	return e
 }

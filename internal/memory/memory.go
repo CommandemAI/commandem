@@ -80,6 +80,10 @@ type Entry struct {
 	// when an embedding model was configured at Add time, or after Reindex).
 	// omitempty keeps the JSONL identical for the term-overlap-only case.
 	Embedding []float32 `json:"embedding,omitempty"`
+	// EmbeddingSpace binds a successfully generated vector to its configured
+	// backend/model namespace and observed dimensions. Legacy vectors remain
+	// unbound until an explicit Reindex; dimensions alone are not compatibility.
+	EmbeddingSpace *EmbeddingSpace `json:"embedding_space,omitempty"`
 }
 
 // path is the single cross-project JSONL store -- one file so retrieval scans
@@ -116,9 +120,16 @@ func Add(e Entry) (Entry, error) {
 	// Best-effort semantic embedding when configured: a failure (server down,
 	// timeout) must never block recording a lesson -- the entry just stays
 	// term-overlap-only until a later Reindex.
+	// Caller-supplied vectors may be retained as unbound data, but Add never
+	// certifies their namespace without an actual successful embedding call.
+	e.EmbeddingSpace = nil
+	if ValidateVector(e.Embedding, 0) != nil {
+		e.Embedding = nil
+	}
 	if EmbedAvailable() {
-		if v, err := Embed(context.Background(), e.Text); err == nil {
+		if v, space, err := EmbedWithSpace(context.Background(), e.Text); err == nil {
 			e.Embedding = v
+			e.EmbeddingSpace = &space
 		}
 	}
 	b, err := json.Marshal(e)
@@ -405,15 +416,26 @@ func searchPoolWithTrace(query string, pool []Entry, limit int) ([]Scored, Searc
 	// falls through to term-overlap -- never an error to the caller.
 	if embedBackend() != "" {
 		trace.Attempted = true
-		qv, eerr := Embed(context.Background(), query)
-		if eerr == nil && len(qv) > 0 {
+		qv, space, eerr := EmbedWithSpace(context.Background(), query)
+		if eerr == nil {
 			trace.EffectiveRanker = "embedding"
-			return rankSemantic(pool, qv, tokenize(query), now, limit), trace, nil
+			trace.FallbackReason = embeddingPoolFallbackReason(pool, space)
+			if trace.FallbackReason != "" {
+				trace.RebuildCommand = "commandem recall --reindex"
+			}
+			return rankSemanticWithAdmission(pool, qv, tokenize(query), now, limit, func(e Entry) bool {
+				return embeddingEntryFallbackReason(e, space) == ""
+			}), trace, nil
 		}
-		if eerr != nil {
-			trace.FallbackReason = "query_embedding_failed"
-		} else {
+		switch {
+		case errors.Is(eerr, ErrEmbeddingEmptyVector):
 			trace.FallbackReason = "empty_query_embedding"
+		case errors.Is(eerr, ErrEmbeddingInvalidVector):
+			trace.FallbackReason = "invalid_query_embedding"
+		case errors.Is(eerr, ErrEmbeddingConfigurationChanged):
+			trace.FallbackReason = "embedding_configuration_changed"
+		default:
+			trace.FallbackReason = "query_embedding_failed"
 		}
 	} else if trace.ConfiguredBackend != "none" {
 		trace.FallbackReason = "embedding_unavailable"
@@ -488,31 +510,73 @@ func Recent(limit int) ([]Entry, error) {
 	return all, nil
 }
 
-// Reindex computes + persists embeddings for every entry that lacks one (e.g.
-// entries recorded before embeddings were configured), upgrading them from the
-// keyword fallback to true semantic ranking. Returns how many were embedded; a
-// no-op (0) when embeddings aren't configured or nothing is missing. Per-entry
-// embed failures are skipped (best-effort). The whole rewrite runs under the
-// store flock so a concurrent Add can't interleave.
+// Reindex incrementally refreshes missing, unbound, incompatible or malformed
+// vectors in the configured namespace. Valid current-namespace rows are a no-op.
+// The namespace describes configuration, not an attested remote model revision.
+// Per-entry failures retain the old evidence without certifying it for retrieval.
+// The whole rewrite runs under the store flock so a concurrent Add can't interleave.
 func Reindex(ctx context.Context) (int, error) {
+	return reindex(ctx, false)
+}
+
+// Rebuild observes the current dimensions with one fixed synthetic probe, then
+// refreshes only missing, unbound, incompatible or malformed stored vectors.
+// The owner's recall --reindex action uses this to repair dimension changes
+// without regenerating already compatible lessons. The probe does not attest
+// remote weights or automatically activate any model.
+func Rebuild(ctx context.Context) (int, error) {
+	return reindex(ctx, true)
+}
+
+const embeddingDimensionProbeText = "commandem embedding dimension probe v1"
+
+func reindex(ctx context.Context, observeDimensions bool) (int, error) {
 	if !EmbedAvailable() {
 		return 0, nil
 	}
+	configured, err := CurrentEmbeddingSpace()
+	if err != nil {
+		return 0, nil
+	}
+	embed := EmbedForSpace(configured)
 	n := 0
-	err := store.WithLock(path(), func() error {
+	err = store.WithLock(path(), func() error {
 		all, err := All()
 		if err != nil {
 			return err
 		}
+		if len(all) == 0 {
+			return nil
+		}
+		if observeDimensions {
+			probe, probeErr := embed(ctx, embeddingDimensionProbeText)
+			if probeErr != nil {
+				return fmt.Errorf("memory: embedding dimension probe failed: %w", probeErr)
+			}
+			observed, spaceErr := configured.WithDimensions(len(probe))
+			if spaceErr != nil {
+				return fmt.Errorf("memory: embedding dimension probe failed: %w", spaceErr)
+			}
+			configured = observed
+			embed = EmbedForSpace(configured)
+		}
 		for i := range all {
-			if len(all[i].Embedding) > 0 {
+			if all[i].EmbeddingSpace != nil && all[i].EmbeddingSpace.Compatible(*all[i].EmbeddingSpace) &&
+				configured.SameConfiguration(*all[i].EmbeddingSpace) &&
+				(!observeDimensions || configured.Compatible(*all[i].EmbeddingSpace)) &&
+				ValidateVector(all[i].Embedding, all[i].EmbeddingSpace.Dimensions) == nil {
 				continue
 			}
-			v, eerr := Embed(ctx, all[i].Text)
+			v, eerr := embed(ctx, all[i].Text)
 			if eerr != nil {
 				continue // best-effort
 			}
+			space, serr := configured.WithDimensions(len(v))
+			if serr != nil {
+				continue
+			}
 			all[i].Embedding = v
+			all[i].EmbeddingSpace = &space
 			n++
 		}
 		if n == 0 {
@@ -522,7 +586,7 @@ func Reindex(ctx context.Context) (int, error) {
 		for _, e := range all {
 			b, merr := json.Marshal(e)
 			if merr != nil {
-				continue
+				return fmt.Errorf("memory: encode reindexed entry: %w", merr)
 			}
 			buf.Write(b)
 			buf.WriteByte('\n')
