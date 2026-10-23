@@ -1060,6 +1060,7 @@ struct SettingsWindowView: View {
         "commandem.feed.hiddenKinds", "commandem.feed.signalOnly",
         "commandem.files.sortMode", "commandem.longUserBubbleStyle",
         "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
+        ResizableSectionsStore.key, // one coalesced section-layout preference
         "commandem.sidebarStatus", "commandem.simpleLayout", "commandem.monitor.scope",
         "commandem.isolateComposer",
         // Significance-filter curation siblings of feed.hiddenKinds/signalOnly
@@ -1120,7 +1121,12 @@ struct SettingsWindowView: View {
 
     private func resetPrefs() {
         let d = TestPrefsOverride.defaults
-        for key in Self.resettableKeys { d.removeObject(forKey: key) }
+        for key in Self.resettableKeys where key != ResizableSectionsStore.key {
+            d.removeObject(forKey: key)
+        }
+        // Clearing disk alone leaves mounted native splitters using cached
+        // fractions. Reset also invalidates pending IO and notifies those hosts.
+        ResizableSectionsStore.shared.reset()
         for key in d.dictionaryRepresentation().keys
             where key.hasPrefix(ChatModelPrefs.defaultKey + ".")
                 || key.hasPrefix(ChatEffortPrefs.defaultKey + ".")

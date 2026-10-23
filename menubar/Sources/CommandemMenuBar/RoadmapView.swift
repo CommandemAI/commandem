@@ -913,6 +913,8 @@ struct RoadmapGlanceView: View {
     /// Hermetic snapshot seam, mirroring RoadmapView's.
     var preview: RoadmapPreview? = nil
     var newsConfiguration: ProjectNewsViewConfiguration? = nil
+    /// Hermetic layout persistence injection; live callers use the shared store.
+    var sectionsStore: ResizableSectionsStore? = nil
 
     @State private var missions: [RoadmapMission] = []
     @State private var campaigns: [RoadmapCampaign] = []
@@ -1127,15 +1129,20 @@ struct RoadmapGlanceView: View {
                     .buttonStyle(.borderless)
                     .help("Hide the roadmap panel")
             }
-            GeometryReader { geometry in
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height)
-                    if (preview == nil || newsConfiguration != nil), newsHeight > 0 {
-                        ProjectNewsRegion(project: project, executable: model.commandemPath,
-                            height: newsHeight, configuration: newsConfiguration)
-                    }
-                    glanceContent
-                }
+            if preview == nil || newsConfiguration != nil {
+                ResizableSections(id: "roadmap.glance", project: project, sections: [
+                    .init(id: "news", title: "Project news", minHeight: 101,
+                          collapsedHeight: ProjectNewsAllocation.compactHeight,
+                          defaultFraction: 0.5, collapsible: true, content: { allocation in
+                        AnyView(ProjectNewsRegion(project: project, executable: model.commandemPath,
+                            height: allocation.height, configuration: newsConfiguration, fillsViewport: true))
+                    }),
+                    .init(id: "roadmap", title: "Roadmap", minHeight: 80,
+                          defaultFraction: 0.5, collapsible: false, content: { _ in AnyView(glanceContent) })
+                ], store: sectionsStore ?? .shared, policy: .projectNews)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                glanceContent
             }
         }
         .padding(Space.md)
@@ -1193,6 +1200,8 @@ struct RoadmapView: View {
     // their own key. nil (fixtures) never responds.
     var findPaneKey: String? = nil
     var newsConfiguration: ProjectNewsViewConfiguration? = nil
+    /// Hermetic layout persistence injection; live callers use the shared store.
+    var sectionsStore: ResizableSectionsStore? = nil
     @State private var missionQuery = ""
     @State private var missionSearchPage = 0
     @FocusState private var missionQueryFocused: Bool
@@ -1491,16 +1500,22 @@ struct RoadmapView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            GeometryReader { geometry in
-                VStack(alignment: .leading, spacing: 0) {
-                    let newsHeight = ProjectNewsAllocation.height(available: geometry.size.height)
-                    if (preview == nil || newsConfiguration != nil), newsHeight > 0 {
-                        ProjectNewsRegion(project: project, executable: model.commandemPath,
-                            height: newsHeight, configuration: newsConfiguration)
-                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
-                    }
-                    content
-                }
+            if preview == nil || newsConfiguration != nil {
+                ResizableSections(id: "roadmap.full", project: project, sections: [
+                    .init(id: "news", title: "Project news", minHeight: 101 + 2 * Space.xs,
+                          collapsedHeight: ProjectNewsAllocation.compactHeight,
+                          defaultFraction: 0.5, collapsible: true, content: { allocation in
+                        AnyView(ProjectNewsRegion(project: project, executable: model.commandemPath,
+                            height: max(0, allocation.height - 2 * Space.xs),
+                            configuration: newsConfiguration, fillsViewport: true)
+                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs))
+                    }),
+                    .init(id: "roadmap", title: "Roadmap", minHeight: 80,
+                          defaultFraction: 0.5, collapsible: false, content: { _ in AnyView(content) })
+                ], store: sectionsStore ?? .shared, policy: .projectNews)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                content
             }
         }
         // The manifest watcher (see RoadmapManifestWatch), and the chat

@@ -5,7 +5,7 @@ enum ProjectNewsAllocation {
     private static let hiddenFloor: CGFloat = 288
     /// Below this, show only the small fixed compact strip.
     private static let compactFloor: CGFloat = 420
-    private static let compactHeight: CGFloat = 48
+    static let compactHeight: CGFloat = 48
     /// `ProjectNewsCard` reads `compact: height < 100` (ProjectNewsRegion.swift)
     /// to decide whether to render the real scrollable news document or a
     /// one-line summary strip with no document at all. ONE point above that
@@ -32,11 +32,21 @@ enum ProjectNewsAllocation {
     /// contradicted the owner's actual ask ("too small, make it half"), so
     /// the simpler, truer-to-half rule stands: `available / 2`, floored only
     /// at `expandedFloor` to stay out of compact mode.
+    enum Tier: Equatable { case hidden, compact, expanded }
+
+    /// Shared with the native resizable host; this classification never reads
+    /// document fitting size and does not overwrite saved expanded shares.
+    static func tier(available: CGFloat) -> Tier {
+        guard available.isFinite, available >= hiddenFloor else { return .hidden }
+        return available < compactFloor ? .compact : .expanded
+    }
+
     static func height(available: CGFloat) -> CGFloat {
-        guard available.isFinite else { return 0 }
-        if available < hiddenFloor { return 0 }
-        if available < compactFloor { return compactHeight }
-        return max(expandedFloor, available / 2)
+        switch tier(available: available) {
+        case .hidden: return 0
+        case .compact: return compactHeight
+        case .expanded: return max(expandedFloor, available / 2)
+        }
     }
 }
 

@@ -23424,4 +23424,40 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Host acceptance (claude-slot3): hashes verified against READY.json. Baseline (SNAPSHOT_ONLY.diff on clean main 12ca46ac) rendered 55a-compact-quota-type showing the chip percentages visibly larger than the weekly-meter percentage, confirming the source-identified 10pt-vs-9pt mismatch. Candidate (CANDIDATE.diff) built clean; swift test --filter over the 10 required classes (CompactQuotaTypographyTests, ComposerWeeklyQuotaMeterTests, CodexQuotaTests, ChatTabHoverCardHostedTests, ChatTabHoverSnapshotProviderTests, ChatHeaderUsageHoverTests, AgentCopyGuardTests, ResetCompletenessTests, RenderStormGuardTests, WireVocabTests) passed 78/78, 0 failures, including all 4 new CompactQuotaTypographyTests methods. make snapshots rendered 378 views; 55a-compact-quota-type now shows matched glyph sizes across chip and weekly-meter percentages for the 55/55, 42/68, 68/42 and missing-weekly rows, and 55-provider-usage-parity's expanded detail rows are visually unchanged with no clipping/overlap. Before/after PNGs saved under orchestration/screens/quotatype/. Not done here: combined app+CLI install, full unfiltered suite, land, or push -- coordinator-owned per host instructions."
     at = "2026-10-23T08:30:43Z"
+
+[[mission]]
+  id = "m-79d32556"
+  design = "docs/design-resizable-sections.md"
+  title = "Reusable native resizable sections: Roadmap and Runner Control"
+  status = "now"
+  note = "Owner approved 2026-10-22: AppKit-owned stacked sections, no GeometryReader sizing, drag-end-only one-store persistence, collapse/reset/keyboard/AX; Roadmap full+Glance then Runner Control. Source-only author lane; native baseline/GREEN, actual geometry/render probe, screenshots and Roadmap soak belong to coordinator host. AppKit still lays out SwiftUI children: no unmeasured hang/performance claim."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-7fb1448a"
+    title = "Qualify frozen full Roadmap, Glance and Runner adoption baseline before treatment"
+
+  [[mission.task]]
+    id = "t-fb962da5"
+    title = "Qualify allocation, persistence, native tracking, keyboard and AX with healthy opposites"
+
+  [[mission.task]]
+    id = "t-45c5d6ec"
+    title = "Measure real frame delivery and bounded rendering in drag-storm probe"
+
+  [[mission.task]]
+    id = "t-c119b331"
+    title = "Review actual Roadmap 700/1100 and Runner screenshots, then Roadmap news soak"
+
+  [[mission.task]]
+    id = "t-5566a216"
+    title = "Integrate accepted source and separately verify authorized delivery"
+
+  [[mission.comment]]
+    text = "Source preparation, 2026-10-22: implemented the approved native split proposal 0429e211 on aa5d63a0 for full Roadmap, Glance and Runner Control, with one interaction-completion store and 29 authored test methods plus five actual-adopter snapshot cases. Isolated actual-component typecheck PASS after correcting one SDK accessibility override; original failed check retained. Native baseline/GREEN, images and Roadmap soak are UNRUN here and delegated to host acceptance. No qualification or delivery task is closed; no install/restart/push/provider call."
+    at = "2026-10-22T18:19:15Z"
+
+  [[mission.comment]]
+    text = "R7 source correction for m-79d32556: retained measured float assertion and AX-return failures; the numeric assertion uses existing frame precision, and a six-phase host diagnostic proved one actual restore dispatch/state/frame change despite false AX return, calibrated by an enabled native button with the same false return. Final test observes one real AX press, restored state/frame parity and fresh private-store persistence. No product solver or action change. Keep original tasks pending until final matching/affected/snapshot/soak requirements and normal commit are accepted; record their actual grades afterward."
+    at = "2026-10-23T08:30:00Z"
 # <<< commandem roadmap <<<

@@ -3695,6 +3695,42 @@ enum Snapshot {
             .preferredColorScheme(.dark)
         }
 
+        // Actual resizable adopters, not standalone news compositions. A
+        // private store guarantees default 0.5 layout; the only executable is
+        // consumed by the injected in-memory news runner. Preview skips the
+        // Roadmap's ordinary manifest/CLI load, and all data is synthetic.
+        do {
+            let suite = "snapshot-resizable-" + UUID().uuidString
+            if let defaults = UserDefaults(suiteName: suite) {
+                let previous = TestPrefsOverride.active
+                TestPrefsOverride.active = defaults
+                defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
+                let store = ResizableSectionsStore(defaults: defaults)
+                let resizedModel = fixtureModel()
+                let executable = "/private/snapshot-resizable-news-only"
+                resizedModel.commandemPath = executable
+                for height: CGFloat in [700, 1100] {
+                    shot("resizable-roadmap-full-\(Int(height))", into: dir,
+                         size: CGSize(width: 720, height: height)) {
+                        RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
+                            newsConfiguration: newsRegionManyRowsFixture(executable: executable), sectionsStore: store)
+                            .defaultAppStorage(defaults)
+                    }
+                    shot("resizable-roadmap-glance-\(Int(height))", into: dir,
+                         size: CGSize(width: 560, height: height)) {
+                        RoadmapGlanceView(project: "Commandem", model: resizedModel, onClose: {}, onOpenFull: {},
+                            preview: rmPreview, newsConfiguration: newsRegionManyRowsFixture(executable: executable),
+                            sectionsStore: store).defaultAppStorage(defaults)
+                    }
+                }
+                let runnerModel = fixtureModel()
+                runnerModel.commandemPath = nil
+                shot("resizable-runner-520", into: dir, size: CGSize(width: 680, height: 520)) {
+                    RunnerPanelView(model: runnerModel, sectionsStore: store).defaultAppStorage(defaults)
+                }
+            }
+        }
+
         trace("21f-roadmap-lanes")
         shot("21f-roadmap-lanes", into: dir, size: CGSize(width: 900, height: 420)) {
             RoadmapLanes(missions: [
