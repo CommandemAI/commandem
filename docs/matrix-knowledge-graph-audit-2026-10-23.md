@@ -159,3 +159,68 @@ provider, reindex lessons, inspect raw owner histories, spend credits, change
 configuration, rebuild the app or install software. The approved research gates
 and existing project/privacy policies remain unchanged. Source follow-ups need
 their own failing controls, bounded scope and measured effect.
+
+## Source-qualified follow-ups, October 23, 2026
+
+The findings above describe the original `951bbd81` audit. These bounded
+follow-ups repair evidence interpretation and compatibility; they do not
+establish real-corpus retrieval benefit or complete continuous learning.
+Combined acceptance and delivery must be read from their own receipts rather
+than inferred from this audit's historical status query.
+
+- **File evidence:** Matrix now admits a manifest file reference only when the
+  entry is explicitly delivered, allowed and without an exclusion. Merely
+  discoverable guidance no longer produces an observed-file relation or a
+  `SharedFile` feature. Original availability and context records remain.
+  Here delivery does not prove a provider read, edited or successfully used a
+  file. The materialized graph has an independent evidence revision; the
+  central index reader drops incompatible projections while retaining source
+  inventory and tombstones. This also protects transition consumers that read
+  projections directly. Cached graph inspection can rebuild from inventory
+  without scanning transcripts, while a bridge preview can require refresh.
+  See [file-evidence admission](matrix-file-evidence-admission.md).
+- **Learned artifact compatibility:** live model load/save admission now requires
+  the current schema and feature revision, seven finite weights and a usable
+  version identifier. Incompatible active artifacts cannot alter deterministic
+  input scores or replace a valid saved model. Explicit rollback can deactivate
+  legacy artifacts without inventing their feature provenance. Compatibility
+  does not attest training data, quality or evaluation, and this boundary alone
+  does not invalidate historical learned graph caches. See
+  [artifact admission](matrix-learned-artifact-admission.md).
+- **Memory seed provenance:** the peer's `5b4ecabc` follow-up records the actual
+  retrieval branch and a bounded fallback cause instead of labeling lexical
+  fallback as configured embedding retrieval. Opposite fake-backend controls
+  distinguish semantic and lexical winners; persisted nonempty seed metadata
+  retains that trace without endpoint or raw backend errors. Empty/error
+  captures remain in-memory when no seed row exists. The embedding-branch trace
+  describes the existing hybrid path, not proof every returned item received a
+  cosine score. Model revision remains unknown. See
+  [memory scorer validation](memory-scorer-provenance-validation-2026-10-23.md).
+
+**Still open:** lesson/code embedding-space namespace compatibility; general
+vector validation and malformed-vector behavior; Matrix scorer provenance;
+late-session decisions/outcomes; final topology semantics; and the connected
+automatic candidate-training and online ship/rollback loop. No follow-up above
+trains or activates a model, certifies a GNN, reindexes the owner's lessons or
+claims deployed/installed delivery by itself.
+
+The next connected product unit is specified as a proposal in local orchestration
+evidence `codex-matrix-auto-learning-20261023/PROPOSAL.md`. It needs an explicit
+pre-outcome **retrieval opportunity anchor**: the requesting/source identity and
+candidate features are frozen before selection; a later fresh destination's
+native identity is attached as delivery evidence, never substituted for the
+original feature pair. This is a proposed new product contract, not an already
+approved interpretation of research W1/W2.
+
+The smallest proposed source slice adds
+`internal/matrixlearning/{opportunity,store}.go` and
+`cmd/commandem/matrix_learning_capture.go`, composed at the real transition
+preview/review/delivery hooks. It captures prepared, reviewed and proven-delivery
+states with immutable identities and bounded retries. Actual shown/dismiss/ignore
+requires the corresponding real UI acknowledgment, not an assumption that every
+CLI preview was displayed. Its fake-first acceptance must demonstrate those
+production hooks and refusal opposites. Candidate fitting must subsequently be
+reached from normal use without a manual train click; capture alone is not
+self-training. Serving changes still require the approved preregistered online
+holdout and validated-sample owner go-ahead, separately from optional research
+gold gates.

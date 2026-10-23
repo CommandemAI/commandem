@@ -11233,12 +11233,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Bounded learned-artifact repair qualified on private synthetic inputs: unchanged-source baseline24 IDs16FAIL8PASS; same24 plus producer round-trip25PASS. Whole sessiongraph73 exact normal/race IDs PASS, vet/build PASS; source hashes and natural process closures retained. Active serving requires schema2/current feature revision/seven finite weights/usable version; incompatible Load/Apply retains deterministic graph and refuses invalid Save before overwrite, while explicit rollback disables legacy artifacts. No owner feedback/model access, training activation, quality attestation or historical projection invalidation claimed. Only t-6bb1bc82 closes; parent remains now. See docs/matrix-learned-artifact-admission.md and private codex-matrix-model-admission-20261023 receipts."
     at = "2026-10-23T05:38:14Z"
+
   [[mission.comment]]
     text = "Memory seed provenance source acceptance (2026-10-23): qualified fallback-label REDs now GREEN, original semantic/lexical winners and exact query counts retained. Frozen affected normal/race each162PASS with identical identities, one explicit unconfigured real-embedding skip;152contract+1design checks PASS, vet/build0. Optional persisted trace preserves legacy omission and explicit no-attempt. No ranking/model/vector policy change or automatic learning claim. Source is ready for coherent normal commit and coordinated integration; t-49f66fe4 remains pending until integration, parent NOW and original pipeline tasks unchanged."
     at = "2026-10-23T05:43:00Z"
+
   [[mission.comment]]
     text = "File-evidence qualification: unchanged-source21 terminalIDs13FAIL8PASS/36unsupported-evidence assertions; projection helper baseline4IDs3FAIL1PASS; independent review then exposed direct-index transition consumers and disk-loader baseline5IDs3FAIL2PASS. Narrow delivered+allowed+unexcluded admission plus central projection-only version invalidation now pass same31matching IDs and137 exact affected normal/race IDs, vet/privateCLIbuild. Existing inventory/tombstones and current-version healthy paths preserved; cached reconstruction parses no transcripts. Delivered reference is not provider read/edit/touch, and this does not activate learning. Only t-36ccfa6f closes; parent remains now. Raw negatives/sourcepins/natural group closures retained in private codex-matrix-file-evidence-20261023, causal design docs/matrix-file-evidence-admission.md."
     at = "2026-10-23T05:46:47Z"
+
+  [[mission.comment]]
+    text = "Combined A+B+C acceptance on940a5756: exact293 affected race TestIDs292PASS/1explicit real-embedding-backend SKIP, preserving the three units normal controls, source pins, all qualified RED baselines and natural process closure. Vet/privateCLIbuild PASS. Reviewed only changed handbook contract sessions.go (other145 exact), corrected availability-vs-delivery and research-vs-product-learning prose, rebased review evidence to exactancestor940a. Canonical site-verify/test777 and16selected docs/inventory/notice TestIDs PASS; earlier reference-review source mismatch is inherited onafcb and fixed metadata-only with all336surfaces preserved. Source_ready is not delivery: Bchildt-49f66fe4 stays pending until guarded integration/ONEuniversalCLI verification. Parent/original research and pipeline tasks remain open. No training, provider calls, GNN certification, app build, publication or activation."
+    at = "2026-10-23T06:05:47Z"
 
 [[mission]]
   id = "m-cc030d2b"
