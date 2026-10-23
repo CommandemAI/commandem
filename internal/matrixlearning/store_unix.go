@@ -40,6 +40,15 @@ func storeTryLock(file *os.File) error {
 	}
 	return nil
 }
+func storeTryReadLock(file *os.File) error {
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+		if err == unix.EWOULDBLOCK || err == unix.EAGAIN {
+			return ErrStoreBusy
+		}
+		return ErrStoreRefused
+	}
+	return nil
+}
 func storeUnlock(file *os.File) error { return unix.Flock(int(file.Fd()), unix.LOCK_UN) }
 
 func storePrivateRegular(info os.FileInfo) bool {

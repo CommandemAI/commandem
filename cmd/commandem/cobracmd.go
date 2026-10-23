@@ -1068,6 +1068,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("train-links", false, "Train and activate the local Matrix link scorer only if held-out metrics beat baseline.")
 				fs.String("export-links", "", "Export the frozen local Matrix training dataset to this JSON path.")
 				fs.Bool("learning-status", false, "Show local Matrix feedback/model status and held-out metrics.")
+				fs.Bool("capture-status", false, "Inspect retained Matrix capture metadata without writing; optional project checks its recorder opt-in only.")
 				fs.Bool("rollback-learning", false, "Deactivate the learned Matrix scorer; deterministic edges remain intact.")
 				fs.Bool("workbench", false, "Read sessions from the selected agent's isolated workbench.")
 			}, cmdSessions)),
@@ -2155,6 +2156,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryMatrixCaptureStatus(args); handled {
+		return code
+	}
 	if handled, code := tryAgentFindingsCheck(args); handled {
 		return code
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const maxGraphNodes = 500
@@ -705,6 +706,21 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 
 func cmdSessions(cmd *cobra.Command, args []string) int {
 	commandStarted := time.Now()
+	captureStatus, _ := cmd.Flags().GetBool("capture-status")
+	if captureStatus {
+		incompatible := false
+		cmd.Flags().Visit(func(flag *pflag.Flag) {
+			if flag.Name != "capture-status" && flag.Name != "json" {
+				incompatible = true
+			}
+		})
+		if incompatible {
+			fmt.Fprintln(os.Stderr, "commandem: --capture-status accepts only an optional project and --json")
+			return 2
+		}
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		return cmdMatrixCaptureStatus(args, jsonOut)
+	}
 	view, _ := cmd.Flags().GetBool("view")
 	sessionID, _ := cmd.Flags().GetString("session")
 	nStr, _ := cmd.Flags().GetString("limit")
