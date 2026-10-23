@@ -259,9 +259,16 @@ func Search(query, project string, limit int) ([]Scored, error) {
 // from others, never from itself); an empty/nil excluded set is a no-op, so
 // existing Search callers are unaffected.
 func SearchScoped(query, callerProject string, scope Scope, excluded map[string]bool, limit int) ([]Scored, error) {
+	results, _, err := SearchScopedWithTrace(query, callerProject, scope, excluded, limit)
+	return results, err
+}
+
+// SearchScopedWithTrace returns SearchScoped's results together with the
+// provenance captured at its actual query-embedding and fallback branch.
+func SearchScopedWithTrace(query, callerProject string, scope Scope, excluded map[string]bool, limit int) ([]Scored, SearchTrace, error) {
 	all, err := Active()
 	if err != nil {
-		return nil, err
+		return nil, newSearchTrace(), err
 	}
 	var pool []Entry
 	switch scope {
@@ -278,9 +285,9 @@ func SearchScoped(query, callerProject string, scope Scope, excluded map[string]
 	// just outside the caller's requested limit could never surface even
 	// though the boost would have put it ahead of a cross-project entry
 	// inside the limit.
-	results, err := searchPool(query, pool, 0)
+	results, trace, err := searchPoolWithTrace(query, pool, 0)
 	if err != nil {
-		return nil, err
+		return nil, trace, err
 	}
 	if callerProject != "" {
 		results = sameProjectBoost(results, callerProject)
@@ -288,7 +295,7 @@ func SearchScoped(query, callerProject string, scope Scope, excluded map[string]
 	if limit > 0 && len(results) > limit {
 		results = results[:limit]
 	}
-	return results, nil
+	return results, trace, nil
 }
 
 // sameProjectBoostAmount is a modest, additive re-rank boost for a fleet-wide
@@ -384,21 +391,38 @@ func excludeUnshared(pool []Entry, callerProject string, excluded map[string]boo
 // so SearchScoped can rank a differently-filtered pool without duplicating
 // the scoring logic.
 func searchPool(query string, pool []Entry, limit int) ([]Scored, error) {
+	results, _, err := searchPoolWithTrace(query, pool, limit)
+	return results, err
+}
+
+func searchPoolWithTrace(query string, pool []Entry, limit int) ([]Scored, SearchTrace, error) {
 	now := time.Now()
+	trace := newSearchTrace()
+	trace.EffectiveRanker = "term-overlap"
 
 	// SEMANTIC mode: when embeddings are configured AND the query embeds, rank
 	// by cosine similarity (rankSemantic). A query-embed failure (server down)
 	// falls through to term-overlap -- never an error to the caller.
-	if EmbedAvailable() {
-		if qv, eerr := Embed(context.Background(), query); eerr == nil && len(qv) > 0 {
-			return rankSemantic(pool, qv, tokenize(query), now, limit), nil
+	if embedBackend() != "" {
+		trace.Attempted = true
+		qv, eerr := Embed(context.Background(), query)
+		if eerr == nil && len(qv) > 0 {
+			trace.EffectiveRanker = "embedding"
+			return rankSemantic(pool, qv, tokenize(query), now, limit), trace, nil
 		}
+		if eerr != nil {
+			trace.FallbackReason = "query_embedding_failed"
+		} else {
+			trace.FallbackReason = "empty_query_embedding"
+		}
+	} else if trace.ConfiguredBackend != "none" {
+		trace.FallbackReason = "embedding_unavailable"
 	}
 
 	// TERM-OVERLAP mode (the default, no-dependency path).
 	terms := tokenize(query)
 	if len(terms) == 0 {
-		return nil, nil
+		return nil, trace, nil
 	}
 	// idf is computed once per search, over THIS pool (not the whole store --
 	// a scoped pool under ScopeProject/ScopeProjectGeneral gets its own
@@ -415,7 +439,7 @@ func searchPool(query string, pool []Entry, limit int) ([]Scored, error) {
 	if limit > 0 && len(scored) > limit {
 		scored = scored[:limit]
 	}
-	return scored, nil
+	return scored, trace, nil
 }
 
 // TopForProject returns up to limit of a project's OWN lessons, newest
