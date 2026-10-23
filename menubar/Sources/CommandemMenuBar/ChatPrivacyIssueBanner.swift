@@ -7,8 +7,13 @@ struct ChatPrivacyIssueBanner: View, Equatable {
     let issue: ChatPrivacyIssueOccurrence
     let onSettings: () -> Void
     let onDismiss: () -> Void
+    var onStartOwnerSession: (() -> Void)? = nil
+    var canStartOwnerSession = true
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.issue == rhs.issue }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.issue == rhs.issue && lhs.canStartOwnerSession == rhs.canStartOwnerSession &&
+            (lhs.onStartOwnerSession != nil) == (rhs.onStartOwnerSession != nil)
+    }
 
     private var title: String {
         if issue.phase == .continuation { return "Privacy stopped the automatic continuation" }
@@ -50,6 +55,12 @@ struct ChatPrivacyIssueBanner: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let onStartOwnerSession {
+                Button("Start with project privacy override", action: onStartOwnerSession)
+                    .disabled(!canStartOwnerSession)
+                    .accessibilityIdentifier("chat.privacy.startOwnerSession")
+                    .help("Start a local owner session using saved project privacy settings. Nothing is resent automatically. Requires a current Commandem CLI and local stdio chat.")
+            }
             Button("Privacy settings", action: onSettings)
                 .accessibilityIdentifier("chat.privacy.settings")
                 .help("Open Privacy settings without retrying this request")
