@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -124,8 +125,11 @@ func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 		result.Armed = &transitionRelayArmSummary{RunID: armed.RunID, ReviewRevision: armed.ReviewRevision,
 			LimitRuleRevision: armed.LimitRuleRevision, Status: armed.Status}
 	}
+	captureOutput := reviewed.Status == "ready"
 	if jsonOut {
-		_ = emitJSON(result)
+		if emitJSON(result) != 0 {
+			captureOutput = false
+		}
 	} else if reviewed.Status == "ready" {
 		if startClean {
 			fmt.Printf("Transition %s reviewed · Start clean (no Matrix payload)\n", preview.Plan.TransitionID)
@@ -141,6 +145,9 @@ func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 	}
 	if reviewed.Status != "ready" {
 		return 1
+	}
+	if captureOutput {
+		matrixLearningAfterOutput(func(ctx context.Context) { matrixLearningReview(ctx, result) })
 	}
 	return 0
 }
@@ -175,12 +182,9 @@ func cmdTransitionDeliver(cmd *cobra.Command, jsonOut bool) int {
 		TransitionID: evidence.Plan.TransitionID, ManifestID: manifestID,
 		OwnerID: manifest.RunID, SessionID: manifest.SessionID, TurnID: manifest.TurnID,
 		TurnSequence: manifest.TurnSeq, Duplicate: duplicate}
-	if jsonOut {
-		return emitJSON(result)
-	}
-	fmt.Printf("Transition %s delivered · session %s · turn %d\n",
-		result.TransitionID, result.SessionID, result.TurnSequence)
-	return 0
+	return matrixLearningFinishDelivery(result, jsonOut, func(ctx context.Context) {
+		matrixLearningDelivery(ctx, input.Review, manifest, manifestID)
+	})
 }
 
 func transitionDeliveryError(jsonOut bool, exit int, code string) int {
@@ -398,24 +402,29 @@ func currentBridgeEvidence(plan transitionplan.Plan, preview transitionplan.Brid
 }
 
 func buildTransitionPreview(plan transitionplan.Plan, acknowledged bool) (transitionplan.Plan, transitionplan.BridgePreview, error) {
+	plan, preview, _, err := buildTransitionPreviewWithCapture(plan, acknowledged)
+	return plan, preview, err
+}
+
+func buildTransitionPreviewWithCapture(plan transitionplan.Plan, acknowledged bool) (transitionplan.Plan, transitionplan.BridgePreview, func(context.Context), error) {
 	configs, err := registry.Load()
 	if err != nil {
-		return plan, transitionplan.BridgePreview{}, err
+		return plan, transitionplan.BridgePreview{}, nil, err
 	}
 	idx := loadMatrixIndex(matrixIndexPath())
 	if !idx.present || matrixIndexRevision(idx) != plan.Matrix.Revision {
-		return plan, transitionplan.BridgePreview{}, errors.New("Matrix inventory changed; refresh and rebuild the transition plan")
+		return plan, transitionplan.BridgePreview{}, nil, errors.New("Matrix inventory changed; refresh and rebuild the transition plan")
 	}
 	if idx.Projection == nil || !idx.Projection.IndexUpdatedAt.Equal(idx.UpdatedAt) {
-		return plan, transitionplan.BridgePreview{}, errors.New("Matrix projection does not match the current inventory; refresh Matrix")
+		return plan, transitionplan.BridgePreview{}, nil, errors.New("Matrix projection does not match the current inventory; refresh Matrix")
 	}
 	candidates, entries, err := bridgeCandidates(plan, idx, configs)
 	if err != nil {
-		return plan, transitionplan.BridgePreview{}, err
+		return plan, transitionplan.BridgePreview{}, nil, err
 	}
 	plan, err = transitionplan.AttachBridgeCandidates(plan, candidates)
 	if err != nil {
-		return plan, transitionplan.BridgePreview{}, err
+		return plan, transitionplan.BridgePreview{}, nil, err
 	}
 	sources := make([]transitionplan.BridgeSource, 0, len(plan.Bridge.Candidates))
 	for _, candidate := range plan.Bridge.Candidates {
@@ -426,21 +435,27 @@ func buildTransitionPreview(plan transitionplan.Plan, acknowledged bool) (transi
 		}
 		digest, digestErr := matrixDigest(entry.Path)
 		if digestErr != nil || digest != entry.Digest || digest != candidate.Revision {
-			return plan, transitionplan.BridgePreview{}, fmt.Errorf("source changed after Matrix indexing: %s", candidate.Source.Session.MatrixNodeID)
+			return plan, transitionplan.BridgePreview{}, nil, fmt.Errorf("source changed after Matrix indexing: %s", candidate.Source.Session.MatrixNodeID)
 		}
 		text, textErr := bridgeVisibleTextForCandidate(entry, candidate)
 		if textErr != nil {
-			return plan, transitionplan.BridgePreview{}, errors.New("indexed Matrix source could not be parsed as a visible conversation")
+			return plan, transitionplan.BridgePreview{}, nil, errors.New("indexed Matrix source could not be parsed as a visible conversation")
 		}
 		proof, proofErr := bridgePrivacyProof(plan, candidate.Source, entry.CWD, text, acknowledged)
 		if proofErr != nil {
-			return plan, transitionplan.BridgePreview{}, proofErr
+			return plan, transitionplan.BridgePreview{}, nil, proofErr
 		}
 		sources = append(sources, transitionplan.BridgeSource{Candidate: candidate,
 			Title: entry.Data.Title, VisibleText: text, Privacy: proof})
 	}
 	preview, err := transitionplan.BuildBridgePreview(plan, sources)
-	return plan, preview, err
+	if err != nil {
+		return plan, preview, nil, err
+	}
+	// These command-private values came from the exact pre-output projection.
+	// The recorder must not reload features after review/selection occurs.
+	capture := func(ctx context.Context) { matrixLearningPrepare(ctx, plan, preview, idx, configs) }
+	return plan, preview, capture, nil
 }
 
 func bridgeCandidates(plan transitionplan.Plan, idx MatrixIndex, configs []registry.ProjectConfig) ([]transitionplan.Candidate, map[string]matrixIndexEntry, error) {
