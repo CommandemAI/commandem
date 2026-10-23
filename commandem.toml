@@ -21606,6 +21606,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-23 A0 source qualification complete, host acceptance pending t-0b9cc796. Qualified unchanged-product baseline:50terminalIDs4PASS46FAIL inclparents;42leaves3healthy39featuregaps (29unsupportedselector,6missing sizing,4missing routing),0setupinvalid. Original r1 instrument failure retained (duplicate encoder-emitted agent key), repaired with actual registry readback; first treatment48/50 passed, empty-ref cause copy fixed without changing assertions; final matching60PASS. Composed onto fa3 preserving namespace/recall/docs; broad affected race459PASS (cmd229,operation78,contract152), binary/design33PASS, vet/build/offlineclients PASS, no skips/failures. Canonical help_op and generated CLI markdown updated; live man JSON proves all168 summary verbs byte/semantic unchanged, local778 inventories unchanged and exercised. Exact selection narrows opt-in/current manifests before gate/study, explicit-only dependency deferral and truthful sizing/unresolved-route JSON; no provider or owner dispatch, native, install, authority/policy widening. Normal commit and READY follow; parent stays now, integration child pending. Cobra freshness followthrough awaits exact accepted source hash; no blind pins."
     at = "2026-10-23T16:48:56Z"
 
+  [[mission.comment]]
+    text = "2026-10-23 OWNER DECISION: approved (1) the native Plan-view operation screen (multi-Mission selection -> op plan --mission preview sheet -> stage draft from actual returned JSON; per docs/design-operation-plan-selection.md + codex A1 read-only finding) and (2) per-lane agent/model editing. Coordinator sequencing: per-lane routing Go wiring first (dispatch currently ignores lane Agent/Model/Account; routing must be shown and frozen at op start authorization, guardrail floor unchanged), then the native screen. Assigned to codex f9c26906."
+    at = "2026-10-23T16:59:43Z"
+
 [[mission]]
   id = "m-9a41596e"
   title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
