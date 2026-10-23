@@ -366,3 +366,39 @@ navigation, publication, app installation or unfiltered native suite is claimed.
 All frozen authored bytes stayed exact during those gates. This final paragraph
 and reviewer attribution correction record the completed outcomes afterward;
 they change no product promise, metadata pin or media provenance.
+
+
+## 2026-10-23 Matrix scorer and embedding-help source review
+
+Reviewed exact integrated source `02cca9e4b8a3a20ce669b6e76565be4741214aa6`
+after coordinator acceptance of scorer `3b1ac728` and embedding namespace
+`b151cec4`. Only two of 146 handbook source contracts differ from the prior
+reviewed `ef581497`: `cmd/commandem/sessions.go` and `cmd/commandem/cobracmd.go`.
+The other 144 contracts remain byte-identical. The sessions caller now reports
+additive scorer provenance; the reference-context paragraph explains pair-local
+fallback, actual scoring counts, callback attempts versus provider calls,
+unknown backend identity and legacy cached graphs.
+
+The separate embedding author's `COBRACMD_DOC_REVIEW.json` was verified against
+the integrated file hash and diff: exactly one recall `--reindex` help string
+now describes the observed-dimension probe and selective compatibility repair.
+Its generated CLI markdown also restores an already-landed capture-status row.
+The gallery's command-summary-only JSON is unchanged; no flag, default or
+command summary changed in that unit. This review does not claim an owner
+corpus reindex was run, or treat a configured namespace as provider attestation.
+
+The single combined pin pass binds the actual ancestor above, preserving the
+existing review date/release label, all 197 required keys, 336 surface records
+and 547 reference search identities (168 CLI verbs). Content and handbook source tokens agree.
+Screenshot, PDF, media-bundle and publication provenance remain untouched.
+Only the bounded scorer task closes after actual host acceptance; the broad
+training/activation Mission remains open.
+
+A first sessions-only draft was held uncommitted when the coordinator requested
+this combined review. Its initial gallery gate refused an inherited external
+registry endpoint; an environment-only retry using the canonical local API
+passed. Both receipts and the held draft remain in the scorer evidence root;
+they are not substituted for checks of this combined source. Local gates for
+the final bytes are recorded in the combined follow-through READY packet.
+No browser, semantic-accuracy, provider, training, activation, app-install or
+public-release acceptance is claimed.

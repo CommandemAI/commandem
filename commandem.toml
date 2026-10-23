@@ -11156,6 +11156,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-d4dc411e"
     title = "Qualify item-local Matrix embedding failure handling and additive scorer provenance with synthetic RED/GREEN controls, then obtain host integration acceptance"
+    done = true
 
   [[mission.task]]
     id = "t-a254d395"
@@ -11305,6 +11306,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Source-qualified embedding compatibility, awaiting coordinator integration: retained unchanged-source fake RED for model/route/dimension reuse and malformed vectors; configured namespace plus actual dimensions, fail-soft lexical/rebuild disclosures and MCP namespace stripping now pass broad R2 and final endpoint-corrected R3 normal/race, vet/build and compile-only Windows/Linux checks. Explicit recall maintenance probes once and repairs only missing or incompatible vectors. Provider weights/effective Apple engine remain unattested; no owner reindex/provider/helper call, fitting, activation, native or installation. Evidence: docs/embedding-space-compatibility-2026-10-23.md and support evidence codex-embedding-namespace-20261023. Only this bounded child completes; parent and learning/promotion tasks remain open."
     at = "2026-10-23T16:15:37Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 bounded scorer task host-accepted and landed3b1ac728: coordinator vet/sessiongraph/Matrix/Scorer/Golden/EveryVerb/Contract passed. Complete only t-d4dc411e; parent/original training and activation tasks stay open. ONE combined handbook followthrough reviews exact integrated02cca9e4 after embedding b151: only sessions.go and cobracmd.go changed among146 contracts; other144 exact. Per-file recall-help review checked against integrated bytes, one reference-context paragraph explains local fallback/provenance and limits;197pins/336surfaces/547referenceidentities (168CLIverbs)/media provenance preserved. Gates and source-ready normal commit in docs-combined-r1 evidence. No provider/training/activation/owner reindex/native/install/accuracy claim."
+    at = "2026-10-23T16:28:15Z"
 
 [[mission]]
   id = "m-cc030d2b"
