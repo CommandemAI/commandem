@@ -141,8 +141,8 @@ func TestVerifierGuardLegacyUnknownAndObservedEvidenceRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		updated, err := store.Load(op.ID)
-		if err != nil || updated.SchemaVersion != 4 {
-			t.Fatalf("actual legacy Update must stamp4: %+v (%v)", updated, err)
+		if err != nil || updated.SchemaVersion != 5 {
+			t.Fatalf("actual legacy Update must stamp5: %+v (%v)", updated, err)
 		}
 		encoded := verifierGuardJSON(t, updated)
 		if bytes.Contains(encoded, []byte(`"verify_guard"`)) || strings.Contains(Render(PlanResult{Operation: updated}), "verifier guard") {
@@ -160,8 +160,8 @@ func TestVerifierGuardLegacyUnknownAndObservedEvidenceRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		loaded, err := store.Load(op.ID)
-		if err != nil || loaded.SchemaVersion != 4 {
-			t.Fatalf("actual Create/Update must stamp4: %+v (%v)", loaded, err)
+		if err != nil || loaded.SchemaVersion != 5 {
+			t.Fatalf("actual Create/Update must stamp5: %+v (%v)", loaded, err)
 		}
 		suite := verifierGuardSuite(t, loaded)
 		if !suite.Passed || suite.VerifyGuard == nil || len(suite.VerifyGuard.Findings) != 1 || suite.VerifyGuard.Findings[0].Kind != verifyguard.KindProcessExit || suite.VerifyGuard.Error != "adapter read failed" || suite.VerifyGuard.Omitted != 2 {

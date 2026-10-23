@@ -14,6 +14,7 @@ import (
 // outcomes in the actual store and must not advance the dependent Mission.
 func TestOpVerifierGuardRetainsSuitePassAndBlocksDependent(t *testing.T) {
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	parent := opGateFixtureProject(t, "guardparent", "m-0000000a", "file-a.txt", "")
 	child := opGateFixtureProject(t, "guardchild", "m-0000000b", "file-b.txt", "guardparent@m-0000000a")
 	const oldTest = "package fixture\n// Original verified test input.\n"

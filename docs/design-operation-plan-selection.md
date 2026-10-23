@@ -294,3 +294,73 @@ the exact scope and the bounded model, frozen-gate, legacy-record and fallback
 decisions above before product code. The addendum lands as its own docs unit;
 implementation remains failing-first. Host native snapshots and live capture
 remain required for the later Plan screen.
+
+
+### Captured-route escalation boundary (approved after the addendum)
+
+The existing super escalation callback resolves a live super role at call time,
+which could replace a frozen route. For captured routes only, v1 returns fixed
+normal guidance to continue with the authorized route and review a new draft
+for a different route. This is not a fatal turn error: the worker receives it
+through the existing guidance path and continues within the same caps. Actual
+refusals are counted in the lane status and persisted receipt through additive
+`route_escalation_refusals`. Ordinary nil-route orchestration keeps its existing
+escalation behavior. The Operation help discloses this v1 limitation; a frozen
+escalation binding needs a separately reviewed unit.
+
+### Go routing implementation and measured limits
+
+The v1 runtime binds Claude/Codex selectors, canonical Profile names, effort,
+local selected-model evidence, limits and representable fallback chains at
+owner authorization. Catalog timestamps and unrelated model entries may change;
+a removed Profile or changed selected entry refuses before the next turn.
+Ambient provider homes are inspected through one inert registry snapshot; a
+unique registered Profile is named canonically. Ambiguous homes refuse and an
+environment switch is rechecked rather than recaptured. This is local namespace
+continuity, not authenticated credential identity or vendor model-weight attestation.
+
+Other supported agents remain non-editable. Their reviewed agent is honored and
+its local registration is rechecked, while model and Profile resolve at dispatch.
+The plan projection names editable Claude/Codex configured targets without
+resolving blank hints. Dropped lanes, non-pending stages and authorized Operations
+are never advertised as draft-editable.
+
+Profile-only fallback may change only the Profile. Ordered account/model links
+must match their cumulative declared transitions. An `agent:` policy resets the
+model under the existing runtime semantics and therefore cannot name an admitted
+selector in this v1 snapshot; authorization refuses it as unrepresentable.
+No default model is invented. A reviewed Mission outcome gate supplies the
+existing non-Claude verification floor; integration still executes the gate,
+never a synthesized mid-turn command. Frozen routes return normal continuation
+guidance instead of invoking the live super role, and count each refusal in
+status and receipts. Late and ordinary callers retain existing escalation.
+
+Frozen routing and limit policy avoid rereading current role preferences, but
+the existing memory/resource guard still loads its settings. The authorization
+path also retains existing settings loading; only Profile inspection itself is
+inert. This Go unit supplies no native Operation screen or routing editor.
+
+### Registry-only compatibility decision
+
+The coordinator explicitly superseded the old unregistered ordinary-work
+scheduling exception: an unregistered project now refuses at authorization,
+naming re-registration or replanning, with exact Operation bytes unchanged.
+Bound and unbound Mission-gate refusal controls remain separate.
+Registered projects without a manifest remain supported. Only an actual
+root-scoped open returning not-exist, with no leaf present, permits registry-only
+configuration. Malformed, unreadable, directory, dangling-link and escaping-link
+inputs never become missing-file defaults. Snapshots and status name
+`configuration_source` as `manifest` or `registry_only_no_manifest`; results and
+receipts carry the additive `route_configuration_source`. The value describes
+the authorization observation and is not recaptured after later manifest edits.
+Existing missing-study advisories remain visible, and frozen routes still bind
+the selected local Profile/catalog and resolved registry policy. This checked
+local file observation does not claim arbitrary concurrent-writer protection.
+
+The actual FIFO control exposed a blocking open before file-type admission.
+Configuration inspection now checks the root-scoped target is a regular file
+before opening it. The baseline was released through only its own FIFO peer
+and joined naturally; the matching guard must deny without that release. The
+known-blocking opposite still waits for the peer. This is a safety-control
+observation with a finite bound, not a throughput or UI-performance measurement.
+Human status and JSON show the same exact historical configuration source.

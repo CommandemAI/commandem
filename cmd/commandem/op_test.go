@@ -55,9 +55,15 @@ func TestOpVerbRegistersAllFlags(t *testing.T) {
 		t.Fatalf("op category: %q", cmd.GroupID)
 	}
 	for _, name := range []string{"mission", "tag", "theater", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all",
-		"execute", "auto-integrate", "manual", "drop-lane", "add-lane", "stage-index"} {
+		"execute", "auto-integrate", "manual", "drop-lane", "add-lane", "stage-index", "lane", "agent", "model", "account", "if-route-revision"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("op missing flag %q", name)
+		}
+	}
+	for _, name := range []string{"lane", "agent", "model", "account", "if-route-revision"} {
+		flag := cmd.Flags().Lookup(name)
+		if flag == nil || flag.Value.Type() != "string" || flag.DefValue != "" || flag.Hidden {
+			t.Errorf("route --%s must be a visible string with an empty default: %+v", name, flag)
 		}
 	}
 	flag := cmd.Flags().Lookup("mission")
@@ -408,6 +414,7 @@ func TestOpPlanTheaterDispatchesNothing(t *testing.T) {
 func TestOpPlanStageStartPauseResumeStop(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
+	opRouteFixturePrivateClaudeCatalog(t)
 	opWriteProject(t, "demo", nil, []string{"m-0000000a"},
 		"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship it\"\nstatus = \"now\"\n")
 

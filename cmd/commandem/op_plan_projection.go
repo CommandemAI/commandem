@@ -24,6 +24,7 @@ type opPlanRouteProjection struct {
 	ConfiguredModel   string `json:"configured_model"`
 	ConfiguredAccount string `json:"configured_account"`
 	Resolution        string `json:"resolution"`
+	Editable          bool   `json:"editable"`
 }
 
 func opPlanSizing(budgets []operation.AccountBudget, runsPerWeek int, avgCost, operationBudget float64) opPlanSizingProjection {
@@ -36,7 +37,7 @@ func opPlanSizing(budgets []operation.AccountBudget, runsPerWeek int, avgCost, o
 func opPlanRoutes(candidates []operation.Candidate) []opPlanRouteProjection {
 	out := make([]opPlanRouteProjection, 0, len(candidates))
 	for _, c := range candidates {
-		out = append(out, opPlanRouteProjection{MissionRef: c.MissionRef, ConfiguredAgent: c.Agent, ConfiguredModel: c.Model, ConfiguredAccount: c.Account, Resolution: "resolved_at_dispatch"})
+		out = append(out, opPlanRouteProjection{MissionRef: c.MissionRef, ConfiguredAgent: c.Agent, ConfiguredModel: c.Model, ConfiguredAccount: c.Account, Resolution: "resolved_at_dispatch", Editable: opRouteEditable(c.Agent)})
 	}
 	return out
 }

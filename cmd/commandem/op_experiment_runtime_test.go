@@ -77,6 +77,7 @@ func TestOpAnonymousAdjustCannotBypassDeclaredStudyIntent(t *testing.T) {
 // reaching the fake and make a no-call assertion pass for the wrong cause.
 func TestOpStudyDispatchRechecksBeforeQueueOnResume(t *testing.T) {
 	opDispatchFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	dir := opGitProject(t, "study-project", "\n[op]\nmissions = [\"m-0000000a\"]\n\n"+opExperimentMissionTOML+opExperimentHealthyTOML)
 	prereg := filepath.Join(dir, "PREREGISTRATION.md")
 	if err := os.WriteFile(prereg, []byte("Synthetic prerequisite; no real experiment.\n"), 0o600); err != nil {
@@ -117,6 +118,7 @@ func TestOpStudyDispatchRechecksBeforeQueueOnResume(t *testing.T) {
 
 func TestOpStudyBindingsSurviveStoreAndPlanCopy(t *testing.T) {
 	_, marker := opExperimentFixture(t, opExperimentHealthyTOML)
+	opRouteFixturePrivateClaudeCatalog(t)
 	code, out := execVerb(t, "op", "plan", "--stage", "--json")
 	if code != 0 {
 		t.Fatalf("stage: %d %s", code, out)

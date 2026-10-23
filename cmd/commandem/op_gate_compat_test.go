@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,10 +35,11 @@ func opGateCompatBytes(t *testing.T, id string) []byte {
 	return data
 }
 
-// These opposite cases distinguish optional ordinary metadata from a missing
-// frozen execution binding. A blanket ignore of lookup errors would fail the
-// bound case; a universal registry prerequisite fails the ordinary case.
-func TestOpMissionGateUnregisteredAuthorizationCompatibility(t *testing.T) {
+// Registration is now an authorization prerequisite for every route. The
+// owner-approved routing contract supersedes the old unbound scheduling
+// exception; both missing-project cases refuse before any durable mutation.
+// The bound-gate arm keeps its original refusal and byte-preservation checks.
+func TestOpMissionGateUnregisteredAuthorizationRefusesBeforeDispatch(t *testing.T) {
 	for _, bound := range []bool{false, true} {
 		name := "ordinary_unbound"
 		if bound {
@@ -69,21 +71,31 @@ func TestOpMissionGateUnregisteredAuthorizationCompatibility(t *testing.T) {
 					t.Error("refused frozen binding changed durable operation bytes")
 				}
 			} else {
-				if code != 0 {
-					t.Fatalf("ordinary unbound authorization gained a registry prerequisite: exit %d: %s", code, out)
+				if code == 0 {
+					t.Errorf("unregistered ordinary project must now refuse at authorization: %s", out)
+				}
+				if after := opGateCompatBytes(t, op.ID); !bytes.Equal(before, after) {
+					t.Error("refused unbound authorization changed durable operation bytes")
 				}
 				loaded, err := operation.Open().Load(op.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if loaded.Status != operation.StatusScheduled || loaded.Stages[0].Lanes[0].GateContract != nil {
-					t.Errorf("ordinary authorization lost its unbound scheduled state: %+v", loaded)
+				if loaded.Status != operation.StatusDraft || loaded.Stages[0].Lanes[0].GateContract != nil {
+					t.Errorf("unregistered ordinary refusal lost its exact unbound draft state: %+v", loaded)
 				}
-				opGateAssertVacuityVisible(t, op.ID)
-				// Scheduling is compatible; dispatch still needs a registered
-				// working directory and must stop before invoking a provider.
+				// The execute form also refuses before provider or mutation; it
+				// cannot regain the superseded unregistered scheduling exception.
 				if code, out := execVerbStdout(t, "op", "start", op.ID, "--execute", "--yes", "--json"); code == 0 {
 					t.Errorf("unregistered ordinary work was dispatched: %s", out)
+				}
+				if after := opGateCompatBytes(t, op.ID); !bytes.Equal(before, after) {
+					t.Error("refused unbound execute changed durable operation bytes")
+				}
+			}
+			for _, required := range []string{"gatecompat", "re-register", "replan"} {
+				if !strings.Contains(strings.ToLower(out), required) {
+					t.Errorf("missing-project authorization refusal omits project/action %q: %s", required, out)
 				}
 			}
 			opExperimentAssertNoDispatch(t, marker)

@@ -21581,6 +21581,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify exact op plan Mission selection before gate/study resolution, truthful sizing/routing JSON and non-dispatch controls; obtain host integration acceptance"
     done = true
 
+  [[mission.task]]
+    id = "t-1153eb9b"
+    title = "Qualify frozen per-lane Operation routing with actual fake provider delivery, atomic authorization, Profile/catalog revalidation and fail-closed fallback controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-ed715462"
+    title = "Host-accept and integrate frozen per-lane Operation routes, then build and qualify the approved native Plan Operation screen with per-lane editing"
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
@@ -21640,6 +21649,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 coordinator approved routing scope before code: editable v1 Claude/Codex local-catalog selectors, unresolved/unknown refused; other agents explicitly not editable/resolved at dispatch. NonClaude requires its actual frozen reviewed Mission outcome gate via existing verification-floor seam, never force/synthetic verifier. Legacy authorization requires a new reviewed draft; fallback chain frozen or unsupported policy refused; schema ceiling retained. Addendum is docs-only first, then fake RED-first implementation."
     at = "2026-10-23T17:09:45Z"
+
+  [[mission.comment]]
+    text = "Owner-approved per-lane routing is in isolated test-first implementation. Original authorization and dispatch controls reproduced route substitution and absent snapshot acceptance; additional current-source controls convicted late API declaration removal, falsely editable dropped lanes and ambient Profile attribution. Existing nil-route behavior remains a regression target; no native UI, provider call, main integration or installation claimed."
+    at = "2026-10-23T18:06:27Z"
+
+  [[mission.comment]]
+    text = "Frozen Operation routing source qualification: exact888 terminal test identities (332command+556libraries) PASS in BOTH normal and race with identical sets, no skips/failures/race warnings; independently reparsed and37frozen inputs exact. Real compiled Op checks4PASS, inventory/design/site CLI checks55PASS; scoped vet/private CLI build/offline36contract-client artifacts PASS. Qualified original route substitution, stale authorization, malformed persisted chain, ambient Profile ambiguity, per-turn drift, escalation omission and FIFO admission REDs retained, including invalid fixture/deadline histories. Unregistered ordinary scheduling exception explicitly superseded by named authorization refusal; genuine registered-no-manifest projects retain scheduling/advisory with frozen registry-only provenance. Task closes source qualification only: no host integration, native Operation UI, provider/network calls, installation or activation claimed; parent stays now. Handbook/Cobra pin follow-through awaits exact coordinator integrated source and preserves peer sessions pin."
+    at = "2026-10-23T18:46:22Z"
 
 [[mission]]
   id = "m-9a41596e"

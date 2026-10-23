@@ -16,7 +16,9 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/readonlyrun"
@@ -1029,6 +1031,10 @@ type projectAssignment struct {
 // inherit shared options; nil keeps every established caller unchanged.
 type initialWorkerRoute struct {
 	role, agent, account, model, effort, verify string
+	// frozen binds an editable Operation route; gate is its actual reviewed
+	// Mission outcome gate, never a fabricated executable verifier.
+	frozen *operation.AuthorizedRoute
+	gate   *gatecontract.GateContract
 	// missionRef overrides acrossRunOpts.missionRef for exactly this
 	// assignment -- the seam `op start --execute` uses (Mission m-fed79cd3)
 	// so each lane in a stage carries its OWN operation.Lane.MissionRef
@@ -1039,6 +1045,12 @@ type initialWorkerRoute struct {
 func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (acrossRunOpts, error) {
 	if route == nil {
 		return opts, nil
+	}
+	if route.frozen != nil {
+		opts.frozenRoute = route.frozen
+	}
+	if route.gate != nil {
+		opts.gate = route.gate
 	}
 	if route.role != "" && !roles.Role(route.role).Valid() {
 		return opts, fmt.Errorf("invalid initial worker role %q", route.role)
@@ -1062,6 +1074,9 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 // callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
 // plan).
 type acrossRunOpts struct {
+	// Operation-only, captured at authorization. Other callers leave these nil.
+	frozenRoute *operation.AuthorizedRoute
+	gate        *gatecontract.GateContract
 	// swarm, when set, makes this fan-out a SWARM (Mission 771): the record is
 	// created once routing is resolved, every worker run is stamped, and
 	// outcomes are snapshotted. nil = an unstamped fan-out.
@@ -1120,15 +1135,43 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	bindings := make(map[int]roleRow, len(assignments))
 	limitRules := make(map[int]limitpolicy.Resolved, len(assignments))
 	limitFallbacks := make(map[int][]roleRow, len(assignments))
-	prefs, prefsErr := support.LoadPreferences()
-	if prefsErr != nil {
-		return nil, fmt.Errorf("load limit settings: %w", prefsErr)
+	// Frozen routing and limit policy do not depend on current preferences.
+	// Existing memory/resource guard settings retain their established behavior.
+	// Live/swarm callers retain the established settings resolution below.
+	needsLivePreferences := len(assignments) == 0 || o.swarm != nil
+	for _, assignment := range assignments {
+		frozen := o.frozenRoute
+		if assignment.route != nil && assignment.route.frozen != nil {
+			frozen = assignment.route.frozen
+		}
+		if frozen == nil || frozen.Mode != "frozen" {
+			needsLivePreferences = true
+		}
+	}
+	var prefs support.Preferences
+	if needsLivePreferences {
+		var prefsErr error
+		prefs, prefsErr = support.LoadPreferences()
+		if prefsErr != nil {
+			return nil, fmt.Errorf("load limit settings: %w", prefsErr)
+		}
 	}
 	resolveAssignment := func(id int, a projectAssignment, opts acrossRunOpts) error {
 		var routeErr error
 		opts, routeErr = initialAssignmentOptions(opts, a.route)
 		if routeErr != nil {
 			return fmt.Errorf("%s: %w", a.proj.Name, routeErr)
+		}
+		if opts.frozenRoute != nil && opts.frozenRoute.Mode != "frozen" && opts.frozenRoute.Mode != "resolved_at_dispatch" {
+			return fmt.Errorf("%s: Operation route mode is unknown; create a new owner-reviewed draft", a.proj.Name)
+		}
+		if opts.frozenRoute != nil && opts.frozenRoute.Mode == operation.RouteModeResolvedAtDispatch {
+			// Only the model/Profile remain late-bound. Do not substitute a
+			// different adapter for the agent the owner reviewed.
+			if err := opValidateRouteAgent(opts.frozenRoute.Binding.Agent); err != nil {
+				return err
+			}
+			opts.agent = opts.frozenRoute.Binding.Agent
 		}
 		o := opts
 		// A later swarm-add must not inherit a Mission belonging to another
@@ -1140,36 +1183,62 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			opts.missionRef, o.missionRef = ref, ref
 		}
-		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
-		var err error
-		b, err = bindDispatchAccount(b, o.account)
-		if err != nil {
-			return fmt.Errorf("%s: %w", a.proj.Name, err)
-		}
-		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
-			return err
-		}
-		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, agentVerificationGate(o.verifyCmd, "", o.readOnly), false); err != nil {
-			return fmt.Errorf("%s: %w", a.proj.Name, err)
-		}
+		var b roleRow
+		var rule limitpolicy.Resolved
+		var fallbacks []roleRow
+		if o.frozenRoute != nil && o.frozenRoute.Mode == "frozen" {
+			runtime, err := opRevalidateLaneRoute(a.proj, o.frozenRoute)
+			if err != nil {
+				return fmt.Errorf("%s frozen route: %w", a.proj.Name, err)
+			}
+			b, rule, fallbacks = runtime.Binding, runtime.Limits, runtime.Fallbacks
+			opts.effort, opts.accountSource = b.Effort, accountSourceStored
+			if _, err := resolveAutopilotAgent(b.Agent); err != nil {
+				return err
+			}
+			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
+			if o.gate != nil {
+				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
+			}
+			if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, verificationFloor, false); err != nil {
+				return fmt.Errorf("%s: %w", a.proj.Name, err)
+			}
+		} else {
+			b = executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
+			var err error
+			b, err = bindDispatchAccount(b, o.account)
+			if err != nil {
+				return fmt.Errorf("%s: %w", a.proj.Name, err)
+			}
+			if _, err := resolveAutopilotAgent(b.Agent); err != nil {
+				return err
+			}
+			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
+			if o.gate != nil {
+				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
+			}
+			if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, verificationFloor, false); err != nil {
+				return fmt.Errorf("%s: %w", a.proj.Name, err)
+			}
 
-		projectLimits := a.proj.Limits
-		if live, err := registry.LoadManifest(a.proj.WorkingDir); err == nil {
-			projectLimits = live.Limits
-		}
-		session := limitpolicy.Session{OnExhausted: o.onLimit}
-		if o.waitQuotaSet {
-			session.OnExhausted = string(limitpolicy.Wait)
-			session.WaitMax = o.waitQuota.String()
-		}
-		rule, err := limitpolicy.Resolve(prefs.Limits, projectLimits, session)
-		if err != nil {
-			return fmt.Errorf("%s limits: %w", a.proj.Name, err)
-		}
+			projectLimits := a.proj.Limits
+			if live, err := registry.LoadManifest(a.proj.WorkingDir); err == nil {
+				projectLimits = live.Limits
+			}
+			session := limitpolicy.Session{OnExhausted: o.onLimit}
+			if o.waitQuotaSet {
+				session.OnExhausted = string(limitpolicy.Wait)
+				session.WaitMax = o.waitQuota.String()
+			}
+			rule, err = limitpolicy.Resolve(prefs.Limits, projectLimits, session)
+			if err != nil {
+				return fmt.Errorf("%s limits: %w", a.proj.Name, err)
+			}
 
-		fallbacks, err := resolveLimitFallbacks(b, rule.Failover)
-		if err != nil {
-			return fmt.Errorf("%s limits: %w", a.proj.Name, err)
+			fallbacks, err = resolveLimitFallbacks(b, rule.Failover)
+			if err != nil {
+				return fmt.Errorf("%s limits: %w", a.proj.Name, err)
+			}
 		}
 		routingMu.Lock()
 		bindings[id], limitRules[id], limitFallbacks[id], workerOptions[id] = b, rule, fallbacks, opts
@@ -1247,6 +1316,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		// write (e.g. the newer-binary schema ceiling) fails the assignment
 		// without spawning -- no silent execution.
 		workerOpts.model, workerOpts.agent, workerOpts.account = binding.Model, binding.Agent, binding.Account
+		if o.frozenRoute != nil && o.frozenRoute.Mode == "frozen" {
+			workerOpts.effort = binding.Effort
+		}
 		workerOpts.fallbackAccount = binding.FallbackAccount
 		workerOpts.swarmID, workerOpts.swarmWorker = launch.swarmID(), launch.workerFor(st.ID-1)
 		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, workerOpts)
@@ -1282,7 +1354,30 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				turnBinding.FallbackAccount, turnBinding.fallbackHome = "", ""
 			}
 			makeTurn := func(active roleRow) autopilot.TurnFunc {
-				return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+				if o.frozenRoute == nil || o.frozenRoute.Mode != "frozen" {
+					return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+				}
+				return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+					// Every turn rechecks all captured Profile/catalog bindings. Use
+					// the matching refreshed row, including its own frozen effort.
+					runtime, err := opRevalidateLaneRoute(p, o.frozenRoute)
+					if err != nil {
+						return "", "", 0, fmt.Errorf("frozen route before turn: %w", err)
+					}
+					candidates := append([]roleRow{runtime.Binding}, runtime.Fallbacks...)
+					if runtime.Binding.FallbackAccount != "" {
+						declared := runtime.Binding
+						declared.Account, declared.accountHome = declared.FallbackAccount, declared.fallbackHome
+						declared.FallbackAccount, declared.fallbackHome = "", ""
+						candidates = append(candidates, declared)
+					}
+					for _, current := range candidates {
+						if current.Agent == active.Agent && current.Model == active.Model && current.Account == active.Account && current.Effort == active.Effort {
+							return roleWorkerTurn(current, p.Name, w.Dir, current.Effort, memLimit, o.allowWeb, o.allow)(ctx, task, resumeID)
+						}
+					}
+					return "", "", 0, fmt.Errorf("frozen route active binding is not authorized; create a new owner-reviewed draft")
+				}
 			}
 			logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) }
 			var turn autopilot.TurnFunc
@@ -1298,6 +1393,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					},
 					func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 						rec.Agent, rec.Account, rec.Model = fallback.Agent, fallback.Account, fallback.Model
+						if o.frozenRoute != nil && o.frozenRoute.Mode == "frozen" {
+							rec.Effort = fallback.Effort
+						}
 						rec.FailoverFrom, rec.QuotaResetAt = failoverIdentity(from), resetAt
 						rec.QuotaWindow, rec.LimitAction, rec.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
 						rec.FailoverHistory = append(rec.FailoverHistory, transition)
@@ -1375,7 +1473,15 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					return true, string(out)
 				}
 			}
-			hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow, binding.Account)
+			routeEscalationRefusals := 0
+			if o.frozenRoute != nil && o.frozenRoute.Mode == "frozen" {
+				hooks.Escalate = func(context.Context, string, string) (string, string, float64, error) {
+					routeEscalationRefusals++
+					return "This Operation route is frozen. Continue with the authorized agent, model and Profile. A different route requires a new owner-reviewed draft.", "", 0, nil
+				}
+			} else {
+				hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow, binding.Account)
+			}
 			workerGoal := readOnlyGoal(st.Task, o.readOnly)
 			contextSeq := 0
 			turn = withContextCapture(turn, binding, turnContextCapture{
@@ -1405,7 +1511,8 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, p.CheckCommand)
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
-				Branch: branch, DiffStat: stat, Note: note,
+				RouteEscalationRefusals: routeEscalationRefusals,
+				Branch:                  branch, DiffStat: stat, Note: note,
 				Graded: graded, GradeDetail: gradeDetail,
 				SessionID: out.SessionID, Account: failover.Account,
 				FallbackAccount: failover.FallbackAccount, FailoverFrom: failover.FailoverFrom,
@@ -1420,6 +1527,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			return res
 		}()
+		if o.frozenRoute != nil {
+			res.RouteConfigurationSource = o.frozenRoute.ConfigurationSource
+		}
 		finishFleetRun(runStore, rec, res)
 		return res
 	}
@@ -1540,7 +1650,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			Project:        p.Name, Task: r.Task, Kind: o.kind, Model: modelName,
 			Agent: agentVal, Effort: effortVal,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
-			Graded: r.Graded, GradeDetail: r.GradeDetail,
+			RouteEscalationRefusals:  r.RouteEscalationRefusals,
+			RouteConfigurationSource: r.RouteConfigurationSource,
+			Graded:                   r.Graded, GradeDetail: r.GradeDetail,
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
 			Lifted: liftedStr,
 			RunID:  r.RunID, SessionID: r.SessionID,
@@ -1594,6 +1706,9 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		EnqueuedAt:      now,
 		StartedAt:       now,
 		MissionRef:      o.missionRef,
+	}
+	if o.gate != nil {
+		r.GateContract, r.GateContractID, r.GateContractRevision = o.gate, o.gate.ID, o.gate.Revision
 	}
 	if err := store.PutRun(r); err != nil {
 		return nil, err
