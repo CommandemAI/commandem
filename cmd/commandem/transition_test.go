@@ -118,7 +118,7 @@ func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
 	idx.Entries = map[string]matrixIndexEntry{matrixEntryKey(entry): entry, matrixEntryKey(neighbor): neighbor}
 	neighborNode := sessiongraph.MatrixNodeID("codex", "default", "s2")
 	twoHopNode := sessiongraph.MatrixNodeID("codex", "default", "s3")
-	idx.Projection = &matrixGraphProjection{IndexUpdatedAt: idx.UpdatedAt,
+	idx.Projection = &matrixGraphProjection{EvidenceRevision: matrixProjectionEvidenceRevision, IndexUpdatedAt: idx.UpdatedAt,
 		Graph: sessiongraph.Graph{Nodes: []sessiongraph.Node{
 			{ID: node, SessionID: "s1", Project: "P", Source: "codex", Account: "default"},
 			{ID: neighborNode, SessionID: "s2", Project: "P", Source: "codex", Account: "default"},

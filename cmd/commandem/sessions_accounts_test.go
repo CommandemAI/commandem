@@ -78,7 +78,7 @@ func TestCombinedMatrixCachedPathUsesProjectionWithoutProviderScan(t *testing.T)
 	idx := MatrixIndex{Schema: matrixIndexSchema, TombstoneSchema: matrixTombstoneSchema,
 		Registry: matrixInventoryIdentity(projectIdentity, profiles), UpdatedAt: now,
 		Entries: map[string]matrixIndexEntry{}, Tombstones: map[string]matrixTombstone{},
-		Projection: &matrixGraphProjection{IndexUpdatedAt: now, Graph: graph, ProjectsWithSession: 1}}
+		Projection: &matrixGraphProjection{EvidenceRevision: matrixProjectionEvidenceRevision, IndexUpdatedAt: now, Graph: graph, ProjectsWithSession: 1}}
 	if err := saveMatrixIndex(matrixIndexPath(), idx); err != nil {
 		t.Fatal(err)
 	}
