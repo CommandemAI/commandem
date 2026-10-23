@@ -435,3 +435,44 @@ software controls; they do not establish live quota accuracy or runtime route
 identity. Only the bounded A0 integration task closes; the parent stays open.
 Final local documentation gate receipts are in the A0 docs READY packet.
 No browser, native UI, provider, owner dispatch, install or release is claimed.
+
+
+## 2026-10-23 frozen Operation routing follow-through
+
+Reviewed exact integrated source `2d7632c72991a9353e726ae4a2477111a7b76e9f`
+after coordinator acceptance of frozen routing. Only `cmd/commandem/cobracmd.go`
+differs among the 146 pinned contracts since the a1a5e4e1 Matrix review: five
+route-edit flags and the Operation help now distinguish configured preview
+hints, guarded draft edits, authorization, frozen Claude/Codex routes and
+other adapters' late model/Profile resolution. The other 145 contract hashes,
+including the reviewed sessions.go topology pin, remain exact. Generated CLI
+markdown already contains the five reviewed flags; the command-summary-only
+reference JSON is unchanged.
+
+The planning paragraph's blanket dispatch-time route claim was stale. It now
+explains opaque revision guards, local model/Profile evidence, frozen limits
+and supported fallback chains, per-turn revalidation and no recapture on resume.
+The command reference names the real non-Claude Mission gate and normal-turn
+super-escalation limitation. Neither page claims a native Operation editor,
+live catalog attestation or a provider run. Preview, saved draft, authorization
+and actual execution remain separate; --yes does not bypass checks.
+
+The one reviewed Cobra pin advances to the integrated source above. All 197
+review keys, 336 surface records, 547 reference identities and the peer Matrix
+paragraph remain preserved. Source tokens agree across the handbook and
+reference coverage. The review date and pre-release label stay unchanged.
+Screenshots, PDFs, media-bundle hashes and publication provenance are untouched.
+The retained routing packet includes 888 identical normal/race terminal IDs,
+fake delivery and omission controls, fixture failures and independent grades;
+coordinator host acceptance ran the rebased source before landing. This
+documentation pass starts no native test, provider, install or publication.
+
+Local documentation gates passed with both recipe-registry endpoint overrides
+unset: site-verify covered 74 site controls, 16 freshness controls and eight
+package controls, then verified 41 pages and exact tracked build inputs. The
+selected reference/CLI/notice/design-ID run passed all 37 terminal identities;
+ten reference-coverage controls also passed. All frozen doc inputs stayed exact
+during the successful run. The first gallery attempt was refused before those
+checks because inherited external client endpoint variables were set; that
+environment-invalid result is retained, with no product failure inferred.
+No browser navigation or deployment was run.
