@@ -16711,6 +16711,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Profile docs follow-through (Codex 6e02ee3f, landed by coordinator as fd06fa3c + 4cdd9b69 on 6a1b057c): reviewed all 13 stale contracts before advancing 48 pins (149 unchanged); corrected 7 pages; a date-notice regression was retained, then fixed. Registry-unset make site-verify PASS; focused Site/Reference/Docs 53 PASS, 5 explicit browser-opt-in SKIP. Source/tests/images and 336 surface / 547 reference identities unchanged. Parent remains open; no website deployment (owner-gated). Evidence: orchestration/evidence/codex-profile-picker-20261021/docs-followthrough-20261022/READY.json."
     at = "2026-10-22T12:40:45Z"
 
+  [[mission.comment]]
+    text = "2026-10-23 final handbook review at coordinator stable ef581497: all four held source contracts reviewed (ChatPane owner-start/attempt disclosure; Roadmap/news saved split and committed row budget); SettingsWindow existing reset pin remains exact. Corrected fixed-half prose, explicit privacy owner action, and labeled Weekly/Context/Turn spend/Cost metric descriptions. Quota helpers reviewed as supplemental sources, not silently added to the freshness contract set. One source/pin pass; final gates recorded in the commit/evidence. No new native build, capture, installation, publication or training claim."
+    at = "2026-10-23T14:16:16Z"
+
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"

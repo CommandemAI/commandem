@@ -41,3 +41,12 @@ size. Check the 76pt meter for clipping or overlap. Missing discovery, compile,
 fixture or cleanup failures are invalid rather than a product result. The local
 packet records source and patch checks only. Native acceptance, normal hooks,
 integration and the owner's one combined app/CLI install remain host-owned.
+
+## Source review after integration
+
+Reviewed against `ef581497` on October 23, 2026: the later usage-clarity change
+`911395fb` replaced the original `7d` tag with `Weekly`. Its label retains 9pt
+semibold text; the percentage still shares the compact 10pt semibold monospaced
+numeric style. The earlier tag description above records this unit's original
+implementation, not the current label. This review makes no installed-runtime
+or new native-test claim.

@@ -40,6 +40,8 @@ containment, and control reachability. At 360 points, weekly is intentionally
 hidden; context must remain readable. Images cannot prove tooltip text, which
 the mounted controls inspect separately.
 
-This candidate is source-reviewed, with native compilation, failing-first
-controls, affected tests, and original-image review pending host acceptance.
-It does not change usage calculations or claim installed-runtime verification.
+This source change was integrated in `911395fb`; its integration commit records
+the acceptance evidence. The earlier validation plan above describes the
+authored candidate. A documentation review against `ef581497` on October 23,
+2026 confirms the labels and measure-first hover ordering in source. It does
+not change usage calculations or establish installed-runtime behavior.
