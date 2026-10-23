@@ -50,7 +50,10 @@ func buildSessionGraph(project string, data []sessiongraph.SessionData, branches
 		}
 	}
 	graphStarted := time.Now()
-	g := sessiongraph.Generate(project, data, branches, embedFn)
+	// The callback can be served by the cache. The current memory API does not
+	// expose an actual backend/model revision; report unknown rather than
+	// inferring runtime identity from environment aliases or endpoint strings.
+	g := sessiongraph.GenerateWithOptions(project, data, branches, embedFn, sessiongraph.GenerateOptions{})
 	stats.GraphUS = time.Since(graphStarted).Microseconds()
 	if cache != nil {
 		_ = cache.Save()

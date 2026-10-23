@@ -269,11 +269,12 @@ type ReviewPair struct {
 
 // Graph is the branch graph for one project.
 type Graph struct {
-	Nodes       []Node         `json:"nodes"`
-	Edges       []Edge         `json:"edges"`
-	Evidence    []EvidenceEdge `json:"evidence_edges,omitempty"`
-	Stats       *BuildStats    `json:"build_stats,omitempty"`
-	ReviewPairs []ReviewPair   `json:"-"`
+	Nodes       []Node            `json:"nodes"`
+	Edges       []Edge            `json:"edges"`
+	Evidence    []EvidenceEdge    `json:"evidence_edges,omitempty"`
+	Stats       *BuildStats       `json:"build_stats,omitempty"`
+	Scorer      *ScorerProvenance `json:"scorer,omitempty"`
+	ReviewPairs []ReviewPair      `json:"-"`
 }
 
 type BuildStats struct {
