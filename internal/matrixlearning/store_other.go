@@ -15,6 +15,7 @@ func storeMkdirAt(*os.File, string) error                  { return ErrStoreUnsu
 func storeLinkAt(*os.File, string, *os.File, string) error { return ErrStoreUnsupported }
 func storeUnlinkAt(*os.File, string) error                 { return ErrStoreUnsupported }
 func storeTryLock(*os.File) error                          { return ErrStoreUnsupported }
+func storeTryReadLock(*os.File) error                      { return ErrStoreUnsupported }
 func storeUnlock(*os.File) error                           { return ErrStoreUnsupported }
 
 func storePrivateRegular(os.FileInfo) bool   { return false }
