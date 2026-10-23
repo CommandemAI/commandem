@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 type executeCommand struct {
@@ -671,6 +672,9 @@ func (r *realExecuteRunner) run(parent context.Context, s executeCommand) execut
 	waitErr := cmd.Wait()
 	out.waited = true
 	group := guardGroupState(out.pid)
+	if group == "unknown" {
+		group = guardGroupAfterWait(ctx, out.pid, group, 100*time.Millisecond, guardGroupState)
+	}
 	if group != "absent" {
 		_ = terminateGuardGroup(out.pid)
 		_ = awaitGuardGroupAbsent(out.pid, swarmExecuteLimits.drain)
