@@ -128,3 +128,55 @@ Native RED/GREEN, compilation, offscreen rendering and pixel review belong
 to the host acceptance packet. No provider call, installed-app behavior,
 publication, install or restart is certified here. The Mission remains now
 until host acceptance and separately coordinated integration/delivery.
+
+## Accepted-land and later delivery addendum, 2026-10-23
+
+The source-only status above records the author's state before host execution.
+The retained host report
+`composer-strip-v2-20261022/codex-source-r1/RESULTS.md` subsequently records
+the completed qualification. Its baseline ran the four frozen reachability
+methods on otherwise-unmodified `d701511a`; all four completed with the
+preregistered semantic failures. Treatment made the same four pass. The first
+affected run passed 203 of 204 methods; its one failed Copy observer assumed
+a SwiftUI control must be an `NSButton`. The retained R2 section records a
+hash-verified, test-only accessibility observer correction, four Copy methods
+passing, and the unchanged 204-method affected/guard set passing completely.
+The R1 failure remains part of that report, not an omitted product result.
+
+The same R2 host report records `make snapshots` exiting zero after rendering
+375 views, and individual visual PASS verdicts for the five originals:
+`composer-v2-wide.png`, `composer-v2-360.png`,
+`composer-v2-session-info.png`, `composer-v2-model-tabs.png` and
+`composer-v2-tab-hover.png`. The originals remain in
+`orchestration/screens/composerv2/`. These are attributed host test and pixel
+verdicts, not a new independent raw-log regrade or a new capture. They qualify
+the historical synthetic, nil-CLI fixtures, not every current app state.
+
+Accepted source `aa5d63a0` is an ancestor of later integrated `89babe8b`.
+The retained `codex-composer-refinement-20261022/install-final-r1/RESULT.json`
+records the separately authorized standard app install, universal CLI install
+and canonical verification all completing successfully for that descendant.
+Its `install-independent-review-r1/INDEPENDENT_DELIVERY_GRADE.json` confirms
+131 installed package entries matching the receipt, the persistent signature,
+ARM64 app and both clean-VCS CLI slices at `89babe8b`. This is disk delivery of
+the later descendant, not an assertion that the original `aa5d63a0` package
+was installed unchanged. The owner process PID 71745 and recorded birth time
+were preserved, so its previously loaded code was not activated by this
+installation. No installed interaction, provider behavior, restart or public
+publication is certified by these receipts.
+
+Later owner-approved presentation superseded parts of this design:
+`dbeb4247` unified Agent/Profile/Model/Effort in one selector and folded weekly
+usage into telemetry; `d53e3baa` then established clean tab names such as
+`Codex Sol` and the full composer label `Codex GPT-6.1-Sol · High`, with
+Thinking controlling update visibility only. Effort under `/` and the
+standalone weekly meter above describe the accepted v2 revision, not the
+current placement contract. The grouped-options test follow-up also retains
+an attributed host acknowledgement on `f14ebae7`: seven options-menu and four
+reachability methods passed, with no product change.
+
+These records complete this bounded Mission's original baseline, matching,
+image-review and integration/disk-delivery tasks. The per-session stalled
+classification caveat remains: no authoritative exact-session stalled state
+was joined or certified. Subsequent UI contracts, running-owner activation
+and any future stalled-state work are separate from this historical closure.
