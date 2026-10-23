@@ -77,7 +77,13 @@ func TestInboxSurfacesDueOwnedReminder(t *testing.T) {
 	// Create a reminder due very soon (the store refuses a due time that is
 	// not strictly in the future relative to wall-clock creation time, so
 	// it cannot be created already-overdue through the public surface).
-	dueAt := time.Now().Add(1200 * time.Millisecond).UTC().Format(time.RFC3339)
+	// RFC3339 has whole-second precision, so the due time is truncated:
+	// Now()+1.2s could land as little as 0.2s ahead, and under machine load
+	// the next `inbox` spawn took longer than that (pre-push failure
+	// 2026-10-23: "not-yet-due reminder already appeared"). Pick a
+	// whole-second due time at least 3s out and sleep until just past it.
+	dueTime := time.Now().Truncate(time.Second).Add(4 * time.Second)
+	dueAt := dueTime.UTC().Format(time.RFC3339)
 	created := run("reminders", "InboxOwnedFixture", "--add", "Ship the release notes",
 		"--owner", "reviewer", "--mission", "m-inbox-owned-fixture", "--at", dueAt, "--json")
 	var createdResult struct {
@@ -106,7 +112,7 @@ func TestInboxSurfacesDueOwnedReminder(t *testing.T) {
 
 	// Wait past the due time (no watcher runs; this is purely the clock
 	// passing, not a poll loop).
-	time.Sleep(1400 * time.Millisecond)
+	time.Sleep(time.Until(dueTime) + 400*time.Millisecond)
 
 	var due struct {
 		Items []struct {
