@@ -410,6 +410,10 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 			}
 		}
 	}
+	// Generate annotated the pre-evidence graph. Shared-file relationships are
+	// now final; refresh multigraph degree and weak components without changing
+	// lineage-only Root flags. Later model application changes weights only.
+	sessiongraph.Annotate(g)
 }
 
 // cmdSessionsGraphAll builds ONE combined graph across every registered
