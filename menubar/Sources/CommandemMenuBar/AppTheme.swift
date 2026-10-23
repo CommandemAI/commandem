@@ -298,6 +298,9 @@ enum Radius {
 enum Typography {
     static let projectName = Font.callout.weight(.semibold)
     static let projectNameCompact = Font.caption.weight(.semibold)
+    // Compact quota values share one size across the window chips and weekly
+    // meter; their labels and the expanded detail rows keep their own scale.
+    static let compactQuotaValue = Font.system(size: 10, weight: .semibold).monospacedDigit()
     // The one caption-scale token for small, secondary meta text (hints,
     // field labels, inline status) -- coordinator critique on the Home
     // Command Center (Mission m-72cbcb8e, item 6): the dispatch bar mixed
