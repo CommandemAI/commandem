@@ -40,19 +40,28 @@ func buildSessionGraph(project string, data []sessiongraph.SessionData, branches
 	}
 	var embedFn func(string) ([]float32, error)
 	var cache *sessiongraph.EmbeddingCache
+	stats.EmbeddingCache = nil
 	if memory.EmbedAvailable() {
-		namespace := strings.Join([]string{os.Getenv("COMMANDEM_EMBED_MODEL"), os.Getenv("COMMANDEM_EMBED_URL"), os.Getenv("COMMANDEM_LOCAL_LLM_URL")}, "|")
-		cache = sessiongraph.LoadEmbeddingCache(support.Path("session_graph_embeddings.json"), namespace)
-		embedFn = func(text string) ([]float32, error) {
-			return cache.Embed(text, func(value string) ([]float32, error) {
-				return memory.Embed(context.Background(), value)
-			})
+		// Resolve configured identity once per graph build. Hits are
+		// bound to that snapshot and never hash the helper or probe a backend.
+		space, spaceErr := memory.CurrentEmbeddingSpace()
+		if spaceErr != nil {
+			stats.EmbeddingCache = &sessiongraph.EmbeddingCacheObservation{
+				SchemaVersion: 1, NamespaceState: "configured_space_unavailable",
+			}
+		} else {
+			cache = sessiongraph.LoadEmbeddingCacheForSpace(support.Path("session_graph_embeddings.json"), space)
+			embedFn = func(text string) ([]float32, error) {
+				return cache.EmbedWithSpace(text, func(value string) ([]float32, memory.EmbeddingSpace, error) {
+					return memory.EmbedWithSpace(context.Background(), value)
+				})
+			}
 		}
 	}
 	graphStarted := time.Now()
-	// The callback can be served by the cache. The current memory API does not
-	// expose an actual backend/model revision; report unknown rather than
-	// inferring runtime identity from environment aliases or endpoint strings.
+	// Configured space admits cached vectors; it does not attest the actual
+	// runtime/provider weights. Keep scorer identity unknown rather than
+	// infer it from configured model aliases, helper paths or endpoints.
 	g := sessiongraph.GenerateWithOptions(project, data, branches, embedFn, sessiongraph.GenerateOptions{})
 	stats.GraphUS = time.Since(graphStarted).Microseconds()
 	if cache != nil {
@@ -65,6 +74,8 @@ func buildSessionGraph(project string, data []sessiongraph.SessionData, branches
 	if cache != nil {
 		g.Stats.EmbeddingHits = cache.Hits
 		g.Stats.EmbeddingMisses = cache.Misses
+		observation := cache.Observation()
+		g.Stats.EmbeddingCache = &observation
 	}
 	return g
 }
