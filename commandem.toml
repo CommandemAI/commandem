@@ -11128,6 +11128,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Audit knowledge-graph usefulness and automatic-learning wiring against local status and current source"
     done = true
 
+  [[mission.task]]
+    id = "t-6bb1bc82"
+    title = "Qualify learned-model compatibility admission with deterministic fallback and usable rollback"
+    done = true
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -11203,6 +11208,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner-requested knowledge-graph audit, 2026-10-23: three parallel source reviews plus read-only local learning status found 10 labels and no active model. Production trains only through explicit train-links; frozen weak-signal utilities are not a live self-training loop, despite the approved October15 product decision separating normal-use online benefit from research gold gates. Recorded prioritized evidence-state, outcome-summary, embedding-version, consumer-integration, model-artifact and final-topology gaps in docs/matrix-knowledge-graph-audit-2026-10-23.md, with discriminating controls and an incremental NLP/embedding/graph-learning plan. Report preserves source-vs-runtime limits and installedCLI modified flag; no model/provider, training, reindex, raw-history scan, configuration change or app build. Only this audit child closes; parent and existing pipeline/research tasks stay open."
     at = "2026-10-23T04:39:04Z"
+
+  [[mission.comment]]
+    text = "Audit follow-up: private raw-artifact baseline reproduced incompatible schema/revision/dimension/version activation and invalid-save overwrite; preserve valid current/inactive/nonfinite/absent/decode controls. Bind the existing seven-feature contract explicitly; no promotion-threshold change, real training or owner model mutation."
+    at = "2026-10-23T05:30:43Z"
+
+  [[mission.comment]]
+    text = "Bounded learned-artifact repair qualified on private synthetic inputs: unchanged-source baseline24 IDs16FAIL8PASS; same24 plus producer round-trip25PASS. Whole sessiongraph73 exact normal/race IDs PASS, vet/build PASS; source hashes and natural process closures retained. Active serving requires schema2/current feature revision/seven finite weights/usable version; incompatible Load/Apply retains deterministic graph and refuses invalid Save before overwrite, while explicit rollback disables legacy artifacts. No owner feedback/model access, training activation, quality attestation or historical projection invalidation claimed. Only t-6bb1bc82 closes; parent remains now. See docs/matrix-learned-artifact-admission.md and private codex-matrix-model-admission-20261023 receipts."
+    at = "2026-10-23T05:38:14Z"
 
 [[mission]]
   id = "m-cc030d2b"

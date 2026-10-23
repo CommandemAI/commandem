@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -82,12 +83,13 @@ type ProjectFoldMetrics struct {
 }
 
 type LinkModel struct {
-	SchemaVersion int             `json:"schema_version"`
-	Version       string          `json:"version"`
-	CreatedAt     time.Time       `json:"created_at"`
-	Active        bool            `json:"active"`
-	Weights       []float64       `json:"weights"`
-	Metrics       LearningMetrics `json:"metrics"`
+	FeatureRevision string          `json:"feature_revision,omitempty"`
+	SchemaVersion   int             `json:"schema_version"`
+	Version         string          `json:"version"`
+	CreatedAt       time.Time       `json:"created_at"`
+	Active          bool            `json:"active"`
+	Weights         []float64       `json:"weights"`
+	Metrics         LearningMetrics `json:"metrics"`
 }
 
 type TrainingExample struct {
@@ -406,7 +408,7 @@ func fitLinkModel(all []LinkFeedback) LinkModel {
 			w[i] -= 0.15 * grad[i] / float64(len(all))
 		}
 	}
-	return LinkModel{SchemaVersion: 2, CreatedAt: time.Now().UTC(), Weights: w}
+	return LinkModel{SchemaVersion: 2, FeatureRevision: CurrentLinkFeatureRevision, CreatedAt: time.Now().UTC(), Weights: w}
 }
 
 func ValidateTrainingCorpus(all []LinkFeedback) error {
@@ -783,7 +785,37 @@ func evaluate(m LinkModel, set []LinkFeedback) LearningMetrics {
 	return LearningMetrics{BaselineAccuracy: float64(baseOK) / n, LearnedAccuracy: float64(learnedOK) / n, BaselineLogLoss: bl / n, LearnedLogLoss: ll / n}
 }
 
+// validateActiveLinkModel admits only the current feature contract for serving.
+// Inactive legacy artifacts remain readable and can be explicitly rolled back
+// without inventing provenance or migrating their weights.
+func validateActiveLinkModel(m LinkModel) error {
+	if !m.Active {
+		return nil
+	}
+	if m.SchemaVersion != 2 {
+		return errors.New("matrix active model has an incompatible schema version")
+	}
+	if m.FeatureRevision != CurrentLinkFeatureRevision {
+		return errors.New("matrix active model has an incompatible feature revision")
+	}
+	if len(m.Weights) != len(featureVector(LinkFeatures{})) {
+		return errors.New("matrix active model has an incompatible weight dimension")
+	}
+	for _, weight := range m.Weights {
+		if math.IsNaN(weight) || math.IsInf(weight, 0) {
+			return errors.New("matrix active model has a nonfinite weight")
+		}
+	}
+	if m.Version == "" || m.Version != strings.TrimSpace(m.Version) || strings.IndexFunc(m.Version, unicode.IsControl) >= 0 {
+		return errors.New("matrix active model has an unusable version")
+	}
+	return nil
+}
+
 func SaveLinkModel(m LinkModel) error {
+	if err := validateActiveLinkModel(m); err != nil {
+		return err
+	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
@@ -791,6 +823,16 @@ func SaveLinkModel(m LinkModel) error {
 	return store.WriteAtomic(modelPath(), append(b, '\n'), 0o600)
 }
 func LoadLinkModel() (LinkModel, error) {
+	m, err := readLinkModel()
+	if err != nil {
+		return m, err
+	}
+	return m, validateActiveLinkModel(m)
+}
+
+// readLinkModel decodes without granting serving admission. Rollback must be
+// able to deactivate an incompatible artifact while retaining its evidence.
+func readLinkModel() (LinkModel, error) {
 	var m LinkModel
 	b, err := os.ReadFile(modelPath())
 	if err != nil {
@@ -800,7 +842,7 @@ func LoadLinkModel() (LinkModel, error) {
 	return m, err
 }
 func RollbackLinkModel() error {
-	m, err := LoadLinkModel()
+	m, err := readLinkModel()
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

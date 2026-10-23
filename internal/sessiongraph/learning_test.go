@@ -42,7 +42,7 @@ func TestTrainLinkModelRequiresLabelsAndBeatsBaseline(t *testing.T) {
 
 func TestApplyActiveModelPreservesBaselineAndVersion(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	m := LinkModel{SchemaVersion: 1, Version: "fixture-v1", Active: true, Weights: []float64{-1, 3}}
+	m := LinkModel{SchemaVersion: 2, FeatureRevision: CurrentLinkFeatureRevision, Version: "fixture-v1", Active: true, Weights: []float64{-1, 3, 0, 0, 0, 0, 0}}
 	if err := SaveLinkModel(m); err != nil {
 		t.Fatal(err)
 	}
