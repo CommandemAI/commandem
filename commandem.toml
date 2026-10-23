@@ -11173,6 +11173,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Inspect retained capture record relationships without mutation, identities or training-readiness claims"
     done = true
 
+  [[mission.task]]
+    id = "t-e6be4561"
+    title = "Record bounded content-free normal Matrix refresh observations and expose honest non-exhaustive publication status"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11332,6 +11337,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 read-only P1 availability gate: literal marker extractor stopped0/193eligible; separately preregistered Markdown sensitivity3/193(any/later),2bounded. Final-turn source-diversity count251synthetic controls then natural0/28s: current-window28sameopeninggroups/124members,24assistant-diverse; actualEOF23groups/110members,19diverse,26/175window-to-finalquote differences,18eligibleEOF-unavailable. Diversity is not usefulness/outcome truth and historical cohort membership not retained. Metadata923entries/686ENOENT; stored234nodes includes28missing-sourceGemini nodes. CurrentcleanupPeriodDays3650 does not explain missing sources; publication25.6dold, why no laterrefresh unknown from retainedstate/logs. No product change, refresh, provider, training, activation, native/install/push; unmarked final-turn design goes to owner. Parent/originaltasks unchanged; docs/matrix-later-knowledge-prevalence-2026-10-23.md; evidence codex-matrix-later-knowledge-20261023."
     at = "2026-10-23T19:27:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-23: Refresh-attempt observation instrument source-qualified: actual private normal refresh exposed missing status metadata on unchanged code (1 intended failure, 2 healthy controls). Frozen matching normal/race each passed identical 778 test/subtest identities plus 1 existing opt-in benchmark skip; vet/private CLI build and Windows/Linux ARM64 compile-only checks passed. Bounded terminal journal separates graph completion from inventory/projection publication, reports partial_unknown coverage and explicitly non-exhaustive loss; no provider calls, owner refresh, training/activation, native work or installation. See docs/matrix-refresh-attempt-ledger.md. Only t-e6be4561 closes; parent and other tasks remain unchanged."
+    at = "2026-10-23T20:00:15Z"
 
 [[mission]]
   id = "m-cc030d2b"

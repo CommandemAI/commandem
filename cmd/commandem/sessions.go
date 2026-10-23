@@ -463,15 +463,34 @@ func canonicalMatrixProjects(configs []registry.ProjectConfig) map[string]string
 }
 
 func loadCombinedSessionGraph(cachedOnly bool) (sessiongraph.Graph, int, bool, error) {
+	return loadCombinedSessionGraphFor(cachedOnly, "graph_all")
+}
+
+func loadCombinedSessionGraphFor(cachedOnly bool, caller string) (sessiongraph.Graph, int, bool, error) {
+	if cachedOnly {
+		return loadCombinedSessionGraphObserved(true, nil)
+	}
+	attempt := beginMatrixRefresh("global", caller)
+	g, projects, truncated, err := loadCombinedSessionGraphObserved(false, attempt)
+	attempt.finish(g, projects, truncated, err)
+	return g, projects, truncated, err
+}
+
+func loadCombinedSessionGraphObserved(cachedOnly bool, attempt *matrixRefreshAttempt) (sessiongraph.Graph, int, bool, error) {
 	pipelineStarted := time.Now()
 	stats := &sessiongraph.BuildStats{}
+	if attempt != nil {
+		attempt.stats = stats
+	}
 	registryStarted := time.Now()
 	configs, err := registry.Load()
 	stats.RegistryUS = time.Since(registryStarted).Microseconds()
 	if err != nil {
+		attempt.failure("registry_unavailable", err)
 		return sessiongraph.Graph{}, 0, false, err
 	}
 	if len(configs) == 0 {
+		attempt.failure("no_projects", nil)
 		return sessiongraph.Graph{}, 0, false, errors.New("no projects in the registry (run `commandem scan` or `commandem import`)")
 	}
 
@@ -506,7 +525,7 @@ func loadCombinedSessionGraph(cachedOnly bool) (sessiongraph.Graph, int, bool, e
 		stats.IndexReason = "cached_only"
 		data, _, featureHits, featureMisses = projectMatrixIndex(idx, configs, profiles, nil, stats)
 	} else {
-		data, _, featureHits, featureMisses, err = refreshMatrixIndex(matrixIndexPath(), configs, profiles, stats)
+		data, _, featureHits, featureMisses, err = refreshMatrixIndexObserved(matrixIndexPath(), configs, profiles, stats, attempt)
 		if err != nil {
 			return sessiongraph.Graph{}, 0, false, err
 		}
@@ -532,8 +551,8 @@ func loadCombinedSessionGraph(cachedOnly bool) (sessiongraph.Graph, int, bool, e
 	g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
 	if !cachedOnly && g.Stats.IndexState == "fresh" {
-		_ = saveMatrixProjection(matrixIndexPath(), registryID, g.Stats.IndexUpdatedAt, g,
-			len(projectsWithSessions), truncated)
+		_ = saveMatrixProjectionObserved(matrixIndexPath(), registryID, g.Stats.IndexUpdatedAt, g,
+			len(projectsWithSessions), truncated, attempt)
 	}
 	return g, len(projectsWithSessions), truncated, nil
 }
@@ -851,6 +870,10 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return cmdLocalSessions(*cfg, view, sessionID, n, jsonOut)
 	}
 
+	var refreshAttempt *matrixRefreshAttempt
+	if graph {
+		refreshAttempt = beginMatrixRefresh("project", "graph_project")
+	}
 	var sessions []claude.Session
 	if allAccounts {
 		for _, profile := range sessionProfiles("claude") {
@@ -872,6 +895,10 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if err != nil {
+		if refreshAttempt != nil {
+			refreshAttempt.failure("provider_inventory_failed", err)
+			refreshAttempt.finish(sessiongraph.Graph{}, 0, false, err)
+		}
 		fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, err)
 		return 1
 	}
@@ -896,6 +923,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		sessiongraph.ApplyActiveModel(&g)
 		g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 		g.Stats.DurationMS = time.Since(commandStarted).Milliseconds()
+		refreshAttempt.finish(g, 1, false, nil)
 		switch {
 		case jsonOut:
 			return emitMatrixJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats}, g.Stats)
@@ -1019,7 +1047,7 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 			fmt.Fprintf(os.Stderr, "commandem: invalid --n %q\n", nStr)
 			return 2
 		}
-		g, _, _, graphErr := loadCombinedSessionGraph(false)
+		g, _, _, graphErr := loadCombinedSessionGraphFor(false, "label_queue")
 		if graphErr != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", graphErr)
 			return 1
@@ -1067,7 +1095,7 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 		}
 		corpus := sessiongraph.InspectTrainingCorpus(feedback)
 		if jsonOut {
-			return emitJSON(map[string]any{"labels": corpus.Labels, "minimum_labels": corpus.MinimumLabels, "corpus": corpus, "model": m})
+			return emitJSON(map[string]any{"labels": corpus.Labels, "minimum_labels": corpus.MinimumLabels, "corpus": corpus, "model": m, "refresh_attempts": inspectMatrixRefresh()})
 		}
 		fmt.Printf("Matrix learning: %d/%d labels; %d/%d projects; %d/%d providers; cross-provider %d/%d; active=%v version=%s\n",
 			corpus.Labels, corpus.MinimumLabels, corpus.Projects, corpus.MinimumProjects,
@@ -1076,6 +1104,7 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 		if !corpus.Ready {
 			fmt.Printf("training blocked: %s\n", corpus.BlockedReason)
 		}
+		printMatrixRefreshSummary(os.Stdout, inspectMatrixRefresh())
 		if m.Version != "" {
 			fmt.Printf("holdout=%d baseline_accuracy=%.3f learned_accuracy=%.3f baseline_log_loss=%.3f learned_log_loss=%.3f\n", m.Metrics.Holdout, m.Metrics.BaselineAccuracy, m.Metrics.LearnedAccuracy, m.Metrics.BaselineLogLoss, m.Metrics.LearnedLogLoss)
 		}
@@ -1180,7 +1209,7 @@ func recordMatrixLabelBatch(raw string, feedback []sessiongraph.LinkFeedback, js
 		fmt.Fprintln(os.Stderr, "commandem: --label-batch needs 1 to 40 judgments")
 		return 2
 	}
-	g, _, _, err := loadCombinedSessionGraph(false)
+	g, _, _, err := loadCombinedSessionGraphFor(false, "label_batch")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
@@ -1213,7 +1242,7 @@ func recordMatrixReviewPack(raw string, feedback []sessiongraph.LinkFeedback, js
 		fmt.Fprintln(os.Stderr, "commandem: review-pack submission must be a JSON object")
 		return 2
 	}
-	g, _, _, err := loadCombinedSessionGraph(false)
+	g, _, _, err := loadCombinedSessionGraphFor(false, "review_pack")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
@@ -1343,7 +1372,7 @@ type matrixSessionIdentity struct {
 // inventory. Feedback flags are operator judgments, but project/provider
 // identity is observed data and must never be accepted on trust from argv.
 func matrixPairIdentity(from, to string) (matrixSessionIdentity, matrixSessionIdentity, error) {
-	g, _, _, err := loadCombinedSessionGraph(false)
+	g, _, _, err := loadCombinedSessionGraphFor(false, "label_pair_identity")
 	if err != nil {
 		return matrixSessionIdentity{}, matrixSessionIdentity{}, err
 	}
