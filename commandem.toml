@@ -11047,6 +11047,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   estimate = "L"
 
   [[mission.task]]
+    id = "t-3f3d290b"
+    title = "Qualify final Matrix annotations and compatible projection migration without changing multigraph or lineage semantics"
+    done = true
+
+  [[mission.task]]
     id = "t-9be37d7c"
     title = "Store content-free project and provider provenance with unique link judgments"
     done = true
@@ -11319,6 +11324,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 bounded scorer task host-accepted and landed3b1ac728: coordinator vet/sessiongraph/Matrix/Scorer/Golden/EveryVerb/Contract passed. Complete only t-d4dc411e; parent/original training and activation tasks stay open. ONE combined handbook followthrough reviews exact integrated02cca9e4 after embedding b151: only sessions.go and cobracmd.go changed among146 contracts; other144 exact. Per-file recall-help review checked against integrated bytes, one reference-context paragraph explains local fallback/provenance and limits;197pins/336surfaces/547referenceidentities (168CLIverbs)/media provenance preserved. Gates and source-ready normal commit in docs-combined-r1 evidence. No provider/training/activation/owner reindex/native/install/accuracy claim."
     at = "2026-10-23T16:28:15Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 bounded topology source qualification t-3f3d290b: persisted two-session/two-delivered-file baseline had correct support but degree0/separate communities; final attachment now re-Annotates preserving per-edge multigraph incidence, weak connectivity and lineage-only roots. Initial revision invalidation would break a valid bridge preview until Matrix refresh; separately qualified direct-loader + real preview RED, then exact delivered-files-v1/equal timestamp annotation-only in-memory migration GREEN. Unknown/future/missing/stale old formats still refuse; no writes, reattachment or rescoring. Final normal/race each312PASS+1explicit cost opt-in SKIP, separate synthetic500/499edge costPASS, vet/buildPASS. Final repair8.760/3.478/6.395ms vscompatible52.559/4.087/4.575ms; variable observations, no latency guarantee. Ordinary global Matrix refresh persists later; direct readers repaired now. ParentNOW/originaltasks unchanged; source-ready for coordinator, no main/install/provider/training/activation. Evidence codex-matrix-final-topology-20261023; docs pin waits exact integrated source hash."
+    at = "2026-10-23T18:16:42Z"
 
 [[mission]]
   id = "m-cc030d2b"

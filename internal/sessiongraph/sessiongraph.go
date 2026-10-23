@@ -203,7 +203,7 @@ type Node struct {
 	Runtime   string `json:"runtime,omitempty"` // provider runtime that owns the session
 	Root      bool   `json:"root"`              // appears only as a parent (no recorded parent of its own)
 	// Classic graph-algorithm insights (deterministic, computed by Annotate).
-	Degree      int      `json:"degree"`        // undirected edge count (in+out); centrality
+	Degree      int      `json:"degree"`        // undirected multigraph incidence; parallel edges count separately
 	Hub         bool     `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
 	Community   int      `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
 	MissionRefs []string `json:"roadmap_refs,omitempty"`

@@ -31,8 +31,9 @@ const (
 	matrixTombstoneSchema = 1
 	matrixTombstoneCap    = 4096
 	// Materialized graphs must not retain the earlier available-as-delivered
-	// file evidence semantics. Inventory/parser compatibility is independent.
-	matrixProjectionEvidenceRevision = "delivered-files-v1"
+	// file evidence semantics or pre-evidence topology annotations. The new
+	// projection is reconstructed from the retained independent inventory.
+	matrixProjectionEvidenceRevision = "delivered-files-final-topology-v2"
 )
 
 // MatrixIndex is a disposable, local inventory. Entries are keyed by the
@@ -172,8 +173,17 @@ func loadMatrixIndex(path string) MatrixIndex {
 	loaded.Tombstones = idx.Tombstones
 	// Direct projection consumers (including transition planning) must not
 	// bypass evidence compatibility. Preserve the independent source inventory.
-	if loaded.Projection != nil && loaded.Projection.EvidenceRevision != matrixProjectionEvidenceRevision {
-		loaded.Projection = nil
+	if p := loaded.Projection; p != nil && p.EvidenceRevision != matrixProjectionEvidenceRevision {
+		if p.EvidenceRevision == "delivered-files-v1" && p.IndexUpdatedAt.Equal(loaded.UpdatedAt) {
+			// This exact revision already admitted only delivered file evidence.
+			// Its sole compatibility difference is pre-evidence annotations.
+			// Repair the decoded graph in memory so valid bridge previews survive
+			// upgrade. No reattachment, rescoring, transcript I/O or disk write.
+			sessiongraph.Annotate(&p.Graph)
+			p.EvidenceRevision = matrixProjectionEvidenceRevision
+		} else {
+			loaded.Projection = nil
+		}
 	}
 	loaded.present = true
 	return loaded

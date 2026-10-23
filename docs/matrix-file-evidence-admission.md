@@ -87,3 +87,14 @@ repair topology annotations or prove arbitrary concurrent cache freshness.
 Removing unsupported relations and SharedFile features can change graph and
 ranker inputs. The unit removes that unsupported positive signal from freshly
 interpreted manifests and versions the corresponding materialized graph meaning.
+
+## Later topology follow-through, 2026-10-23
+
+The admission unit above deliberately did not repair topology annotations.
+[Final Matrix topology](matrix-final-topology.md) addresses that separate gap.
+Its current projection meaning is `delivered-files-final-topology-v2`. Exact
+`delivered-files-v1` projections with a matching inventory timestamp are repaired
+in memory from their retained edges without rewriting evidence or disk bytes.
+Absent/unknown/future and stale old revisions stay refused. Ordinary global
+Matrix refresh persists the new projection; read-only compatible migration does
+not trigger transcript rescanning, provider work or model training.

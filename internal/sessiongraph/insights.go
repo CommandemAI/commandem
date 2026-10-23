@@ -2,15 +2,18 @@ package sessiongraph
 
 // Classic, deterministic graph-algorithm insights over the session graph. NOT
 // machine learning: cheap, explainable, stdlib-only, O(V+E). Two metrics:
-//   - DEGREE CENTRALITY: each node's undirected edge count (in+out), and the
-//     hub flag for the highest-degree node(s) -- ties all flag true.
+//   - DEGREE CENTRALITY: each node's undirected multigraph incidence (in+out), and the
+//     hub flag for the highest-degree node(s) -- ties all flag true. Parallel
+//     relations count separately; a self-loop contributes two. Not unique neighbors.
 //   - COMMUNITY CLUSTERING: weakly-connected components (union-find over the
 //     undirected adjacency), a stable 0-based community id per node, numbered
 //     by first-appearance order so the output is deterministic.
 //
 // Annotate runs after the nodes/edges are built and mutates Node.Degree,
 // Node.Hub, and Node.Community in place. It is called by both Generate and
-// BuildGraph so every graph path (text, DOT, --json) carries the insights.
+// BuildGraph; callers adding relationships must run it again after attachment.
+// All retained edge kinds/weights connect weak components. Community is not
+// a topic-confidence label; Root remains separate lineage-only information.
 
 // Annotate computes degree centrality + weakly-connected communities and writes
 // them onto g.Nodes. Idempotent given the same graph. Nodes referenced only by
