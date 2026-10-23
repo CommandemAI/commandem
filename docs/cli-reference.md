@@ -1224,6 +1224,7 @@ Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERAT
 | `--json` | Emit a named JSON object. |
 | `--manual` | op start: force MANUAL review for this operation even if the global default is auto-merge. Frozen at authorization, but also honored when resuming an already-authorized op (--manual only ever narrows, the safe direction). |
 | `--md` | op report: render as Markdown (reserved; currently same as text). |
+| `--mission` | op plan: exact Project@m-id selection; repeat for multiple Missions. Narrows existing [op] opt-in before gate/study resolution; never adds dependencies or dispatches. |
 | `-n, --n` | op ls: maximum operations to list (0 = all). |
 | `--name` | op plan: override the proposed operation's display name. |
 | `--runs-per-week` | op plan: assumed lanes a full week of claude allowance affords (the quota-sizing base). |

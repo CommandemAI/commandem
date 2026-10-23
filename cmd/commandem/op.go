@@ -39,7 +39,7 @@ type opAction struct {
 var opActions = map[string]opAction{}
 
 func init() {
-	opActions["plan"] = opAction{run: opPlan, usage: "op plan [--tag T] [--theater NAME] [--budget USD] [--window week|<Nd>] [--stage] [--json]"}
+	opActions["plan"] = opAction{run: opPlan, usage: "op plan [--mission Project@m-id] [--tag T] [--theater NAME] [--budget USD] [--window week|<Nd>] [--stage] [--json]"}
 	opActions["start"] = opAction{run: opStart, selfGated: true, usage: "op start <op> [--yes] [--json]"}
 	opActions["ls"] = opAction{run: opList, usage: "op [ls] [-n N] [--all] [--json]"}
 	opActions["show"] = opAction{run: opShow, usage: "op show <op> [--json]"}
@@ -66,6 +66,9 @@ func cmdOp(cmd *cobra.Command, args []string) int {
 		sort.Strings(names)
 		fmt.Fprintf(cmd.ErrOrStderr(), "commandem: unknown op action %q; known actions: %s\n", action, strings.Join(names, ", "))
 		return 2
+	}
+	if cmd.Flags().Changed("mission") && action != "plan" {
+		return opError(cmd, fmt.Errorf("--mission is only valid for op plan; other actions use the saved operation"))
 	}
 	if entry.selfGated && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
 		fmt.Fprintf(cmd.ErrOrStderr(), "commandem: op %s is refused inside an unattended agent or plugin invocation\n", action)
@@ -126,7 +129,15 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	stage, _ := cmd.Flags().GetBool("stage")
 	asJSON, _ := cmd.Flags().GetBool("json")
 
-	candidates, err := opCandidates(tag, theater, avgCost)
+	selected := cmd.Flags().Changed("mission")
+	var candidates []operation.Candidate
+	var err error
+	if selected {
+		refs, _ := cmd.Flags().GetStringArray("mission")
+		candidates, err = opSelectedCandidates(refs, tag, theater, avgCost)
+	} else {
+		candidates, err = opCandidates(tag, theater, avgCost)
+	}
 	if err != nil {
 		return opError(cmd, err)
 	}
@@ -135,9 +146,10 @@ func opPlan(cmd *cobra.Command, args []string) int {
 		return opError(cmd, err)
 	}
 	now := time.Now()
+	budgets := opBudgets(runsPerWeek)
 	in := operation.PlanInput{
 		Name: name, Week: opWindowLabel(window, now), Theater: strings.TrimSpace(theater),
-		Candidates: candidates, Budgets: opBudgets(runsPerWeek),
+		Candidates: candidates, Budgets: budgets, RequireSelectedDependencies: selected,
 		RunsPerWindow: runsPerWeek, Fanout: fanout, Now: now,
 	}
 	pr := operation.Plan(in)
@@ -159,6 +171,8 @@ func opPlan(cmd *cobra.Command, args []string) int {
 			"operation": pr.Operation, "warnings": pr.Warnings,
 			"excluded": pr.Excluded, "deferred": pr.Deferred, "staged": staged,
 			"theater": in.Theater,
+			"sizing":  opPlanSizing(budgets, runsPerWeek, avgCost, pr.Operation.TotalBudgetUSD),
+			"routing": opPlanRoutes(candidates),
 		})
 	}
 	fmt.Fprint(cmd.OutOrStdout(), operation.Render(pr))
