@@ -21558,6 +21558,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Record the source-backed A0 exact Mission selection, truthful quota/routing and non-dispatch design before native Operation preview work"
     done = true
 
+  [[mission.task]]
+    id = "t-0b9cc796"
+    title = "Qualify exact op plan Mission selection before gate/study resolution, truthful sizing/routing JSON and non-dispatch controls; obtain host integration acceptance"
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
@@ -21593,6 +21597,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 owner Plan delegation followthrough, design only: source review on eea1116c found op plan has only fleet tag/theater scope, quota inputs omitted from preview JSON and route hints not authoritative at dispatch. Coordinator b072 approved staged A0 prerequisite: repeatable exact Mission refs intersect existing [op] opt-in before gate/study resolution, conservative explicit-selection dependency deferrals without adding lanes, actual sizing source and honest resolved-at-dispatch projection. docs/design-operation-plan-selection.md records boundary, negative controls, non-dispatch proof and separate pending native/editable-route decisions. No operation runtime, authority, provider, UI or store behavior changed."
     at = "2026-10-23T16:07:21Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 approved A0 source unit begins test-first on integrated design d7805768. Exact selected refs narrow opt-in before gate/study loading, use current canonical manifests and conservatively defer unresolved unselected dependencies only on explicit selection. Add actual budget inputs and configured-route hints without resolving or dispatching. Baseline feature gaps are separated from invalid-ref proof; no native or provider work. Source scope approved by coordinator b072; integration task remains pending."
+    at = "2026-10-23T16:21:37Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 A0 source qualification complete, host acceptance pending t-0b9cc796. Qualified unchanged-product baseline:50terminalIDs4PASS46FAIL inclparents;42leaves3healthy39featuregaps (29unsupportedselector,6missing sizing,4missing routing),0setupinvalid. Original r1 instrument failure retained (duplicate encoder-emitted agent key), repaired with actual registry readback; first treatment48/50 passed, empty-ref cause copy fixed without changing assertions; final matching60PASS. Composed onto fa3 preserving namespace/recall/docs; broad affected race459PASS (cmd229,operation78,contract152), binary/design33PASS, vet/build/offlineclients PASS, no skips/failures. Canonical help_op and generated CLI markdown updated; live man JSON proves all168 summary verbs byte/semantic unchanged, local778 inventories unchanged and exercised. Exact selection narrows opt-in/current manifests before gate/study, explicit-only dependency deferral and truthful sizing/unresolved-route JSON; no provider or owner dispatch, native, install, authority/policy widening. Normal commit and READY follow; parent stays now, integration child pending. Cobra freshness followthrough awaits exact accepted source hash; no blind pins."
+    at = "2026-10-23T16:48:56Z"
 
 [[mission]]
   id = "m-9a41596e"

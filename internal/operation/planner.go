@@ -151,7 +151,10 @@ type PlanInput struct {
 	// (`op show`/`op plan --json`) to see without re-deriving it.
 	Theater    string
 	Candidates []Candidate
-	Budgets    []AccountBudget
+	// RequireSelectedDependencies is set only for an explicit exact-selection
+	// preview. Unselected prerequisites defer lanes; legacy fleet behavior stays off.
+	RequireSelectedDependencies bool
+	Budgets                     []AccountBudget
 	// RunsPerWindow, when > 0, sizes the dry-run renderer's "likely spans N
 	// windows" estimate (section 4 step 5); it changes no admission decision.
 	RunsPerWindow int
@@ -226,7 +229,7 @@ func Plan(in PlanInput) PlanResult {
 	}
 	for i := range survivors {
 		for _, dep := range survivors[i].DependsOn {
-			if _, ok := byRef[dep]; !ok {
+			if _, ok := byRef[dep]; !ok && !in.RequireSelectedDependencies {
 				warnings = append(warnings, PlanWarning{
 					MissionRef: survivors[i].MissionRef, Kind: "out_of_batch_dependency",
 					Detail: fmt.Sprintf("depends on %s, which is not in this batch -- not chased", dep),
@@ -263,6 +266,11 @@ func Plan(in PlanInput) PlanResult {
 	for _, c := range order {
 		blocked := false
 		for _, dep := range c.DependsOn {
+			if _, inBatch := byRef[dep]; !inBatch && in.RequireSelectedDependencies {
+				blocked = true
+				warnings = append(warnings, PlanWarning{MissionRef: c.MissionRef, Kind: "unselected_dependency", Detail: fmt.Sprintf("depends on %s, which is outside this exact selection; deferred, not added", dep)})
+				break
+			}
 			if _, inBatch := byRef[dep]; inBatch && !admitted[dep] {
 				blocked = true
 				warnings = append(warnings, PlanWarning{

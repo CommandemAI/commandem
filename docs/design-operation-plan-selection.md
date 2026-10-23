@@ -109,3 +109,43 @@ Record criteria before running the sample, retain the actual unchanged-source
 failures and healthy opposites, and report focused race, vet and contract
 checks. Synthetic controls establish scope and non-dispatch behavior; they do
 not validate live quota accuracy or authorize an Operation run.
+
+
+## A0 candidate implementation record (2026-10-23)
+
+The approved Go slice adds repeatable `--mission` only to the Operation command;
+other actions reject it instead of silently ignoring a selection. The selected
+path validates every ref against current canonical manifests and existing
+eligibility before any selected-project gate catalog or Mission study
+preparation. Duplicate exact registered project names refuse before catalog
+work. The legacy no-selector candidate path is unchanged. A default-false pure
+planner option makes unresolved dependencies defer only in exact-selection
+mode, including selected descendants, without adding lanes.
+
+Preview JSON adds `sizing` and `routing`. Sizing reports actual supplied budget
+entries with nullable caps, headroom/source, the configured runs-per-week base,
+`assumed_cost_per_lane_usd` and the actual Operation-wide cap. The cost field
+is deliberately named an assumption: a study declaration can override an
+individual lane's estimate. Route rows retain configured agent/model/account
+hints, including empty strings, and explicitly say `resolved_at_dispatch`; no
+role resolver or provider is called to guess a route. Deferred candidates also
+retain their route projection.
+
+The first baseline instrument incorrectly prepended an agent key even though
+the TOML encoder already emitted its empty default. Registry parsing rejected
+those fixtures; that run remains INVALID for selection qualification. The
+repaired fixture upserts the key and requires real registry readback. Cobra
+parser errors are inspected directly rather than inferred from an empty
+captured error stream. On unchanged product source, the qualified baseline
+contained three healthy leaves and 39 semantic feature-gap leaves: 29 missing
+selector, six missing sizing and four missing routing. Unsupported-flag
+failures did not certify invalid-ref refusal behavior.
+
+The first treatment passed 48 of the original 50 terminal identities but its
+empty-selection refusal omitted a named cause. Fixing that copy preserved all
+assertions. Matching then passed 60 identities: the same original 50, eight
+pure-planner controls and the existing flag/non-dispatch controls. The unit was
+then composed onto current accepted main to preserve the separate recall-help
+and embedding namespace changes before final generated-help and regression
+checks. Actual final counts, source pins and normal-hook closure live in the
+A0 READY packet; no host integration or installed behavior is claimed here.
