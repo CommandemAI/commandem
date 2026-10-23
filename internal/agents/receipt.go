@@ -87,6 +87,9 @@ type Receipt struct {
 	CostUSD        float64  `json:"cost_usd,omitempty"`
 	DurationS      int      `json:"duration_s,omitempty"`
 	VerifyFails    int      `json:"verify_fails,omitempty"`
+	// RouteEscalationRefusals counts worker requests outside a frozen Operation route.
+	RouteEscalationRefusals  int    `json:"route_escalation_refusals,omitempty"`
+	RouteConfigurationSource string `json:"route_configuration_source,omitempty"`
 	// BrowserVerification records the last --verify-url attempt. The screenshot
 	// is a Commandem-owned, fresh-profile artifact; Errors includes bounded
 	// diagnostics and any omitted overflow.

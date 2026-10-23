@@ -31,6 +31,7 @@ func opBrakeShellQuote(value string) string {
 func opBrakeFixtureSetup(t *testing.T) opBrakeFixture {
 	t.Helper()
 	opGateFixtureEnv(t)
+	opRouteFixturePrivateClaudeCatalog(t)
 	parent := opGateFixtureProject(t, "brakeparent", "m-0000000a", "file-a.txt", "")
 	child := opGateFixtureProject(t, "brakechild", "m-0000000b", "file-b.txt", "brakeparent@m-0000000a")
 	opGateFixtureContract(t, parent, "brakeparent", "m-0000000a", "outcome.json", "test -f file-a.txt")

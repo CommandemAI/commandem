@@ -164,3 +164,83 @@ func inspectionUniqueJSON(raw []byte) bool {
 	_, err := d.Token()
 	return err == io.EOF
 }
+
+// ResolveAmbientInspection reports a unique named Profile only when the
+// provider environment explicitly selects its canonical directory. An unset
+// environment retains the inherited default; an unmatched environment retains
+// the default Profile with its environment-selected Home. The caller can label
+// that latter case as env without inventing a registered name. This function
+// performs no migration, credential read, environment export or write.
+func ResolveAmbientInspection(agent string) (Profile, error) {
+	provider, err := ProviderFor(agent)
+	if err != nil {
+		return Profile{}, errInspection
+	}
+	home, err := provider.DefaultHome()
+	if err != nil {
+		return Profile{}, errInspection
+	}
+	base := support.InspectionPath()
+	if base == "" {
+		return Profile{}, errInspection
+	}
+	relative := filepath.Join("agent-accounts", provider.Name, "accounts.json")
+	if provider.Name == "codex" {
+		relative = "codex_accounts.json"
+	}
+	// One checked registry snapshot supplies both default policy and the entire
+	// candidate set; do not call a second, migrating or separately read resolver.
+	r, err := readInspectionRegistry(base, relative, provider.Name)
+	if err != nil {
+		return Profile{}, errInspection
+	}
+	defaultProfile := Profile{Name: DefaultName, Home: home}
+	if r.DefaultDataUse != nil {
+		defaultProfile.DataUse = *r.DefaultDataUse
+	}
+	if strings.TrimSpace(os.Getenv(provider.Environment)) == "" {
+		return defaultProfile, nil
+	}
+	canonicalHome, err := filepath.EvalSymlinks(home)
+	if err != nil || !filepath.IsAbs(canonicalHome) {
+		return Profile{}, errInspection
+	}
+	info, err := os.Stat(canonicalHome)
+	if err != nil || !info.IsDir() {
+		return Profile{}, errInspection
+	}
+	var found *Profile
+	for _, p := range r.Profiles {
+		canonical, err := filepath.EvalSymlinks(p.Home)
+		if os.IsNotExist(err) {
+			// A missing/dangling home cannot be a live alias of the admitted
+			// existing environment directory. Do not globally deny other Profiles.
+			continue
+		}
+		if err != nil || !filepath.IsAbs(canonical) {
+			return Profile{}, errInspection
+		}
+		candidateInfo, err := os.Stat(canonical)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return Profile{}, errInspection
+		}
+		// SameFile is exact filesystem identity, not case-folded or fuzzy
+		// name matching. It also covers case-only directory spellings on a
+		// case-insensitive volume that EvalSymlinks leaves textually distinct.
+		if !os.SameFile(info, candidateInfo) {
+			continue
+		}
+		if found != nil {
+			return Profile{}, errInspection
+		}
+		copy := p
+		found = &copy
+	}
+	if found != nil {
+		return *found, nil
+	}
+	return defaultProfile, nil
+}

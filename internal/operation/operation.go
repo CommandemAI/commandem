@@ -62,7 +62,8 @@ import (
 // swarm's store already enforces (CLAUDE.md's "contract resilience").
 // Schema 3 froze executable Mission bindings. Schema 4 preserves verifier-
 // guard receipts and lets schema-3 execution/write ceilings refuse a downgrade.
-const CurrentSchemaVersion = 4
+// Schema 5 freezes editable route authorization; older writers/executors refuse it.
+const CurrentSchemaVersion = 5
 
 // Write-side bounds. A malformed or runaway planner proposal must never write
 // an unbounded record; MaxStages/MaxLanesTotal are hard ceilings checked at
@@ -261,22 +262,26 @@ type Integration struct {
 // docs/design-operation-runner.md section 3.5 -- an operation never re-walks
 // the live roadmap graph to re-derive its own stage order).
 type Lane struct {
-	ID            string                     `json:"id"`          // "s<stage>-l<n>", stable, never reused
-	Project       string                     `json:"project"`     // registry name (reference)
-	MissionRef    string                     `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
-	Title         string                     `json:"title,omitempty"`
-	Task          string                     `json:"task"` // the exact dispatch prompt
-	DependsOn     []string                   `json:"depends_on,omitempty"`
-	ResourceClass string                     `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
-	Account       string                     `json:"account,omitempty"`        // "" = role-resolved per project
-	Agent         string                     `json:"agent,omitempty"`
-	Model         string                     `json:"model,omitempty"`
-	MaxTurns      int                        `json:"max_turns,omitempty"`      // 0 = operation/stage default
-	MaxBudgetUSD  float64                    `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
-	EstCostUSD    float64                    `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
-	Verify        string                     `json:"verify,omitempty"`         // explicit legacy command; empty fallback is review-only repo health
-	GateContract  *gatecontract.GateContract `json:"gate_contract,omitempty"`  // frozen Mission outcome definition
-	SwarmWorker   string                     `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
+	ID                      string                     `json:"id"`          // "s<stage>-l<n>", stable, never reused
+	Project                 string                     `json:"project"`     // registry name (reference)
+	MissionRef              string                     `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
+	Title                   string                     `json:"title,omitempty"`
+	Task                    string                     `json:"task"` // the exact dispatch prompt
+	DependsOn               []string                   `json:"depends_on,omitempty"`
+	ResourceClass           string                     `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
+	Account                 string                     `json:"account,omitempty"`        // "" = role-resolved per project
+	Agent                   string                     `json:"agent,omitempty"`
+	Model                   string                     `json:"model,omitempty"`
+	RouteMode               string                     `json:"route_mode,omitempty"`
+	RouteRevision           string                     `json:"route_revision,omitempty"`
+	AuthorizedRoute         *AuthorizedRoute           `json:"authorized_route,omitempty"`
+	RouteEscalationRefusals int                        `json:"route_escalation_refusals,omitempty"`
+	MaxTurns                int                        `json:"max_turns,omitempty"`      // 0 = operation/stage default
+	MaxBudgetUSD            float64                    `json:"max_budget_usd,omitempty"` // 0 = operation/stage default
+	EstCostUSD              float64                    `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
+	Verify                  string                     `json:"verify,omitempty"`         // explicit legacy command; empty fallback is review-only repo health
+	GateContract            *gatecontract.GateContract `json:"gate_contract,omitempty"`  // frozen Mission outcome definition
+	SwarmWorker             string                     `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
 
 	// StudyIntents preserves only the reviewed explicit reference/phase.
 	StudyIntents []StudyIntent `json:"study_intents,omitempty"`
@@ -312,6 +317,7 @@ type Stage struct {
 // Operation is the per-plan record (<support>/operations/<id>.json).
 type Operation struct {
 	SchemaVersion int    `json:"schema_version"`
+	RouteVersion  int    `json:"route_version,omitempty"`
 	ID            string `json:"id"`
 	Name          string `json:"name,omitempty"`
 	Week          string `json:"week,omitempty"` // ISO week id, if planner-authored ("2026-W42")
@@ -439,7 +445,10 @@ func (c *Operation) Validate() error {
 			seen[l.ID] = true
 		}
 	}
-	return validateGatePayloads(c)
+	if err := validateGatePayloads(c); err != nil {
+		return err
+	}
+	return validateRoutePayloads(c)
 }
 
 // Bound applies every write-side truncation cap. Store calls it before each

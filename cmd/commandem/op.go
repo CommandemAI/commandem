@@ -70,6 +70,11 @@ func cmdOp(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("mission") && action != "plan" {
 		return opError(cmd, fmt.Errorf("--mission is only valid for op plan; other actions use the saved operation"))
 	}
+	for _, name := range []string{"lane", "agent", "model", "account", "if-route-revision"} {
+		if cmd.Flags().Changed(name) && action != "adjust" {
+			return opError(cmd, fmt.Errorf("--%s is only valid for op adjust; start uses the saved route", name))
+		}
+	}
 	if entry.selfGated && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
 		fmt.Fprintf(cmd.ErrOrStderr(), "commandem: op %s is refused inside an unattended agent or plugin invocation\n", action)
 		return 1
@@ -158,6 +163,7 @@ func opPlan(cmd *cobra.Command, args []string) int {
 		pr.Operation.TotalBudgetUSD = budget
 	}
 
+	opDecorateLaneRoutes(pr.Operation)
 	staged := false
 	if stage {
 		if err := operation.Open().Create(pr.Operation); err != nil {
@@ -277,6 +283,7 @@ func opShow(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	o.Status = operation.Derive(o, time.Now()) // the derived status, never the cached one
+	opDecorateLaneRoutes(o)
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
 		return opJSON(cmd, "operation", o)
@@ -333,7 +340,7 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 	gateFindings := operation.GateWarnings(o)
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
-		return opJSON(cmd, "status", map[string]any{"id": o.ID, "status": status, "stages": stages, "ready_stages": operation.ReadyStages(o), "integration": verdicts, "gate_findings": gateFindings})
+		return opJSON(cmd, "status", map[string]any{"id": o.ID, "status": status, "stages": stages, "ready_stages": operation.ReadyStages(o), "integration": verdicts, "gate_findings": gateFindings, "routes": opStatusRoutes(o)})
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", o.ID, status)
 	for i, s := range stages {
@@ -347,6 +354,9 @@ func opStatusCmd(cmd *cobra.Command, args []string) int {
 		for _, note := range v.Notes {
 			fmt.Fprintf(cmd.OutOrStdout(), "    %s\n", note)
 		}
+	}
+	for _, route := range opStatusRoutes(o) {
+		fmt.Fprintf(cmd.OutOrStdout(), "  lane %s: %s / %s / Profile %s (%s), configuration source=%s, super escalation refusals=%d\n", route["lane_id"], route["agent"], route["model"], route["account"], route["mode"], route["configuration_source"], route["route_escalation_refusals"])
 	}
 	for _, finding := range gateFindings {
 		fmt.Fprintf(cmd.OutOrStdout(), "  [%s] %s: %s\n", finding.Kind, finding.MissionRef, finding.Detail)
@@ -368,6 +378,7 @@ func opReport(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	o.Status = operation.Derive(o, time.Now())
+	opDecorateLaneRoutes(o)
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
 		return opJSON(cmd, "report", o)
@@ -409,7 +420,18 @@ func opStart(cmd *cobra.Command, args []string) int {
 	}
 
 	if o.Status == operation.StatusDraft {
+		prepared, err := opPrepareAuthorizationRoutes(o)
+		if err != nil {
+			return opError(cmd, err)
+		}
 		if !yes {
+			for _, st := range o.Stages {
+				for _, lane := range st.Lanes {
+					if route := prepared[lane.ID]; route != nil {
+						fmt.Fprintf(cmd.OutOrStdout(), "Lane %s: %s / %s / Profile %s (%s), %d frozen fallback(s).\n", lane.ID, route.Binding.Agent, route.Binding.Model, route.Binding.Account, route.Mode, len(route.Fallbacks))
+					}
+				}
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), up to $%.2f)?", o.ID, o.LaneCount(), len(o.Stages), o.TotalBudgetUSD)
 			if execute {
 				fmt.Fprint(cmd.OutOrStdout(), " This validates the plan AND BEGINS DISPATCHING it now. A landed stage fast-forwards each project's trunk in its primary checkout, which fires that repo's post-merge hook (e.g. `make install`).")
@@ -428,7 +450,7 @@ func opStart(cmd *cobra.Command, args []string) int {
 		if aiErr != nil {
 			return opError(cmd, aiErr)
 		}
-		err := operation.Open().Update(o.ID, func(op *operation.Operation) error {
+		err = operation.Open().Update(o.ID, func(op *operation.Operation) error {
 			if op.Status != operation.StatusDraft {
 				return fmt.Errorf("op %s is %s, not draft; nothing to start", op.ID, op.Status)
 			}
@@ -440,6 +462,32 @@ func opStart(cmd *cobra.Command, args []string) int {
 				return err
 			}
 			studyWarnings = freshStudyWarnings
+			for gi := range op.Stages {
+				for li := range op.Stages[gi].Lanes {
+					lane := &op.Stages[gi].Lanes[li]
+					if lane.State != operation.LanePlanned {
+						continue
+					}
+					prior, route := opFindLane(o, lane.ID), prepared[lane.ID]
+					if prior == nil || route == nil || operation.RouteSelectionRevision(*lane) != operation.RouteSelectionRevision(*prior) {
+						return fmt.Errorf("operation route selection changed during authorization; review the current draft")
+					}
+					project, err := opResolveRegistryProject(lane.Project)
+					if err != nil {
+						return err
+					}
+					if route.Mode == operation.RouteModeFrozen {
+						if _, err := opRevalidateLaneRoute(project, route); err != nil {
+							return err
+						}
+					} else if err := opValidateRouteAgent(route.Binding.Agent); err != nil {
+						return err
+					}
+					lane.AuthorizedRoute, lane.RouteMode = route, route.Mode
+					lane.RouteRevision = operation.RouteSelectionRevision(*lane)
+				}
+			}
+			op.RouteVersion = operation.RouteVersion
 			op.Status = operation.StatusScheduled
 			op.AutoIntegrate = autoIntegrate
 			op.AppendEvent(operation.Event{At: now, Kind: operation.EventAuthorized, Actor: "owner",
@@ -457,7 +505,10 @@ func opStart(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(cmd.OutOrStdout(), "commandem: %s authorized (scheduled, auto_integrate=%t). Pass --execute to dispatch it.\n", o.ID, autoIntegrate)
 			return 0
 		}
-		o.Status, o.AutoIntegrate = operation.StatusScheduled, autoIntegrate
+		o, err = operation.Open().Load(o.ID)
+		if err != nil {
+			return opError(cmd, err)
+		}
 	} else {
 		// Resuming an ALREADY-authorized op (e.g. after `op resume`, or a
 		// prior `op start --execute` that stopped for a stage needing the
@@ -494,6 +545,9 @@ func opStart(cmd *cobra.Command, args []string) int {
 			}
 			o.AutoIntegrate = false
 			fmt.Fprintf(cmd.ErrOrStderr(), "commandem: %s: --manual applied -- auto-merge is now off for the rest of this operation.\n", o.ID)
+		}
+		if err := opCheckRouteBindings(o, -1); err != nil {
+			return opError(cmd, err)
 		}
 		if !yes {
 			fmt.Fprintf(cmd.OutOrStdout(), "Resume dispatching %s (%d lane(s) in %d stage(s))? A landed stage fast-forwards each project's trunk in its primary checkout, which fires that repo's post-merge hook (e.g. `make install`).\n[y/N] ", o.ID, o.LaneCount(), len(o.Stages))
@@ -599,6 +653,16 @@ func opAdjust(cmd *cobra.Command, args []string) int {
 	}
 	dropLane, _ := cmd.Flags().GetString("drop-lane")
 	addLane, _ := cmd.Flags().GetString("add-lane")
+	routeEdit := false
+	for _, name := range []string{"lane", "agent", "model", "account", "if-route-revision"} {
+		routeEdit = routeEdit || cmd.Flags().Changed(name)
+	}
+	if routeEdit {
+		if cmd.Flags().Changed("drop-lane") || cmd.Flags().Changed("add-lane") || cmd.Flags().Changed("stage-index") {
+			return opError(cmd, fmt.Errorf("route edit is mutually exclusive with add/drop lane or stage-index"))
+		}
+		return opAdjustRoute(cmd, o)
+	}
 	asJSON, _ := cmd.Flags().GetBool("json")
 
 	switch {
@@ -779,5 +843,184 @@ func opIntegrateCmd(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "stage %d: %s (%d landed, %d conflicted)\n", gi, r.Status, len(r.Landed), len(r.Conflicted))
 	}
+	return 0
+}
+
+// Projection only: never resolve a provider, role, Profile or catalog on reads.
+func opDecorateLaneRoutes(op *operation.Operation) {
+	for gi := range op.Stages {
+		for li := range op.Stages[gi].Lanes {
+			lane := &op.Stages[gi].Lanes[li]
+			lane.RouteRevision = operation.RouteSelectionRevision(*lane)
+			lane.RouteMode = operation.RouteModeResolvedAtDispatch
+			if lane.AuthorizedRoute != nil {
+				lane.RouteMode = lane.AuthorizedRoute.Mode
+			}
+		}
+	}
+}
+
+func opFindLane(op *operation.Operation, id string) *operation.Lane {
+	for gi := range op.Stages {
+		for li := range op.Stages[gi].Lanes {
+			if op.Stages[gi].Lanes[li].ID == id {
+				return &op.Stages[gi].Lanes[li]
+			}
+		}
+	}
+	return nil
+}
+
+func opPrepareAuthorizationRoutes(op *operation.Operation) (map[string]*operation.AuthorizedRoute, error) {
+	out := make(map[string]*operation.AuthorizedRoute)
+	for _, stage := range op.Stages {
+		for _, lane := range stage.Lanes {
+			if lane.State != operation.LanePlanned {
+				continue
+			}
+			project, err := opResolveRegistryProject(lane.Project)
+			if err != nil {
+				return nil, err
+			}
+			route, err := opCaptureLaneRoute(project, lane)
+			if err != nil {
+				return nil, fmt.Errorf("lane %s: %w", lane.ID, err)
+			}
+			out[lane.ID] = route
+		}
+	}
+	return out, nil
+}
+
+func opCheckRouteBindings(op *operation.Operation, stageIndex int) error {
+	if op.RouteVersion != operation.RouteVersion {
+		return fmt.Errorf("operation route authorization is missing; create and review a new draft, never recapture on resume")
+	}
+	if err := op.Validate(); err != nil {
+		return err
+	}
+	for gi, stage := range op.Stages {
+		if stageIndex >= 0 && gi != stageIndex {
+			continue
+		}
+		for _, lane := range stage.Lanes {
+			if lane.State != operation.LanePlanned {
+				continue
+			}
+			if lane.AuthorizedRoute == nil || (lane.AuthorizedRoute.ConfigurationSource != "manifest" && lane.AuthorizedRoute.ConfigurationSource != "registry_only_no_manifest") || lane.RouteRevision != operation.RouteSelectionRevision(lane) {
+				return fmt.Errorf("lane %s route binding is missing or stale; create a new reviewed draft", lane.ID)
+			}
+			project, err := opResolveRegistryProject(lane.Project)
+			if err != nil {
+				return err
+			}
+			if lane.AuthorizedRoute.Mode == operation.RouteModeFrozen {
+				if _, err := opRevalidateLaneRoute(project, lane.AuthorizedRoute); err != nil {
+					return fmt.Errorf("lane %s: %w", lane.ID, err)
+				}
+			} else if err := opValidateRouteAgent(lane.AuthorizedRoute.Binding.Agent); err != nil {
+				return fmt.Errorf("lane %s: %w", lane.ID, err)
+			}
+		}
+	}
+	return nil
+}
+
+func opStatusRoutes(op *operation.Operation) []map[string]any {
+	out := make([]map[string]any, 0)
+	for _, st := range op.Stages {
+		for _, lane := range st.Lanes {
+			agent, model, account, mode := lane.Agent, lane.Model, lane.Account, operation.RouteModeResolvedAtDispatch
+			configSource := "unresolved"
+			if lane.AuthorizedRoute != nil {
+				mode = lane.AuthorizedRoute.Mode
+				configSource = lane.AuthorizedRoute.ConfigurationSource
+				if configSource == "" {
+					configSource = "unknown"
+				}
+				if mode == operation.RouteModeFrozen {
+					agent, model, account = lane.AuthorizedRoute.Binding.Agent, lane.AuthorizedRoute.Binding.Model, lane.AuthorizedRoute.Binding.Account
+				}
+			}
+			out = append(out, map[string]any{"lane_id": lane.ID, "stage_index": st.Index, "project": lane.Project, "mission_ref": lane.MissionRef, "agent": agent, "model": model, "account": account, "mode": mode, "configuration_source": configSource, "editable": op.Status == operation.StatusDraft && lane.State == operation.LanePlanned && operation.DeriveStageStatus(&st) == operation.StagePending && (agent == "" || opRouteEditable(strings.ToLower(agent))), "route_revision": operation.RouteSelectionRevision(lane), "authorized_route": lane.AuthorizedRoute, "route_escalation_refusals": lane.RouteEscalationRefusals})
+		}
+	}
+	return out
+}
+
+func opAdjustRoute(cmd *cobra.Command, original *operation.Operation) int {
+	id, _ := cmd.Flags().GetString("lane")
+	expected, _ := cmd.Flags().GetString("if-route-revision")
+	if strings.TrimSpace(id) == "" {
+		return opError(cmd, fmt.Errorf("route edit requires an exact --lane ID"))
+	}
+	if strings.TrimSpace(expected) == "" {
+		return opError(cmd, fmt.Errorf("route edit requires --if-route-revision from the current draft"))
+	}
+	if !cmd.Flags().Changed("agent") && !cmd.Flags().Changed("model") && !cmd.Flags().Changed("account") {
+		return opError(cmd, fmt.Errorf("route edit requires at least one agent, model or account choice"))
+	}
+	err := operation.Open().Update(original.ID, func(op *operation.Operation) error {
+		if op.Status != operation.StatusDraft {
+			return fmt.Errorf("route edit requires a draft Operation; authorized routes require a new reviewed draft")
+		}
+		for gi := range op.Stages {
+			for li := range op.Stages[gi].Lanes {
+				lane := &op.Stages[gi].Lanes[li]
+				if lane.ID != id {
+					continue
+				}
+				if lane.State != operation.LanePlanned {
+					return fmt.Errorf("route edit requires a planned lane")
+				}
+				if operation.DeriveStageStatus(&op.Stages[gi]) != operation.StagePending {
+					return fmt.Errorf("route edit requires a pending stage")
+				}
+				if expected != operation.RouteSelectionRevision(*lane) {
+					return fmt.Errorf("route revision is stale; reload the current draft")
+				}
+				if cmd.Flags().Changed("agent") {
+					lane.Agent, _ = cmd.Flags().GetString("agent")
+					lane.Agent = strings.ToLower(strings.TrimSpace(lane.Agent))
+				}
+				if cmd.Flags().Changed("model") {
+					lane.Model, _ = cmd.Flags().GetString("model")
+					lane.Model = strings.TrimSpace(lane.Model)
+				}
+				if cmd.Flags().Changed("account") {
+					lane.Account, _ = cmd.Flags().GetString("account")
+					lane.Account = strings.TrimSpace(lane.Account)
+				}
+				project, err := opResolveRegistryProject(lane.Project)
+				if err != nil {
+					return err
+				}
+				checked, err := opCaptureLaneRoute(project, *lane)
+				if err != nil {
+					return err
+				}
+				if checked.Mode != operation.RouteModeFrozen {
+					return fmt.Errorf("route agent is not editable in v1; other agents remain resolved at dispatch")
+				}
+				lane.RouteRevision = operation.RouteSelectionRevision(*lane)
+				op.AppendEvent(operation.Event{Kind: operation.EventLaneAdjusted, Actor: "owner", At: time.Now(), Detail: fmt.Sprintf("lane %s route edited", id)})
+				return nil
+			}
+		}
+		return fmt.Errorf("route lane %s not found", id)
+	})
+	if err != nil {
+		return opError(cmd, err)
+	}
+	saved, err := operation.Open().Load(original.ID)
+	if err != nil {
+		return opError(cmd, err)
+	}
+	opDecorateLaneRoutes(saved)
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if asJSON {
+		return opJSON(cmd, "operation", saved)
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "Operation %s draft route saved; review with op show before authorizing.\n", saved.ID)
 	return 0
 }
