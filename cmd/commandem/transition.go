@@ -255,6 +255,7 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	}
 	if index.Projection != nil && index.Projection.IndexUpdatedAt.Equal(index.UpdatedAt) {
 		snapshot.ScorerKind, snapshot.ScorerVersion, snapshot.DeterministicFallback = transitionScorer(index.Projection.Graph)
+		snapshot.SimilarityObservation = transitionSimilarityObservation(index.Projection.Graph)
 	}
 	entries := make([]matrixIndexEntry, 0, len(index.Entries))
 	for _, entry := range index.Entries {

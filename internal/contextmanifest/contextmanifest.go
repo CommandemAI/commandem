@@ -91,14 +91,15 @@ type Entry struct {
 }
 
 type TransitionRef struct {
-	TransitionID    string `json:"transition_id"`
-	PlanRevision    string `json:"plan_revision"`
-	PreviewRevision string `json:"preview_revision"`
-	PayloadRevision string `json:"payload_revision,omitempty"`
-	MatrixRevision  string `json:"matrix_revision"`
-	ScorerKind      string `json:"scorer_kind,omitempty"`
-	ScorerVersion   string `json:"scorer_version,omitempty"`
-	FallbackVersion string `json:"fallback_version,omitempty"`
+	TransitionID          string                       `json:"transition_id"`
+	PlanRevision          string                       `json:"plan_revision"`
+	PreviewRevision       string                       `json:"preview_revision"`
+	PayloadRevision       string                       `json:"payload_revision,omitempty"`
+	MatrixRevision        string                       `json:"matrix_revision"`
+	ScorerKind            string                       `json:"scorer_kind,omitempty"`
+	ScorerVersion         string                       `json:"scorer_version,omitempty"`
+	FallbackVersion       string                       `json:"fallback_version,omitempty"`
+	SimilarityObservation *MatrixSimilarityObservation `json:"similarity_observation,omitempty"`
 }
 
 type Limit struct {

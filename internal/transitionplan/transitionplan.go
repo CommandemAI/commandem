@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
@@ -183,19 +184,20 @@ type PrivacyProof struct {
 }
 
 type Snapshot struct {
-	Now                   time.Time         `json:"now"`
-	MatrixRevision        string            `json:"matrix_revision,omitempty"`
-	MatrixState           string            `json:"matrix_state,omitempty"`
-	MatrixReason          string            `json:"matrix_reason,omitempty"`
-	MatrixUpdatedAt       time.Time         `json:"matrix_updated_at,omitempty"`
-	ScorerKind            string            `json:"scorer_kind,omitempty"`
-	ScorerVersion         string            `json:"scorer_version,omitempty"`
-	DeterministicFallback string            `json:"deterministic_fallback,omitempty"`
-	Capabilities          []Capability      `json:"capabilities"`
-	Profiles              []ProviderProfile `json:"profiles"`
-	Projects              []ProjectRoute    `json:"projects"`
-	Sessions              []SessionRecord   `json:"sessions"`
-	Privacy               PrivacyProof      `json:"privacy"`
+	Now                   time.Time                                    `json:"now"`
+	MatrixRevision        string                                       `json:"matrix_revision,omitempty"`
+	MatrixState           string                                       `json:"matrix_state,omitempty"`
+	MatrixReason          string                                       `json:"matrix_reason,omitempty"`
+	MatrixUpdatedAt       time.Time                                    `json:"matrix_updated_at,omitempty"`
+	ScorerKind            string                                       `json:"scorer_kind,omitempty"`
+	ScorerVersion         string                                       `json:"scorer_version,omitempty"`
+	DeterministicFallback string                                       `json:"deterministic_fallback,omitempty"`
+	SimilarityObservation *contextmanifest.MatrixSimilarityObservation `json:"similarity_observation,omitempty"`
+	Capabilities          []Capability                                 `json:"capabilities"`
+	Profiles              []ProviderProfile                            `json:"profiles"`
+	Projects              []ProjectRoute                               `json:"projects"`
+	Sessions              []SessionRecord                              `json:"sessions"`
+	Privacy               PrivacyProof                                 `json:"privacy"`
 }
 
 // MarshalJSON omits MatrixUpdatedAt when zero -- the struct tag already said
@@ -278,13 +280,14 @@ type Bridge struct {
 }
 
 type MatrixState struct {
-	Revision        string    `json:"revision,omitempty"`
-	State           string    `json:"state,omitempty"`
-	Reason          string    `json:"reason,omitempty"`
-	UpdatedAt       time.Time `json:"updated_at,omitempty"`
-	ScorerKind      string    `json:"scorer_kind"`
-	ScorerVersion   string    `json:"scorer_version"`
-	FallbackVersion string    `json:"fallback_version"`
+	Revision              string                                       `json:"revision,omitempty"`
+	State                 string                                       `json:"state,omitempty"`
+	Reason                string                                       `json:"reason,omitempty"`
+	UpdatedAt             time.Time                                    `json:"updated_at,omitempty"`
+	ScorerKind            string                                       `json:"scorer_kind"`
+	ScorerVersion         string                                       `json:"scorer_version"`
+	FallbackVersion       string                                       `json:"fallback_version"`
+	SimilarityObservation *contextmanifest.MatrixSimilarityObservation `json:"similarity_observation,omitempty"`
 }
 
 // MarshalJSON omits UpdatedAt when zero -- the struct tag already said
@@ -626,7 +629,7 @@ func basePlan(req Request, s Snapshot) Plan {
 		Decision: Decision{Basis: "safe_fallback", ReasonCodes: []string{}, Confidence: "unknown"},
 		Bridge:   Bridge{Delivery: Delivery{Budget: req.Budget, Retention: retention}, Candidates: []Candidate{}},
 		Handoff:  req.Handoff,
-		Matrix:   MatrixState{Revision: s.MatrixRevision, State: s.MatrixState, Reason: s.MatrixReason, UpdatedAt: s.MatrixUpdatedAt, ScorerKind: s.ScorerKind, ScorerVersion: s.ScorerVersion, FallbackVersion: s.DeterministicFallback},
+		Matrix:   MatrixState{Revision: s.MatrixRevision, State: s.MatrixState, Reason: s.MatrixReason, UpdatedAt: s.MatrixUpdatedAt, ScorerKind: s.ScorerKind, ScorerVersion: s.ScorerVersion, FallbackVersion: s.DeterministicFallback, SimilarityObservation: contextmanifest.NormalizeMatrixSimilarityObservation(s.SimilarityObservation)},
 		Privacy:  s.Privacy,
 		Warnings: []string{}, Errors: []StructuredError{},
 		Validation: Validation{MustMatchMatrixRevision: s.MatrixRevision, SourceRevisions: []string{}, DestinationProfile: req.Destination.Account, WorkspaceID: req.Destination.Workspace.ID},

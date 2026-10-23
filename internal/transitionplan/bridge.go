@@ -55,16 +55,17 @@ type BridgePreviewItem struct {
 }
 
 type BridgePreview struct {
-	SchemaVersion   int                 `json:"schema_version"`
-	TransitionID    string              `json:"transition_id"`
-	PlanRevision    string              `json:"plan_revision"`
-	PreviewRevision string              `json:"preview_revision"`
-	MatrixRevision  string              `json:"matrix_revision"`
-	Destination     Identity            `json:"destination"`
-	ScorerKind      string              `json:"scorer_kind"`
-	ScorerVersion   string              `json:"scorer_version"`
-	FallbackVersion string              `json:"fallback_version"`
-	Items           []BridgePreviewItem `json:"items"`
+	SchemaVersion         int                                          `json:"schema_version"`
+	TransitionID          string                                       `json:"transition_id"`
+	PlanRevision          string                                       `json:"plan_revision"`
+	PreviewRevision       string                                       `json:"preview_revision"`
+	MatrixRevision        string                                       `json:"matrix_revision"`
+	Destination           Identity                                     `json:"destination"`
+	ScorerKind            string                                       `json:"scorer_kind"`
+	ScorerVersion         string                                       `json:"scorer_version"`
+	FallbackVersion       string                                       `json:"fallback_version"`
+	SimilarityObservation *contextmanifest.MatrixSimilarityObservation `json:"similarity_observation,omitempty"`
+	Items                 []BridgePreviewItem                          `json:"items"`
 }
 
 type BridgeReview struct {
@@ -168,7 +169,8 @@ func BuildBridgePreview(plan Plan, sources []BridgeSource) (BridgePreview, error
 		PlanRevision: plan.PlanRevision, MatrixRevision: plan.Matrix.Revision,
 		Destination: plan.Destination, ScorerKind: plan.Matrix.ScorerKind,
 		ScorerVersion: plan.Matrix.ScorerVersion, FallbackVersion: plan.Matrix.FallbackVersion,
-		Items: []BridgePreviewItem{}}
+		SimilarityObservation: contextmanifest.CopyMatrixSimilarityObservation(plan.Matrix.SimilarityObservation),
+		Items:                 []BridgePreviewItem{}}
 	for _, candidate := range plan.Bridge.Candidates {
 		source, ok := byID[candidate.ID]
 		if !ok || !reflect.DeepEqual(source.Candidate, candidate) {
@@ -240,7 +242,8 @@ func RenderReviewedBridge(plan Plan, preview BridgePreview, review BridgeReview,
 	manifest.Transition = &contextmanifest.TransitionRef{TransitionID: plan.TransitionID,
 		PlanRevision: plan.PlanRevision, PreviewRevision: preview.PreviewRevision,
 		MatrixRevision: plan.Matrix.Revision, ScorerKind: plan.Matrix.ScorerKind,
-		ScorerVersion: plan.Matrix.ScorerVersion, FallbackVersion: plan.Matrix.FallbackVersion}
+		ScorerVersion: plan.Matrix.ScorerVersion, FallbackVersion: plan.Matrix.FallbackVersion,
+		SimilarityObservation: contextmanifest.CopyMatrixSimilarityObservation(plan.Matrix.SimilarityObservation)}
 	planCandidates := make(map[string]Candidate, len(plan.Bridge.Candidates))
 	for _, candidate := range plan.Bridge.Candidates {
 		planCandidates[candidate.ID] = candidate
