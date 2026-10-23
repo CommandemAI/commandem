@@ -826,7 +826,15 @@ struct ChatPaneView: View {
                 ChatPrivacyIssueBanner(
                     issue: issue,
                     onSettings: { model.openSettings(.security) },
-                    onDismiss: { chat.dismissPrivacyIssue(id: issue.id) })
+                    onDismiss: { chat.dismissPrivacyIssue(id: issue.id) },
+                    onStartOwnerSession: { chat.startProjectPrivacyOwnerSession() },
+                    canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession)
+                    .equatable()
+            }
+
+            if let use = chat.privacyOverrideUse {
+                ChatPrivacyOverrideBanner(use: use,
+                    onDismiss: { chat.dismissPrivacyOverrideUse(id: use.id) })
                     .equatable()
             }
 
