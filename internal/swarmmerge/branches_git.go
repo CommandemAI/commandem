@@ -62,6 +62,12 @@ func branchReadArgumentsAllowed(a []string) bool {
 	return false
 }
 func (g branchGit) run(parent context.Context, limit int64, args ...string) branchReadReply {
+	return g.runWithGroupProbe(parent, limit, guardGroupState, args...)
+}
+
+// runWithGroupProbe keeps the observation instance-local for deterministic
+// refusal controls. Production run always supplies the real owned-group probe.
+func (g branchGit) runWithGroupProbe(parent context.Context, limit int64, probe func(int) string, args ...string) branchReadReply {
 	if !guardPlatformSupported() {
 		return branchReadReply{reason: "unsupported_platform"}
 	}
@@ -88,7 +94,10 @@ func (g branchGit) run(parent context.Context, limit int64, args ...string) bran
 	err := cmd.Wait()
 	r.waited = true
 	r.read = stdout.read
-	group := guardGroupState(r.pid)
+	group := probe(r.pid)
+	if group == "unknown" {
+		group = guardGroupAfterWait(ctx, r.pid, group, 100*time.Millisecond, probe)
+	}
 	if group != "absent" {
 		_ = terminateGuardGroup(r.pid)
 		_ = awaitGuardGroupAbsent(r.pid, g.limits.drain)

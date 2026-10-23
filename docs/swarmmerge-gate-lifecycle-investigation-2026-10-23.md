@@ -129,3 +129,12 @@ Green repetitions do not prove that a new real EPERM occurred or that every
 process-lifecycle failure is repaired. The captured transient-EPERM mechanism and
 the helper's discriminating controls justify this bounded source change; host
 integration and distribution are separate steps.
+
+## Later sibling follow-through, 2026-10-23
+
+The original unit above deliberately left guardGit and branchGit unchanged.
+[Sibling runner qualification](swarmmerge-sibling-postwait.md) separately tests
+and applies the same unknown-only bounded observation to those two matching
+post-Wait paths, preserving their different nonzero-exit interpretation. The
+original source-bound EPERM evidence and its limits remain unchanged; synthetic
+sibling probes are not new kernel-cause observations.

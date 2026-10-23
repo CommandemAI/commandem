@@ -18692,6 +18692,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   estimate = "XL"
 
   [[mission.task]]
+    id = "t-310abf34"
+    title = "Qualify transient unknown post-Wait resolution in sibling committed-guard and branch-observer runners without changing refusal policy"
+    done = true
+
+  [[mission.task]]
     id = "t-9b837d32"
     title = "Resolve transient post-Wait unknown process-group state only after explicit absence, preserving all refusal gates"
     done = true
@@ -19055,6 +19060,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 bounded source qualification t-9b837d32: retained original failed guard runs; source-bound first-probe race recorded EPERM with an empty exact-PGID kernel snapshot, then explicit ESRCH at 6.133ms. Only realExecuteRunner post-Wait unknown state now re-probes under the command context for at most 100ms of observation checkpoints; only later explicit absence admits, persistent unknown/present/cancellation/expiry still refuse. Source-derived old-policy adapter baseline RED; unchanged fake tests and real lifecycle opposites GREEN. Full swarmmerge normal/race each 401/401 exact test IDs PASS with zero skips/failures, including all six opt-in diagnostic fixture children; vet PASS. Other guardGit/branchGit callers inventoried only, original S10 and parent NOW unchanged. Source-ready for coordinator integration; no install/provider/native/training/activation. Evidence: codex-swarmmerge-flake-20261023."
     at = "2026-10-23T17:49:37Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 bounded sibling qualification t-310abf34: guardGit and branchGit share the convicted cached post-Wait unknown-classification weakness. Per-call probe instrument restores exact base source under inverse normalization. Actual finite child/Wait/PID-bound callbacks baseline8 intended leafFAIL+3parents,10healthy; same test bytes plus existing lifecycle/capture controls59PASS after unknown-only reuse of landed100ms context-bounded helper. Both eligible; guard nonzero command_failed vs branch known-nonzero caller interpretation preserved. Full swarmmerge normal/race each422PASS0FAIL/SKIP, including all6original opt-in pair children; vetPASS. No new physical sibling EPERM/cause claim, no other absence policy/tolerance change. Original S10/parentNOW and all foreign Missions preserved; source-ready for coordinator, no main/install/provider/native/push. Evidence codex-swarmmerge-sibling-postwait-20261023; causal doc docs/swarmmerge-sibling-postwait.md."
+    at = "2026-10-23T18:48:38Z"
 
 [[mission]]
   id = "m-58d35481"
