@@ -219,7 +219,7 @@ func (n Node) ProviderSessionID() string {
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
 // parent->child, BranchPoint set), "handoff" (fresh provider session seeded by
 // an editable capsule), "similar" (semantic/keyword relatedness), or
-// "shared-file" (touched the same files). Weight carries the relationship
+// "shared-file" (shared recorded file evidence). Weight carries the relationship
 // strength (cosine, overlap count) for the non-lineage kinds.
 type Edge struct {
 	Parent         string  `json:"parent"`
