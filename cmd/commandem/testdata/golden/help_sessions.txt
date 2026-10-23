@@ -1,0 +1,37 @@
+List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
+
+Usage:
+  commandem sessions [flags] <pattern>
+
+Flags:
+      --account string        Named account profile for Claude, Codex, or Gemini (empty = default).
+      --agent string          Session provider: claude, codex, gemini, or local (listing/view only). (default "claude")
+      --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed.
+      --all-accounts          List sessions across every configured account profile.
+      --analyze               With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).
+      --cached                With --graph --all: return the last compatible Matrix index without scanning providers.
+      --capture-status        Inspect retained Matrix capture metadata without writing; optional project checks its recorder opt-in only.
+      --cross-provider        With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs.
+      --dot                   With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).
+      --export-links string   Export the frozen local Matrix training dataset to this JSON path.
+      --from string           With --label: first session id.
+      --graph                 Show the session BRANCH graph (rewind/fork lineage) as a tree.
+  -h, --help                  help for sessions
+      --json                  Emit machine-readable JSON.
+      --label string          With --graph: record a related|unrelated judgment for --from/--to.
+      --label-batch string    With --graph: atomically record a JSON judgment array, or a revision-bound review-pack submission.
+      --label-queue           Show a diverse Matrix feedback queue; use -n to limit candidates.
+      --learning-status       Show local Matrix feedback/model status and held-out metrics.
+      --ledger                Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.
+  -n, --limit string          Limit: sessions listed, or turns shown with --view (0 = sensible default). (default "0")
+      --model string          With --analyze: LLM provider (claude|gemini|openai|local|auto). (default "auto")
+      --rollback-learning     Deactivate the learned Matrix scorer; deterministic edges remain intact.
+      --same-model            With --label: pair records the same historical model.
+      --score float           With --label: deterministic similarity shown when judged (0..1).
+      --session string        With --view/--ledger: target this session id (default: most recent).
+      --shared-file           With --label: pair has an observed structured shared-file reference.
+      --shared-mission        With --label: pair shares an observed Mission anchor.
+      --to string             With --label: second session id.
+      --train-links           Train and activate the local Matrix link scorer only if held-out metrics beat baseline.
+      --view                  Show recent conversation turns of a session.
+      --workbench             Read sessions from the selected agent's isolated workbench.
