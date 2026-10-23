@@ -21530,6 +21530,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Add tests for the op scheduler's in-loop brakes (StopRequested/pause/SIGINT checked between stage dispatches, not just before the first one) and apply internal/verifyguard (the verifier-subversion detector conduct/orchestrate already use) to the integrator's stacked full-suite run, not just the lane's own dispatch turn (audit finding #7, 2026-10-15)."
     done = true
 
+  [[mission.task]]
+    id = "t-b8e8a6e6"
+    title = "Record the source-backed A0 exact Mission selection, truthful quota/routing and non-dispatch design before native Operation preview work"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
@@ -21561,6 +21566,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "P4 (task t-34453b15) shipped: op plan --theater <name> (internal/registry.Campaign.Theater, additive TOML field; opsource.go's opCandidates/opKnownTheaters/opCampaignTheaters) scopes candidates to Missions whose own Campaign declares that theater, composing as an INTERSECTION with existing [op] eligibility + --tag (never a replacement); an unknown theater name is a refused actionable error naming the theaters that do exist (never a silent empty plan). Frozen into the staged draft Operation.Theater exactly like Name/Week (internal/operation PlanInput.Theater -> Plan() -> Operation.Theater, no schema-version bump needed per the additive-field doctrine), surfaced in op plan --json's top-level theater key and in the render header. dedupeCampaigns' identity key updated to include Theater so two otherwise-identical Campaigns in different theaters are never silently collapsed. Dry-run only, nothing dispatches -- proven directly: TestOpPlanTheaterDispatchesNothing (cmd/commandem) and TestOpPlanTheaterScopesCandidatesAndDispatchesNothing (test/e2e, real compiled binary) both use the TestOpPlanDispatchesNothing fake-claude-fails-if-invoked pattern. Unit coverage: internal/registry (TestCampaignTheaterRoundTrips, TestDedupeCampaignsKeepsDistinctTheaters), internal/operation (TestPlanFreezesTheaterIntoRecord), cmd/commandem (TestOpPlanTheaterScopesCandidates, TestOpPlanUnknownTheaterIsRefused, TestOpPlanUnknownTheaterWhenNoneDeclaredIsRefused, TestOpVerbRegistersAllFlags updated). help_op.txt golden regenerated (COMMANDEM_UPDATE_GOLDEN=1). Scope held to the task's instruction: no UI; the only new definition surface is the plain Campaign.Theater string field 4407570f's decision left as a P4 question. go build/vet clean repo-wide; full focused suites green (internal/registry, internal/operation, cmd/commandem -run Op, test/e2e -run Op, TestGoldenOutputs, TestEveryVerbDocumented)."
     at = "2026-10-21T04:11:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 owner Plan delegation followthrough, design only: source review on eea1116c found op plan has only fleet tag/theater scope, quota inputs omitted from preview JSON and route hints not authoritative at dispatch. Coordinator b072 approved staged A0 prerequisite: repeatable exact Mission refs intersect existing [op] opt-in before gate/study resolution, conservative explicit-selection dependency deferrals without adding lanes, actual sizing source and honest resolved-at-dispatch projection. docs/design-operation-plan-selection.md records boundary, negative controls, non-dispatch proof and separate pending native/editable-route decisions. No operation runtime, authority, provider, UI or store behavior changed."
+    at = "2026-10-23T16:07:21Z"
 
 [[mission]]
   id = "m-9a41596e"
