@@ -25,6 +25,11 @@ type SurfaceJSON struct {
 // computed from the year 1 (a multi-millennium number on screen).
 var zeroTimePattern = regexp.MustCompile(`^0001-01-01T00:00:00(\.0+)?Z?$`)
 
+// A formatted non-finite duration such as NaNh needs its own hit; another
+// negative age must not mask it. Restrict unit-bearing tokens to age fields
+// so genuine display names containing NaN or Inf remain ordinary text.
+var nonFiniteAgePattern = regexp.MustCompile(`^(?:NaN|[+-]?Inf)(?:ns|us|µs|μs|ms|s|m|h)$`)
+
 // nameFields are the display-name-shaped keys worth flagging when empty.
 // Deliberately short: most empty strings in a JSON payload are legitimate
 // (an unset icon, an empty detail); these three are the ones a list row
@@ -120,7 +125,7 @@ func checkLeaf(key, path string, v any, hits *[]string) {
 		switch {
 		case zeroTimePattern.MatchString(s):
 			*hits = append(*hits, fmt.Sprintf("%s = %q (zero time)", path, s))
-		case s == "NaN" || s == "Inf" || s == "-Inf" || s == "+Inf":
+		case s == "NaN" || s == "Inf" || s == "-Inf" || s == "+Inf" || looksLikeAgeField(key) && nonFiniteAgePattern.MatchString(s):
 			*hits = append(*hits, fmt.Sprintf("%s = %q (non-finite)", path, s))
 		case looksLikeAgeField(key) && strings.HasPrefix(strings.TrimSpace(s), "-"):
 			*hits = append(*hits, fmt.Sprintf("%s = %q (negative age)", path, s))

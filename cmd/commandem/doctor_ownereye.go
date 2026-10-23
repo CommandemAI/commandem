@@ -8,7 +8,7 @@ package main
 // spends a model call -- and it is layered the same way doctor/health
 // already are: the scoring logic lives in internal/ownereye (pure,
 // fixture-tested, no I/O); this file is the thin, impure gathering layer
-// that reads real board/inbox/activity/status/queue/roadmap state and real
+// that reads real inbox/activity/status/queue/roadmap state and real
 // session transcripts, then hands plain data to the scorers.
 //
 // `commandem health` surfaces a cheap SUBSET of the same audit (the
@@ -37,8 +37,6 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/board"
-	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/ownereye"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -185,9 +183,8 @@ type ownerEyeSurface struct {
 // identical internal/snapshot.Fetch pipeline `status` already calls
 // (CLAUDE.md: "the fetch half... was later extracted to internal/snapshot...
 // shared with cmdStatus"), so auditing status's wire output covers the
-// shared data model. `board` is read in-process (internal/board.Open) since
-// it isn't one of the enumerated sentinel surfaces, only a notification
-// source.
+// shared data model. Board messages never qualify as human notifications,
+// so notification gathering has no direct board-store dependency.
 func gatherOwnerEyeSurfaces(ctx context.Context) ([]ownerEyeSurface, []string) {
 	specs := ownereye.RenderSurfaceSpecs()
 	raws := make([][]byte, len(specs))
@@ -251,7 +248,7 @@ func findSurface(surfaces []ownerEyeSurface, name string) []byte {
 	return nil
 }
 
-// --- notification events (board + inbox + activity failures) ---
+// --- notification events (inbox + activity failures) ---
 
 // Missing or invalid wire flags remain visible conservatively. They establish
 // neither observed eligibility nor proof that an OS notification was delivered.
@@ -341,34 +338,12 @@ type activityWireOwnerEye struct {
 }
 
 // gatherOwnerEyeNotificationEvents builds the NotificationBudget check's
-// input from real local state: notification-eligible board and inbox rows,
+// input from real local state: notification-eligible inbox rows,
 // with legacy omitted eligibility conservatively retained, and only the
 // FAILING activity events (a successful commit or a passing check is not
 // a notification; a failing check/run/deploy is).
 func gatherOwnerEyeNotificationEvents(surfaces []ownerEyeSurface) []ownereye.NotificationEvent {
 	var events []ownereye.NotificationEvent
-
-	if s, err := board.Open(); err == nil {
-		if msgs, err := s.List(0); err == nil {
-			for _, m := range msgs {
-				at, _ := time.Parse(time.RFC3339Nano, m.At)
-				kind := m.Kind
-				if kind == "" {
-					kind = board.KindNote
-				}
-				if !notifications.ClassifyBoardMessage(kind) {
-					continue
-				}
-				proj := m.From
-				if proj == "" {
-					proj = m.To
-				}
-				events = append(events, ownereye.NotificationEvent{
-					Source: "board", Kind: kind, Project: proj, Title: m.Body, At: at,
-				})
-			}
-		}
-	}
 
 	if raw := findSurface(surfaces, "inbox"); raw != nil {
 		var w inboxWireOwnerEye
