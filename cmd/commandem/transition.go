@@ -100,7 +100,7 @@ func cmdTransition(cmd *cobra.Command, args []string) int {
 			fmt.Printf("  No Matrix bridge preview: %s\n", strings.Join(plan.Decision.ReasonCodes, ", "))
 			return 0
 		}
-		plan, preview, previewErr := buildTransitionPreview(plan, privacyAcknowledged)
+		plan, preview, capture, previewErr := buildTransitionPreviewWithCapture(plan, privacyAcknowledged)
 		if previewErr != nil {
 			if jsonOut {
 				_ = emitJSON(map[string]any{"schema_version": transitionplan.BridgeSchemaVersion,
@@ -111,7 +111,11 @@ func cmdTransition(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if jsonOut {
-			return emitJSON(transitionPreviewResult{SchemaVersion: transitionplan.BridgeSchemaVersion, Plan: plan, Preview: preview})
+			code := emitJSON(transitionPreviewResult{SchemaVersion: transitionplan.BridgeSchemaVersion, Plan: plan, Preview: preview})
+			if code == 0 {
+				matrixLearningAfterOutput(capture)
+			}
+			return code
 		}
 		fmt.Printf("Transition %s · review %d Matrix sources\n", plan.TransitionID, len(preview.Items))
 		for _, item := range preview.Items {
@@ -125,6 +129,7 @@ func cmdTransition(cmd *cobra.Command, args []string) int {
 			}
 		}
 		fmt.Println("  Review required before any context is delivered; Start clean remains available.")
+		matrixLearningAfterOutput(capture)
 		return 0
 	}
 	if jsonOut {

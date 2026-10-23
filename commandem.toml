@@ -11143,6 +11143,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Record the actual memory seed retrieval branch and bounded fallback reason, preserving ranking and provider call counts"
     done = true
 
+  [[mission.task]]
+    id = "t-826aa037"
+    title = "Qualify opt-in pre-outcome Matrix opportunity capture through real preview, review and proven delivery without fitting or activation"
+
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
@@ -11250,6 +11254,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Actual combined Go delivery closed on source9d7121f3: one standard universalCLIinstall natural0/42.810s, arm64+x86_64 fullVCS9d712 and honest modifiedtrue for preserved foreignguides; CLI SHA5dadb1461d77d441733d7d18cb08f73e760cc41efaf8e0440d06e16205916b06. Read-only continuation independently verifies version against the actual Make PATH Git and freshslice hashes; original verifier8-vs9hex abbreviation failure retained, no reinstall/source workaround. All132installedapp entries/88regularfiles, packaged bundle, persistent signatures and owner33043 kernelbirth unchanged. Canonical makeverify-install still fails its preexisting installed951-versus-packagedcfb executable mismatch; CLI delivery PASS does not claim fullappverification or repair. Final source qualification292racePASS/1explicitreal-backendSKIP plus site/reference/docs gates; only bounded trace childt-49f66fe4 now closes. No training, provider calls, model activation, app build/restart, push or website deployment; original learning/research pipeline and parent remain open."
     at = "2026-10-23T06:16:08Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 capture-only continuation, coordinator607 approved: real synthetic preview/review/delivery succeeded on unchanged production source but exactly three missing observation assertions failed; default-no-opt-in control passed. New bounded child connects opaque pre-outcome preparation, effective review and sealed delivery without labels/training/activation. Additional recorder requires literal per-project participate=true, distinct from unchanged Matrix default participation; standard/durable gate before capture I/O. Post-delivery output first with one-in-flight ~20ms caller budget, best-effort loss on exit/stall explicitly accepted. Focused qualification in progress; no provider/native/corpus/install. Parent and original research/pipeline tasks stay open. See docs/matrix-learning-opportunity-capture.md."
+    at = "2026-10-23T07:38:14Z"
+
+  [[mission.comment]]
+    text = "2026-10-23 source qualification: capture-only t-826aa037 passed exact same295 normal/race TestIDs (294PASS,1explicit unsupported-platform-only SKIP), affectedvet/privateCLIbuild/design-ID0 and Windowsamd64/LinuxARM64 new-package compile-only0. All3 real commands output before recording; six actualCLI blocked/locked controls use production20ms, while healthy I/O contract checks explicitly use test-only allowance. Retained3originalmissing-stageREDs, authorfixture/compilefailures, R4reviewdrop/R5deliverydrop and rejected1s synchronousdraft; no historical I/Ocause certainty. Source READY pending normalhooks/integration; task deliberately pending until coordinator accepts, parentNOW/originaltasks unchanged. Docs freshness currently fails only reviewed transition.go hash; separate reviewed pin commit follows exact source commit. No providers, fitting, real corpus, native or install."
+    at = "2026-10-23T07:59:27Z"
 
 [[mission]]
   id = "m-cc030d2b"
