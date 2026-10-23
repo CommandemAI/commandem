@@ -23216,4 +23216,24 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Accepted five-file scanner candidate 908608b9 was independently source/pin/manifest reviewed and integrated in 89babe8b. Nineteen leaf controls and 265 affected race identities passed after retaining four baseline precision failures and four first-treatment boundary regressions; whole-batch privacy race/vet passed again. One standard universal CLI install and canonical verify-install naturally passed; both ARM64/x86_64 slices report exact clean 89babe VCS. Owner app PID/birth was preserved and existing proxies retain loaded code. Finite payment-context heuristic and unknown exact historical match remain limits. Integration child closed; parent stays now for the genuinely absent one-message recovery UI/design, without a generic acknowledgement grant, new detectors, E11 change, provider call or automatic resend."
     at = "2026-10-23T00:11:55Z"
+
+[[mission]]
+  id = "m-ff5b028c"
+  design = "docs/design-clean-chat-targets.md"
+  title = "Simplify chat targets and expose reasoning and thinking controls"
+  status = "now"
+  note = "Owner2026-10-22 reverses effort badges in tab titles: clean names like Codex Sol, full reasoning level in composer, discoverable thinking toggle. Presentation and existing display preference only; no provider reasoning disable or protocol change inferred. Preserve actual model IDs in hover/accessibility and exact existing bindings; current source has (H) suffix plus thinking visibility buried in slash menu."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner explicitly requested this presentation change; implementation stays within the existing model/effort bindings and show-thinking visibility preference. Force records owner-authorized work against this newly written causal design, not an unattended design approval."
+    at = "2026-10-23T00:46:48Z"
+
+  [[mission.comment]]
+    text = "Owner clarified the final grammar to clean Codex Sol tabs and Codex GPT-6.1-Sol · High in the composer. Original baseline retained: three semantic failures and one file-tab healthy control. New target and visibility controls passed on the first candidate; affected run exposed five superseded no-dot expectations plus stale dynamic model accessibility. A separate mounted observation proved visible model delivery while AX retained the prior model/effort; narrow cached DeferredMenu label refresh now passes the same control. Full affected acceptance and normal hooks remain pending. Coordinator approved source scope and owns final host verification and land after pending privacy/resizable host units; no new installed-runtime claim."
+    at = "2026-10-23T01:16:00Z"
+
+  [[mission.comment]]
+    text = "Focused candidate qualification: 144 native methods PASS with zero failures/skips, including actual narrow Codex full-model title, raw-model AX, updated dynamic AX, geometry and visibility-only thinking actions. Two unchanged-renderer synthetic PNGs captured; independent visual review and normal commit pending. Original semantic baseline, superseded no-dot expectations, convicted stale AX and a new Codex fixture identity mistake are retained and graded. Coordinator owns host-first final acceptance/land; reviewed handbook prose/pin follows its exact integrated source hash. Mission remains now, no new install/full-suite claim."
+    at = "2026-10-23T01:19:53Z"
 # <<< commandem roadmap <<<

@@ -34,7 +34,7 @@ struct ComposerProviderPill: View {
     /// visible pill (`ComposerControlsCluster.modeAndAutoContinuePill`,
     /// still kept there as a reusable static items-builder), now live
     /// as a "Mode" section inside THIS pill's menu instead. Composer v2
-    /// moves Effort to the direct slash menu while retaining these Mode
+    /// keeps reasoning with the target picker while retaining these Mode
     /// actions here. `mode`/`chat`/`onOpenSecuritySettings` stay optional
     /// for callers that need only Agent and Model.
     var mode: Binding<String>? = nil
@@ -69,14 +69,16 @@ struct ComposerProviderPill: View {
         [agentLabel, modelLabel].compactMap { $0 }.joined(separator: " ")
     }
 
-    /// The supported effort badge has its own budget. A long arbitrary model
-    /// name cannot consume the selected effort, and parentheses in model text
-    /// never become an inferred effort setting.
+    /// Keep requested reasoning explicit in the input area, independently of
+    /// the clean tab caption. Unsupported providers never imply an effort knob.
     static func visibleLabel(agent: String, model: String?, effort: String,
-                             compact: Bool) -> String {
-        let base = ChatTargetCaption.label(agent: agent, model: model ?? "Default", effort: "default")
-        let suffix = ChatTargetCaption.effortBadge(agent: agent, effort: effort).map { " (" + $0 + ")" } ?? ""
-        let cap = compact ? 28 : 40
+                             compact: Bool, showReasoning: Bool = true) -> String {
+        let base = ChatTargetCaption.composerLabel(agent: agent, model: model ?? "Default")
+        let levels = ChatEffortPrefs.all(for: agent)
+        let selected = effort.isEmpty ? "default" : effort
+        let suffix = showReasoning && levels.count > 1 && levels.contains(selected)
+            ? " · " + ComposerEffortSliderView.label(selected, agent: agent) : ""
+        let cap = compact ? 40 : 56
         return ChatPaneView.compactHeaderValue(base, cap: max(1, cap - suffix.count)) + suffix
     }
 
@@ -85,8 +87,7 @@ struct ComposerProviderPill: View {
     }
 
     private var fullLabel: String {
-        ChatTargetCaption.label(agent: agent, model: selectedModelCaption,
-                                effort: effort?.wrappedValue ?? "default")
+        ChatTargetCaption.composerLabel(agent: agent, model: selectedModelCaption)
     }
 
     private var profileDescription: String {
@@ -102,7 +103,7 @@ struct ComposerProviderPill: View {
         let effortDescription = effort.map {
             "Reasoning effort \(ComposerEffortSliderView.label($0.wrappedValue, agent: agent))."
         } ?? ""
-        return ["\(identity): \(fullLabel).", profileDescription, effortDescription]
+        return ["\(identity): \(fullLabel).", "Model: \(selectedModelCaption).", profileDescription, effortDescription]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
@@ -110,7 +111,8 @@ struct ComposerProviderPill: View {
         // Compact panes keep their selected target readable. The header owns
         // width allocation; changing to a glyph would conceal the model/effort.
         DeferredMenu(title: Self.visibleLabel(agent: agent, model: selectedModelCaption,
-                                               effort: effort?.wrappedValue ?? "default", compact: compact),
+                                               effort: effort?.wrappedValue ?? "default", compact: compact,
+                                               showReasoning: effort != nil),
                      symbolName: nil,
                      accessibilityLabel: accessibilityDescription,
                      tint: ComposerChip.foreground,
@@ -120,8 +122,9 @@ struct ComposerProviderPill: View {
         }
         .fixedSize()
         .composerChip()
-        .help([fullLabel + ".", profileDescription,
-               "Choose agent, Profile, model and reasoning effort. Right-click for Agents & Models Settings."]
+        .help([fullLabel + ".", "Model: \(selectedModelCaption).", profileDescription,
+               effort.map { "Requested reasoning: " + ComposerEffortSliderView.label($0.wrappedValue, agent: agent) + "." } ?? "",
+               "Choose agent, Profile, model, reasoning effort and thinking visibility. Right-click for Agents & Models Settings."]
             .filter { !$0.isEmpty }.joined(separator: " "))
         .popover(isPresented: $editingModel) { customModelPopover }
         .task(id: agent + "|" + account) { await syncCatalogs() }
@@ -174,6 +177,13 @@ struct ComposerProviderPill: View {
                 }))
             }
         }
+        items.append(.separator)
+        items.append(.init(title: "Thinking", isHeader: true))
+        items.append(.init(title: "Show thinking updates", checked: ChatAppearancePrefs.showThinking,
+                           action: {
+            TestPrefsOverride.defaults.set(!ChatAppearancePrefs.showThinking,
+                                           forKey: ChatAppearancePrefs.showThinkingKey)
+        }, toolTip: "Show or hide available thinking updates in all chats. This does not turn model reasoning on or off."))
         if supportsCustomModel {
             items.append(.init(title: "Enter Custom \(ChatAgentPrefs.label(agent)) Model…") {
                 beginEditingCustomModel()

@@ -12,14 +12,14 @@ final class ComposerEffortSliderTests: XCTestCase {
         for compact in [false, true] {
             let label = ComposerProviderPill.visibleLabel(agent: "claude", model: model,
                                                         effort: "high", compact: compact)
-            XCTAssertTrue(label.hasSuffix(" (H)"))
-            XCTAssertLessThanOrEqual(label.count, compact ? 28 : 40)
+            XCTAssertTrue(label.hasSuffix(" · High"))
+            XCTAssertLessThanOrEqual(label.count, compact ? 40 : 56)
             XCTAssertTrue(label.contains("…"))
-            XCTAssertFalse(label.contains(" · "))
+            XCTAssertTrue(label.contains(" · "))
             XCTAssertFalse(label.contains(" • "))
         }
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "claude", model: nil,
-                                                        effort: "high", compact: true), "Claude Default (H)")
+                                                        effort: "high", compact: true), "Claude Default · High")
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "gemini", model: "synthetic (H)",
                                                         effort: "high", compact: true), "Gemini synthetic (H)",
                        "raw model parentheses stay model text, never an inferred effort setting")
@@ -57,8 +57,8 @@ final class ComposerEffortSliderTests: XCTestCase {
             XCTAssertTrue(full.contains("Profile fixture-active"))
             XCTAssertTrue(full.contains("switching to fixture-pending after the current turn"))
             XCTAssertTrue(full.contains("Reasoning effort High"))
-            XCTAssertTrue(button.title.hasSuffix(" (H)"))
-            XCTAssertLessThanOrEqual(button.title.count, compact ? 28 : 40)
+            XCTAssertTrue(button.title.hasSuffix(" · High"))
+            XCTAssertLessThanOrEqual(button.title.count, compact ? 40 : 56)
         }
     }
 
@@ -306,7 +306,7 @@ final class ComposerEffortSliderTests: XCTestCase {
     func testCustomMenuViewDoesNotExistUntilTheNativeMenuIsBuilt() throws {
         _ = NSApplication.shared
         var listBuilds = 0, viewBuilds = 0, writes = 0
-        let menu = DeferredMenu(title: "Claude Opus (H)", accessibilityLabel: "Synthetic model selector") {
+        let menu = DeferredMenu(title: "Claude Opus", accessibilityLabel: "Synthetic model selector") {
             listBuilds += 1
             return [.custom(title: "Reasoning effort", builder: {
                 viewBuilds += 1

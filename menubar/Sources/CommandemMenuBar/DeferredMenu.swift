@@ -206,6 +206,7 @@ struct DeferredMenu: NSViewRepresentable {
         // Seed the applied-value cache to match what was just set.
         context.coordinator.appliedSymbol = symbolName
         context.coordinator.appliedTitle = title
+        context.coordinator.appliedAccessibilityLabel = accessibilityLabel
         context.coordinator.appliedTint = tint
         context.coordinator.appliedDensity = density
         context.coordinator.appliedCompact = (title?.isEmpty ?? false) && !isGlyph
@@ -229,6 +230,10 @@ struct DeferredMenu: NSViewRepresentable {
         // no-change path touches no AppKit property at all.
         context.coordinator.items = items
         context.coordinator.contextItems = contextItems
+        if context.coordinator.appliedAccessibilityLabel != accessibilityLabel {
+            context.coordinator.appliedAccessibilityLabel = accessibilityLabel
+            b.setAccessibilityLabel(accessibilityLabel)
+        }
         if context.coordinator.appliedTint != tint {
             context.coordinator.appliedTint = tint
             b.contentTintColor = tint
@@ -287,6 +292,7 @@ struct DeferredMenu: NSViewRepresentable {
         // can detect no-change without asking AppKit (see its doc).
         var appliedSymbol: String?
         var appliedTitle: String?
+        var appliedAccessibilityLabel: String?
         var appliedTint: NSColor?
         var appliedDensity: String?
         var appliedCompact = false

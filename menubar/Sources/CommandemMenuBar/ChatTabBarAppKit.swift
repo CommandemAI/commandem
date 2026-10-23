@@ -574,11 +574,10 @@ final class ChatTabChipView: NSView, NSDraggingSource {
                 iconView.heightAnchor.constraint(equalToConstant: 12),
             ])
         }
-        titleField.stringValue = ChatTargetCaption.nativeLabel(item.displayTitle,
-            effortBadge: ChatTargetCaption.effortBadge(agent: item.agent, effort: item.effort))
+        titleField.stringValue = ChatTargetCaption.nativeLabel(item.displayTitle)
         titleField.font = .systemFont(ofSize: 12)
         titleField.textColor = .labelColor
-        // Keep the provider and requested-effort suffix visible when a
+        // Keep the provider and model identity visible when a
         // model-aware caption exceeds its pixel width. Legacy custom titles
         // retain their existing tail truncation; full evidence stays in AX.
         let hasModelCaption = item.modelLabel?.isEmpty == false

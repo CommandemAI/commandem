@@ -138,11 +138,11 @@ final class ComposerRefinementCandidateTests: XCTestCase {
 
     func testTargetCaptionKeepsVersionsAndUsesExplicitEffortWithoutDotSeparators() {
         XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: "claude-opus-5-5", effort: "high"),
-                       "Claude Opus 5.5 (H)")
+                       "Claude Opus 5.5")
         XCTAssertEqual(ChatTargetCaption.label(agent: "codex", model: "gpt-5.1-codex", effort: "xhigh"),
-                       "Codex GPT-5.1 (XH)")
+                       "Codex GPT-5.1")
         XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: "Opus 5.5", effort: "high"),
-                       "Claude Opus 5.5 (H)")
+                       "Claude Opus 5.5")
         XCTAssertEqual(ChatTargetCaption.label(agent: "codex", model: "GPT-5.1 Codex"), "Codex GPT-5.1")
         XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: "opus"), "Claude Opus",
                        "an unversioned configured alias must not invent the resolved version")

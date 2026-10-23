@@ -64,7 +64,7 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         let after = try XCTUnwrap(bar.chipView(for: 4))
         XCTAssertFalse(before === after, "The redraw signature must include effort")
         XCTAssertEqual(after.item.id, 4)
-        XCTAssertEqual(after.item.displayTitle, "Claude Opus 5.5 (H)")
+        XCTAssertEqual(after.item.displayTitle, "Claude Opus 5.5")
         XCTAssertEqual(bar.selectedID, 4)
         XCTAssertEqual(ChatTabBarView.chipHeight, 28)
     }
@@ -187,18 +187,18 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         let chip = try XCTUnwrap(bar.chipView(for: 9))
         let field = try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first)
         XCTAssertEqual(field.lineBreakMode, .byTruncatingMiddle,
-                       "Pixel truncation must retain the provider and supported effort suffix; full model evidence remains separate")
+                       "Pixel truncation must retain provider and model identity; full model evidence remains separate")
         XCTAssertLessThanOrEqual(field.stringValue.count, 128)
         XCTAssertLessThanOrEqual(field.stringValue.utf16.count, 256)
         XCTAssertTrue(field.stringValue.hasPrefix("Codex "))
         XCTAssertTrue(field.stringValue.contains("…"))
         XCTAssertTrue(field.stringValue.contains("release-123.456"))
-        XCTAssertTrue(field.stringValue.hasSuffix(" (H)"))
-        XCTAssertEqual(item.displayTitle, "Codex " + model + " (H)")
+        XCTAssertFalse(field.stringValue.contains("(H)"))
+        XCTAssertEqual(item.displayTitle, "Codex " + model)
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertEqual(chip.accessibilityLabel(), item.helpText)
-        XCTAssertEqual(ChatTargetCaption.nativeLabel("Claude Opus 5.5 (H)", effortBadge: "H"),
-                       "Claude Opus 5.5 (H)", "Ordinary appearance still uses pixel layout, not the generous admission ceiling")
+        XCTAssertEqual(ChatTargetCaption.nativeLabel("Claude Opus 5.5", effortBadge: "H"),
+                       "Claude Opus 5.5", "Ordinary appearance still uses pixel layout, not the generous admission ceiling")
     }
 
     func testSingleHugeCombiningGraphemeCannotEvadeNativeShapingAdmission() throws {
@@ -212,7 +212,7 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         let field = try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first)
         XCTAssertLessThanOrEqual(field.stringValue.count, 128)
         XCTAssertLessThanOrEqual(field.stringValue.utf16.count, 256)
-        XCTAssertTrue(field.stringValue.hasSuffix(" (H)"))
+        XCTAssertFalse(field.stringValue.contains("(H)"))
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertEqual(chip.accessibilityLabel(), item.helpText)
     }
