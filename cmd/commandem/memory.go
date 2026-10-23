@@ -299,8 +299,9 @@ type memorySeedCapture struct {
 	Delivered  []memory.Scored
 	Candidates []memory.Scored
 	Ranker     string
-	Scope      memory.Scope // which scope actually applied (D10)
-	ScopeWhy   string       // self-describing reason, mirrors recallScopeResolution.Reason
+	Trace      *memory.SearchTrace // captured by this search; nil on legacy captures
+	Scope      memory.Scope        // which scope actually applied (D10)
+	ScopeWhy   string              // self-describing reason, mirrors recallScopeResolution.Reason
 }
 
 func buildMemorySeedTrace(callerProject, goal string, deliveredLimit, candidateLimit int) memorySeedCapture {
@@ -311,9 +312,9 @@ func buildMemorySeedTrace(callerProject, goal string, deliveredLimit, candidateL
 	// that doesn't pass an explicit scope.
 	scopeRes, _ := resolveRecallScope("", callerProject, prefs)
 	excluded := excludedSharingProjects()
-	results, err := memory.SearchScoped(goal, callerProject, scopeRes.Scope, excluded, candidateLimit)
+	results, trace, err := memory.SearchScopedWithTrace(goal, callerProject, scopeRes.Scope, excluded, candidateLimit)
 	if err != nil || len(results) == 0 {
-		return memorySeedCapture{Scope: scopeRes.Scope, ScopeWhy: scopeRes.Reason}
+		return memorySeedCapture{Ranker: trace.EffectiveRanker, Trace: &trace, Scope: scopeRes.Scope, ScopeWhy: scopeRes.Reason}
 	}
 	delivered := results
 	if deliveredLimit > 0 && len(delivered) > deliveredLimit {
@@ -338,15 +339,12 @@ func buildMemorySeedTrace(callerProject, goal string, deliveredLimit, candidateL
 		}
 		b.WriteString(fmt.Sprintf("- [%s · %s%s] %s\n", r.Project, r.Kind, src, r.Text))
 	}
-	ranker := "term-overlap"
-	if memory.EmbedAvailable() {
-		ranker = "embedding"
-	}
 	return memorySeedCapture{
 		Text:       b.String(),
 		Delivered:  append([]memory.Scored(nil), delivered...),
 		Candidates: append([]memory.Scored(nil), results...),
-		Ranker:     ranker,
+		Ranker:     trace.EffectiveRanker,
+		Trace:      &trace,
 		Scope:      scopeRes.Scope,
 		ScopeWhy:   scopeRes.Reason,
 	}
