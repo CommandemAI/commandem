@@ -23640,4 +23640,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner reports visible roughly80percent but hover session3percent. Source audit: wide weekly meter selects7d yet reuses session-first detail help; at360 weekly is intentionally hidden and telemetry shows bare context percentage with the same quota-first hover. Name Weekly, Context, Turn spend or Cost and lead hover with that exact metric; preserve provider detail numbers and quota selection. Qualify failing-first mounted controls, actual360/wide synthetic originals, unknown/stale/overflow opposites before host acceptance. No quota arithmetic or policy change."
   issue = 0
+
+[[mission]]
+  id = "m-47844c23"
+  title = "Make agent onboarding and expired-login recovery discoverable"
+  status = "now"
+  note = "Owner2026-10-23: Claude coordinator failed with expired OAuth; owner could not locate sign-in and asks to include agent onboarding/first-time setup. Read-only committee found sign-in under slash > Model & reasoning, no dedicated first-use setup, per-Profile native status distinctions, and a stale asynchronous account-check hypothesis requiring a failing control. Build one explicit setup/recovery path; opening it never installs, logs in, switches Profile, sends, or retries automatically. Preserve old Operation A1 frozen packet. Native verification awaits coordinator recovery/admission."
+  issue = 0
 # <<< commandem roadmap <<<
