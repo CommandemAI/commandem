@@ -93,14 +93,18 @@ enum ProviderQuotaPresentation {
     static func help(provider: String, windows: [ProviderQuotaWindow], now: Date,
                      inputTokens: Int, outputTokens: Int, tokensReported: Bool,
                      footer: [String] = []) -> String {
-        var lines = ["\(provider) subscription quota; not the conversation context (token meter, top-right)."]
+        var lines = ["\(provider) subscription quota;\nnot the conversation context (token meter, top-right).", ""]
         if windows.isEmpty {
-            lines.append("Quota unavailable. Check \(provider) sign-in; retrying while this chat is visible.")
+            lines.append("Quota unavailable.\nCheck \(provider) sign-in; retrying while this chat is visible.")
         } else {
             lines.append(contentsOf: windows.map { windowLine($0, now: now) })
         }
+        lines.append("")
         lines.append(tokenDetail(input: inputTokens, output: outputTokens, reported: tokensReported))
-        lines.append(contentsOf: footer)
+        if !footer.isEmpty {
+            lines.append("")
+            lines.append(contentsOf: footer)
+        }
         return lines.joined(separator: "\n")
     }
 }
@@ -161,13 +165,13 @@ enum ClaudeQuotaPresentation {
         var footer: [String] = []
         if let r = usage?.real {
             if r.isStale {
-                footer.append("Exact percentages are \(r.ageShort) old and may be stale; refresh them from an interactive terminal.")
+                footer.append("Exact percentages are \(r.ageShort) old and may be stale;\nrefresh them from an interactive terminal.")
             }
         } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
             let pct = w.pctUsed ?? 0
-            footer.append("Activity estimate: ~\(pct)% of the current window; exact percentages need an interactive terminal.")
+            footer.append("Activity estimate: ~\(pct)% of the current window;\nexact percentages need an interactive terminal.")
         } else if usage?.real == nil {
-            footer.append("No exact percentage is cached for this Profile yet; Refresh exact % runs one minimal provider turn.")
+            footer.append("No exact percentage is cached for this Profile yet;\nRefresh exact % runs one minimal provider turn.")
         }
         if let rl = rateLimit {
             footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))

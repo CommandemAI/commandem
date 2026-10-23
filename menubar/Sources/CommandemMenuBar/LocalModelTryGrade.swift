@@ -126,7 +126,7 @@ struct LocalModelActionsRow: View {
                     .popover(isPresented: $showTry) { tryPopover }
                 Button(grading ? "Grading…" : "Grade") { runGrade() }
                     .disabled(grading)
-                    .help("Run the deterministic 13-task battery against \(model) (uses your configured server; billing may apply) and cache the measured tier.")
+                    .help("Run the deterministic 13-task battery against \(model)\n(uses your configured server; billing may apply)\nand cache the measured tier.")
                 if grading { ProgressView().controlSize(.small) }
                 if let gradeResult {
                     Button("\(gradeResult.score)/\(gradeResult.total) · \(gradeResult.tier)") {
