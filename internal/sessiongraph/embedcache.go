@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
@@ -16,16 +17,20 @@ import (
 // do not call the embedding runtime again. Namespace identifies the configured
 // backend/model, so switching models cannot reuse incompatible vectors.
 type EmbeddingCache struct {
-	path      string
-	namespace string
-	Entries   map[string]embeddingEntry `json:"entries"`
-	Hits      int                       `json:"-"`
-	Misses    int                       `json:"-"`
+	path            string
+	namespace       string
+	Entries         map[string]embeddingEntry `json:"entries"`
+	Hits            int                       `json:"-"`
+	Misses          int                       `json:"-"`
+	configuredSpace *memory.EmbeddingSpace
+	explicitSpace   bool
+	observation     EmbeddingCacheObservation
 }
 
 type embeddingEntry struct {
-	Vector []float32 `json:"vector"`
-	At     time.Time `json:"at"`
+	Vector []float32              `json:"vector"`
+	At     time.Time              `json:"at"`
+	Space  *memory.EmbeddingSpace `json:"embedding_space,omitempty"`
 }
 
 func LoadEmbeddingCache(path, namespace string) *EmbeddingCache {
@@ -35,16 +40,19 @@ func LoadEmbeddingCache(path, namespace string) *EmbeddingCache {
 		return c
 	}
 	var disk struct {
-		Namespace string                    `json:"namespace"`
+		Namespace *string                   `json:"namespace"`
 		Entries   map[string]embeddingEntry `json:"entries"`
 	}
-	if json.Unmarshal(b, &disk) == nil && disk.Namespace == namespace && disk.Entries != nil {
+	if json.Unmarshal(b, &disk) == nil && disk.Namespace != nil && *disk.Namespace == namespace && disk.Entries != nil {
 		c.Entries = disk.Entries
 	}
 	return c
 }
 
 func (c *EmbeddingCache) Embed(text string, fn func(string) ([]float32, error)) ([]float32, error) {
+	if c != nil && c.explicitSpace {
+		return nil, ErrEmbeddingCacheSpaceUnavailable
+	}
 	if c == nil || fn == nil {
 		return nil, errors.New("sessiongraph: embedding cache needs a backend")
 	}
@@ -67,7 +75,11 @@ func (c *EmbeddingCache) Save() error {
 	if c == nil || c.path == "" || c.Misses == 0 {
 		return nil
 	}
-	// Keep the newest 2,000 summaries. This bounds both disk and decode time.
+	if c.explicitSpace && c.configuredSpace == nil {
+		return ErrEmbeddingCacheSpaceUnavailable
+	}
+	// Keep the newest 2,000 summaries this writer persists. Existing cache reads
+	// remain unbounded; this writer cap is not hostile-file decode admission.
 	if len(c.Entries) > 2000 {
 		keys := make([]string, 0, len(c.Entries))
 		for key := range c.Entries {
@@ -78,10 +90,14 @@ func (c *EmbeddingCache) Save() error {
 			delete(c.Entries, key)
 		}
 	}
-	b, err := json.Marshal(struct {
+	disk := any(struct {
 		Namespace string                    `json:"namespace"`
 		Entries   map[string]embeddingEntry `json:"entries"`
 	}{c.namespace, c.Entries})
+	if c.explicitSpace {
+		disk = embeddingSpaceDisk{EmbeddingCacheSpaceSchemaVersion, c.configuredSpace, c.Entries}
+	}
+	b, err := json.Marshal(disk)
 	if err != nil {
 		return err
 	}

@@ -11178,6 +11178,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Record bounded content-free normal Matrix refresh observations and expose honest non-exhaustive publication status"
     done = true
 
+  [[mission.task]]
+    id = "t-7fb63a0b"
+    title = "Bind Matrix embedding cache reuse to the configured space and observed vector metadata"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11341,6 +11346,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23: Refresh-attempt observation instrument source-qualified: actual private normal refresh exposed missing status metadata on unchanged code (1 intended failure, 2 healthy controls). Frozen matching normal/race each passed identical 778 test/subtest identities plus 1 existing opt-in benchmark skip; vet/private CLI build and Windows/Linux ARM64 compile-only checks passed. Bounded terminal journal separates graph completion from inventory/projection publication, reports partial_unknown coverage and explicitly non-exhaustive loss; no provider calls, owner refresh, training/activation, native work or installation. See docs/matrix-refresh-attempt-ledger.md. Only t-e6be4561 closes; parent and other tasks remain unchanged."
     at = "2026-10-23T20:00:15Z"
+
+  [[mission.comment]]
+    text = "2026-10-23: Matrix configured-space cache admission qualified on fake helpers: unchanged production gave 2 intended failures/6 assertions and 1 healthy pass for helper/mode changes. Matching preserves original baseline bytes; affected normal/race each 941PASS plus 2 explicit cost-opt-in skips, 65 e2e PASS, vet/private build and Windows/Linux ARM64 compile-only PASS. Known malformed rows refuse locally without backend retry; compatible cached projections remain historical and inventory reconstruction keeps its existing embedding path. Synthetic 3-node all-hit median 1.102ms with zero additional helper calls; no owner cache refresh, provider call, training/activation or app install. See docs/matrix-embedding-cache-spaces.md. Only t-7fb63a0b closes; parent/original tasks unchanged."
+    at = "2026-10-23T22:47:28Z"
 
 [[mission]]
   id = "m-cc030d2b"
