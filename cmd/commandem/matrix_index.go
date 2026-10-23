@@ -235,21 +235,40 @@ func saveMatrixIndex(path string, idx MatrixIndex) error {
 // publish the matching projection. Failure is intentionally best-effort because
 // the inventory remains usable and a projection write must not fail a refresh.
 func saveMatrixProjection(path, registryID string, indexUpdatedAt time.Time, graph sessiongraph.Graph, projects int, truncated bool) error {
+	return saveMatrixProjectionObserved(path, registryID, indexUpdatedAt, graph, projects, truncated, nil)
+}
+func saveMatrixProjectionObserved(path, registryID string, indexUpdatedAt time.Time, graph sessiongraph.Graph, projects int, truncated bool, attempt *matrixRefreshAttempt) error {
 	if path == "" {
+		attempt.projectionResult("disabled", nil)
 		return nil
 	}
 	release, ok, err := store.TryLock(path)
 	if err != nil || !ok {
+		state := "lock_not_acquired"
+		if err != nil {
+			state = "failed"
+		}
+		attempt.projectionResult(state, err)
+		if err != nil {
+			attempt.failure("projection_lock_unavailable", err)
+		}
 		return err
 	}
 	defer release()
 	idx := loadMatrixIndex(path)
 	if !idx.present || idx.Registry != registryID || !idx.UpdatedAt.Equal(indexUpdatedAt) {
+		attempt.projectionResult("inventory_mismatch", nil)
 		return nil
 	}
 	idx.Projection = &matrixGraphProjection{EvidenceRevision: matrixProjectionEvidenceRevision, IndexUpdatedAt: indexUpdatedAt, Graph: graph,
 		ProjectsWithSession: projects, Truncated: truncated}
-	return saveMatrixIndex(path, idx)
+	err = saveMatrixIndex(path, idx)
+	state := "published"
+	if err != nil {
+		state = "failed"
+	}
+	attempt.projectionResult(state, err)
+	return err
 }
 
 func cachedMatrixProjection(idx MatrixIndex) (sessiongraph.Graph, int, bool, bool) {
@@ -469,6 +488,9 @@ func projectMatrixIndex(idx MatrixIndex, configs []registry.ProjectConfig, profi
 // digest, source metadata, parser, account root, or registry identity changes.
 // A failed traversal never replaces the last valid index on disk.
 func refreshMatrixIndex(path string, configs []registry.ProjectConfig, profiles map[string][]agentaccount.Profile, stats *sessiongraph.BuildStats) ([]sessiongraph.SessionData, int, int, int, error) {
+	return refreshMatrixIndexObserved(path, configs, profiles, stats, nil)
+}
+func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, profiles map[string][]agentaccount.Profile, stats *sessiongraph.BuildStats, attempt *matrixRefreshAttempt) ([]sessiongraph.SessionData, int, int, int, error) {
 	projects, projectIdentity := matrixProjects(configs)
 	registryID := matrixInventoryIdentity(projectIdentity, profiles)
 	claudeCandidates := matrixClaudeCandidateDirs(configs)
@@ -476,7 +498,9 @@ func refreshMatrixIndex(path string, configs []registry.ProjectConfig, profiles 
 	previous := loadMatrixIndex(path)
 	stats.IndexLoadUS = time.Since(indexStarted).Microseconds()
 	staleResult := func(reason string, cause error) ([]sessiongraph.SessionData, int, int, int, error) {
-		if previous.present && previous.Registry == registryID {
+		retained := previous.present && previous.Registry == registryID
+		attempt.inventoryFailure(reason, cause, retained)
+		if retained {
 			stats.IndexState = "stale"
 			if reason == "refresh_in_progress" {
 				stats.IndexState = "cached"
@@ -731,6 +755,7 @@ func refreshMatrixIndex(path string, configs []registry.ProjectConfig, profiles 
 	}
 	stats.IndexSaveUS = time.Since(indexStarted).Microseconds()
 	stats.IndexState = "fresh"
+	attempt.inventoryPublished(path)
 	data, skipped, featureHits, featureMisses := projectMatrixIndex(next, configs, profiles, hitByPath, stats)
 	return data, skipped, featureHits, featureMisses, nil
 }
