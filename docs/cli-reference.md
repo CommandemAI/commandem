@@ -388,6 +388,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--all-accounts` | List sessions across every configured account profile. |
 | `--analyze` | With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities). |
 | `--cached` | With --graph --all: return the last compatible Matrix index without scanning providers. |
+| `--capture-status` | Inspect retained Matrix capture metadata without writing; optional project checks its recorder opt-in only. |
 | `--cross-provider` | With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs. |
 | `--dot` | With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render). |
 | `--export-links` | Export the frozen local Matrix training dataset to this JSON path. |
@@ -1330,7 +1331,7 @@ Search memory across every project (the cross-project moat).
 | `--json` | Emit machine-readable JSON. |
 | `-n, --limit` | Max results (default 6 with --recent). |
 | `--recent` | List the newest lessons across every project (no query needed). |
-| `--reindex` | Backfill semantic embeddings for entries that lack them (needs COMMANDEM_EMBED_MODEL), then exit. |
+| `--reindex` | Probe configured dimensions; rebuild missing, unbound, incompatible or invalid lesson vectors (needs COMMANDEM_EMBED_MODEL), then exit. |
 | `--scope` | Per-call override: fleet | project | project+general. Empty = the recall_scope preference (default fleet). project/project+general scope against the project inferred from cwd. |
 
 ### `commandem remember <pattern> "<lesson>"`

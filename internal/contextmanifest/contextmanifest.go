@@ -48,6 +48,7 @@ type RankingTrace struct {
 	Attempted         bool   `json:"attempted"`
 	EffectiveRanker   string `json:"effective_ranker"`
 	FallbackReason    string `json:"fallback_reason,omitempty"`
+	RebuildCommand    string `json:"rebuild_command,omitempty"`
 	AlgorithmRevision string `json:"algorithm_revision"`
 	ModelRevision     string `json:"model_revision"`
 }
