@@ -30,6 +30,9 @@ const (
 	matrixIndexSchema     = 3
 	matrixTombstoneSchema = 1
 	matrixTombstoneCap    = 4096
+	// Materialized graphs must not retain the earlier available-as-delivered
+	// file evidence semantics. Inventory/parser compatibility is independent.
+	matrixProjectionEvidenceRevision = "delivered-files-v1"
 )
 
 // MatrixIndex is a disposable, local inventory. Entries are keyed by the
@@ -52,6 +55,7 @@ type MatrixIndex struct {
 // it to the exact inventory that produced it, so the brief inventory->graph
 // publication window cannot serve mismatched nodes.
 type matrixGraphProjection struct {
+	EvidenceRevision    string             `json:"evidence_revision"`
 	IndexUpdatedAt      time.Time          `json:"index_updated_at"`
 	Graph               sessiongraph.Graph `json:"graph"`
 	ProjectsWithSession int                `json:"projects_with_sessions"`
@@ -166,6 +170,11 @@ func loadMatrixIndex(path string) MatrixIndex {
 	// through the early compatibility path above.
 	loaded.TombstoneSchema = matrixTombstoneSchema
 	loaded.Tombstones = idx.Tombstones
+	// Direct projection consumers (including transition planning) must not
+	// bypass evidence compatibility. Preserve the independent source inventory.
+	if loaded.Projection != nil && loaded.Projection.EvidenceRevision != matrixProjectionEvidenceRevision {
+		loaded.Projection = nil
+	}
 	loaded.present = true
 	return loaded
 }
@@ -228,13 +237,13 @@ func saveMatrixProjection(path, registryID string, indexUpdatedAt time.Time, gra
 	if !idx.present || idx.Registry != registryID || !idx.UpdatedAt.Equal(indexUpdatedAt) {
 		return nil
 	}
-	idx.Projection = &matrixGraphProjection{IndexUpdatedAt: indexUpdatedAt, Graph: graph,
+	idx.Projection = &matrixGraphProjection{EvidenceRevision: matrixProjectionEvidenceRevision, IndexUpdatedAt: indexUpdatedAt, Graph: graph,
 		ProjectsWithSession: projects, Truncated: truncated}
 	return saveMatrixIndex(path, idx)
 }
 
 func cachedMatrixProjection(idx MatrixIndex) (sessiongraph.Graph, int, bool, bool) {
-	if idx.Projection == nil || !idx.Projection.IndexUpdatedAt.Equal(idx.UpdatedAt) {
+	if idx.Projection == nil || idx.Projection.EvidenceRevision != matrixProjectionEvidenceRevision || !idx.Projection.IndexUpdatedAt.Equal(idx.UpdatedAt) {
 		return sessiongraph.Graph{}, 0, false, false
 	}
 	g := idx.Projection.Graph
