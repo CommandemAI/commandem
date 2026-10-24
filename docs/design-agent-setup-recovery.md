@@ -228,3 +228,53 @@ HOME/TMP isolation is not claimed. Final normal commit and delivery remain.
 ### Normal commit and reviewed handbook closure
 
 The normal runtime commit `6c5a390e` passed all applicable hooks, including the focused Swift gate, in 1153.460 seconds. A clean rebase onto `ffc3e544` produced `8ed85cba`; committed-object verification proved all qualified owned source bytes and every foreign main-branch file preserved. The reviewed handbook now binds that committed ancestor, adds six setup/account contracts and one Settings declaration, and preserves all original 197 reviewed keys, 336 existing surfaces and media bytes. Freshness, reference inventory/quality/search, site and package gates passed. These results do not erase the recorded News timeout or make the whole Live run green. One normal land, app/CLI install, verification and push remain pending.
+
+
+### Delivered build and final verification
+
+The source and reviewed handbook landed and were pushed at `4f2d63752`. One
+standard app plus universal CLI installation completed naturally in 1057.130
+seconds, without stopping or relaunching the owner's running app. Canonical
+verification passed ARM64 component checks, installed/package byte identity,
+deep/strict signatures, persistent signing requirements and CLI version. Both
+CLI slices report the full source revision `4f2d63752` with modified=true from
+the three preserved foreign guide files. The original running-app PID/birth
+and guide bytes/modes survived; this does not mean the running image has
+loaded the delivered UI. Relaunch once to load it, then explicitly sign in or
+check the selected Profile through the new setup entry. No real sign-in,
+model request or credential rotation was performed.
+
+The private phase runner inherited umask 077 into the installer. A later
+comparison against the same-role preflight convicted restrictive artifact
+modes despite intact bytes/signatures. A bounded, independently reviewed
+repair restored exactly 265 recorded modes across the two bundles and CLI;
+all 268 manifest entries were admitted and rechecked, with three helper
+entries unchanged. The two known symlinks were handled without following
+them. No contents were rewritten and no second build/install occurred.
+Canonical verification and a fresh whole-artifact/source/owner postcheck
+passed after the repair. The original incomplete permission qualification
+and its correction remain in the evidence.
+
+The first normal push transported successfully but its fixed PATH omitted
+the pre-push framework, so it was not a full-Go pass. An explicit normal
+pre-push run then failed: inherited umask 077 neutralized permission fixtures,
+missing physical TMPDIR invalidated temp/admission fixtures, and the
+reference inventory still expected 547 identities after the new Settings
+entry made 548. Four controlled environment arms discriminated the mask and
+temp mechanisms. The 43 failed roots plus four healthy opposites then passed
+(104 unique terminal identities). The corrected configured full Go pre-push
+stage completed naturally in 935.127 seconds with its normal all-packages
+command and unchanged source. Its success output suppresses individual test
+counts; no uncached-all or invented test total is claimed. Subsequent normal
+Git/Go phases use umask 022, a physical owned TMPDIR and the framework on PATH.
+Only the two expected inventory constants changed: the new identity is the
+Settings setup declaration; every original 547 identity, order, multiplicity,
+assertion and mutation control is preserved.
+
+This final test/docs/roadmap commit is metadata after the delivered build; it
+does not change production or packaging inputs and needs no reinstall. The
+retained native result is still the coverage union of 4,406 PASS, 73 SKIP and
+one News companion instrument-timeout FAIL, not one full-green suite. The
+accepted targeted setup/Settings originals do not turn the whole Live exit-one
+into a pass. Evidence, prior failed runs, environment controls and independent
+grades remain under the private setup-recovery evidence root.

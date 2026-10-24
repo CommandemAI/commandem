@@ -23644,8 +23644,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-47844c23"
   title = "Make agent onboarding and expired-login recovery discoverable"
-  status = "now"
-  note = "Implemented and normally committed agent setup/sign-in recovery; clean rebase onto ffc3 preserves exact qualified Swift bytes. Targeted controls and actual attached-sheet/Done screenshot passed; coverage union4480=4406PASS73SKIP1existing News companion instrument-timeout FAIL (auth paths unmounted; no draft-loss conclusion), separate snapshot followup PASS227s, original negatives retained. Normal runtime hooks PASS; reviewed docs/site/freshness gates PASS. Integration and ONE no-kill app+universalCLI install/push pending; no real provider login or model request performed."
+  status = "done"
+  note = "Shipped agent setup and expired-login recovery in app+universal CLI at4f2d63752; one standard no-kill install and final architecture/signature/source/owner checks PASS. Targeted controls and Settings sheet/Done originals accepted; native coverage union4480=4406PASS73SKIP1retained News instrument-timeout FAIL, not a full-green run. Normal configured full Go gate PASS after measured runner-environment correction; only two expected reference identity constants updated. Recorded artifact permission repair restored prior modes with bytes unchanged; no second install/login/provider call."
   issue = 0
 
   [[mission.task]]
@@ -23661,6 +23661,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-7dcc813f"
     title = "Integrate and verify one standard app and CLI delivery"
+    done = true
 
   [[mission.comment]]
     text = "Owner approved building and shipping the setup/recovery flow. Isolated implementation now adds direct Profile-menu and neutral error access, a permanent Settings entry, first-chat invitation, explicit read-only setup checks, and provider-specific instructions. Native qualification is in progress; no login/provider call or installation has been performed. Two stale/mixed-result controls are preregistered before their treatments."
@@ -23673,4 +23674,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Normal runtime6c5a390e rebased as8ed85cba ontoffc3 with exact21owned paths and allforeign committed-source preservation. Docs review adds6sourcecontracts and one Settings declaration, retaining197oldkeys/336surfaces/media;16freshness+7inventory+15quality+search and site74/package8 pass. Qualification task closed with existing News timeout explicitly retained; delivery task remains pending."
     at = "2026-10-24T02:41:37Z"
+
+  [[mission.comment]]
+    text = "Delivery closure: normal source/docs land and push4f2d63752; ONE canonical app+CLI install closed0/1057.130s. Original owner PID/birth and foreign3guides preserved; both CLI slices fullVCS4f, app/package signatures and source match. Private runner umask077 masked artifact modes; exact265metadata-only changes restored same-role preflight modes, all268admissions checked, canonical verify and fresh postcheck PASS without rebuild/reinstall. First push PATH omitted pre-commit; explicit fullGo then exposed077/TMP instrument errors and one stale547identity fixture. Four-arm controls convicted environment, all47failed roots/opposites matchedPASS, corrected normal fullGo closed0/935.127s. Expected identities now548 with old547order/multiplicity preserved. News timeout/73skips and wholeLiveexit1 remain explicit; no real sign-in/provider request. Final test/docs/roadmap closure changes no installed runtime code."
+    at = "2026-10-24T03:39:32Z"
 # <<< commandem roadmap <<<
