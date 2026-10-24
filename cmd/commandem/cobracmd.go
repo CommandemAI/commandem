@@ -435,7 +435,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the adoption plan as JSON.")
 				fs.String("model", "", "Model for roadmap seeding (default: cost-first free/on-device; 'auto' routes).")
 			}, cmdAdopt),
-		leaf("add", "Add a project to polaris's central registry from its commandem.toml.", cmdAdd),
+		leafCobra("add <path>", "Add a project to polaris's central registry from its commandem.toml.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("yes", false, "Skip the manifest-command confirmation.")
+				fs.Bool("json", false, "Emit the registered project name and absolute working_dir as JSON.")
+			}, cmdAdd),
 		leafCobra("scan", "Scan a directory tree for git repos and register them in bulk.",
 			func(fs *pflag.FlagSet) {
 				fs.String("path", "", "Root directory to scan (default: ~/Code).")

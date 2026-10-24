@@ -1223,29 +1223,20 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 // cmdAdd reads a project's in-repo commandem.toml, validates it against
 // the SPEC contract, and materializes it into the central registry.
 // Idempotent - re-run to re-sync after editing the manifest.
-func cmdAdd(args []string) int {
-	flagSet := flag.NewFlagSet("add", flag.ContinueOnError)
-	yes := flagSet.Bool("yes", false, "skip the manifest-command confirmation")
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: commandem add <path> [--yes]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Reads <path>/commandem.toml, validates, registers it. Re-run to re-sync.")
-		fmt.Fprintln(flagSet.Output(),
-			"  A manifest that declares commands is confirmed first (--yes skips).")
-		flagSet.PrintDefaults()
-	}
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	rest := flagSet.Args()
-	if len(rest) != 1 {
+func cmdAdd(cmd *cobra.Command, args []string) int {
+	yes, _ := cmd.Flags().GetBool("yes")
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem add` requires a project path.")
 		return 2
 	}
-	abs, err := filepath.Abs(rest[0])
+	// JSON stdout is reserved for the registered identity. Confirmation and
+	// command disclosures still happen, on stderr, before/after the same grant.
+	disclosure := os.Stdout
+	if asJSON {
+		disclosure = os.Stderr
+	}
+	abs, err := filepath.Abs(args[0])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -1271,15 +1262,15 @@ func cmdAdd(args []string) int {
 	// blocking there would break automation without protecting anyone -- the
 	// person who typed a script already made the decision.
 	cmds := manifestCommandSummary(cfg)
-	if len(cmds) > 0 && !*yes && stdinIsInteractive() {
-		fmt.Printf("commandem: %q declares commands commandem will RUN on your machine:\n", cfg.Name)
+	if len(cmds) > 0 && !yes && stdinIsInteractive() {
+		fmt.Fprintf(disclosure, "commandem: %q declares commands commandem will RUN on your machine:\n", cfg.Name)
 		for _, c := range cmds {
-			fmt.Printf("  %s\n", c)
+			fmt.Fprintf(disclosure, "  %s\n", c)
 		}
-		fmt.Println("commandem: they run via `sh -c` (checks on the daemon's schedule, others on dispatch).")
-		fmt.Print("Register this project? [y/N] ")
+		fmt.Fprintln(disclosure, "commandem: they run via `sh -c` (checks on the daemon's schedule, others on dispatch).")
+		fmt.Fprint(disclosure, "Register this project? [y/N] ")
 		if !confirmYes() {
-			fmt.Println("commandem: not registered.")
+			fmt.Fprintln(disclosure, "commandem: not registered.")
 			return 1
 		}
 	}
@@ -1300,14 +1291,16 @@ func cmdAdd(args []string) int {
 	case cfg.IsLongRunning():
 		mode = "long-running"
 	}
-	fmt.Printf("commandem: registered %q (%s) -> %s\n", cfg.Name, mode, out)
-	fmt.Println("commandem: `commandem status` will now include it.")
+	if !asJSON {
+		fmt.Fprintf(disclosure, "commandem: registered %q (%s) -> %s\n", cfg.Name, mode, out)
+		fmt.Fprintln(disclosure, "commandem: `commandem status` will now include it.")
+	}
 	// Repoint hygiene: if the in-repo manifest's working_dir is a STALE/redundant
 	// absolute path (the classic "moved the folder, repointed, but the project
 	// files still point at the old dir"), normalize it to "." so the manifest
 	// tracks the move. Best-effort -- never fails the registration.
 	if changed, nerr := registry.NormalizeManifestWorkingDir(abs); nerr == nil && changed {
-		fmt.Println("commandem: normalized the in-repo manifest working_dir to \".\" (it pointed at a stale path).")
+		fmt.Fprintln(disclosure, "commandem: normalized the in-repo manifest working_dir to \".\" (it pointed at a stale path).")
 	}
 	// Audit H3: a manifest's command fields are SCHEDULED HOST EXECUTION --
 	// checks run under the daemon, links under launchd, run/deploy on
@@ -1315,13 +1308,23 @@ func cmdAdd(args []string) int {
 	// a repo therefore grants recurring execution of whatever that repo's
 	// manifest says. Show the commands at the moment of the grant instead
 	// of leaving it implicit.
-	if len(cmds) > 0 && (*yes || !stdinIsInteractive()) {
-		fmt.Println("commandem: this project's manifest declares commands commandem will RUN on your machine:")
+	if len(cmds) > 0 && (yes || !stdinIsInteractive()) {
+		fmt.Fprintln(disclosure, "commandem: this project's manifest declares commands commandem will RUN on your machine:")
 		for _, c := range cmds {
-			fmt.Printf("  %s\n", c)
+			fmt.Fprintf(disclosure, "  %s\n", c)
 		}
-		fmt.Println("commandem: they run via `sh -c` (checks on the daemon's schedule, others on dispatch).")
-		fmt.Println("commandem: review them with `commandem manifest " + cfg.Name + "`; `commandem remove` un-tracks the project.")
+		fmt.Fprintln(disclosure, "commandem: they run via `sh -c` (checks on the daemon's schedule, others on dispatch).")
+		fmt.Fprintln(disclosure, "commandem: review them with `commandem manifest "+cfg.Name+"`; `commandem remove` un-tracks the project.")
+	}
+	if asJSON {
+		// These are the exact validated values just passed to registry.Register;
+		// the picked manifest directory can differ from the registered root/name.
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"project": map[string]string{"name": cfg.Name, "working_dir": cfg.WorkingDir},
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
 	}
 	return 0
 }
