@@ -278,3 +278,30 @@ one News companion instrument-timeout FAIL, not one full-green suite. The
 accepted targeted setup/Settings originals do not turn the whole Live exit-one
 into a pass. Evidence, prior failed runs, environment controls and independent
 grades remain under the private setup-recovery evidence root.
+
+
+### Normal push fixture-publication correction
+
+The final metadata commit `72daaf5c6` passed its normal commit gates and landed,
+but its normal full-Go push failed naturally after 932.098 seconds. There were
+188 passing packages, 11 without tests and one failing package. The only
+reported test failure was the pending-approval owner-swap scenario's late
+ordinal-three receipt deadline. Owner B had already exited with an
+`unexpected end of JSON input` error while the newly visible trigger's data
+write was still incomplete. That timing and the polling reader strongly
+implicate direct create-before-write fixture publication; the exact consumed
+bytes/read site were not captured. No production-transport timeout mechanism
+is established. Six unchanged target/opposite repeats passed, demonstrating
+intermittency without erasing the failed full push.
+
+The fixture's `submitAs` now uses its existing private temporary-file publisher
+(sync, checked close and same-directory rename). The temporary name does not
+match the consumer's submit glob, so the request appears only after complete
+publication. Request/ordinal/payload semantics, all test assertions and time
+limits, and production code remain unchanged. The same two actual-process
+methods passed three times each after treatment, with 2,611 Go/hook/module
+inputs unchanged and explicit owned-child/provider cleanup receipts. This
+qualifies the narrow fixture correction, not the exact earlier read site or
+the pending full push retry. The failed push is retained independently from
+the preceding successful full-Go run. The installed build is still `4f2d63752`;
+this additional test/docs/roadmap correction requires no rebuild or reinstall.
