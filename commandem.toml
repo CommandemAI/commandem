@@ -11193,6 +11193,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Expose ordinary-use learning capability separately from manual corpus and model readiness"
     done = true
 
+  [[mission.task]]
+    id = "t-56ab45bf"
+    title = "Reject incomplete Claude graph feature scans and version cached feature admission"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11368,6 +11373,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Ordinary-use learning status source qualification (2026-10-23): four private unchanged-source missing-disclosure failures plus one healthy malformed-model refusal became five passes without changing test bytes. Successful status now separates explicit opt-in capture capability from the unimplemented capture-connected usefulness-label, candidate-fit and promotion loop; --train-links is accurately named as training AND activation of the local linear logistic scorer. Affected normal/race each passed the same 210 identities, zero skips/failures; vet/private build and design-ID guard passed. No owner data, fitting, provider, activation, native or install ran. Bounded t-c8d11080 done for SOURCE_READY qualification only; main land/delivery and exact-source freshness pin pass remain held for peer auth delivery. Parent and original learning tasks stay open. Evidence: codex-matrix-learning-readiness-20261023; docs/matrix-learning-readiness-disclosure.md."
     at = "2026-10-24T01:07:10Z"
+
+  [[mission.comment]]
+    text = "Claude graph parser source qualification (2026-10-23): actual private oversized-token scan and legacy current-fingerprint global/project caches gave three intended incomplete-feature admission failures while five healthy EOF/cap/cache opposites passed. Cap-before-Scan plus a categorical zero-feature error now refuses within-window failures; a shared Claude parser epoch reparses legacy entries on ordinary refresh, preserving historical cached projections until refresh. Matching10PASS; affected normal/race each476PASS and2explicitcost-opt-inSKIP with identical identities, vet/privatebuild/design guard PASS. Global invalid records memoize; project invalid files can reparse (one synthetic first/repeat sample 2.218/2.863ms, no latency promise). Only t-56ab45bf closes for SOURCE_READY qualification. No owner transcript/index read or refresh, provider, fitting, activation, native, main land or install; peer auth delivery hold and exact-source sessions pin remain. Parent and original learning tasks open. Evidence: codex-matrix-parser-scan-errors-20261023; docs/matrix-parser-complete-prefix.md."
+    at = "2026-10-24T01:49:27Z"
 
 [[mission]]
   id = "m-cc030d2b"

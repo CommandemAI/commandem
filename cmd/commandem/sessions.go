@@ -164,7 +164,7 @@ func gatherSessionDataMeasured(cfg registry.ProjectConfig, stats *sessiongraph.B
 		found := 0
 		for _, s := range cs {
 			featureStarted := time.Now()
-			sd, _, cached := claudeCache.Get(s.Path, "claude-v2")
+			sd, _, cached := claudeCache.Get(s.Path, sessiongraph.ClaudeFeatureParserRevision)
 			if !cached {
 				var perr error
 				sd, perr = sessiongraph.ParseSession(s.Path, s.ID)
@@ -172,7 +172,7 @@ func gatherSessionDataMeasured(cfg registry.ProjectConfig, stats *sessiongraph.B
 					metrics.FeatureUS += time.Since(featureStarted).Microseconds()
 					continue
 				}
-				claudeCache.Put(s.Path, "claude-v2", "", sd)
+				claudeCache.Put(s.Path, sessiongraph.ClaudeFeatureParserRevision, "", sd)
 			}
 			metrics.FeatureUS += time.Since(featureStarted).Microseconds()
 			if cached {

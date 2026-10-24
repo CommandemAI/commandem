@@ -670,7 +670,7 @@ func refreshMatrixIndexObserved(path string, configs []registry.ProjectConfig, p
 							if matrixProjectFor(cwd, projects) == "" {
 								continue
 							}
-							scanErr = visit(provider, profile.Name, root, "claude-v2", source, cwd, func(path string, info os.FileInfo) (sessiongraph.SessionData, string, int, time.Time, bool) {
+							scanErr = visit(provider, profile.Name, root, sessiongraph.ClaudeFeatureParserRevision, source, cwd, func(path string, info os.FileInfo) (sessiongraph.SessionData, string, int, time.Time, bool) {
 								s := claude.MatrixSummaryFresh(path)
 								if s.Messages == 0 {
 									return sessiongraph.SessionData{}, cwd, 0, time.Time{}, false
