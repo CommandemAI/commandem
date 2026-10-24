@@ -55,7 +55,7 @@ final class SnapshotTests: XCTestCase {
         // 02-window which is known to abort under the off-screen
         // NSHostingView render and is covered by 01+03+07
         // individually (see the comment in Snapshot.swift).
-        let expected = [
+        var expected = [
             "resizable-roadmap-full-700.png",
             "resizable-roadmap-full-1100.png",
             "resizable-roadmap-glance-700.png",
@@ -228,6 +228,9 @@ final class SnapshotTests: XCTestCase {
             "63-imported-archive-search.png",
             "64-cursor-preview-review.png",
         ]
+#if DEBUG
+        expected.append("03g-created-project-default-destination.png")
+#endif
         for name in expected {
             let path = (dir as NSString).appendingPathComponent(name)
             XCTAssertTrue(FileManager.default.fileExists(atPath: path),
