@@ -81,15 +81,42 @@ struct SidebarProfileFooter: View {
 // ProfileEditorSheet edits the name, avatar emoji (reusing the same emoji
 // vocabulary as the project picker) and color.
 struct ProfileEditorSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @AppStorage(UserProfilePrefs.nameKey) private var name = ""
     @AppStorage(UserProfilePrefs.emojiKey) private var emoji = ""
     @AppStorage(UserProfilePrefs.colorKey) private var colorHex = ""
+
+    var body: some View {
+        ProfileEditorContents(name: $name, emoji: $emoji, colorHex: $colorHex)
+    }
+}
+
+// A small observed leaf owns the staged name. The persisted Binding comes
+// from the original AppStorage so defaultAppStorage(privateSuite) is honored.
+// Emoji and color remain direct, immediate AppStorage bindings.
+@MainActor
+private struct ProfileEditorContents: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding private var emoji: String
+    @Binding private var colorHex: String
+    @StateObject private var autosave: SettingsAutosaveController<String>
     @State private var pickEmoji = false
+    @FocusState private var nameFocused: Bool
+
+    init(name: Binding<String>, emoji: Binding<String>, colorHex: Binding<String>) {
+        _emoji = emoji
+        _colorHex = colorHex
+        _autosave = StateObject(wrappedValue: SettingsAutosaveController(
+            initialValue: name.wrappedValue,
+            writer: { value in
+                name.wrappedValue = value
+                // Synchronous preference acceptance is not fsync durability.
+            }))
+    }
 
     private static let quickEmoji = ["🧑‍💻","👩‍💻","👨‍💻","🦊","🐙","🚀","⭐️","🔥","🎯","🧠","👑","🐳"]
 
     var body: some View {
+        let name = autosave.draft
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 ProfileAvatar(emoji: emoji, name: name, colorHex: colorHex, size: 48)
@@ -99,7 +126,15 @@ struct ProfileEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
-                TextField("Your name", text: $name).textFieldStyle(.roundedBorder)
+                TextField("Your name", text: Binding(
+                    get: { autosave.draft },
+                    set: { autosave.edit($0, kind: .text) }))
+                    .textFieldStyle(.roundedBorder)
+                    .focused($nameFocused)
+                    .onSubmit { autosave.flush() }
+                    .onChange(of: nameFocused) { old, new in
+                        if old && !new { autosave.flush() }
+                    }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -139,11 +174,14 @@ struct ProfileEditorSheet: View {
 
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                SettingsAutosaveStatus(controller: autosave)
+                Button("Done") { autosave.flush(); dismiss() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
         .padding(18)
         .frame(width: 380)
+        .onDisappear { autosave.flush() }
         .sheet(isPresented: $pickEmoji) {
             IconPickerSheet(project: name.isEmpty ? "you" : name, current: emoji,
                             onSet: { emoji = $0; pickEmoji = false },
