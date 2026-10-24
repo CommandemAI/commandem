@@ -1577,9 +1577,14 @@ Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A sa
 | `--label` | Display label shown in notices and acp ls (add; defaults to the name). |
 | `--sandbox` | Sandbox posture: confined (Commandem's seatbelt write+network confinement) or none (fully disclosed, unconfined) -- required, no default (add). |
 
-### `commandem add`
+### `commandem add <path>`
 
 Add a project to polaris's central registry from its commandem.toml.
+
+| flag | meaning |
+|---|---|
+| `--json` | Emit the registered project name and absolute working_dir as JSON. |
+| `--yes` | Skip the manifest-command confirmation. |
 
 ### `commandem adopt`
 

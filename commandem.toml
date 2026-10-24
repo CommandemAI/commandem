@@ -23769,4 +23769,27 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Static inventory on ddf474ea:77appSwiftfiles/191Save-Apply-Done literal lines classified, plus typed writer/backing-store traces and25fileSettings pass. Done usually dismisses, not commits. Source findings: raw Settings publishes before validation; raw manifest validation command does not consume proposed draft and ignores result. These need discriminating tests before repair. docs/settings-immediate-persistence-inventory-2026-10-24.md records file/line/store/mechanism, nine per-keystroke text families, preserved confirmations and seven proposed slices. No product/native/settings mutation; inventory is not runtime certification."
     at = "2026-10-24T15:45:23.848533Z"
+
+[[mission]]
+  id = "m-1dc4677f"
+  title = "Open newly created projects directly in their project detail"
+  status = "now"
+  note = "Owner priority 2026-10-24: successful New Project and single-folder registration must dismiss Command Center and select the exact created project on its default tab. Source trace: wizard final success has no navigation callback; Add dismisses without navigation; Home closes only on changed selection; registry retry is count-only and unbounded. Scope approved by coordinator be458f45: complete-success handoff, exact root/name, event-driven bounded 10s request, actionable Open timeout, failure stays wizard, no body modifiers or hot AppStorage; multi-import opens none with summary; existing re-register/repoint unchanged. Release build and host live-window acceptance required."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-33cdc855"
+    title = "Qualify and ship successful create/add navigation with exact identity, bounded registry wait, actionable recovery, release build and actual-window evidence"
+
+  [[mission.task]]
+    id = "t-7f1c7c00"
+    title = "Ship structured add JSON identity ahead of native exact-project navigation, preserving plain output and command disclosures"
+
+  [[mission.comment]]
+    text = "Actual unchanged-source baseline: model/drop controls 3 healthy PASS and named CREATED_PROJECT_HANDOFF_MISSING after fake add/status canonical-name/root delivery. Both mounted Guided controls were INVALID at an unphased delivery admission, so wizard completion/dismissal is not yet a qualified RED. Six methods executed; natural exit 1, source freeze unchanged; retained baseline-native-r1 RESULT/raw. Coordinator admitted one phase-labelled failed-create diagnostic with the same bounds/action and retained owned evidence; no product treatment or retry before that conviction."
+    at = "2026-10-24T16:21:09Z"
+
+  [[mission.comment]]
+    text = "Source conviction: a valid add manifest can register a different name/root than its selected directory, so Swift cannot safely infer identity. Coordinator approved separate additive add --json response before native navigation. Unchanged-source real-Cobra synthetic registry baseline qualified one ADD_JSON_REGISTERED_IDENTITY_UNAVAILABLE RED with four healthy controls; treatment preserves plain/disclosure bytes and returns actual registered identity. No provider or native action; focused gates and normal commit qualification are recorded in the registration packet. Host integration and native project-opening acceptance remain pending."
+    at = "2026-10-24T16:42:55Z"
 # <<< commandem roadmap <<<

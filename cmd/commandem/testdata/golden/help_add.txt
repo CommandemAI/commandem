@@ -1,0 +1,9 @@
+Add a project to polaris's central registry from its commandem.toml.
+
+Usage:
+  commandem add <path> [flags]
+
+Flags:
+  -h, --help   help for add
+      --json   Emit the registered project name and absolute working_dir as JSON.
+      --yes    Skip the manifest-command confirmation.
