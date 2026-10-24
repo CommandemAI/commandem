@@ -21,8 +21,8 @@ import (
 // #fleet, the S13 Fleet area) and cli "commandem deployment" (a shipped verb the
 // CLI index had omitted). This is a content identity gate, not a certificate of
 // renderer state or prose correctness.
-const siteReferenceReviewedRowCount = "547"
-const siteReferenceReviewedIdentitySHA256 = "4b7a7d2cf02e9097a29d46331d1bc548824eef4db09161559db935d463354a7c"
+const siteReferenceReviewedRowCount = "548"
+const siteReferenceReviewedIdentitySHA256 = "52c39a5b1bdd40e16eac74e0413ac8686d97795d638919688cfb0e2e265ada92"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
