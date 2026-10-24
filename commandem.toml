@@ -11188,6 +11188,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Preserve graph-wide similarity provenance through transition previews and reviewed manifests"
     done = true
 
+  [[mission.task]]
+    id = "t-c8d11080"
+    title = "Expose ordinary-use learning capability separately from manual corpus and model readiness"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11359,6 +11364,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23: Base similarity provenance qualified with real private CLI previews/reviews: unchanged source gave 4 intended missing-metadata failures/12 assertions plus 1 healthy control after a retained fixture canonicalization invalid. Matching66PASS plus actualSeal5PASS; final affected normal/race each978PASS/4explicitSKIP(2platform-only+2cost-opt-in) with identical IDs, selectede2e64PASS, vet/privatebuild0. Added graph-wide closed observations only; legacylabels, ranking, payload/privacy, capture/features and serving unchanged. No provider, owner refresh, training, activation or installation. See docs/matrix-transition-similarity-observations.md. Only t-52ffd4ed closes; parent and other tasks unchanged."
     at = "2026-10-23T23:27:37Z"
+
+  [[mission.comment]]
+    text = "Ordinary-use learning status source qualification (2026-10-23): four private unchanged-source missing-disclosure failures plus one healthy malformed-model refusal became five passes without changing test bytes. Successful status now separates explicit opt-in capture capability from the unimplemented capture-connected usefulness-label, candidate-fit and promotion loop; --train-links is accurately named as training AND activation of the local linear logistic scorer. Affected normal/race each passed the same 210 identities, zero skips/failures; vet/private build and design-ID guard passed. No owner data, fitting, provider, activation, native or install ran. Bounded t-c8d11080 done for SOURCE_READY qualification only; main land/delivery and exact-source freshness pin pass remain held for peer auth delivery. Parent and original learning tasks stay open. Evidence: codex-matrix-learning-readiness-20261023; docs/matrix-learning-readiness-disclosure.md."
+    at = "2026-10-24T01:07:10Z"
 
 [[mission]]
   id = "m-cc030d2b"
