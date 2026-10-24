@@ -14,6 +14,7 @@ type matrixOrdinaryUsePipeline struct {
 	State                         string `json:"state"`
 	CaptureRecorder               string `json:"capture_recorder"`
 	CaptureConnectedLabelProducer string `json:"capture_connected_label_producer"`
+	CaptureConnectedTarget        string `json:"capture_connected_target"`
 	CaptureConnectedCandidateFit  string `json:"capture_connected_candidate_fit"`
 	AutomaticPromotion            string `json:"automatic_promotion"`
 	ExplicitTrainingMode          string `json:"explicit_training_mode"`
@@ -26,7 +27,8 @@ func matrixOrdinaryUsePipelineReadiness() matrixOrdinaryUsePipeline {
 		Scope:                         "implementation_capability",
 		State:                         "not_connected",
 		CaptureRecorder:               "implemented_explicit_project_opt_in_best_effort",
-		CaptureConnectedLabelProducer: "not_implemented",
+		CaptureConnectedLabelProducer: "implemented_explicit_bundle_usefulness_evidence_only",
+		CaptureConnectedTarget:        "delivered_bridge_usefulness_v1",
 		CaptureConnectedCandidateFit:  "not_implemented",
 		AutomaticPromotion:            "not_implemented",
 		ExplicitTrainingMode:          "train_and_activate",
@@ -35,6 +37,7 @@ func matrixOrdinaryUsePipelineReadiness() matrixOrdinaryUsePipeline {
 }
 
 func writeMatrixOrdinaryUsePipeline(w io.Writer) {
-	fmt.Fprintln(w, "Ordinary-use learning: not connected (explicit project opt-in capture, best effort).")
-	fmt.Fprintln(w, "Note: capture records are not usefulness labels; --train-links trains and activates the local linear logistic link scorer.")
+	fmt.Fprintln(w, "Ordinary-use learning: not connected end to end (explicit project opt-in capture, best effort).")
+	fmt.Fprintln(w, "Whole-bundle usefulness evidence: connected for explicit ratings; candidate fitting and promotion are not implemented.")
+	fmt.Fprintln(w, "Note: retained observations are not a training dataset; --train-links trains and activates the local linear logistic link scorer.")
 }

@@ -1106,7 +1106,7 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 		}
 		corpus := sessiongraph.InspectTrainingCorpus(feedback)
 		if jsonOut {
-			return emitJSON(map[string]any{"labels": corpus.Labels, "minimum_labels": corpus.MinimumLabels, "corpus": corpus, "model": m, "refresh_attempts": inspectMatrixRefresh(), "ordinary_use_pipeline": matrixOrdinaryUsePipelineReadiness()})
+			return emitJSON(map[string]any{"labels": corpus.Labels, "minimum_labels": corpus.MinimumLabels, "corpus": corpus, "model": m, "refresh_attempts": inspectMatrixRefresh(), "ordinary_use_pipeline": matrixOrdinaryUsePipelineReadiness(), "bundle_usefulness": inspectMatrixUsefulness()})
 		}
 		fmt.Printf("Matrix learning: %d/%d labels; %d/%d projects; %d/%d providers; cross-provider %d/%d; active=%v version=%s\n",
 			corpus.Labels, corpus.MinimumLabels, corpus.Projects, corpus.MinimumProjects,
@@ -1117,6 +1117,7 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 		}
 		writeMatrixOrdinaryUsePipeline(os.Stdout)
 		printMatrixRefreshSummary(os.Stdout, inspectMatrixRefresh())
+		printMatrixUsefulnessSummary(os.Stdout, inspectMatrixUsefulness())
 		if m.Version != "" {
 			fmt.Printf("holdout=%d baseline_accuracy=%.3f learned_accuracy=%.3f baseline_log_loss=%.3f learned_log_loss=%.3f\n", m.Metrics.Holdout, m.Metrics.BaselineAccuracy, m.Metrics.LearnedAccuracy, m.Metrics.BaselineLogLoss, m.Metrics.LearnedLogLoss)
 		}

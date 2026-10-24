@@ -53,7 +53,22 @@ type Inspection struct {
 // An existing lock is acquired shared/nonblocking; an absent lock is explicitly
 // best effort. Descriptor checks do not certify ancestor containment or hostile
 // namespace races. Cancellation checkpoints do not bound filesystem syscall time.
-func (s Store) Inspect(ctx context.Context) (out Inspection) {
+func (s Store) Inspect(ctx context.Context) Inspection { return s.inspect(ctx, nil) }
+
+// InspectionSnapshot exposes no raw events unless the same bounded scan has
+// completed its cleanup and admitted coordinated link observations.
+// Events are an in-process API, never an additive serialized identity surface.
+type InspectionSnapshot struct {
+	Inspection Inspection `json:"inspection"`
+	Events     []Event    `json:"-"`
+}
+
+func (s Store) InspectSnapshot(ctx context.Context) InspectionSnapshot {
+	var events []Event
+	report := s.inspect(ctx, &events)
+	return InspectionSnapshot{Inspection: report, Events: events}
+}
+func (s Store) inspect(ctx context.Context, eventsOut *[]Event) (out Inspection) {
 	out = Inspection{State: "refused", SnapshotConsistency: "best_effort", SchemaVersion: SchemaVersion, ObservationOnly: true,
 		Target: TargetOpportunitySelectedDelivered, FeatureRevision: ProductFeatureRevision,
 		MaxRecordBytes: MaxRecordBytes, MaxStoreRecords: MaxStoreRecords, MaxQuarantineRecords: MaxQuarantineRecords,
@@ -61,7 +76,12 @@ func (s Store) Inspect(ctx context.Context) (out Inspection) {
 	var events []Event
 	// Registered first so this runs AFTER every existing unlock/close defer.
 	// Cleanup can invalidate Complete; it must also invalidate link counts.
-	defer func() { finalizeInspectionLinks(ctx, &out, events) }()
+	defer func() {
+		finalizeInspectionLinks(ctx, &out, events)
+		if eventsOut != nil && out.LinkIntegrity.State == "evaluated" {
+			*eventsOut = events
+		}
+	}()
 	fail := func(state, reason string) Inspection {
 		out.State, out.Reason, out.Complete = state, reason, false
 		return out

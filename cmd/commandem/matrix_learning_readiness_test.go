@@ -65,7 +65,7 @@ func TestMatrixLearningReadinessBaselineHuman(t *testing.T) {
 	}
 	f.assertUntouched(t, before)
 	// One intentional assertion only, after every existing output/I/O witness.
-	required := []string{"Ordinary-use learning: not connected", "explicit project opt-in", "best effort", "capture records are not usefulness labels", "--train-links trains and activates", "linear logistic link scorer"}
+	required := []string{"Ordinary-use learning: not connected", "explicit project opt-in", "best effort", "Whole-bundle usefulness evidence: connected for explicit ratings", "retained observations are not a training dataset", "candidate fitting and promotion are not implemented", "--train-links trains and activates", "linear logistic link scorer"}
 	var missing []string
 	for _, want := range required {
 		if !strings.Contains(out, want) {
@@ -204,7 +204,7 @@ func (f *matrixLearningReadinessFixture) assertJSON(t *testing.T, wantReady, wan
 		t.Errorf("LEARNING_PIPELINE_DISCLOSURE_INCORRECT: ordinary_use_pipeline is not an object: %v", err)
 		return
 	}
-	want := map[string]any{"schema_version": float64(1), "scope": "implementation_capability", "state": "not_connected", "capture_recorder": "implemented_explicit_project_opt_in_best_effort", "capture_connected_label_producer": "not_implemented", "capture_connected_candidate_fit": "not_implemented", "automatic_promotion": "not_implemented", "explicit_training_mode": "train_and_activate", "explicit_model_family": "linear_logistic_link_scorer"}
+	want := map[string]any{"schema_version": float64(1), "scope": "implementation_capability", "state": "not_connected", "capture_recorder": "implemented_explicit_project_opt_in_best_effort", "capture_connected_label_producer": "implemented_explicit_bundle_usefulness_evidence_only", "capture_connected_target": "delivered_bridge_usefulness_v1", "capture_connected_candidate_fit": "not_implemented", "automatic_promotion": "not_implemented", "explicit_training_mode": "train_and_activate", "explicit_model_family": "linear_logistic_link_scorer"}
 	if !reflect.DeepEqual(pipeline, want) {
 		t.Errorf("LEARNING_PIPELINE_DISCLOSURE_INCORRECT: expected exact closed capability object, got%+v", pipeline)
 	}
