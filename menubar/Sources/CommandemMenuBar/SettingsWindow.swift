@@ -188,6 +188,8 @@ struct SettingsWindowView: View {
     // The manager outlives the conditional Input section. Production uses the
     // app-lifetime instance; snapshots and hosted controls supply private state.
     @StateObject private var gestureBindings: GestureBindingSettingsModel
+    // Stable ownership without draft subscriptions on this large Settings body.
+    @State private var appearanceText: SettingsAppearanceTextPersistence
     // The catalog owns a physical read across conditional Audio presentations;
     // each mounted section owns only its own live subscription.
     let speechVoiceCatalog: SpeechVoiceCatalog
@@ -197,6 +199,7 @@ struct SettingsWindowView: View {
          speechVoiceCatalog: SpeechVoiceCatalog? = nil) {
         self.model = model
         _gestureBindings = StateObject(wrappedValue: gestureBindings ?? .shared)
+        _appearanceText = State(initialValue: SettingsAppearanceTextPersistence())
         // Resolve the snapshot boundary on every presentation. An already
         // initialized live singleton must never bypass snapshot no-load mode.
         self.speechVoiceCatalog = speechVoiceCatalog ?? .defaultForPresentation()
@@ -620,7 +623,8 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("appearance") { Section("Conversation appearance") {
-                ChatStylePresetControls(current: currentChatStyle)
+                SettingsChatStyleDraftControls(icon: appearanceText.icon,
+                    persistedValues: currentChatStyleValues, apply: appearanceText.apply)
                 Toggle("Show sender name", isOn: $chatShowSender)
                 Toggle("Show timestamps", isOn: $chatShowTimestamp)
                 Picker("Auto-scroll to latest", selection: $chatAutoScroll) {
@@ -630,45 +634,7 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Show thinking", isOn: $chatShowThinking)
-                HStack {
-                    Text("Thinking icon")
-                    Spacer()
-                    ForEach(ChatAppearancePrefs.thinkingIcons, id: \.self) { icon in
-                        Button {
-                            thinkingIcon = icon
-                        } label: {
-                            Group {
-                                if icon.isEmpty {
-                                    ProgressView().controlSize(.small)
-                                        .frame(width: 18, height: 18)
-                                } else {
-                                    Text(icon).font(.system(size: 14))
-                                        .frame(width: 18, height: 18)
-                                }
-                            }
-                            .padding(4)
-                            .background(RoundedRectangle(cornerRadius: Radius.sm)
-                                .fill(thinkingIcon == icon
-                                      ? Color.accentColor.opacity(0.25) : Color.clear))
-                        }
-                        .buttonStyle(.plain)
-                        .help(icon.isEmpty ? "System spinner" : icon)
-                    }
-                }
-                // CUSTOM FIELD ON ITS OWN ROW. It used to sit after the seven
-                // icon buttons, and the row overflowed at the settings card's
-                // width -- the field's own placeholder broke mid-word into
-                // "Cust / om" (live-snapshot 2026-09-08). Widening the field
-                // would just push the icons out instead; the row simply has one
-                // control too many for the space, so the field gets its own.
-                HStack {
-                    Text("Custom icon").foregroundStyle(.secondary)
-                    Spacer()
-                    TextField("emoji", text: $thinkingIcon)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 96)
-                        .help("Any emoji or short text; empty = the system spinner")
-                }
+                SettingsThinkingIconControl(controller: appearanceText.icon)
                 HStack {
                     Text("Bubble corners")
                     Slider(value: $bubbleRadius, in: 0...24, step: 1)
@@ -718,30 +684,8 @@ struct SettingsWindowView: View {
                 PromptSnippetsSettingsSection()
             } }
             if showsTab("chat-defaults") { Section("Chat messages") {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("\"Thinking\" words")
-                        Spacer()
-                        Button("Reset") { thinkingWords = "" }
-                            .buttonStyle(.link).font(.caption)
-                            .disabled(thinkingWords.isEmpty)
-                    }
-                    TextEditor(text: $thinkingWords)
-                        .font(.system(.callout, design: .monospaced))
-                        .frame(height: 68)
-                        .overlay(RoundedRectangle(cornerRadius: Radius.sm)
-                            .strokeBorder(.secondary.opacity(0.25)))
-                    Text("The rotating status words shown while an agent replies (e.g. \"cerebrating…\"). One per line or comma-separated. Blank uses the built-in set.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    TextField(CustomMessages.defaultReplyingLabel(), text: $replyingLabel)
-                    Button("Reset") { replyingLabel = "" }
-                        .buttonStyle(.link).font(.caption)
-                        .disabled(replyingLabel.isEmpty)
-                }
-                Text("The idle label under the composer. Blank uses \"\(CustomMessages.defaultReplyingLabel())\".")
-                    .font(.caption).foregroundStyle(.secondary)
+                SettingsThinkingWordsControl(controller: appearanceText.thinkingWords)
+                SettingsReplyingLabelControl(controller: appearanceText.replyingLabel)
             }
             }
             if showsTab("chat-defaults") { Section("Chat rendering") {
@@ -755,7 +699,7 @@ struct SettingsWindowView: View {
                                 forKey: AppKitTranscriptView.defaultsKey) as? NSNumber)?.boolValue ?? false
                         },
                         set: { TestPrefsOverride.defaults.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
-                Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply immediately.")
+                Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply without restarting.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
@@ -787,11 +731,7 @@ struct SettingsWindowView: View {
                 // Custom sidebar-row template (Row status -> Custom template
                 // in the sidebar options menu). Tokens substitute per row;
                 // unknown tokens pass through literally so typos are visible.
-                TextField("Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
-                          text: Binding(
-                            get: { TestPrefsOverride.defaults.string(forKey: "commandem.rowTemplate") ?? "{action}" },
-                            set: { TestPrefsOverride.defaults.set($0, forKey: "commandem.rowTemplate") }))
-                    .textFieldStyle(.roundedBorder)
+                SettingsRowTemplateControl(controller: appearanceText.rowTemplate)
                 Picker("Sidebar single-click", selection: $sidebarSingleClick) {
                     Text("Open project (keep last tab)").tag("open")
                     Text("Files in sidebar").tag("sidebar-files")
@@ -1070,6 +1010,7 @@ struct SettingsWindowView: View {
             }
         }
         .onAppear { refreshDesktopStatus() }
+        .onDisappear { appearanceText.flush() }
         .confirmationDialog("Reset preferences to defaults?",
                             isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) { resetPrefs() }
@@ -1093,16 +1034,15 @@ struct SettingsWindowView: View {
         hiddenRaw = HiddenProjects.serialize(s)
     }
 
-    // Read the same AppStorage values the individual controls bind to. This
-    // makes the label a live dependency of every slider/toggle/picker edit;
-    // it does not depend on a persisted preset name or a relaunch.
-    private var currentChatStyle: ChatStylePreset? {
-        ChatStylePreset.matching(.init(color: bubbleColor, design: chatFontDesign,
+    // Persisted style values remain parent dependencies. Only the small
+    // preset leaf observes the custom icon draft before its store write.
+    private var currentChatStyleValues: ChatStylePreset.Values {
+        .init(color: bubbleColor, design: chatFontDesign,
             size: chatFontSize, speed: chatAnimationSpeed,
             showSender: chatShowSender, showTimestamp: chatShowTimestamp,
             showThinking: chatShowThinking, foldSteps: foldSteps,
             radius: bubbleRadius, inlineActions: inlineActions,
-            thinkingIcon: thinkingIcon, longUserStyle: longUserStyle))
+            thinkingIcon: thinkingIcon, longUserStyle: longUserStyle)
     }
 
     // MARK: Reset
@@ -1205,9 +1145,11 @@ struct SettingsWindowView: View {
 
     private func resetPrefs() {
         let d = TestPrefsOverride.defaults
-        for key in Self.resettableKeys where key != ResizableSectionsStore.key {
+        for key in Self.resettableKeys where key != ResizableSectionsStore.key
+            && !SettingsAppearanceTextPersistence.globallyResetKeys.contains(key) {
             d.removeObject(forKey: key)
         }
+        appearanceText.resetGlobal()
         // Clearing disk alone leaves mounted native splitters using cached
         // fractions. Reset also invalidates pending IO and notifies those hosts.
         ResizableSectionsStore.shared.reset()

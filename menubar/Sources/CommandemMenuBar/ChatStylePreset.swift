@@ -103,8 +103,21 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
     }
 }
 
+@MainActor
 struct ChatStylePresetControls: View {
     let current: ChatStylePreset?
+    private let onApply: (@MainActor (ChatStylePreset) -> Void)?
+
+    init(current: ChatStylePreset?, onApply: (@MainActor (ChatStylePreset) -> Void)? = nil) {
+        self.current = current
+        self.onApply = onApply
+    }
+
+    // Shared action boundary; omitted callback keeps every existing caller's
+    // original store behavior. Settings supplies its serialized icon owner.
+    func applyPreset(_ preset: ChatStylePreset) {
+        if let onApply { onApply(preset) } else { preset.apply() }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
@@ -117,7 +130,7 @@ struct ChatStylePresetControls: View {
             }
             HStack {
                 ForEach(ChatStylePreset.allCases) { preset in
-                    Button(preset.name) { preset.apply() }
+                    Button(preset.name) { applyPreset(preset) }
                         .buttonStyle(.bordered)
                         .tint(current == preset ? Color.accentColor : Color.secondary)
                         .help(preset.summary)
