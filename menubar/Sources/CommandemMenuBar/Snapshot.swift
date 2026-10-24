@@ -2199,6 +2199,19 @@ enum Snapshot {
             ProviderAccountView(provider: "codex", account: "default",
                                 projects: m.projects.map(\.name), commandemPath: nil)
         }
+        trace("26f-agent-setup")
+        shot("26f-agent-setup", into: dir, size: CGSize(width: 640, height: 720)) {
+            AgentSetupView(identity: AgentSetupIdentity(provider: "claude", profile: "work",
+                commandemPath: nil, scopeKey: "snapshot", generation: 0, ownerID: "snapshot"),
+                commandemModel: m)
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
+        trace("26g-agent-setup-first-chat")
+        shot("26g-agent-setup-first-chat", into: dir, size: CGSize(width: 360, height: 180)) {
+            AgentSetupFirstChatCard(provider: "codex", onSetup: {}, onLater: {})
+                .padding(12)
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
         trace("26c-voice-capture-states")
         shot("26c-voice-capture-states", into: dir, size: CGSize(width: 420, height: 130)) {
             HStack(spacing: 22) {

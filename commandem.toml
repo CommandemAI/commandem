@@ -23645,6 +23645,27 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-47844c23"
   title = "Make agent onboarding and expired-login recovery discoverable"
   status = "now"
-  note = "Owner2026-10-23: Claude coordinator failed with expired OAuth; owner could not locate sign-in and asks to include agent onboarding/first-time setup. Read-only committee found sign-in under slash > Model & reasoning, no dedicated first-use setup, per-Profile native status distinctions, and a stale asynchronous account-check hypothesis requiring a failing control. Build one explicit setup/recovery path; opening it never installs, logs in, switches Profile, sends, or retries automatically. Preserve old Operation A1 frozen packet. Native verification awaits coordinator recovery/admission."
+  note = "Owner build-and-ship: setup/recovery entries and immutable checks implemented; actual menu-to-sheet-to-Done and window-bound Settings sheet pixels accepted. Final inventory plus unchanged snapshot follow-up accounts for4480methods:4406PASS73SKIP1existing News fixture scenario-timeoutFAIL; auth views unmounted there, no draft-loss conclusion. Original partial/shared-process and180s snapshot negatives retained; mandatory focused-hook discriminationPASS. Normal commit/docs and one no-kill app+CLI delivery pending; no real provider/native sign-in executed. Operation A1 remains separate."
   issue = 0
+
+  [[mission.task]]
+    id = "t-0d278444"
+    title = "Implement discoverable setup and recovery without automatic sign-in or resend"
+    done = true
+
+  [[mission.task]]
+    id = "t-48be044e"
+    title = "Qualify actual entry controls, stale-result isolation, native regressions and synthetic screenshots"
+
+  [[mission.task]]
+    id = "t-7dcc813f"
+    title = "Integrate and verify one standard app and CLI delivery"
+
+  [[mission.comment]]
+    text = "Owner approved building and shipping the setup/recovery flow. Isolated implementation now adds direct Profile-menu and neutral error access, a permanent Settings entry, first-chat invitation, explicit read-only setup checks, and provider-specific instructions. Native qualification is in progress; no login/provider call or installation has been performed. Two stale/mixed-result controls are preregistered before their treatments."
+    at = "2026-10-23T22:31:44Z"
+
+  [[mission.comment]]
+    text = "Qualification update: controller mixed-result and cancellation controls pass; actual picker menu opens/dismisses the attached sheet with draft/session state retained. Removed only the new Profile-group separator after original compatibility tests caught it. Static setup/card originals reviewed. Exact unchanged main reproduces the five scroll-anchor failures. Settings button capture remains instrument-invalid before press; bounded channel census is underway. Full-suite partial run and owned descendant cleanup are retained, not reported as a pass. User build-and-ship instruction authorizes continuation without waiting for offline coordinator."
+    at = "2026-10-24T00:35:49Z"
 # <<< commandem roadmap <<<

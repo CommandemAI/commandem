@@ -262,6 +262,8 @@ enum LiveSnapshot {
         ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT").flatMap { $0.isEmpty ? nil : $0 }
     }
     static var enabled: Bool { dir != nil }
+    // Internal fixed request; no provider/Profile/path payload is accepted.
+    static let agentSetupRequest = Notification.Name("commandem.liveSnapshot.agentSetup")
 
     // Fixture-only assembled Saved Views verification. SOAK is required so
     // CommandemChat.start's existing central guard suppresses every provider.
@@ -496,6 +498,196 @@ enum LiveSnapshot {
                                                [.boundsIgnoreFraming, .bestResolution]),
               cg.width > 1, cg.height > 1 else { return nil }
         return cg
+    }
+
+    // Harness-only scripted Settings state with actual attached-sheet checks.
+    // Entry is not a Settings button press; the existing live gate owns calls.
+    private static func setupCaptureFailure(_ detail: String) -> NSError {
+        NSError(domain: "AgentSetupLiveCapture", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "INVALID_INSTRUMENT: " + detail])
+    }
+
+    @MainActor
+    private static func setupSelectorText(_ node: NSObject, _ name: String) -> String? {
+        let selector = NSSelectorFromString(name)
+        guard node.responds(to: selector) else { return nil }
+        return node.perform(selector)?.takeUnretainedValue() as? String
+    }
+
+    @MainActor
+    private static func setupRole(_ node: NSObject) -> NSAccessibility.Role? {
+        if let ax = node as? any NSAccessibilityProtocol { return ax.accessibilityRole() }
+        let ax: AnyObject = node
+        if let role: NSAccessibility.Role = ax.accessibilityRole?() { return role }
+        return (node.accessibilityAttributeValue(.role) as? String).map { NSAccessibility.Role(rawValue: $0) }
+    }
+
+    @MainActor
+    private static func setupTexts(_ node: NSObject) -> [String] {
+        [setupSelectorText(node, "accessibilityValue"),
+         setupSelectorText(node, "accessibilityLabel"),
+         setupSelectorText(node, "accessibilityTitle"),
+         node.accessibilityAttributeValue(.value) as? String,
+         node.accessibilityAttributeValue(.description) as? String,
+         node.accessibilityAttributeValue(.title) as? String].compactMap { $0 }
+    }
+
+    @MainActor
+    private static func setupNodes(_ root: NSView) throws -> [NSObject] {
+        var pending: [NSObject] = [root], seen = Set<ObjectIdentifier>(), result: [NSObject] = []
+        while !pending.isEmpty, seen.count < 2048 {
+            let node = pending.removeFirst()
+            guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
+            result.append(node)
+            func append(_ values: [Any]?) throws {
+                guard let values else { return }
+                guard values.count <= 2048 else { throw setupCaptureFailure("setup child array exceeded bound") }
+                for value in values {
+                    guard let child = value as? NSObject else { throw setupCaptureFailure("non-object setup child") }
+                    pending.append(child)
+                }
+            }
+            if let ax = node as? any NSAccessibilityProtocol {
+                try append(ax.accessibilityChildren())
+                try append(ax.accessibilityContents())
+            } else {
+                let ax: AnyObject = node
+                try append(ax.accessibilityChildren?())
+                try append(ax.accessibilityContents?())
+            }
+            // Keep legacy provider arrays raw and index within the cap.
+            for attribute in [NSAccessibility.Attribute.children, .contents] {
+                if let raw = node.accessibilityAttributeValue(attribute) as? NSArray {
+                    guard raw.count <= 2048 else { throw setupCaptureFailure("raw setup child array exceeded bound") }
+                    for index in 0..<raw.count {
+                        guard let child = raw.object(at: index) as? NSObject else {
+                            throw setupCaptureFailure("non-object raw setup child")
+                        }
+                        pending.append(child)
+                    }
+                }
+            }
+            if let view = node as? NSView { pending += view.subviews }
+        }
+        guard pending.isEmpty else { throw setupCaptureFailure("setup traversal exceeded bound") }
+        return result
+    }
+
+    @MainActor
+    private static func setupButton(in window: NSWindow, identifier: String) throws -> NSObject {
+        guard let root = window.contentView else { throw setupCaptureFailure("setup window has no content") }
+        let matches = try setupNodes(root).filter { node in
+            setupRole(node) == .button && (setupSelectorText(node, "accessibilityIdentifier")
+                ?? (node.accessibilityAttributeValue(.identifier) as? String)) == identifier
+        }
+        guard matches.count == 1, let node = matches.first else {
+            throw setupCaptureFailure("expected one actual setup button; matching=\(matches.count)")
+        }
+        return node
+    }
+
+    @MainActor
+    private static func pressSetupButton(_ node: NSObject, in window: NSWindow) throws {
+        let ax: AnyObject = node
+        let enabled: Bool?
+        if let accessible = node as? any NSAccessibilityProtocol { enabled = accessible.isAccessibilityEnabled() }
+        else if let value: Bool = ax.isAccessibilityEnabled?() { enabled = value }
+        else if let number = node.accessibilityAttributeValue(.enabled) as? NSNumber,
+                number.doubleValue == 0 || number.doubleValue == 1 { enabled = number.boolValue }
+        else { enabled = nil }
+        guard enabled == true, let root = window.contentView else {
+            throw setupCaptureFailure("setup button is disabled or detached")
+        }
+        let frame: NSRect?
+        if let view = node as? NSView { frame = window.convertToScreen(view.convert(view.bounds, to: nil)) }
+        else if let accessible = node as? any NSAccessibilityProtocol { frame = accessible.accessibilityFrame() }
+        else { frame = ax.accessibilityFrame?() }
+        let bounds = window.convertToScreen(root.convert(root.bounds, to: nil))
+        guard let frame, [frame.minX, frame.minY, frame.width, frame.height].allSatisfy({ $0.isFinite }),
+              frame.width > 0, frame.height > 0, bounds.insetBy(dx: -1, dy: -1).contains(frame) else {
+            throw setupCaptureFailure("setup button is outside its owned window")
+        }
+        if let button = node as? NSButton { button.performClick(nil) }
+        else if let accessible = node as? any NSAccessibilityProtocol { _ = accessible.accessibilityPerformPress() }
+        else {
+            guard node.responds(to: NSSelectorFromString("accessibilityPerformPress")) else {
+                throw setupCaptureFailure("setup native press unavailable")
+            }
+            _ = ax.accessibilityPerformPress?()
+        }
+    }
+
+    @MainActor
+    private static func captureAgentSetup(from parent: NSWindow) async throws {
+        guard parent.attachedSheet == nil else { throw setupCaptureFailure("Settings already has an attached sheet") }
+        let rawAgent = TestPrefsOverride.defaults.string(forKey: ChatAgentPrefs.defaultKey) ?? "claude"
+        let expectedAgent = ChatAgentPrefs.all.contains(rawAgent) ? rawAgent : "claude"
+        let expectedProfile = AgentAccountPrefs.global(agent: expectedAgent)
+        let expectedTitle = "Set up " + ChatAgentPrefs.label(expectedAgent)
+        let originalSheets = Dictionary(uniqueKeysWithValues: NSApp.windows.compactMap { window in
+            window.attachedSheet.map { (ObjectIdentifier(window), ObjectIdentifier($0)) }
+        })
+        func rejectOtherNewSheets() throws {
+            for window in NSApp.windows where window !== parent {
+                if let sheet = window.attachedSheet,
+                   originalSheets[ObjectIdentifier(window)] != ObjectIdentifier(sheet) {
+                    throw setupCaptureFailure("scripted request reached another sheet parent")
+                }
+            }
+        }
+        NotificationCenter.default.post(name: agentSetupRequest, object: parent)
+        log("agent-setup: requested scripted Settings setup state; no Settings button press")
+        let deadline = Date().addingTimeInterval(10)
+        var reached: NSWindow?
+        while Date() < deadline {
+            try rejectOtherNewSheets()
+            if let sheet = parent.attachedSheet, sheet.sheetParent === parent, sheet.isVisible,
+               let content = sheet.contentView {
+                let nodes = try setupNodes(content)
+                let titles = nodes.filter { setupRole($0) == .staticText && setupTexts($0).contains(expectedTitle) }
+                if titles.count == 1, (try? setupButton(in: sheet, identifier: "agent.setup.done")) != nil {
+                    reached = sheet
+                    break
+                }
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard let sheet = reached, parent.attachedSheet === sheet, sheet.sheetParent === parent else {
+            throw setupCaptureFailure("exact attached setup sheet/title did not appear")
+        }
+        try rejectOtherNewSheets()
+        sheet.contentView?.layoutSubtreeIfNeeded()
+        sheet.display()
+        // The rendered Profile field is absent from the measured AX tree.
+        // Record the source-selected expectation privately; actual Profile
+        // identity requires independent review of this run's original PNG.
+        guard let output = dir else { throw setupCaptureFailure("live capture directory missing") }
+        let expectation = ["expected_provider": expectedAgent, "expected_profile": expectedProfile,
+            "profile_observation": "manual_png_review_required",
+            "identity_source": "global selection captured before scripted Settings request",
+            "png_case": "live-14-agent-setup.png",
+            "entry_delivery": "scripted Settings state; no Settings button press"]
+        let identityURL = URL(fileURLWithPath: output).appendingPathComponent("live-14-agent-setup.identity.json")
+        try JSONSerialization.data(withJSONObject: expectation, options: [.sortedKeys, .prettyPrinted])
+            .write(to: identityURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: identityURL.path)
+        log("agent-setup: observed actual attached title and Done; Profile PNG review required")
+        capture("live-14-agent-setup", window: sheet)
+        try rejectOtherNewSheets()
+        guard parent.attachedSheet === sheet, sheet.sheetParent === parent else {
+            throw setupCaptureFailure("exact setup sheet changed before Done")
+        }
+        try pressSetupButton(setupButton(in: sheet, identifier: "agent.setup.done"), in: sheet)
+        let dismissalDeadline = Date().addingTimeInterval(5)
+        while Date() < dismissalDeadline, parent.attachedSheet != nil || sheet.isVisible {
+            try rejectOtherNewSheets()
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try rejectOtherNewSheets()
+        guard parent.attachedSheet == nil, !sheet.isVisible else {
+            throw setupCaptureFailure("actual Done did not dismiss setup")
+        }
+        log("agent-setup: actual Done dismissed scripted state; Settings context retained")
     }
 
     // seedFixtureChats registers synthetic live chats so the assembled home's
@@ -888,6 +1080,18 @@ enum LiveSnapshot {
                 UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
                 await settle(0.5)
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))
+                if tab == "agents" {
+                    do {
+                        guard let settingsWindow = mainWindow() else {
+                            throw setupCaptureFailure("Settings document window was not found")
+                        }
+                        try await captureAgentSetup(from: settingsWindow)
+                    } catch {
+                        record("live-14-agent-setup", source: "none", fraction: 0)
+                        log("agent-setup capture FAILED: \(error.localizedDescription)")
+                        exit(1)
+                    }
+                }
             }
 
             // Command-center super-pane (renders under settings; settings closes

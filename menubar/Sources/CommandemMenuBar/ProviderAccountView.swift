@@ -3,11 +3,13 @@ import SwiftUI
 /// Credentials and authorization codes stay in the native interactive process.
 /// Commandem only opens that process and reads the subsequent model catalog.
 struct ProviderAccountView: View {
+    typealias CheckRunner = @MainActor (String?, [String]) async -> CommandemExec.Result
     var provider: String
     var account: String
     var model: CommandemModel?
     var projects: [String]
     let commandemPath: String?
+    private let checkRunner: CheckRunner
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var busy = false
@@ -29,12 +31,16 @@ struct ProviderAccountView: View {
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
 
     init(provider: String = "antigravity", account: String = "default",
-         model: CommandemModel? = nil, projects: [String] = [], commandemPath: String?) {
+         model: CommandemModel? = nil, projects: [String] = [], commandemPath: String?,
+         checkRunner: CheckRunner? = nil) {
         self.provider = provider
         self.account = account
         self.model = model
         self.projects = projects
         self.commandemPath = commandemPath
+        self.checkRunner = checkRunner ?? { path, arguments in
+            await CommandemExec.capture(commandemPath: path, arguments)
+        }
         _selectedAccount = State(initialValue: account)
         _privacyProductFamily = State(
             initialValue: AgentAccountProfiles.productFamilies(for: provider).first ?? "")
@@ -122,6 +128,7 @@ struct ProviderAccountView: View {
                             Button(profile.name) { selectAccount(profile.name) }
                                 .buttonStyle(.bordered)
                                 .tint(profile.name == selectedAccount ? .accentColor : .secondary)
+                                .accessibilityIdentifier("provider.account.profile." + profile.name)
                         }
                     }
                     HStack {
@@ -137,6 +144,7 @@ struct ProviderAccountView: View {
                     }
                     Text("Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory.")
                         .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("provider.account.selected")
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
                 profileRoutingSection
@@ -147,6 +155,7 @@ struct ProviderAccountView: View {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
                 if provider != "gemini" {
                     Button("Check connection & refresh models") { Task { await check() } }
+                        .accessibilityIdentifier("provider.account.check-connection")
                 }
                 if busy { ProgressView().controlSize(.small) }
             }.disabled(busy || commandemPath == nil)
@@ -162,7 +171,10 @@ struct ProviderAccountView: View {
                     self.terminalID = nil
                 }
             }
-            if !status.isEmpty { Text(status).font(.caption).textSelection(.enabled) }
+            if !status.isEmpty {
+                Text(status).font(.caption).textSelection(.enabled)
+                    .accessibilityIdentifier("provider.account.status")
+            }
             if !catalog.isEmpty {
                 Text(provider == "codex" ? "Cached Codex models" : (provider == "claude" ? "Chat model choices" : "Available models")).font(.headline)
                 ScrollView { Text(catalog).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -424,8 +436,7 @@ struct ProviderAccountView: View {
     }
     private func check() async {
         busy = true; defer { busy = false }
-        let result = await CommandemExec.capture(commandemPath: commandemPath,
-                                                 Self.checkArguments(provider, account: selectedAccount))
+        let result = await checkRunner(commandemPath, Self.checkArguments(provider, account: selectedAccount))
         connected = false
         catalog = ""
         guard result.ok else {

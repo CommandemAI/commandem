@@ -77,6 +77,8 @@ final class SnapshotTests: XCTestCase {
             "composer-refined-dark-wide.png",
             "composer-refined-light-360.png",
             "55a-compact-quota-type.png",
+            "26f-agent-setup.png",
+            "26g-agent-setup-first-chat.png",
             "composer-usage-clarity-wide.png",
             "composer-usage-clarity-360.png",
             "composer-usage-weekly-extremes.png",

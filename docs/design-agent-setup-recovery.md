@@ -8,10 +8,12 @@ The owner could not recover the coordinator's expired Claude OAuth session
 because sign-in was hidden under `/` → Model & reasoning → Account & sign-in.
 The owner also requested a coherent first-time agent setup process.
 
-Source inspection confirms the navigation gap. The app has a native account
-dialog and a Go-owned setup inventory, but no dedicated first-use agent flow.
-This is a design and source-audit record; native implementation and acceptance
-are still pending. The separate Operation A1 work remains frozen.
+The initial source inspection confirmed the navigation gap: the app already
+had a native account dialog and a Go-owned setup inventory, but lacked a
+dedicated first-use agent flow.
+The setup flow is implemented in the isolated auth workbench. This record
+keeps the design, source audit and qualification evidence separate from final
+delivery. The separate Operation A1 work remains frozen.
 
 ## One setup destination
 
@@ -118,3 +120,106 @@ Pair proven-missing versus unknown CLI, Gemini configured versus verified,
 stale A versus current B results, and healthy versus cancelled/failed return.
 Every return case must witness zero automatic sends/retries and unchanged
 draft/attachments.
+
+## Implementation evidence and remaining acceptance — 2026-10-23
+
+This addendum supersedes the introduction's statement that native implementation has not started and the earlier acceptance proposals' pending or stale-result-fix narrative. The setup destination and entry points are implemented; qualification and delivery are separate. The Mission remains **now**, and no installation or shipping completion is claimed. These results bind to their recorded source freezes; final source, commit-gate and delivery receipts must be appended before closing the Mission. Operation A1 remains separately frozen.
+
+The owner could not find native sign-in during an expired Claude OAuth session. An eight-method native-menu baseline reproduced six missing direct-entry failures for Claude/Codex/Gemini at compact/wide widths while two healthy controls passed. The implementation adds the direct **Account & sign-in…** action to the selected Profile group and a neutral **Agent setup…** action beside generic Reconnect, plus **Set up agent…** in Settings Profiles and a first-chat **Set up agent / Later** invitation. The immutable selected provider/Profile target is distinct from a pending switch and does not attribute a generic error to an earlier failed occurrence. Opening setup changes no routing preference and starts no sign-in, model request, send or automatic retry. Opening the existing Account dialog can refresh local Profile/catalog metadata; **Start sign-in**, checks and any disclosed API test remain separate explicit actions. “Nothing runs on open” is not an accepted claim.
+
+The chronological observation defect was reproduced before treatment: 15 controller controls yielded 13 passes and two intended failures. Older dependency evidence could leave CLI missing after a newer native account pass, and a newer proven missing executable could leave an older account pass current. The treatment retains raw observations, presents the latest admitted CLI evidence and retires the obsolete account pass without calling it signed out. The 17 matching controller controls pass, including unknown evidence preserving prior account evidence and later CLI availability not restoring a retired account pass. Parser/view controls keep missing, unknown, signed out, authentication failure and Gemini configuration-only evidence distinct. A nil Commandem path explains unavailable checks and does not assert that the agent executable is missing.
+
+The hypothesized existing ProviderAccountView stale-result defect was **not reproduced**. R3–R6 were invalid observers, including missing AX environment/public nonprotocol getters, selectable-text observation and forced-teardown-layout problems. With the fixture repaired, R7's healthy current-A control and held A→default-B outcome both passed through the actual Check button. The healthy opposite saw the injected canary; after B selection/release the stale control excluded it. This refutes the preregistered displayed-stale-result hypothesis for that bounded Claude schedule. No publication guard was added. It does not prove general race freedom, other schedules, Codex catalog completion, real sign-in or provider readiness.
+
+The focused final run completed naturally with 82 exact identities: **81 PASS, one explicit opt-in SKIP, zero FAIL**. Its finite controls include controller17, observation12, view5, entry8, card2 and native account-dialog2, alongside existing controls. The actual card tests qualify inert mounting, separate callbacks and readable/reachable native labels/actions at admitted 360- and 900-point hosts; they do not establish every width or localization. A separate full ChatPaneView Profile→setup→Done method passed once against its exact freeze. It delivered the native direct menu action and actual attached sheet/title/Done, preserved synthetic unsent draft, generation/owner, empty transcript/pending state and observed terminal registrations. The earlier no-journal assumption was refuted: the draft legitimately triggers the existing local prompt-quality lifecycle. The corrected fixture waits for that completed initial pair, then requires unchanged journal bytes through opening, Done and teardown. This is one nil-CLI offscreen nonkey in-process scenario, not real expired-OAuth recovery or installed-app acceptance.
+
+The first broader run exposed an actual compatibility regression introduced by the new Profile-group separator: the existing contiguous-group parser stopped before the inherited default row, producing six original Profile failures and one Compact failure. The narrow treatment removed only that new separator. Original tests and expectations were retained; the matching current Profile8 controls passed. This correction does not erase the recorded seven failures or establish whole-suite success.
+
+The canonical monolithic run was explicitly terminated after 2,144 completed methods: **2,092 PASS, 13 FAIL, 39 SKIP**. It is a partial signaled run, not a full-suite pass. SwiftPM had detached its owned XCTest process; root separately verified that process's identity, sent TERM and recorded absent/zombie closure. Runner-group absence alone was insufficient. A bounded candidate sample subsequently recorded 41 PASS/5 FAIL and preserved the same five named scroll-anchor failures. An exact unchanged-main comparison at `ffc3e5444f5a8d4612999725e3cad892c79231b3` ran 26 original methods: **21 PASS, the same five anchor methods FAIL**; all source bytes were admitted from that commit and the candidate transaction was restored exactly. That demonstrates the auth edits are unnecessary for those failures under the admitted selected-class harness. Different process ordering/context and slightly different residuals prevent a blanket geometry-equivalence, universal animation-cause or all-regressions-excluded claim. The original monolithic failures/stall remain retained.
+
+The separate static process exited zero with unchanged source/binary/resources and 388 recorded PNG hashes. Independent original-pixel review accepted `26f-agent-setup.png` (640×720) and `26g-agent-setup-first-chat.png` (360×180) for the recorded readability/layout criteria. The model-choice container reaches the bottom crop boundary, so lower padding/scroll extent is not proven. These are synthetic standalone surfaces; static acceptance does not prove actual entry delivery, authentication or runtime inertness.
+
+Whole LiveSnapshot remains **not accepted**: actual captures lacked compositor content and fell below the unchanged .80 completeness floor, and the Settings journey failed its actual unique-entry observer before press. Focused Settings R1/R2 likewise remain instrument INVALID: no entry press, attached sheet, Done or qualifying capture was reached. R2's complete 276-node census had 12 AXButton roles and zero native NSButtons, refuting a native-title-only correction for that census; the stored `agents` tab does not itself prove the expected pane rendered. The Settings-only AX environment experiment did not demonstrate expected-target delivery and was withdrawn, without removing the production setup entry. R3 is pending at this addendum's cutoff; its failure-only per-channel/attributed-text census and exact-owned-window capture cannot convert a failed entry lookup into acceptance. No full-live pass or unrelated existing-window gate waiver is claimed.
+
+Canonical-domain preferences isolation was also disproved: the owned UUID probe value written under private HOME was visible from real HOME. Cleanup of that exact owned key was verified in both scopes, and canonical-domain reuse was refused. Private UUID suites and admitted application paths are used instead; system/framework temporary-directory isolation is not claimed. No real credentials, provider account authentication, model entitlement or paid request was exercised by these synthetic controls.
+
+Remaining acceptance: append the actual R3 verdict and any justified observer successor, final source/binary binding and selected required-check results; preserve all original failures and controls; review/adopt source-bound documentation pins after the runtime commit/rebase; then perform the one authorized standard delivery and installed app/CLI identity/process checks. Until those receipts exist, the work is implemented and materially qualified, with explicit remaining gates, not shipped.
+
+Evidence is retained under the private setup-recovery study root: `setup-final-independent-grade`, `focused-final-r2`, `presentation-hint-matching-r6`, `provider-dialog-r7-review`, `profile-group-compatibility-r1`, `isolated-sample-r1`, `unchanged-base-scroll-r1` and its run, `full-suite-r1`, `pixel-review-static-r1`, `settings-observer-diagnostic-r2`, `settings-channel-diagnostic-r3`, `runtime-shipping-static-review-r1` and `prefs-isolation-debug-r1`. Older invalid/RED runs and superseded hypotheses remain part of that chain.
+
+### Current capture and regression qualification
+
+The later selected run completed 98 exact methods: 97 passed and one added capture-only Profile AX admission failed. The actual native menu action, attached title and pre-capture draft/session/journal checks had passed. A warm observer then captured the exact attached sheet with native-window opacity 1.0 but measured zero selector/raw Profile identifiers across its 37-node AX tree. Independent review of that same original image clearly saw `Selected Profile: default`. This convicts a missing observation channel, not a wrong product selection. The added AX guard and its diagnostics are retained externally, not silently counted as a pass.
+
+The succeeding capture variant records the expected Profile as fixture intent and requires separate original-pixel review. Its actual menu-to-sheet-to-Done method passed with unchanged original draft, generation, owner, pending state, terminal and completed-hint-journal assertions. The final original 540-by-620 image passed root and independent review, including the exact selected Profile, readable current actions and no overlap; its shared completeness fraction is 1.0. The lower Account copy and Models section extend outside that initial scroll viewport. These are 97 earlier core passes plus a later one-method pass, not a single 98-method green run.
+
+The shipping live harness scripts Settings presentation through a fixed request enabled only during LiveSnapshot. The real Settings button and scripted state call the same immutable-target helper. No Settings button press is claimed. Exact parent, attached title, Done, other-parent rejection and the unchanged .80 capture floor remain; expected Profile identity requires review of the new run's original image. Whole-live results, normal commit gates, complete final inventory and delivery are still pending at this cutoff.
+
+
+### Final Settings capture observation
+
+The R3 scripted request reached a different Settings parent and was rejected.
+The successor binds the request to the exact native parent window and retires
+its observer on dismantle. Its build and five copy/reset smoke methods pass.
+The R4 private Live run then delivered that exact parent's attached sheet,
+recorded the expected immutable Claude/default selection, captured the original
+540-by-564 image at the observed 1.0 completeness fraction under the unchanged .80 floor, and dismissed it
+through actual Done. Root reviewed the original: the selected Profile and
+current actions are legible, with a visible scroll region; the lower checklist
+is outside the initial viewport. This is scripted Settings state plus actual
+sheet/Done delivery, not a Settings button press or real sign-in.
+
+The complete Live run still exits one: ten legacy captures fall below the
+unchanged .80 floor, and two dependency-probe attempts are refused by the inert
+CLI. The specific `deps` decode logs occur during the later System tab capture;
+source traces that existing section's appearance task to CommandemDeps.fetch.
+The setup controller has no on-open task, and its check is an explicit button
+action. Witness records omit timestamps, so the exact dependency invocations
+are not directly time-correlated. No whole-live inertness or all-capture pass
+is claimed. The synthetic fixture blocks provider/sign-in/model operations;
+no real account request was made. Source, binary and resources remain exact,
+the fixture stream closes, and the installed owner's PID/birth set survives.
+
+
+### Complete compiled-inventory accounting
+
+The final unfiltered compiled listing contains 4,480 methods in 608 classes
+across all four modules. A fresh 11-process calibration ran 46 method
+invocations with no failures or skips; source and compiled binary were exact.
+The six diagnostic methods that had failed earlier all passed in that new
+sample. That does not identify or repair the earlier shared-process cause.
+
+The separately bounded class-isolated run produced all 614 planned child
+receipts (608 inventory classes plus six diagnostic duplicates). Main inventory
+results were **4,405 PASS, 73 explicit SKIP, one FAIL and one incomplete method**.
+All source and binary inputs remained exact. This is not a full-suite pass,
+and it does not replace the interrupted canonical monolithic result.
+
+The failing companion-news draft scenario exceeded its unchanged 30-second
+scenario budget, finished its owned task and reported an instrument timing
+failure after 60.872 seconds. Its first OCR caption and actual field-opening
+controls succeeded; no later draft-loss outcome was established. The other two
+methods passed. Its fixture sources are unchanged from main and mount Roadmap
+views, not the new auth/setup views. The slow phase remains unconvicted; no
+News assertions, deadline or production code was changed to conceal it.
+
+The incomplete SnapshotTests method reached the runner's 180-second child
+bound and its verified owned test/app processes were terminated, with no
+observed survivor. The previously accepted static renderer's 388 original PNG
+writes span 220.538 seconds (launch to last PNG 222.313 seconds), exceeding
+that selected-class budget. A separate prospective 600-second unchanged-test
+check is required; this budget correction cannot turn the original missing
+terminal or signal into a pass.
+
+The separate unchanged SnapshotTests check completed naturally with one PASS
+in 227.041 seconds, exact test/app binaries and source, and no signal or
+observed survivor. Its original assertions require 171 named PNGs above the
+size floor plus three health text artifacts; they do not independently certify
+every pixel. Combining only that previously missing terminal with the
+original inventory accounts for all 4,480 unique methods: **4,406 PASS,
+73 SKIP, one retained News FAIL**. No original skip/failure is replaced, and
+this is not one green full run. The required real focused-hook control also
+passes: the tiny passing fixture, deliberately broken RenderStorm test and
+restored passing fixture were exercised through the normal selector. Its
+nested synthetic hook constructs its own minimal environment; descendant-wide
+HOME/TMP isolation is not claimed. Final normal commit and delivery remain.

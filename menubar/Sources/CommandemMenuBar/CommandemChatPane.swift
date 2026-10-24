@@ -18,6 +18,47 @@ struct PaneAgentIdentity: Equatable {
     let agent: String
 }
 
+/// The selected pane target, not attribution for a failed provider occurrence.
+/// All fields are values; presenting this target grants no sign-in authority.
+private typealias ChatAgentSetupContext = AgentSetupIdentity
+
+private struct ChatAgentSetupTarget: Identifiable {
+    let id = UUID()
+    let context: ChatAgentSetupContext
+}
+
+/// Keep sheet lifecycle and target ownership out of the large pane body.
+/// Context changes retire retained menu actions as well as an open sheet.
+private struct ChatAgentSetupSheetPresenter: View {
+    let context: ChatAgentSetupContext
+    @Binding var liveContext: ChatAgentSetupContext?
+    @Binding var epoch: UInt64
+    @Binding var target: ChatAgentSetupTarget?
+    let model: CommandemModel
+
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .onAppear { observe(context) }
+            .onChange(of: context) { next in observe(next) }
+            .onDisappear {
+                epoch &+= 1
+                liveContext = nil
+                target = nil
+            }
+            .sheet(item: $target) { presented in
+                AgentSetupView(identity: presented.context, commandemModel: model)
+                    .id(presented.id)
+            }
+    }
+
+    private func observe(_ next: ChatAgentSetupContext) {
+        guard liveContext != next else { return }
+        epoch &+= 1
+        liveContext = next
+        target = nil
+    }
+}
+
 struct ChatPaneView: View {
     let project: String
 
@@ -239,6 +280,11 @@ struct ChatPaneView: View {
     // during a refresh can briefly present Claude history in a Codex menu.
     @State private var sessionsIdentity = ""
     @State var agentAccount = "default"
+    // Presentation only: active selection is separate from a failed occurrence.
+    @State private var agentSetupLiveContext: ChatAgentSetupContext?
+    @State private var agentSetupEpoch: UInt64 = 0
+    @State private var agentSetupTarget: ChatAgentSetupTarget?
+    @State private var dismissedAgentSetup: AgentSetupIdentity.Invitation?
     @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     // A Profile choice made during a live turn applies at the first idle edge.
     // Keep the running identity honest until then: changing agentAccount
@@ -617,9 +663,80 @@ struct ChatPaneView: View {
         }
     }
 
+    private var agentSetupContext: ChatAgentSetupContext {
+        ChatAgentSetupContext(provider: chatAgent, profile: agentAccount,
+            commandemPath: model.commandemPath, scopeKey: chatNamespace,
+            generation: chat.generation, ownerID: chat.contextOwnerID)
+    }
+
+    private var agentSetupPresentation: some View {
+        ChatAgentSetupSheetPresenter(context: agentSetupContext,
+            liveContext: $agentSetupLiveContext, epoch: $agentSetupEpoch,
+            target: $agentSetupTarget, model: model)
+    }
+
+    @ViewBuilder private var agentSetupFirstChat: some View {
+        let expected = agentSetupContext
+        let epoch = agentSetupEpoch
+        if !chat.hasMessages && !chat.loading && !chat.busy
+            && dismissedAgentSetup != expected.invitation {
+            AgentSetupFirstChatCard(
+                provider: expected.provider,
+                onSetup: { openAgentSetup(expected: expected, epoch: epoch) },
+                onLater: { dismissedAgentSetup = expected.invitation })
+        }
+    }
+
+    /// Native menus can retain a closure after this view has rebound. Check
+    /// live bindings/state before capturing the immutable presentation target.
+    /// The scope witness comes from the presenter, never the old closure's
+    /// captured project or chat namespace. Opening never applies a Profile.
+    private func openAgentSetup(expected: ChatAgentSetupContext, epoch: UInt64) {
+        guard agentSetupEpoch == epoch, agentSetupLiveContext == expected,
+              expected.provider == chatAgent, expected.profile == agentAccount,
+              expected.commandemPath == model.commandemPath,
+              expected.generation == chat.generation,
+              expected.ownerID == chat.contextOwnerID,
+              agentSetupTarget == nil else { return }
+        if ChatAgentPrefs.all.contains(expected.provider) {
+            agentSetupTarget = ChatAgentSetupTarget(context: expected)
+        } else {
+            model.openSettings(.agents)
+        }
+    }
+
+    /// Neutral navigation: lastError alone does not prove an auth failure or
+    /// identify its Profile. This action manages the current active selection.
+    private func ordinaryChatError(_ error: String) -> some View {
+        let expected = agentSetupContext
+        let epoch = agentSetupEpoch
+        return VStack(alignment: .leading, spacing: Space.sm) {
+            Text(error).font(.caption).foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Chat error: \(error)")
+            HStack(spacing: Space.sm) {
+                Button("Agent setup…") { openAgentSetup(expected: expected, epoch: epoch) }
+                    .accessibilityIdentifier("chat.agent-setup")
+                    .help("Manage the currently selected agent and active Profile. This does not retry the failed request.")
+                Button("Reconnect") { reconnectChat() }
+                    .help("Restart the chat session, resuming the latest conversation")
+            }
+            .font(.caption)
+            .buttonStyle(.bordered)
+        }
+        .padding(.horizontal, Space.sm)
+    }
+
     /// Both the conditional chip and merged picker use the same deferred-switch actions.
     private func profileMenuItems() -> [DeferredMenu.Item] {
-        var items = agentAccounts.map { account in
+        let expected = agentSetupContext
+        let epoch = agentSetupEpoch
+        var items: [DeferredMenu.Item] = [
+            .init(title: "Account & sign-in…", action: {
+                openAgentSetup(expected: expected, epoch: epoch)
+            }, toolTip: "Manage the active \(expected.provider) Profile \(expected.profile). Opening does not start sign-in."),
+        ]
+        items += agentAccounts.map { account in
             DeferredMenu.Item(
                 title: account.name + (pendingAgentAccount == account.name ? " (after current turn)" : ""),
                 checked: account.name == (pendingAgentAccount ?? agentAccount)) {
@@ -880,15 +997,7 @@ struct ChatPaneView: View {
                         onRetry: { retryAfterModelCapacity(on: $0) },
                         onReconnect: { reconnectChat() })
                 } else {
-                    HStack(spacing: Space.sm) {
-                        Text(err).font(.caption).foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityLabel("Chat error: \(err)")
-                        Button("Reconnect") { reconnectChat() }
-                            .font(.caption)
-                            .help("Restart the chat session, resuming the latest conversation")
-                    }
-                    .padding(.horizontal, Space.sm)
+                    ordinaryChatError(err)
                 }
             } else if let n = chat.noticeOccurrence {
                 ChatNoticeBanner(notice: n, onDismiss: { chat.dismissNotice(n) })
@@ -961,6 +1070,8 @@ struct ChatPaneView: View {
             }
 
             if showFind { findBar }
+
+            agentSetupFirstChat
 
             // The transcript list behind its own Equatable boundary: a
             // composer keystroke (draft @State) re-runs THIS body, but the
@@ -1783,6 +1894,7 @@ struct ChatPaneView: View {
         // The auto-continue menu's "Edit continue text..." flips this flag; present
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
+        .background(agentSetupPresentation)
         .sheet(isPresented: Binding(
             get: { chat.showContinueEditor },
             set: { chat.showContinueEditor = $0 }

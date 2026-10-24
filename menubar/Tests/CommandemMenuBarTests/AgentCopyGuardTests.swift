@@ -8,6 +8,7 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("AgentSetupObservation.swift", "claude auth status --json"), // Exact Go-owned setup probe provenance, not display copy; changing the wire token would reject valid observations.
         ("AgentBuilderSheet.swift", "Sets which engine this agent is routed to. Create always writes a Claude file now; "), // Genuinely Claude-specific today: agents --create always compiles the Claude target regardless of the chosen engine (CLAUDE.md's "agents --create" doc: "+ its compiled claude target, legacy --create parity"); other engines only land from Compile. Not selected-agent display copy.
         ("PrivateDemoLaunch.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude runtime environment binding for its empty private config root; never displayed as selected-agent copy.
         ("AgentPersonaSettings.swift", "No personas yet in this project's .claude/agents/."), // Literal on-disk directory the personas feature reads/writes, not a selected-agent label.
@@ -100,6 +101,13 @@ final class AgentCopyGuardTests: XCTestCase {
                     : hit.text.contains(entry.substring)
             }
         }
+    }
+
+    func testSetupProbeExceptionDoesNotPermitUnrelatedProviderCopy() {
+        XCTAssertTrue(Self.violations(#"let probe = "claude auth status --json""#,
+                                      file: "AgentSetupObservation.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"Text("Reconnect Claude now")"#,
+                                       file: "AgentSetupObservation.swift").isEmpty)
     }
 
     func testNoHardcodedAgentCopy() throws {
