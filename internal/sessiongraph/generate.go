@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"sort"
@@ -21,8 +22,9 @@ func MatrixNodeID(provider, account, sessionID string) string {
 
 // SessionData is the feature vector extracted from one session transcript: the
 // ordered message UUIDs + timestamps (for LINEAGE), and a short summary (for
-// SIMILARITY). Bounded -- only the first parseCapMessages are read, so a
-// multi-MB transcript can't stall the graph build.
+// SIMILARITY). ParseSession stops after parseCapMessages UUID-bearing
+// user/assistant records. This is not a bound on total lines, bytes or time;
+// title, invalid-JSON and no-UUID records do not consume that record budget.
 type SessionData struct {
 	ID       string
 	Title    string
@@ -39,8 +41,21 @@ type SessionData struct {
 
 const parseCapMessages = 200
 
+// ClaudeFeatureParserRevision identifies the complete-prefix scan admission
+// used by both Matrix source inventory and the disposable feature cache.
+// It does not change the transcript shape or historical graph projections.
+const ClaudeFeatureParserRevision = "claude-v3-complete-prefix"
+
+// ErrIncompleteSessionScan refuses a prefix whose scanner stopped on an error
+// before the existing UUID budget. It is categorical: transcript paths, content
+// and underlying read errors are not included, and partial features are not
+// returned as successful input.
+var ErrIncompleteSessionScan = errors.New("sessiongraph: transcript feature scan incomplete")
+
 // ParseSession extracts the lineage/similarity features from a session jsonl.
-// id is the session id (the filename stem); path is the transcript.
+// id is the session id (the filename stem); path is the transcript. The scan
+// accepts EOF or the existing UUID-count prefix, not a complete-transcript claim.
+// Scanner tokens are limited to 8 MiB, while buffered reads can read ahead.
 func ParseSession(path, id string) (SessionData, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -51,7 +66,9 @@ func ParseSession(path, id string) (SessionData, error) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	var firstUser string
-	for sc.Scan() && len(sd.UUIDs) < parseCapMessages {
+	// Check the record budget before the next Scan: an oversized token after
+	// the accepted prefix must not make that healthy prefix a parse failure.
+	for len(sd.UUIDs) < parseCapMessages && sc.Scan() {
 		var tl struct {
 			Type      string          `json:"type"`
 			UUID      string          `json:"uuid"`
@@ -90,6 +107,9 @@ func ParseSession(path, id string) (SessionData, error) {
 				}
 			}
 		}
+	}
+	if sc.Err() != nil {
+		return SessionData{}, ErrIncompleteSessionScan
 	}
 	if sd.Title == "" {
 		sd.Title = trunc(firstUser, 60)
