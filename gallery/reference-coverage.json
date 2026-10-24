@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-23",
-  "source": "75fc1a8b0afd34c8639ed6832e94128d51ae292a",
+  "source": "8ed85cba48443c78b1b40ebff53fa1a738d478bd",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -3023,6 +3023,15 @@
         "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
       },
       "target": "reference-workspaces.html#fleet"
+    },
+    "control:SettingsWindow:Button:Set up agent\u2026": {
+      "evidence": {
+        "kind": "control",
+        "key": "Set up agent\u2026",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#agent-setup-declaration"
     }
   }
 }
