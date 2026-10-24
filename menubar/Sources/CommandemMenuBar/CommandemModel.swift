@@ -244,6 +244,7 @@ final class CommandemModel {
 
     var projects: [CommandemProject] = [] {
         didSet {
+            reconcileCreatedProjectOpen()
             reconcileOptimisticAttentionDismissals()
             reconcileGroupOverrides()
             recomputeBuckets()
@@ -373,6 +374,7 @@ final class CommandemModel {
     var lastUpdated: Date? = nil
     // Transient, auto-clearing status line for fire-and-forget actions.
     var toast: String? = nil
+    var flashAction: ActionFlash? = nil
 
     /// A newer build is installed than the one running (see AppUpdateWatch).
     /// Flips false -> true once per process; a newer installed build advances
@@ -400,6 +402,132 @@ final class CommandemModel {
     /// Kept separate from file requests because image cache paths do not belong
     /// to a registered project and must never be persisted as workspace layout.
     var openImageRequest: URL? = nil
+    private(set) var createdProjectOpenRequest: CreatedProjectOpenRequest? = nil
+    private(set) var createdProjectOpenReady: CreatedProjectOpenDelivery? = nil
+    @ObservationIgnored private var createdProjectOpenDeadlineTask: Task<Void, Never>?
+
+    /// A successful creation/registration handoff. Callers that already pulled
+    /// status retain that pull and pass refresh:false; drops/Dock/retry use true.
+    @discardableResult
+    func requestCreatedProjectOpen(_ target: CreatedProjectOpenTarget,
+                                   refresh: Bool = true) -> UUID? {
+        cancelCreatedProjectOpen()
+        let normalized: CreatedProjectOpenTarget
+        switch CreatedProjectOpenResolver.normalized(target) {
+        case .success(let value): normalized = value
+        case .failure(let cause):
+            flash("Couldn't open \(target.displayName): \(cause.explanation).")
+            return nil
+        }
+        // Accepted new intent supersedes an older unresolved legacy target.
+        // Do this only after normalization, so invalid input does not erase it.
+        pendingNavigation = nil
+        pendingNavigationReason = nil
+        let request = CreatedProjectOpenRequest(id: UUID(), target: normalized,
+            deadline: ProcessInfo.processInfo.systemUptime + 10)
+        createdProjectOpenRequest = request
+        flash("Opening \(normalized.displayName)…")
+        // The existing Window switch owns sheet/Home/sidebar presentation.
+        pendingWindowCommand = "projectCreatedOpenWaiting"
+        createdProjectOpenDeadlineTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 10_000_000_000) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            self?.expireCreatedProjectOpen(id: request.id,
+                now: ProcessInfo.processInfo.systemUptime)
+        }
+        reconcileCreatedProjectOpen()
+        if refresh { refreshProjectsFromStatus() }
+        return request.id
+    }
+
+    func cancelCreatedProjectOpen(id: UUID? = nil) {
+        guard id == nil || createdProjectOpenRequest?.id == id else { return }
+        createdProjectOpenDeadlineTask?.cancel()
+        createdProjectOpenDeadlineTask = nil
+        createdProjectOpenRequest = nil
+        createdProjectOpenReady = nil
+        if pendingWindowCommand == "projectCreatedOpenWaiting"
+            || pendingWindowCommand == "projectCreatedOpen" {
+            pendingWindowCommand = nil
+        }
+    }
+
+    /// Event-driven: projects.didSet is the arrival witness, including a
+    /// same-count replacement. Empty steady state does no project scan/work.
+    private func reconcileCreatedProjectOpen() {
+        guard let request = createdProjectOpenRequest else { return }
+        if CreatedProjectOpenResolver.expired(request, now: ProcessInfo.processInfo.systemUptime) {
+            failCreatedProjectOpen(request, cause: .timedOut)
+            return
+        }
+        switch CreatedProjectOpenResolver.resolve(request.target, projects: projects) {
+        case .waiting:
+            if createdProjectOpenReady != nil {
+                failCreatedProjectOpen(request, cause: .changedBeforeDelivery)
+            }
+        case .refused(let cause):
+            failCreatedProjectOpen(request, cause: cause)
+        case .ready(let project):
+            if let ready = createdProjectOpenReady, ready.requestID == request.id {
+                guard ready.project.name == project.name,
+                      CreatedProjectOpenResolver.directory(ready.project.workingDir)
+                        == CreatedProjectOpenResolver.directory(project.workingDir) else {
+                    failCreatedProjectOpen(request, cause: .changedBeforeDelivery)
+                    return
+                }
+                return // Do not publish volatile project updates or redeliver.
+            }
+            createdProjectOpenReady = .init(requestID: request.id, project: project)
+            pendingWindowCommand = "projectCreatedOpen"
+        }
+    }
+
+    /// Window consumes only this request's current exact project, once. The
+    /// deadline remains owned until here; a queued ready value is not delivery.
+    func consumeCreatedProjectOpen() -> CreatedProjectOpenDelivery? {
+        guard let request = createdProjectOpenRequest,
+              let ready = createdProjectOpenReady, ready.requestID == request.id else { return nil }
+        guard !CreatedProjectOpenResolver.expired(request, now: ProcessInfo.processInfo.systemUptime) else {
+            failCreatedProjectOpen(request, cause: .timedOut)
+            return nil
+        }
+        switch CreatedProjectOpenResolver.resolve(request.target, projects: projects) {
+        case .waiting:
+            failCreatedProjectOpen(request, cause: .changedBeforeDelivery)
+            return nil
+        case .refused(let cause):
+            failCreatedProjectOpen(request, cause: cause)
+            return nil
+        case .ready(let project):
+            guard project.name == ready.project.name,
+                  CreatedProjectOpenResolver.directory(project.workingDir)
+                    == CreatedProjectOpenResolver.directory(ready.project.workingDir) else {
+                failCreatedProjectOpen(request, cause: .changedBeforeDelivery)
+                return nil
+            }
+            let delivery = CreatedProjectOpenDelivery(requestID: request.id, project: project)
+            cancelCreatedProjectOpen(id: request.id)
+            return delivery
+        }
+    }
+
+    func expireCreatedProjectOpen(id: UUID, now: TimeInterval) {
+        guard let request = createdProjectOpenRequest, request.id == id,
+              CreatedProjectOpenResolver.expired(request, now: now) else { return }
+        failCreatedProjectOpen(request, cause: .timedOut)
+    }
+
+    private func failCreatedProjectOpen(_ request: CreatedProjectOpenRequest,
+                                       cause: CreatedProjectOpenFailure) {
+        guard createdProjectOpenRequest?.id == request.id else { return }
+        cancelCreatedProjectOpen(id: request.id)
+        flash("Created \(request.target.displayName), but \(cause.explanation).",
+              actionTitle: "Open") { [weak self] in
+            self?.requestCreatedProjectOpen(request.target, refresh: true)
+        }
+    }
+
     var pendingNavigation: String? = nil
     /// Why pendingNavigation was set, for the paths that are NOT a direct
     /// user click on the target (a commandem:// link, a deferred just-added
@@ -473,6 +601,7 @@ final class CommandemModel {
     /// always REPLACES the reason, so a stale reason from an earlier
     /// (unsatisfied) request can never label a later unrelated move.
     func navigate(to project: String, reason: String? = nil) {
+        cancelCreatedProjectOpen()
         pendingNavigation = project
         pendingNavigationReason = reason
     }
@@ -605,12 +734,29 @@ final class CommandemModel {
     // fire-and-forget, so this confirms the action was *sent*, not its
     // exit; the stream surfaces the actual state change.
     func flash(_ message: String) {
-        toast = message
         toastClear?.cancel()
+        toastClear = nil
+        flashAction = nil
+        toast = message
         toastClear = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_600_000_000)
             if !Task.isCancelled { self?.toast = nil }
         }
+    }
+
+    /// Actionable flashes persist until explicitly acted on or replaced.
+    func flash(_ message: String, actionTitle: String, action: @escaping () -> Void) {
+        toastClear?.cancel()
+        toastClear = nil
+        toast = message
+        flashAction = ActionFlash(title: actionTitle, perform: action)
+    }
+
+    func performFlashAction(id: UUID) {
+        guard let current = flashAction, current.id == id else { return }
+        flashAction = nil
+        toast = nil
+        current.perform()
     }
 
     // runCaptured runs a commandem verb to completion and flashes the
@@ -671,53 +817,121 @@ final class CommandemModel {
         }
     }
 
-    // addProjectAtPath registers a DROPPED directory as a project: scaffold a
-    // polaris.toml (commandem init) if absent, then commandem add. The one-shot
-    // behind drag-to-add. Flashes the real result (init/add can fail).
+    // Window drops preserve init-if-missing; Dock preserves add-only. A
+    // single unique folder opens, while a multi-folder gesture only registers.
     func addProjectAtPath(_ path: String) {
+        addSingleProjectAtPath(path, scaffoldIfMissing: true)
+    }
+
+    func addProjectsAtPaths(_ paths: [String], scaffoldIfMissing: Bool = true) {
+        var seen = Set<String>()
+        let unique = paths.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+            .filter { seen.insert($0).inserted }
+        guard !unique.isEmpty else { return }
+        if unique.count == 1 {
+            if scaffoldIfMissing { addProjectAtPath(unique[0]) }
+            else { addSingleProjectAtPath(unique[0], scaffoldIfMissing: false) }
+            return
+        }
+        // A multi-folder action supersedes any earlier pending auto-open.
+        // Its late project arrival must not navigate during this batch.
+        cancelCreatedProjectOpen()
+        let context = CreatedProjectRegistrationContext(projects: projects)
+        Task {
+            var addedNames = Set<String>()
+            var updatedNames = Set<String>()
+            var registered = false
+            var failures: [String] = []
+            for path in unique {
+                // Already registered directories are neither re-added nor
+                // opened as part of a multi-folder gesture.
+                if registeredProject(at: path) != nil { continue }
+                let result = await registerDroppedProject(path, scaffoldIfMissing: scaffoldIfMissing)
+                if result.registered { registered = true }
+                if let target = result.target, let name = target.expectedName {
+                    if context.wasKnown(target) { updatedNames.insert(name) }
+                    else { addedNames.insert(name) }
+                }
+                if let failure = result.failure { failures.append(failure) }
+            }
+            if registered { refreshProjectsFromStatus() }
+            var summary = "Added \(addedNames.count) projects"
+            if !updatedNames.isEmpty { summary += "; updated " + updatedNames.sorted().joined(separator: ", ") }
+            if !failures.isEmpty { summary += "; " + failures.joined(separator: "; ") }
+            flash(summary)
+            // No new request or legacy navigation is emitted for this batch.
+        }
+    }
+
+    private func registeredProject(at path: String) -> CommandemProject? {
+        let root = URL(fileURLWithPath: path).standardizedFileURL.path
+        return projects.first {
+            URL(fileURLWithPath: ($0.workingDir as NSString).expandingTildeInPath)
+                .standardizedFileURL.path == root
+        }
+    }
+
+    private func addSingleProjectAtPath(_ path: String, scaffoldIfMissing: Bool) {
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir),
-              isDir.boolValue else {
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else {
             flash("Drop a folder to add it as a project")
             return
         }
-        // Already registered? Just open it -- re-running `add` on a known
-        // project errors, and the drop gesture means "take me there".
-        let std = URL(fileURLWithPath: path).standardizedFileURL.path
-        if let existing = projects.first(where: {
-            URL(fileURLWithPath: ($0.workingDir as NSString).expandingTildeInPath)
-                .standardizedFileURL.path == std
-        }) {
+        let root = URL(fileURLWithPath: path).standardizedFileURL.path
+        if let existing = registeredProject(at: root) {
             navigate(to: existing.name)
             flash("Opening \(existing.name)")
             return
         }
-        let name = (path as NSString).lastPathComponent
-        let p = commandemPath
+        let name = (root as NSString).lastPathComponent
+        let context = CreatedProjectRegistrationContext(projects: projects)
+        flash("Registering \(name)…")
         Task {
-            if !commandemManifestExists(inDir: path) {
-                let scaffold = await CommandemExec.capture(commandemPath: p, ["init", path])
-                if !scaffold.ok {
-                    flash("Couldn't scaffold \(name): \(scaffold.combined.prefix(90))")
-                    return
-                }
+            let result = await registerDroppedProject(root, scaffoldIfMissing: scaffoldIfMissing)
+            guard result.registered else {
+                flash(result.failure ?? "Couldn't add \(name)")
+                return
             }
-            let add = await CommandemExec.capture(commandemPath: p, ["add", path])
-            if add.ok {
-                flash("Added \(name)")
-                // Pull the new project in NOW instead of waiting on the next
-                // snapshot tick (its dir isn't in the stream's connect-time
-                // FS-watch set, so the wait could be indefinite). This makes
-                // the navigate below land immediately rather than seconds later.
+            guard let target = result.target else {
                 refreshProjectsFromStatus()
-                // Open what was just added (sticky: consumed once the project
-                // is present). The sidebar drop used to register WITHOUT
-                // navigating, which read as "nothing happened".
-                navigate(to: name, reason: "just added")
-            } else {
-                flash("Couldn't add \(name): \(add.combined.prefix(90))")
+                flash(result.failure ?? "Registered \(name), but its project identity was unavailable")
+                return
+            }
+            if context.wasKnown(target) {
+                // Successful re-registration/repoint retains refresh and
+                // completion but adds no new auto-open behavior.
+                refreshProjectsFromStatus()
+                flash("Registered \(target.displayName)")
+                return
+            }
+            // Status/ordinary text must not erase a synchronous refusal/action.
+            flash("Registered \(target.displayName) — opening")
+            requestCreatedProjectOpen(target, refresh: true)
+        }
+    }
+
+    private func registerDroppedProject(_ path: String, scaffoldIfMissing: Bool)
+        async -> (registered: Bool, target: CreatedProjectOpenTarget?, failure: String?) {
+        let name = (path as NSString).lastPathComponent
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else {
+            return (false, nil, "\(name): not a folder")
+        }
+        let executable = commandemPath
+        if scaffoldIfMissing && !commandemManifestExists(inDir: path) {
+            let result = await CommandemExec.capture(commandemPath: executable, ["init", path])
+            guard result.ok else {
+                return (false, nil, "Couldn't scaffold \(name): \(result.combined.prefix(90))")
             }
         }
+        let result = await CommandemExec.capture(commandemPath: executable, ["add", path, "--json"])
+        guard result.ok else {
+            return (false, nil, "Couldn't add \(name): \(result.combined.prefix(90))")
+        }
+        guard let target = CreatedProjectRegistrationReceipt.target(from: result.output) else {
+            return (true, nil, "Registered \(name), but the backend returned no valid project identity")
+        }
+        return (true, target, nil)
     }
 
     // Bucket grouping reads the Go-computed `bucket` field from the

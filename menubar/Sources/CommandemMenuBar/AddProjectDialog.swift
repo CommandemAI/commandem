@@ -11,6 +11,7 @@ struct AddProjectView: View {
     /// from two different starting points, so the two dialogs link rather than
     /// making the user know which one they needed up front.
     var onCreateNew: (() -> Void)? = nil
+    var onCreated: ((CreatedProjectOpenTarget) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var dir = ""
@@ -145,6 +146,10 @@ struct AddProjectView: View {
 
     private func register() async {
         lastError = nil
+        // Snapshot actual registered roots before the first suspension. The
+        // returned backend root (which may differ from this manifest folder)
+        // determines whether this was already known, not a basename guess.
+        let registrationContext = CreatedProjectRegistrationContext(projects: model.projects)
         working = true
         defer { working = false }
         // 1. Write the in-buffer edits to disk.
@@ -158,7 +163,7 @@ struct AddProjectView: View {
         // 2. Register the project (re-syncs the central registry from
         // the just-written manifest).
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                          ["add", dir])
+                                          ["add", dir, "--json"])
         if !r.ok {
             lastError = "commandem add failed: \(r.combined)"
             return
@@ -168,6 +173,11 @@ struct AddProjectView: View {
         // project's dir isn't in the stream's connect-time FS-watch set, so
         // without this pull it could sit invisible until the app relaunched.
         model.refreshProjectsFromStatus()
+        if let target = CreatedProjectRegistrationReceipt.target(from: r.output) {
+            if !registrationContext.wasKnown(target) { onCreated?(target) }
+        } else {
+            model.flash("Registered project, but the backend returned no valid project identity")
+        }
         dismiss()
     }
 }

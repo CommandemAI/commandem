@@ -957,6 +957,9 @@ enum LiveSoak {
     }
 
     static func run(model: CommandemModel) {
+#if DEBUG
+        guard !GuidedAppTestDriverSlice.enabled else { return }
+#endif
         guard enabled, !hasRun, !PreviewReturnVerification.enabled, !AutoScrollLiveProbe.enabled,
               !ChatTabClickLiveProbe.enabled, !OptionSendLiveProbe.enabled,
               !ChatTabDragLiveProbe.enabled, !ChatTabCycleLiveProbe.enabled else { return }

@@ -1313,7 +1313,39 @@ enum Snapshot {
         }
     }
 
+#if DEBUG
+    /// Component-only destination pixels; not assembled Window navigation.
+    /// The WindowGroup live case separately proves Home -> exact handoff.
+    static func renderGuidedCreatedDestination(into dir: String) {
+        let suiteName = "commandem-test-guided-destination-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        let previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = previous
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let model = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: PrivateDemoMemoryPreferences()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        model.commandemPath = nil
+        guard let project = try? GuidedAppTestDriverSlice.project(
+            name: "Created Handoff Fixture", directory: "/private/tmp/commandem-guided-handoff-component") else { return }
+        model.projects = [project]
+        ProjectDefaultViewPrefs.set(.roadmap, for: project.name)
+        let state = ProjectViewState(project: project.name)
+        shot("03g-created-project-default-destination", into: dir, size: CGSize(width: 860, height: 720)) {
+            ProjectDetailView(project: project, model: model, chat: CommandemChat(),
+                              state: state, previewLocalCommentCount: 0)
+                .defaultAppStorage(defaults)
+        }
+    }
+#endif
+
     static func renderAll(into dir: String) {
+#if DEBUG
+        renderGuidedCreatedDestination(into: dir)
+#endif
         renderComposerRedesignSamples(into: dir)
         renderComposerV2Samples(into: dir)
         renderComposerMetricClaritySamples(into: dir)

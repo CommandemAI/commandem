@@ -267,9 +267,33 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
 // clicks (they're controls), while a click-drag on the bar background performs a
 // window drag.
 struct WindowDragArea: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { DragNSView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+#if DEBUG
+    var appTestDriverGeneration: UUID? = nil
+#endif
+    func makeNSView(context: Context) -> NSView {
+        let view = DragNSView()
+#if DEBUG
+        view.setAppTestDriverGeneration(appTestDriverGeneration)
+#endif
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {
+#if DEBUG
+        (nsView as? DragNSView)?.setAppTestDriverGeneration(appTestDriverGeneration)
+#endif
+    }
     private final class DragNSView: NSView {
+#if DEBUG
+        private var appTestDriverGeneration: UUID?
+        func setAppTestDriverGeneration(_ generation: UUID?) {
+            appTestDriverGeneration = generation
+            GuidedAppTestDriverSlice.updateWindowBinding(generation: generation, view: self)
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            GuidedAppTestDriverSlice.updateWindowBinding(generation: appTestDriverGeneration, view: self)
+        }
+#endif
         override func mouseDown(with event: NSEvent) {
             window?.performDrag(with: event)
         }

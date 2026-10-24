@@ -210,6 +210,10 @@ struct CommandemWindowView: View {
     // were viewing (the tab is restored separately via ProjectViewState's
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
+#if DEBUG
+    // Stable installed-owner token for shared app-driver migration slice 2.
+    @State private var guidedAppTestDriverGeneration = UUID()
+#endif
 
     // One per-property observable boundary for the main window's persisted
     // preferences. Dotted @AppStorage keys globally invalidate their owner on
@@ -340,6 +344,7 @@ struct CommandemWindowView: View {
     /// first is disorienting in a grouped list -- you lose your place in the
     /// section you were reading.
     private func stepSelection(_ delta: Int) {
+        model.cancelCreatedProjectOpen()
         let order = sidebarOrder
         guard !order.isEmpty else { return }
         guard let cur = selection, let i = order.firstIndex(of: cur) else {
@@ -773,12 +778,20 @@ struct CommandemWindowView: View {
     // project. Uses the data-representation form (the reliable way to decode a
     // file URL from a drag) and hops to the main actor to run the add.
     private func handleProjectDrop(_ providers: [NSItemProvider]) {
-        for provider in providers {
-            provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                Task { @MainActor in model.addProjectAtPath(url.path) }
+        // Resolve the complete gesture before choosing single-open versus
+        // multi-add. Preserve provider order despite callback completion order.
+        Task { @MainActor in
+            var paths: [String] = []
+            for provider in providers {
+                let path: String? = await withCheckedContinuation { continuation in
+                    provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                        let path = data.flatMap { URL(dataRepresentation: $0, relativeTo: nil)?.path }
+                        continuation.resume(returning: path)
+                    }
+                }
+                if let path { paths.append(path) }
             }
+            model.addProjectsAtPaths(paths, scaffoldIfMissing: true)
         }
     }
 
@@ -958,6 +971,7 @@ struct CommandemWindowView: View {
     // moveSelection moves the sidebar selection to the prev/next visible
     // project (alphabetical), wrapping. Seeds from first/last when none.
     private func moveSelection(_ delta: Int) {
+        model.cancelCreatedProjectOpen()
         let names = visible(model.projects)
             .map { $0.name }
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
@@ -1065,7 +1079,7 @@ struct CommandemWindowView: View {
     // sheet doesn't collide with the palette's own sheet.
     private var paletteCommands: [PaletteCommand] {
         [
-            PaletteCommand(title: "Overview") { selection = nil },
+            PaletteCommand(title: "Overview") { selectProjectFromUser(nil) },
             PaletteCommand(title: "Notifications (everything that needs you)") { openNotificationCenter() },
             PaletteCommand(title: "Week (weekly review)") { openWeek() },
             PaletteCommand(title: "Peer review workspace") {
@@ -2285,7 +2299,7 @@ struct CommandemWindowView: View {
             Divider()
             overviewView(onSelect: { name in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
-                selection = name
+                selectProjectFromUser(name)
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2432,7 +2446,94 @@ struct CommandemWindowView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
+#if DEBUG
+    /// Read-only endpoint. In particular, never allocate viewState/chat here.
+    private func recordGuidedAppTestDriverState(_ command: String) {
+        guard GuidedAppTestDriverSlice.enabled else { return }
+        guard let window = GuidedAppTestDriverSlice.boundWindow(generation: guidedAppTestDriverGeneration) else { return }
+        let resolved = resolvedPrimaryProject
+        let state = selection.flatMap {
+            chatRegistry.existingViewState(key: ChatRegistry.storageKey(for: $0, secondary: false))
+        }
+        GuidedAppTestDriverSlice.receive(.init(
+            generation: guidedAppTestDriverGeneration,
+            windowNumber: window.windowNumber,
+            selected: GuidedAppTestDriverSlice.identity(name: selection),
+            resolved: GuidedAppTestDriverSlice.identity(name: resolved?.name, directory: resolved?.workingDir),
+            home: homeActive, week: weekActive, settings: settingsActive,
+            notifications: notifCenterActive,
+            projectsSidebar: sidebarActivity == .projects,
+            sidebarExpanded: !sidebarCollapsed, primaryTab: state?.tab.rawValue,
+            addSheet: showingAdd, guidedSheet: showGuidedNew), command: command, model: model)
+    }
+#endif
+
+    private var windowDragArea: WindowDragArea {
+#if DEBUG
+        WindowDragArea(appTestDriverGeneration: GuidedAppTestDriverSlice.enabled ? guidedAppTestDriverGeneration : nil)
+#else
+        WindowDragArea()
+#endif
+    }
+
+    private func selectProjectFromUser(_ name: String?) {
+        model.cancelCreatedProjectOpen()
+        selection = name
+    }
+
+    private var userProjectSelection: Binding<String?> {
+        Binding(get: { selection }, set: { selectProjectFromUser($0) })
+    }
+
+    // Existing command observer calls this for both waiting and ready. A
+    // same-project handoff still reveals the detail below Home; it must not
+    // depend on selection.onChange firing.
+    private func receiveCreatedProjectOpen(waiting: Bool) {
+        let delivery: CreatedProjectOpenDelivery?
+        if waiting {
+            guard model.createdProjectOpenRequest != nil else { return }
+            delivery = nil
+        } else {
+            guard let current = model.consumeCreatedProjectOpen() else { return }
+            delivery = current
+        }
+        // A cancelled/stale command cannot hide a later user-selected Home.
+        showingAdd = false
+        showGuidedNew = false
+        homeActive = false
+        weekActive = false
+        settingsActive = false
+        notifCenterActive = false
+        openSidebarActivity(.projects)
+        guard let delivery else { return }
+        // Cache miss resolves existing primary-tab precedence; cached state
+        // is retained, as with ordinary project navigation.
+        _ = chatRegistry.viewState(for: delivery.project.name)
+        selection = delivery.project.name
+        // Use the existing saved/default pane machinery. No creation-specific
+        // Files/Chat override and no fuzzy name lookup.
+        restoreOrDefaultPanes()
+        model.flash("Opened \(delivery.project.name) (just created or registered)")
+    }
+
+    private func statusToast(_ message: String) -> some View {
+        HStack(spacing: Space.md) {
+            Text(message).font(.callout)
+            if let action = model.flashAction {
+                Button(action.title) { model.performFlashAction(id: action.id) }
+                    .buttonStyle(.borderless)
+                    .fontWeight(.semibold)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, Space.sm)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
+        .padding(.bottom, 36)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
     private func openHome(inlet: String? = nil) {
+        model.cancelCreatedProjectOpen()
         weekActive = false
         settingsActive = false
         notifCenterActive = false
@@ -2441,6 +2542,7 @@ struct CommandemWindowView: View {
     }
 
     private func showSettingsPane() {
+        model.cancelCreatedProjectOpen()
         weekActive = false
         homeActive = false
         notifCenterActive = false
@@ -2448,6 +2550,7 @@ struct CommandemWindowView: View {
     }
 
     private func openWeek() {
+        model.cancelCreatedProjectOpen()
         homeActive = false
         settingsActive = false
         notifCenterActive = false
@@ -2457,6 +2560,7 @@ struct CommandemWindowView: View {
     // openNotificationCenter shows the center super-pane, closing the sibling
     // super-panes first so only one is up at a time.
     private func openNotificationCenter() {
+        model.cancelCreatedProjectOpen()
         weekActive = false
         homeActive = false
         settingsActive = false
@@ -2529,7 +2633,7 @@ struct CommandemWindowView: View {
     /// command palette's conversation-search onOpenSession, so a cross-
     /// project hit from EITHER entry point opens identically.
     private func openCrossSearchResult(project: String, source: String, sessionID: String) {
-        selection = project
+        selectProjectFromUser(project)
         chatRegistry.viewState(for: project).selectSession(sessionID, agent: source)
     }
 
@@ -2784,7 +2888,7 @@ struct CommandemWindowView: View {
         // surface token made the theme visibly stop partway down the sidebar.
         // Same token as the list below it (themedListBackground(.sidebar)), so
         // the skin now reads as one continuous column.
-        .background(WindowDragArea().themedSurface(.sidebar, fallback: .bar))
+        .background(windowDragArea.themedSurface(.sidebar, fallback: .bar))
     }
 
     // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
@@ -2880,7 +2984,7 @@ struct CommandemWindowView: View {
                 Button { openWeek() } label: { Text("Week (weekly review)") }
                 Button { showRoadmapBoard = true } label: { Label("Plan", systemImage: "rectangle.3.group") }
                 Divider()
-                Button { selection = nil } label: { Label("Overview", systemImage: "house") }
+                Button { selectProjectFromUser(nil) } label: { Label("Overview", systemImage: "house") }
                 Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
                 Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
                 Button {
@@ -3021,6 +3125,7 @@ struct CommandemWindowView: View {
     }
 
     private func selectSidebarActivity(_ destination: SidebarActivityDestination) {
+        model.cancelCreatedProjectOpen()
         let decision = SidebarActivityDecision.select(
             current: sidebarActivity, collapsed: sidebarCollapsed, tapped: destination)
         sidebarActivity = decision.destination
@@ -3085,7 +3190,7 @@ struct CommandemWindowView: View {
     }
 
     private var projectSidebarPanel: some View {
-        List(selection: $selection) {
+        List(selection: userProjectSelection) {
             if sidebarGroup == "tags" {
                 ForEach(tagGroupedProjects, id: \.tag) { group in
                     Section(group.tag) {
@@ -3242,28 +3347,32 @@ struct CommandemWindowView: View {
                     // Defer past this sheet's dismissal; presenting a second
                     // sheet in the same runloop turn is dropped by SwiftUI.
                     DispatchQueue.main.async { showGuidedNew = true }
+                }, onCreated: { target in
+                    model.requestCreatedProjectOpen(target, refresh: false)
                 })
             }
             .sheet(isPresented: $showingImportFolder) {
                 ImportProjectsSheet(commandemPath: model.commandemPath, model: model)
             }
             .sheet(isPresented: $showGuidedNew) {
-                GuidedNewView(model: model)
+                GuidedNewView(model: model, onCreated: { target in
+                    model.requestCreatedProjectOpen(target, refresh: false)
+                })
             }
             .sheet(isPresented: $showPalette) {
-                CommandPaletteView(model: model, selection: $selection,
+                CommandPaletteView(model: model, selection: userProjectSelection,
                                    appCommands: paletteCommands,
                                    onOpenSession: { project, provider, sessionID in
-                    selection = project
+                    selectProjectFromUser(project)
                     ChatRegistry.shared.viewState(for: project)
                         .selectSession(sessionID, agent: provider)
                 }, onOpenRoadmapMission: { project, mission in
-                    selection = project
+                    selectProjectFromUser(project)
                     let state = ChatRegistry.shared.viewState(for: project)
                     state.tab = .roadmap
                     state.roadmapFocus = TranscriptDoc.RoadmapRef(mission: mission)
                 }, onOpenRun: { run in
-                    selection = run.project
+                    selectProjectFromUser(run.project)
                     if run.isTerminal {
                         openReceipts(filter: run.project)
                     } else {
@@ -3287,11 +3396,11 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showAllGraph) {
                 AllSessionsGraphView(commandemPath: model.commandemPath, onSelectProject: { proj in
-                    selection = proj
+                    selectProjectFromUser(proj)
                     showAllGraph = false
                 }, onOpenSession: { node in
                     guard let target = node.resumeTarget else { return }
-                    selection = target.project
+                    selectProjectFromUser(target.project)
                     ChatRegistry.shared.viewState(for: target.project)
                         .selectSession(target.session, agent: target.provider, account: target.account)
                     showAllGraph = false
@@ -3352,7 +3461,7 @@ struct CommandemWindowView: View {
                 ApprovalsInboxView(model: model)
             }
             .sheet(isPresented: $showInbox) {
-                InboxView(model: model, onOpenProject: { selection = $0 })
+                InboxView(model: model, onOpenProject: { selectProjectFromUser($0) })
             }
             .sheet(isPresented: $showReviews) {
                 ReviewsDialog(model: model, initialReviewID: initialReviewID)
@@ -3547,7 +3656,7 @@ struct CommandemWindowView: View {
                         },
                         onEditManifest: {
                             propertiesTarget = nil
-                            selection = p.name
+                            selectProjectFromUser(p.name)
                         },
                         onClose: { propertiesTarget = nil })
                 }
@@ -3868,7 +3977,13 @@ struct CommandemWindowView: View {
             guard let cmd else { return }
             model.pendingWindowCommand = nil
             switch cmd {
+#if DEBUG
+            case let command where command.hasPrefix("appTestDriver:guidedHandoff:record:") && GuidedAppTestDriverSlice.enabled:
+                recordGuidedAppTestDriverState(command)
+#endif
             // Dialogs / overlays.
+            case "projectCreatedOpenWaiting": receiveCreatedProjectOpen(waiting: true)
+            case "projectCreatedOpen": receiveCreatedProjectOpen(waiting: false)
             case "palette": showPalette = true
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
@@ -3990,7 +4105,7 @@ struct CommandemWindowView: View {
                     try JSONEncoder().encode(actual).write(to:
                         URL(fileURLWithPath: LiveSnapshot.dir!).appendingPathComponent("saved-view-restored.json"))
                 } catch { model.flash(error.localizedDescription) }
-            case "palette:overview": selection = nil
+            case "palette:overview": selectProjectFromUser(nil)
             // The assembled home (the command-center super-pane over a cleared
             // selection). Used by the live-snapshot harness to capture the
             // real OverviewView in its shipped host.
@@ -4028,7 +4143,7 @@ struct CommandemWindowView: View {
                 else if cmd.hasPrefix("switchProject:") {
                     let name = String(cmd.dropFirst("switchProject:".count))
                     if model.projects.contains(where: { $0.name == name }) {
-                        selection = name
+                        selectProjectFromUser(name)
                     }
                 }
             }
@@ -4070,13 +4185,7 @@ struct CommandemWindowView: View {
                 .padding(.bottom, 36)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let t = model.toast {
-                Text(t)
-                    .font(.callout)
-                    .padding(.horizontal, 14).padding(.vertical, Space.sm)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
-                    .padding(.bottom, 36)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                statusToast(t)
             }
         }
         .animation(Motion.animation(.easeInOut(duration: 0.2)), value: model.toast)
@@ -4102,6 +4211,7 @@ struct CommandemWindowView: View {
                     // when it's up. Cmd-Shift-H.
                     Button {
                         notifCenterActive = false
+                        model.cancelCreatedProjectOpen()
                         withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
                     } label: {
                         Image(systemName: homeActive ? "house.fill" : "house")
@@ -4189,7 +4299,7 @@ struct CommandemWindowView: View {
             LazyVStack(spacing: 0) {
                 ForEach(compactSidebarProjects) { p in
                     Button {
-                        selection = p.name
+                        selectProjectFromUser(p.name)
                         applySidebarClick(sidebarSingleClick, to: p.name)
                     } label: {
                         CompactProjectRow(
@@ -4222,7 +4332,7 @@ struct CommandemWindowView: View {
                     .accessibilityAddTraits(selection == p.name ? .isSelected : [])
                     .contextMenu { rowMenu(p) }
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
-                        selection = p.name
+                        selectProjectFromUser(p.name)
                         applySidebarClick(sidebarDoubleClick, to: p.name)
                     })
                 }
@@ -4384,13 +4494,13 @@ struct CommandemWindowView: View {
                     // TapGesture can swallow the click before the List sees it,
                     // and the default "open" action is a no-op tab-wise -- so
                     // without this, single-click did nothing at all.
-                    selection = p.name
+                    selectProjectFromUser(p.name)
                     applySidebarClick(sidebarSingleClick, to: p.name)
                 })
                 .simultaneousGesture(TapGesture(count: 2).onEnded {
                     // Defensive select: the row is selected even if the first
                     // click landed on a hover button.
-                    selection = p.name
+                    selectProjectFromUser(p.name)
                     applySidebarClick(sidebarDoubleClick, to: p.name)
                 })
         }
@@ -4450,6 +4560,7 @@ struct CommandemWindowView: View {
     // second, so you can edit a file from each -- skipping the pin-then-flip-
     // tabs dance. The file panes are editable (see FilePaneView / the Files tab).
     private func editFilesSideBySide(with p: CommandemProject) {
+        model.cancelCreatedProjectOpen()
         let primary = selection ?? p.name
         if selection == nil { selection = p.name }
         chatRegistry.viewState(for: primary).tab = .files
@@ -4636,6 +4747,7 @@ struct CommandemWindowView: View {
     }
 
     private func applySavedView(_ view: ProjectSavedView, automatic: Bool = false) {
+        if !automatic { model.cancelCreatedProjectOpen() }
         let request = UUID()
         savedViewApplyRequest = request
         // A manual palette recall must not be overwritten by the destination's
@@ -4797,7 +4909,7 @@ struct CommandemWindowView: View {
                     ForEach(kids) { k in
                         let name = k.projectName(base: p.name)
                         Button(name + (k.dirty ? " (uncommitted)" : "")) {
-                            selection = name
+                            selectProjectFromUser(name)
                         }
                     }
                 }
