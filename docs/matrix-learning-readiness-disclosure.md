@@ -10,11 +10,11 @@ The owner expected the knowledge graph to learn from ordinary use. Previously, `
 
 Source inspection shows two separate systems. Prepare, review and delivery hooks can record pre-outcome metadata for explicitly participating projects, subject to the existing Matrix-bridge admission gate. Recording is best effort, output comes first, and one recorder has a bounded caller wait. Delivery metadata is not a usefulness label. Separately, explicit `--train-links` validates human pair judgments and held-out metrics, fits a local linear logistic link scorer, marks the accepted model active and saves it. It trains and activates; it is neither candidate-only fitting nor a GNN.
 
-There is currently no implemented connection from those capture records to a usefulness-label producer, candidate fitter or automatic promotion loop. This is a source-capability finding, not an inspection of project settings, owner captures, external jobs or the installed application.
+At the original disclosure revision, there was no implemented connection from those capture records to a usefulness-label producer, candidate fitter or automatic promotion loop. This is a source-capability finding, not an inspection of project settings, owner captures, external jobs or the installed application.
 
-## Change and contract
+## Original disclosure contract
 
-Successful learning-status JSON now adds `ordinary_use_pipeline`, with schema version 1 and scope `implementation_capability`. Its fixed fields disclose `not_connected`, explicit-project-opt-in best-effort recorder support, the three unimplemented capture-connected stages, explicit mode `train_and_activate` and model family `linear_logistic_link_scorer`. Human output adds:
+At that original revision, successful learning-status JSON added `ordinary_use_pipeline`, with schema version 1 and scope `implementation_capability`. Its fixed fields disclose `not_connected`, explicit-project-opt-in best-effort recorder support, the three unimplemented capture-connected stages, explicit mode `train_and_activate` and model family `linear_logistic_link_scorer`. The original human output was:
 
 ```text
 Ordinary-use learning: not connected (explicit project opt-in capture, best effort).
@@ -38,3 +38,19 @@ Affected normal and race runs passed the same 210 unique test identities with no
 This bounded child is qualified for a coherent source-ready handoff. Main integration, installation and push remain held for the peer-owned auth delivery. Global documentation source and freshness pins deliberately remain unchanged until a future reviewed pass against the exact integrated source hash. The existing sessions contract review is included in the handoff packet. Normal commit-hook results are recorded after the commit in its external READY packet.
 
 This unit does not connect the automatic learning loop, certify capture quality, train a GNN, improve scores or demonstrate a running-build change. Parent Mission and original learning tasks remain open.
+
+## Subsequent whole-bundle evidence connection (2026-10-24)
+
+The owner subsequently selected whole-bundle usefulness. The source implementation now connects an explicit Useful/Distracting/Stale whole-bridge rating to its exact retained prepared/reviewed/delivered chain after revalidating current explicit participation for the destination and every offered source project, including unselected entries. Output comes first and the existing one-in-flight recorder remains best effort. Missing/revoked metadata skips only optional evidence, without a new alert or refusal of the rating. See [the bounded producer contract](matrix-bundle-usefulness-evidence.md) for qualification and limits.
+
+The capability helper now names `implemented_explicit_bundle_usefulness_evidence_only` and the distinct `delivered_bridge_usefulness_v1` target. Its `not_connected` state describes the still-incomplete end-to-end pipeline: candidate fitting and automatic promotion remain unimplemented. The helper itself remains a pure capability description; the separate `bundle_usefulness` status object reads bounded retained evidence and reports absent/incomplete state and observation counts. Those counts are nonexhaustive history, not current rating state or a training dataset. A re-rating or current-policy observation can create an immutable row without authorizing a model update.
+
+Human output now distinguishes the partial connection explicitly:
+
+```text
+Ordinary-use learning: not connected end to end (explicit project opt-in capture, best effort).
+Whole-bundle usefulness evidence: connected for explicit ratings; candidate fitting and promotion are not implemented.
+Note: retained observations are not a training dataset; --train-links trains and activates the local linear logistic link scorer.
+```
+
+The separate pair-relatedness corpus and explicit train-and-activate behavior retain their meanings. The original qualification and handoff records above remain historical evidence; they are not a claim that the later producer was delivered in that earlier unit or that an installed process contains it.

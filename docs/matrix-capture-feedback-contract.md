@@ -73,3 +73,9 @@ The granularity must match the actual judgment. Existing native Useful/Distracti
 Recommendation for sequencing: approve the target and granularity first, then a metadata-only producer that joins exact sealed delivery, explicit feedback and frozen feature context into a separate, target-versioned evidence ledger. Measure joined coverage and abstentions before proposing any fitter. No automatic labels should be inferred from dismissal, silence, selection or delivery. Candidate-only fitting and activation still require separate decisions, and the existing train-and-activate command is not a shadow fitter.
 
 This recommendation is not approval to build a runtime producer, add UI, collect new judgments, fit a model or activate serving.
+
+## Later owner-selected producer (2026-10-24)
+
+After this test-only contract qualification, the owner chose whole-bundle usefulness as the first production connection. The later [whole-bundle evidence producer](matrix-bundle-usefulness-evidence.md) uses explicit whole-bridge ratings and current all-project participation, while retaining the exact manifest, candidate-set, pair-anchor and unknown-feature boundaries qualified here. The earlier missing-edge and Stage2 proposal sections describe this instrument's original source boundary. They do not supersede the later owner decision.
+
+That connection produces separate retained evidence only. It does not convert whole-bridge judgments into per-candidate relatedness labels, claim authoritative latest feedback, fit a model or activate serving. This document's test-only results and absence-preservation claims remain limited to the original instrument.
