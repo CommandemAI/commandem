@@ -11203,6 +11203,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Refuse unsupported feature epochs in qualified training corpora without fitting or changing active models"
     done = true
 
+  [[mission.task]]
+    id = "t-61fd692e"
+    title = "Qualify exact capture-feedback identities and pair anchors without producing learning labels"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11390,6 +11395,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Verified local integration and CLI delivery (2026-10-24): three bounded followups t-c8d11080/t-56ab45bf/t-c2b76a40 landed with reviewed docs at b17f05759cdc007c5714906773888faaa7b2596c on released auth8bd. All15 original non-TOML source/test/doc blobs preserved on rebase; combined normal/race each534PASS2explicitcost-opt-inSKIP with exact536 tuples, vet/privatebuild/design PASS. Site/reference53PASS5browser-opt-inSKIP followed by selected actual affected browser8PASS/6originalPNGs; fullsite browser certification not claimed. Initial site failure caught missed coverage source/date metadata, corrected only those fields with337 surfaces/203pin keys preserved; original negative retained. Normal4commit land0/1.894s and ONE standard universalCLIinstall0/34.418s, canonicalverify0/1.086s. BothCLI slices fullVCSb17f with honest modifiedtrue from preexisting3foreignguides; all132app/package entries including roots and persistent signing requirement, owner50597/birth preserved. Installed app remains auth4f on disk; no loaded-new-app claim. Source capability now explicitly says ordinary-use learning is not connected; no fitter, activation, owner-corpus read, provider, Swift/app install/restart or push. Selected children remain done; parentNOW/original tasks and903foreignMissions exact. Only this local source/delivery work closes; automatic learning still needs its separate design/approval. Evidence: codex-gnn-three-unit-integration-20261024."
     at = "2026-10-24T04:39:07Z"
+
+  [[mission.comment]]
+    text = "Feedback contract source qualification (2026-10-24), prompted by the owner asking why ordinary-use learning remains unconnected: the existing capture, whole-bridge usefulness and per-candidate relationship paths have different identities and target scopes; no production outcome producer or candidate-only fitter is supplied. Four synthetic actual-command contract methods passed, including wrong-join and pair-anchor opposites; these are instrument controls, not newly convicted runtime defects. Affected normal and race runs each passed the same 298 tests with two expected unsupported-platform sentinel skips (300 exact terminal identity/status tuples); scoped vet and the design-ID guard passed. Prepared observations remain immutable/nullable; fixtures preserve model and pair-label store absence only. The inherited one-second fixture allowance does not establish the production 20ms budget, whose existing separate controls passed. Bounded child t-61fd692e done for source qualification only; parent and original learning tasks remain open. No connected learner, labels, ranking effect, owner-data read, provider call, fitting, activation, native work, install or push. Causal contract: docs/matrix-capture-feedback-contract.md; evidence: codex-matrix-feedback-contract-20261024. Ordinary commit and integration outcomes are recorded separately in its READY packet."
+    at = "2026-10-24T12:47:28Z"
 
 [[mission]]
   id = "m-cc030d2b"
