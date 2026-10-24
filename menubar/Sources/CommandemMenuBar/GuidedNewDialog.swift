@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 // cross-row .animation; step transitions are plain state swaps.
 struct GuidedNewView: View {
     let model: CommandemModel
+    private let onCreated: ((CreatedProjectOpenTarget) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     enum Step: Int { case type = 1, describe = 2, review = 3 }
@@ -52,14 +53,19 @@ struct GuidedNewView: View {
     // no subprocess -- the same pattern as MissionControlFixture.
     private let isFixture: Bool
     private let fixtureRegistrationReady: Bool
+#if DEBUG
+    private var fixtureCreationProbe: GuidedCreationFixtureProbe? = nil
+#endif
 
     init(model: CommandemModel, fixtureBlueprints: [GuidedBlueprint]? = nil,
          fixtureStep: Step = .type, fixtureSelection: String? = nil,
          fixtureName: String = "", fixtureFinished: Bool = false,
          fixtureError: String = "", fixtureRegistrationReady: Bool = true,
          fixtureProgress: [GuidedStepItem] = [],
-         privateDemoParentDirectory: String? = nil) {
+         privateDemoParentDirectory: String? = nil,
+         onCreated: ((CreatedProjectOpenTarget) -> Void)? = nil) {
         self.model = model
+        self.onCreated = onCreated
         if let directory = privateDemoParentDirectory {
             privateCreation = GuidedPrivateCreationContext(directory: directory)
             parentDefaults = nil
@@ -84,6 +90,23 @@ struct GuidedNewView: View {
             _blueprintsError = State(initialValue: fixtureError)
         }
     }
+
+#if DEBUG
+    /// Fixture-only setup; production initializer retains only its callback.
+    init(fixtureCreationProbe: GuidedCreationFixtureProbe,
+         model: CommandemModel, fixtureBlueprints: [GuidedBlueprint],
+         fixtureStep: Step, fixtureSelection: String?, fixtureName: String,
+         fixtureBrief: String = "", privateDemoParentDirectory: String? = nil,
+         onCreated: ((CreatedProjectOpenTarget) -> Void)? = nil) {
+        self.init(model: model, fixtureBlueprints: fixtureBlueprints,
+                  fixtureStep: fixtureStep, fixtureSelection: fixtureSelection,
+                  fixtureName: fixtureName,
+                  privateDemoParentDirectory: privateDemoParentDirectory,
+                  onCreated: onCreated)
+        self.fixtureCreationProbe = fixtureCreationProbe
+        _brief = State(initialValue: fixtureBrief)
+    }
+#endif
 
     @ViewBuilder var body: some View {
         if let defaults = parentDefaults {
@@ -127,6 +150,25 @@ struct GuidedNewView: View {
         }
         .frame(minWidth: 640, idealWidth: 720, minHeight: 560, idealHeight: 640)
         .task {
+#if DEBUG
+            if isFixture, let probe = fixtureCreationProbe {
+                probe.install(start: { [weak probe] in
+                    // The actual footer must exist and be enabled; this seam
+                    // never bypasses the same installed UI admission fields.
+                    guard step == .review, !finished, !creating,
+                          describeReady, selected != nil else { return nil }
+                    return Task { @MainActor [weak probe] in
+                        await createProject()
+                        probe?.complete()
+                    }
+                }, readSnapshot: {
+                    .init(creating: creating, finished: finished,
+                          canCreate: step == .review && !finished && !creating
+                            && describeReady && selected != nil,
+                          progress: progress.map(\.state))
+                })
+            }
+#endif
             guard !isFixture, blueprints.isEmpty else { return }
             await loadBlueprints()
         }
@@ -564,6 +606,7 @@ struct GuidedNewView: View {
     // MARK: create (the sequential shell steps)
 
     private func createProject() async {
+        guard !creating, !finished else { return }
         creating = true
         progress = []
         defer { creating = false }
@@ -608,6 +651,10 @@ struct GuidedNewView: View {
         model.flash(privateCreation != nil ? "Created and registered in the private project list. Nothing started."
                     : plan.creationOnly ? "Created \(name). Ready for Files and Chat."
                                         : "Staged the \(name) build. Approve it from Command Center.")
+        if privateCreation == nil {
+            onCreated?(.successfulCreation(directory: projectDir, name: name))
+            dismiss()
+        }
     }
 
     // runStep shells one commandem verb, tracking it as a checklist row.
