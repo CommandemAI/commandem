@@ -11198,6 +11198,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Reject incomplete Claude graph feature scans and version cached feature admission"
     done = true
 
+  [[mission.task]]
+    id = "t-c2b76a40"
+    title = "Refuse unsupported feature epochs in qualified training corpora without fitting or changing active models"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11377,6 +11382,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Claude graph parser source qualification (2026-10-23): actual private oversized-token scan and legacy current-fingerprint global/project caches gave three intended incomplete-feature admission failures while five healthy EOF/cap/cache opposites passed. Cap-before-Scan plus a categorical zero-feature error now refuses within-window failures; a shared Claude parser epoch reparses legacy entries on ordinary refresh, preserving historical cached projections until refresh. Matching10PASS; affected normal/race each476PASS and2explicitcost-opt-inSKIP with identical identities, vet/privatebuild/design guard PASS. Global invalid records memoize; project invalid files can reparse (one synthetic first/repeat sample 2.218/2.863ms, no latency promise). Only t-56ab45bf closes for SOURCE_READY qualification. No owner transcript/index read or refresh, provider, fitting, activation, native, main land or install; peer auth delivery hold and exact-source sessions pin remain. Parent and original learning tasks open. Evidence: codex-matrix-parser-scan-errors-20261023; docs/matrix-parser-complete-prefix.md."
     at = "2026-10-24T01:49:27Z"
+
+  [[mission.comment]]
+    text = "Feature-epoch source qualification (2026-10-23): unchanged-code synthetic controls convicted six independent admission failures/10 assertions (19PASS7FAIL identities including one propagated parent), while current corpora and old refusals stayed healthy. A seven-line shared validator guard now refuses unsupported nonempty feature revisions only after every prior gate; inspector and existing JSON/human status share the categorical reason. Same26 original identities GREEN; final normal/race each525PASS2explicitcost-opt-inSKIP with exact527 identity/status tuples, vet/privatebuild/design PASS. Active model and recording/export/latest-pair semantics unchanged; no automatic historical re-review. Only t-c2b76a40 closes for SOURCE_READY qualification, not main integration/delivery. No fitting, owner data/provider, tokenizer/epoch change, activation, native, install or push; peer auth hold remains and prior sessions pin is held. Parent/original tasks open. Evidence: codex-matrix-training-feature-epoch-20261023; docs/matrix-training-feature-epoch-admission.md."
+    at = "2026-10-24T02:32:03Z"
 
 [[mission]]
   id = "m-cc030d2b"
