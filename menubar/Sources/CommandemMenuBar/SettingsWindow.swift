@@ -1,5 +1,60 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+
+private struct SettingsAgentSetupTarget: Identifiable {
+    let id = UUID()
+    let identity: AgentSetupIdentity
+}
+
+// Harness-only native endpoint. A request belongs to its exact attached
+// window; another Settings presentation cannot claim a broadcast request.
+private struct SettingsLiveAgentSetupReceiver: NSViewRepresentable {
+    let onRequest: () -> Void
+
+    func makeNSView(context: Context) -> SettingsLiveAgentSetupNSView {
+        let view = SettingsLiveAgentSetupNSView(frame: .zero)
+        view.onRequest = onRequest
+        return view
+    }
+
+    func updateNSView(_ view: SettingsLiveAgentSetupNSView, context: Context) {
+        view.onRequest = onRequest
+    }
+
+    static func dismantleNSView(_ view: SettingsLiveAgentSetupNSView, coordinator: ()) {
+        view.retire()
+    }
+}
+
+private final class SettingsLiveAgentSetupNSView: NSView {
+    var onRequest: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(false)
+        NotificationCenter.default.addObserver(self, selector: #selector(receive(_:)),
+            name: LiveSnapshot.agentSetupRequest, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    @objc private func receive(_ notification: Notification) {
+        guard Thread.isMainThread, LiveSnapshot.enabled,
+              let target = notification.object as? NSWindow,
+              let window, target === window else { return }
+        onRequest?()
+    }
+
+    func retire() {
+        NotificationCenter.default.removeObserver(self)
+        onRequest = nil
+    }
+}
 
 /// The same production control is rendered by the Chat settings form and its
 /// focused visual check. No window-level AppStorage observer is needed: panes
@@ -124,6 +179,7 @@ struct SettingsWindowView: View {
     @State private var showPolicyEditor = false
     @State private var showDirectivesEditor = false
     @State private var showAgentModelManager = false
+    @State private var agentSetupTarget: SettingsAgentSetupTarget?
     @State private var showLoadouts = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
@@ -144,6 +200,14 @@ struct SettingsWindowView: View {
         // Resolve the snapshot boundary on every presentation. An already
         // initialized live singleton must never bypass snapshot no-load mode.
         self.speechVoiceCatalog = speechVoiceCatalog ?? .defaultForPresentation()
+    }
+
+    private func presentAgentSetup() {
+        let agent = ChatAgentPrefs.all.contains(defaultAgent) ? defaultAgent : "claude"
+        agentSetupTarget = SettingsAgentSetupTarget(identity: AgentSetupIdentity(
+            provider: agent, profile: AgentAccountPrefs.global(agent: agent),
+            commandemPath: model.commandemPath, scopeKey: "settings",
+            generation: 0, ownerID: "settings"))
     }
 
     @AppStorage(ChatAgentPrefs.defaultKey) private var defaultAgent = "claude"
@@ -386,6 +450,7 @@ struct SettingsWindowView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button("Set up agent…") { presentAgentSetup() }
                     Button("Manage Profiles…") { showAgentModelManager = true }
                 }
                 Text("Add and sign into account profiles, order or hide providers and models, and set global or per-project account, agent, model, effort, and tool defaults.")
@@ -981,9 +1046,28 @@ struct SettingsWindowView: View {
             AgentModelSettingsView(projects: model.projects.map(\.name),
                                    commandemPath: model.commandemPath)
         }
+        .sheet(item: $agentSetupTarget) { target in
+            AgentSetupView(identity: target.identity, commandemModel: model)
+                .id(target.id)
+        }
         .sheet(isPresented: $showLoadouts) {
             WorkModesManagerView(projects: model.projects.map(\.name),
                                  commandemPath: model.commandemPath)
+        }
+        // Scripted state entry only; no Settings button press is claimed.
+        // Ordinary Settings never instantiates the native request observer.
+        .background {
+            if LiveSnapshot.enabled {
+                SettingsLiveAgentSetupReceiver {
+                    guard LiveSnapshot.enabled, selectedTab == "agents",
+                          settingsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          agentSetupTarget == nil else { return }
+                    presentAgentSetup()
+                }
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
         .onAppear { refreshDesktopStatus() }
         .confirmationDialog("Reset preferences to defaults?",
