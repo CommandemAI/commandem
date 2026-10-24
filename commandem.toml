@@ -11213,6 +11213,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Reject invalid similarity values in qualified persisted training corpora without fitting or rewriting labels"
     done = true
 
+  [[mission.task]]
+    id = "t-bc04c510"
+    title = "Expose content-free lexical summary coverage without changing similarity scores or feature epochs"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11408,6 +11413,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Similarity admission qualification (2026-10-24): the existing writer refused out-of-range similarities, while otherwise-qualified persisted JSON bypassed that guard and falsely reported ready. Preregistered unchanged-source controls convicted seven independent failures (five pure invalid floats, two actual status commands); healthy endpoints and 18 prior refusal opposites passed. A nine-line shared-validator guard now refuses nonfinite or out-of-range similarity only after every existing gate, preserving all counts and ledger bytes. Matching passed 34/34; affected normal and race passed the same 72 identities with no skips or failures; vet/private CLI build passed. The new command controls preserve absent models; preexisting affected tests use literal private models only. Bounded child t-4e741c7b is done for source qualification; ordinary hook/integration outcomes are separate READY receipts. No training, new labels, corpus rewrite, owner-data read, provider call, native work or activation. This does not connect automatic learning. Parent and original tasks remain open. Contract: docs/matrix-training-similarity-admission.md; evidence: codex-matrix-similarity-admission-20261024."
     at = "2026-10-24T13:47:12Z"
+
+  [[mission.comment]]
+    text = "Lexical summary coverage qualification (2026-10-24): source audit showed that the current ASCII tokenizer drops non-ASCII letters and short word sets cannot form lexical edges, while empty signatures also enter the old boilerplate counter. A diagnostic-only change reports total, empty, thin, meaningful and repeated meaningful summary counts from the existing word sets; it does not change that scoring behavior or claim multilingual accuracy. Ten preregistered raw-JSON observations were missing on unchanged source, with three parent failures and one healthy legacy control; matching passed 14/14. Affected normal and race each passed the exact same 153 identities, zero failures or skips, including numeric admission regressions; vet/private build passed. Existing edges, review pairs, annotations, feature revisions and legacy Generate JSON stayed unchanged in synthetic controls. Child t-bc04c510 done for source qualification only; ordinary hooks/integration are separate READY receipts. No owner-corpus read, provider call, fitting, activation or new alert. Parent remains now. Contract: docs/matrix-lexical-summary-coverage.md; evidence: codex-matrix-lexical-coverage-20261024."
+    at = "2026-10-24T14:07:47Z"
 
 [[mission]]
   id = "m-cc030d2b"
