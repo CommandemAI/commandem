@@ -901,11 +901,9 @@ func (f *bridgeProcessFixture) submitAs(role, label string, ordinal uint64, payl
 		f.t.Fatal(err)
 	}
 	request := bridgeSubmitRequest{Ordinal: ordinal, Payload: encodedPayload}
-	encoded, err := json.Marshal(request)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(f.root, role+".submit."+label), encoded, 0600); err != nil {
+	// The owner polls this name. Publish the complete request atomically, as
+	// for receipts, so it cannot observe a newly created but empty JSON file.
+	if err := bridgeWriteReceipt(f.root, role+".submit."+label, request); err != nil {
 		f.t.Fatal(err)
 	}
 }
