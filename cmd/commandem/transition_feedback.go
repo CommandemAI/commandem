@@ -105,7 +105,11 @@ func cmdTransitionFeedback(cmd *cobra.Command, status, jsonOut bool) int {
 	}
 
 	if jsonOut {
-		return emitJSON(payload)
+		code := emitJSON(payload)
+		if code == 0 && rating != "" && candidate == "" {
+			matrixUsefulnessAfterFeedback(manifest, bridgeFeedback)
+		}
+		return code
 	}
 	scope := "bridge"
 	if candidate != "" {
@@ -118,6 +122,9 @@ func cmdTransitionFeedback(cmd *cobra.Command, status, jsonOut bool) int {
 		fmt.Printf("Recorded %s relationship judgment %q for transition %s.\n", scope, relFeedback.Outcome, relFeedback.TransitionID)
 	}
 	fmt.Println("This does not change Mission 592's Matrix related/unrelated training labels.")
+	if rating != "" && candidate == "" {
+		matrixUsefulnessAfterFeedback(manifest, bridgeFeedback)
+	}
 	return 0
 }
 
