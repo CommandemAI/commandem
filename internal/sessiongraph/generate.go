@@ -329,6 +329,9 @@ func generate(project string, data []SessionData, recorded []Branch,
 			df[w]++
 		}
 	}
+	if scorer != nil {
+		scorer.LexicalSummaryCoverage = observeLexicalSummaryCoverage(sets, sigCount)
+	}
 	idf := func(w string) float64 { return math.Log(float64(len(data)+1) / float64(df[w]+1)) }
 	boilerplate := func(i int) bool { return sigCount[signature(sets[i])] >= boilerplateMin }
 	reviewEligible := func(i int) bool { return len(sets[i]) >= 3 && !boilerplate(i) }
