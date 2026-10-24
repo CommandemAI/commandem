@@ -21,22 +21,57 @@ type GenerateOptions struct {
 	EmbeddingBackend BackendDescriptor
 }
 
+// LexicalSummaryCoverage observes the existing ASCII word-set representation.
+// Its bins do not classify language or claim that a pair was lexically scored.
+// RepeatedMeaningfulSummaries counts meaningful signature recurrence, not the
+// existing pair-level boilerplate decisions (which also see empty signatures).
+// A missing optional observation in historical graphs means unknown, not zero.
+type LexicalSummaryCoverage struct {
+	Tokenizer                   string `json:"tokenizer"`
+	Summaries                   int    `json:"summaries"`
+	EmptyWordSets               int    `json:"empty_word_sets"`
+	ThinNonemptyWordSets        int    `json:"thin_nonempty_word_sets"`
+	MeaningfulWordSets          int    `json:"meaningful_word_sets"`
+	RepeatedMeaningfulSummaries int    `json:"repeated_meaningful_summaries"`
+}
+
 // ScorerProvenance records actual pair scoring, even when no edge survives its
 // threshold. It is separate from Edge.ScoreSource's later learned-model stage.
 type ScorerProvenance struct {
-	Revision                  string            `json:"revision"`
-	ConfiguredBackend         string            `json:"configured_backend"`
-	AttemptedBackend          string            `json:"attempted_backend"`
-	EffectiveBackend          string            `json:"effective_backend"`
-	EmbeddingBackend          BackendDescriptor `json:"embedding_backend"`
-	EmbeddingCallbackAttempts int               `json:"embedding_callback_attempts"`
-	UsableEmbeddings          int               `json:"usable_embeddings"`
-	ItemFailureCauses         map[string]int    `json:"item_failure_causes"`
-	CosinePairs               int               `json:"cosine_pairs"`
-	LexicalPairs              int               `json:"lexical_pairs"`
-	FallbackPairs             int               `json:"fallback_pairs"`
-	PairFallbackCauses        map[string]int    `json:"pair_fallback_causes"`
-	SkippedLexicalPairs       int               `json:"skipped_lexical_pairs"`
+	Revision                  string                  `json:"revision"`
+	ConfiguredBackend         string                  `json:"configured_backend"`
+	AttemptedBackend          string                  `json:"attempted_backend"`
+	EffectiveBackend          string                  `json:"effective_backend"`
+	EmbeddingBackend          BackendDescriptor       `json:"embedding_backend"`
+	EmbeddingCallbackAttempts int                     `json:"embedding_callback_attempts"`
+	UsableEmbeddings          int                     `json:"usable_embeddings"`
+	ItemFailureCauses         map[string]int          `json:"item_failure_causes"`
+	CosinePairs               int                     `json:"cosine_pairs"`
+	LexicalPairs              int                     `json:"lexical_pairs"`
+	FallbackPairs             int                     `json:"fallback_pairs"`
+	PairFallbackCauses        map[string]int          `json:"pair_fallback_causes"`
+	SkippedLexicalPairs       int                     `json:"skipped_lexical_pairs"`
+	LexicalSummaryCoverage    *LexicalSummaryCoverage `json:"lexical_summary_coverage,omitempty"`
+}
+
+// observeLexicalSummaryCoverage consumes already-built sets and frequencies.
+// It never changes those maps or the scoring/suppression policy that uses them.
+func observeLexicalSummaryCoverage(sets []map[string]bool, signatures map[string]int) *LexicalSummaryCoverage {
+	coverage := &LexicalSummaryCoverage{Tokenizer: "ascii-word-set-v1", Summaries: len(sets)}
+	for _, words := range sets {
+		switch {
+		case len(words) == 0:
+			coverage.EmptyWordSets++
+		case len(words) < minMeaningfulWords:
+			coverage.ThinNonemptyWordSets++
+		default:
+			coverage.MeaningfulWordSets++
+			if signatures[signature(words)] >= boilerplateMin {
+				coverage.RepeatedMeaningfulSummaries++
+			}
+		}
+	}
+	return coverage
 }
 
 func newScorerProvenance(embedConfigured bool, opts GenerateOptions) *ScorerProvenance {
