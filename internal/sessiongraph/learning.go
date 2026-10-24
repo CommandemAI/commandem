@@ -418,6 +418,7 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 	projects, providers, contributions := map[string]bool{}, map[string]bool{}, map[string]int{}
 	related, crossProvider := 0, 0
 	unsupportedFeatureRevision := false
+	invalidSimilarity := false
 	seen := map[string]bool{}
 	for _, raw := range all {
 		item := normalizeFeedback(raw)
@@ -430,6 +431,9 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 		}
 		if item.FeatureRevision != CurrentLinkFeatureRevision {
 			unsupportedFeatureRevision = true
+		}
+		if math.IsNaN(item.Features.Similarity) || math.IsInf(item.Features.Similarity, 0) || item.Features.Similarity < 0 || item.Features.Similarity > 1 {
+			invalidSimilarity = true
 		}
 		if strings.EqualFold(item.FromProject, "Cardem") || strings.EqualFold(item.ToProject, "Cardem") {
 			return errors.New("Cardem is reserved for external transfer evaluation and cannot enter training")
@@ -470,6 +474,11 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 	}
 	if unsupportedFeatureRevision {
 		return errors.New("training corpus contains a label with an unsupported feature revision")
+	}
+	// Persisted rows can bypass the writer. Refuse the corpus without dropping
+	// rows, rewriting history or changing any pre-existing refusal priority.
+	if invalidSimilarity {
+		return errors.New("training corpus contains a label with invalid similarity")
 	}
 	return nil
 }

@@ -11208,6 +11208,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify exact capture-feedback identities and pair anchors without producing learning labels"
     done = true
 
+  [[mission.task]]
+    id = "t-4e741c7b"
+    title = "Reject invalid similarity values in qualified persisted training corpora without fitting or rewriting labels"
+    done = true
+
   [[mission.comment]]
     text = "Capture-integrity source qualification (2026-10-23): unchanged-source private controls showed 21 inspector and two formatter missing-disclosure failures while two healthy opposites passed. The additive read-only projection now classifies retained review/delivery references only after complete cooperating-lock inspection and cleanup; incomplete/unlocked snapshots omit relationship counts. Normal and race each passed the same 305 unique identities with two unsupported-platform controls skipped; vet/private CLI build passed. Existing writer and output-first controls stayed green. No identities/content, new reads, writer/schema changes, provider, fitting, activation, install or live-corpus claim. Bounded child t-dece0d06 done for local source qualification; coordinator integration pending. Evidence: codex-capture-link-integrity-20261023; causal contract: docs/capture-link-integrity-2026-10-23.md. Parent and original learning tasks remain open."
     at = "2026-10-23T16:46:46Z"
@@ -11399,6 +11404,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Feedback contract source qualification (2026-10-24), prompted by the owner asking why ordinary-use learning remains unconnected: the existing capture, whole-bridge usefulness and per-candidate relationship paths have different identities and target scopes; no production outcome producer or candidate-only fitter is supplied. Four synthetic actual-command contract methods passed, including wrong-join and pair-anchor opposites; these are instrument controls, not newly convicted runtime defects. Affected normal and race runs each passed the same 298 tests with two expected unsupported-platform sentinel skips (300 exact terminal identity/status tuples); scoped vet and the design-ID guard passed. Prepared observations remain immutable/nullable; fixtures preserve model and pair-label store absence only. The inherited one-second fixture allowance does not establish the production 20ms budget, whose existing separate controls passed. Bounded child t-61fd692e done for source qualification only; parent and original learning tasks remain open. No connected learner, labels, ranking effect, owner-data read, provider call, fitting, activation, native work, install or push. Causal contract: docs/matrix-capture-feedback-contract.md; evidence: codex-matrix-feedback-contract-20261024. Ordinary commit and integration outcomes are recorded separately in its READY packet."
     at = "2026-10-24T12:47:28Z"
+
+  [[mission.comment]]
+    text = "Similarity admission qualification (2026-10-24): the existing writer refused out-of-range similarities, while otherwise-qualified persisted JSON bypassed that guard and falsely reported ready. Preregistered unchanged-source controls convicted seven independent failures (five pure invalid floats, two actual status commands); healthy endpoints and 18 prior refusal opposites passed. A nine-line shared-validator guard now refuses nonfinite or out-of-range similarity only after every existing gate, preserving all counts and ledger bytes. Matching passed 34/34; affected normal and race passed the same 72 identities with no skips or failures; vet/private CLI build passed. The new command controls preserve absent models; preexisting affected tests use literal private models only. Bounded child t-4e741c7b is done for source qualification; ordinary hook/integration outcomes are separate READY receipts. No training, new labels, corpus rewrite, owner-data read, provider call, native work or activation. This does not connect automatic learning. Parent and original tasks remain open. Contract: docs/matrix-training-similarity-admission.md; evidence: codex-matrix-similarity-admission-20261024."
+    at = "2026-10-24T13:47:12Z"
 
 [[mission]]
   id = "m-cc030d2b"
