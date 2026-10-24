@@ -23645,7 +23645,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-47844c23"
   title = "Make agent onboarding and expired-login recovery discoverable"
   status = "now"
-  note = "Owner build-and-ship: setup/recovery entries and immutable checks implemented; actual menu-to-sheet-to-Done and window-bound Settings sheet pixels accepted. Final inventory plus unchanged snapshot follow-up accounts for4480methods:4406PASS73SKIP1existing News fixture scenario-timeoutFAIL; auth views unmounted there, no draft-loss conclusion. Original partial/shared-process and180s snapshot negatives retained; mandatory focused-hook discriminationPASS. Normal commit/docs and one no-kill app+CLI delivery pending; no real provider/native sign-in executed. Operation A1 remains separate."
+  note = "Implemented and normally committed agent setup/sign-in recovery; clean rebase onto ffc3 preserves exact qualified Swift bytes. Targeted controls and actual attached-sheet/Done screenshot passed; coverage union4480=4406PASS73SKIP1existing News companion instrument-timeout FAIL (auth paths unmounted; no draft-loss conclusion), separate snapshot followup PASS227s, original negatives retained. Normal runtime hooks PASS; reviewed docs/site/freshness gates PASS. Integration and ONE no-kill app+universalCLI install/push pending; no real provider login or model request performed."
   issue = 0
 
   [[mission.task]]
@@ -23656,6 +23656,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-48be044e"
     title = "Qualify actual entry controls, stale-result isolation, native regressions and synthetic screenshots"
+    done = true
 
   [[mission.task]]
     id = "t-7dcc813f"
@@ -23668,4 +23669,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Qualification update: controller mixed-result and cancellation controls pass; actual picker menu opens/dismisses the attached sheet with draft/session state retained. Removed only the new Profile-group separator after original compatibility tests caught it. Static setup/card originals reviewed. Exact unchanged main reproduces the five scroll-anchor failures. Settings button capture remains instrument-invalid before press; bounded channel census is underway. Full-suite partial run and owned descendant cleanup are retained, not reported as a pass. User build-and-ship instruction authorizes continuation without waiting for offline coordinator."
     at = "2026-10-24T00:35:49Z"
+
+  [[mission.comment]]
+    text = "Normal runtime6c5a390e rebased as8ed85cba ontoffc3 with exact21owned paths and allforeign committed-source preservation. Docs review adds6sourcecontracts and one Settings declaration, retaining197oldkeys/336surfaces/media;16freshness+7inventory+15quality+search and site74/package8 pass. Qualification task closed with existing News timeout explicitly retained; delivery task remains pending."
+    at = "2026-10-24T02:41:37Z"
 # <<< commandem roadmap <<<

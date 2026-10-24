@@ -223,3 +223,8 @@ passes: the tiny passing fixture, deliberately broken RenderStorm test and
 restored passing fixture were exercised through the normal selector. Its
 nested synthetic hook constructs its own minimal environment; descendant-wide
 HOME/TMP isolation is not claimed. Final normal commit and delivery remain.
+
+
+### Normal commit and reviewed handbook closure
+
+The normal runtime commit `6c5a390e` passed all applicable hooks, including the focused Swift gate, in 1153.460 seconds. A clean rebase onto `ffc3e544` produced `8ed85cba`; committed-object verification proved all qualified owned source bytes and every foreign main-branch file preserved. The reviewed handbook now binds that committed ancestor, adds six setup/account contracts and one Settings declaration, and preserves all original 197 reviewed keys, 336 existing surfaces and media bytes. Freshness, reference inventory/quality/search, site and package gates passed. These results do not erase the recorded News timeout or make the whole Live run green. One normal land, app/CLI install, verification and push remain pending.

@@ -82,6 +82,12 @@ class FreshnessTests(unittest.TestCase):
             "menubar/Sources/CommandemMenuBar/CollaborationAdaptersPanel.swift",
             "menubar/Sources/CommandemMenuBar/LocalCommentsThread.swift",
             "menubar/Sources/CommandemMenuBar/SecondaryPanePreview.swift",
+            "menubar/Sources/CommandemMenuBar/ProviderAccountView.swift",
+            "menubar/Sources/CommandemMenuBar/AgentSetupIdentity.swift",
+            "menubar/Sources/CommandemMenuBar/AgentSetupObservation.swift",
+            "menubar/Sources/CommandemMenuBar/AgentSetupController.swift",
+            "menubar/Sources/CommandemMenuBar/AgentSetupView.swift",
+            "menubar/Sources/CommandemMenuBar/AgentSetupFirstChatCard.swift",
         ):
             with self.subTest(path=path):
                 self.assertEqual(checker.CONTRACTS.count(path), 1)
