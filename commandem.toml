@@ -23753,4 +23753,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Post-delivery push gate negative retained: normal72da push closed1/932.098s,188Go packagesPASS/11notest/onecmdFAIL; late owner-swap submit receipt timed out after an earlier unexpected-end JSON exit. Actual timestamps plus directcreate/write and polling reader strongly implicate partial fixture trigger publication; consumed bytes/read site were not recorded. Six unchanged target/opposite repeatsPASS establish intermittency only. Test-only submitAs now reuses existing0600temp+sync+close+rename receipt publisher, preserving all assertions/deadlines/product. Same six process invocationsPASS with2611sourcepins unchanged and owned joins. Normal final push retry remains separately gated; no second app/CLI install."
     at = "2026-10-24T04:03:43Z"
+
+[[mission]]
+  id = "m-a3dbd555"
+  title = "Save and apply ordinary preferences immediately with coalesced text writes"
+  status = "now"
+  note = "Owner priority2026-10-24: toggles/pickers/menu choices save+apply immediately; text400ms debounce plus blur/close, coalesced latest revision, inline Saved/error/Retry with failed draft retained. Read-only inventory identifies26 staged/deferred surfaces plus9 text cadence families and seven proposed slices. Keep destructive/outward/credential/security-lifting confirmations. Implementation awaits coordinator slice approval; no native/main/install grant."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-20a08ccd"
+    title = "Inventory explicit commit surfaces, backing stores and exception-aware implementation slices"
+    done = true
+
+  [[mission.comment]]
+    text = "Static inventory on ddf474ea:77appSwiftfiles/191Save-Apply-Done literal lines classified, plus typed writer/backing-store traces and25fileSettings pass. Done usually dismisses, not commits. Source findings: raw Settings publishes before validation; raw manifest validation command does not consume proposed draft and ignores result. These need discriminating tests before repair. docs/settings-immediate-persistence-inventory-2026-10-24.md records file/line/store/mechanism, nine per-keystroke text families, preserved confirmations and seven proposed slices. No product/native/settings mutation; inventory is not runtime certification."
+    at = "2026-10-24T15:45:23.848533Z"
 # <<< commandem roadmap <<<
