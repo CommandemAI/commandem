@@ -417,6 +417,7 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 	}
 	projects, providers, contributions := map[string]bool{}, map[string]bool{}, map[string]int{}
 	related, crossProvider := 0, 0
+	unsupportedFeatureRevision := false
 	seen := map[string]bool{}
 	for _, raw := range all {
 		item := normalizeFeedback(raw)
@@ -426,6 +427,9 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 		seen[feedbackPairKey(item)] = true
 		if item.FromProject == "" || item.ToProject == "" || item.FromProvider == "" || item.ToProvider == "" || item.FeatureRevision == "" {
 			return errors.New("training corpus contains a label without project/provider/feature provenance")
+		}
+		if item.FeatureRevision != CurrentLinkFeatureRevision {
+			unsupportedFeatureRevision = true
 		}
 		if strings.EqualFold(item.FromProject, "Cardem") || strings.EqualFold(item.ToProject, "Cardem") {
 			return errors.New("Cardem is reserved for external transfer evaluation and cannot enter training")
@@ -463,6 +467,9 @@ func ValidateTrainingCorpus(all []LinkFeedback) error {
 		if count*4 > len(all) {
 			return fmt.Errorf("project %s contributes %d/%d labels; maximum is 25%%", project, count, len(all))
 		}
+	}
+	if unsupportedFeatureRevision {
+		return errors.New("training corpus contains a label with an unsupported feature revision")
 	}
 	return nil
 }
