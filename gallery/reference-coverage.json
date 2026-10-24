@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-24",
-  "source": "1e5d76d7b119f328a45a26a56bde6e085615599c",
+  "source": "4da07db7294c15a393bdb206f206274791cc60cc",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -957,12 +957,12 @@
       },
       "target": "reference-preferences.html#item-44"
     },
-    "control:SettingsWindow:TextField:Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})": {
+    "control:SettingsAppearanceTextPersistence:TextField:Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})": {
       "evidence": {
         "kind": "control",
         "key": "Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
         "type": "TextField",
-        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/SettingsAppearanceTextPersistence.swift"
       },
       "target": "reference-preferences.html#item-45"
     },
@@ -984,12 +984,12 @@
       },
       "target": "reference-preferences.html#item-47"
     },
-    "control:SettingsWindow:TextField:emoji": {
+    "control:SettingsAppearanceTextPersistence:TextField:emoji": {
       "evidence": {
         "kind": "control",
         "key": "emoji",
         "type": "TextField",
-        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+        "source": "menubar/Sources/CommandemMenuBar/SettingsAppearanceTextPersistence.swift"
       },
       "target": "reference-preferences.html#item-48"
     },
@@ -3032,6 +3032,15 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#agent-setup-declaration"
+    },
+    "control:SettingsAppearanceTextPersistence:Button:Reset": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reset",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsAppearanceTextPersistence.swift"
+      },
+      "target": "reference-preferences.html#text-preference-reset"
     }
   }
 }
