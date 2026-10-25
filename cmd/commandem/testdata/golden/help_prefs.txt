@@ -1,0 +1,13 @@
+Get or set global commandem preferences (e.g. default_mode).
+
+Usage:
+  commandem prefs [<key> [<value>]] [flags]
+
+Flags:
+      --clear            Reset the named preference to its built-in default.
+      --edit             Open settings.toml in $EDITOR (seeds a documented template if absent).
+  -h, --help             help for prefs
+      --json             Emit the effective settings as JSON (the wire form the app reads); with --validate-stdin, emit a validation object.
+      --primary          With a trailing project pattern on roles.*: proceed even though cwd is a different git worktree of the same repository than that project.
+      --set              Set the supplied preference key and value (also accepted without --set).
+      --validate-stdin   Validate settings TOML from stdin without reading or writing saved settings (16 MiB maximum).

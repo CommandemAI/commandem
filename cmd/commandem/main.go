@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if handled, code := tryDraftValidation(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if handled, code := tryMatrixCaptureStatus(os.Args[1:]); handled {
 		os.Exit(code)
 	}
