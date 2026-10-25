@@ -153,7 +153,7 @@ while [ -e "$pending" ]; do
     # commit-to-installed latency measured in many minutes; -n 10 still
     # yields to interactive/foreground work without being parked behind the
     # entire machine.
-    (cd "$buildtree" && COMMANDEM_INSTALL_FROM_WORKTREE=1 nice -n 10 ./menubar/build.sh release install) >>"$log" 2>&1
+    (cd "$buildtree" && COMMANDEM_INSTALL_FROM_WORKTREE=1 COMMANDEM_SWIFT_JOBS=2 nice -n 10 ./menubar/build.sh release install) >>"$log" 2>&1
     build_rc=$?
     log_footer "$build_rc"
     if [ "$build_rc" -eq 0 ]; then
