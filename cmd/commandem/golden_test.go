@@ -121,6 +121,11 @@ var goldenCases = []goldenCase{
 	{name: "help_approve", args: []string{"approve", "--help"}},
 	{name: "help_agents", args: []string{"agents", "--help"}},
 
+	// S3 draft validators are leaf-only read-only modes; pin both complete
+	// help surfaces so their operands and side-effect disclosures cannot drift.
+	{name: "help_prefs", args: []string{"prefs", "--help"}},
+	{name: "help_manifest", args: []string{"manifest", "--help"}},
+
 	// ---- Empty-state outputs (no projects registered) --------------------
 	// queue --json: empty registry -> JSON "[]"; trivially stable, no paths.
 	{name: "queue_json_empty", args: []string{"queue", "--json"}},
