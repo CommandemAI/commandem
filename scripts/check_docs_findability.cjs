@@ -19,6 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const {spawn} = require('node:child_process');
+const {createCdpEventTap, createNavigationGate, siteNavigationPlan} = require('./lib/cdp-navigation.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // ---------------------------------------------------------------------------
@@ -107,14 +108,17 @@ const AUDIT_FN = `function audit(doc){
     '--user-data-dir=' + fs.mkdtempSync(path.join(output, 'chrome-'))
   ], {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
 
+  const cdpEvents = createCdpEventTap();
+  let navigationGate;
   let seq = 0, buffer = '', session, protocolError, runtimeErrors = [];
   const pending = new Map();
-  chrome.on('error', err => { protocolError = err; for (const p of pending.values()) p.reject(err); });
-  chrome.on('exit', () => { for (const p of pending.values()) p.reject(Error('Chrome exited')); });
+  chrome.on('error', err => { navigationGate?.transportClosed(); protocolError = err; for (const p of pending.values()) p.reject(err); });
+  chrome.on('exit', () => { navigationGate?.transportClosed(); for (const p of pending.values()) p.reject(Error('Chrome exited')); });
   chrome.stdio[4].on('data', chunk => {
     buffer += chunk.toString(); let end;
     while ((end = buffer.indexOf('\0')) >= 0) {
       const msg = JSON.parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
+      cdpEvents.dispatch(msg);
       if (msg.sessionId === session && (msg.method === 'Runtime.exceptionThrown' ||
           msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error' ||
           msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error')) runtimeErrors.push(msg.method);
@@ -134,12 +138,7 @@ const AUDIT_FN = `function audit(doc){
   };
   const navigate = async page => {
     runtimeErrors = [];
-    await call('Page.navigate', {url: base + '/' + page});
-    for (let i = 0; i < 100; i++) {
-      if (await evaluate(`document.readyState==='complete' && !!document.querySelector('.site-nav')`)) break;
-      await delay(80);
-    }
-    await delay(400);
+    return navigationGate.navigate(siteNavigationPlan({base, page}));
   };
   const tabKey = async () => {
     await call('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9});
@@ -152,6 +151,7 @@ const AUDIT_FN = `function audit(doc){
   try {
     const target = await call('Target.createTarget', {url: 'about:blank'}, null);
     session = (await call('Target.attachToTarget', {targetId: target.targetId, flatten: true}, null)).sessionId;
+    navigationGate = createNavigationGate({call, events: cdpEvents, getSessionId: () => session, delay});
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
     await call('Emulation.setFocusEmulationEnabled', {enabled: true});
     await call('Emulation.setDeviceMetricsOverride', {width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false});
@@ -322,6 +322,7 @@ const AUDIT_FN = `function audit(doc){
       findResults, deep, order, walk: walk.length, semantics: sem, failures: fail
     }, null, 2));
   } finally {
+    navigationGate?.dispose();
     try { await call('Browser.close', {}, null); } catch {}
     if (chrome.exitCode === null) { chrome.kill('SIGTERM'); const stop = setTimeout(() => { if (chrome.exitCode === null) chrome.kill('SIGKILL'); }, 2000); stop.unref(); }
     await new Promise(resolve => server.close(resolve));

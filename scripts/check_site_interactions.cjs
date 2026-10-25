@@ -3,7 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+const {createHash} = require('node:crypto');
 const {spawn} = require('node:child_process');
+const {createCdpEventTap, createNavigationGate, siteNavigationPlan} = require('./lib/cdp-navigation.cjs');
+const {createRuntimeErrorObserver} = require('./lib/runtime-error-observer.cjs');
+const {proseProblems} = require('./lib/prose-interaction.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 (async () => {
@@ -12,6 +16,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   fs.mkdirSync(output, {recursive:true, mode:0o700});
   const live = process.argv.includes('--live'), observe = process.argv.includes('--observe');
   const root = path.resolve(__dirname, '../dist');
+  const galleryDelivery = {responseCount:0, bodySha256:null, mixedBodies:false};
   const server = http.createServer((req,res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/registry/')) {
@@ -23,26 +28,44 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     fs.readFile(file,(err,body) => {
       if(err){res.writeHead(404);res.end();return;}
       res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.json':'application/json'})[path.extname(file)] || 'application/octet-stream');
+      if (url.pathname === '/gallery.html') {
+        const bodySha256 = createHash('sha256').update(body).digest('hex');
+        res.once('finish', () => {
+          galleryDelivery.responseCount++;
+          if (galleryDelivery.bodySha256 !== null && galleryDelivery.bodySha256 !== bodySha256)
+            galleryDelivery.mixedBodies = true;
+          galleryDelivery.bodySha256 = bodySha256;
+        });
+      }
       res.end(body);
     });
   });
   if(!live) await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base = live ? 'https://commandem.app' : 'http://127.0.0.1:'+server.address().port;
+  const cases=[['index','.hero .btn'],['docs','.topic'],['journal','.tile h3 a'],
+    ['storefront','.card'],['gallery','.card'],['playground','.btn:not(:disabled)'],
+    ['guide-first-project','.prose p a']];
+  const errorObserver = createRuntimeErrorObserver({baseUrl: base,
+    declaredPageUrls: cases.map(([page]) => base+'/'+page+'.html')});
+  let phase = 'startup';
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[
     '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',
     '--disable-background-networking','--remote-debugging-pipe',
     ...(process.platform==='darwin'?['--use-mock-keychain']:[]),
     '--user-data-dir='+fs.mkdtempSync(path.join(output,'chrome-'))
   ],{stdio:['ignore','ignore','ignore','pipe','pipe']});
+  const cdpEvents = createCdpEventTap();
+  let navigationGate;
   let seq=0,buffer='',session,protocolError,runtimeErrors=[];
   const pending = new Map();
-  chrome.on('error',err=>{protocolError=err;for(const p of pending.values()) p.reject(err);});
-  chrome.on('exit',()=>{for(const p of pending.values()) p.reject(Error('Chrome exited'));});
+  chrome.on('error',err=>{navigationGate?.transportClosed();protocolError=err;for(const p of pending.values()) p.reject(err);});
+  chrome.on('exit',()=>{navigationGate?.transportClosed();for(const p of pending.values()) p.reject(Error('Chrome exited'));});
   chrome.stdio[4].on('data',chunk=>{
     buffer+=chunk.toString();let end;
     while((end=buffer.indexOf('\0'))>=0){
       const msg=JSON.parse(buffer.slice(0,end));buffer=buffer.slice(end+1);
-      if(msg.sessionId===session && (msg.method==='Runtime.exceptionThrown' || msg.method==='Runtime.consoleAPICalled' && msg.params.type==='error' || msg.method==='Log.entryAdded' && msg.params.entry.level==='error')) runtimeErrors.push(msg.method);
+      cdpEvents.dispatch(msg);
+      if(msg.sessionId===session && (msg.method==='Runtime.exceptionThrown' || msg.method==='Runtime.consoleAPICalled' && msg.params.type==='error' || msg.method==='Log.entryAdded' && msg.params.entry.level==='error')) { runtimeErrors.push(msg.method); errorObserver.record(msg, {phase}); }
       if(pending.has(msg.id)) {const p=pending.get(msg.id);pending.delete(msg.id);clearTimeout(p.timer);msg.error?p.reject(Error(JSON.stringify(msg.error))):p.resolve(msg.result);}
     }
   });
@@ -57,14 +80,27 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     if(r.exceptionDetails) throw Error(r.exceptionDetails.text+' '+JSON.stringify(r.exceptionDetails.exception));
     return r.result.value;
   };
-  const cases=[['index','.hero .btn'],['docs','.topic'],['journal','.tile h3 a'],
-    ['storefront','.card'],['gallery','.card'],['playground','.btn:not(:disabled)'],
-    ['guide-first-project','.prose p a']];
   const sample = selector => `(() => {
     const node=document.querySelector(${JSON.stringify(selector)});if(!node) throw Error('Missing target');
     const surface=node.closest('.tile') || node;
     const rect=surface.getBoundingClientRect(),hit=surface.getClientRects()[0],s=getComputedStyle(surface),a=getComputedStyle(node);
-    return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,transform:s.transform,
+    const numeric = value => Number.isFinite(value) ? value : null;
+    const rectangle = value => value ? {x:numeric(value.x),y:numeric(value.y),width:numeric(value.width),height:numeric(value.height)} : null;
+    let guideDiagnostic = null;
+    if (${JSON.stringify(selector)} === '.prose p a') {
+      const range = document.createRange(); range.selectNodeContents(node);
+      const textRects = range.getClientRects();
+      const textRectCount = textRects.length;
+      const boundedTextRects = [];
+      for (let i=0;i<Math.min(textRectCount,8);i++) boundedTextRects.push(rectangle(textRects[i]));
+      const paragraph = node.closest('p');
+      guideDiagnostic = {element:rectangle(rect),textRange:{count:textRectCount,truncated:textRectCount>8,
+        rects:boundedTextRects},paragraph:rectangle(paragraph?.getBoundingClientRect()),
+        padding:['Top','Right','Bottom','Left'].map(side=>numeric(parseFloat(a['padding'+side]))),
+        margin:['Top','Right','Bottom','Left'].map(side=>numeric(parseFloat(a['margin'+side]))),
+        scroll:{x:numeric(scrollX),y:numeric(scrollY)},sampleMs:numeric(performance.now())};
+    }
+    return {...(guideDiagnostic ? {guideDiagnostic} : {}),x:rect.x,y:rect.y,width:rect.width,height:rect.height,transform:s.transform,
       hitX:hit.x+hit.width/2,hitY:hit.y+hit.height/2,
       opacity:s.opacity,background:s.backgroundColor,border:s.borderTopColor,rail:s.borderLeftColor,
       shadow:s.boxShadow,color:a.color,decoration:a.textDecorationLine,transition:s.transitionProperty,
@@ -81,10 +117,10 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const after=await evaluate(sample(selector));
     const problems=[];
     if(!after.hover) problems.push('pointer missed target');
-    if(after.transform!==before.transform || ['x','y','width','height'].some(k=>Math.abs(after[k]-before[k])>.1)) problems.push('target moved');
+    if(after.transform!==before.transform || (!prose && ['x','y','width','height'].some(k=>Math.abs(after[k]-before[k])>.1))) problems.push('target moved');
     if(after.opacity!==before.opacity) problems.push('target faded');
     if(!prose && after.decoration!=='none') problems.push('structural underline');
-    if(prose && !after.decoration.includes('underline')) problems.push('missing prose cue');
+    if(prose) problems.push(...proseProblems(before,after));
     if(selector==='.card' && after.rail!==before.rail) problems.push('kind rail changed');
     if(!observe && !regression && problems.length) throw Error(problems.join(', '));
     if(regression && !problems.includes(regression)) throw Error(regression+': control did not fail');
@@ -92,18 +128,17 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   };
   const navigate = async (page,palette,width) => {
     runtimeErrors=[];
+    errorObserver.reset(); phase = 'navigation';
     await call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:palette},{name:'prefers-reduced-motion',value:'no-preference'}]});
-    await call('Page.navigate',{url:base+'/'+page+'.html'});
-    for(let i=0;i<100;i++){
-      if(await evaluate(`location.pathname.includes(${JSON.stringify(page)}) && document.readyState==='complete' && !!document.querySelector('.site-nav')`)) break;
-      await delay(100);
-    }
-    await delay(500);
+    const receipt = await navigationGate.navigate(siteNavigationPlan({base, page, live, htmlSuffix: true}));
+    phase = 'inspection';
+    return receipt;
   };
   try {
     const target=await call('Target.createTarget',{url:'about:blank'},null);
     session=(await call('Target.attachToTarget',{targetId:target.targetId,flatten:true},null)).sessionId;
+    navigationGate = createNavigationGate({call, events: cdpEvents, getSessionId: () => session, delay});
     await call('Page.enable');await call('Runtime.enable');await call('Log.enable');
     await call('Emulation.setFocusEmulationEnabled',{enabled:true});
     for(const palette of ['dark','light']) for(const width of [1280,390]) for(const [page,selector] of cases){
@@ -153,9 +188,15 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       const rail=await inspect('.card',false,'kind rail changed');
       console.log(JSON.stringify({control:'kind rail regression rejected',problems:rail.problems}));
     }
+  } catch(error) {
+    console.error(JSON.stringify({kind:'browser_failure_facts',phase,runtime:errorObserver.snapshot()}));
+    throw error;
   } finally {
+    phase = 'cleanup';
+    navigationGate?.dispose();
     try {await call('Browser.close',{},null);} catch {}
     if(chrome.exitCode===null) {chrome.kill('SIGTERM');const stop=setTimeout(()=>{if(chrome.exitCode===null) chrome.kill('SIGKILL');},2000);stop.unref();}
     if(!live) await new Promise(resolve=>server.close(resolve));
+    console.error(JSON.stringify({kind:'gallery_fixture_delivery', category:'gallery_document', ...galleryDelivery}));
   }
 })().catch(err=>{console.error(err.message);process.exitCode=1;});

@@ -22582,6 +22582,35 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner-reported Chrome keychain popup paused launches; main0df0aae site caller lacks the Mac mock-keychain switch already present in docs. Chromium upstream selects a fake OSCrypt keychain for that switch, while password-store=basic is not a Mac mitigation. Fresh968 workbench controls reproduced 4 healthy passes and the named missing-switch failure, then all 6 matching controls passed; independent source and Mission review passed. Only the source fix is complete; browser requester, keychain state, installed-branch effect and full browser acceptance remain unproven. Navigation gates, observers, helpers and permission changes are outside this unit; Mission stays NOW."
     at = "2026-10-25T07:23:04Z"
 
+  [[mission.task]]
+    id = "t-80c9b7d2"
+    title = "Bind browser readiness to the dispatched navigation, qualify capability diagnostics and dedicated-profile mobile checks"
+
+  [[mission.comment]]
+    text = "Owner priority 2026-10-24: strengthen the browser harness while the full Swift stall is diagnosed independently. Unchanged-source component controls qualified two healthy cases and four semantic failures: both current readiness loops can fall through after exhaustion and accept the wrong document. Exact-URL-only treatment is held because the source-declared gallery-to-storefront alias can accept an already-loaded storefront. Require a fresh owned navigation witness, declared alias and fragment/revisit opposites, then actual dedicated-profile browser evidence. Capability diagnostics must distinguish known by-design limitations, explicit owner blocks, signed-out and unreachable states without inventing permission evidence. No current browser-request ownership, reusable grant or live permission claim."
+    at = "2026-10-24T23:45:00Z"
+
+  [[mission.comment]]
+    text = "B2 takeover source: shared document-bound CDP gate and narrow two existing callers authored; 26 preregistered fake controls plus post-settle, extracted decoder/wrapper and eight input compatibility controls qualified (29 total). Private alias-anchor/context-retirement/post-settle omission controls each fail at the intended semantic assertion. Current source/evidence freezes and independent review precede integration. See docs/design-browser-document-navigation-gate.md. No browser/network/native/provider or current browser-request ownership evidence; t-80c9b7d2 and Mission stay open for dedicated-profile browser and capability checks."
+    at = "2026-10-25T01:55:27Z"
+
+  [[mission.comment]]
+    text = "B2 actual qualification: final29 fake controls and restored29 PASS; three private omission controls semantic RED. Current canonical gallery built offline; sole local docs sample PASS11findability/9semantics+keyboard/fragment revisit, exact source/dist and cleanup. Sole local interactions sample FAIL after four dark1280 cases: gallery existing generic Log.entryAdded check, cause unknown. One categorical diagnostic instead hit dispatch deadline before logs, so INVALID for that cause; instrumentation restored exactly. No retries, guessed fix, compact/light acceptance or reusable permission claim. Source READY only with interaction acceptance blocked; see docs/design-browser-document-navigation-gate.md and codex-browser-b2-takeover-20261024 evidence. Parent and t-80c9b7d2 stay open."
+    at = "2026-10-25T02:04:08Z"
+
+
+  [[mission.comment]]
+    text = "2026-10-25 browser continuation: actual categorical original-matrix diagnostic narrows gallery failure to one network/icon HTTP404 (4 cases,15.404s), without exact request identity. Preregistered generated-fixture counterfactual stopped on baseline initial dispatch deadline (12.722s,0 cases/0 gallery deliveries); candidate unrun,111pins restored, no icon fix inferred. Owner Chrome keychain incident then paused all launches. Actual-source fake baseline convicts missing Darwin mock-keychain flag; sole-line convention reused from docs checker,6 matching controls and independent byteproof PASS. No keychain/preferences writes or runtime popup-free claim. Remaining gate fixes, capability/mobile/fleet work and t-80c9b7d2 stay open; evidence codex-browser-b2-finish-20261025."
+    at = "2026-10-25T07:15:15Z"
+
+  [[mission.comment]]
+    text = "2026-10-25 B2 numeric follow-through, proposal only: one mock-keychain three-role run delivered exact stationary-padding,8px translated-text and historical-guide bodies. Range/paragraph/scroll discriminate guide box-only expansion from actual descendant movement; original element-only check falsely rejects the former and misses the latter. Owner5351727a separately supersedes hover underline. All original assertions retained. Overall lifecycle INVALID remains sticky owned_identity_unavailable despite natural0/6.323s; later separate readonly observation found all14 recorded identities ESRCH and no profile processes/signals, not retroactive clearance. Proposed checker-only actual-seam RED/GREEN repair preserves structural/focus/reduced-motion checks; no WB repair, rerun, CSS/icon change or whole-checker PASS. t-80c9b7d2 stays pending and parent NOW. Evidence codex-browser-b2-finish-20261025/guide-three-role-run-r1 and guide-checker-repair-proposal-r1."
+    at = "2026-10-25T08:42:21.723743Z"
+
+  [[mission.comment]]
+    text = "2026-10-25 checker-only candidate applied after independent source review: unchanged actual inspect has 3 intended semantic RED and 5 healthy; corrected collector/helper passes 41 fake controls including modern sRGB tint, invalid geometry and structural opposites. No CSS/favicon change, no browser treatment acceptance; prior diagnostic lifecycle INVALID retained. Parent and t-80c9b7d2 remain open."
+    at = "2026-10-25T08:48:11.106232Z"
+
 [[mission]]
   id = "m-73663058"
   title = "Load complete chat sessions lazily from archive storage while scrolling"
