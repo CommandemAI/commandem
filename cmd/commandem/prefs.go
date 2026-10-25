@@ -243,6 +243,9 @@ var knownPrefs = []struct {
 //	commandem prefs default_mode plan       # set one
 //	commandem prefs default_mode --clear    # reset to built-in default
 func cmdPrefs(cmd *cobra.Command, args []string) int {
+	if handled, code := draftValidationFromCommand(cmd, args, "prefs"); handled {
+		return code
+	}
 	clear, _ := cmd.Flags().GetBool("clear")
 	edit, _ := cmd.Flags().GetBool("edit")
 	jsonOut, _ := cmd.Flags().GetBool("json")

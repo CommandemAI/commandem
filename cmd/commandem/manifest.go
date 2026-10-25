@@ -23,6 +23,9 @@ import (
 // changed keys are touched, cleared fields revert to any commented template
 // guidance, and a patch that would declare two modes is refused.
 func cmdManifest(cmd *cobra.Command, args []string) int {
+	if handled, code := draftValidationFromCommand(cmd, args, "manifest"); handled {
+		return code
+	}
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem manifest` requires a project pattern.")
 		return 2

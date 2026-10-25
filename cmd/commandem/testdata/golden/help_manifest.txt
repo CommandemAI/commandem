@@ -1,0 +1,11 @@
+Show or edit a project's commandem.toml convention fields (comment-preserving).
+
+Usage:
+  commandem manifest [flags] [<pattern>]
+
+Flags:
+  -h, --help             help for manifest
+      --json             Emit the convention fields as JSON; with --validate-stdin, emit a validation object.
+      --primary          With --write: proceed even though cwd is a different git worktree of the same repository than the resolved project.
+      --validate-stdin   Validate manifest TOML from stdin using an optional lexical base directory, without reading or writing project state (16 MiB maximum).
+      --write            Apply a JSON field patch read from stdin (comment-preserving).

@@ -23811,6 +23811,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "S1 focused qualification complete: matchingR2 natural0/159.311s,109exactmethods18classes allPASS0FAIL/SKIP, no source drift/deadline and explicitESRCH; two independent raw/source grades concur. Retained diagnostic repeats immediatefalse vs pre-editfocus-admittedtrue under400ms; originalR1 blur failure is retained, assertions/deadlines unchanged. Four synthetic PNG hashes exactlyR1 originals, independently viewed again: three full component scopes readable, profile-name/color/Done readable with preexisting avatar-row clipping tracked separately. Normal commit and coordinator assembled-window/full-suite acceptance remain pending; no main/install/live-owner claim."
     at = "2026-10-24T17:16:07.470594Z"
 
+  [[mission.task]]
+    id = "t-7e435b30"
+    title = "S3a: validate exact preference and manifest stdin drafts without startup or storage side effects"
+
+  [[mission.comment]]
+    text = "S3a preparation on b7cbb3e34 under owner-approved S3 scope: source still publishes raw Settings before validation and manifest dry-run ignores the proposed draft. External existing-API baseline tests reviewed; healthy private fixture/read admissions run before draft-authority and no-side-effect RED controls. Only new test files plus this selected roadmap record enter the workbench; no production treatment, owner settings, native, provider, main or installer action."
+    at = "2026-10-25T09:25:49.292804Z"
+
+  [[mission.comment]]
+    text = "S3a source qualification: unchanged production baseline admitted six healthy controls then exposed twelve semantic leaves (14 FAIL including parents, five PASS) for wrong-draft authority, missing validator surface and legacy-migration writes. Pure validators and early startup bypass now pass exact105 normal/race identities plus five real-binary identities; final help/golden/inventory/project-metadata surface passes120 identities. Both new flags are read-only; no editor autosave/publication, owner settings, provider, native, main or installation action is claimed. Source READY follows final focused static gates; this bounded child and parent remain pending until integration."
+    at = "2026-10-25T10:01:49.003406Z"
+
 [[mission]]
   id = "m-1dc4677f"
   title = "Open newly created projects directly in their project detail"

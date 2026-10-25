@@ -1168,8 +1168,9 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
 				fs.Bool("edit", false, "Open settings.toml in $EDITOR (seeds a documented template if absent).")
+				fs.Bool("validate-stdin", false, "Validate settings TOML from stdin without reading or writing saved settings (16 MiB maximum).")
 				fs.Bool("set", false, "Set the supplied preference key and value (also accepted without --set).")
-				fs.Bool("json", false, "Emit the effective settings as JSON (the wire form the app reads).")
+				fs.Bool("json", false, "Emit the effective settings as JSON (the wire form the app reads); with --validate-stdin, emit a validation object.")
 				fs.Bool("primary", false, "With a trailing project pattern on roles.*: proceed even though cwd is a different git worktree of the same repository than that project.")
 			}, cmdPrefs),
 		withProjectCompletion(leafCobra("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
@@ -1822,10 +1823,11 @@ func subcommands() []*cobra.Command {
 				_ = fs.MarkHidden("rm-milestone")
 				_ = fs.MarkHidden("milestone-title")
 			}, cmdRoadmap)),
-		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
+		withProjectCompletion(leafCobra("manifest [flags] [<pattern>]",
 			"Show or edit a project's commandem.toml convention fields (comment-preserving).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the convention fields as JSON.")
+				fs.Bool("json", false, "Emit the convention fields as JSON; with --validate-stdin, emit a validation object.")
+				fs.Bool("validate-stdin", false, "Validate manifest TOML from stdin using an optional lexical base directory, without reading or writing project state (16 MiB maximum).")
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")
 				fs.Bool("primary", false, "With --write: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
 			}, cmdManifest)),
@@ -2166,6 +2168,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryDraftValidation(args); handled {
+		return code
+	}
 	if handled, code := tryMatrixCaptureStatus(args); handled {
 		return code
 	}

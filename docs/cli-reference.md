@@ -1692,14 +1692,15 @@ Scaffold a commandem.toml manifest in the current dir.
 | `--force` | Overwrite an existing commandem.toml. |
 | `--name` | Project name (default: basename of the target dir). |
 
-### `commandem manifest [flags] <pattern>`
+### `commandem manifest [flags] [<pattern>]`
 
 Show or edit a project's commandem.toml convention fields (comment-preserving).
 
 | flag | meaning |
 |---|---|
-| `--json` | Emit the convention fields as JSON. |
+| `--json` | Emit the convention fields as JSON; with --validate-stdin, emit a validation object. |
 | `--primary` | With --write: proceed even though cwd is a different git worktree of the same repository than the resolved project. |
+| `--validate-stdin` | Validate manifest TOML from stdin using an optional lexical base directory, without reading or writing project state (16 MiB maximum). |
 | `--write` | Apply a JSON field patch read from stdin (comment-preserving). |
 
 ### `commandem migrate`
@@ -2308,9 +2309,10 @@ Get or set global commandem preferences (e.g. default_mode).
 |---|---|
 | `--clear` | Reset the named preference to its built-in default. |
 | `--edit` | Open settings.toml in $EDITOR (seeds a documented template if absent). |
-| `--json` | Emit the effective settings as JSON (the wire form the app reads). |
+| `--json` | Emit the effective settings as JSON (the wire form the app reads); with --validate-stdin, emit a validation object. |
 | `--primary` | With a trailing project pattern on roles.*: proceed even though cwd is a different git worktree of the same repository than that project. |
 | `--set` | Set the supplied preference key and value (also accepted without --set). |
+| `--validate-stdin` | Validate settings TOML from stdin without reading or writing saved settings (16 MiB maximum). |
 
 ### `commandem reminders`
 
