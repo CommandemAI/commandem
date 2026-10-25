@@ -16861,6 +16861,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-23 final handbook review at coordinator stable ef581497: all four held source contracts reviewed (ChatPane owner-start/attempt disclosure; Roadmap/news saved split and committed row budget); SettingsWindow existing reset pin remains exact. Corrected fixed-half prose, explicit privacy owner action, and labeled Weekly/Context/Turn spend/Cost metric descriptions. Quota helpers reviewed as supplemental sources, not silently added to the freshness contract set. One source/pin pass; final gates recorded in the commit/evidence. No new native build, capture, installation, publication or training claim."
     at = "2026-10-23T14:16:16Z"
 
+  [[mission.task]]
+    id = "t-43d3dfba"
+    title = "Repair pre-existing ProjectNewsRegion initializer-index coverage for two preferences sharing a target"
+
+  [[mission.comment]]
+    text = "S1 docs optional615 audit retained two inherited initializer-index mismatches: ProjectNewsRegion showMaintenance and significanceFilterRaw share a documentation target, so one summary cannot equal both initializer expectations. Exact untouched4da overlay reproduces the same two errors; source/index unchanged for these keys and required site/freshness/reference gates pass. Track a bounded source-faithful mapping/test repair separately; no assertion relaxation or coverage removal in S1."
+    at = "2026-10-24T19:15:43.175151Z"
+
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"
@@ -23865,12 +23873,26 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-972a67d2"
     title = "Propose shared DEBUG action/state/failure driver with existing-seam inventory and release absence controls"
+    done = true
 
   [[mission.task]]
     id = "t-a76dd9b1"
     title = "Propose strict browser readiness and nonempty delivered-action evidence under m-607916b1"
 
+  [[mission.task]]
+    id = "t-742f13e3"
+    title = "Build DEBUG-only mounted snippets action/state driver with preconstruction admission and discriminating Release absence check"
+    done = true
+
   [[mission.comment]]
     text = "Read-only source inventory separates landed104 code from private unlanded Operation A1 and Guided installed-controller probes. S1 candidate completed108methods107PASS1blurFAIL with no focus-lifecycle witness, while native Add lookup was invalid before controller-seam acceptance; these instrument limits are retained, not product regressions inferred. Design reuses exact installed controllers and preconstruction DEBUG admission, distinguishes action consumption from completion, keeps composited capture completeness explicit, and proposes wrong-owner/stale-state/missing-readiness/release-leak opposites. No driver implementation or native run performed."
     at = "2026-10-24T16:59:35.558137Z"
+
+  [[mission.comment]]
+    text = "Coordinator approved first vertical slice after landed S1 source4da/docs766: exact mounted PromptSnippetPersistence controller plus synthetic in-memory writer, typed event-driven state and owned composited failure facts. Existing-API malformed/partial launch controls preregistered before candidate; no new normal preferences, native action, provider or release authority. Implementation and bounded native acceptance remain pending."
+    at = "2026-10-24T19:15:43.175151Z"
+
+  [[mission.comment]]
+    text = "2026-10-25 first S1 driver slice qualified: original missing-control REDs and R1-R3 compiler/instrument failures retained; manual-clock omission really publishes early and matching399+1ms preserves native binding/store boundaries without wall-time claim. R4 proofs remain historical7660. Current0df union R5 exact95PASS, no skips/drift/deadline; new private Debug opposite78/positive0, same generation, two-to-three snippets with one in-memory write and two independently reviewed600x520 originals. Bounded owner observations unchanged, no full-window/HID/disk-write guarantee. Actual arm64 Release build882.84s/exit0 and sameMake absence gatePASS, zero reserved symbols/marker; real compiled11-symbol leak rejected before scaling. No whole Release XCTest/universal or installed-driver claim. Subsequentd906 metadata/browser-only adoption preserved every1027 compiled input. Normal sourcecommit/hooks, reviewed Make pin pass, integration and delivery pending; parent and broader browser/migrations remain open. Design task closes against ancestor114c677bd, not inferred newimplementation."
+    at = "2026-10-25T08:16:48Z"
 # <<< commandem roadmap <<<

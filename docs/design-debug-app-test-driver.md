@@ -4,7 +4,12 @@ mission_id: m-3997af8e
 
 # Shared DEBUG app test driver: architecture and existing seam inventory
 
-Status: DESIGN ONLY. No production implementation, tests, native run, owner data or provider call is included. This document and its roadmap record are the proposed design deliverable. The current S1 native candidate remains separate.
+Status: The approved first S1 snippets slice is locally qualified on the reviewed
+0df0aaeae source union: 95 exact methods, an actual private Debug app sample and
+a bounded arm64 Release artifact gate with a compiled negative control passed.
+Normal source-commit hooks, integration and installation remain pending. The
+dated acceptance below bounds these claims; the original design inventory is
+historical.
 
 ## Trigger and mechanism
 
@@ -114,10 +119,121 @@ Release absence needs a real gate, not an environment convention. Compile every 
 
 Detailed file:line inventory, exact source-reference hashes, proposed controls and limits are retained under support-relative `orchestration/evidence/codex-settings-autosave-s1-20261024/test-driver-design/author-c/INVENTORY_AND_ACCEPTANCE.json`. S1 candidateR1 is107PASS1FAIL: ProfileBlur remains under diagnosis, and the existing clipped profile avatar row is a separate coordinator-confirmed follow-up. This document does not certify S1 green or all four images clean.
 
-Implementation remains unapproved. Before source work, select one concrete
+The original implementation gate is preserved here for context. Only the first S1 snippets slice is now approved. Before accepting any further slice, select one concrete
 vertical slice and preregister the exact positive, wrong-owner, omitted-action,
 incomplete-state, cancelled, compositor-incomplete and Release-leak controls.
 A source-guard scan is useful but insufficient alone. The Release build check
 needs a known-positive Debug witness and an injected unguarded fixture that
 actually makes the checker fail. Test actions remain unavailable in ordinary
 launches and cannot mutate owner preferences or authorize provider work.
+
+
+## 2026-10-24 first slice: the installed snippets controller
+
+The coordinator approved S1 snippets first, Guided after its new-project-open
+unit lands, then Operation Preview after A1. S1 runtime `4da07db7` and its
+source-faithful docs `7660af9f` are integrated prerequisites, not an installed-app
+claim. The independent source packets and preregistration are retained under
+support-relative `orchestration/evidence/codex-app-test-driver-s1-20261024`.
+
+The first scenario is `s1-snippets-add-v1`, available only in DEBUG. It requires
+both `COMMANDEM_DEBUG_APP_TEST_DRIVER_SCENARIO` and
+`COMMANDEM_DEBUG_APP_TEST_DRIVER_ROOT`, an exact private marker, owned private
+HOME/CFFIXED/TMP/support/output directories and disabled dotenv before app
+construction. Absent request continues the existing normal/private startup.
+Malformed or partial requests refuse before either app constructor. These
+conditions apply to a synthetic test fixture, not to owner Settings or provider
+permissions; no new user-facing privacy gate is introduced.
+
+The fixture hosts the actual `PromptSnippetsSettingsSection` in its own sheet.
+A DEBUG-only local native attachment reports the section's installed
+`StateObject`, exact child window and retirement. One closed `snippets.add`
+action calls that instance's existing controller method. A supplied in-memory
+store starts with two synthetic rows and must accept exactly one write to
+three. The registry requires matching owner, window, sheet and generation;
+it subscribes before dispatch and reads fresh state after pre-change
+publication. Completed phase receipts require the initial mounted generation
+at both endpoints, Saved current revision, writer acceptance and owned teardown.
+This is controller-seam action delivery, not a native Add-button click or a
+full assembled Settings-window claim.
+
+One deadline per waiting phase and coalesced event-driven reads replace
+recurring readiness polling. A deadline determines the eventual verdict; it
+cannot preempt arbitrary synchronous work blocking MainActor. Duplicate IDs,
+missing actions/state, detached or replaced owners, stale callbacks, writer
+failure, cancellation and incomplete teardown cannot certify completion.
+
+Each run attempts explicit owned-sheet captures before and after the action,
+or at failure. A capture fact includes source, completeness and SHA256;
+view-hierarchy fallback is not compositor acceptance. An action failure stays
+primary through later capture or cleanup. Fixed bounded `receipt.json` contains
+only schema, named action/scenario/phase, closed reasons, aggregate state,
+generation and image hashes. It contains no snippets, titles, IDs or paths.
+Saved means the synthetic writer accepted the value, not durable disk storage.
+
+The delegated artifact gate consumes already-built executables and performs
+no implicit build, launch, signing or install:
+
+```sh
+make test-driver-release-absence \
+  TEST_DRIVER_DEBUG_BINARY=/private/path/to/Debug/CommandemMenuBar \
+  TEST_DRIVER_RELEASE_BINARY=/private/path/to/Release/CommandemMenuBar
+```
+
+The same bounded Mach-O checker requires a distinct, nonempty Debug artifact
+with the reserved marker and defined driver-family symbols, then refuses
+reserved live environment/marker bytes or defined driver-family symbols in
+any Release slice. Source filename metadata alone is not a code leak. This is
+a bounded namespace/symbol check, not proof about stripped or renamed arbitrary
+code. A real private Debug positive, actual Release build, and a referenced
+compiled misplaced-guard negative checked by this same target are mandatory
+separate qualification. Fabricated Python Mach-O fixtures qualify parser
+logic only. No such native acceptance is inferred from their passing tests.
+
+The baseline ran on unchanged production `7660af9f`: all three methods
+completed, with two intended refusal failures/four assertions and one healthy
+ordinary-startup pass. Source pins and owned-process termination matched.
+Candidate qualification selects 95 methods across nine existing/new classes;
+actual results and any invalid/failed runs must be retained before READY.
+The coordinator owns native admission, merge-batch full Swift/live snapshots,
+main integration, installation and publication. This source adds no provider,
+credential, owner-store, global input or owner-window authority.
+
+## 2026-10-25 first-slice qualification on the current source union
+
+This dated acceptance supersedes the qualification-pending status for the
+approved S1 snippets slice only. Earlier R1-R3 negative or invalid runs remain
+retained with their original verdicts; R3's wall-clock admission did not certify
+the intended timing boundary. The real omission/candidate sample subsequently
+qualified the existing injected clock at 399+1 ms, preserving native binding and
+store witnesses without a wall-clock latency claim. R4's 95-method and private
+app results remain historical evidence on 7660af9f. They were not restamped onto
+the source union with the newly landed project-opening work.
+
+R5 separately qualified the reviewed 1,027-input union based on 0df0aaeae. All
+95 preregistered methods completed exactly once and passed, with no skips,
+recorded source drift or deadline; the native invocation exited 0 in 467.864 s.
+A fresh private Debug artifact then refused the incomplete request with exit 78
+and completed the admitted scenario with exit 0. The actual mounted generation
+moved from two saved synthetic snippets to three, revision 0 to 1, with exactly
+one accepted in-memory write and owned teardown. Both physical original
+600-by-520 compositor images were independently reviewed: Review and Verify
+remain readable, and the completed image adds New snippet and Saved. This is
+the small mounted section and controller seam, not a native button click,
+full Settings window or durable disk write. Recorded bounded owner file/process
+observations were unchanged; they do not prove universal or transient isolation.
+
+The actual arm64 Release build completed with exit 0 in 882.84 s under the same
+source freeze. The same Make/checker gate passed the real Debug positive with
+2,795 defined driver-family symbols and rejected an actually compiled misplaced-
+guard executable containing 11 such symbols. Against the real Release artifact,
+it passed with zero defined driver-family symbols and no reserved marker or
+environment namespace. Fresh independent hashing and Mach-O readback confirmed
+those retained results. This is a bounded namespace/defined-symbol check, not
+proof about arbitrary stripped or renamed code. Fabricated parser fixtures
+remain structural evidence, separate from the compiled negative. No app binary
+was executed by this Release check, and no whole Release XCTest or universal-
+architecture certification follows. Normal source-commit hooks, integration,
+installation and broader UI acceptance remain separate steps.
+
+After qualification, this workbench adopted d9065507148d4d629a03ae862bdccaf90a211ffd. The incoming changes affected metadata and browser JavaScript; all 1,027 frozen source inputs remained byte-identical. This source-equivalence check supports transfer of the prior compiled-code evidence to the adopted union. It is not a repeated native, private-app or Release run; normal source-commit hooks, integration and installation remain pending.

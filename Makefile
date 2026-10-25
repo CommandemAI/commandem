@@ -836,3 +836,20 @@ check-contract-clients:
 	@python3 scripts/check_contract_clients.py
 
 generate-clients: generate-contract-ts generate-contract-kotlin generate-contract-cs
+
+# Read-only gate for explicitly supplied, separately built app executables.
+# Debug must contain the reserved marker and defined driver witness; Release
+# must exclude the live environment namespace and defined driver families.
+# No build, launch, signing, install, or XCTest dependency is implicit here.
+# Actual private Debug scenario and compiled guard-leak control are separate.
+TEST_DRIVER_DEBUG_BINARY ?=
+TEST_DRIVER_RELEASE_BINARY ?=
+.PHONY: test-driver-release-absence
+test-driver-release-absence:
+	@if [ -z "$(TEST_DRIVER_DEBUG_BINARY)" ] || [ -z "$(TEST_DRIVER_RELEASE_BINARY)" ]; then \
+		echo "test-driver-release-absence: supply TEST_DRIVER_DEBUG_BINARY and TEST_DRIVER_RELEASE_BINARY (separately built executables)." >&2; \
+		exit 2; \
+	fi
+	@python3 scripts/check_debug_app_test_driver_absence.py \
+		--debug-binary "$(TEST_DRIVER_DEBUG_BINARY)" \
+		--release-binary "$(TEST_DRIVER_RELEASE_BINARY)" --json
