@@ -476,3 +476,26 @@ during the successful run. The first gallery attempt was refused before those
 checks because inherited external client endpoint variables were set; that
 environment-invalid result is retained, with no product failure inferred.
 No browser navigation or deployment was run.
+
+
+<!-- project-created-open reviewed source: 115f210cea2b8d9abaa76080e01831d1ebe0917c -->
+
+Project creation navigation review against 115f210cea2b8d9abaa76080e01831d1ebe0917c: successful single app creation
+uses the exact returned registration identity, dismisses the wizard and Home,
+and opens the existing saved/default project tab. Delayed arrival has an Open
+recovery action; later explicit navigation cancels automatic opening. CLI-only
+creation does not navigate the desktop. App's passive window fixture and Guided's
+installed-controller seam compile out of Release. Only App/Window/Guided code
+pins advance; existing S1 settings/style pins, 338 surface records, 168 CLI summaries
+and 549 reference identities remain unchanged. The isolated original captures
+qualified the same-window synthetic Home-to-Roadmap handoff, not a native Create
+gesture or provider turn; faint old Home chrome limits them to acceptance media.
+Owner app was absent and bounded defaults/registry observations were unchanged,
+not an OS-level isolation guarantee. No screenshot/media/publication restamp.
+The review date remains October 24, when the frozen source evidence was reviewed;
+the rebased source and documentation gates were rechecked on October 25.
+The canonical environment-unset site-verify gate passed its 98 Python tests,
+JavaScript controls, 41-page reference check, package check and freshness check.
+The separate freshness check and selected handbook/reference e2e tests also passed.
+Browser, Lighthouse and deployment checks were not run. Final installation
+remains a separate recorded step.
