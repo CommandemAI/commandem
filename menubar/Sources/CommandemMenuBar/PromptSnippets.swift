@@ -157,10 +157,20 @@ final class PromptSnippetPersistence: ObservableObject {
 struct PromptSnippetsSettingsSection: View {
     @StateObject private var persistence: PromptSnippetPersistence
     @FocusState private var focused: String?
+    #if DEBUG
+    private var testDriverAttachment: AppTestDriverSnippetAttachment? = nil
+    #endif
 
     init(persistence: PromptSnippetPersistence? = nil) {
         _persistence = StateObject(wrappedValue: persistence ?? PromptSnippetPersistence())
     }
+
+    #if DEBUG
+    init(persistence: PromptSnippetPersistence, testDriverAttachment: AppTestDriverSnippetAttachment) {
+        _persistence = StateObject(wrappedValue: persistence)
+        self.testDriverAttachment = testDriverAttachment
+    }
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -191,6 +201,14 @@ struct PromptSnippetsSettingsSection: View {
                     .buttonStyle(.link)
             }
         }
+        #if DEBUG
+        .background {
+            if let testDriverAttachment {
+                AppTestDriverSnippetMount(persistence: persistence, attachment: testDriverAttachment)
+                    .frame(width: 0, height: 0)
+            }
+        }
+        #endif
         .onChange(of: focused) { old, new in
             if old != nil && old != new { persistence.flush() }
         }
