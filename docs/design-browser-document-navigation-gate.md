@@ -187,8 +187,10 @@ its review-source metadata differ.
 The process naturally returned 0 in 6.323 seconds and joined Node, but the
 original lifecycle grade remains **INVALID**. Its sticky
 `owned_identity_unavailable` uncertainty made `cleanup_pass` and
-`process_delivery_pass` false even though no signals were sent and no remaining
-owned identity was listed at terminal. A later, separate read-only reconciliation
+`process_delivery_pass` false even though the supervisor recorded no cleanup
+signals and no remaining owned identity at terminal. The existing client still
+uses Browser.close followed by conditional TERM/KILL; client-issued signals were
+not separately observed, so this is not a universal no-signals claim. A later, separate read-only reconciliation
 observed all 14 originally recorded identities absent with ESRCH, no
 profile-associated processes, and no signals. That later observation describes
 absence at its own time; it does not erase the earlier uncertainty, repair the
