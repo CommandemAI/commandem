@@ -2448,14 +2448,14 @@ struct CommandemWindowView: View {
 
 #if DEBUG
     /// Read-only endpoint. In particular, never allocate viewState/chat here.
-    private func recordGuidedAppTestDriverState(_ command: String) {
+    private func recordGuidedAppTestDriverState(_ command: String, observation: GuidedAppTestDriverSlice.CommandObservation? = nil) {
         guard GuidedAppTestDriverSlice.enabled else { return }
         guard let window = GuidedAppTestDriverSlice.boundWindow(generation: guidedAppTestDriverGeneration) else { return }
         let resolved = resolvedPrimaryProject
         let state = selection.flatMap {
             chatRegistry.existingViewState(key: ChatRegistry.storageKey(for: $0, secondary: false))
         }
-        GuidedAppTestDriverSlice.receive(.init(
+        let snapshot = GuidedAppTestDriverSlice.StateSnapshot(
             generation: guidedAppTestDriverGeneration,
             windowNumber: window.windowNumber,
             selected: GuidedAppTestDriverSlice.identity(name: selection),
@@ -2464,7 +2464,12 @@ struct CommandemWindowView: View {
             notifications: notifCenterActive,
             projectsSidebar: sidebarActivity == .projects,
             sidebarExpanded: !sidebarCollapsed, primaryTab: state?.tab.rawValue,
-            addSheet: showingAdd, guidedSheet: showGuidedNew), command: command, model: model)
+            addSheet: showingAdd, guidedSheet: showGuidedNew)
+        if let observation {
+            GuidedAppTestDriverSlice.receive(snapshot, observation: observation, model: model)
+        } else {
+            GuidedAppTestDriverSlice.receive(snapshot, command: command, model: model)
+        }
     }
 #endif
 
@@ -3975,6 +3980,17 @@ struct CommandemWindowView: View {
             // A top-of-screen app-menu command (CommandemCommands) opened the
             // window; run the named action and clear the one-shot signal.
             guard let cmd else { return }
+#if DEBUG
+            let guidedObservation = GuidedAppTestDriverSlice.captureCommandObservation(
+                command: cmd, requestID: model.createdProjectOpenRequest?.id,
+                readyRequestID: model.createdProjectOpenReady?.requestID,
+                generation: guidedAppTestDriverGeneration, model: model)
+            defer {
+                if let guidedObservation {
+                    recordGuidedAppTestDriverState(cmd, observation: guidedObservation)
+                }
+            }
+#endif
             model.pendingWindowCommand = nil
             switch cmd {
 #if DEBUG

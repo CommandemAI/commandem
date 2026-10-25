@@ -33,6 +33,7 @@ FAKE_BUILD_SH = """#!/bin/sh
 echo "fake build.sh invoked: $*"
 ps -o nice= -p $$ | tr -d ' ' > "$CM_WORKER_ARM/nice_level.txt"
 echo "${COMMANDEM_INSTALL_FROM_WORKTREE:-}" > "$CM_WORKER_ARM/install_env.txt"
+printf '%s\\n' "${COMMANDEM_SWIFT_JOBS:-UNSET}" > "$CM_WORKER_ARM/swift_jobs.txt"
 exit "${CM_WORKER_BUILD_EXIT:-0}"
 """
 
@@ -114,8 +115,18 @@ class MenubarBuildWorkerTests(unittest.TestCase):
         env = dict(self.env)
         if extra_env:
             env.update(extra_env)
-        argv = ["/bin/sh", str(WORKER), str(self.root), str(self.lockdir),
-                str(self.pending), str(self.log), str(self.shafile),
+        # Source the unchanged worker with its ten normal positional arguments.
+        # The worker prepends system PATH, so executable PATH stubs would not
+        # prevent real service/notification calls. Shell functions do.
+        launchctl_calls = self.arm / "launchctl.stub.calls"
+        before_calls = launchctl_calls.read_text().splitlines() if launchctl_calls.exists() else []
+        service_stubs = (
+            'launchctl() { printf "%s\\n" "$*" >> "$CM_WORKER_ARM/launchctl.stub.calls"; return 0; }; '
+            'osascript() { printf "%s\\n" "$*" >> "$CM_WORKER_ARM/osascript.stub.calls"; return 0; }; '
+            'worker_source="$1"; shift; . "$worker_source"'
+        )
+        argv = ["/bin/sh", "-c", service_stubs, "worker-private-fixture", str(WORKER),
+                str(self.root), str(self.lockdir), str(self.pending), str(self.log), str(self.shafile),
                 str(self.failed), str(self.buildtree), str(self.appfailed),
                 env["HOME"], "com.commandem.menubar-build-test"]
         start = time.monotonic()
@@ -123,11 +134,37 @@ class MenubarBuildWorkerTests(unittest.TestCase):
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               timeout=timeout)
         elapsed = time.monotonic() - start
+        self.assertTrue(launchctl_calls.exists(), "service stub was not delivered")
+        self.assertEqual(launchctl_calls.read_text().splitlines(),
+                         before_calls + ["remove com.commandem.menubar-build-test"])
         return proc, elapsed
 
     def pgrep_calls(self):
         calls_file = self.arm / "pgrep.calls"
         return calls_file.read_text().splitlines() if calls_file.exists() else []
+
+    # ---- Native auto-install must use the fixed two-job policy ----
+
+    def test_fixed_two_jobs_when_unset(self):
+        self.assertNotIn("COMMANDEM_SWIFT_JOBS", self.env)
+        proc, _ = self.run_worker(self.sha1, running=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode())
+        self.assertEqual((self.arm / "swift_jobs.txt").read_text().strip(), "2",
+                         "WORKER_FIXED_JOBS_MISSING unset")
+        self.assertEqual((self.arm / "nice_level.txt").read_text().strip(), "10")
+        self.assertEqual((self.arm / "install_env.txt").read_text().strip(), "1")
+        self.assertEqual(self.shafile.read_text().strip(), self.sha1)
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(len(self.pgrep_calls()), 1)
+
+    def test_fixed_two_jobs_overrides_inherited_value(self):
+        proc, _ = self.run_worker(
+            self.sha1, running=False, extra_env={"COMMANDEM_SWIFT_JOBS": "7"})
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode())
+        self.assertEqual((self.arm / "swift_jobs.txt").read_text().strip(), "2",
+                         "WORKER_FIXED_JOBS_MISSING inherited")
+        self.assertEqual(self.shafile.read_text().strip(), self.sha1)
+        self.assertFalse(self.pending.exists())
 
     # ---- Change A: load wait proportionate to an actual running build ----
 
@@ -206,6 +243,9 @@ class MenubarBuildWorkerTests(unittest.TestCase):
         log = self.log.read_text()
         self.assertIn("exit=17", log)
         self.assertTrue(self.failed.exists())
+        notification_calls = (self.arm / "osascript.stub.calls").read_text().splitlines()
+        self.assertEqual(len(notification_calls), 1, "failure notification stub was not delivered once")
+        self.assertIn('display notification "menubar build FAILED', notification_calls[0])
 
 
 if __name__ == "__main__":

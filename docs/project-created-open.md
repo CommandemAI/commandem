@@ -100,9 +100,36 @@ initialization, diagnosed failures retain their evidence, and the action,
 assertion and timing bounds remain unchanged. The normal hook must verify
 this fixture correction before accepting the commit.
 
-Isolated host live acceptance remains pending. Its bounded before/after checks
-must observe the owner's defaults, registry inventory and running-app identity
-unchanged; they do not establish a universal OS preference-isolation guarantee.
-The live case exercises a synthetic in-memory handoff, while mounted fake-CLI
-tests cover creation and completion. No installation, native Create gesture or
-running-app delivery is claimed by this document.
+The isolated assembled-window check subsequently qualified the bounded handoff.
+The same native window and generation moved from Home to the exact synthetic
+project's Roadmap, and the sidebar visibly selected that project. Both original
+composited captures met the completeness floor. Independent review confirmed
+the visible destination; faint old Home text remained behind the upper chrome,
+so these are acceptance evidence rather than clean publication images. The
+fixture pins a synthetic non-Chat default and does not certify every saved-tab
+combination, a native Create gesture or a provider call.
+
+Earlier live attempts are retained as negative results. Apple-valid plist XML
+failed Python's strict parser, and Foundation used the system `/tmp` alias for
+owned `/private/tmp` directories. The external launcher now uses Apple's parser
+and proves the two path spellings identify the same private directories; the
+app's admission guards stayed unchanged. A separate record command could miss
+the existing window command handler. The DEBUG observer now captures its nonce
+and exact request identity before that same handler consumes the action and
+records state afterward. Six new controls plus seven existing capture controls
+passed. Two fixed render settles account for the existing Home transition;
+they do not retry the handoff or widen its deadline.
+
+The accepted live process exited naturally, made three closed read-only startup
+CLI calls and dispatched no creation command. Bounded defaults and registry-file
+observations were unchanged. The owner's app was absent before and after this
+run; an earlier stale-PID admission stopped before launching anything. These
+observations do not establish an OS-wide isolation guarantee. Installation and
+the owner's next app launch remain separate delivery steps.
+
+The automatic install worker did not previously carry a two-job cap into its
+launchd-owned build. Two fake-tool controls reproduced that missing cap while
+six existing controls stayed healthy; all eight passed with an explicit
+`COMMANDEM_SWIFT_JOBS=2` on the worker's existing build invocation. The test
+worker stubs both service removal and notification calls, so its failure arm
+does not invoke real launchd or AppleScript actions.
