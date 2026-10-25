@@ -55,6 +55,7 @@ struct GuidedNewView: View {
     private let fixtureRegistrationReady: Bool
 #if DEBUG
     private var fixtureCreationProbe: GuidedCreationFixtureProbe? = nil
+    private var fixtureParentDirectory: String? = nil
 #endif
 
     init(model: CommandemModel, fixtureBlueprints: [GuidedBlueprint]? = nil,
@@ -97,6 +98,7 @@ struct GuidedNewView: View {
          model: CommandemModel, fixtureBlueprints: [GuidedBlueprint],
          fixtureStep: Step, fixtureSelection: String?, fixtureName: String,
          fixtureBrief: String = "", privateDemoParentDirectory: String? = nil,
+         fixtureParentDirectory: String? = nil,
          onCreated: ((CreatedProjectOpenTarget) -> Void)? = nil) {
         self.init(model: model, fixtureBlueprints: fixtureBlueprints,
                   fixtureStep: fixtureStep, fixtureSelection: fixtureSelection,
@@ -104,6 +106,7 @@ struct GuidedNewView: View {
                   privateDemoParentDirectory: privateDemoParentDirectory,
                   onCreated: onCreated)
         self.fixtureCreationProbe = fixtureCreationProbe
+        self.fixtureParentDirectory = fixtureParentDirectory
         _brief = State(initialValue: fixtureBrief)
     }
 #endif
@@ -521,6 +524,11 @@ struct GuidedNewView: View {
     // The effective parent dir: the pref, trailing slash trimmed; an emptied
     // pref falls back to the ~/Code default rather than creating at "/".
     private var effectiveParentDir: String {
+#if DEBUG
+        // A supplied invalid fixture parent never falls through to the gallery's
+        // historical display-only developer path. Creation admission refuses it.
+        if let fixtureParentDirectory { return fixtureParentDirectory }
+#endif
         if let privateCreation { return privateCreation.directory }
         if isFixture { return "/Users/dev/Workspaces" }
         var p = parentDir.trimmingCharacters(in: .whitespaces)
@@ -548,10 +556,16 @@ struct GuidedNewView: View {
         }
     }
     private var dirExists: Bool {
+#if DEBUG
+        if !fixtureParentAdmitted { return true }
+#endif
         if let privateCreation, !privateCreation.parentIsValid { return true }
         return nameValid && FileManager.default.fileExists(atPath: projectDir)
     }
     private var describeReady: Bool {
+#if DEBUG
+        if !fixtureParentAdmitted { return false }
+#endif
         if let privateCreation, !privateCreation.allows(blueprint: selected) { return false }
         return nameValid && !dirExists
             && GuidedCreationPlan.isDescriptionReady(blueprint: selected, brief: brief)
@@ -603,10 +617,25 @@ struct GuidedNewView: View {
         }
     }
 
+#if DEBUG
+    private var fixtureParentAdmitted: Bool {
+        guard let fixtureParentDirectory else { return true }
+        guard isFixture, let fixtureCreationProbe else { return false }
+        return GuidedAppTestDriverSlice.admitsCreationParent(fixtureParentDirectory,
+                                                             probe: fixtureCreationProbe)
+    }
+#endif
+
     // MARK: create (the sequential shell steps)
 
     private func createProject() async {
         guard !creating, !finished else { return }
+#if DEBUG
+        guard fixtureParentAdmitted else {
+            progress = [GuidedStepItem(label: "Create project", state: .fail("Invalid private fixture parent."))]
+            return
+        }
+#endif
         creating = true
         progress = []
         defer { creating = false }
@@ -639,11 +668,11 @@ struct GuidedNewView: View {
                 guard await runStep("Attach the design and stage the build task", args) != nil else { return }
             case .render(let args):
                 guard let task = await runStep(
-                    "Write the build plan from the \(GuidedBlueprint.prettyTitle(for: type)) starter", args) else { return }
+                    "Prepare the build task from the \(GuidedBlueprint.prettyTitle(for: type)) starter", args) else { return }
                 renderedTask = task
             case .enqueue(let project):
                 guard await runStep("Stage the build task (nothing runs yet)",
-                                    ["enqueue", project, renderedTask]) != nil else { return }
+                                    ["enqueue", project, GuidedCreationPlan.withRoadmapFirstInstructions(renderedTask)]) != nil else { return }
             }
         }
 
@@ -652,7 +681,8 @@ struct GuidedNewView: View {
                     : plan.creationOnly ? "Created \(name). Ready for Files and Chat."
                                         : "Staged the \(name) build. Approve it from Command Center.")
         if privateCreation == nil {
-            onCreated?(.successfulCreation(directory: projectDir, name: name))
+            onCreated?(.successfulCreation(directory: projectDir, name: name,
+                postOpenHint: plan.creationOnly ? nil : .buildTaskStaged))
             dismiss()
         }
     }
@@ -951,8 +981,9 @@ struct GuidedCreationPlan: Equatable {
             result.append(.quality(["health", name, "--apply"]))
             let trimmedBrief = brief.trimmingCharacters(in: .whitespacesAndNewlines)
             if let ref = designRef {
-                let goal = trimmedBrief + "\n\nFollow the \(blueprint) starter blueprint conventions: "
-                    + "run `commandem recipe show \(blueprint)` for the full quality bar."
+                let goal = Self.withRoadmapFirstInstructions(trimmedBrief
+                    + "\n\nFollow the \(blueprint) starter blueprint conventions: "
+                    + "run `commandem recipe show \(blueprint)` for the full quality bar.")
                 result.append(.design(["design", name, ref, "--goal", goal]))
             } else {
                 result.append(.render(["recipe", "run", blueprint, name, trimmedBrief]))
@@ -960,6 +991,16 @@ struct GuidedCreationPlan: Equatable {
             }
         }
         actions = result
+    }
+
+    /// Delivered task instructions only. Setup still stages plan-only work;
+    /// this helper neither edits a roadmap nor grants execution authority.
+    static func withRoadmapFirstInstructions(_ task: String) -> String {
+        task + "\n\n" + [
+            "During planning, propose concrete Missions and tasks with acceptance criteria and a commandem.toml roadmap diff; do not edit project files.",
+            "After explicit approval, persist the reviewed roadmap before feature implementation.",
+            "Do not automatically start or approve agent work.",
+        ].joined(separator: "\n")
     }
 
     static func isDescriptionReady(blueprint: String?, brief: String) -> Bool {

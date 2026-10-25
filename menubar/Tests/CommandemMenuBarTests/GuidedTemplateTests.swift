@@ -62,7 +62,7 @@ final class GuidedTemplateTests: XCTestCase {
             .create(["new", "/tmp/site", "--template", "astro"]),
             .quality(["health", "site", "--apply"]),
             .design(["design", "site", "/tmp/mockup.html", "--goal",
-                     "A page\n\nFollow the site-landing starter blueprint conventions: run `commandem recipe show site-landing` for the full quality bar."]),
+                     "A page\n\nFollow the site-landing starter blueprint conventions: run `commandem recipe show site-landing` for the full quality bar.\n\nDuring planning, propose concrete Missions and tasks with acceptance criteria and a commandem.toml roadmap diff; do not edit project files.\nAfter explicit approval, persist the reviewed roadmap before feature implementation.\nDo not automatically start or approve agent work."]),
         ])
     }
 

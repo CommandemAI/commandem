@@ -2446,6 +2446,47 @@ struct CommandemWindowView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
+    // Keep the existing sheet's construction out of the body type-check budget.
+    private var observedPendingWindowCommand: String? {
+#if DEBUG
+        return GuidedAppTestDriverSlice.evaluatedPendingWindowCommand(
+            model: model, generation: guidedAppTestDriverGeneration)
+#else
+        return model.pendingWindowCommand
+#endif
+    }
+
+    @ViewBuilder private var guidedCreationSheet: some View {
+#if DEBUG
+        if let fixture = GuidedAppTestDriverSlice.creationFixture(model: model,
+                                                                  generation: guidedAppTestDriverGeneration) {
+            GuidedNewView(fixtureCreationProbe: fixture.probe, model: model,
+                          fixtureBlueprints: [GuidedBlueprint(name: fixture.blueprint,
+                                                             description: "Synthetic starter.")],
+                          fixtureStep: .review, fixtureSelection: fixture.blueprint,
+                          fixtureName: fixture.name, fixtureBrief: fixture.brief,
+                          fixtureParentDirectory: fixture.parentDirectory,
+                          onCreated: guidedCreationCompleted)
+        } else {
+            GuidedNewView(model: model, onCreated: guidedCreationCompleted)
+        }
+#else
+        GuidedNewView(model: model, onCreated: guidedCreationCompleted)
+#endif
+    }
+
+    private func guidedCreationCompleted(_ target: CreatedProjectOpenTarget) {
+#if DEBUG
+        let requestID = model.requestCreatedProjectOpen(target, refresh: false)
+        // Observation only, in the same actor turn as the ordinary callback.
+        // Never publish a second handoff to make a fixture appear delivered.
+        GuidedAppTestDriverSlice.bindCreationRequest(requestID, model: model,
+                                                     generation: guidedAppTestDriverGeneration)
+#else
+        model.requestCreatedProjectOpen(target, refresh: false)
+#endif
+    }
+
 #if DEBUG
     /// Read-only endpoint. In particular, never allocate viewState/chat here.
     private func recordGuidedAppTestDriverState(_ command: String, observation: GuidedAppTestDriverSlice.CommandObservation? = nil) {
@@ -2464,7 +2505,10 @@ struct CommandemWindowView: View {
             notifications: notifCenterActive,
             projectsSidebar: sidebarActivity == .projects,
             sidebarExpanded: !sidebarCollapsed, primaryTab: state?.tab.rawValue,
-            addSheet: showingAdd, guidedSheet: showGuidedNew)
+            addSheet: showingAdd, guidedSheet: showGuidedNew,
+            hasAction: model.flashAction != nil,
+            actionTitle: GuidedAppTestDriverSlice.actionTitle(model.flashAction?.title),
+            notice: GuidedAppTestDriverSlice.notice(model.toast))
         if let observation {
             GuidedAppTestDriverSlice.receive(snapshot, observation: observation, model: model)
         } else {
@@ -2495,12 +2539,18 @@ struct CommandemWindowView: View {
     // depend on selection.onChange firing.
     private func receiveCreatedProjectOpen(waiting: Bool) {
         let delivery: CreatedProjectOpenDelivery?
+        let completionRequest: CreatedProjectOpenRequest?
         if waiting {
             guard model.createdProjectOpenRequest != nil else { return }
             delivery = nil
+            completionRequest = nil
         } else {
-            guard let current = model.consumeCreatedProjectOpen() else { return }
+            // consume clears the pending request, so capture its typed hint first.
+            guard let request = model.createdProjectOpenRequest,
+                  let current = model.consumeCreatedProjectOpen(),
+                  current.requestID == request.id else { return }
             delivery = current
+            completionRequest = request
         }
         // A cancelled/stale command cannot hide a later user-selected Home.
         showingAdd = false
@@ -2510,7 +2560,7 @@ struct CommandemWindowView: View {
         settingsActive = false
         notifCenterActive = false
         openSidebarActivity(.projects)
-        guard let delivery else { return }
+        guard let delivery, let completionRequest else { return }
         // Cache miss resolves existing primary-tab precedence; cached state
         // is retained, as with ordinary project navigation.
         _ = chatRegistry.viewState(for: delivery.project.name)
@@ -2518,7 +2568,7 @@ struct CommandemWindowView: View {
         // Use the existing saved/default pane machinery. No creation-specific
         // Files/Chat override and no fuzzy name lookup.
         restoreOrDefaultPanes()
-        model.flash("Opened \(delivery.project.name) (just created or registered)")
+        model.showCreatedProjectOpenCompletion(delivery, request: completionRequest)
     }
 
     private func statusToast(_ message: String) -> some View {
@@ -3360,9 +3410,7 @@ struct CommandemWindowView: View {
                 ImportProjectsSheet(commandemPath: model.commandemPath, model: model)
             }
             .sheet(isPresented: $showGuidedNew) {
-                GuidedNewView(model: model, onCreated: { target in
-                    model.requestCreatedProjectOpen(target, refresh: false)
-                })
+                guidedCreationSheet
             }
             .sheet(isPresented: $showPalette) {
                 CommandPaletteView(model: model, selection: userProjectSelection,
@@ -3976,7 +4024,15 @@ struct CommandemWindowView: View {
             model.pendingMonitor = false
             showMonitor = true
         }
-        .onChange(of: model.pendingWindowCommand) { cmd in
+        .onChange(of: observedPendingWindowCommand) { cmd in
+#if DEBUG
+            let pendingHandler = GuidedAppTestDriverSlice.beginPendingCommandHandler(
+                model: model, generation: guidedAppTestDriverGeneration, command: cmd)
+            defer {
+                GuidedAppTestDriverSlice.endPendingCommandHandler(pendingHandler,
+                    model: model, generation: guidedAppTestDriverGeneration, command: cmd)
+            }
+#endif
             // A top-of-screen app-menu command (CommandemCommands) opened the
             // window; run the named action and clear the one-shot signal.
             guard let cmd else { return }
@@ -4010,7 +4066,16 @@ struct CommandemWindowView: View {
             case "chatTab:prev": cycleChatTab(-1)
             case "chatTab:next": cycleChatTab(1)
             case "project:prev": stepSelection(-1)
-            case "guidedNew": showGuidedNew = true
+            case "guidedNew":
+#if DEBUG
+                GuidedAppTestDriverSlice.observeGuidedNewCommand(model: model, generation: guidedAppTestDriverGeneration,
+                                                                 presented: showGuidedNew, before: true)
+#endif
+                showGuidedNew = true
+#if DEBUG
+                GuidedAppTestDriverSlice.observeGuidedNewCommand(model: model, generation: guidedAppTestDriverGeneration,
+                                                                 presented: showGuidedNew, before: false)
+#endif
             case "allGraph": showAllGraph = true
             case "usage": showUsage = true
             case "health", "monitor:projects": openMonitor(.projects)

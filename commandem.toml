@@ -23875,7 +23875,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-1dc4677f"
   title = "Open newly created projects directly in their project detail"
-  status = "done"
+  status = "now"
   note = "Owner priority 2026-10-24: successful New Project and single-folder registration must dismiss Command Center and select the exact created project on its default tab. Source trace: wizard final success has no navigation callback; Add dismisses without navigation; Home closes only on changed selection; registry retry is count-only and unbounded. Scope approved by coordinator be458f45: complete-success handoff, exact root/name, event-driven bounded 10s request, actionable Open timeout, failure stays wizard, no body modifiers or hot AppStorage; multi-import opens none with summary; existing re-register/repoint unchanged. Release build and host live-window acceptance required."
   issue = 0
 
@@ -23888,6 +23888,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-7f1c7c00"
     title = "Ship structured add JSON identity ahead of native exact-project navigation, preserving plain output and command disclosures"
     done = true
+
+  [[mission.task]]
+    id = "t-c1ca98fe"
+    title = "Preserve the staged planning approval action after successful project creation and exact-project navigation"
 
   [[mission.comment]]
     text = "Actual unchanged-source baseline: model/drop controls 3 healthy PASS and named CREATED_PROJECT_HANDOFF_MISSING after fake add/status canonical-name/root delivery. Both mounted Guided controls were INVALID at an unphased delivery admission, so wizard completion/dismissal is not yet a qualified RED. Six methods executed; natural exit 1, source freeze unchanged; retained baseline-native-r1 RESULT/raw. Coordinator admitted one phase-labelled failed-create diagnostic with the same bounds/action and retained owned evidence; no product treatment or retry before that conviction."
@@ -23924,6 +23928,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-25 local delivery qualified: create/single-add exact-identity opening, event-driven 10s wait and Open recovery landed with reviewed docs at0df0aaeae. One standard automatic App install and one universal CLI install completed; installed131-entry App matches actual worker, persistent signing and ARM audit pass, both CLI slices bind0df. All1429 compiled inputs and5866 tracked worker blobs are unchanged; two preexisting untracked Android IDE files are preserved. Original verifier negatives remain: whole-worker-clean admission and stale primary packaged App; supplemental actual-producer proof passes. Owner app PID/birth and foreign guides observed unchanged; no relaunch. Historical108 matching methods,13 observation controls, rebased Release/DEBUG-absence proof and two synthetic Home-to-Roadmap originals retain their stated limits, including faint Home residue; no native Create gesture, provider turn or full-current-Swift certification. Source push is undergoing ordinary pre-push Go gate; no remote acceptance claimed here."
     at = "2026-10-25T07:14:37Z"
+
+  [[mission.comment]]
+    text = "Owner reports a newly created project is not developing its roadmap. Source review convicts a navigation regression: successful coding creation dismisses the wizard containing Open Command Center, then the generic opened-project flash clears the staged-task notice. Restore a persistent explicit review action through the existing exact-project handoff without starting or approving work. The health placeholder and missing roadmap-first recipe requirement are separate source-backed gaps; the specific owner project is not yet identified. RED-first current-API acceptance and negative controls are pending."
+    at = "2026-10-25T09:16:53Z"
+
+  [[mission.comment]]
+    text = "Roadmap onboarding baselines now qualified: actual mounted enqueue and pure design-goal construction each lack the explicit roadmap-first contract, with creation-only healthy; isolated actual Window coding pipeline delivers all four steps and selects the new project but loses its staged-work action. Both same-cohort healthy controls pass, owner observations unchanged. Earlier fixture/parser/passive-inventory failures remain INVALID. Reviewed candidate now carries a persistent explicit Command Center review action and the approved planning/approval/roadmap-persistence instructions; it never starts or approves agents. Matching, Release, actual candidate App and delivery remain pending."
+    at = "2026-10-25T12:28:26Z"
+
+  [[mission.comment]]
+    text = "Source-qualified roadmap staging fix: actual input controls found two missing-roadmap-instruction failures; isolated App reproduced the lost staged-work action. Same candidate now passes 74 tests with zero skips, both App admission controls and the coding payload/three-second CTA observation, and a 720.84-second Release build with DEBUG-driver absence and a compiled failure control. Real provider roadmap quality is untested; normal integration, full-batch coverage and installed delivery remain pending."
+    at = "2026-10-25T13:24:57Z"
 
 [[mission]]
   id = "m-3997af8e"

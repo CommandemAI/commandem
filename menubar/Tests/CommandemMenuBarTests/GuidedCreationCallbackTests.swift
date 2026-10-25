@@ -241,6 +241,95 @@ final class GuidedCreationCallbackTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
     }
+    // Named invalid prerequisites throw before the policy assertion. A broken
+    // fixture/delivery must never also emit the intended semantic RED.
+    private struct RoadmapFirstAdmissionError: Error, CustomStringConvertible {
+        let criterion: String
+        var description: String { "INVALID_ROADMAP_FIRST_" + criterion }
+    }
+    private func requireRoadmapFirstAdmission(_ admitted: Bool, _ criterion: String) throws {
+        guard admitted else { throw RoadmapFirstAdmissionError(criterion: criterion) }
+    }
+
+    // Stable delivered-input contract, not generated-roadmap quality or agent behavior.
+    private func assertRoadmapFirstPayload(_ payload: String, reason: String,
+                                          file: StaticString = #filePath, line: UInt = #line) {
+        let required = [
+            "During planning, propose concrete Missions and tasks with acceptance criteria and a commandem.toml roadmap diff; do not edit project files.",
+            "After explicit approval, persist the reviewed roadmap before feature implementation.",
+            "Do not automatically start or approve agent work.",
+        ]
+        XCTAssertTrue(required.allSatisfy { payload.contains($0) }, reason, file: file, line: line)
+    }
+
+    func testCodingEnqueueCarriesRoadmapFirstInstructions() throws {
+        try withWizard(blueprint: "app-cli", brief: "A bounded synthetic tool.") {
+            parent, _, window, ledger, name, _, projectDir, probe in
+            try completed(probe, ledger: ledger, hardCount: 4, statusCount: 1)
+            settleDismissal(parent, window)
+            try requireRoadmapFirstAdmission(!parent.presented && window.attachedSheet == nil,
+                                             "CODING_DISMISSAL")
+            try requireRoadmapFirstAdmission(!parent.callbackReadFailed && parent.targets.count == 1
+                && parent.actionCountsAtCallback == [4], "CODING_CALLBACK_ORDER")
+            let target = parent.targets[0]
+            try requireRoadmapFirstAdmission(target.expectedName == name && target.displayName == name
+                && target.directory == projectDir, "CODING_CALLBACK_IDENTITY")
+            let actual = try hardCalls(ledger)
+            try requireRoadmapFirstAdmission(actual.count == 4, "CODING_BUSINESS_COUNT")
+            try requireRoadmapFirstAdmission(actual[0] == ["new", projectDir, "--template", "go"]
+                && actual[1] == ["health", name, "--apply"]
+                && actual[2] == ["recipe", "run", "app-cli", name, "A bounded synthetic tool."],
+                "CODING_BUSINESS_ARGV_AND_BRIEF")
+            let enqueue = actual[3]
+            try requireRoadmapFirstAdmission(enqueue.count == 3 && enqueue[0] == "enqueue"
+                && enqueue[1] == name, "CODING_ENQUEUE_SHAPE")
+            try requireRoadmapFirstAdmission(enqueue[2].contains("Synthetic planned build task"),
+                                             "CODING_RENDERED_TASK_DELIVERED")
+            let all = try calls(ledger)
+            try requireRoadmapFirstAdmission(!all.contains {
+                ["run", "approve", "runner", "ask", "chat", "conduct", "orchestrate", "autopilot"].contains($0.first ?? "")
+            }, "CODING_FORBIDDEN_AUTOMATIC_DISPATCH")
+            assertRoadmapFirstPayload(enqueue[2], reason: "NEW_PROJECT_ENQUEUE_MISSING_ROADMAP_FIRST_CONTRACT")
+        }
+    }
+
+    func testCreationOnlyDoesNotStageRoadmapOrAgentInstructions() throws {
+        try withWizard { parent, _, window, ledger, name, _, projectDir, probe in
+            try completed(probe, ledger: ledger, hardCount: 1, statusCount: 1)
+            settleDismissal(parent, window)
+            try requireRoadmapFirstAdmission(!parent.presented && window.attachedSheet == nil,
+                                             "CREATION_ONLY_DISMISSAL")
+            try requireRoadmapFirstAdmission(!parent.callbackReadFailed && parent.targets.count == 1
+                && parent.actionCountsAtCallback == [1], "CREATION_ONLY_CALLBACK_ORDER")
+            try requireRoadmapFirstAdmission(parent.targets == [CreatedProjectOpenTarget(
+                directory: projectDir, expectedName: name, displayName: name)],
+                "CREATION_ONLY_CALLBACK_IDENTITY")
+            try requireRoadmapFirstAdmission(try hardCalls(ledger) == [["new", projectDir, "--template", "blank"]],
+                                             "CREATION_ONLY_EXACT_BUSINESS")
+        }
+    }
+
+    func testDesignGoalCarriesRoadmapFirstInstructionsInProductionPlan() throws {
+        // PURE existing production construction only; no mounted design input
+        // seam, fake CLI delivery, provider or file read is claimed.
+        let plan = GuidedCreationPlan(blueprint: "site-landing", name: "synthetic-site",
+            projectDir: "/tmp/synthetic-site", brief: "A bounded synthetic site.",
+            designRef: "/tmp/synthetic-mockup.html")
+        try requireRoadmapFirstAdmission(!plan.creationOnly && plan.actions.count == 3,
+                                         "DESIGN_PLAN_SHAPE")
+        try requireRoadmapFirstAdmission(plan.actions[0] == .create(["new", "/tmp/synthetic-site", "--template", "astro"])
+            && plan.actions[1] == .quality(["health", "synthetic-site", "--apply"]),
+            "DESIGN_CREATE_AND_QUALITY_ARGV")
+        guard case .design(let actual) = plan.actions[2], actual.count == 5,
+              actual[0] == "design", actual[1] == "synthetic-site",
+              actual[2] == "/tmp/synthetic-mockup.html", actual[3] == "--goal" else {
+            throw RoadmapFirstAdmissionError(criterion: "DESIGN_GOAL_ARGV")
+        }
+        try requireRoadmapFirstAdmission(actual[4].contains("A bounded synthetic site.")
+            && actual[4].contains("commandem recipe show site-landing"), "DESIGN_BRIEF_AND_CONVENTIONS")
+        assertRoadmapFirstPayload(actual[4], reason: "NEW_PROJECT_DESIGN_GOAL_MISSING_ROADMAP_FIRST_CONTRACT")
+    }
+
     func testCreateFailureKeepsWizardAndDoesNotPublishTarget() throws {
         try withWizard(failure: "new") { parent, _, window, ledger, _, release, projectDir, probe in
             try releaseRefusal(probe, ledger: ledger, expectedHardCalls: 1, release: release)
@@ -267,12 +356,12 @@ final class GuidedCreationCallbackTests: XCTestCase {
             settleDismissal(parent, window)
             XCTAssertTrue(!parent.presented && window.attachedSheet == nil, "SUCCESSFUL_CALLBACK_CREATION_LEFT_WIZARD_OPEN")
             XCTAssertFalse(parent.callbackReadFailed)
-            XCTAssertEqual(parent.targets, [CreatedProjectOpenTarget(directory: projectDir, expectedName: name, displayName: name)])
+            XCTAssertEqual(parent.targets, [CreatedProjectOpenTarget(directory: projectDir, expectedName: name, displayName: name, postOpenHint: .buildTaskStaged)])
             XCTAssertEqual(parent.actionCountsAtCallback, [4], "Callback must wait for create, quality, render and enqueue")
             XCTAssertEqual(try hardCalls(ledger), [
                 ["new", projectDir, "--template", "go"], ["health", name, "--apply"],
                 ["recipe", "run", "app-cli", name, "A bounded synthetic tool."],
-                ["enqueue", name, "Synthetic planned build task"]])
+                ["enqueue", name, "Synthetic planned build task\n\nDuring planning, propose concrete Missions and tasks with acceptance criteria and a commandem.toml roadmap diff; do not edit project files.\nAfter explicit approval, persist the reviewed roadmap before feature implementation.\nDo not automatically start or approve agent work."]])
             XCTAssertEqual(try calls(ledger).filter { $0 == ["status", "--json"] }.count, 1)
         }
     }
@@ -294,7 +383,7 @@ final class GuidedCreationCallbackTests: XCTestCase {
             XCTAssertEqual(try hardCalls(ledger), [
                 ["new", projectDir, "--template", "go"], ["health", name, "--apply"],
                 ["recipe", "run", "app-cli", name, "A bounded synthetic tool."],
-                ["enqueue", name, "Synthetic planned build task"]])
+                ["enqueue", name, "Synthetic planned build task\n\nDuring planning, propose concrete Missions and tasks with acceptance criteria and a commandem.toml roadmap diff; do not edit project files.\nAfter explicit approval, persist the reviewed roadmap before feature implementation.\nDo not automatically start or approve agent work."]])
         }
     }
     func testPrivateCreationCompletesWithDoneWithoutOrdinaryTargetOrAutoDismiss() throws {
@@ -305,6 +394,46 @@ final class GuidedCreationCallbackTests: XCTestCase {
             XCTAssertEqual(probe.terminalSnapshot?.progress, [.ok])
             XCTAssertEqual(parent.targets, []); XCTAssertTrue(parent.presented); XCTAssertNotNil(window.attachedSheet)
             XCTAssertEqual(try calls(ledger), [["new", projectDir, "--template", "blank"]])
+        }
+    }
+}
+
+// Additional metadata controls reuse the installed callback fixture above.
+// They do not mount the full Window or certify native Create delivery.
+extension GuidedCreationCallbackTests {
+    func testCodingCallbackCarriesStagedHintOnlyAfterSuccessfulStaging() throws {
+        try withWizard(blueprint: "app-cli", brief: "A bounded synthetic tool.", warnQuality: true) {
+            parent, _, window, ledger, name, _, projectDir, probe in
+            try completed(probe, ledger: ledger, hardCount: 4, statusCount: 1)
+            settleDismissal(parent, window)
+            let target = try XCTUnwrap(parent.targets.first)
+            XCTAssertEqual(parent.targets.count, 1)
+            XCTAssertEqual(target.postOpenHint, .buildTaskStaged)
+            XCTAssertEqual(target.expectedName, name)
+            XCTAssertEqual(target.directory, projectDir)
+            XCTAssertEqual(parent.actionCountsAtCallback, [4])
+            XCTAssertFalse(parent.callbackReadFailed)
+            XCTAssertEqual(try hardCalls(ledger), [
+                ["new", projectDir, "--template", "go"], ["health", name, "--apply"],
+                ["recipe", "run", "app-cli", name, "A bounded synthetic tool."],
+                ["enqueue", name, "Synthetic planned build task\n\nDuring planning, propose concrete Missions and tasks with acceptance criteria and a commandem.toml roadmap diff; do not edit project files.\nAfter explicit approval, persist the reviewed roadmap before feature implementation.\nDo not automatically start or approve agent work."]])
+            XCTAssertFalse(parent.presented)
+            XCTAssertNil(window.attachedSheet)
+        }
+    }
+
+    func testWorkspaceAndPrivateCallbacksNeverCarryStagedHint() throws {
+        try withWizard { parent, _, window, ledger, _, _, _, probe in
+            try completed(probe, ledger: ledger, hardCount: 1, statusCount: 1)
+            settleDismissal(parent, window)
+            XCTAssertEqual(parent.targets.count, 1)
+            XCTAssertNil(try XCTUnwrap(parent.targets.first).postOpenHint)
+        }
+        try withWizard(privateMode: true) { parent, _, window, ledger, _, _, _, probe in
+            try completed(probe, ledger: ledger, hardCount: 1, statusCount: 0)
+            XCTAssertTrue(parent.targets.isEmpty)
+            XCTAssertTrue(parent.presented)
+            XCTAssertNotNil(window.attachedSheet)
         }
     }
 }
