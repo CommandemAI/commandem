@@ -512,6 +512,23 @@ final class CommandemModel {
         }
     }
 
+    /// The Window calls this only after consuming the exact request and
+    /// restoring its project panes. This describes staging, never approval.
+    func showCreatedProjectOpenCompletion(_ delivery: CreatedProjectOpenDelivery,
+                                         request: CreatedProjectOpenRequest) {
+        guard delivery.requestID == request.id,
+              case .ready = CreatedProjectOpenResolver.resolve(request.target,
+                                                              projects: [delivery.project]) else { return }
+        if request.target.postOpenHint == .buildTaskStaged {
+            flash("Build task staged. Review it in Command Center.",
+                  actionTitle: "Open Command Center") { [weak self] in
+                self?.pendingWindowCommand = "missionControl"
+            }
+        } else {
+            flash("Opened \(delivery.project.name) (just created or registered)")
+        }
+    }
+
     func expireCreatedProjectOpen(id: UUID, now: TimeInterval) {
         guard let request = createdProjectOpenRequest, request.id == id,
               CreatedProjectOpenResolver.expired(request, now: now) else { return }

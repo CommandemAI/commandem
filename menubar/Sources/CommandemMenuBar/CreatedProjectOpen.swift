@@ -1,22 +1,31 @@
 import Foundation
 
+/// App-internal completion metadata. It is never decoded from a CLI receipt.
+enum CreatedProjectPostOpenHint: Equatable {
+    case buildTaskStaged
+}
+
 struct CreatedProjectOpenTarget: Equatable {
     let directory: String
     let expectedName: String?
     let displayName: String
+    let postOpenHint: CreatedProjectPostOpenHint?
 
     /// Successful `new` uses filepath.Abs with inherited process cwd. Normalize
     /// once at this action boundary, keeping generic request admission absolute.
     /// This does not assert physical/symlink identity.
-    static func successfulCreation(directory: String, name: String) -> Self {
+    static func successfulCreation(directory: String, name: String,
+                                   postOpenHint: CreatedProjectPostOpenHint? = nil) -> Self {
         .init(directory: URL(fileURLWithPath: directory).standardizedFileURL.path,
-              expectedName: name, displayName: name)
+              expectedName: name, displayName: name, postOpenHint: postOpenHint)
     }
 
-    init(directory: String, expectedName: String? = nil, displayName: String) {
+    init(directory: String, expectedName: String? = nil, displayName: String,
+         postOpenHint: CreatedProjectPostOpenHint? = nil) {
         self.directory = directory
         self.expectedName = expectedName
         self.displayName = displayName
+        self.postOpenHint = postOpenHint
     }
 }
 
@@ -70,7 +79,7 @@ enum CreatedProjectOpenResolver {
             return .failure(.invalidExpectedName)
         }
         return .success(.init(directory: root, expectedName: target.expectedName,
-                              displayName: target.displayName))
+                              displayName: target.displayName, postOpenHint: target.postOpenHint))
     }
 
     static func resolve(_ target: CreatedProjectOpenTarget,
