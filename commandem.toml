@@ -22565,6 +22565,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-18 final composition on whole065a plus isolated tooltip/archive units:259 library/221 CLI/6 actual E2E nodes allPASS0FAIL/SKIP, vet/build pass; all source pins exact and owned groups closed. Exact-ID approval explanation CLI remains historical fixed-journal evidence only. Keep actual browser-owner/current-request/reusable-authority task open; no browser or provider permission was exercised. Normal primary integration pending."
     at = "2026-10-18T18:40:04Z"
 
+  [[mission.task]]
+    id = "t-683ad572"
+    title = "Keep the site checker macOS QA launch on the existing mock-keychain convention"
+    done = true
+
+  [[mission.comment]]
+    text = "Owner-reported Chrome keychain popup paused launches; main0df0aae site caller lacks the Mac mock-keychain switch already present in docs. Chromium upstream selects a fake OSCrypt keychain for that switch, while password-store=basic is not a Mac mitigation. Fresh968 workbench controls reproduced 4 healthy passes and the named missing-switch failure, then all 6 matching controls passed; independent source and Mission review passed. Only the source fix is complete; browser requester, keychain state, installed-branch effect and full browser acceptance remain unproven. Navigation gates, observers, helpers and permission changes are outside this unit; Mission stays NOW."
+    at = "2026-10-25T07:23:04Z"
+
 [[mission]]
   id = "m-73663058"
   title = "Load complete chat sessions lazily from archive storage while scrolling"

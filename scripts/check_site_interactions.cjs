@@ -31,6 +31,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',[
     '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',
     '--disable-background-networking','--remote-debugging-pipe',
+    ...(process.platform==='darwin'?['--use-mock-keychain']:[]),
     '--user-data-dir='+fs.mkdtempSync(path.join(output,'chrome-'))
   ],{stdio:['ignore','ignore','ignore','pipe','pipe']});
   let seq=0,buffer='',session,protocolError,runtimeErrors=[];
