@@ -7,7 +7,8 @@ import XCTest
 final class SettingsSnippetPersistenceBaselineTests: XCTestCase {
     @MainActor
     func testActualSnippetTextDoesNotPublishBeforeDebounceWindow() throws {
-        let fixture = try Fixture()
+        let scheduler = ManualScheduler()
+        let fixture = try Fixture(scheduler: scheduler)
         defer { fixture.close() }
         var publishedTitle: NSTextField?
         guard fixture.eventually({ publishedTitle = fixture.titleField(); return publishedTitle != nil }) else {
@@ -17,21 +18,29 @@ final class SettingsSnippetPersistenceBaselineTests: XCTestCase {
         let title = try XCTUnwrap(publishedTitle, "INSTRUMENT_INVALID: admitted Title field disappeared")
         let initial = PromptSnippetStore.load()
         guard initial == fixture.seed else { XCTFail("INSTRUMENT_INVALID: synthetic initial rows unavailable"); return }
-        let started = ProcessInfo.processInfo.systemUptime
+        // Native editing/layout can dispatch unrelated work for longer than a
+        // wall-clock window. Drive the existing injected autosave clock; keep
+        // real native bindings and pump queued writes before observing stores.
         try fixture.edit(title, text: "Synthetic alpha")
+        guard fixture.eventually({ fixture.persistence.controller.draft.first?.title == "Synthetic alpha" }) else {
+            XCTFail("INSTRUMENT_INVALID: first native edit did not reach installed controller draft")
+            return
+        }
+        scheduler.advance(by: 0.08)
         fixture.pump(seconds: 0.08)
         let afterA = PromptSnippetStore.load()
         try fixture.edit(title, text: "Synthetic beta")
-        fixture.pump(seconds: 0.08)
-        let afterB = PromptSnippetStore.load()
-        let earlyElapsed = ProcessInfo.processInfo.systemUptime - started
-        guard earlyElapsed < 0.4 else {
-            XCTFail("INSTRUMENT_INVALID: early observation exceeded the preregistered400ms window")
+        guard fixture.eventually({ fixture.persistence.controller.draft.first?.title == "Synthetic beta" }) else {
+            XCTFail("INSTRUMENT_INVALID: second native edit did not reach installed controller draft")
             return
         }
-        fixture.window.makeFirstResponder(nil)
+        scheduler.advance(by: 0.399)
+        fixture.pump(seconds: 0.08)
+        let afterB = PromptSnippetStore.load()
+        // No focus-loss flush may mask whether the exact 400ms timer fires.
+        scheduler.advance(by: 0.001)
         guard fixture.eventually({ PromptSnippetStore.load().first?.title == "Synthetic beta" }) else {
-            XCTFail("INSTRUMENT_INVALID: final native edit did not reach actual store")
+            XCTFail("PERSISTENCE_DEBOUNCE_BOUNDARY_MISSING: exact400ms native edit did not reach actual store")
             return
         }
         let final = PromptSnippetStore.load()
@@ -40,9 +49,9 @@ final class SettingsSnippetPersistenceBaselineTests: XCTestCase {
             XCTFail("INSTRUMENT_INVALID: text observer changed another snippet/field")
             return
         }
-        print("S1_SNIPPET_EARLY_PUBLICATION first_changed=\(afterA != initial) second_changed=\(afterB != initial) final_binding_delivered=true")
-        XCTAssertTrue(afterA == initial, "PERSISTENCE_EARLY_PUBLICATION: actual snippet JSON changed during first in-window edit")
-        XCTAssertTrue(afterB == initial, "PERSISTENCE_EARLY_PUBLICATION: actual snippet JSON changed during second in-window edit")
+        print("S1_SNIPPET_EARLY_PUBLICATION first_changed=\(afterA != initial) second_changed=\(afterB != initial) final_binding_delivered=true clock=manual pre_boundary_ms=399 boundary_ms=400 wall_clock_claim=false")
+        XCTAssertTrue(afterA == initial, "PERSISTENCE_EARLY_PUBLICATION: actual snippet JSON changed during first manual-clock in-window native edit")
+        XCTAssertTrue(afterB == initial, "PERSISTENCE_EARLY_PUBLICATION: actual snippet JSON changed before399ms of the second native edit")
     }
 
     @MainActor
@@ -64,6 +73,35 @@ final class SettingsSnippetPersistenceBaselineTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.id)).count, 3)
     }
 
+    /// Same injected nanosecond scheduler boundary used by the controller tests.
+    /// Only this native text-binding test opts in; Add retains the live clock.
+    @MainActor
+    private final class ManualScheduler: SettingsAutosaveScheduling {
+        @MainActor final class Job {
+            let due: Int64
+            let action: @MainActor () -> Void
+            var cancelled = false
+            init(due: Int64, action: @escaping @MainActor () -> Void) {
+                self.due = due; self.action = action
+            }
+        }
+        private var now: Int64 = 0
+        private var jobs: [Job] = []
+        func schedule(after delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> SettingsAutosaveCancellation {
+            let job = Job(due: now + Int64((delay * 1_000_000_000).rounded()), action: action)
+            jobs.append(job)
+            return SettingsAutosaveCancellation { [weak job] in job?.cancelled = true }
+        }
+        func advance(by seconds: TimeInterval) {
+            now += Int64((seconds * 1_000_000_000).rounded())
+            while let index = jobs.firstIndex(where: { !$0.cancelled && $0.due <= now }) {
+                let job = jobs.remove(at: index)
+                job.action()
+            }
+            jobs.removeAll(where: { $0.cancelled })
+        }
+    }
+
     @MainActor
     private final class Fixture {
         let seed: [PromptSnippet]
@@ -71,7 +109,7 @@ final class SettingsSnippetPersistenceBaselineTests: XCTestCase {
         let persistence: PromptSnippetPersistence
         let host: NSHostingView<PromptSnippetsSettingsSection>
 
-        init() throws {
+        init(scheduler: (any SettingsAutosaveScheduling)? = nil) throws {
             let initial = [PromptSnippet(id: "synthetic-snippet-one", title: "Synthetic first", body: "Synthetic local fragment"),
                            PromptSnippet(id: "synthetic-snippet-two", title: "Synthetic second", body: "Synthetic second fragment")]
             let env = ProcessInfo.processInfo.environment
@@ -117,7 +155,7 @@ final class SettingsSnippetPersistenceBaselineTests: XCTestCase {
             }
             _ = NSApplication.shared
             seed = initial
-            let ownedPersistence = PromptSnippetPersistence()
+            let ownedPersistence = PromptSnippetPersistence(scheduler: scheduler)
             persistence = ownedPersistence
             host = NSHostingView(rootView: PromptSnippetsSettingsSection(persistence: ownedPersistence))
             window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 680, height: 720),

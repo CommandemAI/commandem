@@ -15,6 +15,12 @@ enum CommandemEntry {
                                           normal: { CommandemApp.main() },
                                           privateDemo: { PrivateDemoApplication.run(config: $0) })
         } catch {
+            #if DEBUG
+            if let refusal = error as? AppTestDriverConfiguration.Refusal {
+                FileHandle.standardError.write(Data("commandem: app test driver refused: \(refusal.rawValue)\n".utf8))
+                exit(78)
+            }
+            #endif
             let reason = (error as? PrivateDemoConfiguration.Refusal)?.reason ?? "private contract could not be validated"
             FileHandle.standardError.write(Data("commandem: private demo refused: \(reason)\n".utf8))
             exit(78)
@@ -39,8 +45,14 @@ enum PrivateDemoLaunch {
 
     /// Pure dispatch seam: negative controls prove failed admission invokes
     /// neither normal App construction nor the private window constructor.
+    @MainActor
     static func dispatch(environment: [String: String], normal: () -> Void,
                          privateDemo: (PrivateDemoConfiguration) -> Void) throws {
+        #if DEBUG
+        if try AppTestDriverLaunch.dispatchIfRequested(environment: environment, run: {
+            exit(SnippetTestDriverScenario.run(configuration: $0))
+        }) { return }
+        #endif
         switch try selection(environment: environment) {
         case .normal: normal()
         case .privateDemo(let config): privateDemo(config)
