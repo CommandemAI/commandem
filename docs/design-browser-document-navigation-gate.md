@@ -231,3 +231,74 @@ current CSS Color4 sRGB tint and invalid-geometry opposites. Structural, focus,
 overflow, motion and runtime guards are preserved. No stylesheet or icon changed.
 Matching browser acceptance remains pending; the earlier lifecycle-invalid
 diagnostic is not regraded by these fake results.
+
+
+## Current-fixture instrument qualification (2026-10-25)
+
+The first current-fixture matching run remains **FAIL**, not a partial acceptance
+converted into success. It naturally returned 1 in 58.358 seconds: all 28 ordinary
+page/palette/width cases and the planted movement control passed, but the planted
+kind-rail control reported that its mutation did not fail. The original strict
+lifecycle also retained `owned_identity_unavailable`. Source and generated inputs
+were unchanged. Neither this result nor the earlier lifecycle-INVALID historical
+guide diagnostic has been regraded.
+
+The rail failure names an instrument defect. The first rendered storefront
+section contains recipe cards, whose `--k-recipe` equals global `--accent` in
+both palettes. The old planted rule assigned that same accent to the rail, so
+it delivered no color difference. Completed storefront observations show the
+unchanged recipe rail in both palettes. The unchanged actual source arm and
+inspection seam reproduced this failure in two fake controls. A narrow amendment
+now measures the initial rail, admits only a distinct closed RGB literal, and
+checks the inspection's before witness and delivered after color before logging
+the original negative-control result. Six fake controls pass, including refusal
+of an already-identical literal, wrong or missing delivery and a mismatched
+before witness. The ordinary rail assertion, the other planted control, matrix,
+220/240 ms waits and all product CSS remain unchanged. No favicon change was
+convicted or applied.
+
+A separate, prospectively reviewed private supervisor amendment qualifies
+terminal absence for **future runs only**. It grants no additional cleanup or
+signal authority. When the original refusal is exactly
+`owned_identity_unavailable`, Node has joined and no owned survivor is recorded,
+it may retain at most 64 initially uncertain PID records and make one final
+signal-zero probe for each. Every final probe must explicitly return ESRCH for
+the exact same nonempty PID set; overflow, incomplete records, other errors,
+live/unknown results and budget exhaustion still refuse. The original refusal
+and initial observations remain in the receipt alongside the final verdict.
+The 20 ms budget is checked before and after probes; it is **not a hard bound
+on an operating-system syscall**. The amendment passed 24 fake controls and two
+actual terminal controls (a live owned child refused, the same joined child
+explicitly absent admitted). A separate grader passed 25 fake controls, including
+receipt/PID-set/error opposites and rejection of the old cohort identity.
+No physical cause of the earlier libproc/signal-zero uncertainty is established.
+
+The newly frozen current-fixture qualification then naturally returned 0 in
+58.397 seconds within its 240-second process bound. Independent grading records
+all 28 ordinary cases with empty runtime/navigation/target problem arrays and
+both original named planted controls detecting their expected problems. All
+121 pinned inputs, including the 102-file current generated site, remained exact.
+The future-policy receipt retains one initial identity uncertainty and one final
+explicit ESRCH probe, with no overflow or record failure. Node joined, terminal
+errors and observed survivors were empty, and no supervisor cleanup signal was
+recorded. The existing client still uses Browser.close followed by conditional
+TERM/KILL; client-issued signals were not separately observed, so this is not
+a universal no-signals claim. Final ESRCH establishes absence at that terminal
+probe, not a retrospective explanation of the earlier uncertain observation.
+
+The independent verdict and raw receipt hashes are retained in
+`codex-browser-b2-finish-20261025/full-matrix-instrument-qualification-run-r2/INDEPENDENT_GRADE.json`
+and its accompanying Markdown report. Its 32 PNG checks establish exact artifact
+names and IHDR integrity/dimensions, not pixel correctness. The root separately
+viewed only the original dark/1280 and light/390 guide viewport images; that
+limited review found readable prose and the visible hover tint without apparent
+horizontal overflow in those two images. It does not certify all 32 images or
+painted-glyph geometry. `ROOT_PIXEL_REVIEW.json` records that limited scope.
+
+This is local acceptance of this amended instrument and its current interaction
+cohort. It does not deploy a website, qualify mobile rendering or mobile LCP,
+prove that Chrome can never produce a keychain dialog, or confer reusable browser
+authority. The 390-wide cases remain desktop emulation with `mobile=false`.
+Other direct Chrome helpers remain outside this qualification. Earlier runtime
+failures, the unrun icon candidate, the superseded underline assertion and all
+original FAIL/INVALID grades remain available with their original limitations.

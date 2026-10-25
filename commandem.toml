@@ -22611,6 +22611,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-25 checker-only candidate applied after independent source review: unchanged actual inspect has 3 intended semantic RED and 5 healthy; corrected collector/helper passes 41 fake controls including modern sRGB tint, invalid geometry and structural opposites. No CSS/favicon change, no browser treatment acceptance; prior diagnostic lifecycle INVALID retained. Parent and t-80c9b7d2 remain open."
     at = "2026-10-25T08:48:11.106232Z"
 
+  [[mission.comment]]
+    text = "B2 final current-fixture instrument qualification independently PASS: 28 ordinary page/palette/width cases and both planted failure controls; natural0/58.397s within240s,121inputs/102generated files exact. The rail negative was a no-op (recipe rail already equals global accent); unchanged actual arm produced two semantic RED controls, narrow distinct/delivered mutation now has six fake controls and actual negative PASS, no CSS/favicon edits. Future-only private lifecycle receipt preserves initial uncertainty then requires final explicit ESRCH for each bounded recorded PID;24fake/2actual-terminal/25grader controls qualify it. All old FAIL/INVALID results retained; only two original guide images visually reviewed,32header artifacts not whole-site pixel certification. Normal source commit follows; no site deploy, App/CLI install, mobile LCP or universal keychain guarantee."
+    at = "2026-10-25T10:07:12.379290Z"
+
 [[mission]]
   id = "m-73663058"
   title = "Load complete chat sessions lazily from archive storage while scrolling"

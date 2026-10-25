@@ -184,8 +184,12 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       const control=await inspect('.hero .btn',false,'target moved');
       console.log(JSON.stringify({control:'movement rejected',problems:control.problems}));
       await navigate('storefront','dark',1280);
-      await evaluate(`{const s=document.createElement('style');s.textContent='.card:hover{border-left-color:var(--accent)!important}';document.head.appendChild(s);}`);
+      const railBefore=await evaluate(`getComputedStyle(document.querySelector('.card')).borderLeftColor`);
+      const plantedRail='rgb(1, 2, 3)';
+      if(typeof railBefore!=='string' || !railBefore || railBefore===plantedRail) throw Error('kind rail control: mutation not distinct');
+      await evaluate(`{const s=document.createElement('style');s.textContent='.card:hover{border-left-color:${plantedRail}!important}';document.head.appendChild(s);}`);
       const rail=await inspect('.card',false,'kind rail changed');
+      if(rail.before.rail!==railBefore || rail.after.rail!==plantedRail) throw Error('kind rail control: mutation not delivered');
       console.log(JSON.stringify({control:'kind rail regression rejected',problems:rail.problems}));
     }
   } catch(error) {
