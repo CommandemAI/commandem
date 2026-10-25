@@ -515,3 +515,41 @@ review fields. Only Makefile's code-contract hash advances; all 204 keys, the
 other 152 contract hashes, 338 coverage records, 168 CLI summaries, 549 identities
 and media provenance remain unchanged. Local documentation checks and later
 integration/delivery are recorded separately.
+
+
+## 2026-10-25: guided coding roadmap staging (m-1dc4677f)
+
+Reviewed runtime source `690c4ef98d3361ffbe18d4aa523952178d9421eb`. The owner expected new coding
+projects to develop a roadmap. Actual input controls found two missing
+roadmap-instruction failures with a healthy creation-only opposite. A separate
+isolated App baseline delivered staging and navigation but lost the review
+action when the generic Opened message replaced it.
+
+The reviewed Window change carries the exact request's staged-work hint and
+uses the existing persistent Command Center action after panes are restored.
+GuidedNewDialog now appends explicit roadmap proposal, approval and persistence
+instructions to coding enqueue payloads and design goals; task rendering is
+labelled preparation rather than writing a build plan. The first-project guide
+adds only that coding-work explanation and its TOC link. Documents, simple and
+blank creation, registration, media and historical provenance remain unchanged.
+
+The same candidate passed all 74 focused/affected methods without skips. Two
+healthy isolated App controls and the coding role passed on one signed artifact;
+the exact fake-CLI payload and later three-second action state were checked.
+Original first-destination captures were complete and reviewed. The normal
+Release build completed in 720.84 seconds; the existing DEBUG-absence gate
+passed and still rejected a retained actually compiled driver leak. Normal
+commit hooks passed before the source was rebased without code changes.
+
+Only the Window and GuidedNewDialog code pins advance. The other 151 reviewed
+contracts, all 204 map keys, 338 coverage surfaces, CLI inventories and protected
+media remain bound to their retained bytes. All 34 handbook pages and coverage
+source metadata now name the actual committed runtime above. This is a causal
+source review, not an automatic restamp of unrelated code.
+
+Invalid fixture/configuration attempts remain in local evidence, including a
+retracted pre-execution Release path review; no runtime guard or assertion was
+relaxed. The private SwiftUI command-observation cause remains unknown. These
+checks used synthetic projects and a fake CLI, not a native Create click, real
+queue, provider, generated roadmap or roadmap-quality measurement. Broader
+full-batch coverage and installed delivery remain separate release gates.
