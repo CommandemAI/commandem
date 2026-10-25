@@ -499,3 +499,19 @@ JavaScript controls, 41-page reference check, package check and freshness check.
 The separate freshness check and selected handbook/reference e2e tests also passed.
 Browser, Lighthouse and deployment checks were not run. Final installation
 remains a separate recorded step.
+
+
+### October 25: explicit DEBUG driver Release gate review
+
+Reviewed Makefile at `25a3cc3508911bccc4f24db7e16fa228677ce609`: seventeen appended lines add only the explicit-input
+`test-driver-release-absence` target and its two binary variables. No existing
+build, test or install target changes. The contributor guide now explains the
+Debug witness, bounded reserved-byte/defined-symbol check and separate scenario
+acceptance. The actual union Debug/arm64 Release pair passed the same gate and
+the real compiled guard-leak opposite was rejected; those remain bounded
+artifact results, not whole Release XCTest or installation claims. The new
+October 25 review and actual source are synchronized across machine and visible
+review fields. Only Makefile's code-contract hash advances; all 204 keys, the
+other 152 contract hashes, 338 coverage records, 168 CLI summaries, 549 identities
+and media provenance remain unchanged. Local documentation checks and later
+integration/delivery are recorded separately.
