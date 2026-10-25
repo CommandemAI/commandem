@@ -23875,7 +23875,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-1dc4677f"
   title = "Open newly created projects directly in their project detail"
-  status = "now"
+  status = "done"
   note = "Owner priority 2026-10-24: successful New Project and single-folder registration must dismiss Command Center and select the exact created project on its default tab. Source trace: wizard final success has no navigation callback; Add dismisses without navigation; Home closes only on changed selection; registry retry is count-only and unbounded. Scope approved by coordinator be458f45: complete-success handoff, exact root/name, event-driven bounded 10s request, actionable Open timeout, failure stays wizard, no body modifiers or hot AppStorage; multi-import opens none with summary; existing re-register/repoint unchanged. Release build and host live-window acceptance required."
   issue = 0
 
@@ -23892,6 +23892,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-c1ca98fe"
     title = "Preserve the staged planning approval action after successful project creation and exact-project navigation"
+    done = true
 
   [[mission.comment]]
     text = "Actual unchanged-source baseline: model/drop controls 3 healthy PASS and named CREATED_PROJECT_HANDOFF_MISSING after fake add/status canonical-name/root delivery. Both mounted Guided controls were INVALID at an unphased delivery admission, so wizard completion/dismissal is not yet a qualified RED. Six methods executed; natural exit 1, source freeze unchanged; retained baseline-native-r1 RESULT/raw. Coordinator admitted one phase-labelled failed-create diagnostic with the same bounds/action and retained owned evidence; no product treatment or retry before that conviction."
@@ -23940,6 +23941,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Source-qualified roadmap staging fix: actual input controls found two missing-roadmap-instruction failures; isolated App reproduced the lost staged-work action. Same candidate now passes 74 tests with zero skips, both App admission controls and the coding payload/three-second CTA observation, and a 720.84-second Release build with DEBUG-driver absence and a compiled failure control. Real provider roadmap quality is untested; normal integration, full-batch coverage and installed delivery remain pending."
     at = "2026-10-25T13:24:57Z"
+
+  [[mission.comment]]
+    text = "Local source and delivery closure for the bounded roadmap-staging fix: runtime 690c4ef98d3361ffbe18d4aa523952178d9421eb, integrated 32bea6aa9367153dccffc9688dcdf9a1c2166d5b, and reviewed docs 32bea6aa9367153dccffc9688dcdf9a1c2166d5b. Exact74 matching methods and the same-candidate synthetic App controls retain their prior limits; full coverage 4,558 passed, 78 explicit skips, zero failures across 4,636 unique methods; the actual focused-test discrimination control also passed (receipt onboarding-direct-full-supplement-850490c9d8664cb1887d431311091104/RESULT.json). ONE automatic App delivery onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/AUTOMATIC_APP_INSTALL.json; onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/delivery-verification-r1/DELIVERED.json and ONE universal CLI delivery onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/CLI_INSTALL_RESULT.json; onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/delivery-verification-r1/DELIVERED.json independently verify the installed artifacts at 32bea6aa9367153dccffc9688dcdf9a1c2166d5b. This records verified local delivery before the one final ordinary push; its actual raw terminal and remote identity are recorded in later external FINAL evidence, not predicted in this commit. Installation observations: the observed owner App PID and birth and the three foreign guidance files' bytes and modes were unchanged at the recorded installation endpoints; the literal canonical verify-install command returned 2 for its comparison with the pre-existing stale primary package, while the installed App matched the actual worker package and passed signature, ARM64 and Release Debug-absence checks. Earlier bounded defaults/registry observations apply only to the synthetic App-role endpoints and do not cover the installation interval. No owner App relaunch, real provider turn, generated roadmap, roadmap-quality measurement or diagnosis of the owner's unnamed project is claimed. Only this bounded staged-review task is closed; unrelated feature work is not implied."
+    at = "2026-10-25T15:36:29Z"
 
 [[mission]]
   id = "m-3997af8e"

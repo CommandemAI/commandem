@@ -1,6 +1,6 @@
 # Guided project roadmap staging
 
-Status: source-qualified fix; integration and installed delivery pending.
+Status: local source and installed artifacts verified; final ordinary push is recorded separately after this metadata closure.
 
 ## Trigger
 
@@ -91,14 +91,29 @@ qualify the instrument only, not the product treatment.
   The previously compiled driver-leak control failed as required. These are bounded
   namespace/marker checks; the ordinary Window string is an identity anchor,
   not functional Release proof.
-- Source integration, installed artifact verification and push: PENDING.
+- Source integration: runtime `690c4ef98d3361ffbe18d4aa523952178d9421eb`, docs `32bea6aa9367153dccffc9688dcdf9a1c2166d5b`,
+  integrated source `32bea6aa9367153dccffc9688dcdf9a1c2166d5b`.
+- Broader coverage: 4,558 passed, 78 explicit skips, zero failures across 4,636 unique methods; the actual focused-test discrimination control also passed; receipt `onboarding-direct-full-supplement-850490c9d8664cb1887d431311091104/RESULT.json`.
+  This is the qualified direct jobs-2 unfiltered run plus separately collected inventory reconciliation and the actual existing focused-test discriminator, not a literal canonical Make full-suite invocation; it does not replace the bounded
+  original App and provider limitations.
+- Installed artifacts: one automatic App delivery (`onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/AUTOMATIC_APP_INSTALL.json; onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/delivery-verification-r1/DELIVERED.json`)
+  and one universal CLI delivery (`onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/CLI_INSTALL_RESULT.json; onboarding-integration-delivery-proposal-r3/execution-59bca9f8830c407289f4ea9e4da5a217/delivery-verification-r1/DELIVERED.json`) independently
+  bind source `32bea6aa9367153dccffc9688dcdf9a1c2166d5b`.
+- This local-delivery metadata closure precedes the one final ordinary push.
+  The later push result and observed remote identity are recorded in external
+  final evidence; no remote acceptance is claimed by this metadata commit.
+- Installation observations: the observed owner App PID and birth and the three foreign guidance files' bytes and modes were unchanged at the recorded installation endpoints; the literal canonical verify-install command returned 2 for its comparison with the pre-existing stale primary package, while the installed App matched the actual worker package and passed signature, ARM64 and Release Debug-absence checks. The owner's
+  running App was not relaunched; artifact delivery does not establish its
+  current runtime behavior. Earlier bounded defaults and registry observations
+  apply only to the synthetic App-role endpoints, not the install interval.
 
 The original PNG shows the first settled destination and its staged-work action.
 A fresh state read after the three-second wait proves the later persistence;
 there is no claim of a separate PNG captured after that wait.
 
 No generated roadmap, provider compliance, actual plan quality, approved write,
-real newly created project delivery or installed-runtime success is claimed here.
+real newly created project delivery or running-installed-App behavior is claimed here.
 A persistent action can be used or replaced by a later message; it is not a
-permanent task receipt. Source qualification is complete; integration and installed
-delivery verification remain pending and will be recorded separately.
+permanent task receipt. The local source and artifact-delivery evidence above
+closes the bounded staging/review-action task; it does not establish that an
+agent generated or saved a satisfactory roadmap for the owner's project.
