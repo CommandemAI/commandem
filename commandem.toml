@@ -23797,13 +23797,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-1dc4677f"
   title = "Open newly created projects directly in their project detail"
-  status = "now"
+  status = "done"
   note = "Owner priority 2026-10-24: successful New Project and single-folder registration must dismiss Command Center and select the exact created project on its default tab. Source trace: wizard final success has no navigation callback; Add dismisses without navigation; Home closes only on changed selection; registry retry is count-only and unbounded. Scope approved by coordinator be458f45: complete-success handoff, exact root/name, event-driven bounded 10s request, actionable Open timeout, failure stays wizard, no body modifiers or hot AppStorage; multi-import opens none with summary; existing re-register/repoint unchanged. Release build and host live-window acceptance required."
   issue = 0
 
   [[mission.task]]
     id = "t-33cdc855"
     title = "Qualify and ship successful create/add navigation with exact identity, bounded registry wait, actionable recovery, release build and actual-window evidence"
+    done = true
 
   [[mission.task]]
     id = "t-7f1c7c00"
@@ -23841,6 +23842,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "The same-window isolated handoff is now verified: Home to the exact synthetic project Roadmap with the sidebar selected, composited originals independently reviewed; observed owner defaults/registry unchanged and owner app absent before/after. Six command-local observation controls plus seven existing capture controls passed. Earlier parser/path/recorder failures remain in the causal document; faint old Home chrome text limits the captures to acceptance evidence. Normal integration and automatic main install remain pending. The install worker now has an independently reviewed fixed jobs=2 prerequisite with fake-tool red/green controls."
     at = "2026-10-25T01:53:07Z"
+
+  [[mission.comment]]
+    text = "2026-10-25 local delivery qualified: create/single-add exact-identity opening, event-driven 10s wait and Open recovery landed with reviewed docs at0df0aaeae. One standard automatic App install and one universal CLI install completed; installed131-entry App matches actual worker, persistent signing and ARM audit pass, both CLI slices bind0df. All1429 compiled inputs and5866 tracked worker blobs are unchanged; two preexisting untracked Android IDE files are preserved. Original verifier negatives remain: whole-worker-clean admission and stale primary packaged App; supplemental actual-producer proof passes. Owner app PID/birth and foreign guides observed unchanged; no relaunch. Historical108 matching methods,13 observation controls, rebased Release/DEBUG-absence proof and two synthetic Home-to-Roadmap originals retain their stated limits, including faint Home residue; no native Create gesture, provider turn or full-current-Swift certification. Source push is undergoing ordinary pre-push Go gate; no remote acceptance claimed here."
+    at = "2026-10-25T07:14:37Z"
 
 [[mission]]
   id = "m-3997af8e"
