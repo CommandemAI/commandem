@@ -22615,6 +22615,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "B2 final current-fixture instrument qualification independently PASS: 28 ordinary page/palette/width cases and both planted failure controls; natural0/58.397s within240s,121inputs/102generated files exact. The rail negative was a no-op (recipe rail already equals global accent); unchanged actual arm produced two semantic RED controls, narrow distinct/delivered mutation now has six fake controls and actual negative PASS, no CSS/favicon edits. Future-only private lifecycle receipt preserves initial uncertainty then requires final explicit ESRCH for each bounded recorded PID;24fake/2actual-terminal/25grader controls qualify it. All old FAIL/INVALID results retained; only two original guide images visually reviewed,32header artifacts not whole-site pixel certification. Normal source commit follows; no site deploy, App/CLI install, mobile LCP or universal keychain guarantee."
     at = "2026-10-25T10:07:12.379290Z"
 
+
+  [[mission.task]]
+    id = "t-b48d7c29"
+    title = "Deliver B2 document-bound navigation and qualify the local 28-case interaction matrix with two planted controls"
+    done = true
+
+  [[mission.comment]]
+    text = "Delivered bounded B2 navigation/runtime/prose gate, not the whole browser campaign: source660210568938e5f9c616c60cd62d32e057b67ec0, docs cbe70c759caa2f09d89d3dacaeed0b5c13419ed5. Qualified98 fake checks plus actual28 ordinary cases and2 planted controls, natural0/58.397s; prior FAIL/INVALID cohorts retained. Only2 original guide images visually reviewed;32 PNG headers do not certify all pixels. Capability classification (by-design/owner-block/signed-out/unreachable), dedicated-profile mobile/LCP and fleet brief dry-run/apply remain open; t-80c9b7d2 stays pending and parent NOW. No site deploy, browser-permission grant or universal keychain claim. Source/CLI delivery verified, App untouched; see integration-s3a-b2-20261025-r1."
+    at = "2026-10-25T10:43:58.003927Z"
+
 [[mission]]
   id = "m-73663058"
   title = "Load complete chat sessions lazily from archive storage while scrolling"
@@ -23847,6 +23857,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-7e435b30"
     title = "S3a: validate exact preference and manifest stdin drafts without startup or storage side effects"
+    done = true
 
   [[mission.comment]]
     text = "S3a preparation on b7cbb3e34 under owner-approved S3 scope: source still publishes raw Settings before validation and manifest dry-run ignores the proposed draft. External existing-API baseline tests reviewed; healthy private fixture/read admissions run before draft-authority and no-side-effect RED controls. Only new test files plus this selected roadmap record enter the workbench; no production treatment, owner settings, native, provider, main or installer action."
@@ -23855,6 +23866,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "S3a source qualification: unchanged production baseline admitted six healthy controls then exposed twelve semantic leaves (14 FAIL including parents, five PASS) for wrong-draft authority, missing validator surface and legacy-migration writes. Pure validators and early startup bypass now pass exact105 normal/race identities plus five real-binary identities; final help/golden/inventory/project-metadata surface passes120 identities. Both new flags are read-only; no editor autosave/publication, owner settings, provider, native, main or installation action is claimed. Source READY follows final focused static gates; this bounded child and parent remain pending until integration."
     at = "2026-10-25T10:01:49.003406Z"
+
+
+  [[mission.comment]]
+    text = "Accepted S3a only: source660210568938e5f9c616c60cd62d32e057b67ec0 and reviewed docs at cbe70c759caa2f09d89d3dacaeed0b5c13419ed5 landed normally. Exact-draft prefs/manifest stdin validators: 14 intended baseline failures with5healthy,105 normal/race identities PASS,5 real-binary controls,120CLI-surface and29reference/design nodes PASS; freshness/site/reference gates PASS. ONE standard universalCLI installed and both fullVCS slices verified at cbe70c759caa2f09d89d3dacaeed0b5c13419ed5; App/build4793, all132 App entries, owner PID/birth, signatures and foreign guides unchanged. No raw-settings/manifest editor autosave UI delivered; parent and other slices remain open. See codex-browser-b2-finish-20261025/integration-s3a-b2-20261025-r1."
+    at = "2026-10-25T10:43:58.003927Z"
 
 [[mission]]
   id = "m-1dc4677f"
