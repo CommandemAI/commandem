@@ -1,0 +1,8 @@
+Inspect permanent tab names, including offline tabs; read-only and not a liveness check.
+
+Usage:
+  commandem announce name ls [flags]
+
+Flags:
+  -h, --help   help for ls
+      --json   Emit a named JSON object.

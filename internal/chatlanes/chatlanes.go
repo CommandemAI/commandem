@@ -57,6 +57,9 @@ type Entry struct {
 	State         string  `json:"state"`
 	LastTurnEnd   *string `json:"last_turn_end"`
 	Preview       *string `json:"preview"`
+	// Names is projected by the CLI from its separate trusted name registry.
+	// Read never accepts an input ledger's names field as authority.
+	Names []string `json:"names,omitempty"`
 }
 
 // Warning contains only a zero-based source index and fixed field/code names.

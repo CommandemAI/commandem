@@ -1,0 +1,13 @@
+Manage permanent local names for exact chat tabs.
+
+Usage:
+  commandem announce name [command]
+
+Available Commands:
+  ls          Inspect permanent tab names, including offline tabs; read-only and not a liveness check.
+  set         Bind a new name to one unique observed ledger tab; never silently rebind an existing name.
+
+Flags:
+  -h, --help   help for name
+
+Use "commandem announce name [command] --help" for more information about a command.

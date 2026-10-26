@@ -504,8 +504,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the multi-project confirmation.")
 				fs.Bool("json", false, "Emit per-project results as JSON.")
 			}, cmdExec),
-		withLong(leafCobra("announce [--all|--group G|--tag T|<pattern>] \"<message>\"",
-			"Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.",
+		withAnnounceNames(withLong(leafCobra("announce [--all|--group G|--tag T|<pattern>] \"<message>\"",
+			"Stage an operator note for live chat sessions or durable named tabs; inspect its outcome with --history.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Announce to every registered project (in the active workspace).")
 				fs.String("group", "", "Announce to every project in this group.")
@@ -515,10 +515,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
 				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
 				fs.Bool("json", false, "Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).")
-				fs.Bool("history", false, "Show durable delivered/drafted/skipped/expired outcomes; stage nothing.")
+				fs.Bool("history", false, "Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.")
 				fs.Bool("lanes", false, "Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.")
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
-				fs.String("to", "", "Deliver to this provider (claude, codex, ...) or one exact live provider@UUID chat address.")
+				fs.String("to", "", "Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).")
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 			}, cmdAnnounce),
@@ -534,6 +534,17 @@ func subcommands() []*cobra.Command {
 				"target lane. The\n"+
 				"watcher records each delivered/drafted/skipped/expired result; inspect\n"+
 				"them with `commandem announce --history` (or --history --json).\n\n"+
+				"Permanent tab names: `announce name set <name> <provider@UUID>` binds\n"+
+				"one unique observed ledger tab; `announce name ls` lists bindings, even\n"+
+				"while offline. `--to @name` stores a local note for that exact project/tab\n"+
+				"for up to seven days, surviving provider session address changes. An\n"+
+				"upgraded app delivers it to that tab's current provider when ready; it\n"+
+				"never starts or switches providers. Delivered confirms a local pipe\n"+
+				"write, not provider execution. An interrupted handoff stays uncertain\n"+
+				"and is never automatically replayed. Storage does not prove delivery.\n"+
+				"One quoted message can omit the bound project; an\n"+
+				"explicit project must match exactly. Broadcast flags and --draft are\n"+
+				"incompatible. Exact provider@UUID behavior is unchanged.\n\n"+
 				"With --lanes, inspect the persisted chat lane ledger instead of staging\n"+
 				"a note. It accepts only --json, with no project, message or other flags.\n"+
 				"The output is a ledger snapshot; process liveness and delivery reachability\n"+
@@ -546,7 +557,7 @@ func subcommands() []*cobra.Command {
 				"instruction an agent may ignore; ENFORCEMENT (a denylist/hook the agent\n"+
 				"actually hits, or a standing directive) beats instruction -- the\n"+
 				"enforcement-over-instruction result. For those, use `commandem policy`,\n"+
-				"`commandem brief`, or a repo hook, not an announce."),
+				"`commandem brief`, or a repo hook, not an announce.")),
 		withProjectCompletion(withLong(leafCobra("steer <pattern> \"<note>\"",
 			"Message a project's RUNNING autopilot: the note rides its next turn, marked [operator].",
 			func(fs *pflag.FlagSet) {
@@ -2182,6 +2193,9 @@ func execute(args []string) int {
 		return code
 	}
 	if handled, code := trySwarmInspection(args); handled {
+		return code
+	}
+	if handled, code := tryAnnounceNameList(args); handled {
 		return code
 	}
 	if handled, code := tryAnnounceLanes(args); handled {

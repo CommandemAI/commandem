@@ -571,7 +571,7 @@ Mute a project (or one of its failing checks) from the attention bucket until it
 
 ### `commandem announce [--all|--group G|--tag T|<pattern>] "<message>"`
 
-Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.
+Stage an operator note for live chat sessions or durable named tabs; inspect its outcome with --history.
 
 | flag | meaning |
 |---|---|
@@ -580,14 +580,14 @@ Stage an operator note for asynchronous delivery into LIVE chat sessions; inspec
 | `--dry-run` | List the target projects; stage nothing. |
 | `--from` | Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT. |
 | `--group` | Announce to every project in this group. |
-| `--history` | Show durable delivered/drafted/skipped/expired outcomes; stage nothing. |
+| `--history` | Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing. |
 | `--json` | Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm). |
 | `--lanes` | Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing. |
 | `-n, --n` | With --history: maximum recent outcomes (0 = all). |
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
 | `--tag` | Announce to every project with this tag. |
-| `--to` | Deliver to this provider (claude, codex, ...) or one exact live provider@UUID chat address. |
+| `--to` | Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry). |
 | `--yes` | Skip the cost/blast-radius confirmation. |
 
 ### `commandem approve`
