@@ -6104,6 +6104,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Show the signed-in Antigravity catalog in setup and model pickers with explicit refresh and verified selector-format handling"
     done = true
 
+  [[mission.task]]
+    id = "t-7c4e832a"
+    title = "Research current Antigravity approval protocols and record a source-backed fail-closed adapter proposal"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-25 owner cannot see models after sign-in. Source trace proves native catalog is kept only in account-dialog State, Antigravity picker receives only default/manual IDs, and setup return instructions reference an unavailable check. agy 1.4.7 bounded read-only catalog returned six exact TSV slug/name rows; JSON model flag refused. Implement bounded fail-closed observed-TSV selectors as additive CLI fields, shared picker publication and reachable setup refresh. Existing model-turn, permission and Profile boundaries unchanged."
     at = "2026-10-25T22:27:46Z"
@@ -6116,14 +6121,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Antigravity catalog delivery accepted after the model-list report: strict bounded native catalog parsing and one shared app-session catalog now feed setup, sign-in and the model picker without selecting a model automatically. Installed App and universal CLI source feb3271b192c64fb28abeb9ee406ddc72a3f243b; actual producer bundle/signature/ARM64, both CLI slices, Release driver absence and all ten delivery checks PASS (DELIVERED cdc51d13; independent87be52dd). Focused119 PASS; unfiltered4659=4581 PASS,78 explicit SKIP,0 FAIL including Snapshot, plus real focused-discrimination control PASS. Current retained account/setup PNGs f4197eb5/d1b049bc viewed: named catalog elements fit; final setup guidance remains below its outer scroll viewport, so no whole-form-fit or live-auth claim. Literal make verify-install exit2 remains the known old primary-package comparison mismatch; actual installed/worker full132-entry bundles match. Owner explicitly relaunched afterward; fresh current-owner admission b6d3604d preserves the historical pre-relaunch proof and verifies unchanged artifacts. Prior failed runs remain retained; owner freeze cause remains UNKNOWN. Only this delivery task closes; parent now and other three parity tasks stay pending. Remote push pending at this metadata commit; final receipt will establish it."
     at = "2026-10-26T18:57:59Z"
 
-
-  [[mission.task]]
-    id = "t-7c4e832a"
-    title = "Research current Antigravity approval protocols and record a source-backed fail-closed adapter proposal"
-
   [[mission.comment]]
     text = "2026-10-26 research-only follow-through: seven free installed agy 1.4.7 help/version probes and dated official source review distinguish the current unsupported approval stream from separately documented ACP server, hooks and SDK candidates. No model turn, sign-in, install, daemon start or configuration mutation. R5 records verified vs unprobed contracts and a conditional fail-closed shared-policy design with a fake first-RED plan. Model catalog delivery is already recorded by t-b64053ac and is preserved. This new research task remains pending until the source-backed appendix and narrow freshness review are accepted; existing three parity tasks remain pending."
     at = "2026-10-26T19:46:51.946519+00:00"
+
+  [[mission.comment]]
+    text = "Bounded research docs accepted locally 2026-10-26: source4fa5b04f preserves delivered model-picker prose and appends exact reviewed R5 (f6a98013). Seven prior free help/version probes and official dated sources distinguish unverified current agy approval replies from separate documented ACP/hooks/SDK candidates. Freshness16/16 and reference-quality15/15 tests, reference gate and handbook freshness PASS on the coherent own source; expected assessment-only freshness RED retained first. Five model implementation pins and every unrelated contract mapping preserved; only common source metadata and assessment review binding updated. No provider/model turn, sign-in, acquisition/SDK/server installation, activation, paid spend or runtime change. Close this research child only; broader approval/archives/vendor-contract tasks remain pending and catalog delivery remains done. Source/pin READY is not main landing or delivery."
+    at = "2026-10-26T20:02:41Z"
 
 [[mission]]
   id = "m-d1d3375d"
