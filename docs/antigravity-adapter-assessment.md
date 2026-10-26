@@ -183,3 +183,11 @@ vendor stream still has no approval-response transport. The per-project
 concurrency lock was also observed working across adapters: an antigravity turn
 against a project held by a live codex chat was refused with the owning pid
 named.
+
+## Model-picker discovery follow-through (2026-10-25)
+
+The earlier catalog-text-only boundary left a user-visible gap: successful native sign-in and a successful catalog check did not populate the chat model picker. The account dialog kept its returned text locally, and setup offered no Antigravity catalog-check action after returning from sign-in. This follow-through supersedes that presentation limitation without claiming a new vendor JSON contract or isolated account support.
+
+The installed `agy 1.4.7` refused a models JSON-output flag but returned exact tab-separated model IDs and labels. A bounded, whole-catalog TSV decoder now supplies additive `models`, `model_labels` and `catalog_status` fields alongside unchanged `catalog_text`. Unknown formats remain inspectable and yield no guessed selectors. The shared app catalog supplies Settings and both composer model selectors; explicit setup and account checks publish through the same request-order guard. The setup screen shows discovered names and IDs without changing the selected model or treating a catalog as an authentication certificate.
+
+See [Antigravity model discovery after sign-in](antigravity-model-catalog.md) for the observed format, failure states and verification limits. Native sign-in, permissions, archive support and named-account isolation retain their earlier contracts.

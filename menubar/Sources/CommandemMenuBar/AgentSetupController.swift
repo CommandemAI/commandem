@@ -21,6 +21,7 @@ final class AgentSetupController {
     private(set) var cliAvailability: AgentSetupObservation.CLIAvailability = .unknown
     private(set) var busy = false
     private(set) var errorMessage: String?
+    private(set) var catalogNotice: String?
 
     @ObservationIgnored private let runner: Runner
     @ObservationIgnored private var pending: Task<Result, Never>?
@@ -37,6 +38,7 @@ final class AgentSetupController {
 
     func checkProfile() async { await check(.profile) }
     func checkDependencies() async { await check(.dependencies) }
+    func checkCatalog() async { await check(.catalog) }
 
     /// Sticky: this presentation is retired. A later presentation owns a new
     /// controller; a runner ignoring cancellation still cannot publish here.
@@ -49,7 +51,7 @@ final class AgentSetupController {
         busy = false
     }
 
-    private enum Check { case profile, dependencies }
+    private enum Check { case profile, dependencies, catalog }
 
     private func check(_ kind: Check) async {
         guard !invalidated, !busy, !Task.isCancelled else { return }
@@ -66,12 +68,20 @@ final class AgentSetupController {
             arguments = ["setup", "--json", "--only", "agent.\(identity.provider).\(identity.profile)"]
         case .dependencies:
             arguments = ["doctor", "--deps", "--json"]
+        case .catalog:
+            arguments = ["model", "--agent", "antigravity", "--json"]
         }
+        let catalogTicket: UInt64?
+        if case .catalog = kind { catalogTicket = ChatProviderModels.beginAntigravityCatalogObservation() }
+        else { catalogTicket = nil }
         busy = true
         errorMessage = nil
         revision &+= 1
         let ticket = revision
-        let task = Task { await runner(path, arguments, 15) }
+        // The Go-owned Antigravity catalog has a 30-second native timeout.
+        let timeout: TimeInterval
+        switch kind { case .catalog: timeout = 35; default: timeout = 15 }
+        let task = Task { await runner(path, arguments, timeout) }
         pending = task
         let result = await withTaskCancellationHandler(operation: {
             await task.value
@@ -82,7 +92,10 @@ final class AgentSetupController {
         pending = nil
         busy = false
         guard !Task.isCancelled else { return }
+        if let catalogTicket,
+           !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket) { return }
         guard result.exitCode == 0, let output = result.stdout else {
+            if case .catalog = kind { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket) }
             unavailable(kind)
             return
         }
@@ -103,17 +116,44 @@ final class AgentSetupController {
             }
             // Unknown is absence of proof, never a claim of a missing CLI.
             if dependenciesCLI == .unknown { errorMessage = Self.unavailableMessage }
+        case .catalog:
+            // This guard is deliberately after the presentation revision and
+            // cancellation checks above: retired setup cannot publish globally.
+            guard ChatProviderModels.acceptAntigravityCatalog(Data(output.utf8), ticket: catalogTicket) else {
+                unavailable(kind)
+                return
+            }
+            let catalog = ChatProviderModels.antigravityCatalog
+            switch catalog.state {
+            case .available:
+                snapshot.catalog = .available
+                catalogNotice = "\(catalog.models.count) Antigravity models are available in the model picker."
+            case .empty:
+                snapshot.catalog = .unavailable
+                catalogNotice = "Antigravity returned an empty model catalog. Keep the provider default or check again."
+            case .unrecognized:
+                snapshot.catalog = .unavailable
+                catalogNotice = "Antigravity returned catalog text, but its model IDs could not be verified. Keep the provider default or enter a model ID explicitly."
+            case .notChecked, .unavailable:
+                unavailable(kind)
+            }
+            // A catalog response is not an account-status report. It never
+            // changes snapshot.account to signed-in, signed-out or failed.
         }
     }
 
     private func unavailable(_ kind: Check) {
         errorMessage = Self.unavailableMessage
-        cliAvailability = .unknown
         switch kind {
         case .profile:
+            cliAvailability = .unknown
             snapshot = AgentSetupObservation.unavailable(provider: identity.provider, profile: identity.profile)
         case .dependencies:
+            cliAvailability = .unknown
             dependenciesCLI = .unknown
+        case .catalog:
+            snapshot.catalog = .unavailable
+            catalogNotice = "The Antigravity catalog check could not complete. This does not establish an authentication failure."
         }
     }
 
@@ -122,8 +162,10 @@ final class AgentSetupController {
         switch kind {
         case .profile: providers = ["claude", "codex", "gemini"]
         case .dependencies: providers = ["claude", "codex", "gemini", "antigravity"]
+        case .catalog: providers = ["antigravity"]
         }
         guard providers.contains(identity.provider) else { return false }
+        if case .catalog = kind, identity.profile != "default" { return false }
         // Same ASCII vocabulary and 48-byte bound as Go account registration.
         let bytes = Array(identity.profile.utf8)
         guard (1...48).contains(bytes.count), let first = bytes.first else { return false }

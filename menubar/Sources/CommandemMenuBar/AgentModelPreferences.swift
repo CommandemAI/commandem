@@ -174,6 +174,7 @@ struct AgentModelSettingsView: View {
     @State private var localProfileStatus = ""
     @State private var localProfileBusy = false
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
+    @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
     @State private var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var showAgentAccounts = false
 
@@ -279,6 +280,8 @@ struct AgentModelSettingsView: View {
                     await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
                                                           account: effectiveAgentAccount)
                 }
+            } else if selectedAgent == "antigravity" {
+                await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
             } else if selectedAgent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
                 preferenceRevision += 1
@@ -508,6 +511,17 @@ struct AgentModelSettingsView: View {
     private var modelsSection: some View {
         GroupBox("Models") {
             VStack(alignment: .leading, spacing: 8) {
+                if selectedAgent == "antigravity" {
+                    HStack {
+                        Text(antigravityCatalog.statusText).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Refresh models") {
+                            Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) }
+                        }
+                        .disabled(antigravityCatalog.isRefreshing || commandemPath == nil)
+                    }
+                }
                 ForEach(allModels, id: \.self) { model in
                     let localEvidence = selectedAgent == "local" && model != "default"
                         ? ChatProviderModels.localEvidence(for: model) : nil
@@ -655,7 +669,8 @@ struct AgentModelSettingsView: View {
     }
 
     private func modelLabel(_ model: String) -> String {
-        ChatProviderModels.label(model, agent: selectedAgent, preferencesRaw: catalogRaw)
+        ChatProviderModels.label(model, agent: selectedAgent, preferencesRaw: catalogRaw,
+                                 discoveredLabel: selectedAgent == "antigravity" ? antigravityCatalog.labels[model] : nil)
     }
     private func effortLabel(_ effort: String) -> String {
         effort == "default" ? "Provider default" : effort.capitalized

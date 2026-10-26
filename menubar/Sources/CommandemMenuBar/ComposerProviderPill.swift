@@ -51,6 +51,7 @@ struct ComposerProviderPill: View {
     var accountSelection: Binding<String>? = nil
 
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
+    @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -146,7 +147,7 @@ struct ComposerProviderPill: View {
                                                  preferencesRaw: preferencesRaw, account: account)
         for value in choices {
             var item = DeferredMenu.Item(
-                title: ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw),
+                title: modelLabel(value),
                 checked: value == model) { model = value }
             if agent == "local", value != "default" {
                 item.symbolName = LocalModelBadge.symbolName
@@ -194,6 +195,11 @@ struct ComposerProviderPill: View {
                                 disabled: !localRefreshAction.canRefresh(commandemPath: commandemPath)) {
                 _ = localRefreshAction.refresh(commandemPath: commandemPath)
             })
+        } else if agent == "antigravity" {
+            items.append(.init(title: antigravityCatalog.statusText, disabled: true))
+            items.append(.init(title: "Refresh models", disabled: antigravityCatalog.isRefreshing || commandemPath == nil) {
+                Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) }
+            })
         }
         if canHandoff, let onHandoff {
             let others = choices.filter { $0 != model }
@@ -201,7 +207,7 @@ struct ComposerProviderPill: View {
                 items.append(.separator)
                 items.append(.init(title: "Continue this conversation with…",
                                     submenu: others.map { value in
-                    .init(title: ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw)) {
+                    .init(title: modelLabel(value)) {
                         onHandoff(value)
                     }
                 }))
@@ -273,7 +279,14 @@ struct ComposerProviderPill: View {
             await ChatProviderModels.refreshCodex(commandemPath: commandemPath, account: account)
         } else if agent == "local" {
             await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
+        } else if agent == "antigravity" {
+            await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
         }
+    }
+
+    private func modelLabel(_ value: String) -> String {
+        ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw,
+                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[value] : nil)
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {

@@ -229,6 +229,9 @@ final class SnapshotTests: XCTestCase {
             "64-cursor-preview-review.png",
         ]
 #if DEBUG
+        expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png"]
+#endif
+#if DEBUG
         expected.append("03g-created-project-default-destination.png")
 #endif
         for name in expected {
