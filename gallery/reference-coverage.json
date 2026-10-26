@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-26",
-  "source": "4fa5b04f4c2891f9beafeac890ad25e7720ad52f",
+  "source": "d2f9043e714fce0bacd8d0b204af7d1e157d9e94",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
