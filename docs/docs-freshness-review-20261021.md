@@ -641,3 +641,76 @@ existing October 26 label, change only the 32 reviewed October 25 body labels
 to October 26, and invent no completion-integrity label. The final source
 binding and finite 37-path/41-hash effect were reviewed together. Private HOME proves neither strict defaults isolation nor unchanged
 owner defaults. Full-suite, discriminator, integration and installed delivery remain pending.
+
+
+## 2026-10-26: Antigravity fixed catalog viewports (m-ff49d15b)
+
+Reviewed correction source: `d3d01054d472656354643aa378a0daad4ca085f6`.
+
+The preceding F6 full run produced 4,659 terminal results: 4,579 PASS,
+78 explicit SKIP and 2 FAIL. One failure was the nested scroller guard.
+It identified the two new maxHeight frames in the Antigravity account
+and setup views. The existing source rule rejects this pattern; that
+proves a source guard regression, without establishing a runtime freeze.
+
+The correction changes only two runtime lines. ProviderAccountView.swift
+uses `.frame(height: 560)` in place of `.frame(maxHeight: 680)`.
+AgentSetupView.swift uses `.frame(height: 150)` in place of
+`.frame(maxHeight: 150)`. The account height leaves space for the header
+and padding in the existing 600 by 680 fixture. Other providers keep
+their direct content and the Profile hierarchy stays in place. No
+exemption, test, wait, assertion or snapshot fixture was changed.
+
+The corrected source passed the targeted matching run: 119 PASS, zero
+failures and zero skips, with native and outer exit 0. This includes
+the nested scroller guard and all seven hover tests. The hover results
+record status only. The other F6 failure was an async provider
+continuation assertion after its existing 800 ms wait; its cause remains
+unknown. No hover behavior or timing was changed to obtain a pass.
+The accepted matching grade is
+`nested-scroll-matching-r1/execution/INDEPENDENT_ACTUAL_GRADE.json`,
+SHA 178633dcc3c9671294dcdbf9629474945f634932f4af2c1fd31e6ea237ddabc2.
+
+The ordinary Release build also qualified on these corrected bytes.
+Native and outer exit were 0, and the durable outer elapsed time was
+906.7516 seconds. All 1,439 source pins and the four owned postimages
+stayed exact. The result was an ARM64 executable. The two selected
+Debug marker strings were absent from Release and remained present in
+the unchanged Debug witness. This checks those two markers; it does
+not certify every DEBUG symbol, an App package or an installation.
+Each matching and Release run positively retired all 44 of its observed
+identities, with no active, live or unresolved identities at closure.
+The accepted Release grade is
+`nested-scroll-release-r1/execution/INDEPENDENT_ACTUAL_GRADE.json`,
+SHA 634976eed12287cb87faa2be747b06289a9ed87ecc901018cd63302fe93660de.
+
+The ordinary correction commit completed with normal hooks, native and
+outer exit 0, a clean workbench, exact source and four committed blobs.
+The Swift focused hook reported Passed. Its successful captured test
+output was suppressed, so no method count is inferred. The direct child
+joined and its original process group was absent; this is not a census
+of escaped descendants. Two earlier observer refusals remain recorded
+separately and did not create commits or change the source.
+
+The original F6 full result remains failed. Its non-skipped
+SnapshotTests.testRenderAllProducesExpectedPNGs PASS covers the earlier
+bytes, and its actual discriminator did not run. That evidence is kept
+in the original independent grade, SHA
+7e79a8bed7db344747833466eb00733654af2f86343fc205904581799b32fe96.
+It is not new-source full or visual acceptance. No current-source PNG
+review is claimed here. A fresh unfiltered full run, the required named
+Snapshot non-skipped PASS, the actual discriminator and later delivery
+remain pending. There is no complete 391-image gallery, owner-state
+invariance, installation or push claim.
+
+This finite handbook review advances the two Swift contract hashes and
+preserves the other 151 contracts: 147 foreign pins and four earlier
+owned pins. It keeps all 204 review keys, 338 coverage surfaces, CLI
+inventories and 25 protected media files and modes. The 34 page source
+metadata values and coverage source header move from the prior reviewed
+source to this correction source. Existing dates, release labels and
+page bodies stay exact. All 33 visible October 26 review labels stay
+in place; research-completion-integrity keeps its absence of a visible
+label. This is an explicit two-contract review, with 37 changed paths
+and 37 changed review-map hashes. The separate docs commit has its own
+receipt and does not replace the runtime source binding.
