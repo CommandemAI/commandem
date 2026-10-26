@@ -661,21 +661,21 @@ func TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard(t *testing.
 		t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
 	}
 	joined := ""
-	noticed := false
+	noticedFullAutonomyAllow := false
 	for _, e := range events {
 		joined += e.Text + " " + e.Event + "\n"
 		if e.Event == "confirm" {
 			t.Fatalf("Full autonomy showed an approval card for an out-of-project command: %+v", events)
 		}
-		if e.Event == "notice" && strings.Contains(e.Text, "Full autonomy") {
-			noticed = true
+		if e.Event == "notice" && (strings.Contains(e.Text, "Full autonomy auto-approved") || strings.Contains(e.Text, "Allowed this request by Full autonomy")) {
+			noticedFullAutonomyAllow = true
 		}
 	}
 	if !strings.Contains(joined, "decision=accept") {
 		t.Fatalf("turn did not auto-accept: %s", joined)
 	}
-	if !noticed {
-		t.Fatalf("no notice labeled the accept as Full autonomy (audit-trail finding 2): %s", joined)
+	if noticedFullAutonomyAllow {
+		t.Fatalf("Full autonomy emitted a count or per-request allow notice: %s", joined)
 	}
 	interactionevents.FlushApprovalJournal()
 	evidence, _ := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
@@ -729,8 +729,13 @@ func TestCodexApprovalFullAutoAcceptsGrantRootFileChangeWithoutACard(t *testing.
 				if strings.Contains(joined, "confirm ") {
 					t.Fatalf("Full autonomy showed an approval card for a GrantRoot file change: %s", joined)
 				}
-				if !strings.Contains(joined, "decision=accept") || !strings.Contains(joined, "Full autonomy") {
+				if !strings.Contains(joined, "decision=accept") {
 					t.Fatalf("Full autonomy did not auto-accept the GrantRoot file change: %s", joined)
+				}
+				for _, e := range events {
+					if e.Event == "notice" && (strings.Contains(e.Text, "Full autonomy auto-approved") || strings.Contains(e.Text, "Allowed this request by Full autonomy")) {
+						t.Fatalf("Full autonomy emitted a count or per-request allow notice for a GrantRoot file change: %s", joined)
+					}
 				}
 			} else {
 				if !strings.Contains(joined, "decision=decline") || !strings.Contains(joined, "lasting root grant") {
@@ -913,13 +918,11 @@ func TestCodexApprovalSubAgentRequestsUnderFull(t *testing.T) {
 	}
 }
 
-// TestCodexFullAutoSummarizesInsteadOfPerRequestNotices pins the owner
-// request (2026-10-13): Full autonomy's per-command "Allowed this request by
-// Full autonomy" notices were long, ugly and had to be dismissed one by one.
-// A Full turn now emits NO per-request allow notice and exactly ONE summary at
-// turn end, which still names a guardrail-relevant command (git push here) so
-// the lift is never silent.
-func TestCodexFullAutoSummarizesInsteadOfPerRequestNotices(t *testing.T) {
+// TestCodexFullAutoOmitsCountAndPerRequestNotices pins the owner request
+// (2026-10-26): remove the Full autonomy count banner as well as the already
+// suppressed per-request allow notices. Existing approval journal evidence
+// remains the history source; the accepted action is not changed.
+func TestCodexFullAutoOmitsCountAndPerRequestNotices(t *testing.T) {
 	codexApprovalFixture(t)
 	t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -933,19 +936,12 @@ func TestCodexFullAutoSummarizesInsteadOfPerRequestNotices(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("turn failed: %v", err)
 	}
-	summaries := 0
 	for _, n := range notices {
 		if strings.Contains(n, "Allowed this request") {
 			t.Fatalf("per-request allow notice still emitted: %q (all: %q)", n, notices)
 		}
-		if strings.Contains(n, "Full autonomy auto-approved 1 command") {
-			summaries++
-			if !strings.Contains(strings.ToLower(n), "push") {
-				t.Fatalf("summary does not name the guardrail-relevant git push: %q", n)
-			}
+		if strings.Contains(n, "Full autonomy auto-approved") {
+			t.Fatalf("Full autonomy count notice still emitted: %q (all: %q)", n, notices)
 		}
-	}
-	if summaries != 1 {
-		t.Fatalf("want exactly one turn summary, got %d: %q", summaries, notices)
 	}
 }

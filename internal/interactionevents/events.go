@@ -395,6 +395,9 @@ type FamilyCoverage struct {
 }
 
 type ApprovalMetrics struct {
+	// Distinct retained approvals with a recorded Full-autonomy allow terminal.
+	// This is neither an executed-command count nor lifecycle adjudication.
+	FullAutonomyAutoApproved  int            `json:"full_autonomy_auto_approved"`
 	Requests                  int            `json:"requests"`
 	Presented                 int            `json:"presented"`
 	Decisions                 int            `json:"decisions"`
@@ -687,12 +690,21 @@ func buildApprovalMetrics(events []Event) *ApprovalMetrics {
 	}
 	metrics := &ApprovalMetrics{DecisionSources: map[string]int{}, GrantReuseByScope: map[string]int{}}
 	requested, presented, decided := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	fullAutonomyAllowed := map[string]bool{}
 	actionRequests := map[string]int{}
 	var latencies []int64
 	for _, event := range events {
 		id := event.ApprovalID
 		if id == "" {
 			id = event.ID
+		}
+		// Count the exact recorded category independently of the generic
+		// decision reducer, which retains its existing first-terminal rule.
+		if event.Family == "approval" && event.Stage == "resolved" &&
+			event.Outcome == "allow" && event.Source == "policy" &&
+			event.Surface == "full_autonomy" && !fullAutonomyAllowed[id] {
+			fullAutonomyAllowed[id] = true
+			metrics.FullAutonomyAutoApproved++
 		}
 		switch event.Stage {
 		case "requested":

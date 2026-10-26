@@ -23977,4 +23977,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-25 first S1 driver slice qualified: original missing-control REDs and R1-R3 compiler/instrument failures retained; manual-clock omission really publishes early and matching399+1ms preserves native binding/store boundaries without wall-time claim. R4 proofs remain historical7660. Current0df union R5 exact95PASS, no skips/drift/deadline; new private Debug opposite78/positive0, same generation, two-to-three snippets with one in-memory write and two independently reviewed600x520 originals. Bounded owner observations unchanged, no full-window/HID/disk-write guarantee. Actual arm64 Release build882.84s/exit0 and sameMake absence gatePASS, zero reserved symbols/marker; real compiled11-symbol leak rejected before scaling. No whole Release XCTest/universal or installed-driver claim. Subsequentd906 metadata/browser-only adoption preserved every1027 compiled input. Normal sourcecommit/hooks, reviewed Make pin pass, integration and delivery pending; parent and broader browser/migrations remain open. Design task closes against ancestor114c677bd, not inferred newimplementation."
     at = "2026-10-25T08:16:48Z"
+[[mission]]
+  id = "m-a8da71ec"
+  title = "Reduce chat notice noise and retire stale recovery messages"
+  status = "now"
+  note = "Owner screenshot shows stacked stale interruption and Full autonomy count notices. Source inventory identifies independent header siblings, an unmaintained interruption bit and generic full-auto summary emission separate from per-action audit. First bounded slice removes only redundant count notices after fake real-approval-pipeline RED; retain audit, policy, deny and unrelated notices. Later one-row actionable-priority facade and actual-progress clearing require independent RED/matching/UI evidence. No provider or owner-state operations."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-c5cd6dd0"
+    title = "Remove the redundant full-autonomy count notice while retaining per-action audit and policy behavior"
+
+  [[mission.comment]]
+    text = "2026-10-26 fake approval baseline qualified one named count-notice RED plus three healthy controls; emission-only matching four PASS with exact audit, actual fake tool execution, denial and unrelated-notice preservation. Broader affected normal run completed 37 test identities with only the GrantRoot full subtest and parent failing because an old combined assertion still requires the removed Full-autonomy notice despite decision=accept. Failure retained, no race run admitted; narrow expectation follow-through next. Full-specific retained history count and one-row facade/interruption lifecycle remain open. No vendor calls, native UI acceptance, main land or delivery claimed."
+    at = "2026-10-26T10:19:05Z"
+
+  [[mission.comment]]
+    text = "Go count-notice source removal and retained approval history are verified separately: one intended notice RED plus three healthy controls, then 37 affected test identities normal/race; missing history field RED plus three healthy controls, then broader 73 library and 10 command identities normal/race with identical sets and clean vet. UI leaf render was instrument-invalid before view construction, no PNG or layout verdict; defaults/registry changes remain unexplained. Go-only commit/delivery preparation; facade and interrupted-session repair remain pending."
+    at = "2026-10-26T11:11:15Z"
 # <<< commandem roadmap <<<

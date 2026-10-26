@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -149,6 +150,9 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			a.Decisions, a.DecisionLatencyP50MS, a.DecisionLatencyP95MS,
 			a.TimeoutRate*100, a.ActionClassRecurrenceRate*100, a.DroppedEvents)
 	}
+	if family == "" || family == "approval" {
+		writeFullAutonomyApprovalHistory(os.Stdout, report)
+	}
 	if report.Notifications != nil {
 		n := report.Notifications
 		fmt.Printf("Notification funnel: %d requests (%d duplicate, %.1f%%) · %d submitted · %d observed presentations · %d opened (p50/p95 %d/%d ms from submission) · %d acted (p50/p95 %d/%d ms from presentation) · %d/%d native submissions stale after 24h · %d cleared · %d suppressed · %d failed · %.1f%% submission-to-open\n",
@@ -192,6 +196,35 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			m.RelationshipRatings, m.RelationshipRelated, m.RelationshipUnrelated, m.RelationshipUnsure, m.Transitions)
 	}
 	return 0
+}
+
+// writeFullAutonomyApprovalHistory describes retained records, never a current
+// permission or completed tool action. JSON carries the same additive metric
+// together with the existing source, capture-loss and retention/read counters.
+func writeFullAutonomyApprovalHistory(out io.Writer, report interactionevents.Report) {
+	captureLoss := 0
+	if report.Approvals == nil {
+		fmt.Fprintln(out, "Full-autonomy auto-approvals: not observed in retained evidence.")
+	} else {
+		fmt.Fprintf(out, "Full-autonomy auto-approvals recorded: %d (retained evidence, up to %d days; not an executed-command count).\n",
+			report.Approvals.FullAutonomyAutoApproved, report.Limits.RetentionDays)
+		captureLoss = report.Approvals.DroppedEvents
+	}
+	fmt.Fprintf(out, "Approval history is not exhaustive: incognito excluded; asynchronous capture, retention and bounded reads apply (up to %d rows / %d bytes per source).\n",
+		report.Limits.MaxRowsPerSource, report.Limits.MaxBytesPerSource)
+	missing, unavailable := 0, 0
+	for _, source := range report.Sources {
+		if source.Missing {
+			missing++
+		}
+		if source.Unavailable {
+			unavailable++
+		}
+	}
+	// Source counters cover the shared journals, not only approval-family rows.
+	fmt.Fprintf(out, "Evidence source limits: %d missing sources, %d unavailable sources, %d invalid rows, %d expired rows, %d volume-omitted rows, %d omitted bytes, %d recorded capture losses.\n",
+		missing, unavailable, report.InvalidRows, report.ExpiredRows,
+		report.TruncatedRows, report.TruncatedBytes, captureLoss)
 }
 
 func cmdReliability(family, posture string, asJSON bool) int {
