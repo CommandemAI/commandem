@@ -115,7 +115,13 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 		return err
 	})
 	run("inbox", func() error {
-		items, err := collectors.inbox(ctx, now.Add(-48*time.Hour))
+		// Fixed, content-free leg names only; default inbox keeps identical collection policy.
+		timedCtx := context.WithValue(ctx, inboxTimingKey{}, func(name string, elapsed time.Duration) {
+			mu.Lock()
+			snapshot.SourceMS["inbox."+name] = elapsed.Milliseconds()
+			mu.Unlock()
+		})
+		items, err := collectors.inbox(timedCtx, now.Add(-48*time.Hour))
 		if items != nil {
 			snapshot.NeedsYou = items
 		}

@@ -366,21 +366,44 @@ func collapseKilledItems(items []inboxItem) []inboxItem {
 	return out
 }
 
+// inboxTimingKey is a request-local diagnostic sink, installed only by Plan.
+// Other inbox callers collect exactly the same data without emitting timings.
+type inboxTimingKey struct{}
+
+func recordInboxElapsed(ctx context.Context, name string, started time.Time) {
+	if observe, ok := ctx.Value(inboxTimingKey{}).(func(string, time.Duration)); ok {
+		observe(name, time.Since(started))
+	}
+}
+
 // gatherInbox aggregates the review surfaces (approvals + agent runs + PRs),
 // optionally filters to one kind, and sorts most-urgent-first (within a tier,
 // newest then project). Read-only; shared by the verb and the MCP tool. Pass a
 // non-nil ctx (the PR fan-out honors it); noPRs skips the gh fan-out.
 func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool) []inboxItem {
 	var items []inboxItem
+	started := time.Now()
 	items = append(items, inboxApprovals()...)
+	recordInboxElapsed(ctx, "approvals", started)
+	started = time.Now()
 	items = append(items, inboxRuns(cutoff)...)
+	recordInboxElapsed(ctx, "runs", started)
+	started = time.Now()
 	items = append(items, inboxRemoteRuns(ctx, cutoff)...)
+	recordInboxElapsed(ctx, "remote_runs", started)
+	started = time.Now()
 	items = append(items, inboxRoadmapConflicts()...)
+	recordInboxElapsed(ctx, "roadmap_conflicts", started)
+	started = time.Now()
 	items = append(items, inboxOwnedReminders(time.Now())...)
+	recordInboxElapsed(ctx, "owned_reminders", started)
 	if !noPRs {
+		started = time.Now()
 		items = append(items, inboxReviews(ctx)...)
+		recordInboxElapsed(ctx, "prs", started)
 	}
 
+	started = time.Now()
 	items = collapseKilledItems(items)
 
 	if kind != "" {
@@ -394,6 +417,7 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 	}
 
 	sortInboxItems(items)
+	recordInboxElapsed(ctx, "finish", started)
 	return items
 }
 
