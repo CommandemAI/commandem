@@ -188,7 +188,7 @@ struct AgentSetupView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 150)
+                    .frame(height: 150)
                     .accessibilityIdentifier("agent.setup.catalog-models")
                     Text("Remembered from the latest catalog check in this app session. This is not an account-status check; closing sign-in does not erase the model list.")
                         .font(.caption).foregroundStyle(.secondary)
