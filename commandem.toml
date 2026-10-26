@@ -23987,6 +23987,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-c5cd6dd0"
     title = "Remove the redundant full-autonomy count notice while retaining per-action audit and policy behavior"
+    done = true
+
+  [[mission.task]]
+    id = "t-0b81e5d7"
+    title = "Consolidate actionable chat notices into one aligned row and retire stale interrupted-session presentation"
 
   [[mission.comment]]
     text = "2026-10-26 fake approval baseline qualified one named count-notice RED plus three healthy controls; emission-only matching four PASS with exact audit, actual fake tool execution, denial and unrelated-notice preservation. Broader affected normal run completed 37 test identities with only the GrantRoot full subtest and parent failing because an old combined assertion still requires the removed Full-autonomy notice despite decision=accept. Failure retained, no race run admitted; narrow expectation follow-through next. Full-specific retained history count and one-row facade/interruption lifecycle remain open. No vendor calls, native UI acceptance, main land or delivery claimed."
@@ -23995,4 +24000,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Go count-notice source removal and retained approval history are verified separately: one intended notice RED plus three healthy controls, then 37 affected test identities normal/race; missing history field RED plus three healthy controls, then broader 73 library and 10 command identities normal/race with identical sets and clean vet. UI leaf render was instrument-invalid before view construction, no PNG or layout verdict; defaults/registry changes remain unexplained. Go-only commit/delivery preparation; facade and interrupted-session repair remain pending."
     at = "2026-10-26T11:11:15Z"
+
+  [[mission.comment]]
+    text = "Go-only count notice emission removal and retained history delivered in both universal CLI slices at8a3b438b, exact full VCS/producer stamp and unchanged App/package/process/guides verified. Source/doc normal hooks, focused normal/race and site/reference gates passed. Normal full-Go push closure pending; one-row facade and interrupted-session lifetime remain pending. First land index-lock refusal and invalid leaf rendering evidence retained without causal attribution."
+    at = "2026-10-26T11:35:00Z"
 # <<< commandem roadmap <<<
