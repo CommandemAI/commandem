@@ -2238,6 +2238,23 @@ enum Snapshot {
                 commandemModel: m)
                 .background(Color(nsColor: .windowBackgroundColor))
         }
+#if DEBUG
+        trace("26h-antigravity-models-ready")
+        shot("26h-antigravity-models-ready", into: dir, size: CGSize(width: 600, height: 680)) {
+            ProviderAccountView(antigravityCatalogFixture:
+                "fixture-flash-high\tFixture Flash (High)\nfixture-pro\tFixture Pro\nfixture-fast\tFixture Fast")
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
+        let antigravityFixture = AntigravityCatalogState()
+        _ = antigravityFixture.accept(Data(#"{"agent":"antigravity","models":["fixture-flash-high","fixture-pro","fixture-fast"],"model_labels":{"fixture-flash-high":"Fixture Flash (High)","fixture-pro":"Fixture Pro","fixture-fast":"Fixture Fast"},"catalog_status":"available","catalog_text":"Synthetic model catalog"}"#.utf8))
+        trace("26i-antigravity-setup-models")
+        shot("26i-antigravity-setup-models", into: dir, size: CGSize(width: 640, height: 820)) {
+            AgentSetupView(identity: AgentSetupIdentity(provider: "antigravity", profile: "default",
+                commandemPath: nil, scopeKey: "snapshot-agy", generation: 0, ownerID: "snapshot-agy"),
+                commandemModel: m, catalogState: antigravityFixture)
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
+#endif
         trace("26g-agent-setup-first-chat")
         shot("26g-agent-setup-first-chat", into: dir, size: CGSize(width: 360, height: 180)) {
             AgentSetupFirstChatCard(provider: "codex", onSetup: {}, onLater: {})

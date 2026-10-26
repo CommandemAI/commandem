@@ -16,6 +16,8 @@ struct ProviderAccountView: View {
     @State private var status = ""
     @State private var catalog = ""
     @State private var connected = false
+    @State private var checkRevision: UInt64 = 0
+    @State private var terminalExpanded = true
     @State private var showUsage = false
     @State private var terminalID: Int?
     @State private var selectedAccount: String
@@ -29,6 +31,9 @@ struct ProviderAccountView: View {
     @State private var privacyValidityDays = 90
     @State private var privacyBusy = false
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
+#if DEBUG
+    private var isCatalogFixture = false
+#endif
 
     init(provider: String = "antigravity", account: String = "default",
          model: CommandemModel? = nil, projects: [String] = [], commandemPath: String?,
@@ -39,12 +44,25 @@ struct ProviderAccountView: View {
         self.projects = projects
         self.commandemPath = commandemPath
         self.checkRunner = checkRunner ?? { path, arguments in
-            await CommandemExec.capture(commandemPath: path, arguments)
+            await CommandemExec.capture(commandemPath: path, arguments,
+                                        timeout: provider == "antigravity" ? 35 : nil)
         }
         _selectedAccount = State(initialValue: account)
         _privacyProductFamily = State(
             initialValue: AgentAccountProfiles.productFamilies(for: provider).first ?? "")
     }
+
+#if DEBUG
+    /// Inert ready-state rendering only. It never starts a terminal, looks up
+    /// an owner session or publishes the fixture into the shared model store.
+    init(antigravityCatalogFixture catalogText: String) {
+        self.init(provider: "antigravity", commandemPath: nil)
+        _catalog = State(initialValue: catalogText)
+        _status = State(initialValue: "Antigravity models available · synthetic ready-state fixture")
+        _connected = State(initialValue: true)
+        isCatalogFixture = true
+    }
+#endif
 
     static func launchArguments(_ provider: String, account: String = "default") -> [String] {
         var args = ["model", "--agent", provider, "--sign-in", "--embedded"]
@@ -115,6 +133,8 @@ struct ProviderAccountView: View {
                 Spacer()
                 Button("Done") { dismiss() }
             }
+            catalogViewport {
+            VStack(alignment: .leading, spacing: 14) {
             Text(Self.instructions(provider))
             Text(provider == "gemini"
                  ? "Gemini owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
@@ -160,6 +180,7 @@ struct ProviderAccountView: View {
                 if busy { ProgressView().controlSize(.small) }
             }.disabled(busy || commandemPath == nil)
             if let terminalID {
+                DisclosureGroup("Sign-in terminal", isExpanded: $terminalExpanded) {
                 CommandemTerminal(project: terminalKey, sessionID: terminalID, isDark: colorScheme == .dark,
                                   accent: .controlAccentColor, cbSafe: false, fontSize: 13)
                     // Antigravity's first-run consent form places Select & Continue
@@ -170,6 +191,8 @@ struct ProviderAccountView: View {
                     TerminalRegistry.shared.close(project: terminalKey, session: terminalID)
                     self.terminalID = nil
                 }
+                }
+                .accessibilityIdentifier("provider.account.sign-in-terminal")
             }
             if !status.isEmpty {
                 Text(status).font(.caption).textSelection(.enabled)
@@ -179,6 +202,7 @@ struct ProviderAccountView: View {
                 Text(provider == "codex" ? "Cached Codex models" : (provider == "claude" ? "Chat model choices" : "Available models")).font(.headline)
                 ScrollView { Text(catalog).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 230) // bounded-scroller: a provider model catalog is tens of short IDs (one Text, no rows); cheapest display-bounded content
+                    .accessibilityIdentifier("provider.account.model-catalog")
                 Text("Use a listed model ID in the chat model picker, or keep the provider default.").font(.caption).foregroundStyle(.secondary)
             }
             if connected, let model {
@@ -194,8 +218,21 @@ struct ProviderAccountView: View {
                         }
                 }
             }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            }
         }.padding(20).frame(width: terminalID == nil ? 600 : (provider == "antigravity" ? 900 : 760))
-        .onAppear { terminalID = TerminalRegistry.shared.selectedSession(for: terminalKey) }
+        .onAppear {
+#if DEBUG
+            guard !isCatalogFixture else { return }
+#endif
+            terminalID = TerminalRegistry.shared.selectedSession(for: terminalKey)
+        }
+        .onDisappear {
+            // A delayed check from a retired dialog cannot publish a catalog
+            // or replace the status of a later presentation.
+            checkRevision &+= 1
+            busy = false
+        }
         .task {
             guard AgentAccountProfiles.supports(provider) else { return }
             await AgentAccountProfiles.refresh(provider, commandemPath: commandemPath)
@@ -214,6 +251,17 @@ struct ProviderAccountView: View {
                                      isProviderDefault: isProviderDefault,
                                      loadoutCount: linkedLoadouts.count,
                                      projectCount: explicitProjects.count))
+        }
+    }
+
+    @ViewBuilder
+    private func catalogViewport<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        // The bounded catalog presentation belongs to Antigravity. Preserve
+        // the direct content hierarchy for the other providers' account controls.
+        if provider == "antigravity" {
+            ScrollView { content() }.frame(maxHeight: 680)
+        } else {
+            content()
         }
     }
 
@@ -426,6 +474,8 @@ struct ProviderAccountView: View {
 
     private func launch() {
         guard let commandemPath else { return }
+        checkRevision &+= 1
+        terminalExpanded = true
         connected = false
         catalog = ""
         // This registry key is separate from project terminals and chat PTYs.
@@ -435,20 +485,44 @@ struct ProviderAccountView: View {
         status = "Follow the native sign-in instructions below and in your browser."
     }
     private func check() async {
-        busy = true; defer { busy = false }
-        let result = await checkRunner(commandemPath, Self.checkArguments(provider, account: selectedAccount))
+        guard !busy else { return }
+        checkRevision &+= 1
+        let ticket = checkRevision
+        let requestedAccount = selectedAccount
+        let catalogTicket = provider == "antigravity" ? ChatProviderModels.beginAntigravityCatalogObservation() : nil
+        busy = true
+        defer { if ticket == checkRevision { busy = false } }
+        let result = await checkRunner(commandemPath, Self.checkArguments(provider, account: requestedAccount))
+        guard !Task.isCancelled, ticket == checkRevision, selectedAccount == requestedAccount else { return }
+        if let catalogTicket,
+           !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket) { return }
         connected = false
         catalog = ""
         guard result.ok else {
+            if provider == "antigravity" { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket) }
             status = Self.connectionFailure(result.combined)
             return
         }
         if provider == "antigravity" {
-            guard let text = Self.decodeCatalog(result.output), !text.isEmpty else {
-                status = "Antigravity did not return a model catalog."; return
+            guard ChatProviderModels.acceptAntigravityCatalog(Data(result.output.utf8), ticket: catalogTicket) else {
+                status = "Antigravity returned an invalid catalog response. Account status is unconfirmed."
+                return
             }
-            catalog = text
-            status = "Connected. Antigravity returned the account’s model catalog."
+            let accepted = ChatProviderModels.antigravityCatalog
+            catalog = accepted.catalogText
+            switch accepted.state {
+            case .available:
+                status = "Antigravity returned \(accepted.models.count) models. They are now available in the chat model picker."
+                terminalExpanded = false
+            case .empty:
+                status = "Antigravity returned an empty model catalog. Keep the provider default or check again."
+                terminalExpanded = false
+            case .unrecognized:
+                status = "Antigravity returned catalog text, but its model IDs could not be verified. Use the provider default or enter an explicit model ID."
+            case .notChecked, .unavailable:
+                status = "Antigravity model information is unavailable. This does not establish an authentication failure."
+                return
+            }
         } else {
             guard let summary = Self.accountSummary(result.output) else {
                 status = "The provider did not confirm sign-in."; return
@@ -468,6 +542,8 @@ struct ProviderAccountView: View {
 
     private func selectAccount(_ name: String) {
         guard name != selectedAccount else { return }
+        checkRevision &+= 1
+        busy = false
         if let terminalID { TerminalRegistry.shared.close(project: terminalKey, session: terminalID) }
         terminalID = nil
         selectedAccount = name

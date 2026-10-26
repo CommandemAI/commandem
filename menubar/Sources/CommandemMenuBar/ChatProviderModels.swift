@@ -21,6 +21,137 @@ final class LocalCatalogRefreshState: ObservableObject {
     @Published fileprivate(set) var isRefreshing = false
 }
 
+/// In-memory discovery, not an authentication or entitlement certificate.
+/// Explicit account checks and all model selectors observe this one owner.
+@MainActor
+final class AntigravityCatalogState: ObservableObject {
+    enum State: Equatable { case notChecked, available, empty, unrecognized, unavailable }
+    typealias Runner = @MainActor (String?, [String]) async -> CommandemExec.Result
+    static let shared = AntigravityCatalogState()
+
+    @Published private(set) var models: [String] = []
+    @Published private(set) var labels: [String: String] = [:]
+    @Published private(set) var catalogText = ""
+    @Published private(set) var state: State = .notChecked
+    @Published private(set) var isRefreshing = false
+    private var lastRefresh: Date?
+    private var revision: UInt64 = 0
+
+    var statusText: String {
+        if isRefreshing { return "Refreshing Antigravity models…" }
+        switch state {
+        case .notChecked: return "Refresh models to check Antigravity’s available choices."
+        case .available: return "Antigravity returned \(models.count) model choices."
+        case .empty: return "Antigravity returned no model choices. Check sign-in, then refresh."
+        case .unrecognized: return "Antigravity’s catalog format was not recognized. View it in Account & sign-in."
+        case .unavailable: return "Could not refresh models. Check sign-in, then try Refresh models."
+        }
+    }
+
+    @discardableResult
+    func accept(_ data: Data) -> Bool {
+        accept(data, ticket: beginObservation())
+    }
+
+    func beginObservation() -> UInt64 {
+        revision &+= 1
+        return revision
+    }
+
+    func isCurrent(_ ticket: UInt64) -> Bool { ticket == revision }
+
+    @discardableResult
+    func accept(_ data: Data, ticket: UInt64) -> Bool {
+        guard isCurrent(ticket) else { return false }
+        return apply(data)
+    }
+
+    @discardableResult
+    func markUnavailable(ticket: UInt64? = nil) -> Bool {
+        let ticket = ticket ?? beginObservation()
+        guard isCurrent(ticket) else { return false }
+        clear(.unavailable)
+        return true
+    }
+
+    func refresh(commandemPath: String?, force: Bool = false, runner: Runner? = nil) async {
+        guard !isRefreshing else { return }
+        guard let commandemPath, !commandemPath.isEmpty else { markUnavailable(); return }
+        if !force, let lastRefresh, Date().timeIntervalSince(lastRefresh) < 60 { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        lastRefresh = Date()
+        let ticket = beginObservation()
+        let capture: Runner = runner ?? { path, arguments in
+            await CommandemExec.capture(commandemPath: path, arguments, timeout: 35)
+        }
+        let result = await capture(commandemPath, ["model", "--agent", "antigravity", "--json"])
+        guard isCurrent(ticket) else { return }
+        guard !Task.isCancelled else { clear(.unavailable); return }
+        guard result.ok else { clear(.unavailable); return }
+        _ = apply(Data(result.output.utf8))
+    }
+
+    private func clear(_ value: State) {
+        models = []
+        labels = [:]
+        catalogText = ""
+        state = value
+    }
+
+    private func apply(_ data: Data) -> Bool {
+        struct Wire: Decodable {
+            let agent: String
+            let models: [String]?
+            let model_labels: [String: String]?
+            let catalog_status: String?
+            let catalog_text: String
+        }
+        guard data.count <= 1_048_576,
+              let wire = try? JSONDecoder().decode(Wire.self, from: data),
+              wire.agent == "antigravity" else {
+            clear(.unavailable)
+            return false
+        }
+        // An older CLI exposes vendor text only. Keep it inspectable, but do
+        // not guess selectors by parsing a table a second time in the shell.
+        if wire.models == nil, wire.catalog_status == nil {
+            models = []
+            labels = [:]
+            catalogText = wire.catalog_text
+            state = .unrecognized
+            return true
+        }
+        guard let freshModels = wire.models, freshModels.count <= 256,
+              Set(freshModels).count == freshModels.count,
+              freshModels.allSatisfy({ $0.range(of: "^[a-z0-9][a-z0-9._:-]{0,127}$", options: .regularExpression) != nil
+                  && !$0.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }),
+              (wire.model_labels ?? [:]).allSatisfy({ freshModels.contains($0.key)
+                  && !$0.value.isEmpty && $0.value.utf8.count <= 256
+                  && $0.value.trimmingCharacters(in: .whitespacesAndNewlines) == $0.value
+                  && !$0.value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else {
+            clear(.unavailable)
+            return false
+        }
+        let next: State
+        switch wire.catalog_status {
+        case .some("available") where !freshModels.isEmpty: next = .available
+        case .some("empty") where freshModels.isEmpty: next = .empty
+        case .some("unrecognized") where freshModels.isEmpty: next = .unrecognized
+        default:
+            clear(.unavailable)
+            return false
+        }
+        var freshLabels: [String: String] = [:]
+        for model in freshModels { freshLabels[model] = wire.model_labels?[model] }
+        models = freshModels
+        labels = freshLabels
+        catalogText = wire.catalog_text
+        state = next
+        return true
+    }
+}
+
 /// Codex owns model availability. Read its local discovery cache instead of
 /// shipping a second catalog that drifts from the signed-in account.
 enum ChatProviderModels {
@@ -283,6 +414,32 @@ enum ChatProviderModels {
         codexCatalogs[account] = fresh
     }
 
+    @MainActor static var antigravityCatalog: AntigravityCatalogState { .shared }
+
+    @MainActor @discardableResult
+    static func acceptAntigravityCatalog(_ data: Data, ticket: UInt64? = nil) -> Bool {
+        if let ticket { return antigravityCatalog.accept(data, ticket: ticket) }
+        return antigravityCatalog.accept(data)
+    }
+
+    @MainActor @discardableResult
+    static func markAntigravityCatalogUnavailable(ticket: UInt64? = nil) -> Bool {
+        antigravityCatalog.markUnavailable(ticket: ticket)
+    }
+
+    @MainActor static func beginAntigravityCatalogObservation() -> UInt64 {
+        antigravityCatalog.beginObservation()
+    }
+
+    @MainActor static func isCurrentAntigravityCatalogObservation(_ ticket: UInt64) -> Bool {
+        antigravityCatalog.isCurrent(ticket)
+    }
+
+    @MainActor static func refreshAntigravity(commandemPath: String?, force: Bool = false,
+                                             runner: AntigravityCatalogState.Runner? = nil) async {
+        await antigravityCatalog.refresh(commandemPath: commandemPath, force: force, runner: runner)
+    }
+
     @MainActor
     static func baseModels(for agent: String, account: String = "default") -> [String] {
         if let profile = AgentModelPreferences.apiProfile(agent: agent) {
@@ -292,6 +449,7 @@ enum ChatProviderModels {
         case "claude": return ChatModelPrefs.all
         case "codex": return ["default"] + codexModels(for: account)
         case "local": return ["default"] + localModels
+        case "antigravity": return ["default"] + antigravityCatalog.models
         default: return ["default"]
         }
     }
@@ -308,9 +466,11 @@ enum ChatProviderModels {
                                      includeHidden: includeHidden)
     }
 
-    static func label(_ model: String, agent: String, preferencesRaw: String? = nil) -> String {
+    static func label(_ model: String, agent: String, preferencesRaw: String? = nil,
+                      discoveredLabel: String? = nil) -> String {
         let fallback: String
         if agent == "claude" { fallback = ChatModelPrefs.label(model) }
+        else if agent == "antigravity", model != "default", let discoveredLabel { fallback = discoveredLabel }
         else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
         return AgentModelPreferences.label(model: model, agent: agent,
@@ -342,6 +502,7 @@ struct ChatProviderPicker: View {
     var leading: () -> AnyView = { AnyView(EmptyView()) }
     var trailing: () -> AnyView = { AnyView(EmptyView()) }
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
+    @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -362,7 +523,8 @@ struct ChatProviderPicker: View {
                                                                     preferencesRaw: preferencesRaw,
                                                                     account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
-                                                                    preferencesRaw: preferencesRaw) },
+                                                                    preferencesRaw: preferencesRaw,
+                                                                    discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[$0] : nil) },
                                   choicesWhenOpened: {
                                       ChatProviderModels.models(for: agent, selected: model,
                                                                 preferencesRaw: preferencesRaw,
@@ -373,13 +535,13 @@ struct ChatProviderPicker: View {
                                   onContextAction: supportsCustomModel ? beginEditingCustomModel : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
                                   onSettingsAction: onOpenSettings,
-                                  refreshActionTitle: agent == "local" ? "Refresh models" : nil,
+                                  refreshActionTitle: (agent == "local" || agent == "antigravity") ? "Refresh models" : nil,
                                   refreshDisabledWhenOpened: {
-                                      !localRefreshAction.canRefresh(commandemPath: commandemPath)
+                                      agent == "antigravity" ? antigravityCatalog.isRefreshing || commandemPath == nil
+                                          : !localRefreshAction.canRefresh(commandemPath: commandemPath)
                                   },
-                                  onRefreshAction: agent == "local" ? {
-                                      _ = localRefreshAction.refresh(commandemPath: commandemPath)
-                                  } : nil,
+                                  onRefreshAction: modelRefreshAction,
+                                  statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText : nil },
                                   symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -429,8 +591,20 @@ struct ChatProviderPicker: View {
                                                       account: account)
             } else if agent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
+            } else if agent == "antigravity" {
+                await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
             }
         }
+    }
+
+    private var modelRefreshAction: (() -> Void)? {
+        if agent == "local" {
+            return { _ = localRefreshAction.refresh(commandemPath: commandemPath) }
+        }
+        if agent == "antigravity" {
+            return { Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) } }
+        }
+        return nil
     }
 
     private var supportsCustomModel: Bool {
@@ -489,6 +663,7 @@ private struct ProviderSelectionMenu: View {
     var refreshActionTitle: String? = nil
     var refreshDisabledWhenOpened: (() -> Bool)? = nil
     var onRefreshAction: (() -> Void)? = nil
+    var statusWhenOpened: (() -> String?)? = nil
     var symbolFor: ((String) -> String?)? = nil
 
     /// Long model ids would otherwise widen the whole row; the full value is
@@ -526,6 +701,10 @@ private struct ProviderSelectionMenu: View {
                     submenu: others.map { value in
                         DeferredMenu.Item(title: label(value)) { handoffAction(value) }
                     }))
+            }
+            if let status = statusWhenOpened?(), !status.isEmpty {
+                items.append(.separator)
+                items.append(.init(title: status, disabled: true))
             }
             if let refreshActionTitle, let onRefreshAction {
                 items.append(.separator)

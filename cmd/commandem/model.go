@@ -32,7 +32,6 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/llm"
@@ -48,20 +47,7 @@ import (
 func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int {
 	switch agent {
 	case "antigravity":
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		output, err := antigravitybin.Command(ctx, "models").CombinedOutput()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Antigravity model check failed: %v\n%s", err, output)
-			return 1
-		}
-		// The vendor provides a human-readable catalog, not a verified JSON schema.
-		// Keep its model IDs/descriptions intact instead of guessing a table parser.
-		if jsonOut {
-			return emitJSON(map[string]any{"agent": agent, "catalog_text": strings.TrimSpace(string(output))})
-		}
-		fmt.Print(string(output))
-		return 0
+		return cmdModelAntigravity(jsonOut)
 	case "codex":
 		cat, err := codexsrc.ModelsAt(account.Home)
 		if err != nil {

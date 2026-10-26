@@ -6083,18 +6083,29 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-ff49d15b"
   title = "Antigravity native parity when vendor contracts exist"
-  status = "later"
+  status = "now"
   note = "Adopt missing Antigravity capabilities only against documented or observed stable vendor contracts. The current agy 1.2.2 headless JSON protocol has no approval-response channel, so Commandem cannot safely translate scoped grants or interactive sandbox approvals. Native archive import and structured model discovery also lack stable machine-readable contracts. This Mission prevents those real gaps from being hidden inside the completed core adapter without asking Commandem to invent unsupported transports."
   issue = 0
 
   [[mission.task]]
+    id = "t-15de6720"
     title = "Integrate a documented approval-response transport and scoped grants if the vendor exposes one"
 
   [[mission.task]]
+    id = "t-fd34dafd"
     title = "Import native conversation archives when a stable archive contract is available"
 
   [[mission.task]]
+    id = "t-c0564403"
     title = "Replace catalog text parsing with a structured native model catalog contract"
+
+  [[mission.task]]
+    id = "t-b64053ac"
+    title = "Show the signed-in Antigravity catalog in setup and model pickers with explicit refresh and verified selector-format handling"
+
+  [[mission.comment]]
+    text = "2026-10-25 owner cannot see models after sign-in. Source trace proves native catalog is kept only in account-dialog State, Antigravity picker receives only default/manual IDs, and setup return instructions reference an unavailable check. agy 1.4.7 bounded read-only catalog returned six exact TSV slug/name rows; JSON model flag refused. Implement bounded fail-closed observed-TSV selectors as additive CLI fields, shared picker publication and reachable setup refresh. Existing model-turn, permission and Profile boundaries unchanged."
+    at = "2026-10-25T22:27:46Z"
 
 [[mission]]
   id = "m-d1d3375d"
