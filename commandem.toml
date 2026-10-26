@@ -22358,7 +22358,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-62902978"
   title = "Chat lane ledger: list live chat tabs with address, session and idle/busy state"
-  status = "now"
+  status = "done"
   note = "Owner question 2026-10-15: 'do we need some better tracking of open chat tabs to resume idle sessions?'; approved 'keep the lane-ledger groundwork going'. Evidence: the coordinator reads COMMANDEM_CHAT_ADDRESS from each chat process env, the address changes on every relaunch (first announces after a relaunch were skipped), and which Codex is idle was guessed from board posts. chat_processes.json already records preferenceKey/ownerPid/project/agent/pid/lstart but no address, session, state or last-turn time, and has no CLI view. Plan: Go half first (Codex default lane): docs/design-chat-lane-ledger.md, a tolerant reader, a read-only commandem announce --lanes with --json, and tests on old-shape and new-shape fixture ledgers. The Swift writer (additive fields written on state changes only, per the render doctrine) and stable addresses across relaunch come after."
   issue = 0
 
@@ -22385,6 +22385,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-e89b6afc"
     title = "Qualify and ship stable lane names and bounded seven-day local mailboxes across session restarts, preserving exact-address behavior and truthful stored/delivered/expired receipts."
+    done = true
 
   [[mission.comment]]
     text = "Go-only chat-lane groundwork READY: legacy/new CLI feature RED2 -> matching racePASS2; reader race9; startup/global/preverb private negatives -> compiled CLI matching11 PASS; announce-store race11, help2, canonical docs2 PASS. Focused command run80PASS/1 stale-guidance-input failure retained, canonical correction verified. No Swift writer/live data/provider/full suite/install/push; full Mission unapproved. Pending coordinator integration."
@@ -22425,6 +22426,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Stable mailbox resumed 2026-10-26 in warm slot1 on8140. Current-code CLI baseline qualified two named-routing RED failures plus legacy exact-address PASS; four storage hardening RED cases became GREEN, all37 storage tests pass normal and race. Independent review convicted Void send as false acceptance and post-send crash replay: candidate now persists content-free uncertainty before dispatch and records delivery only after successful local pipe write plus terminal persistence. Ready-generation/exact-tab checks prevent reconnect or provider switches. Native30 and current CLI/real-binary matching remain pending; no provider execution, shipping or exactly-once claim."
     at = "2026-10-26T20:31:27Z"
+
+  [[mission.comment]]
+    text = "Local mailbox completion: source d2f9043e714fce0bacd8d0b204af7d1e157d9e94 and docs d267340ff35ed406d856d72ccf70f94bfdc51c26 are normally landed. Actual full Swift run: 4612 PASS, the same 78 SKIP, 0 FAIL; all 126 critical checks and the Snapshot gate passed, with the separate Release build qualified. Installed App matches the actual immutable worker package across all 132 entries with source d2f9043e, matching persistent signatures and ARM64; both installed CLI slices were verified at source d2f9043e. Canonical make verify-install remains FAIL (exit 2) because the old PRIMARY cache at 4f2 differs from actual worker d2f9043e; that separate failure is retained without cache repair. These receipts prove the qualified scripted mailbox and installed artifact scope, not provider execution, exactly-once delivery, or owner relaunch. Ordinary full-Go pre-push verification and remote publication remain PENDING."
+    at = "2026-10-26T23:02:32Z"
 
 [[mission]]
   id = "m-e1dbf086"
