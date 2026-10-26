@@ -137,6 +137,7 @@ turn's count. It does not resolve contradictory lifecycle evidence.
 The report states its retention and read limits (currently up to 30 days),
 missing or unavailable sources and recorded capture losses. History is not
 exhaustive: incognito is excluded, capture is asynchronous, and retention or
-bounded reads can omit records. No retained approval evidence is reported as
-“not observed,” rather than as a complete zero. Reading the report grants no
+bounded reads can omit records. With no retained approval events, human output says “not observed” and
+JSON coverage says `no_data`; a partial source gap can coexist with a count
+and remains disclosed. Reading the report grants no
 permission and does not alter approvals, saved grants or journal files.
