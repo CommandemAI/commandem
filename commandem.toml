@@ -6102,6 +6102,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-b64053ac"
     title = "Show the signed-in Antigravity catalog in setup and model pickers with explicit refresh and verified selector-format handling"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-25 owner cannot see models after sign-in. Source trace proves native catalog is kept only in account-dialog State, Antigravity picker receives only default/manual IDs, and setup return instructions reference an unavailable check. agy 1.4.7 bounded read-only catalog returned six exact TSV slug/name rows; JSON model flag refused. Implement bounded fail-closed observed-TSV selectors as additive CLI fields, shared picker publication and reachable setup refresh. Existing model-turn, permission and Profile boundaries unchanged."
@@ -6110,6 +6111,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Full Antigravity R6 verified all 4659 test identities: 4579 passed, 78 skipped, two failed; Snapshot passed, discriminator did not run. The source guard convicted two new max-only catalog scrollers. Correcting only those viewport frames to fixed 560/150, with new layout/native/Release/full verification pending. Separate hover continuation-at-800ms failure remains cause-unknown; no test or wait weakened and no candidate install occurred."
     at = "2026-10-26T14:23:51Z"
+
+  [[mission.comment]]
+    text = "Antigravity catalog delivery accepted after the model-list report: strict bounded native catalog parsing and one shared app-session catalog now feed setup, sign-in and the model picker without selecting a model automatically. Installed App and universal CLI source feb3271b192c64fb28abeb9ee406ddc72a3f243b; actual producer bundle/signature/ARM64, both CLI slices, Release driver absence and all ten delivery checks PASS (DELIVERED cdc51d13; independent87be52dd). Focused119 PASS; unfiltered4659=4581 PASS,78 explicit SKIP,0 FAIL including Snapshot, plus real focused-discrimination control PASS. Current retained account/setup PNGs f4197eb5/d1b049bc viewed: named catalog elements fit; final setup guidance remains below its outer scroll viewport, so no whole-form-fit or live-auth claim. Literal make verify-install exit2 remains the known old primary-package comparison mismatch; actual installed/worker full132-entry bundles match. Owner explicitly relaunched afterward; fresh current-owner admission b6d3604d preserves the historical pre-relaunch proof and verifies unchanged artifacts. Prior failed runs remain retained; owner freeze cause remains UNKNOWN. Only this delivery task closes; parent now and other three parity tasks stay pending. Remote push pending at this metadata commit; final receipt will establish it."
+    at = "2026-10-26T18:57:59Z"
 
 [[mission]]
   id = "m-d1d3375d"
