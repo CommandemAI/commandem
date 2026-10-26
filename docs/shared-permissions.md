@@ -123,3 +123,20 @@ requests do not receive this automatic approval. Existing explicit grants
 remain available for recurring operations outside this conservative subset.
 This does not install native policy amendments or persistent sandbox roots;
 Codex still determines how an accepted individual command executes.
+
+## Recorded automatic approvals
+
+Full autonomy keeps its per-request approval audit records without posting a
+count notice in the chat pane. To inspect retained automatic approvals, run
+`commandem metrics --family approval`; add `--json` for the additive
+`metrics.approvals.full_autonomy_auto_approved` count. Ordinary `metrics` also
+includes it. This counts distinct approval identities with a recorded
+Full-autonomy allow decision, not executed commands or the previous chat
+turn's count. It does not resolve contradictory lifecycle evidence.
+
+The report states its retention and read limits (currently up to 30 days),
+missing or unavailable sources and recorded capture losses. History is not
+exhaustive: incognito is excluded, capture is asynchronous, and retention or
+bounded reads can omit records. No retained approval evidence is reported as
+“not observed,” rather than as a complete zero. Reading the report grants no
+permission and does not alter approvals, saved grants or journal files.
