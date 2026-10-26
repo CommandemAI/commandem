@@ -11,6 +11,7 @@ struct AgentSetupView: View {
     @State private var signInTarget: SignInTarget?
     @State private var checkedDependencies = false
     @State private var returnedFromSignIn = false
+    @ObservedObject private var antigravityCatalog: AntigravityCatalogState
     @Environment(\.dismiss) private var dismiss
 
     private struct SignInTarget: Identifiable {
@@ -19,12 +20,14 @@ struct AgentSetupView: View {
     }
 
     init(identity: AgentSetupIdentity, commandemModel: CommandemModel,
+         catalogState: AntigravityCatalogState? = nil,
          makeController: ((AgentSetupIdentity) -> AgentSetupController)? = nil) {
         let factory = makeController ?? { AgentSetupController(identity: $0) }
         self.identity = identity
         self.commandemModel = commandemModel
         self.makeController = factory
         _controller = State(initialValue: factory(identity))
+        _antigravityCatalog = ObservedObject(wrappedValue: catalogState ?? .shared)
     }
 
     private var providerLabel: String { ChatAgentPrefs.label(identity.provider) }
@@ -149,7 +152,10 @@ struct AgentSetupView: View {
                 Text("An account check does not send a model request or guarantee the next request will succeed.")
                     .foregroundStyle(.secondary)
             }
-            if returnedFromSignIn, controller.snapshot.account != .checkPassed {
+            if returnedFromSignIn, identity.provider == "antigravity" {
+                Text("Sign-in closing does not check the connection. Use Check connection & refresh models below when you are ready.")
+                    .foregroundStyle(.secondary)
+            } else if returnedFromSignIn, controller.snapshot.account != .checkPassed {
                 Text("Sign-in has not been confirmed here. Check this selection again when you are ready.")
                     .foregroundStyle(.secondary)
             }
@@ -165,11 +171,58 @@ struct AgentSetupView: View {
                 Text(Self.catalogSummary(controller.snapshot.catalog))
                     .accessibilityIdentifier("agent.setup.catalog-state")
             }
+            if identity.provider == "antigravity" {
+                Text(antigravityCatalogCaption)
+                    .accessibilityIdentifier("agent.setup.catalog-state")
+                Button("Check connection & refresh models") {
+                    Task { await controller.checkCatalog() }
+                }
+                .disabled(controller.busy || identity.commandemPath == nil)
+                .accessibilityIdentifier("agent.setup.check-catalog")
+                Text("This explicitly reads Antigravity's model catalog. It does not send a model completion or certify account status.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if antigravityCatalog.state == .available {
+                    ScrollView {
+                        Text(antigravityModelText)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 150)
+                    .accessibilityIdentifier("agent.setup.catalog-models")
+                    Text("Remembered from the latest catalog check in this app session. This is not an account-status check; closing sign-in does not erase the model list.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Text("Choose a model or keep the provider default in Agents & Models.")
                 .foregroundStyle(.secondary)
             Button("Models & settings…", action: openAgentSettings)
                 .accessibilityIdentifier("agent.setup.models")
         }
+    }
+
+    private var antigravityCatalogCaption: String {
+        switch antigravityCatalog.state {
+        case .available: return "\(antigravityCatalog.models.count) models from the latest completed catalog check are available in the model picker."
+        case .empty: return "Antigravity returned an empty model catalog. Keep the provider default or check again."
+        case .unrecognized: return "Catalog text was received, but model IDs could not be verified. Keep the provider default or enter an explicit model ID."
+        case .unavailable: return "The latest catalog check could not complete. This does not establish an authentication failure."
+        case .notChecked: return controller.catalogNotice ?? Self.catalogSummary(.notChecked)
+        }
+    }
+
+    /// The bounded list's actual text model. Rendering/visibility is checked
+    /// with the snapshot; native AX traversal inside this scroll host is not
+    /// an admission oracle for model delivery.
+    var antigravityModelText: String {
+        Self.antigravityCatalogRows(models: antigravityCatalog.models, labels: antigravityCatalog.labels)
+    }
+
+    static func antigravityCatalogRows(models: [String], labels: [String: String]) -> String {
+        models.map { model in
+            if let label = labels[model], !label.isEmpty, label != model { return "\(label) · \(model)" }
+            return model
+        }.joined(separator: "\n")
     }
 
     private func step<Content: View>(_ number: Int, _ title: String,
