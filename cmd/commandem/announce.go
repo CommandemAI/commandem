@@ -47,6 +47,11 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	historyN, _ := cmd.Flags().GetInt("n")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if history {
+		to, _ := cmd.Flags().GetString("to")
+		if strings.HasPrefix(normalizeAnnounceAddress(to), "@") {
+			fmt.Fprintln(os.Stderr, "commandem: named announce and --history are incompatible; no note was stored.")
+			return 2
+		}
 		if len(args) != 0 {
 			fmt.Fprintln(os.Stderr, "commandem: announce --history does not take a project or message.")
 			return 2
@@ -95,6 +100,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			// be live by the time someone replies.
 			fromProject, _ = normalizeWorkbenchSender(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PROJECT")))
 		}
+	}
+	if strings.HasPrefix(to, "@") {
+		return cmdAnnounceNamed(cmd, args, to, from, fromProject)
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
@@ -254,10 +262,25 @@ func normalizeAnnounceAddress(value string) string {
 // the CLI, but only the app can resolve matching live lanes. Its receipts make
 // that later decision visible without retaining the message body.
 func showAnnounceHistory(limit int, jsonOut bool) int {
-	receipts, err := announce.ListReceipts(limit)
+	receipts, err := announce.ListReceipts(0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: read announce receipts: %v\n", err)
 		return 1
+	}
+	named, err := announce.NamedReceipts(time.Now().UTC())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read named announce outcomes: %v\n", err)
+		return 1
+	}
+	receipts = append(receipts, named...)
+	sort.SliceStable(receipts, func(i, j int) bool {
+		if receipts[i].ResolvedAt.Equal(receipts[j].ResolvedAt) {
+			return receipts[i].ID < receipts[j].ID
+		}
+		return receipts[i].ResolvedAt.After(receipts[j].ResolvedAt)
+	})
+	if limit > 0 && len(receipts) > limit {
+		receipts = receipts[:limit]
 	}
 	if receipts == nil {
 		receipts = []announce.Receipt{}

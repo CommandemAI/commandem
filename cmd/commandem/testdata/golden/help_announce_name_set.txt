@@ -1,0 +1,8 @@
+Bind a new name to one unique observed ledger tab; never silently rebind an existing name.
+
+Usage:
+  commandem announce name set <name> <provider@UUID> [flags]
+
+Flags:
+  -h, --help   help for set
+      --json   Emit a named JSON object.
