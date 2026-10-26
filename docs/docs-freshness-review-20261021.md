@@ -553,3 +553,91 @@ relaxed. The private SwiftUI command-observation cause remains unknown. These
 checks used synthetic projects and a fake CLI, not a native Create click, real
 queue, provider, generated roadmap or roadmap-quality measurement. Broader
 full-batch coverage and installed delivery remain separate release gates.
+
+## 2026-10-26: Antigravity catalog discovery and setup (m-ff49d15b)
+
+Reviewed source: `92b6b3c9f5a34d341753eee9b91a2f102c03a2de`, normally rebased onto the accepted peer head
+`703ae13fee1202f9d524fcab685f61bed8f22b96`. The normal source commit passed
+all applicable hooks in 1737.492 seconds with native/outer exit 0, exactly 19
+paths and a clean workbench. Rebase preserved all 1439 native/contract inputs,
+the six reviewed postimages, the peer Missions and root keys. Its original
+receipt remains bound to `44e2132ca5aa25dbaf65f9e7c62a9539f61dd910`.
+
+The owner could sign in but lacked discovered model choices. A bounded native
+observation established six exact slug-tab-label rows; the unchanged real CLI
+with a fake vendor exposed the missing selector while healthy plain/error
+opposites passed. Affected Go and hermetic model checks passed after the change.
+The mounted setup baseline failed AX admission before its product assertion
+and remains instrument-invalid. No live authentication or completion follows.
+
+The six reviewed contract postimages address that discovery gap:
+
+- `cmd/commandem/model.go` routes Antigravity through the bounded whole-catalog
+  decoder. Additive IDs, labels and status preserve raw catalog/plain output;
+  diagnostics stay separate and unknown formats supply no guessed IDs.
+- `docs/antigravity-adapter-assessment.md` explicitly supersedes the former
+  text-only presentation boundary, recording the observed TSV contract and
+  the continuing native sign-in, account-isolation and completion limits.
+- `AgentModelPreferences.swift` observes the shared app-session catalog and
+  exposes refresh while preserving provider defaults, manual IDs and selection.
+- `AgentSetupController.swift` adds an explicit 35-second catalog check with
+  presentation/request-order guards. Stale replies cannot replace newer data;
+  catalog failure does not erase independent CLI/account observations.
+- `AgentSetupView.swift` renders shared names, exact IDs and failure states,
+  including account-dialog results, without treating metadata as account proof.
+- `ProviderAccountView.swift` publishes explicit results and collapses the
+  persistent sign-in terminal after success. Bounded scrolling applies only to
+  Antigravity; other providers keep their direct content hierarchy.
+
+The original interrupted normal hook retained 139 methods: 136 PASS, one
+opt-in skip and two existing Profile AX instrument failures, without a terminal
+receipt. That evidence exposed the viewport wrapping other providers. The raw
+two-method correction passed but lost its supervisor receipt; a separately
+qualified durable same-artifact control passed both with native/outer exit 0.
+Amended matching independently passed all 111 ordinary methods, no failures
+or skips, with native/outer exit 0 and exact 1027 source pins. The physical
+Profile-menu opt-in remains excluded. No test actions or assertions weakened.
+
+Earlier 109-method matching, complete 391-image render and successful Release
+cover the earlier viewport source. Later 600/1200-second renders stopped at
+353/391 and 266/391; neither is complete-render acceptance. ReleaseR2 timed
+out during post-semantic SIL optimization; escaped compiler cleanup was later
+reconciled without erasing its automatic-cleanup failure. ReleaseR3 stopped
+on observation errors without a compile verdict; five owned descendants were
+reconciled. ReleaseR4 refused an unavailable identity at 746.827 seconds; all
+28 recorded identities later had no match and exact ps returned exit 1/empty,
+then its exact job was booted out. Historical PID reuse and causes remain
+unknown. Separate zombie and active-retirement controls support narrow observer
+mechanisms, not retrospective cause attribution or broad Swift reliability.
+
+Actual current-source ReleaseR5 independently qualified in 1176.625 seconds:
+native/outer exit 0, natural joined closure, no errors or signals, all 35
+observed identities positively retired once, and empty active/live/unresolved
+sets. The 1027 source pins, three support files and Debug witness stayed exact.
+The arm64 Release executable SHA is
+`ea486e4d88a8ce32edb902527f54f085b94ad0d41bbfdeac1472ff7f67706989`;
+both selected Debug-positive fixture markers were absent. Independent grade
+SHA `8029db05d7e892e37a3b4a3dd0466cc318dc9ab5c8316cb9a4fc02b0451116bf`
+supports this result. This is no all-DEBUG-symbol, App-package, signing,
+installation or universal unobserved-descendant claim.
+
+Two current-source account/setup PNGs were actually viewed for names, IDs and
+catalog/setup state. Tight raw TSV spacing and disabled nil-CLI fixture actions
+remain explicit limits. Final limited visual acceptance remains pending: the
+normal hook passed with SnapshotTests selected and an actual built
+executable; suppressed success output proves no named testcase/skip verdict. The later full unfiltered log must explicitly show
+`SnapshotTests.testRenderAllProducesExpectedPNGs` passed, not skipped. That
+requires real whole-render exit 0, 174 expected DEBUG PNGs above 5000 bytes
+and three health sidecars, then deletes temporary output. This supplies no
+retained 391-image/CRC/dimension/full-gallery acceptance. Full/discriminator,
+integration, installed delivery and ordinary push need their own receipts.
+
+Final pin review advances exactly six owned contract hashes while preserving
+the accepted peer's other 147 pins, all 204 review keys, 338 coverage records,
+CLI inventories and all 25 protected media bytes/modes. The accepted peer metrics.go pin and refreshed foreign digest are preserved.
+All 34 final committed page preimages were re-observed, including the three
+authored reference pages. Explicit per-page date counts preserve docs.html's
+existing October 26 label, change only the 32 reviewed October 25 body labels
+to October 26, and invent no completion-integrity label. The final source
+binding and finite 37-path/41-hash effect were reviewed together. Private HOME proves neither strict defaults isolation nor unchanged
+owner defaults. Full-suite, discriminator, integration and installed delivery remain pending.
