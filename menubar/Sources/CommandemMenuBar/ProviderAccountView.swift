@@ -259,7 +259,7 @@ struct ProviderAccountView: View {
         // The bounded catalog presentation belongs to Antigravity. Preserve
         // the direct content hierarchy for the other providers' account controls.
         if provider == "antigravity" {
-            ScrollView { content() }.frame(maxHeight: 680)
+            ScrollView { content() }.frame(height: 560)
         } else {
             content()
         }

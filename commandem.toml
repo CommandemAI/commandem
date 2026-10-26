@@ -6107,6 +6107,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-25 owner cannot see models after sign-in. Source trace proves native catalog is kept only in account-dialog State, Antigravity picker receives only default/manual IDs, and setup return instructions reference an unavailable check. agy 1.4.7 bounded read-only catalog returned six exact TSV slug/name rows; JSON model flag refused. Implement bounded fail-closed observed-TSV selectors as additive CLI fields, shared picker publication and reachable setup refresh. Existing model-turn, permission and Profile boundaries unchanged."
     at = "2026-10-25T22:27:46Z"
 
+  [[mission.comment]]
+    text = "Full Antigravity R6 verified all 4659 test identities: 4579 passed, 78 skipped, two failed; Snapshot passed, discriminator did not run. The source guard convicted two new max-only catalog scrollers. Correcting only those viewport frames to fixed 560/150, with new layout/native/Release/full verification pending. Separate hover continuation-at-800ms failure remains cause-unknown; no test or wait weakened and no candidate install occurred."
+    at = "2026-10-26T14:23:51Z"
+
 [[mission]]
   id = "m-d1d3375d"
   title = "Consolidate chat controls in the command menu"
