@@ -34,6 +34,8 @@ const (
 type Outcome string
 
 const (
+	OutcomeStored    Outcome = "stored"
+	OutcomeUncertain Outcome = "uncertain"
 	OutcomeDelivered Outcome = "delivered"
 	OutcomeDrafted   Outcome = "drafted"
 	OutcomeSkipped   Outcome = "skipped"
@@ -42,7 +44,7 @@ const (
 
 func (o Outcome) valid() bool {
 	switch o {
-	case OutcomeDelivered, OutcomeDrafted, OutcomeSkipped, OutcomeExpired:
+	case OutcomeStored, OutcomeUncertain, OutcomeDelivered, OutcomeDrafted, OutcomeSkipped, OutcomeExpired:
 		return true
 	default:
 		return false
@@ -54,15 +56,17 @@ func (o Outcome) valid() bool {
 type ReceiptReason string
 
 const (
-	ReasonLiveLaneAccepted      ReceiptReason = "live_lane_accepted"
-	ReasonPendingNoteSaved      ReceiptReason = "pending_note_saved"
-	ReasonNoMatchingLiveLane    ReceiptReason = "no_matching_live_lane"
-	ReasonDeliveryWindowExpired ReceiptReason = "delivery_window_expired"
+	ReasonNamedMailboxStored     ReceiptReason = "named_mailbox_stored"
+	ReasonNamedDeliveryUncertain ReceiptReason = "named_delivery_uncertain"
+	ReasonLiveLaneAccepted       ReceiptReason = "live_lane_accepted"
+	ReasonPendingNoteSaved       ReceiptReason = "pending_note_saved"
+	ReasonNoMatchingLiveLane     ReceiptReason = "no_matching_live_lane"
+	ReasonDeliveryWindowExpired  ReceiptReason = "delivery_window_expired"
 )
 
 func (r ReceiptReason) valid() bool {
 	switch r {
-	case ReasonLiveLaneAccepted, ReasonPendingNoteSaved, ReasonNoMatchingLiveLane, ReasonDeliveryWindowExpired:
+	case ReasonNamedMailboxStored, ReasonNamedDeliveryUncertain, ReasonLiveLaneAccepted, ReasonPendingNoteSaved, ReasonNoMatchingLiveLane, ReasonDeliveryWindowExpired:
 		return true
 	default:
 		return false
@@ -85,6 +89,7 @@ type Receipt struct {
 	DraftRequested bool          `json:"draft_requested"`
 	MatchingLanes  int           `json:"matching_lanes"`
 	Reason         ReceiptReason `json:"reason"`
+	LaneName       string        `json:"lane_name,omitempty"`
 }
 
 // ReceiptDir is separate from the transient staging directory so consuming a
@@ -183,12 +188,33 @@ func validateReceipt(r Receipt) error {
 	if r.MatchingLanes < 0 || r.MatchingLanes > maxMatchingLanes {
 		return errors.New("receipt matching lane count is out of range")
 	}
+	if r.LaneName != "" {
+		if !ValidName(r.LaneName) || r.To != "@"+r.LaneName || r.DraftRequested ||
+			(r.Outcome != OutcomeStored && r.Outcome != OutcomeUncertain && r.Outcome != OutcomeDelivered && r.Outcome != OutcomeExpired) ||
+			(r.Outcome == OutcomeDelivered && r.MatchingLanes != 1) ||
+			(r.Outcome == OutcomeExpired && r.MatchingLanes != 0) {
+			return errors.New("named receipt has invalid lane binding or outcome")
+		}
+	} else if r.Outcome == OutcomeStored || r.Outcome == OutcomeUncertain || r.Reason == ReasonNamedMailboxStored || r.Reason == ReasonNamedDeliveryUncertain {
+		return errors.New("stored outcome requires a named lane receipt")
+	}
 	for name, lane := range map[string]string{"to": r.To, "from": r.From} {
+		if name == "to" && r.LaneName != "" {
+			continue
+		}
 		if lane != "" && !validReceiptLane(lane) {
 			return fmt.Errorf("receipt %s lane must be a bounded routing identity", name)
 		}
 	}
 	switch r.Outcome {
+	case OutcomeUncertain:
+		if r.Reason != ReasonNamedDeliveryUncertain || r.MatchingLanes != 0 || r.ResolvedAt.Before(r.StagedAt) {
+			return errors.New("uncertain named receipt needs an uncertainty reason, timestamp, and zero accepted lanes")
+		}
+	case OutcomeStored:
+		if r.Reason != ReasonNamedMailboxStored || r.MatchingLanes != 0 {
+			return errors.New("stored named receipt needs a mailbox reason and zero live lanes")
+		}
 	case OutcomeDelivered:
 		if r.Reason != ReasonLiveLaneAccepted || r.MatchingLanes == 0 {
 			return errors.New("delivered receipt needs a live-lane reason and positive lane count")
@@ -261,7 +287,7 @@ func ReceiptExists(id string) bool {
 		return false
 	}
 	var r Receipt
-	return json.Unmarshal(b, &r) == nil && r.ID == id && validateReceipt(r) == nil
+	return json.Unmarshal(b, &r) == nil && r.ID == id && validateReceipt(r) == nil && r.Outcome != OutcomeStored
 }
 
 // ListReceipts returns newest outcomes first. Malformed or oversized files are
@@ -316,6 +342,10 @@ func ListReceipts(limit int) ([]Receipt, error) {
 // time. The persisted receipt stays content-free and cannot capture raw errors.
 func ReceiptSummary(r Receipt) string {
 	switch r.Reason {
+	case ReasonNamedMailboxStored:
+		return "named lane offline; note retained in its local mailbox"
+	case ReasonNamedDeliveryUncertain:
+		return "named delivery acceptance is unconfirmed; the note will not replay automatically"
 	case ReasonLiveLaneAccepted:
 		return fmt.Sprintf("accepted by %d matching live lane(s)", r.MatchingLanes)
 	case ReasonPendingNoteSaved:

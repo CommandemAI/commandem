@@ -161,11 +161,16 @@ func showAnnounceLanes(jsonOut bool) int {
 		fmt.Fprintln(os.Stderr, "commandem: read chat lane ledger: invalid or unreadable source; no note was staged.")
 		return 1
 	}
+	namesStatus := attachAnnounceLaneNames(&snapshot)
 	if jsonOut {
-		return emitJSON(snapshot)
+		return emitJSON(struct {
+			chatlanes.Snapshot
+			NamesSourceStatus string `json:"names_source_status"`
+		}{Snapshot: snapshot, NamesSourceStatus: namesStatus})
 	}
 	fmt.Println("Chat lane ledger snapshot (not verified live).")
 	fmt.Printf("Source status: %s\n", snapshot.SourceStatus)
+	fmt.Printf("Names source status: %s\n", namesStatus)
 	if len(snapshot.Lanes) == 0 {
 		if snapshot.SourceStatus == chatlanes.SourceMissing {
 			fmt.Println("No ledger file is available; whether any chats are live is unknown.")
@@ -178,6 +183,9 @@ func showAnnounceLanes(jsonOut bool) int {
 		fmt.Printf("  address=%s session_id=%s\n", announceLaneString(lane.Address), announceLaneString(lane.SessionID))
 		fmt.Printf("  pid=%s lstart=%s ownerPid=%s ownerLstart=%s\n", announceLaneNumber(lane.PID), announceLaneString(lane.Lstart), announceLaneNumber(lane.OwnerPID), announceLaneString(lane.OwnerLstart))
 		fmt.Printf("  preferenceKey=%s last_turn_end=%s\n", announceLaneString(lane.PreferenceKey), announceLaneString(lane.LastTurnEnd))
+		if len(lane.Names) > 0 {
+			fmt.Printf("  names=@%s\n", strings.Join(lane.Names, ", @"))
+		}
 		fmt.Printf("  preview=%s\n", announceLanePreview(lane.Preview))
 	}
 	if len(snapshot.Warnings) == 0 {

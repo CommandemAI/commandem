@@ -1,0 +1,303 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+// withAnnounceNames adds the registry noun without changing legacy announce
+// parsing. A name binds a full project/tab identity, not an observed process.
+func withAnnounceNames(parent *cobra.Command) *cobra.Command {
+	names := &cobra.Command{
+		Use: "name", Short: "Manage permanent local names for exact chat tabs.",
+		SilenceUsage: true, SilenceErrors: true,
+	}
+	flags := func(fs *pflag.FlagSet) { fs.Bool("json", false, "Emit a named JSON object.") }
+	names.AddCommand(
+		leafCobra("set <name> <provider@UUID>", "Bind a new name to one unique observed ledger tab; never silently rebind an existing name.", flags, cmdAnnounceNameSet),
+		leafCobra("ls", "Inspect permanent tab names, including offline tabs; read-only and not a liveness check.", flags, cmdAnnounceNameList),
+	)
+	parent.AddCommand(names)
+	return parent
+}
+
+func announceNameFlagsOnlyJSON(cmd *cobra.Command) bool {
+	valid := true
+	for current := cmd; current != nil; current = current.Parent() {
+		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
+			flags.Visit(func(flag *pflag.Flag) {
+				if flag.Name != "json" {
+					valid = false
+				}
+			})
+		}
+	}
+	return valid
+}
+
+// This passive path is selected before dotenv, registry recovery, credentials
+// or ordinary support migration. Operands of flags stay operands; merely
+// containing the words name/ls in a message does not select inspection.
+func tryAnnounceNameList(args []string) (bool, int) {
+	potentialName, potentialList := false, false
+	for _, arg := range args {
+		potentialName = potentialName || arg == "name"
+		potentialList = potentialList || arg == "ls"
+	}
+	if !potentialName || !potentialList {
+		return false, 0
+	}
+	root := newRootCmd()
+	parent, _, err := root.Find([]string{"announce"})
+	if err != nil {
+		return false, 0
+	}
+	resolved, global := announceLanesResolutionArgs(args, parent.Flags())
+	remaining, selected := announceNameListArguments(resolved, parent.Flags())
+	if !selected {
+		return false, 0
+	}
+	cmd, _, err := root.Find([]string{"announce", "name", "ls"})
+	if err != nil {
+		return false, 0
+	}
+	if global {
+		fmt.Fprintln(os.Stderr, "commandem: announce name ls accepts only --json; --all-workspaces is incompatible and no state was changed.")
+		return true, 2
+	}
+	cmd.InitDefaultHelpFlag()
+	if err := cmd.ParseFlags(remaining); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: announce name ls: invalid flags; only --json is accepted and no state was changed.")
+		return true, 2
+	}
+	if help, _ := cmd.Flags().GetBool("help"); help {
+		_ = cmd.Help()
+		return true, 0
+	}
+	return true, cmdAnnounceNameList(cmd, cmd.Flags().Args())
+}
+
+// Cobra's Find treats an unknown ancestor flag as value-taking; that can hide
+// a selected read leaf behind a parent-only boolean flag. Select the actual
+// three positionals using the registered announce arity, then let the strict
+// leaf parser refuse every incompatible flag before ordinary startup.
+func announceNameListArguments(args []string, flags *pflag.FlagSet) ([]string, bool) {
+	var positions []int
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			break
+		}
+		if strings.HasPrefix(args[i], "-") {
+			if announceLaneFlagConsumesNext(args[i], flags) && i+1 < len(args) {
+				i++
+			}
+			continue
+		}
+		positions = append(positions, i)
+		if len(positions) == 3 {
+			break
+		}
+	}
+	if len(positions) != 3 || args[positions[0]] != "announce" || args[positions[1]] != "name" || args[positions[2]] != "ls" {
+		return nil, false
+	}
+	remaining := make([]string, 0, len(args)-3)
+	for i, arg := range args {
+		if i != positions[0] && i != positions[1] && i != positions[2] {
+			remaining = append(remaining, arg)
+		}
+	}
+	return remaining, true
+}
+
+func cmdAnnounceNameList(cmd *cobra.Command, args []string) int {
+	if len(args) != 0 || !announceNameFlagsOnlyJSON(cmd) {
+		fmt.Fprintln(os.Stderr, "commandem: announce name ls accepts only --json, without arguments; no state was changed.")
+		return 2
+	}
+	bindings, err := announce.ListNames()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: read lane names: invalid or unreadable source; no state was changed.")
+		return 1
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if jsonOut {
+		return emitJSON(map[string]any{"schema_version": announce.NamedSchemaVersion, "bindings": bindings})
+	}
+	if len(bindings) == 0 {
+		fmt.Println("No permanent chat tab names are registered.")
+	}
+	for _, binding := range bindings {
+		fmt.Printf("@%s  project=%q  preference_key=%q\n", binding.Name, binding.Project, binding.PreferenceKey)
+	}
+	fmt.Println("Names identify permanent tabs; current session liveness is not verified.")
+	return 0
+}
+
+func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
+	if len(args) != 2 || !announceNameFlagsOnlyJSON(cmd) || !announce.ValidName(args[0]) {
+		fmt.Fprintln(os.Stderr, "commandem: announce name set requires <name> <provider@UUID>; a name is lowercase letters/digits/hyphens, starts with a letter, and is at most 48 characters. No name was changed.")
+		return 2
+	}
+	address := normalizeAnnounceAddress(args[1])
+	if !announce.ValidLaneAddress(address) {
+		fmt.Fprintln(os.Stderr, "commandem: name set needs one exact provider@UUID ledger address; no name was changed.")
+		return 2
+	}
+	ledger, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: read chat lane ledger: invalid or unreadable source; no name was changed.")
+		return 1
+	}
+	var matches []chatlanes.Entry
+	for _, lane := range ledger.Lanes {
+		if lane.Address != nil && normalizeAnnounceAddress(*lane.Address) == address {
+			matches = append(matches, lane)
+		}
+	}
+	if len(matches) != 1 || matches[0].Project == nil || matches[0].PreferenceKey == nil || *matches[0].Project == "" || *matches[0].PreferenceKey == "" {
+		fmt.Fprintln(os.Stderr, "commandem: exact ledger address must identify one unique tab with project and full preference key; refresh the app lane ledger before setting a name. No name was changed.")
+		return 1
+	}
+	binding, err := announce.SetName(announce.NameBinding{Name: args[0], Project: *matches[0].Project, PreferenceKey: *matches[0].PreferenceKey})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: set lane name: %v\n", err)
+		return 1
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if jsonOut {
+		return emitJSON(map[string]any{"schema_version": announce.NamedSchemaVersion, "binding": binding})
+	}
+	fmt.Printf("@%s is permanently bound to project %q, tab %q.\n", binding.Name, binding.Project, binding.PreferenceKey)
+	fmt.Println("This records an observed tab identity; it does not verify that its session is live.")
+	return 0
+}
+
+// Named records use a separate durable queue. They must never become legacy
+// broadcasts that an older app can skip or route to a preferred provider tab.
+func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject string) int {
+	invalid := false
+	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true}
+	for current := cmd; current != nil; current = current.Parent() {
+		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
+			flags.Visit(func(flag *pflag.Flag) {
+				if !allowed[flag.Name] {
+					invalid = true
+				}
+			})
+		}
+	}
+	name := strings.TrimPrefix(to, "@")
+	if invalid || !announce.ValidName(name) || (strings.Contains(from, "@") && !announce.ValidLaneAddress(from)) {
+		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
+		return 2
+	}
+	binding, err := announce.LookupName(name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: resolve named destination: %v\n", err)
+		return 1
+	}
+	var message string
+	switch {
+	case len(args) == 1:
+		message = strings.TrimSpace(args[0])
+	case len(args) >= 2:
+		if args[0] != binding.Project {
+			fmt.Fprintln(os.Stderr, "commandem: explicit project must exactly match the named tab's project; no note was stored.")
+			return 2
+		}
+		message = strings.TrimSpace(strings.Join(args[1:], " "))
+	default:
+		fmt.Fprintln(os.Stderr, "commandem: named announce needs a quoted message, optionally preceded by the exact bound project; no note was stored.")
+		return 2
+	}
+	if message == "" {
+		fmt.Fprintln(os.Stderr, "commandem: named announce needs a nonempty message; no note was stored.")
+		return 2
+	}
+	projects, err := selectExecProjectsList(false, "", "", binding.Project, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read registered project for named tab: %v\n", err)
+		return 1
+	}
+	projects = announceExactFirst(projects, binding.Project)
+	if len(projects) != 1 || projects[0].Name != binding.Project {
+		fmt.Fprintln(os.Stderr, "commandem: named tab project is not registered exactly; re-register it before staging a note. No note was stored.")
+		return 1
+	}
+	optionsRaw, _ := cmd.Flags().GetString("options")
+	options := announceOptions(optionsRaw)
+	now := time.Now().UTC()
+	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, To: to, From: from, FromProject: fromProject, Options: options}
+	prospective := announce.NamedRecord{SchemaVersion: announce.NamedSchemaVersion, ID: record.ID, Name: binding.Name, Project: binding.Project, PreferenceKey: binding.PreferenceKey, Message: message, From: from, FromProject: fromProject, Options: options, CreatedAt: now, ExpiresAt: now.Add(announce.NamedTTL), Outcome: announce.OutcomeStored}
+	if err := announce.ValidateNamedRecord(prospective); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid named note: %v\n", err)
+		return 2
+	}
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if dryRun {
+		if jsonOut {
+			return emitJSON(map[string]any{"dry_run": true, "name": name, "to": to, "projects": []string{binding.Project}, "preference_key": binding.PreferenceKey})
+		}
+		fmt.Printf("Would store one note for @%s in project %q, tab %q; no note was stored.\n", name, binding.Project, binding.PreferenceKey)
+		return 0
+	}
+	yes, _ := cmd.Flags().GetBool("yes")
+	if !yes && !jsonOut {
+		fmt.Printf("Store one local note for @%s? Delivery spends one future turn in that tab when live; it expires after seven days.\n  %q\n[y/N] ", name, message)
+		if !confirmYes() {
+			fmt.Println("commandem: aborted; no note was stored.")
+			return 1
+		}
+	}
+	stored, err := announce.StageNamed(name, record, now)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: store named note: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt})
+	}
+	fmt.Printf("Stored note %s for @%s, project %q.\n", stored.ID, stored.Name, stored.Project)
+	fmt.Printf("It waits locally for that tab's live session, expires at %s, and spends one turn if delivered.\n", stored.ExpiresAt.Format(time.RFC3339))
+	fmt.Println("Storage is not delivery. Inspect the content-free outcome with `commandem announce --history`.")
+	return 0
+}
+
+// Missing/unreadable optional aliases do not discard a valid legacy ledger.
+// The additive status prevents an empty names projection implying true absence.
+func attachAnnounceLaneNames(snapshot *chatlanes.Snapshot) string {
+	path := support.InspectionPath("announce_names.json")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return "missing"
+	} else if err != nil {
+		return "invalid"
+	}
+	bindings, err := announce.ListNames()
+	if err != nil {
+		return "invalid"
+	}
+	for i := range snapshot.Lanes {
+		lane := &snapshot.Lanes[i]
+		if lane.Project == nil || lane.PreferenceKey == nil {
+			continue
+		}
+		for _, binding := range bindings {
+			if binding.Project == *lane.Project && binding.PreferenceKey == *lane.PreferenceKey {
+				lane.Names = append(lane.Names, binding.Name)
+			}
+		}
+		sort.Strings(lane.Names)
+	}
+	return "available"
+}

@@ -22382,6 +22382,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify case-only API profile switches against announce routing's existing case-folded matching before changing delivery identity; inventory/receipt grammar repair does not certify case-distinct routing."
     done = true
 
+  [[mission.task]]
+    id = "t-e89b6afc"
+    title = "Qualify and ship stable lane names and bounded seven-day local mailboxes across session restarts, preserving exact-address behavior and truthful stored/delivered/expired receipts."
+
   [[mission.comment]]
     text = "Go-only chat-lane groundwork READY: legacy/new CLI feature RED2 -> matching racePASS2; reader race9; startup/global/preverb private negatives -> compiled CLI matching11 PASS; announce-store race11, help2, canonical docs2 PASS. Focused command run80PASS/1 stale-guidance-input failure retained, canonical correction verified. No Swift writer/live data/provider/full suite/install/push; full Mission unapproved. Pending coordinator integration."
     at = "2026-10-15T19:03:21Z"
@@ -22413,6 +22417,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Task t-90e8d343 final source qualification: normal source hooks PASS without bypass; focused Go race122 nodes and actual watcher six methods PASS after qualified functional RED. Original unfiltered Swift remains FAIL:3579 methods=3531PASS/47SKIP/1FAIL, sole KillSentinelPathContract required private support basename commandem. Unchanged-source isolated basename control PASS, then authorized unfiltered full naturally PASS:3579=3532PASS/47sameSKIP/0FAIL; mechanical method identities, old passes and all4836 source hashes preserved. No product/test repair; failed receipt retained. Normal rebase onto9f648257 preserves routing source as400b59cb; Go announce source/test and all1124 tracked menubar files exactly match accepted native pins, so full native reuse is byte-qualified. Combined adopted-Go gates and root land remain coordinator gates; no install or real provider claim."
     at = "2026-10-17T12:49:37Z"
+
+  [[mission.comment]]
+    text = "Owner-approved stable names/mailbox work resumed 2026-10-25 after onboarding delivery358f. Trigger: repeated expired session addresses skipped assignments after app restart; current ledger retains exact project and preferenceKey. Separate named pending store prevents legacy watcher deletion. RED-first restart/offline routing controls, bounded local data, no provider launch or crash-proof exactly-once claim. S3b Settings remains another lane."
+    at = "2026-10-25T22:03:36Z"
+
+  [[mission.comment]]
+    text = "Stable mailbox resumed 2026-10-26 in warm slot1 on8140. Current-code CLI baseline qualified two named-routing RED failures plus legacy exact-address PASS; four storage hardening RED cases became GREEN, all37 storage tests pass normal and race. Independent review convicted Void send as false acceptance and post-send crash replay: candidate now persists content-free uncertainty before dispatch and records delivery only after successful local pipe write plus terminal persistence. Ready-generation/exact-tab checks prevent reconnect or provider switches. Native30 and current CLI/real-binary matching remain pending; no provider execution, shipping or exactly-once claim."
+    at = "2026-10-26T20:31:27Z"
 
 [[mission]]
   id = "m-e1dbf086"

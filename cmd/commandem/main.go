@@ -34,6 +34,9 @@ func main() {
 	if handled, code := trySwarmInspection(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if handled, code := tryAnnounceNameList(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if handled, code := tryAnnounceLanes(os.Args[1:]); handled {
 		os.Exit(code)
 	}

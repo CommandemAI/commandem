@@ -121,6 +121,13 @@ var goldenCases = []goldenCase{
 	{name: "help_approve", args: []string{"approve", "--help"}},
 	{name: "help_agents", args: []string{"agents", "--help"}},
 
+	// Named mailbox entry points must remain reachable through actual Cobra
+	// help; the root-only man JSON schema does not enumerate subcommands.
+	{name: "help_announce", args: []string{"announce", "--help"}},
+	{name: "help_announce_name", args: []string{"announce", "name", "--help"}},
+	{name: "help_announce_name_set", args: []string{"announce", "name", "set", "--help"}},
+	{name: "help_announce_name_ls", args: []string{"announce", "name", "ls", "--help"}},
+
 	// S3 draft validators are leaf-only read-only modes; pin both complete
 	// help surfaces so their operands and side-effect disclosures cannot drift.
 	{name: "help_prefs", args: []string{"prefs", "--help"}},

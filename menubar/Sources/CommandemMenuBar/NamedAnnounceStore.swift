@@ -1,0 +1,344 @@
+import Darwin
+import Foundation
+
+// Separate from legacy announce stages/receipts: a stored named note survives
+// app restarts and never becomes a legacy provider-wide draft or skipped note.
+struct NamedAnnounceRecord: Codable, Equatable, Sendable {
+    enum Outcome: String, Codable, Sendable { case stored, uncertain, delivered, expired }
+
+    let schema_version: Int
+    let id: String
+    let name: String
+    let project: String
+    let preference_key: String
+    var message: String?
+    let from: String?
+    let from_project: String?
+    var options: [String]?
+    let created_at: String
+    let expires_at: String
+    var outcome: Outcome
+    var resolved_at: String?
+    var recipient_address: String?
+
+    var createdDate: Date? { Self.date(created_at) }
+    var expiryDate: Date? { Self.date(expires_at) }
+
+    static func date(_ value: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    }
+
+    static func stamp(_ value: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: value)
+    }
+
+    // Terminal observation is quantized upward to milliseconds. Original Go
+    // RFC3339Nano identity timestamps stay byte-for-byte unchanged. Advancing
+    // the parsed lower-bound millisecond avoids a rounded-down resolution
+    // preceding a same-millisecond created_at/expires_at on Go readback.
+    static func terminalStamp(_ observation: Date, lowerBound: Date) -> String {
+        let milliseconds = max(ceil(observation.timeIntervalSince1970 * 1000),
+                               floor(lowerBound.timeIntervalSince1970 * 1000) + 1)
+        return stamp(Date(timeIntervalSince1970: milliseconds / 1000))
+    }
+
+    func valid() -> Bool {
+        guard schema_version == 1,
+              Self.token(id, max: 128), Self.text(name, max: 48),
+              name.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
+              Self.text(project, max: 512), Self.preferenceKey(preference_key, project: project),
+              let created = createdDate, let expiry = expiryDate,
+              expiry.timeIntervalSince(created) == 7 * 24 * 60 * 60,
+              from.map({ Self.lane($0, exact: false) }) ?? true,
+              from_project.map({ Self.text($0, max: 512) }) ?? true else { return false }
+        switch outcome {
+        case .stored:
+            guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  message.utf8.count <= 8192,
+                  resolved_at == nil, recipient_address == nil else { return false }
+            return options.map {
+                $0.count <= 16 && $0.allSatisfy {
+                    !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf8.count <= 1024
+                }
+            } ?? true
+        case .uncertain, .delivered, .expired:
+            guard message == nil, options == nil,
+                  let resolved_at, let resolved = Self.date(resolved_at), resolved >= created else { return false }
+            return outcome == .expired ? recipient_address == nil && resolved >= expiry
+                : recipient_address.map({ Self.lane($0, exact: true) }) == true
+        }
+    }
+
+    private static func token(_ value: String, max: Int) -> Bool {
+        !value.isEmpty && value.utf8.count <= max && value.utf8.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                || $0 == 45 || $0 == 95 || $0 == 46
+        }
+    }
+
+    private static func text(_ value: String, max: Int) -> Bool {
+        !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.utf8.count <= max
+            && !value.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
+    }
+
+    // Preference namespaces contain the app's U+0001 secondary/tab separator.
+    // Preserve that full key exactly; never truncate it to a displayed tab ID.
+    private static func preferenceKey(_ value: String, project: String) -> Bool {
+        (value == project || value.hasPrefix(project + "\u{1}")) && value.utf8.count <= 4096
+            && !value.unicodeScalars.contains { ($0.value < 0x20 && $0.value != 1) || $0.value == 0x7f }
+    }
+
+    private static func lane(_ value: String, exact: Bool) -> Bool {
+        guard text(value, max: 128) else { return false }
+        if !exact, !value.contains("@"), token(value, max: 128) { return true }
+        let provider = "(?:[a-z][a-z0-9_:-]*|api:[A-Za-z0-9][A-Za-z0-9_.-]*)"
+        let instance = "@[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        return value.range(of: "^" + provider + ((exact || value.contains("@")) ? instance : "") + "$",
+                           options: .regularExpression) != nil
+    }
+
+    static func validAddress(_ value: String) -> Bool { lane(value, exact: true) }
+}
+
+enum NamedAnnounceStore {
+    static let maxBytes = 16 * 1024
+    static let maxFiles = 1024
+    static let maxPending = 512
+    static let maxHistory = 512
+    nonisolated(unsafe) static var dirOverride: URL?
+
+    static var dir: URL {
+        dirOverride ?? ThemeStore.supportDir.appendingPathComponent("announce_named", isDirectory: true)
+    }
+
+    enum Refusal: Error { case unsafeDirectory, unsafeFile, invalidRecord, changed, busy, io }
+
+    // Only an existing private store is observed. The app never scaffolds a
+    // store just to check whether a CLI note arrived.
+    static func pending(directory: URL = dir, now: Date = Date()) throws -> [NamedAnnounceRecord] {
+        let descriptor = try openDirectory(directory)
+        defer { Darwin.close(descriptor) }
+        let records = try readRecords(in: descriptor).filter { $0.outcome == .stored }
+        let pendingCount = records.filter { now < ($0.expiryDate ?? .distantPast) }.count
+        guard pendingCount <= maxPending else { throw Refusal.unsafeDirectory }
+        let dated = records.map { (record: $0, created: $0.createdDate ?? .distantPast) }
+        return dated.sorted {
+            if $0.created == $1.created { return $0.record.id < $1.record.id }
+            return $0.created < $1.created
+        }.map(\.record)
+    }
+
+    // Retain recent content-free history without eventually turning every
+    // enqueue into a permanent capacity refusal. Stored records, including
+    // those past TTL, are never deleted here: drain must clear their body and
+    // record the actual expiry outcome first. No lock spans chat dispatch.
+    static func pruneHistory(directory: URL = dir) throws {
+        let descriptor = try openDirectory(directory)
+        defer { Darwin.close(descriptor) }
+        let lock = try exclusiveLock(directory: descriptor)
+        defer { flock(lock, LOCK_UN); Darwin.close(lock) }
+        let terminal = try readRecords(in: descriptor).filter { $0.outcome != .stored }.sorted {
+            let left = $0.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
+            let right = $1.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
+            return left == right ? $0.id > $1.id : left > right
+        }
+        var removed = false
+        for record in terminal.dropFirst(maxHistory) {
+            // ID/filename/body/state were validated by the bounded reader.
+            // Re-read under the shared CLI/native lock immediately before
+            // deletion so a cooperative writer cannot turn it into pending.
+            guard try read(name: record.id + ".json", directory: descriptor) == record else { throw Refusal.changed }
+            guard unlinkat(descriptor, record.id + ".json", 0) == 0 else { throw Refusal.io }
+            removed = true
+        }
+        if removed, fsync(descriptor) != 0 { throw Refusal.io }
+    }
+
+    private static func readRecords(in descriptor: Int32) throws -> [NamedAnnounceRecord] {
+        let duplicate = dup(descriptor)
+        guard duplicate >= 0 else { throw Refusal.io }
+        guard let stream = fdopendir(duplicate) else { Darwin.close(duplicate); throw Refusal.io }
+        defer { closedir(stream) }
+        var names: [String] = []
+        var count = 0
+        while let entry = readdir(stream) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            count += 1
+            guard count <= maxFiles + 2 else { throw Refusal.unsafeDirectory }
+            if name.hasSuffix(".json") { names.append(name) }
+        }
+        guard names.count <= maxFiles else { throw Refusal.unsafeDirectory }
+        var records: [NamedAnnounceRecord] = []
+        for name in names.sorted() {
+            // Corrupt/unrecognized files remain untouched for the CLI's
+            // diagnostic path. No deletion/quarantine guesses in the watcher.
+            guard let record = try? read(name: name, directory: descriptor) else { continue }
+            records.append(record)
+        }
+        return records
+    }
+
+    static func current(_ expected: NamedAnnounceRecord, directory: URL = dir) throws -> NamedAnnounceRecord {
+        let descriptor = try openDirectory(directory)
+        defer { Darwin.close(descriptor) }
+        let record = try read(name: expected.id + ".json", directory: descriptor)
+        guard record == expected else { throw Refusal.changed }
+        return record
+    }
+
+    // Claim before dispatch, under the same brief CLI/native lock. Only the
+    // caller retains the original body in memory. A crash or a missing pipe
+    // acknowledgment leaves a content-free uncertain terminal, never a retry.
+    static func claim(_ expected: NamedAnnounceRecord, recipient: String,
+                      now: Date, directory: URL = dir) throws -> NamedAnnounceRecord {
+        guard expected.outcome == .stored,
+              let created = expected.createdDate, let expiry = expected.expiryDate,
+              created <= now, now < expiry else { throw Refusal.invalidRecord }
+        return try transition(expected, outcome: .uncertain, recipient: recipient,
+                              now: now, directory: directory)
+    }
+
+    static func finish(_ expected: NamedAnnounceRecord, outcome: NamedAnnounceRecord.Outcome,
+                       recipient: String? = nil, now: Date, directory: URL = dir) throws {
+        switch (expected.outcome, outcome) {
+        case (.stored, .expired):
+            guard let expiry = expected.expiryDate, now >= expiry,
+                  recipient == nil else { throw Refusal.invalidRecord }
+        case (.uncertain, .delivered):
+            guard recipient == expected.recipient_address else { throw Refusal.invalidRecord }
+        default:
+            throw Refusal.invalidRecord
+        }
+        _ = try transition(expected, outcome: outcome, recipient: recipient,
+                           now: now, directory: directory)
+    }
+
+    private static func transition(_ expected: NamedAnnounceRecord,
+                                   outcome: NamedAnnounceRecord.Outcome,
+                                   recipient: String?, now: Date,
+                                   directory: URL) throws -> NamedAnnounceRecord {
+        let descriptor = try openDirectory(directory)
+        defer { Darwin.close(descriptor) }
+        let lock = try exclusiveLock(directory: descriptor)
+        defer { flock(lock, LOCK_UN); Darwin.close(lock) }
+        guard try read(name: expected.id + ".json", directory: descriptor) == expected else { throw Refusal.changed }
+        var record = expected
+        record.outcome = outcome
+        record.message = nil
+        record.options = nil
+        guard let created = record.createdDate, let expiry = record.expiryDate else { throw Refusal.invalidRecord }
+        let priorResolution = expected.resolved_at.flatMap(NamedAnnounceRecord.date) ?? created
+        record.resolved_at = NamedAnnounceRecord.terminalStamp(
+            now, lowerBound: outcome == .expired ? expiry : max(created, priorResolution))
+        record.recipient_address = recipient
+        guard record.valid() else { throw Refusal.invalidRecord }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(record)
+        guard data.count <= maxBytes else { throw Refusal.invalidRecord }
+        let temporary = ".announce-" + expected.id + "." + UUID().uuidString + ".tmp"
+        let file = openat(descriptor, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard file >= 0 else { throw Refusal.io }
+        var renamed = false
+        defer {
+            Darwin.close(file)
+            if !renamed { unlinkat(descriptor, temporary, 0) }
+        }
+        try data.withUnsafeBytes { bytes in
+            var offset = 0
+            while offset < bytes.count {
+                let written = Darwin.write(file, bytes.baseAddress!.advanced(by: offset), bytes.count - offset)
+                if written < 0 && errno == EINTR { continue }
+                guard written > 0 else { throw Refusal.io }
+                offset += written
+            }
+        }
+        guard fsync(file) == 0,
+              renameat(descriptor, temporary, descriptor, expected.id + ".json") == 0 else { throw Refusal.io }
+        renamed = true
+        guard fsync(descriptor) == 0 else { throw Refusal.io }
+        return record
+    }
+
+    private static func read(name: String, directory: Int32) throws -> NamedAnnounceRecord {
+        guard !name.contains("/"), name.hasSuffix(".json") else { throw Refusal.unsafeFile }
+        let file = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { throw Refusal.unsafeFile }
+        defer { Darwin.close(file) }
+        var before = stat()
+        guard fstat(file, &before) == 0, safeRegular(before),
+              UInt64(before.st_size) <= UInt64(maxBytes) else { throw Refusal.unsafeFile }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: maxBytes + 1)
+        while true {
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(file, $0.baseAddress, $0.count) }
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { throw Refusal.io }
+            if count == 0 { break }
+            data.append(contentsOf: buffer.prefix(count))
+            guard data.count <= maxBytes else { throw Refusal.unsafeFile }
+        }
+        var after = stat()
+        guard fstat(file, &after) == 0, safeRegular(after), before.st_dev == after.st_dev,
+              before.st_ino == after.st_ino, before.st_size == after.st_size,
+              before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
+              before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
+              data.count == Int(after.st_size) else { throw Refusal.changed }
+        let record = try JSONDecoder().decode(NamedAnnounceRecord.self, from: data)
+        guard record.valid(), name == record.id + ".json" else { throw Refusal.invalidRecord }
+        return record
+    }
+
+    private static func safeRegular(_ attributes: stat) -> Bool {
+        attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+            && attributes.st_mode & mode_t(0o7777) == mode_t(0o600)
+            && attributes.st_uid == geteuid() && attributes.st_nlink == 1 && attributes.st_size >= 0
+    }
+
+    private static func exclusiveLock(directory: Int32) throws -> Int32 {
+        let lock = openat(directory, ".mailbox.lck", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw Refusal.unsafeFile }
+        var attributes = stat()
+        guard fstat(lock, &attributes) == 0,
+              attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              attributes.st_uid == geteuid(), attributes.st_nlink == 1, attributes.st_size == 0,
+              [mode_t(0o600), mode_t(0o644)].contains(attributes.st_mode & mode_t(0o7777)),
+              flock(lock, LOCK_EX | LOCK_NB) == 0 else {
+            Darwin.close(lock)
+            throw Refusal.busy
+        }
+        return lock
+    }
+
+    private static func openDirectory(_ url: URL) throws -> Int32 {
+        guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
+              url.user == nil, url.password == nil, url.port == nil,
+              url.path.hasPrefix("/"), !url.path.utf8.contains(0),
+              url.path.utf8.count < Int(PATH_MAX), url.query == nil, url.fragment == nil else { throw Refusal.unsafeDirectory }
+        let components = url.path.split(separator: "/")
+        guard !components.isEmpty, components.allSatisfy({ $0 != "." && $0 != ".." }) else { throw Refusal.unsafeDirectory }
+        var descriptor = Darwin.open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Refusal.unsafeDirectory }
+        for component in components {
+            let next = openat(descriptor, String(component), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            Darwin.close(descriptor)
+            guard next >= 0 else { throw Refusal.unsafeDirectory }
+            descriptor = next
+        }
+        var attributes = stat()
+        guard fstat(descriptor, &attributes) == 0,
+              attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              attributes.st_mode & mode_t(0o7777) == mode_t(0o700), attributes.st_uid == geteuid() else {
+            Darwin.close(descriptor)
+            throw Refusal.unsafeDirectory
+        }
+        return descriptor
+    }
+}

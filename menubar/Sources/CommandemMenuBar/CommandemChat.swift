@@ -3536,9 +3536,39 @@ final class CommandemChat {
              privacyOwnerGeneration: privacyOwnerClientGeneration == generation ? generation : nil)
     }
 
+    // A named mailbox addresses this exact running lane, rather than a new
+    // cost-tier routing decision. Never start/reconnect a provider or retain a
+    // durable mailbox message inside an ephemeral conversation. Preflight
+    // refusal keeps a note stored; a refusal after its durable claim leaves
+    // it uncertain. Policy/approval decisions remain with the proxy.
+    @ObservationIgnored private var namedAnnounceReadyGeneration: Int?
+
+    var canAcceptNamedAnnounce: Bool {
+        connected && !loading && namedAnnounceReadyGeneration == generation
+            && process?.isRunning == true && stdin != nil
+            && quotaHold == nil && pendingConfirm == nil && pendingPlan == nil
+            && !incognitoActive && lastStartArgs?.privacyMode.usesEphemeralRetention != true
+            && !tierRoutingPending && pendingDemotionContext == nil
+            && (matrixBridgeWrite?.phase != .armed || matrixBridgeDestinationMatches())
+    }
+
+    func sendNamedAnnounce(_ text: String,
+                           completion: @escaping @MainActor @Sendable (Bool) -> Void) {
+        guard canAcceptNamedAnnounce else { completion(false); return }
+        beginTurnEvidence(auto: false)
+        send(text, wire: text, tierRouted: true, transportReceipt: completion)
+    }
+
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false,
-              privacyOwnerGeneration: Int? = nil) {
+              privacyOwnerGeneration: Int? = nil,
+              transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        // Only the named-mailbox entrypoint supplies this receipt. A callback
+        // cannot certify delivery merely because send() returned or queued a
+        // bubble: it fires true after the actual pipe write, never earlier.
+        var writeScheduled = false
+        defer { if !writeScheduled { transportReceipt?(false) } }
+        if transportReceipt != nil && (!tierRouted || !canAcceptNamedAnnounce) { return }
         if !auto && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) {
             awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
         }
@@ -3595,6 +3625,9 @@ final class CommandemChat {
         // respawn the session; the `ready` drain delivers them in order (the
         // same path releaseQuotaHold(dispatch:) uses).
         if !auto, process?.isRunning != true, let args = lastStartArgs, args.commandemPath != nil {
+            // The process can exit after named preflight. Never turn an
+            // addressed delivery attempt into a reconnect or a held resend.
+            if transportReceipt != nil { return }
             let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", queued: true,
                                       originalPlainText: trimmed, hadImages: !images.isEmpty)
@@ -3693,17 +3726,20 @@ final class CommandemChat {
         // multi-MB turn or a stalled proxy, which must never freeze the UI.
         let fh = stdin  // strong capture keeps the handle alive for the write
         let bridgeWriteProbe = matrixBridgeWriteProbe
+        writeScheduled = true
         stdinQueue.async {
             bridgeWriteProbe?("write_attempted")
             do {
                 try fh.write(contentsOf: data)
                 bridgeWriteProbe?("write_succeeded")
                 Task { @MainActor [weak self] in
+                    transportReceipt?(true)
                     self?.finishMatrixBridgeWrite(
                         bubble.id, writtenAt: Date(), generation: writeGeneration)
                 }
             } catch {
                 Task { @MainActor [weak self] in
+                    transportReceipt?(false)
                     self?.lastError = "send failed: \(error.localizedDescription)"
                     self?.busy = false
                     self?.resetMatrixBridgeWrite(bubble.id, generation: writeGeneration)
@@ -5064,6 +5100,7 @@ final class CommandemChat {
             if let m = ev.model, !m.isEmpty { sessionModel = m }
             timingLogger?("received session id")
         case "ready":
+            namedAnnounceReadyGeneration = generation
             loading = false  // initial load done (deterministic boundary)
             emitEvidence("provider_ready", eventID: sessionEvidenceID,
                          turnID: pendingResend != nil ? turnEvidenceCarry?.id : nil, transition: true)

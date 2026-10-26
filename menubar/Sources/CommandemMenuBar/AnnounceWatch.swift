@@ -63,6 +63,7 @@ enum AnnounceWatch {
     // is LEFT for the Go List() quarantine path rather than deleted here (never
     // destroy bytes we can't parse).
     static func tick() async {
+        await NamedAnnounceWatch.tick()
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: nil) else { return }

@@ -71,7 +71,7 @@ Status & observation:
 
 Dispatch:
   ack                    Mute a project (or one of its failing checks) from the attention bucket until its state changes.
-  announce               Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.
+  announce               Stage an operator note for live chat sessions or durable named tabs; inspect its outcome with --history.
   approve                Execute the plan a prior `ask` stored, runner-awaiting runs, or a Managed Agents tool confirmation.
   ask                    Run a headless claude agent in --mode plan (dry-run) by default.
   chat                   Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).

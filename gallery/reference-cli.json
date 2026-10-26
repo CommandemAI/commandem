@@ -66,7 +66,7 @@
     },
     {
       "name": "announce",
-      "short": "Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.",
+      "short": "Stage an operator note for live chat sessions or durable named tabs; inspect its outcome with --history.",
       "group": "dispatch",
       "group_title": "Dispatch",
       "takes_project": true

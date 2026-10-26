@@ -1,0 +1,119 @@
+import Foundation
+
+enum NamedAnnounceWatch {
+    struct LiveLane: Equatable, Sendable {
+        let project: String
+        let preferenceKey: String
+        let address: String
+    }
+
+    // Pure resolver. The observational ledger is deliberately not an input:
+    // only current running ChatRegistry instances can accept a turn.
+    static func recipient(_ record: NamedAnnounceRecord, live: [LiveLane], now: Date) -> LiveLane? {
+        guard record.valid(), record.outcome == .stored,
+              let created = record.createdDate, let expiry = record.expiryDate,
+              created <= now, now < expiry else { return nil }
+        let matching = live.filter {
+            $0.project == record.project && $0.preferenceKey == record.preference_key
+                && NamedAnnounceRecord.validAddress($0.address)
+                && AnnounceWatch.accepts(agent: $0.address, to: nil, from: record.from)
+        }
+        return matching.count == 1 ? matching[0] : nil
+    }
+
+    static func composed(_ record: NamedAnnounceRecord) -> String {
+        let legacy = AnnounceRecord(id: record.id, project: record.project, message: record.message ?? "",
+                                   draft: nil, created_at: record.created_at, from: record.from,
+                                   options: record.options, from_project: record.from_project)
+        return AnnounceWatch.composed(legacy)
+            + "\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"
+    }
+
+    static func tick() async {
+        await worker.drain(directory: NamedAnnounceStore.dir, select: { record in
+            await MainActor.run {
+                let chats = ChatRegistry.shared.runningChats(for: record.project)
+                let snapshots = chats.map {
+                    LiveLane(project: $0.registryProject, preferenceKey: $0.registryPreferenceKey,
+                             address: $0.announceAddress)
+                }
+                let acceptedAt = Date()
+                guard let lane = recipient(record, live: snapshots, now: acceptedAt),
+                      chats.first(where: { $0.announceAddress == lane.address })?.canAcceptNamedAnnounce == true
+                else { return nil }
+                return lane
+            }
+        }, dispatch: { record, lane, acknowledge in
+            // A named note explicitly targets this current provider/model.
+            // Never start a pane or use the generic tier-switch/reconnect path.
+            // Recheck the same exact live identity after the disk claim.
+            await MainActor.run {
+                let chats = ChatRegistry.shared.runningChats(for: lane.project)
+                let snapshots = chats.map {
+                    LiveLane(project: $0.registryProject, preferenceKey: $0.registryPreferenceKey,
+                             address: $0.announceAddress)
+                }
+                guard recipient(record, live: snapshots, now: Date()) == lane,
+                      let chat = chats.first(where: { $0.announceAddress == lane.address }),
+                      chat.canAcceptNamedAnnounce else {
+                    Task { await acknowledge(false) }
+                    return
+                }
+                chat.sendNamedAnnounce(composed(record)) { succeeded in
+                    Task { await acknowledge(succeeded) }
+                }
+            }
+        })
+    }
+
+    private static let worker = NamedAnnounceDrain()
+}
+
+// The disk claim, not actor memory, prevents another drain or app launch from
+// replaying an attempted note. No disk lock spans selection or dispatch, and
+// no drain waits for a pipe callback. Unacknowledged claims stay uncertain.
+actor NamedAnnounceDrain {
+    private var draining = false
+
+    func drain(directory: URL, now: @escaping @Sendable () -> Date = { Date() },
+               select: @escaping @Sendable (NamedAnnounceRecord) async -> NamedAnnounceWatch.LiveLane?,
+               dispatch: @escaping @Sendable (NamedAnnounceRecord, NamedAnnounceWatch.LiveLane,
+                   @escaping @Sendable (Bool) async -> Void) async -> Void) async {
+        guard !draining else { return }
+        draining = true
+        defer { draining = false }
+        try? NamedAnnounceStore.pruneHistory(directory: directory)
+        defer { try? NamedAnnounceStore.pruneHistory(directory: directory) }
+        guard let records = try? NamedAnnounceStore.pending(directory: directory, now: now()) else { return }
+        for record in records {
+            guard (try? NamedAnnounceStore.current(record, directory: directory)) != nil else { continue }
+            let currentTime = now()
+            guard let expiry = record.expiryDate else { continue }
+            if currentTime >= expiry {
+                try? NamedAnnounceStore.finish(record, outcome: .expired, now: currentTime, directory: directory)
+                continue
+            }
+            guard let created = record.createdDate, created <= currentTime else { continue }
+            guard let lane = await select(record),
+                  lane.project == record.project, lane.preferenceKey == record.preference_key,
+                  NamedAnnounceRecord.validAddress(lane.address),
+                  let claimed = try? NamedAnnounceStore.claim(
+                    record, recipient: lane.address, now: now(), directory: directory) else { continue }
+            // Dispatch may schedule a blocked write and return immediately.
+            // The acknowledgment captures only the content-free claim, never
+            // the original record/body. A false or absent acknowledgment is
+            // deliberately not a rollback or a new automatic attempt.
+            await dispatch(record, lane) { [self] succeeded in
+                await finish(claimed, succeeded: succeeded, now: now(), directory: directory)
+            }
+        }
+    }
+
+    private func finish(_ claimed: NamedAnnounceRecord, succeeded: Bool,
+                        now: Date, directory: URL) {
+        guard succeeded else { return }
+        try? NamedAnnounceStore.finish(claimed, outcome: .delivered,
+                                      recipient: claimed.recipient_address,
+                                      now: now, directory: directory)
+    }
+}
