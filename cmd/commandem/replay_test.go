@@ -87,7 +87,11 @@ func TestBuildReplayProjectsInteractionEventsByStableIdentity(t *testing.T) {
 func TestBuildReplayProjectsImportedMobileLifecycleBySessionAndParent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
-	now := time.Date(2026, 9, 28, 1, 0, 0, 0, time.UTC)
+	// Relative to the wall clock: interactionevents.DefaultRetention (30 days)
+	// is enforced against time.Now (see buildReplay's capturedAt), so a fixed
+	// fixture date ages out and silently drops these events from the
+	// projection once more than 30 days pass.
+	now := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	store, err := agents.LoadStore()
 	if err != nil {
 		t.Fatal(err)
