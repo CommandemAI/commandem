@@ -23641,6 +23641,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Local source/media integration complete in accepted 89babe8b. Dedicated 30-project Home and 48-Mission Plan fixtures and real 30/2/empty controls passed qualification; all AX/OCR/deadline/transparent negatives remain retained. Home760x1080 and Plan1160x730 originals plus selected 1280/390 browser geometry were independently reviewed. Five consumers, truthful source-bound bundle and local-candidate inventory/status are updated; Plan alt/aria says selected Mission details, matching actual pixels. Site verification after that text correction passed naturally118.492s, full R2 passed, and accepted source was installed and verified without restarting the owner app. This closes local integration only: assets are NOT published, October19 deployment/provenance remains unchanged, and no installed workflow, live provider, capacity or scale claim is made."
     at = "2026-10-23T00:11:53Z"
 
+  [[mission.comment]]
+    text = "The October22 populated-workspace transfer and publication gap closed on October26 in the separate site lanes: scarcrux.com source a0091e2 and publication receipt afa73eb now serve Home760x1080 SHA9a518de3 and Plan1160x730 SHA0e85c502; scarpelli.ai source ddd9b33 now serves the same Home portrait. Site owners separately authorized production publication and verified desktop/mobile geometry and bytes. Root HTTPS verification b2cb515b independently matched the accepted assets on both domains. Fictional offscreen/sample disclosures remain; no new native capture or live-owner/provider/capacity claim. Site Missions17 and19 record their respective publication completion."
+    at = "2026-10-27T04:21:07Z"
+
 [[mission]]
   id = "m-9a1ead44"
   title = "Diagnose workspace selection that does not take effect"
@@ -24057,8 +24061,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-8c7fd3cd"
   title = "Attribute Plan inbox latency before changing collection policy"
-  status = "now"
-  note = "Trigger: approved host timing measured PR review aggregate29461ms of inbox29996ms; remote_runs16ms. Mechanism measured only to PR aggregate; near30s context/swallowed errors leave completeness unknown. Corrected private baseline qualified intended3assertionRED; Plan-only noPRs candidate passed with explicit partial PR coverage, fixed inbox omission message and absent unmeasured PR timing. False-ledger control retained coverage but restored PRs and failed the two actual-call/timing checks; exact candidate restored. Original cleanupINVALID retained, fixed by owned FIFO sentinel without bound/assertion changes. Authoritative inbox/queue and fast remote runs unchanged. Focused normal/race/help/vet review and Go-only delivery remain pending; no second hostcall or installed improvement claim."
+  status = "done"
+  note = "Plan-only PR omission delivered: host aggregate29461ms of29996ms was measured; original controlsRED and false-ledger opposite retained. Source78bf98d4 plus reviewed docs a2f5ea86 are installed in both universalCLI slices. Normal full-Go push to696a0003 passed0 naturally2428.723s; rootc712 and independente9fc confirm fresh remote/main, guide/index/CLI/App artifact preservation. Authoritative inbox and remote runs unchanged. Separate Swift fast publication and native Release/visual acceptance remain pending; no installed latency sample or App restart claimed."
   issue = 0
 
   [[mission.task]]
@@ -24083,4 +24087,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Go-only local delivery qualified after source78bf98d4 and docs a2f5ea86: the approved universal CLI install/verification receipt 0d2ab5f63c715b0a7afef08bcafda98f91f35ae408aac291059af6984db29b31 binds both architecture slices to a2f5ea86c5db8affeb393590b985324d5644830a and the reviewed Go source. Installed App132-entry map and App sourceX remain unchanged per actual verification; no App install/restart or provider model turn is claimed. Host diagnostic measured PR29461/inbox29996ms versus remote16ms; that attributed the aggregate, while cancellation/completeness stayed unknown. Plan-only PR omission now reports explicit partial coverage and no fabricated PR timing; authoritative inbox/queue/remote runs remain unchanged. Corrected private RED, matching GREEN, misleading-ledger negative, focused15 normal+15 race/vet, and canonical freshness/site/reference gates passed. Original cleanup/serializer/group-closure negatives remain retained with separate supplemental evidence. This closes only taskt075's Go local-delivery scope. Overall Plan/Swift fast-publish work remains in progress/now; ordinary full-Go push is pending and no new installed-latency measurement is claimed.\n"
     at = "2026-10-27T02:59:43Z"
+
+  [[mission.comment]]
+    text = "Go-only final closure: main/origin/live remote696a0003, standard full-Go hook Passed and literal Git exit0; rootc712/independente9fc, originallease release5be53f90. Universal CLI remains reviewed a2f5, App132 unchanged. This finishes only the measured Plan PR policy unit; Swift, Operation live and history are separate pending work."
+    at = "2026-10-27T04:21:07Z"
 # <<< commandem roadmap <<<
