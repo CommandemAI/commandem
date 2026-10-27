@@ -16762,6 +16762,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Review 39 stale documentation pins against their exact source diffs, correct published claims, and qualify the per-file review table and site freshness gates."
     done = true
 
+  [[mission.task]]
+    id = "t-43d3dfba"
+    title = "Repair pre-existing ProjectNewsRegion initializer-index coverage for two preferences sharing a target"
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16893,10 +16897,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-23 final handbook review at coordinator stable ef581497: all four held source contracts reviewed (ChatPane owner-start/attempt disclosure; Roadmap/news saved split and committed row budget); SettingsWindow existing reset pin remains exact. Corrected fixed-half prose, explicit privacy owner action, and labeled Weekly/Context/Turn spend/Cost metric descriptions. Quota helpers reviewed as supplemental sources, not silently added to the freshness contract set. One source/pin pass; final gates recorded in the commit/evidence. No new native build, capture, installation, publication or training claim."
     at = "2026-10-23T14:16:16Z"
-
-  [[mission.task]]
-    id = "t-43d3dfba"
-    title = "Repair pre-existing ProjectNewsRegion initializer-index coverage for two preferences sharing a target"
 
   [[mission.comment]]
     text = "S1 docs optional615 audit retained two inherited initializer-index mismatches: ProjectNewsRegion showMaintenance and significanceFilterRaw share a documentation target, so one summary cannot equal both initializer expectations. Exact untouched4da overlay reproduces the same two errors; source/index unchanged for these keys and required site/freshness/reference gates pass. Track a bounded source-faithful mapping/test repair separately; no assertion relaxation or coverage removal in S1."
@@ -22607,6 +22607,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-f92d06e4"
     title = "Identify actual browser request owner and qualify trusted adapter/tool/resource before reusable authority"
 
+  [[mission.task]]
+    id = "t-683ad572"
+    title = "Keep the site checker macOS QA launch on the existing mock-keychain convention"
+    done = true
+
+  [[mission.task]]
+    id = "t-80c9b7d2"
+    title = "Bind browser readiness to the dispatched navigation, qualify capability diagnostics and dedicated-profile mobile checks"
+
+  [[mission.task]]
+    id = "t-b48d7c29"
+    title = "Deliver B2 document-bound navigation and qualify the local 28-case interaction matrix with two planted controls"
+    done = true
+
   [[mission.comment]]
     text = "Narrow timeout-retirement correction b202 (landed55655b77) is now installed in verified universal CLI; focused7methods plus matching real-socket race pair, affected vet/build PASS. Existing running chat proxies are not restarted. This does not establish browser prompt ownership or create reusable browser authority; parent stays NOW. New exact-ID read-only explanation instrument has independently accepted current-source RED, treatment not yet applied; no owner-journal/provider/browser access."
     at = "2026-10-18T08:14:12Z"
@@ -22623,18 +22637,9 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-18 final composition on whole065a plus isolated tooltip/archive units:259 library/221 CLI/6 actual E2E nodes allPASS0FAIL/SKIP, vet/build pass; all source pins exact and owned groups closed. Exact-ID approval explanation CLI remains historical fixed-journal evidence only. Keep actual browser-owner/current-request/reusable-authority task open; no browser or provider permission was exercised. Normal primary integration pending."
     at = "2026-10-18T18:40:04Z"
 
-  [[mission.task]]
-    id = "t-683ad572"
-    title = "Keep the site checker macOS QA launch on the existing mock-keychain convention"
-    done = true
-
   [[mission.comment]]
     text = "Owner-reported Chrome keychain popup paused launches; main0df0aae site caller lacks the Mac mock-keychain switch already present in docs. Chromium upstream selects a fake OSCrypt keychain for that switch, while password-store=basic is not a Mac mitigation. Fresh968 workbench controls reproduced 4 healthy passes and the named missing-switch failure, then all 6 matching controls passed; independent source and Mission review passed. Only the source fix is complete; browser requester, keychain state, installed-branch effect and full browser acceptance remain unproven. Navigation gates, observers, helpers and permission changes are outside this unit; Mission stays NOW."
     at = "2026-10-25T07:23:04Z"
-
-  [[mission.task]]
-    id = "t-80c9b7d2"
-    title = "Bind browser readiness to the dispatched navigation, qualify capability diagnostics and dedicated-profile mobile checks"
 
   [[mission.comment]]
     text = "Owner priority 2026-10-24: strengthen the browser harness while the full Swift stall is diagnosed independently. Unchanged-source component controls qualified two healthy cases and four semantic failures: both current readiness loops can fall through after exhaustion and accept the wrong document. Exact-URL-only treatment is held because the source-declared gallery-to-storefront alias can accept an already-loaded storefront. Require a fresh owned navigation witness, declared alias and fragment/revisit opposites, then actual dedicated-profile browser evidence. Capability diagnostics must distinguish known by-design limitations, explicit owner blocks, signed-out and unreachable states without inventing permission evidence. No current browser-request ownership, reusable grant or live permission claim."
@@ -22647,7 +22652,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "B2 actual qualification: final29 fake controls and restored29 PASS; three private omission controls semantic RED. Current canonical gallery built offline; sole local docs sample PASS11findability/9semantics+keyboard/fragment revisit, exact source/dist and cleanup. Sole local interactions sample FAIL after four dark1280 cases: gallery existing generic Log.entryAdded check, cause unknown. One categorical diagnostic instead hit dispatch deadline before logs, so INVALID for that cause; instrumentation restored exactly. No retries, guessed fix, compact/light acceptance or reusable permission claim. Source READY only with interaction acceptance blocked; see docs/design-browser-document-navigation-gate.md and codex-browser-b2-takeover-20261024 evidence. Parent and t-80c9b7d2 stay open."
     at = "2026-10-25T02:04:08Z"
-
 
   [[mission.comment]]
     text = "2026-10-25 browser continuation: actual categorical original-matrix diagnostic narrows gallery failure to one network/icon HTTP404 (4 cases,15.404s), without exact request identity. Preregistered generated-fixture counterfactual stopped on baseline initial dispatch deadline (12.722s,0 cases/0 gallery deliveries); candidate unrun,111pins restored, no icon fix inferred. Owner Chrome keychain incident then paused all launches. Actual-source fake baseline convicts missing Darwin mock-keychain flag; sole-line convention reused from docs checker,6 matching controls and independent byteproof PASS. No keychain/preferences writes or runtime popup-free claim. Remaining gate fixes, capability/mobile/fleet work and t-80c9b7d2 stay open; evidence codex-browser-b2-finish-20261025."
@@ -22665,15 +22669,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "B2 final current-fixture instrument qualification independently PASS: 28 ordinary page/palette/width cases and both planted failure controls; natural0/58.397s within240s,121inputs/102generated files exact. The rail negative was a no-op (recipe rail already equals global accent); unchanged actual arm produced two semantic RED controls, narrow distinct/delivered mutation now has six fake controls and actual negative PASS, no CSS/favicon edits. Future-only private lifecycle receipt preserves initial uncertainty then requires final explicit ESRCH for each bounded recorded PID;24fake/2actual-terminal/25grader controls qualify it. All old FAIL/INVALID results retained; only two original guide images visually reviewed,32header artifacts not whole-site pixel certification. Normal source commit follows; no site deploy, App/CLI install, mobile LCP or universal keychain guarantee."
     at = "2026-10-25T10:07:12.379290Z"
 
-
-  [[mission.task]]
-    id = "t-b48d7c29"
-    title = "Deliver B2 document-bound navigation and qualify the local 28-case interaction matrix with two planted controls"
-    done = true
-
   [[mission.comment]]
     text = "Delivered bounded B2 navigation/runtime/prose gate, not the whole browser campaign: source660210568938e5f9c616c60cd62d32e057b67ec0, docs cbe70c759caa2f09d89d3dacaeed0b5c13419ed5. Qualified98 fake checks plus actual28 ordinary cases and2 planted controls, natural0/58.397s; prior FAIL/INVALID cohorts retained. Only2 original guide images visually reviewed;32 PNG headers do not certify all pixels. Capability classification (by-design/owner-block/signed-out/unreachable), dedicated-profile mobile/LCP and fleet brief dry-run/apply remain open; t-80c9b7d2 stays pending and parent NOW. No site deploy, browser-permission grant or universal keychain claim. Source/CLI delivery verified, App untouched; see integration-s3a-b2-20261025-r1."
     at = "2026-10-25T10:43:58.003927Z"
+
+  [[mission.comment]]
+    text = "2026-10-27 OWNER FOLLOW-UP: when the headless Chrome/CDP path lands, rerun the original Chrome-profile/extension comparison for ~/Code/portfolio-scarpelli-ai (its LCP work: 3.42s -> 2.30s mobile, Lighthouse 96). That comparison was unverified only because extension browser tools cannot open chrome:// pages. Registered as project scarpelli.ai (board note posted). Its recent commits are not Conventional Commits."
+    at = "2026-10-27T21:57:20Z"
 
 [[mission]]
   id = "m-73663058"
@@ -23880,13 +23882,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Inventory explicit commit surfaces, backing stores and exception-aware implementation slices"
     done = true
 
-  [[mission.comment]]
-    text = "Static inventory on ddf474ea:77appSwiftfiles/191Save-Apply-Done literal lines classified, plus typed writer/backing-store traces and25fileSettings pass. Done usually dismisses, not commits. Source findings: raw Settings publishes before validation; raw manifest validation command does not consume proposed draft and ignores result. These need discriminating tests before repair. docs/settings-immediate-persistence-inventory-2026-10-24.md records file/line/store/mechanism, nine per-keystroke text families, preserved confirmations and seven proposed slices. No product/native/settings mutation; inventory is not runtime certification."
-    at = "2026-10-24T15:45:23.848533Z"
-
   [[mission.task]]
     id = "t-7cd36a5d"
     title = "S1: coalesce low-risk preference text, flush on close and preserve immediate controls"
+
+  [[mission.task]]
+    id = "t-6595063b"
+    title = "Follow-up outside S1: keep quick-avatar choices readable in the fixed-width profile editor"
+
+  [[mission.task]]
+    id = "t-7e435b30"
+    title = "S3a: validate exact preference and manifest stdin drafts without startup or storage side effects"
+    done = true
+
+  [[mission.comment]]
+    text = "Static inventory on ddf474ea:77appSwiftfiles/191Save-Apply-Done literal lines classified, plus typed writer/backing-store traces and25fileSettings pass. Done usually dismisses, not commits. Source findings: raw Settings publishes before validation; raw manifest validation command does not consume proposed draft and ignores result. These need discriminating tests before repair. docs/settings-immediate-persistence-inventory-2026-10-24.md records file/line/store/mechanism, nine per-keystroke text families, preserved confirmations and seven proposed slices. No product/native/settings mutation; inventory is not runtime certification."
+    at = "2026-10-24T15:45:23.848533Z"
 
   [[mission.comment]]
     text = "Coordinator approved S1 first: reusable one-in-flight latest-value controller, ContinueTextEditor and UserProfile, Settings appearance strings and PromptSnippets only. Four hundred millisecond text debounce plus blur/close, immediate discrete changes, truthful Saved/error/Retry; no agent-name CLI mirror, recipe URL, model/credential changes. Existing-API native baseline on production104bd9ee is admitted once through canonicalFIFO; source treatment waits for qualified controls and candidate native admission is separate. No implementation or settings mutation yet."
@@ -23896,10 +23907,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "S1 baseline R2 compiled and completed10methods:3qualified semantic REDs (continuation needs Save, profile writes early, snippet writes on each edit),6healthyPASS,1Add observer INVALID with no action delivered. R1 compile-only AnyView test error retained. Coordinator accepted qualified baseline and directed Add through the same mounted controller action, with native button existence reserved for pixels/live. Reviewed runtime copied only after acceptance: one-in-flight400ms/latest-revision persistence, scoped flush/reset, discrete choices immediate, quiet failure+Retry, semantic snippet conflict guard and unchanged one-click Delete. Candidate native admission/matching still pending; task not done, no main/install mutation."
     at = "2026-10-24T16:42:59.270189Z"
 
-  [[mission.task]]
-    id = "t-6595063b"
-    title = "Follow-up outside S1: keep quick-avatar choices readable in the fixed-width profile editor"
-
   [[mission.comment]]
     text = "S1 candidateR1 compiled450.90s and completed108methods107PASS1ProfileBlurFAIL0SKIP, no drift/deadline and explicitESRCH. All3originalsemanticREDs+healthy controls nowGREEN. One diagnostic50.701s proved actualbegin/end editing in both arms, but immediatefocus/edit/blur did not publish before400ms while only30ms focus settling BEFOREtyping did; ordinarydebounce published in both. Fixture-only pre-edit focus admission preserves originalassertions/200msobserver/<400deadline and runtime semantics; internalFocusState itself not directly read. Candidate rerun pending with retaineddiagnostic. Four private PNGs delivered and viewed; existing avatarHStack clipped at380pt is coordinator-confirmed preexisting and separately tracked, not fixed in S1. One appearance-copy sentence now says without restarting to avoid promising immediate per-keystroke persistence."
     at = "2026-10-24T17:09:59.072163Z"
@@ -23908,11 +23915,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "S1 focused qualification complete: matchingR2 natural0/159.311s,109exactmethods18classes allPASS0FAIL/SKIP, no source drift/deadline and explicitESRCH; two independent raw/source grades concur. Retained diagnostic repeats immediatefalse vs pre-editfocus-admittedtrue under400ms; originalR1 blur failure is retained, assertions/deadlines unchanged. Four synthetic PNG hashes exactlyR1 originals, independently viewed again: three full component scopes readable, profile-name/color/Done readable with preexisting avatar-row clipping tracked separately. Normal commit and coordinator assembled-window/full-suite acceptance remain pending; no main/install/live-owner claim."
     at = "2026-10-24T17:16:07.470594Z"
 
-  [[mission.task]]
-    id = "t-7e435b30"
-    title = "S3a: validate exact preference and manifest stdin drafts without startup or storage side effects"
-    done = true
-
   [[mission.comment]]
     text = "S3a preparation on b7cbb3e34 under owner-approved S3 scope: source still publishes raw Settings before validation and manifest dry-run ignores the proposed draft. External existing-API baseline tests reviewed; healthy private fixture/read admissions run before draft-authority and no-side-effect RED controls. Only new test files plus this selected roadmap record enter the workbench; no production treatment, owner settings, native, provider, main or installer action."
     at = "2026-10-25T09:25:49.292804Z"
@@ -23920,7 +23922,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "S3a source qualification: unchanged production baseline admitted six healthy controls then exposed twelve semantic leaves (14 FAIL including parents, five PASS) for wrong-draft authority, missing validator surface and legacy-migration writes. Pure validators and early startup bypass now pass exact105 normal/race identities plus five real-binary identities; final help/golden/inventory/project-metadata surface passes120 identities. Both new flags are read-only; no editor autosave/publication, owner settings, provider, native, main or installation action is claimed. Source READY follows final focused static gates; this bounded child and parent remain pending until integration."
     at = "2026-10-25T10:01:49.003406Z"
-
 
   [[mission.comment]]
     text = "Accepted S3a only: source660210568938e5f9c616c60cd62d32e057b67ec0 and reviewed docs at cbe70c759caa2f09d89d3dacaeed0b5c13419ed5 landed normally. Exact-draft prefs/manifest stdin validators: 14 intended baseline failures with5healthy,105 normal/race identities PASS,5 real-binary controls,120CLI-surface and29reference/design nodes PASS; freshness/site/reference gates PASS. ONE standard universalCLI installed and both fullVCS slices verified at cbe70c759caa2f09d89d3dacaeed0b5c13419ed5; App/build4793, all132 App entries, owner PID/birth, signatures and foreign guides unchanged. No raw-settings/manifest editor autosave UI delivered; parent and other slices remain open. See codex-browser-b2-finish-20261025/integration-s3a-b2-20261025-r1."
@@ -24005,6 +24006,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Unify DEBUG app test actions, state and failure evidence"
   status = "now"
   note = "Owner decision2026-10-24: DESIGN ONLY first, then approved implementation. Repeated A1/Guided/S1 AX and timing instrument failures motivate one explicit-test-env DEBUG registry of exact installed controller actions, typed read-only state, phase plus composited capture failure facts, event-driven readiness and discriminating release-absence checks. No new CommandemWindow body modifiers, AppStorage or polling; use existing pendingWindowCommand. Browser harness follow-through references m-607916b1. No native/main/install authority or implementation inferred."
+  issue = 0
 
   [[mission.task]]
     id = "t-972a67d2"
@@ -24031,6 +24033,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-25 first S1 driver slice qualified: original missing-control REDs and R1-R3 compiler/instrument failures retained; manual-clock omission really publishes early and matching399+1ms preserves native binding/store boundaries without wall-time claim. R4 proofs remain historical7660. Current0df union R5 exact95PASS, no skips/drift/deadline; new private Debug opposite78/positive0, same generation, two-to-three snippets with one in-memory write and two independently reviewed600x520 originals. Bounded owner observations unchanged, no full-window/HID/disk-write guarantee. Actual arm64 Release build882.84s/exit0 and sameMake absence gatePASS, zero reserved symbols/marker; real compiled11-symbol leak rejected before scaling. No whole Release XCTest/universal or installed-driver claim. Subsequentd906 metadata/browser-only adoption preserved every1027 compiled input. Normal sourcecommit/hooks, reviewed Make pin pass, integration and delivery pending; parent and broader browser/migrations remain open. Design task closes against ancestor114c677bd, not inferred newimplementation."
     at = "2026-10-25T08:16:48Z"
+
 [[mission]]
   id = "m-a8da71ec"
   title = "Reduce chat notice noise and retire stale recovery messages"
@@ -24058,6 +24061,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Go-only count notice emission removal and retained history delivered in both universal CLI slices at8a3b438b, exact full VCS/producer stamp and unchanged App/package/process/guides verified. Source/doc normal hooks, focused normal/race and site/reference gates passed. Normal full-Go push closure pending; one-row facade and interrupted-session lifetime remain pending. First land index-lock refusal and invalid leaf rendering evidence retained without causal attribution."
     at = "2026-10-26T11:35:00Z"
+
 [[mission]]
   id = "m-8c7fd3cd"
   title = "Attribute Plan inbox latency before changing collection policy"
