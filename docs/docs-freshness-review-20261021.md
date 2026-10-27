@@ -727,3 +727,42 @@ Verification: the actual pipeline control and all 126 mailbox/send regression me
 Documentation change: review the Cobra announce contract and canonical CLI JSON, describe named destinations and uncertainty in the existing Broadcast sections, and advance the 34 page source metadata values to this source. Preserve all 152 other code-contract pins, 167 other review hash values, 204 review keys, 338 identity surfaces, visible review dates, media, all primary agent guides, and the peer Antigravity assessment bytes and pin. The earlier standalone `verify_reference.py` invocation was a no-op; it supplies no reference-gate evidence. This follow-through requires actual `reference_errors` invocation and canonical site verification before qualification.
 
 Confidence: the retained controls and full run prove the named local storage/transport contract on the qualified source. They do not establish remote provider execution, exactly-once delivery, a real owner-session restart, or installed mailbox acceptance. Docs-only changes do not authorize another App build or a pending-worker supersession.
+
+## 2026-10-26: Plan-only partial PR coverage (m-8c7fd3cd)
+
+The approved host timing on the diagnostic Go candidate measured the PR
+review aggregate at 29,461 ms of 29,996 ms in inbox collection. Remote runs
+were 16 ms. This identifies one aggregate, not a particular request or
+network cause. The near-30-second context and swallowed collector errors
+leave cancellation and coverage unknown; an empty needs_you array is not
+proof of an empty attention queue.
+
+Reviewed source 78bf98d4ca866aa175aae573528063d0fae8bea4 uses the existing noPRs policy only for Plan,
+reports partial inbox_coverage with omitted=[prs], names the omission in
+source_errors.inbox, and leaves the unmeasured inbox.prs timing absent.
+Authoritative inbox, queue and remote runs retain their prior policies.
+Runtime text, the actual help golden and one generated CLI Markdown row
+now describe coverage. The generated man JSON object is unchanged; its
+Go HTML-escape byte difference was accepted separately, with the original
+strict byte-guard failure retained. No generator was replayed.
+
+The private full-inbox opposite entered and held fake gh collection and
+returned a synthetic PR plus a real reminder. Old Plan then produced the
+three intended policy failures. The candidate passed, and a misleading
+coverage label with PR collection restored failed the two actual-call
+and measured-leg checks. Exact candidate bytes were restored. Focused
+normal and race runs each passed all 15 selected identities, with vet and
+diff checks passing. An earlier FIFO reader-cleanup invalid is retained;
+its cleanup-only sentinel correction changed no assertions or bounds.
+
+One ordinary source commit ran all applicable hooks successfully and
+skipped installation on the workbench branch. Its immediate process-group
+refusal remains unqualified; a separate later ESRCH observation and root
+created-tree review admit the existing commit without replay. This note
+does not turn that original receipt green.
+
+This finite follow-through changes only the Cobra contract pin and the
+required source metadata, preserving all 152 foreign contract pins,
+unchanged page bodies, reference JSON, surface records and media. Dates
+and release labels are unchanged. Installed CLI/App delivery, a fresh
+host performance result and an ordinary full-Go push are not claimed.
