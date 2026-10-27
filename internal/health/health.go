@@ -300,7 +300,7 @@ func checkTestDirectory(workingDir string) Result {
 				}
 				ext := filepath.Ext(d.Name())
 				switch ext {
-				case ".go", ".py", ".js", ".ts", ".tsx", ".swift", ".rb":
+				case ".go", ".py", ".js", ".ts", ".tsx", ".swift", ".rb", ".rs":
 					count++
 				}
 				return nil
@@ -338,6 +338,9 @@ func checkLinterConfigured(workingDir string) Result {
 		if strings.Contains(content, "biome") {
 			found = append(found, "biome")
 		}
+		if strings.Contains(content, "clippy") {
+			found = append(found, "clippy")
+		}
 	}
 
 	// Standalone linter configs.
@@ -352,6 +355,8 @@ func checkLinterConfigured(workingDir string) Result {
 		"eslint.config.mjs": "eslint",
 		"biome.json":        "biome",
 		"ruff.toml":         "ruff",
+		".swiftlint.yml":    "swiftlint",
+		".swiftlint.yaml":   "swiftlint",
 	}
 	for file, name := range linterFiles {
 		if _, err := os.Stat(filepath.Join(workingDir, file)); err == nil {
