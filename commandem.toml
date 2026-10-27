@@ -24100,4 +24100,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Go-only final closure: main/origin/live remote696a0003, standard full-Go hook Passed and literal Git exit0; rootc712/independente9fc, originallease release5be53f90. Universal CLI remains reviewed a2f5, App132 unchanged. This finishes only the measured Plan PR policy unit; Swift, Operation live and history are separate pending work."
     at = "2026-10-27T04:21:07Z"
+
+[[mission]]
+  id = "m-94424d26"
+  title = "Scaffold new projects compliant with commandem's own dev rules"
+  status = "done"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: owner ask -- commandem new left bare/go/python/node/swift/rust scaffolds with no commit at all (gitInitCommit was never called), and the GitHub-template path wrote a non-Conventional-Commits message. Evidence: read cmd/commandem/new.go end to end; confirmed no template called gitInitCommit, confirmed via a RED test (TestNewCodingTemplatesComeOutHealthCompliant reverted to the pre-fix new.go/health.go) that git log fails with no commits. Mechanism: applyFixableHealthFindings now runs health.RunProjectChecks/ApplyFix (reused, not duplicated) in two passes around one Conventional Commits initial commit on branch main, split so pre-commit/hook installation never fires during creation (would need network for python's remote ruff hook, or compile go/rust/swift). Fix: Conventional first commit for every template; per-stack CLAUDE.md with real build/test commands; minimal test scaffolds (go/python/node/rust/swift) so test_files passes; clippy + .swiftlint.yml recognized by health so linter_configured passes for rust/swift too. Effect (measured): all 6 builtin templates land with zero FIXABLE health findings and a Conventional first commit (go/node/rust/swift fully health-compliant except the environmental, non-fixable backup_status; python's claudemd_quality lands at C/78 because internal/health's command regex does not recognize python's stdlib unittest; bare's claudemd_quality/test_files/linter_configured stay an honest, disclosed gap since there is no toolchain yet to document). Verified go build/vet/test, npm test/build, and swift build/test (via swiftlock) actually pass against the real scaffolded output; cargo unavailable on this machine so rust's real toolchain run is unverified (file content reviewed only). Confidence: high for go/node/swift (empirically run); medium for rust (code-reviewed, not executed); the claudemd_quality gaps are a measured, disclosed limitation, not a bug."
+    at = "2026-10-27T23:29:50Z"
 # <<< commandem roadmap <<<

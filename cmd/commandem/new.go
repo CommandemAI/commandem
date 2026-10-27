@@ -19,6 +19,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/registry"
 
 	"github.com/Scarcrux/commandem/internal/scaffold"
@@ -134,10 +135,13 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	// Git init (skip if .git already exists).
+	// Git init (skip if .git already exists). --initial-branch=main keeps
+	// every scaffolded project on the trunk-based convention this repo's
+	// own commit conventions document, regardless of the invoking
+	// machine's init.defaultBranch.
 	gitPath := filepath.Join(dir, ".git")
 	if _, err := os.Stat(gitPath); err != nil {
-		execCmd := exec.Command("git", "init", dir)
+		execCmd := exec.Command("git", "init", "--initial-branch=main", dir)
 		execCmd.Stdout = os.Stderr
 		execCmd.Stderr = os.Stderr
 		if err := execCmd.Run(); err != nil {
@@ -150,6 +154,18 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	if err := templates[tmpl](dir, projName); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: scaffold failed: %v\n", err)
 		return 1
+	}
+
+	// A coding template (not a documents/simple/blank workspace) should
+	// start compliant with commandem's own engineering-hygiene bar, not
+	// just scaffolded: apply every auto-fixable `commandem health`
+	// finding, then make the first commit with a Conventional Commits
+	// message (owner ask 2026-10-27; see applyFixableHealthFindings for
+	// why this runs in two passes around the commit).
+	if !workspaceTemplate {
+		applyFixableHealthFindings(projName, dir, false)
+		gitInitCommit(dir, conventionalInitialCommitMessage(projName, ""))
+		applyFixableHealthFindings(projName, dir, true)
 	}
 
 	// Register in commandem's central registry (minimal, like scan).
@@ -178,7 +194,7 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	// Summary.
 	fmt.Printf("\ncommandem: created %s (template: %s)\n", dir, tmpl)
 	fmt.Println("  Files:")
-	for _, f := range filesCreated(dir) {
+	for _, f := range filesCreated(dir, projName) {
 		rel, _ := filepath.Rel(dir, f)
 		if rel == "" {
 			rel = f
@@ -282,7 +298,15 @@ func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
 	_ = writeIfMissing(filepath.Join(dir, registry.ManifestName), []byte(manifestForNew(projName, dir)))
 	_ = writeIfMissing(filepath.Join(dir, "CLAUDE.md"), []byte(claudeMDStarter(projName)))
 
-	gitInitCommit(dir, "Initial commit from template "+sp.String())
+	// Git init happens inside gitInitCommit (scaffold.Fetch writes no .git);
+	// apply the same auto-fixable health compliance bare/go/etc. get, around
+	// the first commit (see applyFixableHealthFindings for the two-pass
+	// rationale), and keep the first commit's message Conventional Commits
+	// rather than the free-text "Initial commit from template ..." this used
+	// to write.
+	applyFixableHealthFindings(projName, dir, false)
+	gitInitCommit(dir, conventionalInitialCommitMessage(projName, sp.String()))
+	applyFixableHealthFindings(projName, dir, true)
 
 	if err := registerMinimal(projName, dir, ""); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: registered locally but failed to add to registry: %v\n", err)
@@ -316,10 +340,73 @@ func gitInitCommit(dir, msg string) {
 		_ = c.Run()
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		run("init")
+		run("init", "--initial-branch=main")
 	}
 	run("add", "-A")
 	run("commit", "-m", msg)
+}
+
+// conventionalInitialCommitMessage is the Conventional Commits message for a
+// freshly scaffolded project's first commit (owner ask 2026-10-27: a project
+// commandem creates must start compliant with commandem's own commit
+// convention, not the free-text "Initial commit from template ..." this used
+// to write for a GitHub starter, or no commit at all for a builtin template).
+// templateLabel is empty for a builtin template, else the GitHub spec string.
+func conventionalInitialCommitMessage(name, templateLabel string) string {
+	if templateLabel == "" {
+		return fmt.Sprintf("chore: initialize %s", name)
+	}
+	return fmt.Sprintf("chore: initialize %s from %s", name, templateLabel)
+}
+
+// gitHookTouchingHealthChecks names the `commandem health` findings whose
+// fix writes only into .git/hooks (never a git-tracked file): installing a
+// pre-commit config or a managed hook script. Applying them is deliberately
+// deferred to AFTER the first commit (applyFixableHealthFindings's second
+// pass), for two reasons. First, correctness: the fix never dirties the
+// working tree (`.git/` is never part of `git status`), so no second commit
+// is needed to keep `git_clean` passing. Second, and more importantly,
+// safety: installing these hooks BEFORE the first commit would make that
+// very commit the hook's first real invocation -- for Python specifically,
+// `pre-commit`'s remote ruff hook fetches its environment from GitHub on
+// first run, and for go/rust/swift the hook actually compiles the project.
+// Project *creation* must never silently require network or spend real
+// compile time; a later commit the user makes deliberately (with network
+// and time available) is the right place for a hook to first execute.
+var gitHookTouchingHealthChecks = map[string]bool{
+	"pre_commit_hooks":     true,
+	"roadmap_push_binding": true,
+	"memory_capture_hook":  true,
+	"ticket_stamp_hook":    true,
+}
+
+// applyFixableHealthFindings runs `commandem health`'s checks against a
+// freshly scaffolded project and applies every auto-fixable finding via the
+// same internal/health logic `commandem health --apply` uses -- reused, not
+// duplicated, so a fix for one never drifts from the fix for the other.
+// onlyGitHookTouching selects which half of gitHookTouchingHealthChecks to
+// apply (see its doc comment for why the split exists and why it is safe:
+// every other fixable finding -- commandem.toml roadmap seeding, the brief's
+// managed CLAUDE.md block, .gitignore patterns, a missing linter config --
+// only ever writes a git-tracked file, so applying those before the first
+// commit means they land IN it). Best-effort and silent-degrade by
+// construction: health.ApplyFix already reports a failed fix (e.g. a missing
+// `pre-commit` binary) to stderr and returns false without erroring, so a
+// fix that cannot be applied here never fails project creation -- it is
+// just a finding the project still carries, same as any project a human
+// scaffolded by hand.
+func applyFixableHealthFindings(name, workingDir string, onlyGitHookTouching bool) {
+	hp := health.RunProjectChecks(registry.ProjectConfig{Name: name, WorkingDir: workingDir})
+	for i := range hp.Checks {
+		c := &hp.Checks[i]
+		if !c.Fixable || (c.Status != health.StatusFail && c.Status != health.StatusSkip) {
+			continue
+		}
+		if gitHookTouchingHealthChecks[c.Name] != onlyGitHookTouching {
+			continue
+		}
+		health.ApplyFix(name, workingDir, c)
+	}
 }
 
 // githubTemplateToken returns a token to authorize a PRIVATE template repo:
@@ -336,7 +423,7 @@ func githubTemplateToken() string {
 
 // filesCreated returns a list of notable files that exist in dir after
 // scaffolding, for the summary printout.
-func filesCreated(dir string) []string {
+func filesCreated(dir, name string) []string {
 	candidates := []string{
 		registry.ManifestName,
 		"README.md",
@@ -348,10 +435,20 @@ func filesCreated(dir string) []string {
 		"references/README.md",
 		".gitignore",
 		".pre-commit-config.yaml",
+		".swiftlint.yml",
 		"go.mod",
+		"main.go",
+		"main_test.go",
 		"pyproject.toml",
+		"tests/basic_test.py",
 		"package.json",
+		"tests/basic.test.js",
+		"Cargo.toml",
+		"src/main.rs",
+		"tests/basic.rs",
 		"Package.swift",
+		filepath.Join("Sources", name, "main.swift"),
+		filepath.Join("Tests", name+"Tests", name+"Tests.swift"),
 	}
 	var found []string
 	for _, c := range candidates {
@@ -401,23 +498,26 @@ func writeIfMissing(path string, content []byte) error {
 	return store.WriteAtomic(path, content, 0o644)
 }
 
-// scaffoldCommon writes the files shared by all templates: commandem.toml,
-// CLAUDE.md, and .gitignore (with the provided gitignore content).
+// scaffoldCommon writes the files shared by every coding template:
+// commandem.toml and .gitignore (with the provided gitignore content).
+// CLAUDE.md is deliberately NOT written here: `bare` has no real build/test
+// command to document (no toolchain is chosen yet) and keeps the generic
+// claudeMDStarter placeholder, while each language template writes its own
+// tailored CLAUDE.md naming its real commands (see claudeMDStarterForStack) --
+// a single shared starter can't do both honestly.
 func scaffoldCommon(dir, name, gitignore string) error {
 	if err := writeIfMissing(filepath.Join(dir, registry.ManifestName),
 		[]byte(manifestForNew(name, dir))); err != nil {
 		return err
 	}
-	if err := writeIfMissing(filepath.Join(dir, ".gitignore"),
-		[]byte(gitignore)); err != nil {
-		return err
-	}
-	return writeIfMissing(filepath.Join(dir, "CLAUDE.md"),
-		[]byte(claudeMDStarter(name)))
+	return writeIfMissing(filepath.Join(dir, ".gitignore"), []byte(gitignore))
 }
 
 func scaffoldBare(dir, name string) error {
-	return scaffoldCommon(dir, name, gitignoreBase)
+	if err := scaffoldCommon(dir, name, gitignoreBase); err != nil {
+		return err
+	}
+	return writeIfMissing(filepath.Join(dir, "CLAUDE.md"), []byte(claudeMDStarter(name)))
 }
 
 // scaffoldBlank deliberately omits README, agent instructions, and tooling.
@@ -499,8 +599,23 @@ func scaffoldGo(dir, name string) error {
 		[]byte(precommitGo)); err != nil {
 		return err
 	}
+	if err := writeIfMissing(filepath.Join(dir, "CLAUDE.md"),
+		[]byte(claudeMDStarterForStack(name, goBuildSection, goTestSection, goCodeStyle))); err != nil {
+		return err
+	}
 	mod := fmt.Sprintf("module %s\n\ngo 1.25\n", name)
-	return writeIfMissing(filepath.Join(dir, "go.mod"), []byte(mod))
+	if err := writeIfMissing(filepath.Join(dir, "go.mod"), []byte(mod)); err != nil {
+		return err
+	}
+	// `go vet ./...` and `go test ./...` both exit nonzero ("no packages to
+	// vet/test") against a go.mod with zero .go files -- a module with no
+	// entry point is not actually buildable, the same gap scaffoldRust
+	// already guards against for Cargo. main.go + main_test.go close it and
+	// give the test_files health check something real to find.
+	if err := writeIfMissing(filepath.Join(dir, "main.go"), []byte(goMainStarter)); err != nil {
+		return err
+	}
+	return writeIfMissing(filepath.Join(dir, "main_test.go"), []byte(goMainTestStarter))
 }
 
 func scaffoldRust(dir, name string) error {
@@ -509,6 +624,10 @@ func scaffoldRust(dir, name string) error {
 	}
 	if err := writeIfMissing(filepath.Join(dir, ".pre-commit-config.yaml"),
 		[]byte(precommitRust)); err != nil {
+		return err
+	}
+	if err := writeIfMissing(filepath.Join(dir, "CLAUDE.md"),
+		[]byte(claudeMDStarterForStack(name, rustBuildSection, rustTestSection, rustCodeStyle))); err != nil {
 		return err
 	}
 	cargo := fmt.Sprintf(`[package]
@@ -527,8 +646,17 @@ edition = "2021"
 	if err := os.MkdirAll(filepath.Join(dir, "src"), 0o755); err != nil {
 		return err
 	}
-	return writeIfMissing(filepath.Join(dir, "src", "main.rs"),
-		[]byte(fmt.Sprintf("fn main() {\n    println!(\"hello from %s\");\n}\n", name)))
+	if err := writeIfMissing(filepath.Join(dir, "src", "main.rs"),
+		[]byte(fmt.Sprintf("fn main() {\n    println!(\"hello from %s\");\n}\n", name))); err != nil {
+		return err
+	}
+	// An integration test under tests/ so `cargo test` has something real
+	// to run (and the test_files health check something real to find --
+	// internal/health's test-directory scan now recognizes .rs there).
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		return err
+	}
+	return writeIfMissing(filepath.Join(dir, "tests", "basic.rs"), []byte(rustTestStarter))
 }
 
 func scaffoldPython(dir, name string) error {
@@ -539,12 +667,25 @@ func scaffoldPython(dir, name string) error {
 		[]byte(precommitPython)); err != nil {
 		return err
 	}
+	if err := writeIfMissing(filepath.Join(dir, "CLAUDE.md"),
+		[]byte(claudeMDStarterForStack(name, pythonBuildSection, pythonTestSection, pythonCodeStyle))); err != nil {
+		return err
+	}
 	pyproject := fmt.Sprintf(`[project]
 name = "%s"
 version = "0.1.0"
 requires-python = ">=3.12"
 `, name)
-	return writeIfMissing(filepath.Join(dir, "pyproject.toml"), []byte(pyproject))
+	if err := writeIfMissing(filepath.Join(dir, "pyproject.toml"), []byte(pyproject)); err != nil {
+		return err
+	}
+	// A stdlib unittest placeholder -- no package install needed to run it
+	// (pytest, if the user later adds it, discovers unittest.TestCase tests
+	// natively too), so `test_files` finds something real with zero network.
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		return err
+	}
+	return writeIfMissing(filepath.Join(dir, "tests", "basic_test.py"), []byte(pythonTestStarter))
 }
 
 func scaffoldNode(dir, name string) error {
@@ -555,16 +696,29 @@ func scaffoldNode(dir, name string) error {
 		[]byte(precommitNode)); err != nil {
 		return err
 	}
+	if err := writeIfMissing(filepath.Join(dir, "CLAUDE.md"),
+		[]byte(claudeMDStarterForStack(name, nodeBuildSection, nodeTestSection, nodeCodeStyle))); err != nil {
+		return err
+	}
 	pkg := fmt.Sprintf(`{
   "name": "%s",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "echo \"no tests yet\" && exit 0"
+    "build": "echo \"no build step\" && exit 0",
+    "test": "node --test"
   }
 }
 `, name)
-	return writeIfMissing(filepath.Join(dir, "package.json"), []byte(pkg))
+	if err := writeIfMissing(filepath.Join(dir, "package.json"), []byte(pkg)); err != nil {
+		return err
+	}
+	// node's built-in test runner needs no install (and so no network) to
+	// actually run `npm test` against this.
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		return err
+	}
+	return writeIfMissing(filepath.Join(dir, "tests", "basic.test.js"), []byte(nodeTestStarter))
 }
 
 func scaffoldSwift(dir, name string) error {
@@ -575,6 +729,16 @@ func scaffoldSwift(dir, name string) error {
 		[]byte(precommitSwift)); err != nil {
 		return err
 	}
+	if err := writeIfMissing(filepath.Join(dir, "CLAUDE.md"),
+		[]byte(claudeMDStarterForStack(name, swiftBuildSection, swiftTestSection, swiftCodeStyle))); err != nil {
+		return err
+	}
+	// No standalone linter ships with Swift the way `go vet` ships with Go;
+	// a SwiftLint config (even an unconfigured one) is what the
+	// linter_configured health check recognizes for this stack.
+	if err := writeIfMissing(filepath.Join(dir, ".swiftlint.yml"), []byte(swiftlintStarter)); err != nil {
+		return err
+	}
 	pkg := fmt.Sprintf(`// swift-tools-version: 6.0
 import PackageDescription
 
@@ -582,10 +746,66 @@ let package = Package(
     name: "%s",
     targets: [
         .executableTarget(name: "%s"),
+        .testTarget(name: "%sTests", dependencies: ["%s"]),
     ]
 )
-`, name, name)
-	return writeIfMissing(filepath.Join(dir, "Package.swift"), []byte(pkg))
+`, name, name, name, name)
+	if err := writeIfMissing(filepath.Join(dir, "Package.swift"), []byte(pkg)); err != nil {
+		return err
+	}
+	// The executableTarget above expects Sources/<name>/*.swift by SwiftPM
+	// convention; without it the package has no entry point, mirroring the
+	// same "not actually buildable" gap scaffoldRust/scaffoldGo guard
+	// against for their own toolchains.
+	srcDir := filepath.Join(dir, "Sources", name)
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		return err
+	}
+	if err := writeIfMissing(filepath.Join(srcDir, "main.swift"),
+		[]byte(fmt.Sprintf("print(\"hello from %s\")\n", name))); err != nil {
+		return err
+	}
+	// A matching test target + a file ending in "Tests.swift" so `swift
+	// test` has something real to run and test_files has something real
+	// to find.
+	testDir := filepath.Join(dir, "Tests", name+"Tests")
+	if err := os.MkdirAll(testDir, 0o755); err != nil {
+		return err
+	}
+	// File/directory names and Package.swift's target `name:`/dependency
+	// strings may contain a hyphen (an ordinary project name like
+	// "my-app"), but `@testable import` and a type name inside the
+	// generated .swift SOURCE must be a valid Swift identifier -- SwiftPM
+	// itself derives one by replacing each run of invalid characters with
+	// "_" (confirmed by a real `swift build && swift test`, 2026-10-27:
+	// `swift build` succeeds using the raw hyphenated name as the target's
+	// string identifier, but the test target then fails to even compile
+	// with "consecutive statements on a line must be separated by ';'" at
+	// the `@testable import proj-swift` line).
+	testFile := fmt.Sprintf(swiftTestStarter, swiftModuleIdentifier(name))
+	return writeIfMissing(filepath.Join(testDir, name+"Tests.swift"), []byte(testFile))
+}
+
+// swiftModuleIdentifier sanitizes name into a valid Swift identifier for use
+// inside generated .swift source (an `@testable import` target, a type
+// name) -- never for a file path or a Package.swift target/dependency
+// string, which accept the raw name unchanged. See its one call site for
+// the real build failure this fixes.
+func swiftModuleIdentifier(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r == '_', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('_')
+		}
+	}
+	out := b.String()
+	if out == "" || (out[0] >= '0' && out[0] <= '9') {
+		out = "_" + out
+	}
+	return out
 }
 
 // ----- template content ------------------------------------------------
@@ -664,6 +884,131 @@ Follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/
 Format: `+"`<type>(<scope>): <subject>`"+`. Subject in imperative mood.
 `, name)
 }
+
+// claudeMDStarterForStack composes a stack-aware CLAUDE.md starter whose
+// Build/Testing sections name real, backticked commands -- unlike the bare
+// placeholder above, a language template knows its own toolchain, so there
+// is no reason to leave an agent guessing at "(fill in build/run
+// instructions)". buildSection/testSection/codeStyle are pre-rendered body
+// text (a backticked command plus any honest caveat), composed by the
+// caller so a stack with no idiomatic step for one section (Python has no
+// separate build step) can say so truthfully rather than naming a command
+// that doesn't exist.
+func claudeMDStarterForStack(name, buildSection, testSection, codeStyle string) string {
+	return fmt.Sprintf(`# %s
+
+## Build & Run
+
+%s
+
+## Testing
+
+%s
+
+## Architecture
+
+A fresh scaffold: everything lives at the project root today. Document the
+real layout here as the project grows past a single entry point.
+
+## Code style
+
+%s
+
+## Commit conventions
+
+Follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/).
+Format: `+"`<type>(<scope>): <subject>`"+`. Subject in imperative mood.
+`, name, buildSection, testSection, codeStyle)
+}
+
+const (
+	goBuildSection = "`go build ./...`"
+	goTestSection  = "`go test ./...` (also run `go vet ./...`)"
+	goCodeStyle    = "`gofmt -w` on save; keep it idiomatic Go."
+
+	pythonBuildSection = "No separate build step. Package it with `pip install -e .` once you add a real entry point."
+	pythonTestSection  = "`python3 -m unittest discover -s tests -p \"*_test.py\"` (`pytest` also discovers these tests, if installed). unittest's own default discovery pattern is `test*.py`, which a `*_test.py` file name does not match -- the `-p` flag is required."
+	pythonCodeStyle    = "`ruff check .` and `ruff format .`."
+
+	nodeBuildSection = "`npm run build`"
+	nodeTestSection  = "`npm test`"
+	nodeCodeStyle    = "Keep to the repo's existing formatting; add a linter config as the project grows."
+
+	swiftBuildSection = "`swift build`"
+	swiftTestSection  = "`swift test`"
+	swiftCodeStyle    = "Standard Swift API design guidelines; `.swiftlint.yml` is scaffolded for when SwiftLint is set up."
+
+	rustBuildSection = "`cargo build`"
+	rustTestSection  = "`cargo test` (also run `cargo clippy -- -D warnings`)"
+	rustCodeStyle    = "`cargo fmt` on save; address `cargo clippy` lints."
+)
+
+const goMainStarter = `package main
+
+func main() {}
+`
+
+const goMainTestStarter = `package main
+
+import "testing"
+
+// TestPlaceholder exists so ` + "`go test ./...`" + ` has something real to
+// run. Replace it with real coverage as the project grows.
+func TestPlaceholder(t *testing.T) {}
+`
+
+const rustTestStarter = `// Placeholder integration test so ` + "`cargo test`" + ` has something real
+// to run. Replace it with real coverage as the project grows.
+
+#[test]
+fn placeholder() {
+    assert_eq!(1 + 1, 2);
+}
+`
+
+const pythonTestStarter = `"""Placeholder test so ` + "`python3 -m unittest discover -s tests -p \"*_test.py\"`" + ` has
+something real to run. Replace it with real coverage as the project grows.
+"""
+
+import unittest
+
+
+class BasicTest(unittest.TestCase):
+    def test_placeholder(self):
+        self.assertEqual(1 + 1, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
+`
+
+const nodeTestStarter = `// Placeholder test so ` + "`npm test`" + ` has something real to run.
+// Replace it with real coverage as the project grows.
+const test = require('node:test');
+const assert = require('node:assert');
+
+test('placeholder', () => {
+  assert.strictEqual(1 + 1, 2);
+});
+`
+
+// swiftTestStarter takes one %s (the project name, used for both the
+// XCTestCase class name and the import).
+const swiftTestStarter = `import XCTest
+@testable import %[1]s
+
+// Placeholder test so ` + "`swift test`" + ` has something real to run.
+// Replace it with real coverage as the project grows.
+final class %[1]sTests: XCTestCase {
+    func testPlaceholder() throws {
+        XCTAssertEqual(1 + 1, 2)
+    }
+}
+`
+
+const swiftlintStarter = `# Minimal SwiftLint configuration; see https://github.com/realm/SwiftLint.
+# Add rules as the project grows.
+`
 
 const gitignoreBase = `# OS
 .DS_Store
