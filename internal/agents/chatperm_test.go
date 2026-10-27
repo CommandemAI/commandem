@@ -183,7 +183,16 @@ func TestDiffForTool(t *testing.T) {
 // possibly from another process) resolves the pending hook — then the
 // registry entry is cleaned up.
 func TestPermGateRegistryAndSocketDecision(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	// Drain the queued approval-lifecycle rows (recordApproval -> the
+	// process-wide async interactionevents writer, defaultApprovalQueue)
+	// before HOME and its directory are torn down. Without this, the
+	// background writer goroutine can still be mid os.MkdirAll/Append into
+	// this test's own temp HOME when t.TempDir()'s RemoveAll cleanup runs
+	// concurrently, intermittently failing with "directory not empty"
+	// ("passes alone" because the writer usually drains fast with no
+	// cross-test queue backlog; fails under package-wide contention).
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	ev := make(chan ChatEvent, 8)
 	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "myproj", false)
 	if err != nil {
