@@ -16765,6 +16765,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-43d3dfba"
     title = "Repair pre-existing ProjectNewsRegion initializer-index coverage for two preferences sharing a target"
+    done = true
 
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
@@ -16901,6 +16902,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "S1 docs optional615 audit retained two inherited initializer-index mismatches: ProjectNewsRegion showMaintenance and significanceFilterRaw share a documentation target, so one summary cannot equal both initializer expectations. Exact untouched4da overlay reproduces the same two errors; source/index unchanged for these keys and required site/freshness/reference gates pass. Track a bounded source-faithful mapping/test repair separately; no assertion relaxation or coverage removal in S1."
     at = "2026-10-24T19:15:43.175151Z"
+
+  [[mission.comment]]
+    text = "t-43d3dfba done. Root cause: gallery mapping, not the generator. reference_inventory.py correctly emitted two distinct preference keys (showMaintenance, significanceFilterRaw) but reference-coverage.json mapped BOTH to the shared feature anchor reference-project.html#project-news -- the only preference pair (of 78) sharing a target; the Feature-explanations/Source-defaults group labels in reference.html already said 35/78, anticipating the fix. Change: gave each preference its own id + <code>storage -> initializer</code> span in reference-project.html's existing prose (no new table -- that page's reviewed scope is explicitly the 14 Settings files and ProjectNewsRegion isn't one), added matching reference.html search-index rows beside the Project-news feature row, repointed reference-coverage.json's two targets, re-pinned docs-review.json sha256 for the 3 changed gallery files (reviewed/source/release untouched), and re-pinned TestSiteReferenceIdentityInventory 549->551 rows + new sha256 with a dated comment. Evidence: scripts/test_615_reference_coverage_repair.py (python3 -m unittest; the optional broader 615 check the task named) went from 2+2 failing (preference_row_errors, preference_index_errors) to 11/11 green, reproduced RED pre-fix and GREEN post-fix. go test ./test/e2e/ -run 'TestSite|TestReference|TestGallery' and the full ./test/e2e/... suite (145s) pass; make site-verify passes; verify_docs_freshness.py passes. No Swift/contract types touched, so no contract regen needed."
+    at = "2026-10-27T23:16:07Z"
 
 [[mission]]
   id = "m-20f68cc5"

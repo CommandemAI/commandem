@@ -3004,7 +3004,7 @@
         "initializer": "true",
         "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
       },
-      "target": "reference-project.html#project-news"
+      "target": "reference-project.html#project-news-show-maintenance-preference"
     },
     "preference:ProjectNewsRegion:significanceFilterRaw": {
       "evidence": {
@@ -3014,7 +3014,7 @@
         "initializer": "ActivitySignificanceFilter.all.rawValue",
         "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
       },
-      "target": "reference-project.html#project-news"
+      "target": "reference-project.html#project-news-significance-filter-preference"
     },
     "workspace:fleet": {
       "evidence": {
