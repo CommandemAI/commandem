@@ -24074,8 +24074,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-075c2c4c"
     title = "Qualify focused normal/race/help/vet gates and deliver reviewed Go-only Plan partial PR coverage"
+    done = true
 
   [[mission.comment]]
     text = "Measured host attribution ca18/03cf: inbox.prs29461 of29996ms, remote16; cancellation/completeness UNKNOWN. Private accepted RED8e73/root146e, GREEN2052/root9aa3, misleading-ledger negativec35c with healthy opposites; candidate exactrestore247c. No omission of remote runs. Current source uses Plan-only noPRs with explicit partial coverage/error/text; final focused gates and delivery still pending. Original invalid4af6 preserved."
     at = "2026-10-27T02:13:18Z"
+
+  [[mission.comment]]
+    text = "Go-only local delivery qualified after source78bf98d4 and docs a2f5ea86: the approved universal CLI install/verification receipt 0d2ab5f63c715b0a7afef08bcafda98f91f35ae408aac291059af6984db29b31 binds both architecture slices to a2f5ea86c5db8affeb393590b985324d5644830a and the reviewed Go source. Installed App132-entry map and App sourceX remain unchanged per actual verification; no App install/restart or provider model turn is claimed. Host diagnostic measured PR29461/inbox29996ms versus remote16ms; that attributed the aggregate, while cancellation/completeness stayed unknown. Plan-only PR omission now reports explicit partial coverage and no fabricated PR timing; authoritative inbox/queue/remote runs remain unchanged. Corrected private RED, matching GREEN, misleading-ledger negative, focused15 normal+15 race/vet, and canonical freshness/site/reference gates passed. Original cleanup/serializer/group-closure negatives remain retained with separate supplemental evidence. This closes only taskt075's Go local-delivery scope. Overall Plan/Swift fast-publish work remains in progress/now; ordinary full-Go push is pending and no new installed-latency measurement is claimed.\n"
+    at = "2026-10-27T02:59:43Z"
 # <<< commandem roadmap <<<
