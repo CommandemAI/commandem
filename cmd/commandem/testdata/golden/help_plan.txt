@@ -1,0 +1,8 @@
+Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
+
+Usage:
+  commandem plan [flags]
+
+Flags:
+  -h, --help   help for plan
+      --json   Emit the machine-readable Plan snapshot and coverage details.

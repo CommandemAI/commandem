@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -20,6 +21,12 @@ import (
 )
 
 const planSchemaVersion = 1
+const planInboxPartialMessage = "PR reviews omitted from Plan; use commandem inbox to request PR reviews."
+
+type planInboxCoverage struct {
+	Partial bool     `json:"partial"`
+	Omitted []string `json:"omitted"`
+}
 
 type planSnapshot struct {
 	SchemaVersion int                    `json:"schema_version"`
@@ -33,14 +40,16 @@ type planSnapshot struct {
 	Resources     []planResourceCapacity `json:"resource_capacity"`
 	SourceMS      map[string]int64       `json:"source_ms"`
 	SourceErrors  map[string]string      `json:"source_errors,omitempty"`
+	InboxCoverage *planInboxCoverage     `json:"inbox_coverage,omitempty"`
 }
 
 type planCollectors struct {
-	roadmaps  func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error)
-	committed func() ([]weekCommitment, error)
-	inbox     func(context.Context, time.Time) ([]inboxItem, error)
-	usage     func(time.Time) (fleetUsageReport, error)
-	resources func(context.Context) ([]planResourceCapacity, error)
+	roadmaps      func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error)
+	committed     func() ([]weekCommitment, error)
+	inbox         func(context.Context, time.Time) ([]inboxItem, error)
+	usage         func(time.Time) (fleetUsageReport, error)
+	resources     func(context.Context) ([]planResourceCapacity, error)
+	inboxCoverage *planInboxCoverage
 }
 
 func defaultPlanCollectors(now time.Time) planCollectors {
@@ -57,8 +66,10 @@ func defaultPlanCollectors(now time.Time) planCollectors {
 			return resolveWeekCommitments(state.Committed), nil
 		},
 		inbox: func(ctx context.Context, cutoff time.Time) ([]inboxItem, error) {
-			return gatherInbox(ctx, cutoff, "", false), nil
+			// Plan is a partial planning read: PR review fan-out belongs to inbox.
+			return gatherInbox(ctx, cutoff, "", true), errors.New(planInboxPartialMessage)
 		},
+		inboxCoverage: &planInboxCoverage{Partial: true, Omitted: []string{"prs"}},
 		usage: func(at time.Time) (fleetUsageReport, error) {
 			return readFleetUsage(at), nil
 		},
@@ -78,6 +89,7 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 		Resources:     []planResourceCapacity{},
 		SourceMS:      map[string]int64{},
 		SourceErrors:  map[string]string{},
+		InboxCoverage: collectors.inboxCoverage,
 	}
 
 	var mu sync.Mutex
@@ -115,7 +127,7 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 		return err
 	})
 	run("inbox", func() error {
-		// Fixed, content-free leg names only; default inbox keeps identical collection policy.
+		// Fixed, content-free leg names only; omitted legs have no measured key.
 		timedCtx := context.WithValue(ctx, inboxTimingKey{}, func(name string, elapsed time.Duration) {
 			mu.Lock()
 			snapshot.SourceMS["inbox."+name] = elapsed.Milliseconds()
@@ -177,6 +189,7 @@ func cmdPlan(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("Plan: %d Missions across the Fleet, %d Campaigns, %d committed to %s, %d need you.\n",
 		len(snapshot.Missions), len(snapshot.Campaigns), len(snapshot.Committed), snapshot.Week, len(snapshot.NeedsYou))
-	fmt.Println("Use `commandem plan --json` for the complete planning snapshot.")
+	fmt.Println(planInboxPartialMessage)
+	fmt.Println("Use `commandem plan --json` for the planning snapshot and coverage details.")
 	return 0
 }
