@@ -28,6 +28,41 @@ compact, lazy read model and mount one inspector only for the selected phase.
 
 ## Product boundary
 
+### Plan inbox coverage and measured PR review cost
+
+The separately approved host timing on the Go timing candidate measured
+29,461 ms in the PR review aggregate out of 29,996 ms in inbox collection;
+remote runs took 16 ms and local runs 514 ms. The command joined naturally in
+30.095 seconds. The near-30-second context and collectors that swallow errors
+leave cancellation and result completeness unknown. An empty `needs_you`
+array therefore does not establish that no work needs attention. This sample
+attributes the delay to the PR aggregate, not to a particular repository,
+network request, search, decoding step or join.
+
+Plan now requests the existing `noPRs` inbox policy. It retains remote runs,
+reminders and the other inbox collectors, while the authoritative
+`commandem inbox` still requests PR reviews by default. Schema 1 adds
+`inbox_coverage: {"partial": true, "omitted": ["prs"]}` and the fixed
+`source_errors.inbox` message: "PR reviews omitted from Plan; use commandem
+inbox to request PR reviews." Text output and help also name coverage. An
+omitted PR leg has no `source_ms["inbox.prs"]` entry; it is not reported as
+a measured zero. Existing collectors, their ordering, errors, maintenance and
+deadlines otherwise retain their behavior. This is an explicit coverage
+tradeoff, not a complete attention or provider-health claim.
+
+The private control first proved that the actual full inbox entered a fake
+gh search, stayed held until release, and returned a synthetic PR and a real
+due reminder. The original Plan failed the three intended policy assertions;
+the candidate made no gh calls and retained the reminder and coverage ledger.
+A misleading-ledger control restored PR collection while retaining the partial
+label: it failed the actual-call and measured-PR checks, while both full inbox
+and `noPRs` opposites passed. The candidate was restored exactly. An earlier
+sample was invalid because a no-writer FIFO reader did not join on close;
+its cleanup-only sentinel repair and original negative receipt are retained.
+Focused normal/race regression, help golden and vet receipts remain required
+before this source unit is admitted. No second host measurement or installed
+latency improvement is claimed here.
+
 **Roadmap is the canonical work inventory. Plan is the cross-project decision
 layer over it.** Plan must reference stable `Project#phase` identities and
 write accepted changes back to the owning roadmap. It must not create a second

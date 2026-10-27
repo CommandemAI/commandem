@@ -285,7 +285,7 @@ Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and
 
 | flag | meaning |
 |---|---|
-| `--json` | Emit the complete machine-readable Plan snapshot. |
+| `--json` | Emit the machine-readable Plan snapshot and coverage details. |
 
 ### `commandem pressure [--json] [--watch]`
 

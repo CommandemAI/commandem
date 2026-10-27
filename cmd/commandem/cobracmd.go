@@ -1561,7 +1561,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("plan",
 			"Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the complete machine-readable Plan snapshot.")
+				fs.Bool("json", false, "Emit the machine-readable Plan snapshot and coverage details.")
 			}, cmdPlan),
 		leafCobra("gate <list|draft|show|validate|resolve|preflight> <project>",
 			"Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",

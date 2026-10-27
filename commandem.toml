@@ -24058,7 +24058,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-8c7fd3cd"
   title = "Attribute Plan inbox latency before changing collection policy"
   status = "now"
-  note = "Trigger: historical approved Plan took 30.212 s with inbox 30084 ms; exact subleg unknown. Evidence: private healthy control plus missing-key RED, fixed-leg timing GREEN, swapped-label attribution failure, and six focused regressions PASS. Change: request-local content-free elapsed keys only; collectors, deadlines, errors and omission policy unchanged. Combined remote_runs includes fleet and Managed plus existing maintenance. Confidence: sample attribution validated; host cause and latency remain unknown until a separately approved single timing after mailbox delivery release."
+  note = "Trigger: approved host timing measured PR review aggregate29461ms of inbox29996ms; remote_runs16ms. Mechanism measured only to PR aggregate; near30s context/swallowed errors leave completeness unknown. Corrected private baseline qualified intended3assertionRED; Plan-only noPRs candidate passed with explicit partial PR coverage, fixed inbox omission message and absent unmeasured PR timing. False-ledger control retained coverage but restored PRs and failed the two actual-call/timing checks; exact candidate restored. Original cleanupINVALID retained, fixed by owned FIFO sentinel without bound/assertion changes. Authoritative inbox/queue and fast remote runs unchanged. Focused normal/race/help/vet review and Go-only delivery remain pending; no second hostcall or installed improvement claim."
   issue = 0
 
   [[mission.task]]
@@ -24069,4 +24069,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-419af3ce"
     title = "Run one separately approved host timing after mailbox final release; keep collection policy unchanged until actual subleg evidence"
+    done = true
+
+  [[mission.task]]
+    id = "t-075c2c4c"
+    title = "Qualify focused normal/race/help/vet gates and deliver reviewed Go-only Plan partial PR coverage"
+
+  [[mission.comment]]
+    text = "Measured host attribution ca18/03cf: inbox.prs29461 of29996ms, remote16; cancellation/completeness UNKNOWN. Private accepted RED8e73/root146e, GREEN2052/root9aa3, misleading-ledger negativec35c with healthy opposites; candidate exactrestore247c. No omission of remote runs. Current source uses Plan-only noPRs with explicit partial coverage/error/text; final focused gates and delivery still pending. Original invalid4af6 preserved."
+    at = "2026-10-27T02:13:18Z"
 # <<< commandem roadmap <<<
