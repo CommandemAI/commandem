@@ -19,10 +19,20 @@ import (
 // 544 rows and its one added Project-news feature row. 2026-10-21: two more
 // reviewed rows from 97613660 -- workspace "Fleet" (reference-workspaces.html
 // #fleet, the S13 Fleet area) and cli "commandem deployment" (a shipped verb the
-// CLI index had omitted). This is a content identity gate, not a certificate of
-// renderer state or prose correctness.
-const siteReferenceReviewedRowCount = "549"
-const siteReferenceReviewedIdentitySHA256 = "5d8ed6f89f4bb3400f8c9668f7b00404353fc501485a7c03dbbdc07fccc6140f"
+// CLI index had omitted). 2026-10-27 (Mission m-914cd4b5, task t-43d3dfba): two
+// more rows repairing the pre-existing ProjectNewsRegion initializer-index
+// collision -- "showMaintenance" and "significanceFilterRaw" previously shared
+// the single "reference-project.html#project-news" target, so the optional
+// test_615_reference_coverage_repair.py checks could resolve only one
+// preference's evidence per shared anchor. Each preference now cites its own
+// unique anchor in reference-project.html's existing prose (own id, own
+// <code>storage -> initializer</code> span) and gets its own reference.html
+// search-index row (kind "preference", in the Feature explanations group next
+// to "Project news in Roadmap", whose own count moved 33 -> 35). This is a
+// content identity gate, not a certificate of renderer state or prose
+// correctness.
+const siteReferenceReviewedRowCount = "551"
+const siteReferenceReviewedIdentitySHA256 = "3d8ab0bc49bde00cbf35f631d4fb900bef62d918074015992a7c7d418c344213"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
