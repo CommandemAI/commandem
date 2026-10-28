@@ -905,6 +905,65 @@ enum LiveSnapshot {
                 await settle(2.0)   // transcript preload + document build
                 capture("live-07-chat-document")
 
+                // JUMP-TO-LATEST PILL, scrolled up (owner report, 2026-10-28:
+                // "the jump to latest message icon isn't appearing
+                // consistently and it should be made bigger like the size of
+                // the send button"). The off-screen harness cannot show this:
+                // the pill lives in a SwiftUI overlay driven by
+                // AppKitTranscriptView's `onScrolledUpChanged` callback, which
+                // only fires from REAL NSScrollView geometry (a scroll
+                // notification), so it needs an assembled, on-screen chat pane
+                // with an actual NSScrollView to scroll. Find the mounted
+                // scroll view (the AppKitTranscriptView's, when Settings >
+                // Chat has it enabled, the same renderer `defaults read
+                // com.scarcrux.commandem.menubar commandem.appkitChat`
+                // confirms is this machine's real setting) and scroll it away
+                // from the bottom by hand, mirroring AppKitTranscriptScrollAnchorTests'
+                // own `middle(scroll)` helper.
+                // Match `HoverTextView` specifically (AppKitTranscript.swift's
+                // `makeNSView` is the only place one is created), not plain
+                // `NSTextView`: the second pane's Roadmap view is ALSO a
+                // TextKit document (doneDocText/openDocText, render doctrine's
+                // "CONVERTED SO FAR" list) whose scroll view a generic
+                // NSTextView check matched FIRST in a real run -- this
+                // scrolled the roadmap, not the chat transcript, and the
+                // resulting PNG showed no pill at all despite "wrote" logging
+                // successfully (a real false-positive this comment-level
+                // precision fixes).
+                func findScrollView(_ root: NSView) -> NSScrollView? {
+                    if let scroll = root as? NSScrollView, scroll.documentView is HoverTextView {
+                        return scroll
+                    }
+                    for subview in root.subviews {
+                        if let found = findScrollView(subview) { return found }
+                    }
+                    return nil
+                }
+                if let win = mainWindow(), let content = win.contentView,
+                   let scroll = findScrollView(content), let doc = scroll.documentView,
+                   doc.bounds.height > scroll.contentView.bounds.height + 48 {
+                    let target = NSPoint(x: 0, y: (doc.bounds.height - scroll.contentView.bounds.height) * 0.4)
+                    scroll.contentView.scroll(to: target)
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    await settle(0.5)   // the pill's own onScrolledUpChanged + SwiftUI re-render
+                    capture("live-07c-chat-jump-pill")
+                    // Restore: the user's real pane must not end this run
+                    // scrolled away from where they left it.
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: doc.bounds.height))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    await settle(0.3)
+                } else {
+                    // Skip WITHOUT recording (the project-switcher precedent
+                    // above, "MRU has <2 entries"): an absent precondition
+                    // (a short transcript, or AppKitTranscriptView disabled)
+                    // is a disclosed skip, not a captured-but-blank state --
+                    // recording it would count it toward the CAPTURE
+                    // SUMMARY's incomplete total and fail the run over a
+                    // state that was never attempted.
+                    log("skip live-07c-chat-jump-pill: no scrollable AppKit transcript found "
+                        + "(short transcript or AppKitTranscriptView disabled)")
+                }
+
                 // Mission 662: the same pane with a second chat tab open,
                 // assembled at the real width (a window-level structural
                 // change the off-screen set cannot show). The tab is closed

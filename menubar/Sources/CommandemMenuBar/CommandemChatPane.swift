@@ -1164,12 +1164,27 @@ struct ChatPaneView: View {
                     // the jump-to-latest affordance in every messaging app.
                     .overlay(alignment: .bottom) {
                         if chatScrolledUp {
+                            // SIZE PARITY with the composer's primary action
+                            // button (owner report, 2026-10-28: "it should be
+                            // made bigger like the size of the send button").
+                            // The send button is a density-scaled 32pt circle
+                            // (composerActionButton, ChatComposerViews.swift);
+                            // this pill now uses the SAME
+                            // ControlDensityPrefs.scaled(32, ...) frame instead
+                            // of a content-sized padding box (12pt icon + 8pt
+                            // padding, ~28pt and never density-scaled), so the
+                            // two primary circular actions in the pane read as
+                            // the same control, not a smaller cousin.
+                            let density = ControlDensityPrefs.effective(controlDensityName)
+                            let jumpSize = ControlDensityPrefs.scaled(32, for: density)
+                            let jumpIconSize = ControlDensityPrefs.scaled(14, for: density)
                             Button { chatJumpToken &+= 1 } label: {
                                 Image(systemName: "chevron.down")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .padding(8)
+                                    .font(.system(size: jumpIconSize, weight: .bold))
+                                    .frame(width: jumpSize, height: jumpSize)
                                     .background(.thinMaterial, in: Circle())
                                     .overlay(Circle().stroke(Color.secondary.opacity(0.25)))
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .help("Jump to the latest message")

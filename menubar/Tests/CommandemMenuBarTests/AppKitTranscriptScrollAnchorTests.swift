@@ -24,10 +24,12 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
 
     private func view(_ messages: [Message], identity: ChatTranscriptPresentationIdentity? = nil,
                       base: Int = 60, latest: Int = 0, find: UUID? = nil,
-                      actions: ChatRowActions? = nil) -> AppKitTranscriptView {
+                      actions: ChatRowActions? = nil,
+                      onScrolledUpChanged: ((Bool) -> Void)? = nil) -> AppKitTranscriptView {
         AppKitTranscriptView(messages: messages, presentationIdentity: identity,
                              fontSizeName: "100", fontDesignName: "System", newMarker: nil,
                              actions: actions, windowBase: base, findScrollTarget: find,
+                             onScrolledUpChanged: onScrolledUpChanged,
                              scrollToLatestToken: latest)
     }
 
@@ -511,6 +513,66 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
             XCTAssertNil(rect(text, 219))
             XCTAssertNotNil(rect(text, 507))
             XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24)
+        }
+    }
+
+    /// Jump-to-latest VISIBILITY, under the DEFAULT `.atBottomOnly` mode
+    /// (owner report, 2026-10-28: "the jump to latest message icon isn't
+    /// appearing consistently"). FIRST HYPOTHESIS, DIRECTLY REFUTED: a
+    /// synchronous `reportScrolledUp` right after the textStorage swap
+    /// (AppKitTranscript.swift:724) reading a stale pre-resize
+    /// `doc.bounds.height`. A real run of this exact scenario (scroll up,
+    /// append 3 messages, settle) showed `onScrolledUpChanged` simply never
+    /// re-fires here -- not because it is broken, but because
+    /// `Coordinator.scrolledUp` (read directly below, the production pill's
+    /// real signal) correctly STAYS `true` the whole time, so the
+    /// `up != scrolledUp` guard (AppKitTranscript.swift:235) has nothing to
+    /// report. This test is kept as the regression guard for that correct
+    /// behavior -- a future change must not make this scenario silently
+    /// flip `scrolledUp` to `false`.
+    func testJumpPillStaysVisibleWhenNewContentArrivesWhileScrolledUp() throws {
+        try withMode(.atBottomOnly) {
+            let original = messages(150)
+            let (window, hosting, scroll, text) = try mount(view(original))
+            defer { window.contentView = nil }
+            middle(scroll)
+            XCTAssertGreaterThan(distanceFromBottom(scroll), 24, "Setup must start scrolled away from the bottom.")
+            let coordinator = try XCTUnwrap(text.delegate as? AppKitTranscriptView.Coordinator)
+            XCTAssertTrue(coordinator.scrolledUp, "Setup must register as scrolled up before the append.")
+            hosting.rootView = view(original + messages(3, start: 150))
+            settle(hosting, scroll)
+            XCTAssertGreaterThan(distanceFromBottom(scroll), 24,
+                                 "Ground truth: new content landing below an unmoved, scrolled-up reader must leave it scrolled up.")
+            XCTAssertTrue(coordinator.scrolledUp,
+                         "New content landing while scrolled up must leave the pill's own signal (Coordinator.scrolledUp) true.")
+        }
+    }
+
+    /// Jump-to-latest VISIBILITY after a PROJECT SWITCH (the other scenario
+    /// named in the owner's report). Switching `presentationIdentity` while
+    /// scrolled up in the OLD conversation must leave the pill HIDDEN once
+    /// the new conversation settles at its own latest message --
+    /// `navigationChanged` forces `firstPaint`, which schedules the
+    /// `DispatchQueue.main.async` activity-follow glide
+    /// (AppKitTranscript.swift:746-768) unconditionally (its guard is
+    /// `firstPaint || ...`), and that glide's own trailing
+    /// `c.reportScrolledUp(scroll)` (AppKitTranscript.swift:767) is what
+    /// must flip `Coordinator.scrolledUp` back to `false`.
+    func testJumpPillHidesAfterProjectSwitchEvenWhenPriorConversationWasScrolledUp() throws {
+        try withMode(.atBottomOnly) {
+            let convA = messages(150, start: 0)
+            let (window, hosting, scroll, text) = try mount(view(convA, identity: identity(project: "conv-a")))
+            defer { window.contentView = nil }
+            middle(scroll)
+            let coordinator = try XCTUnwrap(text.delegate as? AppKitTranscriptView.Coordinator)
+            XCTAssertTrue(coordinator.scrolledUp, "Setup must register as scrolled up in conv A before switching.")
+            let convB = messages(40, start: 1000)
+            hosting.rootView = view(convB, identity: identity(project: "conv-b"))
+            settle(hosting, scroll, until: { abs(self.distanceFromBottom(scroll)) < 24 })
+            XCTAssertLessThan(abs(distanceFromBottom(scroll)), 24, "The new conversation must settle at its own latest message.")
+            XCTAssertFalse(coordinator.scrolledUp,
+                          "Switching projects while scrolled up in the OLD conversation must hide the pill once "
+                          + "the NEW conversation opens at its own latest message.")
         }
     }
 }
