@@ -171,6 +171,15 @@ commandem deploy <pat> --check  # gate only: report ready/not-ready, exit
 commandem deploy <pat> --history # recent deploy receipts (ts, version,
                               #   ok/failed, duration, forced) from
                               #   deploys.jsonl. --json available.
+commandem release <pat>          # preview: last semver tag + Conventional-
+                              #   Commits breakdown since it + computed
+                              #   bump + changelog section. Writes nothing.
+commandem release <pat> --apply  # write a managed CHANGELOG.md section,
+                              #   commit it, and create the annotated tag.
+                              #   Refuses on a dirty tree, detached HEAD, or
+                              #   an existing tag. Confirms unless --yes.
+commandem release <pat> --push   # push the tagging commit + tag to origin
+                              #   (separate, confirmed step; never force).
 commandem next <pat>            # dequeue + start the next queue_file entry
 commandem remove <pat>          # un-track a project (registry entry; in-repo toml kept)
 
@@ -1116,7 +1125,37 @@ section above or in `commandem <verb> -h`.
   and `kill --run <id>` stops exactly it); `deploy`
   pre-deploy readiness gate (git clean + tests +
   health) then run deploy_command (`--check` gate-only, `--force`,
-  `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;
+  `--skip-tests`, `--yes`, `--json`); `release` Conventional-Commits-driven
+  semver + changelog automation (the 2026-10-28 release/environments design,
+  Track B) -- bare `release <pattern>` PREVIEWS only: the last semver tag
+  (`v[0-9]*.[0-9]*.[0-9]*`, or "none" treated as v0.0.0), every commit since
+  it classified feat/fix/perf/.../non-conventional (never silently dropped --
+  listed explicitly), the computed bump (any breaking commit -> major, else
+  feat -> minor, else fix/perf -> patch, else "nothing release-worthy"; PRE-
+  1.0 POLICY: while the last tag's major is 0 a breaking change bumps MINOR,
+  not major -- 0.x has no stability guarantee to break and promoting to
+  1.0.0 is an owner call, never automatic), and a changelog section preview;
+  `--version X.Y.Z` overrides the computed version (validated semver, must
+  be greater than the last tag) and `--bump major|minor|patch|prerelease`
+  overrides the computed bump -- pass only one. `--json` emits
+  `{project, last_tag, next_version, bump, commits[], non_conventional[],
+  changelog_markdown}`. `release <pat> --apply` refuses on a dirty tree, a
+  detached HEAD, or an existing tag, then writes a MANAGED, per-version
+  CHANGELOG.md section (markers scoped by version so prose outside them is
+  preserved byte-for-byte and a malformed/ambiguous marker refuses rather
+  than risking corruption, the same invariant `brief`'s CLAUDE.md block
+  holds), commits it `chore(release): vX.Y.Z`, and creates the annotated tag
+  -- confirms once unless `--yes`. `release <pat> --push` is a SEPARATE step
+  that pushes the tagging commit's branch + the tag to origin (never force);
+  used alone (no `--apply`) it targets whatever release tag already exists
+  locally -- never a freshly recomputed "next version", which would
+  incorrectly see nothing release-worthy once that tag is itself the last
+  tag -- and refuses ("run `--apply` first") with no local tag at all.
+  `--apply --push` together confirm once, combined. Deterministic only, no
+  LLM call, no spend. Refused inside an unattended agent run and for a
+  plugin-invoked commandem on `--apply`/`--push` (the bare preview stays
+  allowed, like `conduct`/`orchestrate`'s dry-run-vs-`--execute` split);
+  `next` dequeue queue_file;
   `ask` headless plan agent;
   `approve` execute a stored plan; `chat` live agent proxy (claude
   default; `--agent codex` proxies a codex session via the
