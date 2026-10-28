@@ -18220,6 +18220,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ea281001"
     title = "Refuse automatic Antigravity file-edit approval when mapped hook arguments have no target; reproduce through the gate before fixing."
+    done = true
 
   [[mission.task]]
     id = "t-ea281002"
@@ -18304,6 +18305,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "t-ea281002 landed locally as0e759b17/source2d3bc with normal hook CLI install; exact3 owner guide bytes/modes preserved, titlebar commits retained, first lease released. t-ea281001 source qualified: existing immutable6RED3healthy controls now9PASS; new prereg3 same-test sample convicted missing-target and placeholder-grant autoallow2RED plus concretehealthy, then same3GREEN. Full target table87IDs/77leaves prove actual correlated Allow/Deny, one-time Pattern and no reusable unknown grants. Final affected normal/race identical181PASS0SKIP/FAIL; vet/privatebuildPASS. Runtime keeps floor before grants; uncertain Accept edits skips grant lookup/save and asks through existing decision loop, concrete mapped targets and Full access posture unchanged. Native5file schemas, MultiEdit/Notebook reusable projection and Home fallback remain limited; no live provider/tool/App claim. Second normal land, final universalCLI and ONE ordinary fullGo push remain pending."
     at = "2026-10-28T13:45:17Z"
+
+  [[mission.comment]]
+    text = "Both Antigravity hook behavior units now landed normally: floor0e759b17 and targets4132db5b/source6dae1bca, each with native CLI hook install0 and per-task workbench removed. t-ea281002 and t-ea281001 meet their bounded local gate contracts: immutable6RED3healthy now9PASS, new3sample2RED1healthy then3GREEN, full target77leaves and affected181normal/racePASS. Docs/provenance metadata/site/reference/freshness and independent reviews pass. No WindowReuse/provider/native-file-schema proof is claimed. Exact three foreign guide blocks/modes and owner App/package/process observed unchanged for second land; final universal CLI installation and ONE ordinary full-Go push remain delivery steps, reported by separate external release receipt."
+    at = "2026-10-28T13:51:46Z"
 
 [[mission]]
   id = "m-e3c0b923"
