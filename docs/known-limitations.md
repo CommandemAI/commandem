@@ -122,14 +122,15 @@ miss.
   still uses native permission bypass. The hook matches six named shell/file
   tools, not every tool or network operation. Full access auto-allows
   non-floor calls, including git push; string-based command checks are
-  not an OS or network sandbox. Local socket controls also reproduce two
-  unfixed defects: Accept edits allows all five mapped file tools with missing
-  path arguments without a card, and a matching same-conversation session grant
-  allows a hard-floor command before the floor check. Six failing cases and
-  three healthy opposing controls establish those local gate behaviors; they
-  do not establish native malformed payload emission or live integration.
-  Do not rely on unconditional hard-floor enforcement or missing-path refusal
-  in this reviewed source. Only run_command's argument shape has recorded
+  not an OS or network sandbox. The matched hard-floor check now runs before
+  shared-grant lookup; local socket controls show the formerly failing
+  same-conversation grant case denied without a card. The separate missing-target
+  defect is still unfixed: Accept edits allows all five mapped file tools with
+  missing path arguments and no card. The initial six failing cases and three
+  healthy controls remain historical evidence; after the floor fix, the five
+  missing-target cases remain expected failures. Do not rely on a missing path
+  forcing an approval card in this source. These local controls do not establish
+  native malformed payload emission, live integration or an OS-level boundary. Only run_command's argument shape has recorded
   live canary evidence; five file-tool mappings and the integrated Commandem
   path remain unverified against a live agy turn. See the
   [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).

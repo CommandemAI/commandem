@@ -28,7 +28,7 @@ func dialAntigravityHook(t *testing.T, g *antigravityApprovalGate, payload strin
 // the test fully controls, mirroring how newProviderApprovalBridge's output
 // feeds ChatOpts.approvalDecisions in production. Returns the gate (already
 // serving) and the decisions channel to send replies on.
-func newTestAntigravityGate(t *testing.T, mode string) (*antigravityApprovalGate, chan decisionLine, chan ChatEvent) {
+func newTestAntigravityGate(t *testing.T, mode string, timeout ...time.Duration) (*antigravityApprovalGate, chan decisionLine, chan ChatEvent) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir()) // sandbox the approvals registry + evidence ledger
 	// recordApproval enqueues onto interactionevents' background approval
@@ -43,6 +43,9 @@ func newTestAntigravityGate(t *testing.T, mode string) (*antigravityApprovalGate
 	ev := make(chan ChatEvent, 16)
 	decisions := make(chan decisionLine, 4)
 	opts := ChatOpts{Project: "testproj", WorkingDir: t.TempDir(), Mode: mode}
+	if len(timeout) > 0 {
+		opts.approvalTimeout = timeout[0]
+	}
 	opts.approvalDecisions = decisions
 	opts.approvalConversation = "conv-test-0123456789abcdef"
 	g, err := newAntigravityApprovalGate(opts, func(e ChatEvent) { ev <- e })
