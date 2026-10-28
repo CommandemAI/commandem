@@ -213,17 +213,26 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	actions := sharedActions(g.workingDir, p)
+	// An unresolved file target is one-call-only in acceptEdits. Classify
+	// before deriving actions so descriptive or blank targets cannot reuse
+	// or create a shared file grant.
+	uncertainEdit := g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !antigravityHasConcreteEditTarget(p)
+	var actions []policy.GrantAction
+	if !uncertainEdit {
+		actions = sharedActions(g.workingDir, p)
+	}
 	if g.workingDir != "" {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: cmd})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
 			return
 		}
-		if allowed, allowErr := policy.GrantsAllow(g.project, g.conversation, actions, grantsRestricted(actions)); allowErr == nil && allowed {
-			recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
-			writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
-			return
+		if !uncertainEdit {
+			if allowed, allowErr := policy.GrantsAllow(g.project, g.conversation, actions, grantsRestricted(actions)); allowErr == nil && allowed {
+				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
+				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
+				return
+			}
 		}
 	}
 
@@ -237,19 +246,25 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
-	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName):
-		// Mirrors claude's own acceptEdits semantics: edits apply without a
-		// prompt, shell commands still ask.
+	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit:
+		// Concrete mapped edits apply without a prompt; unresolved targets
+		// and shell commands still require an explicit decision.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
 	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
+	if uncertainEdit {
+		preview = "Antigravity file target could not be resolved; review this call once. " + preview
+	}
 	diff := diffForTool(p.ToolName, p.ToolInput)
-	allowPattern := suggestAllowPattern(p.ToolName, cmd)
-	if g.workingDir != "" && len(actions) > 0 {
-		allowPattern = sharedPattern(actions)
+	allowPattern := ""
+	if !uncertainEdit {
+		allowPattern = suggestAllowPattern(p.ToolName, cmd)
+		if g.workingDir != "" && len(actions) > 0 {
+			allowPattern = sharedPattern(actions)
+		}
 	}
 	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName, Preview: preview, Diff: diff,
@@ -310,7 +325,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 				writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
 				return
 			}
-			if d.Scope != "" && len(actions) > 0 {
+			if !uncertainEdit && d.Scope != "" && len(actions) > 0 {
 				scoped := generalizeCommandActions(actions, d.Pattern)
 				if !(grantsRestricted(scoped) && d.Scope != "session") {
 					if err := policy.AddGrant(g.project, g.conversation, "antigravity", d.Scope, scoped); err == nil {
