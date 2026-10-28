@@ -26,7 +26,54 @@ const (
 
 var laneNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
 
-var errNamedLockBusy = errors.New("announce: named store is busy; no state was changed")
+var errNamedLockBusy = errors.New("announce: named store is busy")
+
+// namedLockRetryBudget/namedLockRetryInterval bound how long a caller waits
+// for a brief, cooperating holder of a named-store .lck file (the app's
+// periodic drain cycle in NamedAnnounceStore.swift, or a concurrent
+// `commandem announce`/`name set`) to release it before giving up. Both
+// locks are documented as held only for the duration of one tiny
+// read-modify-write (mailbox.go's StageNamed: "it is never held while
+// sending a turn"); a single non-blocking flock attempt with no retry turned
+// that nominally brief hold into a hard, user-facing "busy" failure on ANY
+// overlap, including the ordinary ~3s drain tick. Under real machine load
+// the window is worse than it sounds: the holder's critical section can be
+// scheduled off-CPU while still holding the lock, stretching a sub-10ms hold
+// toward (or past) the whole tick period, so a single try without retry can
+// make a one-shot CLI call fail on every single attempt for as long as the
+// machine stays saturated (2026-10-27 field report: `announce --to
+// @name ... --yes` failed on every retry over several minutes with no
+// process actually wedged - lsof plus a direct flock probe against a copy
+// of the real store confirmed the lock itself was healthy and released
+// within milliseconds; render_storms.log showed the app's host loop
+// throttled to 61.98 load/16 cores at the same time, "swallowed:67047
+// passed:4143" - exactly the kind of scheduling delay that stretches a
+// nominally brief hold). These are vars, not consts, so a test can shrink
+// them; production keeps a bound so a genuinely wedged holder still fails
+// instead of hanging the CLI forever.
+var (
+	namedLockRetryBudget   = 2 * time.Second
+	namedLockRetryInterval = 20 * time.Millisecond
+)
+
+// namedTryLockRetrying polls rather than blocking indefinitely: both
+// cooperating holders of a named-store lock are supposed to hold it only
+// briefly, so a bounded wait absorbs ordinary contention (including a
+// holder's hold stretching under load) without risking an indefinite CLI
+// hang if a holder is genuinely stuck rather than merely slow.
+func namedTryLockRetrying(f *os.File) (bool, error) {
+	deadline := time.Now().Add(namedLockRetryBudget)
+	for {
+		locked, err := filelock.TryLock(f)
+		if err != nil || locked {
+			return locked, err
+		}
+		if !time.Now().Before(deadline) {
+			return false, nil
+		}
+		time.Sleep(namedLockRetryInterval)
+	}
+}
 
 // NameBinding identifies a durable tab, never a process or provider session.
 // Existing names cannot be silently moved to another tab by a later caller.
@@ -268,13 +315,13 @@ func namedLock(path string) (func(), error) {
 		f.Close()
 		return nil, errors.New("announce: unsafe or changed named lock file")
 	}
-	locked, err := filelock.TryLock(f)
+	locked, err := namedTryLockRetrying(f)
 	if err != nil || !locked {
 		f.Close()
 		if err != nil {
 			return nil, err
 		}
-		return nil, errNamedLockBusy
+		return nil, fmt.Errorf("%w: another process (the app's periodic drain, or another commandem announce/name set) held the lock for over %s; retry. No state was changed", errNamedLockBusy, namedLockRetryBudget)
 	}
 	release := func() { _ = filelock.Unlock(f); _ = f.Close() }
 	current, err := os.Lstat(path)

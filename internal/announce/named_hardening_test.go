@@ -9,7 +9,16 @@ import (
 	"time"
 )
 
-func TestNamedHardeningBusyLockRefusesWithoutWaiting(t *testing.T) {
+// TestNamedHardeningBusyLockRefusesOnlyAfterBoundedWait supersedes the
+// original "RefusesWithoutWaiting" contract (named-lane mailbox hang,
+// 2026-10-27): a holder that never releases must still make a contender
+// give up, but a BRIEF, cooperating holder (the macOS app's periodic drain
+// hold, or another `commandem announce`) must not turn into a hard failure
+// on first contact either - see TestNamedMailboxLockBriefHolderIsWaitedOut.
+// So namedLock now retries for a bounded budget before refusing: this test
+// pins both halves of that bound, shrinking the budget/interval so it stays
+// fast without depending on the production constants' exact values.
+func TestNamedHardeningBusyLockRefusesOnlyAfterBoundedWait(t *testing.T) {
 	dir := namedFixture(t)
 	path := filepath.Join(dir, "held.lck")
 	release, err := namedLock(path)
@@ -17,6 +26,12 @@ func TestNamedHardeningBusyLockRefusesWithoutWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
+
+	originalBudget, originalInterval := namedLockRetryBudget, namedLockRetryInterval
+	namedLockRetryBudget, namedLockRetryInterval = 80*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { namedLockRetryBudget, namedLockRetryInterval = originalBudget, originalInterval })
+
+	start := time.Now()
 	result := make(chan error, 1)
 	go func() {
 		unlock, err := namedLock(path)
@@ -30,11 +45,17 @@ func TestNamedHardeningBusyLockRefusesWithoutWaiting(t *testing.T) {
 		if err == nil {
 			t.Fatal("busy lock admitted")
 		}
-	case <-time.After(250 * time.Millisecond):
-		// Release and join even on the old blocking implementation.
+		if !errors.Is(err, errNamedLockBusy) {
+			t.Fatalf("busy lock refused with an unexpected error: %v", err)
+		}
+		if elapsed := time.Since(start); elapsed < namedLockRetryBudget/2 {
+			t.Fatalf("busy lock refused in %v without actually retrying against its %v budget; a genuinely brief, cooperating holder would never get the chance to be waited out", elapsed, namedLockRetryBudget)
+		}
+	case <-time.After(5 * time.Second):
+		// A holder that never releases must still make this bound finite.
 		release()
 		<-result
-		t.Fatal("busy named lock waited instead of refusing")
+		t.Fatal("busy named lock held forever instead of giving up after its bounded retry budget")
 	}
 }
 
