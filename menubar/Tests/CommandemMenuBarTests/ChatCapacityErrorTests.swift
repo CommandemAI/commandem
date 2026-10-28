@@ -100,6 +100,37 @@ final class ChatCapacityErrorTests: XCTestCase {
         XCTAssertFalse(message.contains("mcp::transport"))
     }
 
+    // Owner report (2026-10-28 screenshot): a "Codex turn failed" banner
+    // (Agent setup.../Reconnect buttons) stayed visible through several
+    // LATER, visibly successful turns in the same session -- nothing ever
+    // cleared `lastError` on a completed turn. Same real failure text as
+    // testCodex451TransportFailureBecomesReadableRecoveryState, fed through
+    // the real event pipeline this time to prove the end-to-end symptom,
+    // not just the string formatter.
+    @MainActor
+    func testSuccessfulResultClearsAStaleTurnFailureError() {
+        let chat = CommandemChat()
+        let raw = "Codex turn failed: stream disconnected before completion: no_biscuit_no_service\n"
+            + "worker quit: UnexpectedServerResponse(\"HTTP 451\")"
+        chat.handle(Data(try! JSONSerialization.data(withJSONObject: ["event": "error", "message": raw])))
+        XCTAssertNotNil(chat.lastError, "ERROR_ADMISSION: the turn-failure text must set lastError")
+        XCTAssertNil(chat.quotaHold, "this failure text is not a quota/credit pattern")
+        chat.handle(Data(#"{"event":"result","text":"A later turn completed fine."}"#.utf8))
+        XCTAssertNil(chat.lastError,
+                     "a later successful turn must clear the stale turn-failure banner")
+    }
+
+    // A quotaHold describes messages actually held for a known reset; an
+    // unrelated later success must never silently drop that state.
+    @MainActor
+    func testSuccessfulResultDoesNotClearAnActiveQuotaHold() {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"error","message":"You've hit your session limit · resets 1:30am"}"#.utf8))
+        XCTAssertNotNil(chat.quotaHold, "ERROR_ADMISSION: the limit text must enter a hold")
+        chat.handle(Data(#"{"event":"result","text":"An unrelated turn completed fine."}"#.utf8))
+        XCTAssertNotNil(chat.quotaHold, "an active hold must only clear via its own explicit release")
+    }
+
     func testUnknownErrorStripsANSIAndDuplicateLines() {
         let raw = "\u{001B}[31mfailed\u{001B}[0m\nfailed"
         XCTAssertEqual(ChatCapacityError.message(raw), "failed")

@@ -5704,6 +5704,19 @@ final class CommandemChat {
         case "result":
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
             contextOverflowRetries = 0  // a completed turn earns a fresh retry budget
+            // Owner report (2026-10-28 screenshot): a prior turn-failure
+            // banner ("Codex turn failed: ...") stayed visible with its
+            // Agent-setup/Reconnect buttons through several LATER, visibly
+            // successful turns in the same session. `result` is this wire
+            // protocol's one unconditional "the turn completed, not
+            // errored" signal (failures route through the separate `error`
+            // case above, never this one), so a completed turn is always
+            // proof the stale error no longer describes reality. quotaHold
+            // is deliberately NOT touched here -- it tracks messages
+            // actually held for a known reset and must only clear via its
+            // own explicit release, never a coincidental unrelated result.
+            lastError = nil
+            if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
             if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
             // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
             //
