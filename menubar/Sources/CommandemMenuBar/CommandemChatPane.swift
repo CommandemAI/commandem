@@ -1418,6 +1418,11 @@ struct ChatPaneView: View {
                     .themedForeground()
                     .tint(composerAccent)
                     .preferredColorScheme(composerColorScheme)
+                    #if DEBUG
+                    // Explicit XCTest/owned-driver store; hosting boundaries
+                    // do not inherit the outer defaultAppStorage environment.
+                    .defaultAppStorage(TestPrefsOverride.defaults)
+                    #endif
                 }
                 .frame(height: composerHeight)
             } else {
