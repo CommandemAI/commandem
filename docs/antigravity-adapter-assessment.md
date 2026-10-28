@@ -6,10 +6,13 @@
 > It checks shared command denies and can reuse shared grants for mapped actions.
 > A matched hard-floor command is now denied before shared-grant lookup; the
 > prior session-grant bypass is fixed in this source with local socket controls.
-> The separate missing-target defect remains unfixed: Accept edits allows five
-> mapped file tools with missing path arguments without a card. Plan, unwatched
-> and unattended turns retain native permissions. The hook matches six tool
-> names; Full access also auto-allows non-floor outbound calls. Only
+> The missing-target change makes Accept edits ask when a matched file tool has
+> no concrete mapped target, rather than automatically allowing or denying it.
+> That gate decision is one-time: it neither reuses nor saves a shared grant.
+> Concrete mapped edits retain automatic approval; Full access intentionally
+> keeps its existing non-floor bypass. Plan, unwatched and unattended turns
+> retain native permissions. The hook matches six tool names; it is not complete
+> tool or network confinement. Only
 > run_command's argument shape
 > has recorded live canary evidence. The integrated Commandem path and five
 > file-tool mappings remain unverified against a live agy turn. Earlier research
@@ -312,9 +315,16 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
    shared-grant lookup, without a card or override arm. A matching session
    grant cannot short-circuit that check. Explicit command denies, non-floor
    shared-grant reuse and mode handling retain their existing scope.
-   `bypassPermissions` auto-allows the remainder, including outbound
-   commands. `acceptEdits` auto-allows edit-shaped names even with missing path
-   arguments. `default` presents a card for matched calls not resolved by an
+   `bypassPermissions` auto-allows the remainder, including outbound commands;
+   this missing-target change deliberately does not change Full access.
+   `acceptEdits` auto-allows an edit-shaped call only when the mapper supplies a
+   concrete target string. Missing, blank, malformed or generic-fallback targets
+   instead reach an explicit one-time approval card. That uncertainty bypasses
+   shared-grant lookup and creation and carries an empty reusable pattern in
+   both the confirm event and approval record. The card explains that the file
+   target could not be resolved; a matching human reply controls this call.
+   An unanswered, cancelled or mismatched reply never becomes implicit allow.
+   `default` retains its existing card path for matched calls not resolved by an
    earlier deny, grant or floor decision. A decision arrives on the SAME `opts.
    approvalDecisions` channel the chat pane's control replies and the
    mobile/inbox `providerApprovalBridge` socket already feed -- so an
@@ -368,15 +378,17 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
 
 **Limits, recorded rather than hidden:**
 
-- **Reproduced missing-path auto-allow (2026-10-28):** native payloads with
-  `{}` arguments for `write_to_file`, `replace_file_content`,
-  `multi_replace_file_content`, `sed_file` and `notebook_edit` pass through the
-  production mapper and local socket gate in Accept edits as allow, with zero
-  cards. The mapper retains edit-shaped names despite empty targets, and the
-  gate's Accept edits branch checks only those names. This is five failing
-  contract cases, not merely less-specific previews. Only `run_command`'s
-  argument shape has recorded live canary evidence; whether native agy emits
-  these missing-path payloads remains unknown.
+- **Historical missing-target auto-allow (2026-10-28):** the initial socket
+  review admitted `{}` arguments for `write_to_file`, `replace_file_content`,
+  `multi_replace_file_content`, `sed_file` and `notebook_edit` as allow in Accept
+  edits with zero cards. The mapper kept edit-shaped names despite empty
+  targets. The separate missing-target change now asks about uncertain mapped
+  edits once and skips both shared-grant reuse and creation for that call;
+  concrete mapped edits keep their prior automatic approval. A concrete mapped
+  string is confidence in this adapter's mapping, not proof of file existence,
+  path confinement or the vendor argument schema. Only `run_command`'s argument
+  shape has recorded live canary evidence; whether native agy emits these
+  missing-target payloads remains unknown.
 - **Historical grant-before-floor allow; now fixed (2026-10-28):** the initial
   local socket review showed native `ssh review.invalid` denied without a grant
   but allowed with reason `Matching shared permission` and zero cards after a
@@ -392,12 +404,23 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
   recorded at the local orchestration directory's
   `evidence/codex-agent-catalog-20261028/agy-review-controls/`
   (`FINDINGS.md`, `INDEPENDENT_VERDICT.json` and adjacent raw run receipts).
-  The separate floor follow-up is recorded at
-  `evidence/codex-agy-approval-fixes-20261028/floor/`: its formerly failing floor
-  case now passes, while the five missing-target cases remain expected failures
-  pending their separate fix. No provider, tool command, file edit, hook
-  installation or app was run for these controls. Local gate evidence is not
-  live-provider or complete tool-policy certification.
+  The first follow-up at
+  `evidence/codex-agy-approval-fixes-20261028/floor/` changed only the floor-grant
+  case to pass, leaving five missing-target failures and four passes. The
+  second follow-up is recorded separately at
+  `evidence/codex-agy-approval-fixes-20261028/targets/`.
+  The unchanged original nine controls now all pass: all six original failing
+  cases are corrected and the three healthy controls remain healthy. The five
+  original missing-target controls observe a card and denial on approval
+  timeout; they do not alone prove an explicit human-answer round trip.
+  Separately, the unchanged three-role target sample moves from two named
+  failures and one concrete-edit healthy pass to all three passing. Its broader
+  table passes all 87 test identities, including 77 leaf cases: explicit human
+  Allow and Deny are consumed for the matching request, an uncertain request
+  carries no reusable pattern or newly saved scoped grant, and concrete edits
+  and Full access retain their opposing behavior. These controls send payloads
+  through local gates; they do not prove live provider behavior or tool
+  execution. Private fixture I/O is separate from provider tool side effects.
 - No override-arming mechanism exists for Antigravity approvals. A matched
   floor command denies before grants; other outbound operations such
   as git push, `gh` and curl/wget follow the selected mode. Full access
@@ -405,6 +428,19 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
   tools, not every tool or network operation; string-based command matching is
   not an OS or network sandbox. Shared command denies and supported mapped
   grants do not establish generic file-deny or complete tool-policy parity.
+- `sharedActions` currently derives reusable file actions for `Write` and `Edit`,
+  not `MultiEdit` or `NotebookEdit`. The latter mapped names can retain their
+  concrete-edit Accept edits behavior, but this fix does not add shared grant
+  parity or generic file-deny enforcement for them.
+- **One-time metadata is not universal UI parity:** an uncertain Accept edits
+  request has an empty reusable pattern, so chat, Approvals inbox and
+  Notifications suppress their standing-scope choices. Home's existing
+  `MissionApprovalRow` instead derives a tool-name fallback when the pattern is
+  empty and can still offer Always; `HomeCommandCenter` writes that policy
+  independently. The gate itself still does not reuse or create a grant for
+  this uncertain call. Home fallback behavior remains a separate UI limitation,
+  not fixed by this Go-only change; do not claim one-time-only controls across
+  every approval surface.
 - Static workspace scoping: the hook installs at the git root of the
   chat's working dir. A linked git worktree (whose `.git` is a file, not a
   directory) is skipped for the `.git/info/exclude` convenience (best

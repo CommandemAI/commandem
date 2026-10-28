@@ -18224,6 +18224,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ea281002"
     title = "Enforce the Antigravity hard floor before shared session-grant reuse; preserve exact-grant and ordinary deny controls."
+    done = true
 
   [[mission.task]]
     id = "t-cbc82028"
@@ -18299,6 +18300,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "t-ea281002 floor-before-grants source qualification: reused the immutable qualified6RED/3healthy local-socket packet rather than a blind newbaseline, verifying all7 runtime hook/mapper inputs byte-match its source overlay. Moved the unchanged hard-floor deny/evidence/audit branch before sharedActions and all grant lookup. Same9 original controls now5missing-target RED/4PASS: only matching-floor-session-grant changed toPASS; healthy edit, explicit human-deny and ungrantedfloor remainPASS. Added exactfloorgrant denial in all3 modes and ordinarygrant reuse opposite; final affected normal/race match94PASS0SKIP/FAIL, vet and privateCLIbuild pass. Retained own077-runner fixture-mode failure then same-test077FAIL/022PASS control; corrected childumask only. Retained inheritedreview-helper race then configure same30ms timeout beforego serve (test-only, no assertion/wait change); amendedmatching94 allGREEN. Assessment/knownlimits/capabilities now disclose onlyfloorfixed while5missing-target cases remainUNFIXED for separatet-ea281001. No live Antigravity provider/tool action or owner App change; broader regression fixtures use private local I/O. WindowReuse stays out of scope; pending tasks stay open until normal land/delivery."
     at = "2026-10-28T13:14:20Z"
+
+  [[mission.comment]]
+    text = "t-ea281002 landed locally as0e759b17/source2d3bc with normal hook CLI install; exact3 owner guide bytes/modes preserved, titlebar commits retained, first lease released. t-ea281001 source qualified: existing immutable6RED3healthy controls now9PASS; new prereg3 same-test sample convicted missing-target and placeholder-grant autoallow2RED plus concretehealthy, then same3GREEN. Full target table87IDs/77leaves prove actual correlated Allow/Deny, one-time Pattern and no reusable unknown grants. Final affected normal/race identical181PASS0SKIP/FAIL; vet/privatebuildPASS. Runtime keeps floor before grants; uncertain Accept edits skips grant lookup/save and asks through existing decision loop, concrete mapped targets and Full access posture unchanged. Native5file schemas, MultiEdit/Notebook reusable projection and Home fallback remain limited; no live provider/tool/App claim. Second normal land, final universalCLI and ONE ordinary fullGo push remain pending."
+    at = "2026-10-28T13:45:17Z"
 
 [[mission]]
   id = "m-e3c0b923"

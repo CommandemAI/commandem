@@ -125,13 +125,18 @@ miss.
   not an OS or network sandbox. The matched hard-floor check now runs before
   shared-grant lookup; local socket controls show the formerly failing
   same-conversation grant case denied without a card. The separate missing-target
-  defect is still unfixed: Accept edits allows all five mapped file tools with
-  missing path arguments and no card. The initial six failing cases and three
-  healthy controls remain historical evidence; after the floor fix, the five
-  missing-target cases remain expected failures. Do not rely on a missing path
-  forcing an approval card in this source. These local controls do not establish
-  native malformed payload emission, live integration or an OS-level boundary. Only run_command's argument shape has recorded
-  live canary evidence; five file-tool mappings and the integrated Commandem
+  change makes Accept edits ask about uncertain mapped file targets, with no
+  reusable gate grant; concrete mapped edits keep automatic approval. Full
+  access intentionally keeps its non-floor bypass. The original six failures
+  and three healthy controls, then the floor-only five failures/four passes,
+  remain historical evidence. The unchanged original nine controls now pass;
+  the five original missing-target cases demonstrate denial on approval timeout.
+  Separate matching human Allow/Deny and no-saved-grant controls qualify the
+  explicit one-time answer path. These local controls do not establish native
+  malformed payload emission, live integration or an OS-level boundary. `MultiEdit` and `NotebookEdit` still lack
+  shared file-action grant derivation. Home also keeps a tool-name fallback for an empty reusable
+  pattern and can offer Always/write policy independently; the Go gate's
+  one-time decision does not establish one-time-only UI across every surface. Only run_command's argument shape has recorded live canary evidence; five file-tool mappings and the integrated Commandem
   path remain unverified against a live agy turn. See the
   [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).
   The older guardrail-parity table and frozen capability matrix describe their
