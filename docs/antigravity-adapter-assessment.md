@@ -3,13 +3,14 @@
 > Current-source scope (2026-10-28): the dated stream-only approval limits below
 > are superseded for watched, non-Plan turns by the
 > [implemented workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
-> It checks shared command denies and can reuse shared grants for mapped actions;
-> Plan, unwatched and unattended turns retain native permissions. Two defects
-> are reproduced in local socket controls: Accept edits allows five mapped file
-> tools with missing path arguments without a card, and a matching session grant
-> can allow a hard-floor command before the floor check. Neither defect is fixed
-> by this documentation update. The hook matches six tool names; Full access
-> also auto-allows non-floor outbound calls. Only run_command's argument shape
+> It checks shared command denies and can reuse shared grants for mapped actions.
+> A matched hard-floor command is now denied before shared-grant lookup; the
+> prior session-grant bypass is fixed in this source with local socket controls.
+> The separate missing-target defect remains unfixed: Accept edits allows five
+> mapped file tools with missing path arguments without a card. Plan, unwatched
+> and unattended turns retain native permissions. The hook matches six tool
+> names; Full access also auto-allows non-floor outbound calls. Only
+> run_command's argument shape
 > has recorded live canary evidence. The integrated Commandem path and five
 > file-tool mappings remain unverified against a live agy turn. Earlier research
 > and canary receipts remain preserved below.
@@ -306,12 +307,12 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
    recognized `approvalProvider`). Only the per-request control flow is
    new, and deliberately SMALLER than `permGate.handle()`: no
    autonomy-tier bypass semantics, no floor-override arming, no elevated
-   web-fetch lift -- none of those were designed for this surface. The actual
-   order is explicit command deny, shared grant reuse, hard-floor check, then
-   mode handling. Grant reuse can therefore return allow before a hard-floor
-   check; the reproduced session-grant case below contradicts the intended
-   unconditional floor. With no earlier allow, `MatchFloorTool` denies without
-   a card. `bypassPermissions` auto-allows the remainder, including outbound
+   web-fetch lift -- none of those were designed for this surface. The
+   `MatchFloorTool` check now denies a matched hard-floor command before any
+   shared-grant lookup, without a card or override arm. A matching session
+   grant cannot short-circuit that check. Explicit command denies, non-floor
+   shared-grant reuse and mode handling retain their existing scope.
+   `bypassPermissions` auto-allows the remainder, including outbound
    commands. `acceptEdits` auto-allows edit-shaped names even with missing path
    arguments. `default` presents a card for matched calls not resolved by an
    earlier deny, grant or floor decision. A decision arrives on the SAME `opts.
@@ -376,26 +377,29 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
   contract cases, not merely less-specific previews. Only `run_command`'s
   argument shape has recorded live canary evidence; whether native agy emits
   these missing-path payloads remains unknown.
-- **Reproduced grant-before-floor allow (2026-10-28):** native
-  `ssh review.invalid` is denied without a grant, but the same action is allowed
-  with reason `Matching shared permission` and zero cards after a matching
-  same-conversation session grant is created in private state. Grant reuse
-  returns before `MatchFloorTool` in `antigravityapproval.go`. This does not show
-  that the Antigravity UI creates such a grant; it does show that the intended
-  unconditional floor is not enforced for an existing matching grant.
-- The two defects above are **unfixed in this reviewed source**. The local
-  socket review produced six assertion failures and three healthy opposing
-  controls: a valid file edit auto-allowed; an ordinary shell call showed one
-  card and honored human deny; an ungranted floor command denied without a
-  card. No provider, tool command, file edit, hook installation or app was run.
-  The evidence root is
-  the local orchestration directory's
+- **Historical grant-before-floor allow; now fixed (2026-10-28):** the initial
+  local socket review showed native `ssh review.invalid` denied without a grant
+  but allowed with reason `Matching shared permission` and zero cards after a
+  matching same-conversation session grant was created in private state. The
+  fix moves the hard-floor check before shared-grant lookup in
+  `antigravityapproval.go`. The previously failing grant case now meets its
+  denial criterion; ordinary grants and explicit denies keep opposing controls.
+  This does not establish that the Antigravity UI creates such a floor grant.
+- **Evidence chronology:** the initial pinned-source overlay review produced
+  six assertion failures and three healthy opposing controls: a valid file edit
+  auto-allowed; an ordinary shell call showed one card and honored human deny;
+  an ungranted floor command denied without a card. Those original results stay
+  recorded at the local orchestration directory's
   `evidence/codex-agent-catalog-20261028/agy-review-controls/`
   (`FINDINGS.md`, `INDEPENDENT_VERDICT.json` and adjacent raw run receipts).
-  It is a pinned-source overlay reproduction, not full-tree or live-provider
-  certification.
-- No override-arming mechanism exists for Antigravity approvals. Apart from
-  the grant-order defect, a floor match denies; other outbound operations such
+  The separate floor follow-up is recorded at
+  `evidence/codex-agy-approval-fixes-20261028/floor/`: its formerly failing floor
+  case now passes, while the five missing-target cases remain expected failures
+  pending their separate fix. No provider, tool command, file edit, hook
+  installation or app was run for these controls. Local gate evidence is not
+  live-provider or complete tool-policy certification.
+- No override-arming mechanism exists for Antigravity approvals. A matched
+  floor command denies before grants; other outbound operations such
   as git push, `gh` and curl/wget follow the selected mode. Full access
   auto-allows those non-floor calls. The hook matches six named shell/file
   tools, not every tool or network operation; string-based command matching is
