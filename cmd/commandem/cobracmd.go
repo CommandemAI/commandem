@@ -585,6 +585,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("no-monitor", false, "Don't run the post-deploy monitor check.")
 				fs.Bool("history", false, "Show recent deploy receipts for the project and exit.")
 				fs.Bool("json", false, "Emit the gate (or --history) as machine-readable JSON.")
+				fs.String("env", "", "Named [[environment]] to deploy/roll back (required once a project declares any; a project with none uses the implicit \"production\").")
+				fs.Bool("rollback", false, "Roll --env back to its previous successful deploy instead of shipping HEAD.")
 			}, cmdDeploy)),
 		withProjectCompletion(leafCobra("release [flags] <pattern>", "Preview (default) or create a semver tag + changelog section from Conventional Commits since the last tag.",
 			func(fs *pflag.FlagSet) {
@@ -1453,6 +1455,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("watch", false, "Continuous monitoring (Ctrl-C to stop).")
 				fs.String("interval", "60s", "Polling interval for --watch (floor 5s).")
 				fs.Bool("history", false, "Show recent check history for the matched project.")
+				fs.String("env", "", "Scope to one named [[environment]] (a project declaring none is unaffected).")
 			}, cmdMonitor)),
 		leafCobra("observe",
 			"Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",

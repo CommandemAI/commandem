@@ -328,6 +328,8 @@ data class Monitor (
     @SerialName("consecutive_down")
     val consecutiveDown: Long? = null,
 
+    val environment: String? = null,
+
     @SerialName("last_checked")
     val lastChecked: String? = null,
 

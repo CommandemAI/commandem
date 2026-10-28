@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/log"
@@ -15,7 +16,41 @@ import (
 // CurrentSchemaVersion is the monitor.json schema this binary writes. A
 // loaded file stamped higher was written by a newer commandem; MutateState
 // refuses to rewrite it so a downgrade can't strip its fields.
-const CurrentSchemaVersion = 1
+//
+// Bumped 1 -> 2 (contract v3, alongside [[environment]]): a project that
+// declares named deploy environments gets ONE Projects entry PER
+// environment, keyed "<project>:<environment>" (StateKey) instead of a
+// single "<project>" entry -- the same namespacing idiom internal/fleet
+// uses for "<node>:<run_id>". A project with NO declared environments is
+// unaffected (its key stays the plain, unnamespaced project name). An
+// older binary reading a file with namespaced keys sees them as ordinary
+// (if unfamiliar-looking) project entries -- nothing is removed or
+// reshaped, so the ceiling here is a conservative "a future convention
+// change is disclosed", not evidence of an actual struct-shape break.
+const CurrentSchemaVersion = 2
+
+// StateKey returns the monitor.json Projects map key for one project's
+// environment: the plain project name when environment is "" (a project
+// with no declared [[environment]] blocks -- unchanged from before
+// environments existed), else "<project>:<environment>".
+func StateKey(project, environment string) string {
+	if environment == "" {
+		return project
+	}
+	return project + ":" + environment
+}
+
+// SplitStateKey is StateKey's exact inverse: splits on the LAST colon (a
+// project name is not forbidden from containing one, so splitting on the
+// first colon could misattribute a multi-colon key). A key with no colon
+// returns (key, "").
+func SplitStateKey(key string) (project, environment string) {
+	i := strings.LastIndex(key, ":")
+	if i < 0 {
+		return key, ""
+	}
+	return key[:i], key[i+1:]
+}
 
 // MonitorState is the persisted monitoring state, written to
 // ~/Library/Application Support/commandem/monitor.json via

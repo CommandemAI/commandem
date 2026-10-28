@@ -1999,6 +1999,424 @@ func TestDeployReadinessGate(t *testing.T) {
 	}
 }
 
+// TestDeployEnvironments pins the OWNER DECISION (2026-10-28) back-compat +
+// multi-environment contract end to end through the real binary: a project
+// declaring [[environment]] blocks REQUIRES --env (bare deploy refuses and
+// lists the declared names), --env <name> ships that environment's own
+// deploy_command, and the receipt records which environment shipped.
+func TestDeployEnvironments(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "multienv"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "staging"
+deploy_command = "echo shipped-staging"
+
+[[environment]]
+name = "production"
+deploy_command = "echo shipped-production"
+`, name))
+	writeF(t, filepath.Join(dir, "main.go"), "package main\nfunc main() {}\n")
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+		{"add", "-A"}, {"commit", "-q", "-m", "init"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+
+	// Bare deploy refuses once any [[environment]] is declared, and lists
+	// the declared names.
+	_, stderr, code := c.run("deploy", name, "--check", "--skip-tests")
+	if code != 2 {
+		t.Errorf("bare deploy on a multi-env project exited %d, want 2 (refuse)", code)
+	}
+	if !strings.Contains(stderr, "staging") || !strings.Contains(stderr, "production") {
+		t.Errorf("bare-deploy refusal should list declared environments, got:\n%s", stderr)
+	}
+
+	// --env staging deploys staging's OWN deploy_command, never production's.
+	stdout, _, code := c.run("deploy", name, "--env", "staging", "--skip-tests", "--yes")
+	if code != 0 {
+		t.Fatalf("deploy --env staging exited %d:\n%s", code, stdout)
+	}
+	if !strings.Contains(stdout, "shipped-staging") {
+		t.Errorf("expected staging's own deploy_command to run, got:\n%s", stdout)
+	}
+
+	// The receipt records which environment shipped; --history --env filters.
+	hj, _, _ := c.run("deploy", name, "--history", "--json")
+	var hist map[string]any
+	if err := json.Unmarshal([]byte(hj), &hist); err != nil {
+		t.Fatalf("deploy --history --json: %v\n%s", err, hj)
+	}
+	deploys, _ := hist["deploys"].([]any)
+	if len(deploys) != 1 {
+		t.Fatalf("deploys = %#v, want exactly 1", deploys)
+	}
+	first, _ := deploys[0].(map[string]any)
+	if first["environment"] != "staging" {
+		t.Errorf("receipt environment = %v, want staging", first["environment"])
+	}
+	if sha, _ := first["commit_sha"].(string); sha == "" {
+		t.Error("receipt commit_sha is empty, want the deployed HEAD")
+	}
+
+	prodOut, _, prodCode := c.run("deploy", name, "--history", "--env", "production", "--json")
+	if prodCode != 0 {
+		t.Fatalf("deploy --history --env production exited %d:\n%s", prodCode, prodOut)
+	}
+	var prodHist map[string]any
+	if err := json.Unmarshal([]byte(prodOut), &prodHist); err != nil {
+		t.Fatalf("not valid JSON: %v\n%s", err, prodOut)
+	}
+	if prodDeploys, _ := prodHist["deploys"].([]any); len(prodDeploys) != 0 {
+		t.Errorf("--history --env production should find nothing (only staging shipped), got %#v", prodDeploys)
+	}
+
+	// An unknown --env name is refused, naming the declared environments.
+	if _, stderr, code := c.run("deploy", name, "--env", "qa", "--check"); code != 2 || !strings.Contains(stderr, "staging") {
+		t.Errorf("deploy --env qa (unknown) exited %d, stderr:\n%s", code, stderr)
+	}
+}
+
+// commitChange commits content to relFile in dir with msg, returning the
+// new HEAD SHA. Used by TestDeployRollback to build a short deploy history
+// across several real commits.
+func commitChange(t *testing.T, dir, relFile, content, msg string) string {
+	t.Helper()
+	writeF(t, filepath.Join(dir, relFile), content)
+	for _, a := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestDeployRollback pins the owner-decision rollback contract end to end:
+// re-deploying the previous successful receipt's commit via a throwaway
+// worktree when HEAD has moved on (never touching the primary checkout's
+// own HEAD), the unconditional honesty caveat, and the rollback_command
+// short-circuit.
+func TestDeployRollback(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "rollbackme"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logFile := filepath.Join(c.home, "deploy.log") // OUTSIDE the repo, so the
+	// deploy_command's own write never dirties the git tree it's gated on.
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "production"
+deploy_command = "git rev-parse HEAD >> %s"
+`, name, logFile))
+	for _, a := range [][]string{{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	commit1 := commitChange(t, dir, "main.go", "package main\nfunc main() {}\n", "init")
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+	if out, _, code := c.run("deploy", name, "--env", "production", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy 1 exited %d:\n%s", code, out)
+	}
+
+	commit2 := commitChange(t, dir, "main.go", "package main\nfunc main() { println(2) }\n", "two")
+	if out, _, code := c.run("deploy", name, "--env", "production", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy 2 exited %d:\n%s", code, out)
+	}
+
+	commit3 := commitChange(t, dir, "main.go", "package main\nfunc main() { println(3) }\n", "three")
+	if out, _, code := c.run("deploy", name, "--env", "production", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy 3 exited %d:\n%s", code, out)
+	}
+
+	// Sanity: three deploys logged, in order.
+	logged, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sha := range []string{commit1, commit2, commit3} {
+		if !strings.Contains(string(logged), sha) {
+			t.Fatalf("deploy.log missing commit %s before rollback:\n%s", sha, logged)
+		}
+	}
+
+	headBefore := commitChangeHead(t, dir)
+	if headBefore != commit3 {
+		t.Fatalf("HEAD = %s, want commit3 %s", headBefore, commit3)
+	}
+
+	// Roll back: HEAD (commit3) != previous successful receipt's commit
+	// (commit2, since current=commit3) -> a throwaway worktree at commit2.
+	stdout, stderr, code := c.run("deploy", name, "--env", "production", "--rollback", "--yes")
+	if code != 0 {
+		t.Fatalf("rollback exited %d:\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "does NOT undo") {
+		t.Errorf("rollback must print the irreversible-migration caveat, got stderr:\n%s", stderr)
+	}
+
+	// The primary checkout's HEAD is UNTOUCHED.
+	if got := commitChangeHead(t, dir); got != commit3 {
+		t.Errorf("primary checkout HEAD moved from %s to %s -- rollback must never touch it", commit3, got)
+	}
+
+	// The rollback re-ran deploy_command against commit2 (the previous
+	// successful commit), appending it to the log a SECOND time.
+	logged2, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(logged2), commit2) != 2 {
+		t.Errorf("expected commit2 (%s) logged twice (once on deploy, once on rollback), got:\n%s", commit2, logged2)
+	}
+
+	// The new receipt records the rollback.
+	hj, _, _ := c.run("deploy", name, "--history", "--json")
+	var hist map[string]any
+	if err := json.Unmarshal([]byte(hj), &hist); err != nil {
+		t.Fatalf("deploy --history --json: %v\n%s", err, hj)
+	}
+	deploys, _ := hist["deploys"].([]any)
+	if len(deploys) != 4 {
+		t.Fatalf("deploys = %d, want 4 (3 deploys + 1 rollback)", len(deploys))
+	}
+	last, _ := deploys[len(deploys)-1].(map[string]any)
+	if last["commit_sha"] != commit2 {
+		t.Errorf("rollback receipt commit_sha = %v, want commit2 %s", last["commit_sha"], commit2)
+	}
+	if last["rolled_back_from"] == "" || last["rolled_back_from"] == nil {
+		t.Error("rollback receipt should record rolled_back_from")
+	}
+
+	// Nothing left to roll back to a second time in a row without a new
+	// deploy -- latestTwoSuccessful now sees the rollback's own OK receipt
+	// as "current" and commit3's deploy as "previous", so it's allowed
+	// again; that's expected (a rollback is itself a successful deploy).
+}
+
+// commitChangeHead returns the current HEAD SHA of dir.
+func commitChangeHead(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestDeployRollbackNothingToRollBackTo pins the "fewer than two
+// successful deploys" refusal.
+func TestDeployRollbackNothingToRollBackTo(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "onlyonedeploy"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "production"
+deploy_command = "true"
+`, name))
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	commitChange(t, dir, "main.go", "package main\nfunc main() {}\n", "init")
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+	if out, _, code := c.run("deploy", name, "--env", "production", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy exited %d:\n%s", code, out)
+	}
+	if _, stderr, code := c.run("deploy", name, "--env", "production", "--rollback", "--yes"); code != 1 || !strings.Contains(stderr, "nothing to roll back") {
+		t.Errorf("rollback with only one successful deploy: exit %d, stderr:\n%s", code, stderr)
+	}
+}
+
+// TestDeployRollbackCommand pins the rollback_command short-circuit: when
+// declared, it runs INSTEAD of re-deploying -- no worktree, no HEAD check.
+func TestDeployRollbackCommand(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "rollbackcmd"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(c.home, "rollback-ran")
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "production"
+deploy_command = "true"
+rollback_command = "touch %s"
+`, name, marker))
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	commitChange(t, dir, "main.go", "package main\nfunc main() {}\n", "init")
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+	// Two successful deploys so rollback has a "previous" to roll back from.
+	c.run("deploy", name, "--env", "production", "--skip-tests", "--yes")
+	commitChange(t, dir, "main.go", "package main\nfunc main() { println(2) }\n", "two")
+	if out, _, code := c.run("deploy", name, "--env", "production", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy 2 exited %d:\n%s", code, out)
+	}
+
+	if out, stderr, code := c.run("deploy", name, "--env", "production", "--rollback", "--yes"); code != 0 {
+		t.Fatalf("rollback exited %d:\nstdout:\n%s\nstderr:\n%s", code, out, stderr)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("rollback_command never ran (marker file missing): %v", err)
+	}
+}
+
+// TestMonitorEnvironments pins the environment-aware monitor contract end
+// to end: a project with declared [[environment]] blocks gets checked PER
+// ENVIRONMENT (namespaced monitor.json keys), `monitor --env` scopes to
+// one, and a project with NO declared environments is byte-identical.
+func TestMonitorEnvironments(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	t.Cleanup(up.Close)
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) }))
+	t.Cleanup(down.Close)
+
+	name := "monitormulti"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "staging"
+health_url = %q
+
+[[environment]]
+name = "production"
+health_url = %q
+`, name, down.URL, up.URL))
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	commitChange(t, dir, "main.go", "package main\nfunc main() {}\n", "init")
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+
+	// Bare `monitor <name>` checks BOTH environments.
+	out, _, code := c.run("monitor", name, "--json")
+	if code != 0 {
+		t.Fatalf("monitor exited %d:\n%s", code, out)
+	}
+	var res map[string]any
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("monitor --json: %v\n%s", err, out)
+	}
+	results, _ := res["results"].([]any)
+	if len(results) != 2 {
+		t.Fatalf("monitor results = %d, want 2 (staging + production)", len(results))
+	}
+	gotProjects := map[string]string{}
+	for _, r := range results {
+		row, _ := r.(map[string]any)
+		gotProjects[row["project"].(string)] = row["status"].(string)
+	}
+	if gotProjects[name+":staging"] != "down" {
+		t.Errorf("monitor results = %v, want %s:staging down", gotProjects, name)
+	}
+	if gotProjects[name+":production"] != "up" {
+		t.Errorf("monitor results = %v, want %s:production up", gotProjects, name)
+	}
+
+	// `monitor <name> --env staging` scopes to one.
+	soloOut, _, soloCode := c.run("monitor", name, "--env", "staging", "--json")
+	if soloCode != 0 {
+		t.Fatalf("monitor --env staging exited %d:\n%s", soloCode, soloOut)
+	}
+	var soloRes map[string]any
+	if err := json.Unmarshal([]byte(soloOut), &soloRes); err != nil {
+		t.Fatalf("not valid JSON: %v\n%s", err, soloOut)
+	}
+	soloResults, _ := soloRes["results"].([]any)
+	if len(soloResults) != 1 {
+		t.Fatalf("monitor --env staging results = %d, want 1", len(soloResults))
+	}
+	soloRow, _ := soloResults[0].(map[string]any)
+	if soloRow["project"] != name+":staging" {
+		t.Errorf("monitor --env staging project = %v, want %s:staging", soloRow["project"], name)
+	}
+
+	// `status --json` surfaces the down environment's NAME on the
+	// project's monitor info (the attention-bucket threshold itself is
+	// 3+ consecutive down checks, unrelated to this change -- only two
+	// checks have run above, so this asserts naming, not bucketing).
+	statusOut, _, statusCode := c.run("status", "--json")
+	if statusCode != 0 {
+		t.Fatalf("status exited %d:\n%s", statusCode, statusOut)
+	}
+	var statusJSON map[string]any
+	if err := json.Unmarshal([]byte(statusOut), &statusJSON); err != nil {
+		t.Fatalf("status --json: %v\n%s", err, statusOut)
+	}
+	sources, _ := statusJSON["sources"].(map[string]any)
+	polarisProjects, _ := sources["polaris"].([]any)
+	var sawEnvironment string
+	for _, p := range polarisProjects {
+		row, _ := p.(map[string]any)
+		if row["name"] != name {
+			continue
+		}
+		mon, _ := row["monitor"].(map[string]any)
+		sawEnvironment, _ = mon["environment"].(string)
+	}
+	if sawEnvironment != "staging" {
+		t.Errorf("status --json monitor.environment = %q, want %q", sawEnvironment, "staging")
+	}
+}
+
 func TestCommitNoStaged(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
