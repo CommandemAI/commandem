@@ -968,6 +968,11 @@ struct ChatPaneView: View {
                     onRetryNow: { chat.retryReconnectNow() },
                     onCancel: { chat.stop() })
                     .equatable()
+            } else if let pending = chat.limitResumeController?.pending {
+                ChatLimitResumeCard(pending: pending,
+                    onCancel: { chat.cancelLimitResume() },
+                    onDisableForTab: { chat.cancelLimitResume(disableForTab: true) })
+                    .equatable()
             } else if let hold = chat.quotaHold {
                 let merge = chat.heldBurstMerge
                 ChatQuotaHoldBanner(
@@ -975,6 +980,7 @@ struct ChatPaneView: View {
                     window: chat.rateLimit?.type, now: Date(),
                     combineCount: chat.pendingImages.isEmpty
                         && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
+                    resumeDetail: chat.limitResumeHoldDetail,
                     onSendAtReset: { chat.armSendAtReset($0) },
                     onCombine: { beginHeldBurstPreview() },
                     onSendNow: {

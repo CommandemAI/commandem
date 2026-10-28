@@ -126,6 +126,7 @@ var goldenCases = []goldenCase{
 	// Named mailbox entry points must remain reachable through actual Cobra
 	// help; the root-only man JSON schema does not enumerate subcommands.
 	{name: "help_announce", args: []string{"announce", "--help"}},
+	{name: "help_announce_auto_resume", args: []string{"announce", "auto-resume", "--help"}},
 	{name: "help_announce_name", args: []string{"announce", "name", "--help"}},
 	{name: "help_announce_name_set", args: []string{"announce", "name", "set", "--help"}},
 	{name: "help_announce_name_ls", args: []string{"announce", "name", "ls", "--help"}},

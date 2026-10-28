@@ -17,7 +17,8 @@ REGISTRIES = {
     "conversation-style": (UI + "ChatStylePreset.swift", "ChatStylePreset"),
 }
 CONTROL_FILES = tuple(UI + name + ".swift" for name in (
-    "SettingsWindow", "SettingsAppearanceTextPersistence", "AutoContinueSettings", "LimitSettings", "MicSettings",
+    "SettingsWindow", "SettingsAppearanceTextPersistence", "ChatLimitResumeSettings", "SettingsAutosaveStatus",
+    "AutoContinueSettings", "LimitSettings", "MicSettings",
     "SpeechPlaybackSettings", "BackupExportSettings", "PairingSettings",
     "NotificationPreferences", "ProviderProfileSettings", "RolesSettings",
     "CapBrokerSettings", "PolicySettingsPane", "DirectivesSettingsPane",

@@ -62,7 +62,7 @@ const (
 
 func (o DeferredOutcome) valid() bool {
 	switch o {
-	case DeferredPending, DeferredReleased, DeferredExpired:
+	case DeferredPending, DeferredReleased, DeferredExpired, DeferredCancelled:
 		return true
 	default:
 		return false
@@ -77,23 +77,24 @@ func (o DeferredOutcome) valid() bool {
 // terminal-state contract -- so `announce --history` never has to retain a
 // deferred note's message text past its resolution.
 type DeferredRecord struct {
-	SchemaVersion int             `json:"schema_version"`
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	Project       string          `json:"project"`
-	PreferenceKey string          `json:"preference_key"`
-	Message       string          `json:"message,omitempty"`
-	From          string          `json:"from,omitempty"`
-	FromProject   string          `json:"from_project,omitempty"`
-	Options       []string        `json:"options,omitempty"`
-	Agent         string          `json:"agent"`
-	Account       string          `json:"account,omitempty"`
-	Threshold     float64         `json:"threshold"`
-	CreatedAt     time.Time       `json:"created_at"`
-	ExpiresAt     time.Time       `json:"expires_at"`
-	Outcome       DeferredOutcome `json:"outcome"`
-	ResolvedAt    *time.Time      `json:"resolved_at,omitempty"`
-	ReleaseReason string          `json:"release_reason,omitempty"`
+	AutoResume    *AutoResumeBinding `json:"auto_resume,omitempty"`
+	SchemaVersion int                `json:"schema_version"`
+	ID            string             `json:"id"`
+	Name          string             `json:"name"`
+	Project       string             `json:"project"`
+	PreferenceKey string             `json:"preference_key"`
+	Message       string             `json:"message,omitempty"`
+	From          string             `json:"from,omitempty"`
+	FromProject   string             `json:"from_project,omitempty"`
+	Options       []string           `json:"options,omitempty"`
+	Agent         string             `json:"agent"`
+	Account       string             `json:"account,omitempty"`
+	Threshold     float64            `json:"threshold"`
+	CreatedAt     time.Time          `json:"created_at"`
+	ExpiresAt     time.Time          `json:"expires_at"`
+	Outcome       DeferredOutcome    `json:"outcome"`
+	ResolvedAt    *time.Time         `json:"resolved_at,omitempty"`
+	ReleaseReason string             `json:"release_reason,omitempty"`
 }
 
 // DeferredDir is the deferred store directory, separate from both the
@@ -104,7 +105,7 @@ func DeferredDir() string { return support.Path("announce_deferred") }
 // the same reasons: a bounded identity/expiry contract, and a terminal
 // record that has cleared its body.
 func ValidateDeferredRecord(d DeferredRecord) error {
-	if d.SchemaVersion != DeferredSchemaVersion || !validBoundedToken(d.ID, maxReceiptIDBytes) || !ValidName(d.Name) ||
+	if !validDeferredSchema(d) || !validBoundedToken(d.ID, maxReceiptIDBytes) || !ValidName(d.Name) ||
 		!validPreferenceKey(d.Project, d.PreferenceKey) || d.CreatedAt.IsZero() || !d.ExpiresAt.Equal(d.CreatedAt.Add(DeferredTTL)) {
 		return errors.New("announce: invalid deferred note identity or expiry")
 	}
@@ -131,7 +132,10 @@ func ValidateDeferredRecord(d DeferredRecord) error {
 				return errors.New("announce: invalid deferred note reply option")
 			}
 		}
-	case DeferredReleased, DeferredExpired:
+	case DeferredReleased, DeferredExpired, DeferredCancelled:
+		if d.Outcome == DeferredCancelled && d.AutoResume == nil {
+			return errors.New("announce: cancelled outcome requires an automatic resume")
+		}
 		if d.Message != "" || len(d.Options) != 0 || d.ResolvedAt == nil || d.ResolvedAt.IsZero() ||
 			d.ResolvedAt.Before(d.CreatedAt) || strings.TrimSpace(d.ReleaseReason) == "" {
 			return errors.New("announce: terminal deferred note must clear body and record resolution")
@@ -334,6 +338,10 @@ func DeferredStatuses(ctx context.Context, reader GateReader, now time.Time) ([]
 				s.Outcome, s.Reason = DeferredExpired, "deferred delivery window expired"
 				break
 			}
+			if d.AutoResume != nil {
+				s.Reason = "automatic resume waits for its bound tab and post-reset usage"
+				break
+			}
 			if reader == nil {
 				s.Reason = fmt.Sprintf("%s usage unknown (no reader configured)", d.Agent)
 				break
@@ -413,7 +421,10 @@ func ReleaseDeferred(ctx context.Context, reader GateReader, now time.Time) (Def
 	}
 	now = now.UTC()
 	for _, d := range records {
-		if d.Outcome != DeferredPending {
+		// Nonexpired automatic resumes require their exact native admission gate.
+		// Expired ones may use this ordinary body-clearing expiry path, without
+		// ever reaching a usage reader or the manual release branch.
+		if d.Outcome != DeferredPending || (d.AutoResume != nil && now.Before(d.ExpiresAt)) {
 			continue
 		}
 		report.Checked++

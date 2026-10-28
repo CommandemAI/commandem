@@ -13,6 +13,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
     let window: String?
     let now: Date
     let combineCount: Int?
+    var resumeDetail: String? = nil
     let onSendAtReset: (Bool) -> Void
     let onCombine: () -> Void
     let onSendNow: () -> Void
@@ -23,6 +24,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
         a.hold == b.hold && a.heldCount == b.heldCount && a.currentAgent == b.currentAgent
             && a.window == b.window
             && a.combineCount == b.combineCount
+            && a.resumeDetail == b.resumeDetail
             && Int(a.now.timeIntervalSince1970 / 60) == Int(b.now.timeIntervalSince1970 / 60)
     }
 
@@ -58,15 +60,22 @@ struct ChatQuotaHoldBanner: View, Equatable {
     }
 
     var body: some View {
-        HStack(spacing: Space.sm) {
+        HStack(alignment: .top, spacing: Space.sm) {
             Image(systemName: hold.kind == .credits ? "creditcard.trianglebadge.exclamationmark" : "hourglass")
                 .accessibilityHidden(true)
-            Text(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent,
-                               window: window, now: now))
-                .font(.caption)
-                .lineLimit(1)
-                .help(hold.reason)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent,
+                                   window: window, now: now))
+                    .font(.caption)
+                    .lineLimit(1)
+                    .help(hold.reason)
+                if let resumeDetail {
+                    Text(resumeDetail)
+                        .font(.caption2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Menu("When a limit hits") {
                 if hold.resetsAt != nil {
                     Button {
@@ -108,7 +117,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
         }
         .foregroundStyle(.orange)
         .padding(.horizontal, Space.sm)
-        .accessibilityLabel("Quota hold: \(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent, window: window, now: now))")
+        .accessibilityLabel("Quota hold: \(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent, window: window, now: now))\(resumeDetail.map { ". " + $0 } ?? "")")
     }
 }
 
