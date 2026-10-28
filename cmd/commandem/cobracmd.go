@@ -2070,6 +2070,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("primary", false, "With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project.")
 			}, cmdPolicy),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
+		hidden("__agy-permission-hook", cmdAntigravityPermissionHook),
 		hidden("__resolve-claude-bin", cmdResolveClaudeBin),
 		hidden("local-turn", cmdLocalTurn),
 		hidden("provider-turn", cmdProviderTurn),

@@ -252,7 +252,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	defer markWaiting(false)
 	interactive := (agent.Name() == "codex" && CodexApprovalEnabled(opts)) ||
 		(agent.Name() == "gemini" && GeminiApprovalEnabled(opts)) ||
-		(agent.Name() == "local" && LocalToolEnabled(opts)) || APIProviderToolEnabled(agent.Name(), opts)
+		(agent.Name() == "local" && LocalToolEnabled(opts)) ||
+		(agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts)) ||
+		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
 	if interactive {
 		capabilities = append(capabilities, "approvals")
@@ -263,7 +265,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	if agent.Name() == "antigravity" {
 		text := "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."
-		if opts.Mode == "bypassPermissions" {
+		switch {
+		case AntigravityApprovalEnabled(opts):
+			text = "Antigravity approvals are live: Commandem installed a PreToolUse hook into .agents/hooks.json and runs this turn with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls show an approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted here (no override is wired for Antigravity). Plan mode stays a planning instruction, not a read-only boundary."
+		case opts.Mode == "bypassPermissions":
 			text = "Antigravity Full access is active: its native --dangerously-skip-permissions mode auto-approves every tool and disables the terminal sandbox. Live approval cards and shared project grants are unavailable."
 		}
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
@@ -757,6 +762,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	if agent.Name() == "local" && LocalToolEnabled(opts) {
 		return runLocalToolTurn(ctx, opts, resumeID, text, emit)
 	}
+	if agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts) {
+		return runAntigravityApprovalTurn(ctx, opts, resumeID, text, emit)
+	}
 	if apiAgent, ok := agent.(*apiProviderAgent); ok && APIProviderToolEnabled(agent.Name(), opts) {
 		return runAPIProviderToolTurn(ctx, apiAgent, opts, text, emit)
 	}
@@ -790,6 +798,18 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		}
 		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1")
 	}
+	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+}
+
+// runResumePerTurnCmd starts cmd (a fully-configured resume-per-turn agent
+// invocation), streams its stdout through agent.MapEvent, and returns the
+// resumable session id. Extracted from runAgentTurnPreflighted (pure
+// extraction, no behavior change for its existing callers) so a SPECIAL-CASED
+// turn runner that still speaks the plain one-shot stream-json contract --
+// today only runAntigravityApprovalTurn, which layers a PreToolUse approval
+// hook + extra env vars onto an otherwise ordinary antigravityAgent command --
+// can reuse the exact same streaming/error semantics instead of forking them.
+func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, resumeID string, emit func(ChatEvent)) (string, error) {
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
