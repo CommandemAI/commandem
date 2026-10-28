@@ -73,6 +73,10 @@ var (
 	// RoadmapPollLabel is the periodic roadmap<->GitHub-Issue sync poll (the
 	// background trigger behind the field-level merge + conflict cards).
 	RoadmapPollLabel = LabelPrefix() + ".roadmap-poll"
+	// AnnounceReleaseDeferredLabel is the periodic check that releases
+	// `announce --when <agent>-available` notes once their target agent's
+	// usage frees back up.
+	AnnounceReleaseDeferredLabel = LabelPrefix() + ".announce-release-deferred"
 )
 
 // agentSpec parameterizes one service job. The daemon and the runner
@@ -365,6 +369,40 @@ func migrateLegacyLabel(newLabel string) {
 		_ = uninstallFor(legacy) // idempotent: unload + rm the old unit
 	}
 }
+
+// announceReleaseDeferredSpec is the periodic deferred-release check: a
+// one-shot `commandem announce release-deferred` re-run every
+// intervalSeconds (RunAtLoad fires it once at install too). One-shot
+// (KeepAlive=false), like linksSpec/vulnsSpec; StartInterval drives
+// cadence. 5 minutes is deliberately short relative to those: a deferred
+// note's whole point is "deliver the moment the allowance frees," and
+// usage can free up at an unpredictable moment (an early/promotional
+// reset), not only at the provider's advertised reset time.
+func announceReleaseDeferredSpec(intervalSeconds int) agentSpec {
+	if intervalSeconds <= 0 {
+		intervalSeconds = 5 * 60
+	}
+	return agentSpec{Label: AnnounceReleaseDeferredLabel,
+		Args:          []string{"announce", "release-deferred"},
+		LogBase:       "commandem-announce-release-deferred.log",
+		KeepAlive:     false,
+		StartInterval: intervalSeconds}
+}
+
+// AnnounceReleaseDeferredPlistPath returns the deferred-release check's
+// service-unit location.
+func AnnounceReleaseDeferredPlistPath() (string, error) {
+	return servicePathFor(AnnounceReleaseDeferredLabel)
+}
+
+// AnnounceReleaseDeferredInstall installs the periodic deferred-release
+// check at the given interval (seconds).
+func AnnounceReleaseDeferredInstall(binPath string, intervalSeconds int) error {
+	return installSpec(announceReleaseDeferredSpec(intervalSeconds), binPath)
+}
+
+// AnnounceReleaseDeferredUninstall stops + removes the deferred-release check.
+func AnnounceReleaseDeferredUninstall() error { return uninstallFor(AnnounceReleaseDeferredLabel) }
 
 // checkAbsBin is the shared install precondition: binPath must be absolute
 // (os.Executable), so the service manager resolves the binary the same way

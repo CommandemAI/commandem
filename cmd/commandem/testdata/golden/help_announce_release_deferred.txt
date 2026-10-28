@@ -1,0 +1,17 @@
+Evaluates every note staged with `--when <agent>-available` against a FRESH read of that agent's own usage (the same readers `commandem usage` trusts) and moves each one whose usage now sits below its threshold on every reported window into the live named mailbox --
+
+from there it is an ORDINARY stored note: the app's existing NamedAnnounceWatch drain delivers it next time that tab is live, exactly as if `announce --to @name` (no --when) had staged it just now. A note whose 14-day hold window has elapsed expires instead, without ever being delivered.
+
+Never releases on unknown or stale usage (an unreachable account, a reading older than 30 minutes, or a provider that reports no windows) -- those stay held and the reason is disclosed, the same as a window still over threshold. Idempotent: safe to run again after a crash or on a schedule; it never duplicates a release.
+
+`--install` runs this check every --interval (default 5m) via launchd/systemd without the app running; the app's drain still does the actual delivery once a note reaches the named mailbox, so no Swift change is involved. `--uninstall` removes it.
+
+Usage:
+  commandem announce release-deferred [flags]
+
+Flags:
+  -h, --help                help for release-deferred
+      --install             Install a launchd/systemd agent that runs this check on a schedule.
+      --interval duration   Schedule cadence for --install (default 5m). (default 5m0s)
+      --json                Emit the release report as JSON.
+      --uninstall           Remove the deferred-release launchd/systemd agent.

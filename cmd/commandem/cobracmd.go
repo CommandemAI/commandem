@@ -505,7 +505,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the multi-project confirmation.")
 				fs.Bool("json", false, "Emit per-project results as JSON.")
 			}, cmdExec),
-		withAnnounceNames(withLong(leafCobra("announce [--all|--group G|--tag T|<pattern>] \"<message>\"",
+		withAnnounceDeferred(withAnnounceNames(withLong(leafCobra("announce [--all|--group G|--tag T|<pattern>] \"<message>\"",
 			"Stage an operator note for live chat sessions or durable named tabs; inspect its outcome with --history.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Announce to every registered project (in the active workspace).")
@@ -522,6 +522,8 @@ func subcommands() []*cobra.Command {
 				fs.String("to", "", "Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).")
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
+				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
+				fs.Float64("threshold", 95, "With --when: release only once every reported usage window for that agent is strictly below this percent.")
 			}, cmdAnnounce),
 			"Broadcast an operator note into LIVE chat sessions -- the missing third\n"+
 				"broadcast: `exec --all` acts across repos, `orchestrate --all` spawns a\n"+
@@ -551,6 +553,18 @@ func subcommands() []*cobra.Command {
 				"The output is a ledger snapshot; process liveness and delivery reachability\n"+
 				"are not verified. Legacy address, session and turn metadata is unknown.\n"+
 				"This mode sends no notes and writes no receipts.\n\n"+
+				"`--to @name --when <agent>-available` (claude|codex) holds the note in a\n"+
+				"SEPARATE deferred store instead -- never the live named mailbox -- until\n"+
+				"a fresh read of that agent's OWN usage (the same readers `commandem\n"+
+				"usage` trusts) shows every reported window strictly below --threshold\n"+
+				"(default 95). It is never released on unknown or stale usage, and never\n"+
+				"on the provider's advertised reset time alone (an early/promotional\n"+
+				"reset can land before it) -- only on an observed, fresh reading.\n"+
+				"`commandem announce release-deferred` checks + releases ready notes (or\n"+
+				"`--install` to run that check on a schedule); a released note becomes an\n"+
+				"ordinary stored named note with no Swift change involved. Expires after\n"+
+				"14 days of never becoming ready. Plain `--to @name` without --when is\n"+
+				"unchanged.\n\n"+
 				"Each live delivery SPENDS A TURN in that session, so a run confirms once\n"+
 				"(showing the targeted count -- the app resolves the live/non-live split)\n"+
 				"unless --yes; --json is machine mode.\n\n"+
@@ -558,7 +572,7 @@ func subcommands() []*cobra.Command {
 				"instruction an agent may ignore; ENFORCEMENT (a denylist/hook the agent\n"+
 				"actually hits, or a standing directive) beats instruction -- the\n"+
 				"enforcement-over-instruction result. For those, use `commandem policy`,\n"+
-				"`commandem brief`, or a repo hook, not an announce.")),
+				"`commandem brief`, or a repo hook, not an announce."))),
 		withProjectCompletion(withLong(leafCobra("steer <pattern> \"<note>\"",
 			"Message a project's RUNNING autopilot: the note rides its next turn, marked [operator].",
 			func(fs *pflag.FlagSet) {

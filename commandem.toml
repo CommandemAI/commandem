@@ -22400,6 +22400,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify and ship stable lane names and bounded seven-day local mailboxes across session restarts, preserving exact-address behavior and truthful stored/delivered/expired receipts."
     done = true
 
+  [[mission.task]]
+    id = "t-590e4296"
+    title = "Ship announce --to @name --when <agent>-available: a gate-evaluated (EvaluateGate, pure/unit-tested with fake readers) deferred store (internal/announce DeferredRecord/StageDeferred/ReleaseDeferred) separate from the live named mailbox, release-deferred CLI + --install launchd/systemd job, and --history/name ls visibility (content-free)."
+    done = true
+
   [[mission.comment]]
     text = "Go-only chat-lane groundwork READY: legacy/new CLI feature RED2 -> matching racePASS2; reader race9; startup/global/preverb private negatives -> compiled CLI matching11 PASS; announce-store race11, help2, canonical docs2 PASS. Focused command run80PASS/1 stale-guidance-input failure retained, canonical correction verified. No Swift writer/live data/provider/full suite/install/push; full Mission unapproved. Pending coordinator integration."
     at = "2026-10-15T19:03:21Z"
