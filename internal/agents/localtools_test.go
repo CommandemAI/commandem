@@ -255,6 +255,12 @@ func TestLiveLocalToolRead(t *testing.T) {
 		t.Skip("set COMMANDEM_LIVE_LOCAL_TOOLS=1 to exercise an installed local model")
 	}
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	// Drain the async approval-lifecycle writer (recordApproval ->
+	// interactionevents' process-wide defaultApprovalQueue) before this
+	// test's own temp HOME is torn down -- the same race
+	// TestPermGateRegistryAndSocketDecision hit, below runLocalToolTurn's
+	// own recordApproval calls (localtools.go).
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	root := t.TempDir()
 	marker := "local-tool-marker-413"
 	if err := os.WriteFile(filepath.Join(root, "marker.txt"), []byte(marker+"\n"), 0o644); err != nil {
@@ -296,6 +302,9 @@ func TestLiveLocalToolEditApproval(t *testing.T) {
 		t.Skip("set COMMANDEM_LIVE_LOCAL_TOOLS=1 to exercise an installed local model")
 	}
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	// See TestLiveLocalToolRead above: drain the async approval-lifecycle
+	// writer before this test's own temp HOME is torn down.
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	root := t.TempDir()
 	path := filepath.Join(root, "marker.txt")
 	if err := os.WriteFile(path, []byte("before-413\n"), 0o644); err != nil {

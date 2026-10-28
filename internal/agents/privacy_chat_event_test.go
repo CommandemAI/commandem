@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 )
@@ -61,6 +62,15 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false}'
 	t.Setenv("COMMANDEM_TEST_PRIVACY_CHAT_MARKER", marker)
 	t.Setenv("COMMANDEM_TEST_PRIVACY_CHAT_FAILURE", "")
 	t.Setenv("PATH", bin)
+	// Drain the async approval-lifecycle writer (recordApproval ->
+	// interactionevents' process-wide defaultApprovalQueue) before this
+	// fixture's own temp HOME/COMMANDEM_HOME is torn down -- the same race
+	// TestPermGateRegistryAndSocketDecision hit. This fixture is shared
+	// (directly or via runtimeOverrideFixture/runtimeRPCFixture) by test
+	// files that DO exercise recordApproval through runCodexApprovalTurn /
+	// runACPApprovalTurn (privacy_override_rpc_test.go), so the cleanup
+	// belongs at this common root rather than duplicated per caller.
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	return ChatOpts{Project: "privacy-chat-fixture", WorkingDir: project, AgentHome: profile, Account: "default", Mode: "plan", PrivacyMode: "standard", NoSeed: true}, root, marker, receipts
 }
 
