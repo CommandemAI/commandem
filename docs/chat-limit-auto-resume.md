@@ -177,3 +177,49 @@ separate evidence. The real focused-hook discriminator did not run because
 the full-suite gate refused. There has been no main integration, installation
 or push for this unit; the main task remains pending. Resolve these acceptance
 blockers before delivery, without turning the known negative run green.
+
+## Follow-up interruption and preference evidence (2026-10-28)
+
+The current failed full run now has an owned-process exit-boundary
+correlation: captured XCTest PID `34184` logged the AppKit/ViewBridge fault
+`window lacks ID after _commonAwake; exiting` at
+`2026-10-28 10:41:07.000643 UTC`, immediately after the WindowReuse sibling
+test started. The retained exact-literal query and captured stdout PID agree.
+This confirms the recorded AppKit exit fault for this run. Why the window ID
+was missing and which preceding state caused it remain unknown; no causal
+attribution to auto-resume or repair is established. The existing shared
+WindowReuse investigation records the same fault and boundary in prior runs;
+its `defer: true` candidate was refuted. The isolated pair's two passes remain
+nonreproduction, and the original unfiltered run remains unaccepted.
+
+A separately admitted, synthetic-only Foundation routing control completed
+with qualified process and source receipts. Its direct read decoded the
+owned private Boolean fixture (`direct_fixture_positive=true`), while the
+explicit synthetic named-domain route and the absent wrong-name opposite were
+both empty (`named_domain_empty=true`, `wrong_named_domain_empty=true`). No
+production domain was queried. This case refutes the assumption that private
+`HOME` plus `CFFIXED_USER_HOME` alone guarantees this named-domain API sees the
+private plist. It does not identify where the earlier production lookup
+resolved, establish owner-data access or preservation, or explain Foundation
+service internals. The original value-origin/isolation contradiction remains.
+
+One test-only fixture change removes that explicit production-domain lookup
+from the saved-input check. The honestly named
+`testOwnedSavedInputRemainsRepresentableInPicker` selects a connected catalog
+input, saves its UID under the existing key in a UUID-owned preferences suite,
+reads the same key back, rechecks CoreAudio resolution and asserts fresh picker
+catalog membership. Diagnostics in this changed method are categorical and do
+not include the UID or device name; cleanup removes only its owned UUID domain.
+The all-catalog resolver method and its inherited diagnostics remain unchanged.
+This is an owned in-process preference round trip, not verification of the
+owner's configured selection, durable cross-process persistence, a mounted
+picker or physical capture. Static source controls reject the original literal
+query, accept the candidate, and reject its deliberate unsafe reintroduction;
+they do not substitute for native verification or certify all preference access.
+
+The later focused native result: 8 passed, zero skipped/failed; native exit 0 in 15.216 seconds, natural and joined with recorded original-group ESRCH; source stable. This focused result does not establish full-suite acceptance. These follow-ups
+add neither a current whole-suite pass nor installed delivery. The feature
+remains not shipped, and the full Swift suite is not accepted. Evidence is under
+`window-reuse-stop-review-r1`, `synthetic-preferences-routing-r1`,
+`mic-test-hygiene-treatment-r1` and the later focused receipt in the existing
+Mission evidence root. The prior negative records above remain unchanged.
