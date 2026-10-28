@@ -10,6 +10,7 @@ import stat
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 import check_debug_app_test_driver_absence as gate
 
@@ -151,8 +152,52 @@ class ArtifactGateTests(unittest.TestCase):
                 self.assertFalse(value["release"]["reserved_environment_present"])
                 self.assertEqual(value["state"], "failed")
 
+    def test_new_raw_defined_symbols_without_old_marker_fail(self):
+        for symbol in (b"_RawSettingsAppTestDriverScenarioEntry", b"_AppTestDriverRawAttachmentEntry"):
+            with self.subTest(symbol=symbol):
+                value = self.pair(release=self.write("raw-symbol-leak", fixture(symbol=symbol)))
+                self.assertFalse(value["release"]["canonical_marker_present"])
+                self.assertFalse(value["release"]["reserved_environment_present"])
+                self.assertFalse(value["release"]["reserved_raw_string_present"])
+                self.assertEqual(value["release"]["slices"][0]["defined_driver_symbols"], 1)
+                self.assertEqual(value["state"], "failed")
+
+    def test_raw_scenario_and_action_only_leaks_fail(self):
+        for payload in gate.RAW_RESERVED_STRINGS:
+            with self.subTest(payload=payload):
+                value = self.pair(release=self.write("raw-string-leak", fixture(payload=payload)))
+                self.assertFalse(value["release"]["canonical_marker_present"])
+                self.assertFalse(value["release"]["reserved_environment_present"])
+                self.assertEqual(value["release"]["slices"][0]["defined_driver_symbols"], 0)
+                self.assertTrue(value["release"]["reserved_raw_string_present"])
+                self.assertEqual(value["state"], "failed")
+        cpu_a, cpu_b = gate.ARCHITECTURES
+        parts = [(cpu_a, fixture(cpu=cpu_a)), (cpu_b, fixture(cpu=cpu_b))]
+        value = self.pair(release=self.write("raw-padding-leak", fat_fixture(parts, padding=gate.RAW_RESERVED_STRINGS[0])))
+        self.assertTrue(value["release"]["reserved_raw_string_present"])
+        self.assertEqual(value["state"], "failed")
+
+    def test_owned_suite_string_only_leak_discriminates_old_and_new_gate(self):
+        prefix = b"commandem.debug.raw-driver."
+        leaked = self.write("owned-suite-string-leak", fixture(payload=prefix + b"0" * 64))
+        healthy = self.pair()
+        prior_strings = tuple(value for value in gate.RAW_RESERVED_STRINGS if value != prefix)
+        with mock.patch.object(gate, "RAW_RESERVED_STRINGS", prior_strings):
+            old = self.pair(release=leaked)
+            self.assertEqual(old["state"], "passed")
+            self.assertFalse(old["release"]["reserved_raw_string_present"])
+            self.assertEqual(self.pair(), healthy)
+        current = self.pair(release=leaked)
+        self.assertFalse(current["release"]["canonical_marker_present"])
+        self.assertFalse(current["release"]["reserved_environment_present"])
+        self.assertEqual(current["release"]["slices"][0]["defined_driver_symbols"], 0)
+        self.assertTrue(current["release"]["reserved_raw_string_present"])
+        self.assertEqual(current["state"], "failed")
+        self.assertEqual(self.pair(), healthy)
+
     def test_source_filename_family_bytes_alone_do_not_claim_leak(self):
-        payload = b"Sources/AppTestDriver.swift\0Sources/SnippetTestDriverScenario.swift\0"
+        payload = (b"Sources/AppTestDriver.swift\0Sources/SnippetTestDriverScenario.swift\0"
+                   b"Sources/RawSettingsAppTestDriverScenario.swift\0Sources/AppTestDriverRawAttachment.swift\0")
         self.assertEqual(self.pair(release=self.write("metadata-only", fixture(payload=payload)))["state"], "passed")
 
     def test_mixed_fat_release_slice_or_outer_padding_leaks_fail(self):

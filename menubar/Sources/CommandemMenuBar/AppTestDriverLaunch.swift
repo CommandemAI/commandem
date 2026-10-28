@@ -21,15 +21,23 @@ struct AppTestDriverConfiguration {
         case invalidMarker = "invalid_test_driver_marker"
     }
 
+    enum Scenario: String {
+        case snippetsAdd = "s1-snippets-add-v1"
+        case rawSettingsDone = "raw-settings-done-v1"
+    }
     static let scenarioID = "s1-snippets-add-v1"
     static let markerBytes = Data("{\"schema_version\":1,\"scenario\":\"s1-snippets-add-v1\"}\n".utf8)
+
+    static let rawScenarioID = "raw-settings-done-v1"
+    static let rawMarkerBytes = Data("{\"schema_version\":1,\"scenario\":\"raw-settings-done-v1\"}\n".utf8)
 
     static func validate(environment env: [String: String], uid: uid_t = getuid()) throws -> Self {
         guard let scenario = env["COMMANDEM_DEBUG_APP_TEST_DRIVER_SCENARIO"],
               let path = env["COMMANDEM_DEBUG_APP_TEST_DRIVER_ROOT"], !path.isEmpty else {
             throw Refusal.incompleteRequest
         }
-        guard scenario == scenarioID else { throw Refusal.unsupportedScenario }
+        guard let selected = Scenario(rawValue: scenario) else { throw Refusal.unsupportedScenario }
+        let expectedMarker = selected == .snippetsAdd ? Self.markerBytes : Self.rawMarkerBytes
         let keys = Set(env.keys.filter { $0.hasPrefix("COMMANDEM_DEBUG_APP_TEST_DRIVER_") })
         guard keys == ["COMMANDEM_DEBUG_APP_TEST_DRIVER_SCENARIO", "COMMANDEM_DEBUG_APP_TEST_DRIVER_ROOT"] else {
             throw Refusal.incompleteRequest
@@ -72,12 +80,12 @@ struct AppTestDriverConfiguration {
         var info = stat()
         guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
               info.st_uid == uid, (info.st_mode & 0o777) == 0o600,
-              info.st_nlink == 1, info.st_size == Self.markerBytes.count else {
+              info.st_nlink == 1, info.st_size == expectedMarker.count else {
             throw Refusal.invalidMarker
         }
-        var bytes = [UInt8](repeating: 0, count: Self.markerBytes.count + 1)
+        var bytes = [UInt8](repeating: 0, count: expectedMarker.count + 1)
         let size = read(fd, &bytes, bytes.count)
-        guard size == Self.markerBytes.count, Data(bytes.prefix(size)) == Self.markerBytes else {
+        guard size == expectedMarker.count, Data(bytes.prefix(size)) == expectedMarker else {
             throw Refusal.invalidMarker
         }
         return Self(root: root, output: output, scenario: scenario)

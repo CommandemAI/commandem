@@ -112,27 +112,176 @@ final class AppTestDriverRegistry {
         let reason: Reason?
         let state: State?
     }
-    private final class Identity {
-        weak var value: AnyObject?
+    // Closed second slice. These are observations of the installed raw owner,
+    // never a settings model or a writable app-state mirror.
+    struct RawState: Equatable, Codable, Sendable {
+        let phase: Phase
+        let revision: UInt64
+        let draftGeneration: UInt64
+        let acknowledgedRevision: UInt64?
+        let writeAttempts: Int
+        let runtimeReadCount: Int
+        let adoptionCount: Int
+        let draftIsSeed: Bool
+        let draftIsEdited: Bool
+        let diskIsSeed: Bool
+        let diskIsEdited: Bool
+        let isWriterInFlight: Bool
+        let isMounted: Bool
+        let isVisible: Bool
+        let isSheetAttached: Bool
+        let bindingIsPresented: Bool
+        let leafMounted: Bool
+        let bindingFalseRequestCount: Int
+        let onDismissCount: Int
+        let leafDisappearCount: Int
+        let nativeUnmountCount: Int
+        let ownerRetainedCount: Int
+        let earlySavingAdmitted: Bool
+        let earlyDismissalRequested: Bool
+        let savedStatusSeen: Bool
+        // Presentation/lease semantics are independent of cached native view
+        // association. Native isMounted/leafMounted/unmount facts stay intact.
+        let presentationActive: Bool
+        let editorSessionClearedAfterDisappear: Bool
+        let sheetIsPhysicallyDetached: Bool
+    }
+    enum RawAction: String, Codable, Hashable, Sendable { case rawOpen = "raw.open", settingsDone = "raw.done" }
+    enum RawExpectation: Equatable, Sendable {
+        case opened
+        case ready
+        case dismissed(exactRevision: UInt64, exactDraftGeneration: UInt64)
+        fileprivate var action: RawAction { self == .opened ? .rawOpen : .settingsDone }
+        fileprivate func provesActionAfter(_ initial: RawState) -> Bool {
+            switch self {
+            case .opened: return initial.phase == .idle && !initial.bindingIsPresented && !initial.isSheetAttached
+            case .ready: return false
+            case let .dismissed(revision, generation):
+                return initial.phase == .editing && initial.revision == revision
+                    && initial.draftGeneration == generation && initial.acknowledgedRevision != revision
+                    && initial.draftIsEdited && !initial.draftIsSeed && initial.diskIsSeed && !initial.diskIsEdited
+                    && !initial.isWriterInFlight && initial.writeAttempts == 0
+                    && initial.runtimeReadCount == 2 && initial.adoptionCount == 0
+                    && initial.presentationActive && !initial.editorSessionClearedAfterDisappear
+                    && !initial.sheetIsPhysicallyDetached
+            }
+        }
+        fileprivate func acceptsDismissalProgress(_ state: RawState) -> Bool {
+            guard case let .dismissed(revision, generation) = self else { return false }
+            return (state.phase == .saving || state.phase == .saved)
+                && state.revision == revision && state.draftGeneration == generation
+                && state.draftIsEdited && !state.draftIsSeed
+                && state.earlySavingAdmitted && state.earlyDismissalRequested
+                && state.writeAttempts <= 1 && (2...3).contains(state.runtimeReadCount)
+                && state.adoptionCount <= 1 && state.bindingFalseRequestCount <= 1
+                && state.onDismissCount <= 1 && state.leafDisappearCount <= 1 && state.ownerRetainedCount <= 1
+        }
+        fileprivate func matches(_ state: RawState) -> Bool {
+            switch self {
+            case .opened:
+                return state.bindingIsPresented && state.leafMounted && state.isSheetAttached
+                    && state.presentationActive && !state.editorSessionClearedAfterDisappear
+                    && !state.sheetIsPhysicallyDetached
+            case .ready:
+                return state.phase == .saved && state.acknowledgedRevision == state.revision
+                    && !state.isWriterInFlight && state.draftIsSeed && !state.draftIsEdited
+                    && state.diskIsSeed && !state.diskIsEdited && state.writeAttempts == 0
+                    && state.runtimeReadCount == 2 && state.adoptionCount == 0
+                    && state.bindingIsPresented && state.leafMounted
+                    && state.presentationActive && !state.editorSessionClearedAfterDisappear
+                    && !state.sheetIsPhysicallyDetached
+            case let .dismissed(revision, generation):
+                return state.phase == .saved && state.revision == revision && state.draftGeneration == generation
+                    && state.acknowledgedRevision == revision && !state.isWriterInFlight
+                    && state.draftIsEdited && !state.draftIsSeed && state.diskIsEdited && !state.diskIsSeed
+                    && state.writeAttempts == 1 && state.runtimeReadCount == 3 && state.adoptionCount == 1
+                    && !state.presentationActive && state.editorSessionClearedAfterDisappear
+                    && state.sheetIsPhysicallyDetached && !state.isSheetAttached && !state.bindingIsPresented
+                    && state.bindingFalseRequestCount == 1 && state.onDismissCount == 1
+                    && state.leafDisappearCount == 1 && state.ownerRetainedCount == 0
+                    && state.earlySavingAdmitted && state.earlyDismissalRequested && state.savedStatusSeen
+            }
+        }
+    }
+    struct RawResult: Equatable, Codable, Sendable {
+        let status: Status
+        let reason: Reason?
+        let state: RawState?
+    }
+    // A closed sum keeps one admission/identity/deadline/cancellation engine.
+    // The S1 facade above remains typed; raw terminal detach cannot enter it.
+    private enum Snapshot {
+        case snippets(State), raw(RawState)
+        var snippets: State? { if case .snippets(let state) = self { return state }; return nil }
+        var raw: RawState? { if case .raw(let state) = self { return state }; return nil }
+        var failed: Bool {
+            switch self { case .snippets(let state): return state.phase == .failed
+            case .raw(let state): return state.phase == .failed }
+        }
+    }
+    private enum DispatchAction: Hashable { case snippets(Action), raw(RawAction) }
+    private enum Target {
+        case snippets(Expectation), raw(RawExpectation)
+        var isValid: Bool { if case .snippets(let expectation) = self { return expectation.isValid }; return true }
+        var requiredAction: DispatchAction {
+            switch self { case .snippets: return .snippets(.snippetsAdd); case .raw(let expectation): return .raw(expectation.action) }
+        }
+        func provesActionAfter(_ initial: Snapshot) -> Bool {
+            switch (self, initial) {
+            case let (.snippets(expectation), .snippets(state)):
+                return state.phase == .saved && !state.isWriterInFlight && expectation.provesActionAfter(state)
+            case let (.raw(expectation), .raw(state)): return expectation.provesActionAfter(state)
+            default: return false
+            }
+        }
+        func isReadyForAction(_ initial: Snapshot) -> Bool {
+            switch (self, initial) {
+            case let (.snippets(_), .snippets(state)): return state.phase == .saved && !state.isWriterInFlight
+            case let (.raw(expectation), .raw(state)):
+                switch expectation { case .opened: return state.phase == .idle
+                case .ready: return false
+                case .dismissed: return state.phase == .editing && !state.isWriterInFlight }
+            default: return false
+            }
+        }
+        func accepts(_ snapshot: Snapshot) -> Bool {
+            switch (self, snapshot) { case (.snippets, .snippets), (.raw, .raw): return true; default: return false }
+        }
+        func matches(_ snapshot: Snapshot) -> Bool {
+            switch (self, snapshot) {
+            case let (.snippets(expectation), .snippets(state)): return expectation.matches(state)
+            case let (.raw(expectation), .raw(state)): return expectation.matches(state)
+            default: return false
+            }
+        }
+    }
+    private struct Completion {
+        let status: Status
+        let reason: Reason?
+        let state: Snapshot?
+    }
+    final class RawIdentity {
+        private(set) weak var value: AnyObject?
         init(_ value: AnyObject) { self.value = value }
     }
     private struct Entry {
         let mount: Mount
-        let owner: Identity
-        let window: Identity
-        let sheet: Identity
-        let snapshot: @MainActor () -> State?
-        let allowedActions: Set<Action>
-        let action: (@MainActor (Action) throws -> Void)?
+        let owner: RawIdentity
+        let window: RawIdentity
+        let sheet: RawIdentity
+        let snapshot: @MainActor () -> Snapshot?
+        let allowedActions: Set<DispatchAction>
+        let action: (@MainActor (DispatchAction) throws -> Void)?
     }
     private struct Pending {
         let token: UInt64
         let mount: Mount
         let requestID: String
-        let expectation: Expectation
+        let expectation: Target
+        let action: DispatchAction?
         let expiresAt: TimeInterval
-        var lastState: State
-        let continuation: CheckedContinuation<Result, Never>
+        var lastState: Snapshot
+        let continuation: CheckedContinuation<Completion, Never>
         var deadline: AppTestDriverCancellation?
     }
     private struct DeferredRead {
@@ -157,10 +306,30 @@ final class AppTestDriverRegistry {
                   snapshot: @escaping @MainActor () -> State?,
                   allowedActions: Set<Action> = [.snippetsAdd],
                   action: (@MainActor (Action) throws -> Void)? = nil) -> Mount {
+        registerShared(owner: owner, window: window, sheet: sheet,
+            snapshot: { snapshot().map(Snapshot.snippets) },
+            allowedActions: Set(allowedActions.map(DispatchAction.snippets)),
+            action: action.map { invoke in { if case .snippets(let action) = $0 { try invoke(action) } } })
+    }
+
+    @discardableResult
+    func registerRaw(owner: AnyObject, window: AnyObject, sheet: AnyObject,
+                     snapshot: @escaping @MainActor () -> RawState?,
+                     allowedActions: Set<RawAction> = [.settingsDone],
+                     action: (@MainActor (RawAction) throws -> Void)? = nil) -> Mount {
+        registerShared(owner: owner, window: window, sheet: sheet,
+            snapshot: { snapshot().map(Snapshot.raw) },
+            allowedActions: Set(allowedActions.map(DispatchAction.raw)),
+            action: action.map { invoke in { if case .raw(let action) = $0 { try invoke(action) } } })
+    }
+
+    private func registerShared(owner: AnyObject, window: AnyObject, sheet: AnyObject,
+                                snapshot: @escaping @MainActor () -> Snapshot?, allowedActions: Set<DispatchAction>,
+                                action: (@MainActor (DispatchAction) throws -> Void)?) -> Mount {
         finish(status: .failed, reason: .retired, state: pending?.lastState)
         generation &+= 1
         let mount = Mount(generation: generation)
-        entry = Entry(mount: mount, owner: Identity(owner), window: Identity(window), sheet: Identity(sheet),
+        entry = Entry(mount: mount, owner: RawIdentity(owner), window: RawIdentity(window), sheet: RawIdentity(sheet),
                       snapshot: snapshot, allowedActions: allowedActions, action: action)
         seenRequestIDs.removeAll(keepingCapacity: true)
         return mount
@@ -178,7 +347,7 @@ final class AppTestDriverRegistry {
     func request(scope: Mount, expectedOwner: AnyObject, expectedWindow: AnyObject,
                  expectedSheet: AnyObject, requestID: String, actionName: String,
                  expectation: Expectation, timeout: TimeInterval) async -> Result {
-        guard let action = Action(rawValue: actionName) else { return refused(.unknownAction) }
+        guard let action = Action(rawValue: actionName) else { return Result(status: .refused, reason: .unknownAction, state: nil) }
         return await request(scope: scope, expectedOwner: expectedOwner, expectedWindow: expectedWindow,
                              expectedSheet: expectedSheet, requestID: requestID, action: action,
                              expectation: expectation, timeout: timeout)
@@ -190,26 +359,45 @@ final class AppTestDriverRegistry {
     func request(scope: Mount, expectedOwner: AnyObject, expectedWindow: AnyObject,
                  expectedSheet: AnyObject, requestID: String, action: Action? = nil,
                  expectation: Expectation, timeout: TimeInterval) async -> Result {
-        if Task.isCancelled { return Result(status: .failed, reason: .cancelled, state: nil) }
+        let result = await requestShared(scope: scope, expectedOwner: RawIdentity(expectedOwner), expectedWindow: RawIdentity(expectedWindow),
+            expectedSheet: RawIdentity(expectedSheet), requestID: requestID, action: action.map(DispatchAction.snippets),
+            expectation: .snippets(expectation), timeout: timeout)
+        return Result(status: result.status, reason: result.reason, state: result.state?.snippets)
+    }
+
+    func requestRaw(scope: Mount, expectedOwner: RawIdentity, expectedWindow: RawIdentity,
+                    expectedSheet: RawIdentity, requestID: String, action: RawAction? = nil,
+                    expectation: RawExpectation, timeout: TimeInterval) async -> RawResult {
+        let result = await requestShared(scope: scope, expectedOwner: expectedOwner, expectedWindow: expectedWindow,
+            expectedSheet: expectedSheet, requestID: requestID, action: action.map(DispatchAction.raw),
+            expectation: .raw(expectation), timeout: timeout)
+        return RawResult(status: result.status, reason: result.reason, state: result.state?.raw)
+    }
+
+    private func requestShared(scope: Mount, expectedOwner: RawIdentity, expectedWindow: RawIdentity,
+                               expectedSheet: RawIdentity, requestID: String, action: DispatchAction?,
+                               expectation: Target, timeout: TimeInterval) async -> Completion {
+        if Task.isCancelled { return Completion(status: .failed, reason: .cancelled, state: nil) }
         guard let current = entry, current.mount == scope else { return refused(.staleMount) }
-        guard current.owner.value === expectedOwner else { return refused(.wrongOwner) }
-        guard current.window.value === expectedWindow else { return refused(.wrongWindow) }
-        guard current.sheet.value === expectedSheet else { return refused(.wrongSheet) }
+        guard expectedOwner.value != nil, current.owner.value === expectedOwner.value else { return refused(.wrongOwner) }
+        guard expectedWindow.value != nil, current.window.value === expectedWindow.value else { return refused(.wrongWindow) }
+        guard expectedSheet.value != nil, current.sheet.value === expectedSheet.value else { return refused(.wrongSheet) }
         guard timeout.isFinite, timeout > 0, timeout <= 60, scheduler.now.isFinite else { return refused(.invalidTimeout) }
         guard expectation.isValid else { return refused(.invalidExpectation) }
         guard !requestID.isEmpty, requestID.utf8.count <= 128 else { return refused(.invalidState) }
         guard !seenRequestIDs.contains(requestID) else { return refused(.duplicateRequest) }
         guard pending == nil else { return refused(.busy) }
         guard seenRequestIDs.count < requestLimit else { return refused(.requestLimit) }
-        guard current.action != nil, current.allowedActions.contains(.snippetsAdd),
-              action.map({ current.allowedActions.contains($0) }) ?? true else { return refused(.missingAction) }
+        guard current.action != nil, current.allowedActions.contains(expectation.requiredAction),
+              action.map({ $0 == expectation.requiredAction && current.allowedActions.contains($0) }) ?? true else { return refused(.missingAction) }
         seenRequestIDs.insert(requestID)
         guard let initial = current.snapshot() else { return refused(.missingState) }
         guard entry?.mount == scope else { return refused(.staleMount, state: initial) }
-        if let refusal = invalidObservation(initial) { return refused(refusal, state: initial) }
-        if initial.phase == .failed { return Result(status: .failed, reason: .storeFailure, state: initial) }
+        guard expectation.accepts(initial) else { return refused(.invalidExpectation, state: initial) }
+        if let refusal = invalidObservation(initial, target: expectation) { return refused(refusal, state: initial) }
+        if initial.failed { return Completion(status: .failed, reason: .storeFailure, state: initial) }
         if action != nil {
-            guard initial.phase == .saved, !initial.isWriterInFlight else { return refused(.notReady, state: initial) }
+            guard expectation.isReadyForAction(initial) else { return refused(.notReady, state: initial) }
             guard expectation.provesActionAfter(initial) else { return refused(.invalidExpectation, state: initial) }
         }
         requestSequence &+= 1
@@ -219,10 +407,10 @@ final class AppTestDriverRegistry {
             await withCheckedContinuation { continuation in
                 // Cancellation may arrive between the first guard and this turn.
                 guard !Task.isCancelled else {
-                    continuation.resume(returning: Result(status: .failed, reason: .cancelled, state: initial))
+                    continuation.resume(returning: Completion(status: .failed, reason: .cancelled, state: initial))
                     return
                 }
-                pending = Pending(token: token, mount: scope, requestID: requestID, expectation: expectation,
+                pending = Pending(token: token, mount: scope, requestID: requestID, expectation: expectation, action: action,
                                   expiresAt: expiresAt, lastState: initial, continuation: continuation, deadline: nil)
                 let deadline = scheduler.schedule(after: timeout) { [weak self] in
                     guard let self, self.pending?.token == token else { return }
@@ -283,9 +471,31 @@ final class AppTestDriverRegistry {
         guard scheduler.now < waiting.expiresAt else {
             finish(status: .failed, reason: .timedOut, state: state); return
         }
-        if let reason = invalidObservation(state) { finish(status: .failed, reason: reason, state: state) }
-        else if state.phase == .failed { finish(status: .failed, reason: .storeFailure, state: state) }
+        if let reason = invalidObservation(state, target: waiting.expectation, dispatchedAction: waiting.action) { finish(status: .failed, reason: reason, state: state) }
+        else if state.failed { finish(status: .failed, reason: .storeFailure, state: state) }
         else if waiting.expectation.matches(state) { finish(status: .completed, reason: nil, state: state) }
+    }
+    private func invalidObservation(_ state: Snapshot, target: Target, dispatchedAction: DispatchAction? = nil) -> Reason? {
+        switch state {
+        case .snippets(let state): return invalidObservation(state)
+        case .raw(let state):
+            guard [state.writeAttempts, state.runtimeReadCount, state.adoptionCount, state.bindingFalseRequestCount,
+                   state.onDismissCount, state.leafDisappearCount, state.nativeUnmountCount,
+                   state.ownerRetainedCount].allSatisfy({ $0 >= 0 }) else { return .invalidState }
+            // Done physically detaches before all publication/adoption callbacks
+            // finish. Only this admitted raw action may await that exact draft's
+            // dismissal progress; the unchanged deadline and full terminal
+            // predicate still decide completion. S1 never enters this branch.
+            if dispatchedAction == .raw(.settingsDone), case .raw(let expectation) = target,
+               expectation.acceptsDismissalProgress(state) { return nil }
+            guard state.isMounted else { return .detached }
+            guard state.isVisible else { return .notVisible }
+            if case .raw(.opened) = target { return nil }
+            guard state.isSheetAttached else { return .sheetDetached }
+            guard state.bindingIsPresented, state.leafMounted, state.presentationActive,
+                  !state.editorSessionClearedAfterDisappear, !state.sheetIsPhysicallyDetached else { return .detached }
+            return nil
+        }
     }
     private func invalidObservation(_ state: State) -> Reason? {
         guard state.draftCount >= 0, state.storedCount >= 0, state.writeAttempts >= 0 else { return .invalidState }
@@ -294,17 +504,17 @@ final class AppTestDriverRegistry {
         guard state.isSheetAttached else { return .sheetDetached }
         return nil
     }
-    private func refused(_ reason: Reason, state: State? = nil) -> Result {
-        Result(status: .refused, reason: reason, state: state)
+    private func refused(_ reason: Reason, state: Snapshot? = nil) -> Completion {
+        Completion(status: .refused, reason: reason, state: state)
     }
-    private func finish(status: Status, reason: Reason?, state: State?) {
+    private func finish(status: Status, reason: Reason?, state: Snapshot?) {
         guard let captured = pending else { return }
         pending = nil
         let read = deferredRead
         deferredRead = nil
         read?.cancellation?.cancel()
         captured.deadline?.cancel()
-        captured.continuation.resume(returning: Result(status: status, reason: reason, state: state))
+        captured.continuation.resume(returning: Completion(status: status, reason: reason, state: state))
     }
 }
 #endif
