@@ -24340,4 +24340,24 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: owner 2026-10-28 ('queue a mailbox reliability fix'). Evidence: coordinator announce --to @name repeatedly failed 'named store is busy: another process (the app's periodic drain, or another commandem announce/name set) held the lock for over 2s; retry. No state was changed' -- needed 2 and 5 retries in one session (2026-10-28), after the earlier bounded-retry fix b1eaf4b2. Also seen: a full-Swift run's mailbox assertion with uncertain receipt. Mechanism: UNCONVICTED; hypotheses are the app drain holding the store lock across slow work (delivery/IO) under machine load, or lock contention between drain and writers. Plan: instrument FIRST (record lock acquire/hold durations and holder identity per operation, content-free), reproduce under load with a test that holds contention, convict the holder, then fix (e.g. never do slow work under the store lock; append-only writer path that does not wait on the drain; longer bounded wait with backoff for writers). A sender must never silently lose a note; failure stays explicit."
   issue = 0
+
+[[mission]]
+  id = "m-ed49b27a"
+  title = "Preview themes live in the current workspace with reversible Keep and Cancel"
+  status = "now"
+  note = "Owner approved floating theme browser. Existing Settings and View menu persist each choice immediately; implement an in-memory preview with swatches and arrow cycling, save only on Keep, restore on Cancel/Escape/close. Validate state races/persistence refusal and mounted production composer identity/draft before full native gates. Recovered 2026-10-27 from orphaned workbench commandem-codex-windows (archive/codex-windows-20261027, commit 066d93ab7a54, orig Mission m-abb1a1fa); see this Mission's comments for recovery evidence."
+  issue = 0
+  estimate = "M"
+
+  [[mission.task]]
+    id = "t-2324d9c5"
+    title = "Qualify reversible preview ownership, explicit default, persistence failures and late asynchronous replies"
+
+  [[mission.task]]
+    id = "t-5eb449f5"
+    title = "Deliver floating theme browser with live cycling and verify mounted workspace state plus actual owned-window screenshots"
+
+  [[mission.task]]
+    id = "t-1a5e72f1"
+    title = "Pass full native integration, normal hooks/land and signed no-kill installation"
 # <<< commandem roadmap <<<

@@ -178,7 +178,7 @@ struct TerminalTabView: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     // Bumped on a theme change so the terminal re-applies without a relaunch.
-    @AppStorage(ThemeStore.generationKey) private var themeGen = 0
+    @ThemeGeneration private var themeGen
     // Observe the status-scheme key; the terminal's CVD ANSI palette is on only
     // for the color-blind scheme (stoplight/standard use the normal 16 colors).
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue

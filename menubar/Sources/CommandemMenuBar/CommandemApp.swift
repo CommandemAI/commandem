@@ -753,7 +753,7 @@ struct CommandemApp: App {
     // the whole app live.
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
-    @AppStorage(ThemeStore.generationKey) private var themeGen = 0  // live theme reload
+    @ThemeGeneration private var themeGen  // live theme reload
 
     private var themeColorScheme: ColorScheme? {
         _ = themeGen  // re-derive accent/scheme when a theme is imported/activated
@@ -2154,6 +2154,10 @@ struct CommandemCommands: Commands {
             }
             Divider()
             Menu("Theme") {
+                Button("Preview themes…") {
+                    ThemePickerController.shared.show(commandemPath: model.commandemPath, onKept: { model.refreshThemes() })
+                }
+                Divider()
                 Button("Presets (no theme)") {
                     Task { await ThemeStore.deactivate(commandemPath: model.commandemPath); model.refreshThemes() }
                 }

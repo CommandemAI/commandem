@@ -305,10 +305,7 @@ struct CommandemWindowView: View {
         get { windowPreferences.hostAccentName }
         nonmutating set { windowPreferences.hostAccentName = newValue }
     }
-    private var hostThemeGen: Int {
-        get { windowPreferences.hostThemeGen }
-        nonmutating set { windowPreferences.hostThemeGen = newValue }
-    }
+    @ThemeGeneration private var hostThemeGen
 
     private func preferenceBinding<Value>(_ keyPath: ReferenceWritableKeyPath<WindowPreferences, Value>) -> Binding<Value> {
         Binding(get: { windowPreferences[keyPath: keyPath] },

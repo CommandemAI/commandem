@@ -29,7 +29,7 @@ struct ComposerChromeBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
-    @AppStorage(ThemeStore.generationKey) private var themeGeneration = 0
+    @ThemeGeneration private var themeGeneration
 
     private var isDark: Bool {
         _ = themeGeneration

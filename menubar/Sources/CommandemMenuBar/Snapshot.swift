@@ -1946,6 +1946,30 @@ enum Snapshot {
                                        previewRolePayload: RolesSettingsPayload.fixture)
                 .preferredColorScheme(.dark)
         }
+        // Same production picker view, deterministic local catalog; no CLI or
+        // ThemeStore preview is invoked by this static layout-only snapshot.
+        let pickerChoices = [
+            ("midnight", "Commandem Midnight", "dark", "#7c9cff"),
+            ("carbon", "Commandem Carbon", "dark", "#8ab4f8"),
+            ("aurora", "Commandem Aurora", "dark", "#4dd5a7"),
+            ("ember", "Commandem Ember", "dark", "#ff8a5b"),
+            ("dusk", "Commandem Dusk", "dark", "#c792ea"),
+            ("paper", "Commandem Paper", "light", "#356ae6"),
+            ("glacier", "Commandem Glacier", "light", "#007c9e"),
+            ("sandstone", "Commandem Sandstone", "light", "#b55d2a")
+        ].map { ThemeStore.Choice(id: $0.0, name: $0.1, appearance: $0.2,
+                                  accent: $0.3, source: "commandem:builtin") }
+        let pickerSession = ThemePreviewSession(dependencies: .init(
+            catalog: { .init(choices: pickerChoices, activeID: "") },
+            palette: { _ in verificationTheme(light: false) },
+            acquire: { UUID() }, owns: { _ in true }, preview: { _, _ in true },
+            release: { _ in }, persist: { _, _ in }),
+            initialCatalog: .init(choices: pickerChoices, activeID: ""))
+        trace("26b-theme-picker")
+        shot("26b-theme-picker", into: dir, size: CGSize(width: 468, height: 540)) {
+            ThemePickerView(session: pickerSession, keep: {}, cancel: {}, previewChanged: {})
+        }
+
         // Themed variant: light mode + a CB-vermilion accent, to verify the
         // app-wide theme modifiers (.preferredColorScheme / .tint) take effect.
         shot("18-theme-light-accent", into: dir, size: CGSize(width: 720, height: 760)) {
