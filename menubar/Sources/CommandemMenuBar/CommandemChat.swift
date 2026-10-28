@@ -2152,6 +2152,18 @@ final class CommandemChat {
         privacyOverrideUse = nil
         everStarted = true
         privacyIssue = nil
+        // Owner spec (notice consolidation): "the session is no longer
+        // resumable" clears the interrupted-session banner too. By this
+        // point the `process == nil` guard above has already confirmed no
+        // live process exists, so this start() is about to replace
+        // whatever session the notice described (a fresh spawn, a mode/
+        // agent switch, a restart after the proxy exited) -- continuing
+        // THAT old session is no longer possible regardless of whether this
+        // new one happens to keep its transcript. If the NEW session's own
+        // `ready` handler finds a fresh orphan for ITS lane, it re-raises
+        // the notice on its own (applyInterruptedNoticeIfAny); this reset
+        // only retires a stale one that can no longer be acted on.
+        interruptedNotice = false
         if !pendingTierResend {
             tierSuperSession = false
             // The post-send "insist on super" chip deliberately does NOT

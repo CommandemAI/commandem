@@ -151,6 +151,25 @@ final class ChatInterruptedNoticeTests: XCTestCase {
                        "a new turn starting means the chat resumed; the stale banner must clear itself")
     }
 
+    // Owner spec, the named third clear condition: "the session is no longer
+    // resumable". start() is the one place that always knows this -- its own
+    // `process == nil` guard above already proved no live process exists, so
+    // ANY start() call is about to replace whatever session the notice
+    // described. A nil commandemPath is the documented test seam for
+    // exercising start() with no real subprocess (see setLastStartArgsForTesting's
+    // doc comment): start() runs every reset through its own early
+    // `guard let commandemPath` bail, which sets a "Connecting..." notice and
+    // spawns nothing.
+    func testStartingAFreshSessionClearsAStaleInterruptedNoticeWithoutSending() {
+        let chat = makeChat(pane: "start-fresh")
+        chat.interruptedNotice = true
+        chat.start(commandemPath: nil, project: "interrupted-\(runID)-start-fresh", mode: "default", resume: nil)
+        XCTAssertFalse(chat.interruptedNotice,
+                       "starting a new session means the old one is no longer resumable; the stale banner must clear")
+        XCTAssertNil(chat.lastError, "the nil-commandemPath seam must stay a silent, non-error bail")
+        XCTAssertTrue(chat.messages.isEmpty, "no real process means no fabricated transcript")
+    }
+
     // An EMPTY/no-op send() attempt (nothing actually sent) must not clear
     // the notice -- only a genuine new turn counts as "resumed".
     func testEmptySendAttemptDoesNotClearTheNotice() {
