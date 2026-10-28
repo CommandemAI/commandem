@@ -678,14 +678,23 @@
       },
       "target": "reference-preferences.html#item-13"
     },
-    "control:SettingsWindow:Button:Save": {
+    "control:SettingsWindow:Button:Retry": {
       "evidence": {
         "kind": "control",
-        "key": "Save",
+        "key": "Retry",
         "type": "Button",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-14"
+    },
+    "control:SettingsWindow:Button:Reload saved (discard edits)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reload saved (discard edits)",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-16a"
     },
     "control:SettingsWindow:Button:Unhide": {
       "evidence": {

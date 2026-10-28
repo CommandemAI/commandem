@@ -24,6 +24,9 @@ struct CommandemSourceEditor: View {
     /// untouched.
     var jumpLine: Binding<Int?>? = nil
     var languageHint: String? = nil // extension-like hint when there's no URL
+    // EXPERIMENTAL optional focus tracking; nil keeps existing callers untracked.
+    var onEditingEnded: (() -> Void)? = nil
+    @FocusState private var editorFocused: Bool
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
@@ -62,7 +65,7 @@ struct CommandemSourceEditor: View {
 
     var body: some View {
         let _ = themeGen  // re-render when a theme is imported/activated
-        return SourceEditor(
+        let editor = SourceEditor(
             $text,
             language: language,
             configuration: SourceEditorConfiguration(
@@ -81,6 +84,19 @@ struct CommandemSourceEditor: View {
             ),
             state: $editorState
         )
+        // Public SwiftUI focus tracking on this representable is a prototype,
+        // not a proven native CodeEdit blur bridge. Candidate controls must
+        // admit the real editor -> owned button transition before using it.
+        return Group {
+            if onEditingEnded != nil {
+                editor.focused($editorFocused)
+                    .onChange(of: editorFocused) { old, new in
+                        if old && !new { onEditingEnded?() }
+                    }
+            } else {
+                editor
+            }
+        }
         // Minor-edit-parity commands CodeEditSourceEditor doesn't ship keybound.
         // (Comment-toggle ⌘/, indent ⌘[/], find ⌘F, jump-to-def ⌘⌃J come free.)
         // Hidden key-equivalent buttons: a command-modified shortcut is a menu
