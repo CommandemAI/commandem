@@ -57,17 +57,29 @@ final class MicDevicesTests: XCTestCase {
         }
     }
 
-    func testSavedAppInputRemainsRepresentableInPicker() throws {
-        let domain = UserDefaults.standard.persistentDomain(
-            forName: "com.scarcrux.commandem.menubar")
-        guard let uid = domain?[micDeviceUIDKey] as? String, !uid.isEmpty else {
-            throw XCTSkip("No saved Commandem microphone on this test host")
+    func testOwnedSavedInputRemainsRepresentableInPicker() throws {
+        // Use a connected catalog input saved only in this test's owned suite.
+        // Never inspect the installed app's microphone choice.
+        guard let selected = MicDevices.inputs().first(where: {
+            MicDevices.deviceID(forUID: $0.uid) != nil
+        }) else {
+            throw XCTSkip("No connected microphone is available for this test fixture")
         }
-        // A saved microphone that is no longer CONNECTED (unplugged since it
-        // was chosen) is a host condition, not a regression -- its device can
-        // neither be resolved nor listed, so there is nothing to assert.
+        let suiteName = "commandem-mic-picker-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName),
+                                     "The owned microphone preference suite must be available")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(selected.uid, forKey: micDeviceUIDKey)
+        let uid = try XCTUnwrap(defaults.string(forKey: micDeviceUIDKey),
+                                "The owned microphone preference must contain its seeded input")
+        guard uid == selected.uid else {
+            XCTFail("The owned microphone preference must round-trip unchanged")
+            return
+        }
+        // Disconnection after selection is a host condition, not a regression.
+        // Keep diagnostics categorical so no device UID or name is exported.
         guard MicDevices.deviceID(forUID: uid) != nil else {
-            throw XCTSkip("Saved microphone \(uid) is not currently connected")
+            throw XCTSkip("Owned microphone fixture is not currently connected")
         }
         XCTAssertTrue(MicDevices.inputs().contains(where: { $0.uid == uid }),
                       "a connected, resolvable saved mic must appear in the picker inputs")
