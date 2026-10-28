@@ -2,8 +2,8 @@
 // internal/contract.Payloads(): JSON Schema files under contract/schema/
 // (the default, `-lang schema`) or C# records under
 // windows/Commandem.Contract/Generated/ (`-lang csharp`), or the explicit
-// selected Swift project-news slice (`-lang swift -payloads
-// project_news,project_news_unavailable`). Run via
+// selected Swift news/catalog slices (`-lang swift -payloads
+// project_news,project_news_unavailable,agent_catalog`). Run via
 // `go generate ./internal/contract/...` (see the //go:generate directives
 // in internal/contract/schema.go) or directly:
 //

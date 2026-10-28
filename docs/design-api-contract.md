@@ -234,12 +234,18 @@ Go binary itself.
 
 A bounded Swift prerequisite now exists for Mission `m-5289c6cc` (project
 news), separately from the general CommandemKit migration proposed above:
-`make generate-contract-swift-news` emits only `project_news` and
-`project_news_unavailable` to `contract/gen/swift/`. These generated
-`Decodable` types preserve required/nullable/optional distinctions and ordered
-duplicate rows; they deliberately have no `Identifiable` conformance. No native
-client consumes them yet. Unsupported payloads/type graphs refuse before
-output; there is no implicit all-payload Swift backend. See
+`make generate-contract-swift-news` explicitly emits `project_news`,
+`project_news_unavailable` and `agent_catalog` to `contract/gen/swift/`. These
+generated `Decodable` types preserve required/nullable/optional distinctions
+and ordered duplicate rows; they deliberately have no `Identifiable`
+conformance. The catalog extension supports required nullable string arrays
+and escaped Swift field keywords (wire `static` remains `static`); other
+unsupported payloads/type graphs still refuse before output. Catalog DTOs
+carry declarations, not discovered choices or runtime capability claims.
+The separate `AgentCatalogContract` Swift package product exports only that
+wire graph; native decoder tests distinguish present-null arrays from missing
+required keys and reject malformed elements. Importing it does not inspect
+providers or regenerate files. There is no implicit all-payload Swift backend. See
 [the selected-slice evidence and limits](design-875-selected-swift-news.md).
 
 Android now consumes the generated Kotlin files directly through its

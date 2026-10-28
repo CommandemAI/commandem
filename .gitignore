@@ -112,3 +112,6 @@ windows/**/obj/
 # (internal/store.Lock opens path+".lck" as a persistent lock target;
 # harmless and regenerated on demand, not meaningful tracked content).
 .commandem/gates/*.lck
+
+# Local Swift wire-package build products.
+contract/.build/
