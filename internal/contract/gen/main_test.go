@@ -8,10 +8,18 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/buildtimeout"
 )
 
 func TestSwiftGeneratorSelectionCLI(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// 2 minutes on an idle machine; buildtimeout.Timeout stretches it under
+	// load so machine contention (many parallel agent lanes compiling) can't
+	// convert a healthy, still-progressing `go build` into a false "killed"
+	// failure -- the same class of fixed-deadline false failure fixed in
+	// cmd/commandem's activity_news_test.go (see internal/buildtimeout's doc
+	// comment for the measured incident).
+	ctx, cancel := context.WithTimeout(context.Background(), buildtimeout.Timeout(2*time.Minute))
 	defer cancel()
 	binary := filepath.Join(t.TempDir(), "gen")
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, ".")

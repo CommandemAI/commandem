@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/buildtimeout"
 	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -26,6 +27,14 @@ var (
 	activityNewsBinaryPath string
 	activityNewsBinaryErr  error
 )
+
+// activityNewsFixtureBuildFloor is the deadline on an otherwise-idle
+// machine; buildtimeout.Timeout stretches it under load (see that
+// package's doc comment for the incident this fixed: the fixed 90s
+// version of this constant killed a healthy, still-progressing build
+// under heavy sibling load -- "INVALID fixture build: signal: killed" --
+// well before the compiler was done).
+const activityNewsFixtureBuildFloor = 90 * time.Second
 
 // activityNewsRealBinary builds the real commandem binary ONCE for the whole
 // package-test process and reuses the result on every call (including a
@@ -49,13 +58,19 @@ func activityNewsRealBinary(t *testing.T) string {
 			return
 		}
 		binary := filepath.Join(dir, "commandem")
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		deadline := buildtimeout.Timeout(activityNewsFixtureBuildFloor)
+		// Self-describing: a future flake investigation should never have to
+		// guess what deadline was in effect or whether load stretched it.
+		t.Logf("activity news fixture build deadline: %s (floor %s)", deadline, activityNewsFixtureBuildFloor)
+		ctx, cancel := context.WithTimeout(context.Background(), deadline)
 		defer cancel()
+		start := time.Now()
 		build := exec.CommandContext(ctx, "go", "build", "-o", binary, ".")
 		if out, err := build.CombinedOutput(); err != nil {
 			activityNewsBinaryErr = fmt.Errorf("%w: %s", err, out)
 			return
 		}
+		t.Logf("activity news fixture build took %s", time.Since(start))
 		activityNewsBinaryPath = binary
 	})
 	if activityNewsBinaryErr != nil {
