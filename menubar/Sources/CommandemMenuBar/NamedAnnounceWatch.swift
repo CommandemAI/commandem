@@ -16,6 +16,7 @@ enum NamedAnnounceWatch {
         let matching = live.filter {
             $0.project == record.project && $0.preferenceKey == record.preference_key
                 && NamedAnnounceRecord.validAddress($0.address)
+                && (record.auto_resume == nil || record.auto_resume?.ownerAddress == $0.address)
                 && AnnounceWatch.accepts(agent: $0.address, to: nil, from: record.from)
         }
         return matching.count == 1 ? matching[0] : nil
@@ -31,18 +32,23 @@ enum NamedAnnounceWatch {
 
     static func tick() async {
         await worker.drain(directory: NamedAnnounceStore.dir, select: { record in
-            await MainActor.run {
-                let chats = ChatRegistry.shared.runningChats(for: record.project)
-                let snapshots = chats.map {
-                    LiveLane(project: $0.registryProject, preferenceKey: $0.registryPreferenceKey,
-                             address: $0.announceAddress)
-                }
-                let acceptedAt = Date()
-                guard let lane = recipient(record, live: snapshots, now: acceptedAt),
-                      chats.first(where: { $0.announceAddress == lane.address })?.canAcceptNamedAnnounce == true
+            guard let candidate = await selectCurrent(record) else { return nil }
+            if let binding = record.auto_resume {
+                // Usage reads/CLI transport occur off the main actor. After
+                // awaiting, recheck the exact live tab, episode and generation
+                // before the worker is allowed to claim the durable record.
+                guard await candidate.chat.mayDeliverLimitResume(binding: binding, id: record.id)
                 else { return nil }
-                return lane
+                let current = await MainActor.run {
+                    guard let selected = selectCurrent(record), selected.lane == candidate.lane,
+                          selected.chat === candidate.chat,
+                          selected.chat.matchesLimitResume(binding: binding, id: record.id)
+                    else { return false }
+                    return true
+                }
+                guard current else { return nil }
             }
+            return candidate.lane
         }, dispatch: { record, lane, acknowledge in
             // A named note explicitly targets this current provider/model.
             // Never start a pane or use the generic tier-switch/reconnect path.
@@ -55,15 +61,37 @@ enum NamedAnnounceWatch {
                 }
                 guard recipient(record, live: snapshots, now: Date()) == lane,
                       let chat = chats.first(where: { $0.announceAddress == lane.address }),
-                      chat.canAcceptNamedAnnounce else {
+                      chat.canAcceptNamedAnnounce,
+                      record.auto_resume.map({ chat.matchesLimitResume(binding: $0, id: record.id) }) ?? true
+                else {
                     Task { await acknowledge(false) }
                     return
+                }
+                if let binding = record.auto_resume {
+                    // The disk claim already made this a terminal attempt.
+                    // Retire its controller before the ordinary send path can
+                    // interpret this owned continuation as a manual takeover.
+                    chat.limitResumeAttemptClaimed(binding: binding, id: record.id)
                 }
                 chat.sendNamedAnnounce(composed(record)) { succeeded in
                     Task { await acknowledge(succeeded) }
                 }
             }
         })
+    }
+
+    @MainActor
+    private static func selectCurrent(_ record: NamedAnnounceRecord)
+        -> (lane: LiveLane, chat: CommandemChat)? {
+        let chats = ChatRegistry.shared.runningChats(for: record.project)
+        let snapshots = chats.map {
+            LiveLane(project: $0.registryProject, preferenceKey: $0.registryPreferenceKey,
+                     address: $0.announceAddress)
+        }
+        guard let lane = recipient(record, live: snapshots, now: Date()),
+              let chat = chats.first(where: { $0.announceAddress == lane.address }),
+              chat.canAcceptNamedAnnounce else { return nil }
+        return (lane, chat)
     }
 
     private static let worker = NamedAnnounceDrain()

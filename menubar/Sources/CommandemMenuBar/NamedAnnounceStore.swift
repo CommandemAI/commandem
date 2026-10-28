@@ -4,7 +4,7 @@ import Foundation
 // Separate from legacy announce stages/receipts: a stored named note survives
 // app restarts and never becomes a legacy provider-wide draft or skipped note.
 struct NamedAnnounceRecord: Codable, Equatable, Sendable {
-    enum Outcome: String, Codable, Sendable { case stored, uncertain, delivered, expired }
+    enum Outcome: String, Codable, Sendable { case stored, uncertain, delivered, expired, cancelled }
 
     let schema_version: Int
     let id: String
@@ -20,6 +20,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     var outcome: Outcome
     var resolved_at: String?
     var recipient_address: String?
+    // Default keeps existing schema-1 memberwise initializers source-compatible.
+    var auto_resume: ChatLimitResumeSpec.Binding? = nil
 
     var createdDate: Date? { Self.date(created_at) }
     var expiryDate: Date? { Self.date(expires_at) }
@@ -47,8 +49,10 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     }
 
     func valid() -> Bool {
-        guard schema_version == 1,
-              Self.token(id, max: 128), Self.text(name, max: 48),
+        guard (schema_version == 1 && auto_resume == nil)
+                || (schema_version == 2 && auto_resume.map(Self.validAutoResume) == true)
+        else { return false }
+        guard Self.token(id, max: 128), Self.text(name, max: 48),
               name.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
               Self.text(project, max: 512), Self.preferenceKey(preference_key, project: project),
               let created = createdDate, let expiry = expiryDate,
@@ -65,9 +69,12 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
                     !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf8.count <= 1024
                 }
             } ?? true
-        case .uncertain, .delivered, .expired:
+        case .uncertain, .delivered, .expired, .cancelled:
             guard message == nil, options == nil,
                   let resolved_at, let resolved = Self.date(resolved_at), resolved >= created else { return false }
+            if outcome == .cancelled { return auto_resume != nil && recipient_address == nil }
+            if let binding = auto_resume, outcome == .uncertain || outcome == .delivered,
+               recipient_address != binding.ownerAddress { return false }
             return outcome == .expired ? recipient_address == nil && resolved >= expiry
                 : recipient_address.map({ Self.lane($0, exact: true) }) == true
         }
@@ -102,6 +109,19 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     }
 
     static func validAddress(_ value: String) -> Bool { lane(value, exact: true) }
+
+    private static func validAutoResume(_ binding: ChatLimitResumeSpec.Binding) -> Bool {
+        guard token(binding.episode, max: 128), token(binding.sessionID, max: 128),
+              ["claude", "codex"].contains(binding.agent),
+              validAddress(binding.ownerAddress), binding.ownerAddress.hasPrefix(binding.agent + "@"),
+              binding.account.range(of: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$",
+                                    options: .regularExpression) != nil,
+              binding.account.lowercased() != "default" || binding.account == "default",
+              let rejected = date(binding.rejectedAt), let reset = date(binding.resetAt),
+              rejected.timeIntervalSince1970 != -62_135_596_800,
+              reset.timeIntervalSince1970 != -62_135_596_800, reset >= rejected else { return false }
+        return true
+    }
 }
 
 enum NamedAnnounceStore {

@@ -317,6 +317,7 @@ struct ComposerCommandMenu: View, Equatable {
                 },
                 .init(title: "Save as default") { chat.saveAutoContinueAsDefault() },
             ]))
+            items.append(ChatLimitResumeTabMenu.item(chat: chat))
             let conversationItems = items.filter { !$0.isHeader }
             items = [
                 .init(title: state.supports("images", agent: chatAgent) ? "Attach image…" : "Images unavailable for this agent",
@@ -646,6 +647,7 @@ struct ComposerControlsCluster: View, Equatable {
                 .init(title: "Save as default") { chat.saveAutoContinueAsDefault() },
                 .init(title: "More auto-continue settings…", disabled: model == nil) { model?.openSettings(.agents) },
             ]),
+            ChatLimitResumeTabMenu.item(chat: chat),
         ]
     }
 

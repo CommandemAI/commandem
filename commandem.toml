@@ -24350,9 +24350,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-3a5841b3"
   title = "Auto-resume a chat tab after its provider usage limit resets"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-10-28, coordinator session nearing the Claude 5h limit asked to make tab resume a default. Today it needs a manual announce name set plus announce --to @name --when claude-available. Default behavior: when a live chat lane receives a provider limit rejection (claude rate_limit_event status=rejected with resetsAt; codex/gemini equivalents), Commandem (1) ensures a stable tab binding (auto-name or bind by preference key, never rebinding an existing name), (2) stages ONE deferred continuation per tab gated on that agent's own usage at a post-reset threshold with expiry, composed via internal/continuation, and (3) shows a visible, cancellable pending card. Pref auto_resume_after_limit (default on) plus per-tab opt-out; never spends while still limited; delivery via the existing named mailbox (audited in announce --history, one turn each); refused in unattended/plugin contexts. Evidence first: verify the rejected event shape on the current claude CLI, and that unreadable usage gates as not-ready."
   issue = 0
+
+  [[mission.task]]
+    id = "t-2a797f83"
+    title = "Implement one owned, usage-gated continuation after provider limit rejection with cancellation and synthetic acceptance"
+
+  [[mission.task]]
+    id = "t-6509ca56"
+    title = "Review explicit recovery of old-owner automatic intents after app exit; no silent takeover or foreign cancellation"
+
+  [[mission.comment]]
+    text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
+    at = "2026-10-28T08:01:33Z"
+
+  [[mission.comment]]
+    text = "Source review convicted a fail-closed app-lifetime limitation: quit does not await the asynchronous durable cancellation, so a surviving pending intent tied to the old app address can block a later episode for up to its existing 14-day expiry. It cannot deliver to the replacement instance. Keep relaunch adoption out of the live-recovery implementation; scheduling failure must remain visibly paused with manual recovery, and any later explicit recovery must preserve the original binding and audit. No owner data or real relaunch was used in this review."
+    at = "2026-10-28T09:12:29Z"
 
 [[mission]]
   id = "m-2e510977"

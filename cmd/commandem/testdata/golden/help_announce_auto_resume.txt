@@ -1,0 +1,8 @@
+App-facing local stage/check/release/cancel protocol. Reads one JSON object from stdin, never starts a chat session or sends a turn. Automatic continuation requires an exact owned tab/session/account binding and fresh usage observed after the reported reset, below 95 percent on every window. Unknown usage stays held. Manual deferred notes are unaffected. Terminal records clear the continuation body; inspect local outcomes with announce --history. Refused in unattended and plugin contexts.
+
+Usage:
+  commandem announce auto-resume [flags]
+
+Flags:
+  -h, --help   help for auto-resume
+      --json   Emit the versioned operation result as JSON.

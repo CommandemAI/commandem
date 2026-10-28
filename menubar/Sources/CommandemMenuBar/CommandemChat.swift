@@ -795,6 +795,17 @@ final class CommandemChat {
     // the proxy), dedupes the provider's repeated limit text, and knows when
     // it ends. Entered from an `error` event that ChatCapacityError
     // classifies; ended by the reset timer, an agent switch, or the user.
+    var limitResumeController: ChatLimitResumeController?
+    @ObservationIgnored private var limitResumeSpec: ChatLimitResumeSpec?
+    @ObservationIgnored private var limitResumeInternalLifecycle = false
+    @ObservationIgnored private var limitResumeControlsAutomaticReset = false
+    @ObservationIgnored private var limitResumeObservedAccount: String?
+    private var limitResumeDisclosureHoldStartedAt: Date?
+#if DEBUG
+    @ObservationIgnored var limitResumeClientForTesting: ChatLimitResumeClient?
+    @ObservationIgnored var limitResumeRestartForTesting: ((ChatLimitResumeSpec) -> Bool)?
+#endif
+
     struct QuotaHold: Equatable {
         var kind: ChatCapacityError.Kind
         var reason: String        // the provider's own first line, verbatim
@@ -2026,6 +2037,18 @@ final class CommandemChat {
             ChatTrace.note("START-SUPERSEDED \(project) expected=\(expectedGeneration) now=\(generation) via=\(lastStartCaller)")
             return
         }
+        if let intent = limitResumeSpec, !limitResumeInternalLifecycle {
+            // A passive pane reattachment must not start a parked provider.
+            // Explicit Stop/Reconnect clears the intent before calling start.
+            let sameTarget = project == intent.project && agent == intent.binding.agent
+                && Self.limitResumeAccount(account) == intent.binding.account
+                && (resume == intent.binding.sessionID || resume == "@latest")
+                && lastStartArgs?.model == model && lastStartArgs?.effort == effort
+                && lastStartArgs?.mode == mode && !fork
+            if sameTarget { return }
+            cancelLimitResume()
+        }
+        if quotaHold != nil, limitResumeControlsAutomaticReset, !limitResumeInternalLifecycle { return }
         guard process == nil else {
             // A start that arrives while a proxy is already live is a no-op;
             // tracing it shows duplicate-start races by name.
@@ -2754,6 +2777,7 @@ final class CommandemChat {
     enum AutoQuotaDisposition: Equatable { case notHandled, waiting, stopped }
 
     func handleAutoContinueQuotaReset(turnDidWork: Bool, now: Date = Date()) -> AutoQuotaDisposition {
+        if limitResumeSpec != nil || (quotaHold != nil && limitResumeControlsAutomaticReset) { return .waiting }
         guard rateLimit?.severity == .blocked,
               let resetAt = rateLimit?.resetsAt, resetAt > now else { return .notHandled }
         if autoContinueQuotaResetAt != nil { return .waiting } // duplicate event
@@ -2791,6 +2815,7 @@ final class CommandemChat {
     }
 
     func resumeAutoContinueAfterQuota() {
+        guard limitResumeSpec == nil, quotaHold == nil || !limitResumeControlsAutomaticReset else { return }
         guard autoContinueQuotaResetAt != nil else { return }
         autoContinueQuotaResumeItem?.cancel(); autoContinueQuotaResumeItem = nil
         autoContinueQuotaResetAt = nil
@@ -2924,6 +2949,7 @@ final class CommandemChat {
     @discardableResult
     func maybeAutoContinue(turnDidWork: Bool = true, resumedAfterQuota: Bool = false) -> Bool {
         idleNudgeItem?.cancel(); idleNudgeItem = nil
+        guard limitResumeSpec == nil, quotaHold == nil || !limitResumeControlsAutomaticReset else { return false }
         guard autoContinue, autoContinueRemaining > 0,
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
               process?.isRunning == true else { return false }
@@ -3573,6 +3599,8 @@ final class CommandemChat {
         defer { if !writeScheduled { transportReceipt?(false) } }
         if transportReceipt != nil && (!tierRouted || !canAcceptNamedAnnounce) { return }
         if !auto && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) {
+            cancelLimitResume() // a new instruction supersedes a generated continuation
+            limitResumeControlsAutomaticReset = false
             awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
         }
         if !tierRouted { beginTurnEvidence(auto: auto) }  // evidence only
@@ -3617,6 +3645,7 @@ final class CommandemChat {
             messages.append(message)
             adoptTurnEvidence(message.id)
             noteHeld(message.id)
+            scheduleHoldRelease() // explicit typed follow-up retains its existing reset choice
             return
         }
         // DISCONNECTED: the proxy is gone (a quota hold tore it down and the
@@ -4102,6 +4131,13 @@ final class CommandemChat {
     }
 
     func stop() {
+        if !limitResumeInternalLifecycle {
+            cancelLimitResume()
+            holdReleaseItem?.cancel(); holdReleaseItem = nil
+            if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+            wakeObserver = nil
+            limitResumeControlsAutomaticReset = false
+        }
         // Invalidate queued persistence before any busy/approval/privacy clear
         // can project teardown as a new state for this or a replacement row.
         laneLedgerBinding?.close()
@@ -4487,6 +4523,150 @@ final class CommandemChat {
     // still-queued message is now the active turn.
     // MARK: - Quota hold
 
+    private static func limitResumeAccount(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed.lowercased() == "default" ? "default" : trimmed
+    }
+
+    private func stageLimitResumeIfEligible(now: Date) {
+        guard let args = lastStartArgs, args.commandemPath != nil else { return }
+        // Automatic retries of real interrupted turns are no longer authorized
+        // by a clock alone, even if this episode is opted out or unreadable.
+        limitResumeControlsAutomaticReset = true
+        guard !isMentionTurn, transportDir == nil, !args.privacyMode.usesEphemeralRetention,
+              !KillSentinel.active, capabilityProvider == args.agent,
+              limitResumeObservedAccount == Self.limitResumeAccount(args.account),
+              limitResumeSpec == nil, heldSends.isEmpty, pendingResend == nil,
+              ["claude", "codex"].contains(args.agent),
+              let session = sessionID, !session.isEmpty,
+              let reset = quotaHold?.resetsAt, reset > now,
+              !registryProject.isEmpty, !registryPreferenceKey.isEmpty,
+              ChatLimitResumePrefs.enabled(for: registryPreferenceKey),
+              ProcessInfo.processInfo.environment["COMMANDEM_AGENT_RUN"] != "1",
+              ProcessInfo.processInfo.environment["COMMANDEM_PLUGIN"] != "1" else { return }
+        let formatter = ISO8601DateFormatter() // Unix-second provider resets; stable Go round trip.
+        let spec = ChatLimitResumeSpec(project: registryProject, preferenceKey: registryPreferenceKey,
+            binding: .init(episode: UUID().uuidString.lowercased(), ownerAddress: announceAddress,
+                sessionID: session, agent: args.agent, account: Self.limitResumeAccount(args.account),
+                rejectedAt: formatter.string(from: now), resetAt: formatter.string(from: reset)))
+        var client = ChatLimitResumeClient.live(commandemPath: args.commandemPath)
+#if DEBUG
+        if let injected = limitResumeClientForTesting { client = injected }
+#endif
+        let controller = ChatLimitResumeController(client: client) { [weak self] spec, _ in
+            self?.restartForLimitResume(spec) ?? false
+        }
+        limitResumeController = controller
+        limitResumeSpec = spec
+        limitResumeDisclosureHoldStartedAt = quotaHold?.startedAt
+        resumeContinuationPending = false
+        autoContinueQuotaResumeItem?.cancel(); autoContinueQuotaResumeItem = nil
+        autoContinueQuotaResetAt = nil
+        idleNudgeItem?.cancel(); idleNudgeItem = nil
+        Task { [weak self] in
+            await controller.stage(spec, now: now)
+            guard let self, self.limitResumeSpec == spec else { return }
+            if controller.pending == nil {
+                self.limitResumeSpec = nil
+                if self.quotaHold == nil, let issue = controller.cancellationIssue { self.notice = issue }
+            }
+        }
+    }
+
+    var limitResumeHoldDetail: String? {
+        guard let startedAt = limitResumeDisclosureHoldStartedAt,
+              quotaHold?.startedAt == startedAt else { return nil }
+        return limitResumeController?.cancellationIssue ?? limitResumeController?.schedulingIssue
+    }
+
+    func cancelLimitResume(disableForTab: Bool = false) {
+        if disableForTab, !registryPreferenceKey.isEmpty {
+            ChatLimitResumePrefs.setEnabled(false, for: registryPreferenceKey)
+        }
+        limitResumeSpec = nil // synchronous barrier before any queued callback can restart
+        limitResumeDisclosureHoldStartedAt = nil
+        guard let controller = limitResumeController else { return }
+        let hadPendingCancellation = controller.pending != nil
+        controller.clearSchedulingIssue()
+        Task { [weak self] in
+            await controller.cancel()
+            if hadPendingCancellation, let issue = controller.cancellationIssue { self?.notice = issue }
+        }
+    }
+
+    func matchesLimitResume(binding: ChatLimitResumeSpec.Binding, id: String) -> Bool {
+        guard let spec = limitResumeSpec, spec.binding == binding,
+              ChatLimitResumeID.forEpisode(binding.episode) == id,
+              registryProject == spec.project, registryPreferenceKey == spec.preferenceKey,
+              announceAddress == binding.ownerAddress,
+              (sessionID == binding.sessionID || (sessionID == nil && process?.isRunning == true
+                && requestedResume == binding.sessionID && namedAnnounceReadyGeneration != generation)),
+              let args = lastStartArgs, args.agent == binding.agent,
+              Self.limitResumeAccount(args.account) == binding.account,
+              !isMentionTurn, transportDir == nil, !incognitoActive,
+              !args.privacyMode.usesEphemeralRetention,
+              !KillSentinel.active,
+              capabilityProvider == nil || capabilityProvider == binding.agent,
+              ChatLimitResumePrefs.enabled(for: registryPreferenceKey) else { return false }
+        return true
+    }
+
+    private func restartForLimitResume(_ spec: ChatLimitResumeSpec) -> Bool {
+        let id = ChatLimitResumeID.forEpisode(spec.binding.episode)
+        guard matchesLimitResume(binding: spec.binding, id: id), let args = lastStartArgs,
+              heldSends.isEmpty, pendingResend == nil, pendingConfirm == nil,
+              pendingPlan == nil, process == nil else { return false }
+#if DEBUG
+        if let probe = limitResumeRestartForTesting { return probe(spec) }
+#endif
+        holdReleaseItem?.cancel(); holdReleaseItem = nil
+        quotaHold = nil
+        limitResumeInternalLifecycle = true
+        defer { limitResumeInternalLifecycle = false }
+        start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+              resume: spec.binding.sessionID, model: args.model, effort: args.effort,
+              agent: args.agent, account: args.account, workbench: args.workbench,
+              noSeed: args.noSeed, privacyMode: args.privacyMode)
+        // A generic relaunch continuation and restored unsent messages must not
+        // race the one audited mailbox attempt for this recovery.
+        resumeContinuationPending = false
+        pendingHeldDispatch = false
+        return process != nil
+    }
+
+    func tickLimitResume(now: Date) async {
+        guard let controller = limitResumeController, let spec = limitResumeSpec else { return }
+        let id = ChatLimitResumeID.forEpisode(spec.binding.episode)
+        guard matchesLimitResume(binding: spec.binding, id: id) else { cancelLimitResume(); return }
+        await controller.tick(now: now)
+        guard limitResumeSpec == spec else { return }
+        if controller.pending == nil {
+            limitResumeSpec = nil
+            if quotaHold == nil, let issue = controller.cancellationIssue { notice = issue }
+            return
+        }
+        if namedAnnounceReadyGeneration == generation, canAcceptNamedAnnounce {
+            await controller.providerReady(spec: spec, id: id, lastAssistant: nil)
+        }
+    }
+
+    func mayDeliverLimitResume(binding: ChatLimitResumeSpec.Binding, id: String) async -> Bool {
+        guard matchesLimitResume(binding: binding, id: id), let spec = limitResumeSpec,
+              let controller = limitResumeController, canAcceptNamedAnnounce,
+              capabilityProvider == binding.agent,
+              limitResumeObservedAccount == binding.account,
+              sessionID == binding.sessionID else { return false }
+        let ready = await controller.mayDeliverNamed(spec: spec, id: id, now: Date())
+        return ready && matchesLimitResume(binding: binding, id: id) && canAcceptNamedAnnounce
+    }
+
+    func limitResumeAttemptClaimed(binding: ChatLimitResumeSpec.Binding, id: String) {
+        guard matchesLimitResume(binding: binding, id: id), let spec = limitResumeSpec else { return }
+        limitResumeController?.namedAttemptClaimed(spec: spec, id: id)
+        limitResumeSpec = nil
+        limitResumeControlsAutomaticReset = false
+    }
+
     // Enter (or extend) the hold for this provider-limit episode. The FIRST
     // limit response in an episode tears the proxy down: any turns the user
     // had already queued sit in claude's stdin and would otherwise drain one
@@ -4494,6 +4674,7 @@ final class CommandemChat {
     // copies" report. Their bubbles stay queued in the transcript; their text
     // moves to heldSends so release can deliver them in order.
     func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false, now: Date = Date()) {
+        let mayResume = kind == .limit && midTurn && !incognitoActive
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
         let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
         var farResetNotice: String? = nil
@@ -4521,6 +4702,7 @@ final class CommandemChat {
         }
         lastError = nil   // the hold banner is the one surface for this
         notice = farResetNotice
+        if mayResume { stageLimitResumeIfEligible(now: now) }
         scheduleHoldRelease()
     }
 
@@ -4547,7 +4729,10 @@ final class CommandemChat {
         // itself persists on disk and resumes by id at release.
         if process != nil {
             let keep = quotaHold
+            let wasInternal = limitResumeInternalLifecycle
+            limitResumeInternalLifecycle = true
             stop()
+            limitResumeInternalLifecycle = wasInternal
             quotaHold = keep
         }
     }
@@ -4563,6 +4748,7 @@ final class CommandemChat {
     // resuming a paused countdown.
     private func scheduleHoldRelease() {
         holdReleaseItem?.cancel(); holdReleaseItem = nil
+        guard limitResumeSpec == nil else { return } // usage gate owns this episode
         guard let h = quotaHold, let at = h.resetsAt else { return }
         let item = DispatchWorkItem { [weak self] in
             self?.holdReleaseItem = nil
@@ -4600,6 +4786,8 @@ final class CommandemChat {
     // is only the reply that was already in flight, so it always resumes
     // rather than stranding it at the passive notice.
     private func fireHoldRelease() {
+        guard limitResumeSpec == nil else { return }
+        if limitResumeControlsAutomaticReset && heldSends.isEmpty { return }
         guard let cur = quotaHold else { return }
         if cur.sendAtReset || (cur.midTurn && heldSends.isEmpty) {
             releaseQuotaHold(dispatch: true)
@@ -4628,6 +4816,10 @@ final class CommandemChat {
     // task is already in the session's history, so this sends a
     // continuation, never the original prompt again.
     func releaseQuotaHold(dispatch: Bool) {
+        if !limitResumeInternalLifecycle {
+            cancelLimitResume()
+            limitResumeControlsAutomaticReset = false
+        }
         holdReleaseItem?.cancel(); holdReleaseItem = nil
         let wasMidTurn = quotaHold?.midTurn == true
         quotaHold = nil
@@ -4673,6 +4865,8 @@ final class CommandemChat {
     // An agent switch is the pane's job (it owns the agent binding and the
     // restart); it calls this so the held messages ride the new session.
     func prepareHeldDispatchAfterSwitch() {
+        cancelLimitResume()
+        limitResumeControlsAutomaticReset = false
         holdReleaseItem?.cancel(); holdReleaseItem = nil
         quotaHold = nil
         notice = nil
@@ -4934,6 +5128,7 @@ final class CommandemChat {
         case "hello":
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
+            limitResumeObservedAccount = ev.account.map(Self.limitResumeAccount)
             incognitoActive = ev.incognito ?? false
             // A hello describes THIS process spawn. Absence clears an older
             // badge but remains unknown; only an explicit reason is rendered.
@@ -4952,6 +5147,17 @@ final class CommandemChat {
             }
             connected = true
             lastError = nil
+            if let intent = limitResumeSpec,
+               ev.provider != intent.binding.agent || ev.resumed != intent.binding.sessionID
+                || limitResumeObservedAccount != intent.binding.account {
+                // Automatic recovery must never degrade to a fresh or different
+                // provider conversation through the generic resume fallback.
+                cancelLimitResume()
+                resumeContinuationPending = false
+                notice = "Automatic resume stopped because the same provider conversation could not be confirmed. Reconnect manually to continue."
+                stop()
+                return
+            }
             // An oversized pick is skipped (skipped_resume) or followed to its
             // recorded continuation (resumed != requested) BY POLICY, not by
             // failure: retrying it only spawned a second fresh session and
@@ -5039,8 +5245,11 @@ final class CommandemChat {
             // which is safe). One-shot -- clears the flag immediately.
             if resumeContinuationPending {
                 resumeContinuationPending = false
+                let continuationGeneration = generation
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                     guard let self, self.autoContinue, self.autoContinueRemaining > 0,
+                          self.generation == continuationGeneration,
+                          self.limitResumeSpec == nil, !self.limitResumeControlsAutomaticReset,
                           self.process?.isRunning == true, self.pendingConfirm == nil,
                           self.pendingPlan == nil, self.flaggedTurn == nil,
                           !KillSentinel.active, // respect the kill brake on restart
@@ -5123,7 +5332,7 @@ final class CommandemChat {
             // model switch, or an edit-rewind): the proxy just restarted
             // (resuming the session), so deliver the message now that it's
             // ready -- carrying any images that were attached to it.
-            if privacyReadySuppressionGeneration != generation,
+            if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation,
                let resend = pendingResend, !resend.isEmpty {
                 pendingResend = nil
                 let roadmapRef = pendingResendRoadmapRef
@@ -5137,7 +5346,7 @@ final class CommandemChat {
                 send(resend, images: imgs, wire: routedWire, roadmapRef: roadmapRef,
                      tierRouted: routed)
             }
-            if privacyReadySuppressionGeneration != generation, pendingHeldDispatch {
+            if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation, pendingHeldDispatch {
                 pendingHeldDispatch = false
                 dispatchHeldSends()
             }
@@ -5146,7 +5355,7 @@ final class CommandemChat {
             // genuinely live, so restore it per ChatLifecyclePrefs
             // .resumeUnsent. No-ops when nothing was persisted, or when
             // something from THIS session (above) already claimed the slot.
-            if privacyReadySuppressionGeneration != generation {
+            if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation {
                 applyRestoredUnsentIfAny()
             }
             // A crash (kill -9 / OS-killed wedge / power loss) may have left
@@ -5586,6 +5795,15 @@ final class CommandemChat {
                 type: ev.rateType ?? "",
                 resetsAt: ev.resetsAt.flatMap { eventTSFormatter.date(from: $0) },
                 overage: ev.overage ?? false)
+            if st == "rejected", busy || quotaHold?.midTurn == true {
+                let interrupted = busy || quotaHold?.midTurn == true
+                loading = false
+                streamingBuf = ""; thinkingBuf = ""; flushRender()
+                busy = false
+                pendingConfirm = nil
+                clearSteering()
+                enterQuotaHold(kind: .limit, raw: "Provider usage limit reached.", midTurn: interrupted)
+            }
         default:
             break
         }
@@ -5759,6 +5977,7 @@ final class CommandemChat {
     func setPreloadedSIDForTesting(_ s: String?) { preloadedSID = s }
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }
+    func fireLimitResetForTesting() { fireHoldRelease() }
     func reconcileHistoryForTesting() { reconcileHistory() }
     // The real spawned process's pid, so a test can prove a tab move never
     // stops/restarts the provider (the design doc's "process remain attached
@@ -5770,9 +5989,10 @@ final class CommandemChat {
     // restart-with-resume path of releaseQuotaHold/resumeInterruptedTurn
     // synchronously with no real subprocess.
     func setLastStartArgsForTesting(commandemPath: String? = nil, project: String = "test-project",
-                                     agent: String = "claude", privacyMode: PrivacyMode = .standard) {
+                                     agent: String = "claude", privacyMode: PrivacyMode = .standard,
+                                     account: String = "default") {
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
-                                  model: "", effort: "", agent: agent, account: "default",
+                                  model: "", effort: "", agent: agent, account: account,
                                   workbench: false, noSeed: false, privacyMode: privacyMode)
     }
 #endif
@@ -6790,6 +7010,13 @@ extension CommandemChat {
         self.transportDir = transportDir
         self.stdin = stdin
         self.stdoutRead = stdoutRead
+    }
+    // Finite local stdin receiver for the automatic named-mailbox pipeline.
+    // Preserve production's refusal to deliver automatic notes to unix-v1.
+    func testSeedLimitResumeStdioProcess(_ process: Process, stdin: FileHandle) {
+        self.process = process
+        self.stdin = stdin
+        self.transportDir = nil
     }
     var testTransportDir: String? { transportDir }
     var testProcessIsSet: Bool { process != nil }

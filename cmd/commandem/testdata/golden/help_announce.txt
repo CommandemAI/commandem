@@ -58,6 +58,7 @@ Usage:
   commandem announce [command]
 
 Available Commands:
+  auto-resume      Manage one owned tab's usage-gated continuation using a bounded JSON request on stdin.
   name             Manage permanent local names for exact chat tabs.
   release-deferred Check every held `--when` note's gate and release the ready ones into the named mailbox.
 

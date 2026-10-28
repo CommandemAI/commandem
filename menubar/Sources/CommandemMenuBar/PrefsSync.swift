@@ -3,11 +3,13 @@ import Foundation
 // PrefsSync unifies app-side preference mirrors with the CLI's
 // settings.toml -- previously separate stores for ONE preference that never
 // talked (the customizability audit's split-brain findings, fixed on the
-// owner's call: "they should be in sync"). Two prefs ride it today:
+// owner's call: "they should be in sync"). Preference mirrors include:
 //   - default_mode  <-> the app's default chat mode (two-way; see below)
 //   - focus_window  ->  the "working ... ago" marker window (read-only:
 //     the app has no UI to set it, so there is nothing to write back;
 //     `commandem prefs focus_window 2h` is the authoring surface)
+//   - auto_resume_after_limit -> the acknowledged chat-resume mirror; its
+//     Settings autosave writes TOML first, then explicitly acknowledges here.
 //
 // Direction of truth follows the settings.toml doctrine (the `commandem
 // model` precedent: TOML is what BOTH the shell and the GUI can see; a GUI
@@ -112,6 +114,7 @@ final class PrefsSync {
             let snoozeDuration: String?
             let agent: String?
             let directiveSync: String?
+            let autoResumeAfterLimit: Bool?
         }
         let settings: Settings
         enum CodingKeys: String, CodingKey { case settings }
@@ -164,6 +167,8 @@ final class PrefsSync {
             let dec = JSONDecoder()
             dec.keyDecodingStrategy = .convertFromSnakeCase
             guard let env = try? dec.decode(Envelope.self, from: d) else { return }
+            adoptLaunchAutoResumeAfterLimit(env.settings.autoResumeAfterLimit,
+                                           expectedRevision: expectedRevision)
             if let widgets = env.settings.homeWidgets, !widgets.isEmpty {
                 let encoded = HomeLayout(encoded: widgets).normalized().encoded
                 if UserDefaults.standard.string(forKey: HomeLayout.key) != encoded {
@@ -214,6 +219,34 @@ final class PrefsSync {
             return
         }
     }
+
+    // The Settings toggle captures this ticket before awaiting its CLI write.
+    // A newer accepted raw-settings save must retire the older completion too.
+    var autoResumeAfterLimitRevision: UInt64 { savedSettingsRevision }
+
+    @discardableResult
+    func adoptLaunchAutoResumeAfterLimit(_ configured: Bool?, expectedRevision: UInt64,
+                                        defaults: UserDefaults = .standard) -> Bool {
+        guard expectedRevision == savedSettingsRevision else { return false }
+        let wanted = configured ?? true
+        if (defaults.object(forKey: ChatLimitResumePrefs.defaultKey) as? Bool ?? true) != wanted {
+            defaults.set(wanted, forKey: ChatLimitResumePrefs.defaultKey)
+        }
+        return true
+    }
+
+    // Called only after the canonical CLI write acknowledged success. Never
+    // echo mirror changes back into TOML through the defaults observer.
+    @discardableResult
+    func acknowledgeAutoResumeAfterLimit(_ enabled: Bool, expectedRevision: UInt64,
+                                         defaults: UserDefaults = .standard) -> Bool {
+        guard expectedRevision == savedSettingsRevision else { return false }
+        savedSettingsRevision &+= 1
+        if (defaults.object(forKey: ChatLimitResumePrefs.defaultKey) as? Bool ?? true) != enabled {
+            defaults.set(enabled, forKey: ChatLimitResumePrefs.defaultKey)
+        }
+        return true
+    }
 }
 // External proposal only; no compile, native execution or production copy.
 // No explicit CLI, provider or session action is added here. Changed mirrors may
@@ -244,6 +277,7 @@ fileprivate struct SavedSettingsFields: Decodable {
     let autonomy: String?
     let chatAllowOverride: Bool?
     let powerMode: Bool?
+    let autoResumeAfterLimit: Bool?
 }
 fileprivate struct SavedSettingsWire: Decodable { let settings: SavedSettingsFields }
 
@@ -348,6 +382,7 @@ extension PrefsSync {
         let autonomyChanged = configured(prior.autonomy) != configured(next.autonomy)
         let overrideChanged = (prior.chatAllowOverride ?? false) != (next.chatAllowOverride ?? false)
         let powerChanged = (prior.powerMode ?? false) != (next.powerMode ?? false)
+        let autoResumeChanged = (prior.autoResumeAfterLimit ?? true) != (next.autoResumeAfterLimit ?? true)
         let focus: TimeInterval?
         if focusChanged {
             if let raw = configured(next.focusWindow) {
@@ -401,6 +436,10 @@ extension PrefsSync {
         }
         if overrideChanged, defaults.bool(forKey: "commandem.chatAllowOverride") != (next.chatAllowOverride ?? false) {
             writes.append(Write(key: "commandem.chatAllowOverride", value: next.chatAllowOverride ?? false))
+        }
+        if autoResumeChanged,
+           (defaults.object(forKey: ChatLimitResumePrefs.defaultKey) as? Bool ?? true) != (next.autoResumeAfterLimit ?? true) {
+            writes.append(Write(key: ChatLimitResumePrefs.defaultKey, value: next.autoResumeAfterLimit ?? true))
         }
         // Complete typed preparation succeeded. Even a comment-only accepted save
         // retires an earlier queued/in-flight launch read without mirror writes.

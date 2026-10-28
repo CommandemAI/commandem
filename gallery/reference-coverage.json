@@ -3050,6 +3050,24 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsAppearanceTextPersistence.swift"
       },
       "target": "reference-preferences.html#text-preference-reset"
+    },
+    "control:ChatLimitResumeSettings:Toggle:Resume chats after a limit resets": {
+      "evidence": {
+        "kind": "control",
+        "key": "Resume chats after a limit resets",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/ChatLimitResumeSettings.swift"
+      },
+      "target": "reference-preferences.html#chat-limit-auto-resume-toggle"
+    },
+    "control:SettingsAutosaveStatus:Button:Retry": {
+      "evidence": {
+        "kind": "control",
+        "key": "Retry",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsAutosaveStatus.swift"
+      },
+      "target": "reference-preferences.html#settings-autosave-retry"
     }
   }
 }

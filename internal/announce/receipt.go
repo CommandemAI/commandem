@@ -44,7 +44,7 @@ const (
 
 func (o Outcome) valid() bool {
 	switch o {
-	case OutcomeStored, OutcomeUncertain, OutcomeDelivered, OutcomeDrafted, OutcomeSkipped, OutcomeExpired:
+	case OutcomeStored, OutcomeUncertain, OutcomeDelivered, OutcomeDrafted, OutcomeSkipped, OutcomeExpired, OutcomeCancelled:
 		return true
 	default:
 		return false
@@ -66,7 +66,7 @@ const (
 
 func (r ReceiptReason) valid() bool {
 	switch r {
-	case ReasonNamedMailboxStored, ReasonNamedDeliveryUncertain, ReasonLiveLaneAccepted, ReasonPendingNoteSaved, ReasonNoMatchingLiveLane, ReasonDeliveryWindowExpired:
+	case ReasonNamedMailboxStored, ReasonNamedDeliveryUncertain, ReasonLiveLaneAccepted, ReasonPendingNoteSaved, ReasonNoMatchingLiveLane, ReasonDeliveryWindowExpired, ReasonAutoResumeCancelled:
 		return true
 	default:
 		return false
@@ -190,7 +190,7 @@ func validateReceipt(r Receipt) error {
 	}
 	if r.LaneName != "" {
 		if !ValidName(r.LaneName) || r.To != "@"+r.LaneName || r.DraftRequested ||
-			(r.Outcome != OutcomeStored && r.Outcome != OutcomeUncertain && r.Outcome != OutcomeDelivered && r.Outcome != OutcomeExpired) ||
+			(r.Outcome != OutcomeStored && r.Outcome != OutcomeUncertain && r.Outcome != OutcomeDelivered && r.Outcome != OutcomeExpired && r.Outcome != OutcomeCancelled) ||
 			(r.Outcome == OutcomeDelivered && r.MatchingLanes != 1) ||
 			(r.Outcome == OutcomeExpired && r.MatchingLanes != 0) {
 			return errors.New("named receipt has invalid lane binding or outcome")
@@ -207,6 +207,10 @@ func validateReceipt(r Receipt) error {
 		}
 	}
 	switch r.Outcome {
+	case OutcomeCancelled:
+		if r.LaneName == "" || r.Reason != ReasonAutoResumeCancelled || r.MatchingLanes != 0 || r.ResolvedAt.Before(r.StagedAt) {
+			return errors.New("cancelled receipt requires a named automatic resume cancellation")
+		}
 	case OutcomeUncertain:
 		if r.Reason != ReasonNamedDeliveryUncertain || r.MatchingLanes != 0 || r.ResolvedAt.Before(r.StagedAt) {
 			return errors.New("uncertain named receipt needs an uncertainty reason, timestamp, and zero accepted lanes")
@@ -342,6 +346,8 @@ func ListReceipts(limit int) ([]Receipt, error) {
 // time. The persisted receipt stays content-free and cannot capture raw errors.
 func ReceiptSummary(r Receipt) string {
 	switch r.Reason {
+	case ReasonAutoResumeCancelled:
+		return "automatic resume cancelled"
 	case ReasonNamedMailboxStored:
 		return "named lane offline; note retained in its local mailbox"
 	case ReasonNamedDeliveryUncertain:

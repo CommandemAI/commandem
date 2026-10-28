@@ -110,7 +110,11 @@ type Preferences struct {
 	// Empty means "commandem". Seeds COMMANDEM_CHAT_RESUME_PICK via ApplyEnv;
 	// an explicit env var still wins.
 	ChatResumePick string `json:"chat_resume_pick,omitempty" toml:"chat_resume_pick,omitempty"`
-	NtfyTopic      string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
+	// AutoResumeAfterLimit controls resuming an interrupted chat after its
+	// limit reset has been confirmed. Nil inherits the built-in on default;
+	// a pointer preserves an explicit false through JSON and TOML round trips.
+	AutoResumeAfterLimit *bool  `json:"auto_resume_after_limit,omitempty" toml:"auto_resume_after_limit,omitempty"`
+	NtfyTopic            string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// SlackWebhookURL is a REFERENCE to the Slack Incoming Webhook URL, never
 	// the URL itself: `file:<absolute path>` or `keychain:<item>`. A webhook
 	// URL is a bearer secret (anyone holding it can post to the channel), and
@@ -820,6 +824,15 @@ func savePreferencesLocked(path string, p Preferences) error {
 			lines = tomledit.SetKey(lines, "attention_exclude_tags", "["+strings.Join(encoded, ", ")+"]")
 		}
 	}
+	// A missing key inherits on, so false must remain an explicit value.
+	// The ordinary bool writer below removes false and cannot represent this.
+	if !equalBoolPointers(p.AutoResumeAfterLimit, cur.AutoResumeAfterLimit) {
+		if p.AutoResumeAfterLimit == nil {
+			lines = tomledit.RemoveKey(lines, "auto_resume_after_limit")
+		} else {
+			lines = tomledit.SetKey(lines, "auto_resume_after_limit", strconv.FormatBool(*p.AutoResumeAfterLimit))
+		}
+	}
 	// BOOL keys had NO writer at all: `prefs power_mode true` reported
 	// success, wrote nothing, and read back "(not set)" -- the silent
 	// non-persistence behind "power mode enabled but still denied"
@@ -949,6 +962,10 @@ func savePreferencesLocked(path string, p Preferences) error {
 		return errors.New("refusing to update max_fanout: settings key spelling cannot be safely edited; use prefs --edit to remove the root max_fanout key, then retry.")
 	}
 
+	if !equalBoolPointers(check.AutoResumeAfterLimit, p.AutoResumeAfterLimit) {
+		return errors.New("refusing to update auto_resume_after_limit: settings key spelling cannot be safely edited; use prefs --edit to remove the root auto_resume_after_limit key, then retry.")
+	}
+
 	var buf bytes.Buffer
 	buf.WriteString(out)
 	// Inline WriteAtomic logic to avoid an import cycle (store imports
@@ -983,6 +1000,12 @@ func equalBoolPointers(a, b *bool) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
+}
+
+// AutoResumeAfterLimitEnabled resolves the canonical preference without
+// collapsing an explicit false into the built-in on default.
+func (p Preferences) AutoResumeAfterLimitEnabled() bool {
+	return p.AutoResumeAfterLimit == nil || *p.AutoResumeAfterLimit
 }
 
 // DefaultModeOr returns the preference's DefaultMode if non-empty,

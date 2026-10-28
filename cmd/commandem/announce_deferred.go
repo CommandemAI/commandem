@@ -78,6 +78,7 @@ func cmdAnnounceNamedDeferred(cmd *cobra.Command, binding announce.NameBinding, 
 // `name`, it is a subcommand (not a mode flag) because it is its own
 // action, not a display mode of the parent verb.
 func withAnnounceDeferred(parent *cobra.Command) *cobra.Command {
+	withAnnounceAutoResume(parent)
 	parent.AddCommand(withLong(leafCobra("release-deferred",
 		"Check every held `--when` note's gate and release the ready ones into the named mailbox.",
 		func(fs *pflag.FlagSet) {

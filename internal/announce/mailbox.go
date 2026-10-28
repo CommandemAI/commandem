@@ -28,20 +28,21 @@ const (
 // Uncertain is persisted without payload before dispatch. It reserves the
 // recipient but proves neither a pipe write nor acceptance, and cannot replay.
 type NamedRecord struct {
-	SchemaVersion    int        `json:"schema_version"`
-	ID               string     `json:"id"`
-	Name             string     `json:"name"`
-	Project          string     `json:"project"`
-	PreferenceKey    string     `json:"preference_key"`
-	Message          string     `json:"message,omitempty"`
-	From             string     `json:"from,omitempty"`
-	FromProject      string     `json:"from_project,omitempty"`
-	Options          []string   `json:"options,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	ExpiresAt        time.Time  `json:"expires_at"`
-	Outcome          Outcome    `json:"outcome"`
-	ResolvedAt       *time.Time `json:"resolved_at,omitempty"`
-	RecipientAddress string     `json:"recipient_address,omitempty"`
+	AutoResume       *AutoResumeBinding `json:"auto_resume,omitempty"`
+	SchemaVersion    int                `json:"schema_version"`
+	ID               string             `json:"id"`
+	Name             string             `json:"name"`
+	Project          string             `json:"project"`
+	PreferenceKey    string             `json:"preference_key"`
+	Message          string             `json:"message,omitempty"`
+	From             string             `json:"from,omitempty"`
+	FromProject      string             `json:"from_project,omitempty"`
+	Options          []string           `json:"options,omitempty"`
+	CreatedAt        time.Time          `json:"created_at"`
+	ExpiresAt        time.Time          `json:"expires_at"`
+	Outcome          Outcome            `json:"outcome"`
+	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
+	RecipientAddress string             `json:"recipient_address,omitempty"`
 }
 
 func NamedDir() string { return support.Path("announce_named") }
@@ -75,43 +76,40 @@ func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
 		return NamedRecord{}, errors.New("announce: named note exceeds record size limit")
 	}
 	dir := NamedDir()
-	if dir == "" {
-		return NamedRecord{}, errors.New("announce: support directory unavailable")
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return NamedRecord{}, err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil || !namedDirectorySafe(info) {
-		return NamedRecord{}, errors.New("announce: named mailbox is not a private owned directory")
-	}
-	// Native terminal writes use the same brief lock; it is never held while
-	// sending a turn, and file-local atomic replacement remains necessary.
-	release, err := namedLock(filepath.Join(dir, ".mailbox.lck"))
+	unlock, err := autoMailboxLock(dir)
 	if err != nil {
 		return NamedRecord{}, err
 	}
-	defer release()
+	defer unlock()
 	records, err := listNamed(dir)
 	if err != nil {
 		return NamedRecord{}, err
 	}
+	if err := stageNamedRecordLocked(n, records, now); err != nil {
+		return NamedRecord{}, err
+	}
+	return n, nil
+}
+
+// Shared insertion core for ordinary StageNamed and schema-2 automatic resume.
+// Caller holds announce_named/.mailbox.lck; native claim/cancel uses this lock.
+func stageNamedRecordLocked(n NamedRecord, records []NamedRecord, now time.Time) error {
+	if err := ValidateNamedRecord(n); err != nil {
+		return err
+	}
 	stored := 0
 	for _, old := range records {
 		if old.ID == n.ID {
-			return NamedRecord{}, errors.New("announce: named note id already exists")
+			return errors.New("announce: named note id already exists")
 		}
 		if old.Outcome == OutcomeStored && now.Before(old.ExpiresAt) {
 			stored++
 		}
 	}
 	if len(records) >= MaxNamedRecords || stored >= MaxNamedStored {
-		return NamedRecord{}, errors.New("announce: named mailbox capacity reached")
+		return errors.New("announce: named mailbox capacity reached")
 	}
-	if err := namedWriteAtomic(filepath.Join(dir, n.ID+".json"), data); err != nil {
-		return NamedRecord{}, err
-	}
-	return n, nil
+	return writeAutoJSON(NamedDir(), n.ID, n, MaxNamedRecordBytes)
 }
 
 // ListNamed is bounded and read-only. Invalid siblings fail closed rather than
@@ -187,7 +185,7 @@ func listNamed(dir string) ([]NamedRecord, error) {
 }
 
 func ValidateNamedRecord(n NamedRecord) error {
-	if n.SchemaVersion != NamedSchemaVersion || !validBoundedToken(n.ID, maxReceiptIDBytes) || !ValidName(n.Name) ||
+	if !validNamedSchema(n) || !validBoundedToken(n.ID, maxReceiptIDBytes) || !ValidName(n.Name) ||
 		!validPreferenceKey(n.Project, n.PreferenceKey) || n.CreatedAt.IsZero() || !n.ExpiresAt.Equal(n.CreatedAt.Add(NamedTTL)) {
 		return errors.New("announce: invalid named note identity or expiry")
 	}
@@ -207,9 +205,15 @@ func ValidateNamedRecord(n NamedRecord) error {
 				return errors.New("announce: invalid named note reply option")
 			}
 		}
-	case OutcomeUncertain, OutcomeDelivered, OutcomeExpired:
+	case OutcomeUncertain, OutcomeDelivered, OutcomeExpired, OutcomeCancelled:
 		if n.Message != "" || len(n.Options) != 0 || n.ResolvedAt == nil || n.ResolvedAt.IsZero() || n.ResolvedAt.Before(n.CreatedAt) {
 			return errors.New("announce: terminal named note must clear body and record resolution")
+		}
+		if n.Outcome == OutcomeCancelled && (n.AutoResume == nil || n.RecipientAddress != "") {
+			return errors.New("announce: cancelled outcome requires an unclaimed automatic resume")
+		}
+		if n.AutoResume != nil && (n.Outcome == OutcomeUncertain || n.Outcome == OutcomeDelivered) && n.RecipientAddress != n.AutoResume.OwnerAddress {
+			return errors.New("announce: automatic resume recipient differs from its captured owner")
 		}
 		// Admission checks expiry before send. This timestamp observes later
 		// persistence, which can legitimately cross the expiry boundary.
@@ -249,6 +253,8 @@ func NamedReceipts(now time.Time) ([]Receipt, error) {
 			r.ResolvedAt = *n.ResolvedAt
 			if n.Outcome == OutcomeUncertain {
 				r.Reason = ReasonNamedDeliveryUncertain
+			} else if n.Outcome == OutcomeCancelled {
+				r.Reason = ReasonAutoResumeCancelled
 			} else if n.Outcome == OutcomeDelivered {
 				r.Reason = ReasonLiveLaneAccepted
 				r.MatchingLanes = 1
