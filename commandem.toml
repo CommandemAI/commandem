@@ -18235,6 +18235,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-10-28T08:13:20Z"
 
   [[mission.task]]
+    id = "t-cbc83028"
+    title = "Migrate only Antigravity picker discovery to generated passive declarations while preserving parser, overlays and observation ownership."
+
+  [[mission.task]]
+    id = "t-cbc84028"
+    title = "Replace three slash-only Claude session fixture encoders with canonical path encoding; hyphen versus underscore controls reproduce the four existing CLI failures."
+
+  [[mission.task]]
+    id = "t-cbc85028"
+    title = "Qualify the pre-existing full-suite WindowReuse interruption before accepting the catalog-picker merge; retain scoped green and incomplete full runs separately."
+
+  [[mission.comment]]
+    text = "Antigravity picker declaration-first candidate is SOURCE_READY, not landed: actual baseline existing parser PASS plus sole passive-first assertion RED; matched16 declaration and78 affected tests PASS, independent runtime/fixture reviews CLEAR, Release build PASS,391 offscreen PNGs rendered with two AGY captures inspected, actual focused-hook discrimination PASS. Parser/default/custom/alias/order/hidden behavior, cooldown/singleflight and setup/account paths preserved. Full unfiltered run1 has4670 PASS93explicit SKIP1mailbox receipt assertion plus a WindowReuse START without terminal; unchanged43 mailbox/window tests PASS in isolation. One preregistered unchanged full repeat again stops at the same WindowReuse method without terminal (mailbox passes), so full acceptance stays UNQUALIFIED; no window/mailbox runtime fix guessed. Separate Go push failure was reproducibly due underscore temp roots and three slash-only Claude fixture encoders; restoring documented hex-root producer preserves all hooks/tests, and unit2 normal full-Go retry passed. Record pending t-cbc84028 and t-cbc85028; original capability Mission and picker task stay open pending merge decision."
+    at = "2026-10-28T09:06:06Z"
+
+  [[mission.task]]
     id = "t-cbc81028"
     title = "Expose passive built-in model declarations through versioned clis catalog JSON with real no-probe discrimination and generated contracts; migrate generator and picker separately."
     done = true

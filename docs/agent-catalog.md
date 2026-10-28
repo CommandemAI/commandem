@@ -2,8 +2,9 @@
 
 Adding an agent currently requires edits across several independent picker,
 setup and chat lists. Mission `m-b4e341f6` moves these surfaces toward one Go
-declaration, one consumer at a time. This first unit exposes model metadata;
-it does not migrate the desktop picker or approval notices yet.
+declaration, one consumer at a time. The passive catalog exposes model metadata;
+the first desktop consumer uses it only for Antigravity picker discovery.
+Approval notices and other consumer migrations remain separate.
 
 `commandem clis --catalog --json` emits an object with `schema_version: 1`
 and a named `catalog` array. Entries have `id`, `label`, and `models` with
@@ -37,3 +38,27 @@ make that same test fail. Startup controls use synthetic dotenv/preferences
 with ordinary startup as the healthy opposite. Contract generation and drift
 checks verify the payload shape; provider availability and a live picker are
 outside this unit's acceptance.
+
+## First desktop consumer
+
+The generated `AgentCatalogContract` wire client is consumed by the Antigravity
+picker's existing refresh owner. An accepted refresh first reads
+`clis --catalog --json`, then uses the selected entry's declared discovery argv.
+The consumer accepts only the exact read-only `model --agent ID --json` shape,
+a supported schema, unique bounded IDs and bounded declaration contents.
+Missing or invalid metadata, an older CLI refusal, cancellation or a newer
+observation prevents discovery; it does not fall back to a Swift command list.
+The metadata byte bound applies after capture, not to transport buffering.
+
+The existing provider-result parser, selected/custom/default models, labels,
+alias/order/hidden overlays, single-flight owner and cooldown are retained.
+Each await checks the observation ticket before continuing or publishing.
+Setup and Account & sign-in keep their independent explicit check commands;
+this migration does not unify those paths or certify sign-in or entitlement.
+
+The picker baseline admitted an existing healthy parser and produced one named
+passive-first failure before implementation. Injected two-stage tests cover
+accepted discovery, valid oversized versus small metadata, missing/foreign/
+duplicated/null declarations, forbidden routes, old-CLI refusal, cancellation
+and stale observations. These are component routing tests, not live-provider
+or window-level approval evidence.

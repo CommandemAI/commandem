@@ -73,6 +73,7 @@ let package = Package(
             name: "CommandemMenuBar",
             dependencies: [
                 .product(name: "ProjectNewsContract", package: "contract"),
+                .product(name: "AgentCatalogContract", package: "contract"),
                 "PlanningSyncContract",
                 "CollaborationSyncContract",
                 "GestureContract",
