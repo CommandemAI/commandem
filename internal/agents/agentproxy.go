@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/Scarcrux/commandem/internal/agentspec"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -264,12 +265,13 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		capabilities = append(capabilities, "steer")
 	}
 	if agent.Name() == "antigravity" {
-		text := "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary."
+		spec, _ := agentspec.Lookup("antigravity")
+		text := spec.SessionNotices.NativePermissions
 		switch {
 		case AntigravityApprovalEnabled(opts):
-			text = "Antigravity approvals are live: Commandem installed a PreToolUse hook into .agents/hooks.json and runs this turn with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls show an approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted here (no override is wired for Antigravity). Plan mode stays a planning instruction, not a read-only boundary."
+			text = spec.SessionNotices.HookDelegated
 		case opts.Mode == "bypassPermissions":
-			text = "Antigravity Full access is active: its native --dangerously-skip-permissions mode auto-approves every tool and disables the terminal sandbox. Live approval cards and shared project grants are unavailable."
+			text = spec.SessionNotices.NativeFullAccess
 		}
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 	}

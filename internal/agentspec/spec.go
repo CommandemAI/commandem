@@ -30,13 +30,25 @@ type ModelCatalog struct {
 	EffortLevels []string
 }
 
-// Spec is a built-in agent's passive model declaration. Custom API and ACP
+// SessionNotices is contextual session-start explanation copy. The caller
+// chooses text from its existing runtime predicates; text does not arm hooks,
+// confer authorization, or certify a provider's installed capabilities.
+// Scalar values are independently copied with Spec and stay outside public JSON.
+type SessionNotices struct {
+	NativePermissions string
+	HookDelegated     string
+	NativeFullAccess  string
+}
+
+// Spec is a built-in agent's passive model and explanation declaration.
+// Custom API and ACP
 // profiles remain owned by their existing dynamic registries. Runtime routing
 // and version-qualified evidence are intentionally not part of this projection.
 type Spec struct {
-	Name   string
-	Label  string
-	Models ModelCatalog
+	Name           string
+	Label          string
+	Models         ModelCatalog
+	SessionNotices SessionNotices `json:"-"`
 }
 
 // The order is stable presentation metadata, not a dispatch precedence rule.
@@ -69,6 +81,11 @@ var builtins = []Spec{
 		Models: ModelCatalog{
 			DiscoverCmd:  []string{"model", "--agent", "antigravity", "--json"},
 			EffortLevels: []string{"low", "medium", "high"},
+		},
+		SessionNotices: SessionNotices{
+			NativePermissions: "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary.",
+			HookDelegated:     "Antigravity approvals are live: Commandem installed a PreToolUse hook into .agents/hooks.json and runs this turn with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls show an approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted here (no override is wired for Antigravity). Plan mode stays a planning instruction, not a read-only boundary.",
+			NativeFullAccess:  "Antigravity Full access is active: its native --dangerously-skip-permissions mode auto-approves every tool and disables the terminal sandbox. Live approval cards and shared project grants are unavailable.",
 		},
 	},
 	{Name: "goose", Label: "Goose"},
