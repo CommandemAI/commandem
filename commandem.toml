@@ -18314,6 +18314,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Post-land AGY source documentation audit found one overlooked current-source sentence claiming missing paths do not force a card. Interrupted ONLY verified own push group after178.75s, retained -15/nofullGo grade, joined originalgroup empty and remote0c unchanged. Correct that sentence in a docs-only forward unit and rebind only assessment pin; no behavior, tests, App or CLI install change. The universalCLI remains27ab and cmd/internal Go trees stay identical. Prior181normal/race and original9 controls remain valid; one complete ordinaryfullGo push still pending."
     at = "2026-10-28T14:00:59Z"
 
+  [[mission.comment]]
+    text = "Normal final push R2 failed after608.82s: rawexit1/fullGoFAIL despite wrapper0, sole existing suggestion-metrics fixture missing metrics; remote0c unchanged, group joined. Source trace and actual3 clock controls convict fixture clock mismatch: fixed Sep28 events with real Journal.Now crossed30-day cutoff today. Aligned clock and exactcutoff preserve full funnel PASS; +1ns alone reproduces missingmetrics RED. Pair Journal.Now with existing fixed event/report time in bothsame-clock fixtures (Sep28 and analogousOct12), no production retention or assertion changes. Package normal/race identical73PASS, independent source/raw reviewCLEAR. Original interruptions/failures retained; normalcommit/land and complete ordinarypush still required."
+    at = "2026-10-28T14:23:37Z"
+
 [[mission]]
   id = "m-e3c0b923"
   design = "docs/design-agent-portability.md"

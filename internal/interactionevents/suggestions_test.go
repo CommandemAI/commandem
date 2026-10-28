@@ -96,8 +96,8 @@ func TestSuggestionMetricsKeepEligibilityAndOutcomesSeparate(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
 	path := filepath.Join(home, "events.jsonl")
-	journal := Journal{Path: path, MaxLines: 100}
 	now := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
+	journal := Journal{Path: path, MaxLines: 100, Now: func() time.Time { return now }}
 	appendEvent := func(envelope SuggestionEnvelope, stage string, observation SuggestionObservation) {
 		t.Helper()
 		observation.Stage = stage
@@ -168,8 +168,8 @@ func TestSuggestionFunnelIsProviderNeutralAcrossAgents(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
 	path := filepath.Join(home, "events.jsonl")
-	journal := Journal{Path: path, MaxLines: 100}
 	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	journal := Journal{Path: path, MaxLines: 100, Now: func() time.Time { return now }}
 	appendEvent := func(envelope SuggestionEnvelope, stage string, observation SuggestionObservation) {
 		t.Helper()
 		observation.Stage = stage
