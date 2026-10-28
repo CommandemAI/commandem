@@ -184,6 +184,12 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(ChatOptionsResponse{}),
 		},
 		{
+			ID:          "acp_presets",
+			Title:       "commandem ACP presets v1",
+			Description: "Passive custom-ACP launch recipes, not built-in dispatch or native qualification. Generated from internal/contract.ACPPresetsResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(ACPPresetsResponse{}),
+		},
+		{
 			ID:          "agent_catalog",
 			Title:       "commandem agent catalog v1",
 			Description: "Static built-in agent declarations with ordered model hints and discovery argv; not runtime capability or installation status. Generated from internal/contract.AgentCatalogResponse; do not hand-edit.",

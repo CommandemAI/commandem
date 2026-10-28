@@ -26,7 +26,10 @@ import (
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
+	"github.com/Scarcrux/commandem/internal/agentspec"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // acpShellMetaChars are refused in `acp add --command` defensively.
@@ -92,6 +95,48 @@ func cmdAcp(cmd *cobra.Command, args []string) int {
 		args = []string{"ls"}
 	}
 	action := args[0]
+
+	if cmd.Flags().Changed("presets") {
+		selected, _ := cmd.Flags().GetBool("presets")
+		if !selected || action != "ls" || len(args) != 1 {
+			return fail(fmt.Errorf("--presets requires acp ls"))
+		}
+		unsupported := ""
+		cmd.Flags().Visit(func(flag *pflag.Flag) {
+			if flag.Name != "presets" && flag.Name != "json" {
+				unsupported = flag.Name
+			}
+		})
+		if unsupported != "" {
+			return fail(fmt.Errorf("--presets does not support --%s", unsupported))
+		}
+		response := contract.ACPPresetsResponse{SchemaVersion: contract.ACPPresetsSchemaVersion, Presets: []contract.ACPPresetEntry{}}
+		for _, preset := range agentspec.ACPPresets() {
+			response.Presets = append(response.Presets, contract.ACPPresetEntry{
+				ID: preset.Name, Label: preset.Label, Command: preset.Command,
+				Args: append([]string{}, preset.Args...), DocumentationURL: preset.DocumentationURL,
+				NativeQualification: preset.NativeQualification,
+			})
+		}
+		// Marshal the complete envelope before emitting; errors never mix with JSON.
+		raw, err := json.Marshal(response)
+		if err != nil {
+			return fail(err)
+		}
+		if !jsonOut {
+			raw, err = json.MarshalIndent(response, "", "  ")
+			if err != nil {
+				return fail(err)
+			}
+		}
+		if _, err := fmt.Fprintln(os.Stdout, string(raw)); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
+	if cmd.Flags().Changed("preset") && action != "add" {
+		return fail(fmt.Errorf("--preset applies only to acp add"))
+	}
 	switch action {
 	case "ls":
 		if len(args) != 1 {
@@ -121,6 +166,20 @@ func cmdAcp(cmd *cobra.Command, args []string) int {
 		sandbox, _ := cmd.Flags().GetString("sandbox")
 		egressHosts, _ := cmd.Flags().GetStringArray("egress-host")
 
+		if cmd.Flags().Changed("preset") {
+			id, _ := cmd.Flags().GetString("preset")
+			preset, ok := agentspec.LookupACPPreset(id)
+			if !ok {
+				return fail(fmt.Errorf("unknown ACP preset %q", id))
+			}
+			if cmd.Flags().Changed("command") || cmd.Flags().Changed("arg") {
+				return fail(fmt.Errorf("--preset conflicts with --command and --arg; use a manual profile for custom argv"))
+			}
+			command, argList = preset.Command, preset.Args
+			if !cmd.Flags().Changed("label") {
+				label = preset.Label
+			}
+		}
 		if strings.TrimSpace(command) == "" {
 			return fail(fmt.Errorf("--command is required"))
 		}

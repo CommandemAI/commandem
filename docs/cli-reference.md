@@ -1584,16 +1584,18 @@ Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a 
 
 ### `commandem acp`
 
-Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
+Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
 
 | flag | meaning |
 |---|---|
 | `--arg` | Launch flag appended verbatim on every turn, e.g. --acp (repeatable, add). |
-| `--command` | Absolute path, or a bare name resolved via PATH -- never a shell expression (required, add). |
-| `--egress-host` | Egress allow-list entry, exact host or a leading "." domain suffix (repeatable, add; sandbox=confined only, empty denies all network). |
+| `--command` | Absolute path, or a bare name resolved via PATH -- never a shell expression (required without --preset, add). |
+| `--egress-host` | Egress allow-list entry, exact host or a leading "." domain suffix (repeatable, add; sandbox=confined only, empty permits no proxy destinations; loopback remains reachable). |
 | `--env` | Extra NON-SECRET environment entry key=value, merged over the inherited env (repeatable, add; a credential belongs in the CLI's own login/API-key storage, never here). |
 | `--json` | Emit a JSON object. |
 | `--label` | Display label shown in notices and acp ls (add; defaults to the name). |
+| `--preset` | Launch recipe: cursor, copilot or opencode (add); requires explicit --sandbox, conflicts with --command/--arg. |
+| `--presets` | List passive ACP launch recipes instead of saved profiles (ls); no executable probes or native qualification. |
 | `--sandbox` | Sandbox posture: confined (Commandem's seatbelt write+network confinement) or none (fully disclosed, unconfined) -- required, no default (add). |
 
 ### `commandem add <path>`

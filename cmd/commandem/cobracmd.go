@@ -1032,15 +1032,17 @@ func subcommands() []*cobra.Command {
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
 				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
-		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+		leafCobra("acp", "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")
-				fs.String("command", "", "Absolute path, or a bare name resolved via PATH -- never a shell expression (required, add).")
+				fs.Bool("presets", false, "List passive ACP launch recipes instead of saved profiles (ls); no executable probes or native qualification.")
+				fs.String("preset", "", "Launch recipe: cursor, copilot or opencode (add); requires explicit --sandbox, conflicts with --command/--arg.")
+				fs.String("command", "", "Absolute path, or a bare name resolved via PATH -- never a shell expression (required without --preset, add).")
 				fs.String("label", "", "Display label shown in notices and acp ls (add; defaults to the name).")
 				fs.StringArray("arg", nil, "Launch flag appended verbatim on every turn, e.g. --acp (repeatable, add).")
 				fs.StringArray("env", nil, "Extra NON-SECRET environment entry key=value, merged over the inherited env (repeatable, add; a credential belongs in the CLI's own login/API-key storage, never here).")
 				fs.String("sandbox", "", "Sandbox posture: confined (Commandem's seatbelt write+network confinement) or none (fully disclosed, unconfined) -- required, no default (add).")
-				fs.StringArray("egress-host", nil, "Egress allow-list entry, exact host or a leading \".\" domain suffix (repeatable, add; sandbox=confined only, empty denies all network).")
+				fs.StringArray("egress-host", nil, "Egress allow-list entry, exact host or a leading \".\" domain suffix (repeatable, add; sandbox=confined only, empty permits no proxy destinations; loopback remains reachable).")
 			}, cmdAcp),
 		leafCobra("fleet", "Register remote Outpost nodes or Managed Agents surfaces and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm). For local agent/model/account bindings, see `roles`, `account`, `provider`, or `model` instead.",
 			func(fs *pflag.FlagSet) {
@@ -2209,6 +2211,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryACPPresets(args); handled {
+		return code
+	}
 	if handled, code := tryDraftValidation(args); handled {
 		return code
 	}

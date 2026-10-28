@@ -38,14 +38,14 @@ const (
 	// network confinement (internal/sandbox.WrapConfined): writes confined to
 	// the project working dir, network confined to loopback and routed
 	// through an egress proxy that allows only EgressHosts (empty means the
-	// CLI reaches no network at all -- the strict, safe default). The same
+	// proxy permits no outbound destinations; loopback remains reachable). The same
 	// mechanism the built-in Gemini ACP adapter already uses, generalized.
 	SandboxConfined = "confined"
 	// SandboxNone runs the CLI unconfined, exactly like the goose adapter:
 	// an explicit, disclosed choice for a CLI with no known-safe seatbelt
-	// profile. The only guardrail left is Commandem's own permission gate
-	// (every tool call still routes through the shared approval/grant path)
-	// plus, for unattended runs, the autopilot --verify requirement that
+	// profile. Only permission requests the CLI actually emits reach the
+	// shared approval/grant path; native tool coverage is not established.
+	// For unattended runs, this also retains the autopilot --verify requirement
 	// already applies to every non-claude agent.
 	SandboxNone = "none"
 )

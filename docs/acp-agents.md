@@ -17,9 +17,10 @@ Gemini-specific; it is the ACP spec's own shapes). A new, small registry
 package, `internal/acpagent`, lets an operator DECLARE an arbitrary CLI
 (binary, launch args, env, sandbox posture) in a hand-edited TOML file.
 `commandem chat <pattern> --agent acp:<name>` then drives it through the
-exact same engine Gemini uses -- same shared-permission grants, same
-approval-evidence journal, same `commandem policy`-gated deny checks --
-with zero Commandem code change per CLI.
+exact same engine Gemini uses. Permission requests that the CLI actually
+emits use the same shared-permission grants, approval-evidence journal and
+`commandem policy`-gated deny checks, with zero Commandem code change per
+CLI. This does not establish that every native tool emits such a request.
 
 Change: `internal/agents/acpengine.go` (generic engine, `runACPApprovalTurn`
 + `acpConfig`), `internal/agents/acpcustom.go` (the `acp:<name>` binding),
@@ -70,7 +71,7 @@ label = "My ACP CLI"            # optional; display-only, defaults to name
 command = "mycli"                # absolute path, or a bare name resolved on PATH
 args = ["--acp"]                 # launch flags appended on every turn, verbatim
 sandbox = "confined"             # "confined" | "none" -- no default; state it
-egress_hosts = [".example.com"]  # confined only; empty = no network at all
+egress_hosts = [".example.com"]  # confined only; empty = no proxy destinations; loopback remains reachable
 # env = { MYCLI_HOME = "/custom/state/dir" }  # optional, non-secret only
 ```
 
@@ -84,11 +85,66 @@ Field reference (`internal/acpagent.Profile`):
 | `args`         | launch flags appended verbatim, every turn                              |
 | `env`          | extra, **non-secret** environment entries merged over the inherited env |
 | `sandbox`      | `"confined"` or `"none"` -- required, no default                        |
-| `egress_hosts` | egress-proxy allow-list, `"confined"` only; empty denies all network    |
+| `egress_hosts` | egress-proxy allow-list, `"confined"` only; empty permits no proxy destinations; loopback remains reachable |
 
 A credential belongs in the CLI's own native login/API-key storage, never in
 this file -- `acp_agents.toml` is plain, non-gitignored-by-convention
 metadata, read back verbatim by any future `acp ls --json`.
+
+## Passive launch presets
+
+`commandem acp ls --presets --json` returns a separate, versioned object:
+`{"schema_version":1,"presets":[...]}`. Each row contains `id`, `label`,
+`command`, `args`, `documentation_url` and `native_qualification`. This is
+static launch metadata: listing does not launch a CLI, inspect accounts or
+contact a provider, and does not depend on the saved profile registry.
+Ordinary `acp ls --json` retains its existing `{"agents":[...]}` profile
+response, including its executable-availability check.
+
+The documented recipes, reviewed 2026-10-28, are:
+
+| Preset | Executable and argv | Primary source and qualification limit |
+| --- | --- | --- |
+| `cursor` | `cursor-agent acp` | [Cursor ACP](https://cursor.com/docs/cli/acp); `agent` is the primary entrypoint and `cursor-agent` its [documented compatibility alias](https://cursor.com/changelog/cli-jan-08-2026). |
+| `copilot` | `copilot --acp` | [GitHub Copilot ACP](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server); stdio is the default, and ACP support is public preview. |
+| `opencode` | `opencode acp` | [OpenCode ACP](https://opencode.ai/docs/acp/); the [versioned protocol reference](https://opencode.ai/v2/docs/cli/acp/) describes its permission options. Installed-version compatibility is unverified. |
+
+All three carry `native_qualification: "unverified"`. A documented argv or
+ACP initialize response does not prove native permission authority, tool
+coverage, cancellation, state isolation or usable egress. Follow the
+[qualification runbook](agent-qualification-runbook.md) before making those
+claims; a vendor canary needs its own approval.
+
+Register a recipe under an operator-chosen profile name:
+
+```bash
+commandem acp add cursor-work --preset cursor --sandbox confined
+commandem acp add copilot-work --preset copilot --sandbox confined
+commandem acp add opencode-work --preset opencode --sandbox confined
+```
+
+Registration validates the executable reference and requires that it resolves;
+it does not start the vendor, sign in or run a model. Choose `--sandbox
+confined` or `--sandbox none` explicitly: there is no default or fallback.
+The examples have `egress_hosts = []`, so no outbound destinations are allowed through their egress proxy. Loopback
+remains reachable; these are not ready-to-run provider configurations. Presets contain no
+guessed hosts. Add only reviewed, explicit `--egress-host` entries when needed;
+that flag is refused with `--sandbox none`. Unconfined `none` remains an
+explicit opt-out, not a substitute when confinement cannot run the vendor.
+
+`--label`, non-secret `--env` and confined `--egress-host` overrides retain
+the existing profile validation. `--command` and `--arg` conflict with
+`--preset`, including explicitly empty values; use a manual profile for
+custom argv. Unknown or empty preset IDs, missing sandbox posture and the
+new preset flags on incompatible actions are refused. The unattended/plugin
+`acp add` self-gate remains in force.
+
+The chosen name routes as `acp:<name>`; it need not match a preset ID.
+Registration retains the registry's existing upsert behavior: reusing a saved
+name replaces that profile, so choose names deliberately. The prefix keeps
+this profile distinct from a built-in engine with the same bare name.
+Presets do not add built-in engines or change `clis --catalog --json`, model
+picker providers, model lists or account support.
 
 ## Mode mapping
 
@@ -108,8 +164,9 @@ permission flags).
 | `bypassPermissions`   | Same engine, no agent-specific change -- the existing `codexGuardedAllows` fast-path (shared across every ACP/codex adapter) applies its usual Guarded/Full-autonomy fast-approve rules, identically to Gemini and Codex. |
 
 A live human watching (`--approve`, i.e. `ChatOpts.InteractiveApproval`)
-gets the ordinary approval card for anything not already resolved by a
-grant/policy rule, exactly like Gemini. **With no one watching** --
+gets the ordinary approval card for a permission request the vendor emits
+and that a grant/policy rule has not already resolved, exactly like Gemini.
+**With no one watching** --
 `commandem autopilot --agent acp:<name>` (which sets `Unattended: true`,
 `InteractiveApproval: false`), or an interactive chat session started
 without `--approve` -- a request that would otherwise need a new card is
@@ -137,7 +194,7 @@ State this precisely in any UI/docs; do not round up.
   Gemini's adapter already uses (`internal/sandbox.WrapConfined`): writes
   confined to the project working dir, network confined to loopback and
   routed through an egress proxy (`internal/egressproxy`) that allows only
-  the declared `egress_hosts` (empty = no network reachable at all). This
+  the declared `egress_hosts` (empty = no proxy destinations; loopback remains reachable). This
   is a real, kernel-enforced floor, same class as Codex's `workspace-write`
   sandbox -- **for the directly-spawned process tree**. Like every other
   seatbelt-based confinement in this project (see geminiacp.go's own
@@ -147,10 +204,11 @@ State this precisely in any UI/docs; do not round up.
   does within the sandbox -- only *where* it can write and *which hosts*
   it can reach.
 - **`sandbox = "none"`** is the fully disclosed opt-out (the goose
-  pattern): the CLI runs unconfined. Every tool call still routes through
-  Commandem's own approval/grant/policy gate (the same engine, unchanged),
-  but nothing stops an APPROVED call from doing anything the CLI's own
-  process can do. The only guardrail for an unattended run in this posture
+  pattern): the CLI runs unconfined. Permission requests the vendor actually
+  emits route through Commandem's approval/grant/policy gate; Commandem
+  cannot gate an operation the vendor performs without requesting permission.
+  Nothing stops an APPROVED call from doing anything the CLI's own process
+  can do. The only guardrail for an unattended run in this posture
   is the mandatory `--verify` gate.
 - **Commandem does not verify a declared profile's claims.** Unlike Gemini
   (hand-verified against a real `gemini --acp` binary: a real seatbelt

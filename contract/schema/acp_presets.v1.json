@@ -1,0 +1,59 @@
+{
+  "$id": "https://commandem.app/contract/acp_presets.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Passive custom-ACP launch recipes, not built-in dispatch or native qualification. Generated from internal/contract.ACPPresetsResponse; do not hand-edit.",
+  "properties": {
+    "presets": {
+      "items": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "command": {
+            "type": "string"
+          },
+          "documentation_url": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "native_qualification": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "args",
+          "command",
+          "documentation_url",
+          "id",
+          "label",
+          "native_qualification"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "presets",
+    "schema_version"
+  ],
+  "title": "commandem ACP presets v1",
+  "type": "object"
+}

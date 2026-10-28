@@ -18267,6 +18267,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Write the six-engine qualification runbook separating fixture protocol evidence from owner-approved native authority; preserve unknowns and per-vendor canary bounds."
     done = true
 
+  [[mission.task]]
+    id = "t-b8754924"
+    title = "Expose passive Cursor, GitHub Copilot and OpenCode ACP launch presets with explicit posture and discriminating offline registration/permission fixtures; native authority stays unverified."
+    done = true
+
   [[mission.comment]]
     text = "Review of landed Antigravity hook approvals reproduced two unfixed gaps through real local socket gates on pinned source fd6605a4: all five mapped file tools with missing target arguments returned allow under Accept edits without a card; a matching cross-provider session grant returned allow for an SSH action that the no-grant hard-floor control refused. Six intended assertion failures and three healthy controls; no provider, external command or live hook installation ran. Record t-ea281001 and t-ea281002 as pending follow-ups, not catalog or live-provider qualification. Historical stream-only notes are superseded only for the conditional watched hook path; file mappings and native integration remain unverified."
     at = "2026-10-28T08:00:00Z"
@@ -18338,6 +18343,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner six-engine expansion now has a reusable four-stage qualification runbook: exact identity, separately authorized confined negotiation, discriminating hermetic protocol fixtures, then per-vendor owner-approved bounded native canary. Source/fixture evidence cannot certify native permission authority; initialize, environment cleanup and observed silence cannot prove approval or isolation. This doc-only child changes no transport, launches no vendor and leaves all engine/live qualification tasks pending."
     at = "2026-10-28T14:52:06Z"
+
+  [[mission.comment]]
+    text = "Six-engine Unit1 offline candidate: passive agentspec ACP presets for Cursor, GitHub Copilot and OpenCode; versioned acp ls --presets object independent of saved profiles and startup; operator add --preset keeps explicit sandbox, no guessed egress and existing self-gates. Semantic catalog/startup/three registration RED controls restore GREEN; exact248 normal/race identities PASS,212 declaration/profile/contract checks PASS,1341 CLI contract/golden/inventory identities and309 actual-binary/e2e identities PASS, all-client generation and40-client drift PASS. Generic fake deny/allow writes and divergent-peer observer qualify Commandem protocol delivery only. Native versions, permission authority, usable egress and release canaries remain unverified; no vendor process, auth, provider call or Swift change. Unit1 awaits serialized land; broader foundation/runtime tasks remain open."
+    at = "2026-10-28T15:09:56Z"
 
 [[mission]]
   id = "m-e3c0b923"
