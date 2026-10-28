@@ -1,3 +1,7 @@
+---
+mission_id: m-ed49b27a
+---
+
 # Reversible theme browsing in the live workspace
 
 ## Trigger and existing behavior
