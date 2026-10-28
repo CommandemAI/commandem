@@ -10,6 +10,12 @@ import SwiftUI
 @MainActor
 enum CommandemEntry {
     static func main() {
+        do { try OperationLiveFixture.admitBeforeNormalApplication() }
+        catch {
+            let reason = (error as? OperationLiveFixture.Refusal)?.reason ?? "fixture admission failed"
+            FileHandle.standardError.write(Data("commandem: Operation live fixture refused: \(reason)\n".utf8))
+            exit(78)
+        }
         do {
             try PrivateDemoLaunch.dispatch(environment: ProcessInfo.processInfo.environment,
                                           normal: { CommandemApp.main() },

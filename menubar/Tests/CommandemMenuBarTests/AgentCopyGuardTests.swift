@@ -11,6 +11,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("AgentSetupObservation.swift", "claude auth status --json"), // Exact Go-owned setup probe provenance, not display copy; changing the wire token would reject valid observations.
         ("AgentBuilderSheet.swift", "Sets which engine this agent is routed to. Create always writes a Claude file now; "), // Genuinely Claude-specific today: agents --create always compiles the Claude target regardless of the chosen engine (CLAUDE.md's "agents --create" doc: "+ its compiled claude target, legacy --create parity"); other engines only land from Compile. Not selected-agent display copy.
         ("PrivateDemoLaunch.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude runtime environment binding for its empty private config root; never displayed as selected-agent copy.
+        ("OperationLiveFixture.swift", "CLAUDE_CONFIG_DIR"), // Exact native environment protocol key for the empty private provider root, not selected-agent display copy.
         ("AgentPersonaSettings.swift", "No personas yet in this project's .claude/agents/."), // Literal on-disk directory the personas feature reads/writes, not a selected-agent label.
         ("AgentPersonaSettings.swift", "'s .claude/agents file. This cannot be undone."), // Same literal directory; the delete confirmation names the actual file being removed.
         ("AgentPersonaSettings.swift", "These are written to .claude/agents/ in this project."), // Starter picker discloses the literal directory it writes before Add.
@@ -96,7 +97,7 @@ final class AgentCopyGuardTests: XCTestCase {
                 guard entry.file == file else { return false }
                 // A bare provider-name exception must not allow all future
                 // sentences naming that provider in the same file.
-                return ["Claude", "claude", "claude.ai", "Claude Desktop"].contains(entry.substring)
+                return ["Claude", "claude", "claude.ai", "Claude Desktop", "CLAUDE_CONFIG_DIR"].contains(entry.substring)
                     ? hit.text == entry.substring
                     : hit.text.contains(entry.substring)
             }
@@ -108,6 +109,12 @@ final class AgentCopyGuardTests: XCTestCase {
                                       file: "AgentSetupObservation.swift").isEmpty)
         XCTAssertFalse(Self.violations(#"Text("Reconnect Claude now")"#,
                                        file: "AgentSetupObservation.swift").isEmpty)
+        XCTAssertTrue(Self.violations(#"let key = "CLAUDE_CONFIG_DIR""#,
+                                      file: "OperationLiveFixture.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"Text("Reconnect Claude now")"#,
+                                       file: "OperationLiveFixture.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"Text("CLAUDE_CONFIG_DIR makes Claude reply")"#,
+                                       file: "OperationLiveFixture.swift").isEmpty)
     }
 
     func testNoHardcodedAgentCopy() throws {

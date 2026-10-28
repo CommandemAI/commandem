@@ -22,6 +22,9 @@ final class GlobalHotKey {
     // Idempotent; a no-op under the snapshot harness (must not grab a system
     // chord during an off-screen UI-audit render).
     func register() {
+#if DEBUG
+        guard !OperationLiveFixture.active else { return }
+#endif
         guard GlobalHotKeyPrefs.enabled, hotKeyRef == nil else { return }
         guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
 

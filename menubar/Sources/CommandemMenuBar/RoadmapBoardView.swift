@@ -6,6 +6,28 @@ import SwiftUI
 // project's polaris.toml; a drag writes the new status back through the
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
 // roadmap -- see the scope-evolution note in CLAUDE.md.
+#if DEBUG
+/// Test-only bridge into an already mounted preview Board. This does not
+/// simulate a row gesture; native footer changes witness installed State.
+@MainActor
+final class OperationBoardSelectionProbe {
+    private var installedSelection: ((Int, Bool) -> Bool)?
+    var isInstalled: Bool { installedSelection != nil }
+
+    fileprivate func install(_ selection: @escaping (Int, Bool) -> Bool) {
+        installedSelection = selection
+    }
+    fileprivate func uninstall() { installedSelection = nil }
+
+    /// True means the installed callback accepted a valid current cards index,
+    /// not that product admission accepted the requested Mission identity.
+    @discardableResult
+    func select(rowAt index: Int, selected: Bool) -> Bool {
+        installedSelection?(index, selected) ?? false
+    }
+}
+#endif
+
 struct RoadmapBoardView: View {
     // The Table tab's Project column width, shared by the header and every
     // row so they can never drift out of alignment. Was a bare 72 (trigger:
@@ -38,6 +60,9 @@ struct RoadmapBoardView: View {
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
     var previewGateEntries: [String: CommandemGate.Entry]? = nil
+#if DEBUG
+    var previewOperationSelectionProbe: OperationBoardSelectionProbe? = nil
+#endif
 
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var canonicalCards: [CommandemRoadmapBoard.Mission] = []
@@ -55,6 +80,12 @@ struct RoadmapBoardView: View {
     @AppStorage("commandem.planSort") private var planSortRaw = RoadmapSortMode.workflow.rawValue
     private var planSort: RoadmapSortMode { RoadmapSortMode(rawValue: planSortRaw) ?? .workflow }
     @State private var selectedCardID: String?
+    // Operation selection is independent of the single Mission inspector.
+    // These retained identities never fall back to a mutable row index.
+    @State private var operationSelection: Set<OperationPlanSelection.Item> = []
+    @State private var operationCatalogIssue: String?
+    @StateObject private var operationPlan = CommandemOperationPlan()
+    @State private var showOperationPlan = false
     @State private var committedRefs: Set<String> = []
     @State private var planMutator: PlanMutator?
     @State private var needsYouCount = 0
@@ -215,6 +246,7 @@ struct RoadmapBoardView: View {
                     }
                 } else {
                     Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("operation.board.close")
                 }
             }
 
@@ -251,6 +283,7 @@ struct RoadmapBoardView: View {
                     }
                 }
             }
+            if !loading && !cards.isEmpty { operationFooter }
         }
         .padding(embedded ? 0 : 18)
         .frame(minWidth: embedded ? nil : 980, idealWidth: embedded ? nil : 1160,
@@ -271,6 +304,12 @@ struct RoadmapBoardView: View {
         } message: {
             Text("Each mission becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
         }
+        .sheet(isPresented: $showOperationPlan, onDismiss: { operationPlan.invalidate() }) {
+            OperationPlanSheet(controller: operationPlan) {
+                operationPlan.invalidate()
+                showOperationPlan = false
+            }
+        }
         .sheet(isPresented: $showScenarioReview) {
             PlanScenarioReviewSheet(
                 document: scenario, missions: canonicalCards, working: scenarioBusy,
@@ -289,7 +328,23 @@ struct RoadmapBoardView: View {
             searchSelection = 0
             recomputeColumns()
         }
+        .onChange(of: cards) { next in
+            let retained = OperationPlanSelection.reconcile(operationSelection, against: next)
+            if retained != operationSelection {
+                operationSelection = retained
+                operationPlan.invalidate()
+            }
+            updateOperationCatalogIssue()
+        }
+        .onChange(of: model.commandemPath) { _ in operationPlan.invalidate() }
+        .onDisappear {
+            operationPlan.invalidate()
+#if DEBUG
+            previewOperationSelectionProbe?.uninstall()
+#endif
+        }
         .onChange(of: scopeKey) { _ in
+            operationPlan.invalidate()
             if let selectedCardID, !scopedCards.contains(where: { $0.id == selectedCardID }) {
                 self.selectedCardID = nil
             }
@@ -340,6 +395,13 @@ struct RoadmapBoardView: View {
                 scenarioEnabled = previewScenario?.changes.isEmpty == false
                 if scenarioEnabled { cards = scenario.projecting(previewCards) }
                 loading = false
+#if DEBUG
+                previewOperationSelectionProbe?.install { index, selected in
+                    guard cards.indices.contains(index) else { return false }
+                    setOperationSelection(cards[index], selected: selected)
+                    return true
+                }
+#endif
                 return
             }
             do {
@@ -637,7 +699,9 @@ struct RoadmapBoardView: View {
                             onDrop: { id in Task { await move(id, to: status) } },
                             onPromote: { card in Task { await promote(card) } },
                             onToggleTask: { card, t in Task { await toggleTask(card, t) } },
-                            onTogglePin: { card in Task { await togglePin(card) } })
+                            onTogglePin: { card in Task { await togglePin(card) } },
+                            operationSelected: { card in isOperationSelected(card) },
+                            onOperationSelection: setOperationSelection)
             }
         }
     }
@@ -647,16 +711,98 @@ struct RoadmapBoardView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 planTableHeader
                 ForEach(scopedCards) { c in
-                    PlanTableRow(card: c, selected: selectedCardID == c.id,
-                                 commentCount: commentCount(c),
-                                 onSelect: { selectedCardID = c.id },
-                                 onComment: { localCommentTarget = commentTarget(c) },
-                                 onTogglePin: { Task { await togglePin(c) } })
+                    HStack(spacing: 0) {
+                        OperationMissionToggle(card: c, selected: isOperationSelected(c)) {
+                            setOperationSelection(c, selected: $0)
+                        }
+                        .frame(width: 28)
+                        PlanTableRow(card: c, selected: selectedCardID == c.id,
+                                     commentCount: commentCount(c),
+                                     onSelect: { selectedCardID = c.id },
+                                     onComment: { localCommentTarget = commentTarget(c) },
+                                     onTogglePin: { Task { await togglePin(c) } })
+                    }
                     Divider().padding(.leading, Space.sm)
                 }
             }
         }
         .onMoveCommand { direction in moveTableSelection(direction) }
+    }
+
+    private func isOperationSelected(_ card: CommandemRoadmapBoard.Mission) -> Bool {
+        guard let item = OperationPlanSelection.item(for: card) else { return false }
+        return operationSelection.contains(item)
+    }
+
+    private func setOperationSelection(_ card: CommandemRoadmapBoard.Mission, selected: Bool) {
+        guard let item = OperationPlanSelection.item(for: card) else { return }
+        if selected { operationSelection.insert(item) } else { operationSelection.remove(item) }
+        updateOperationCatalogIssue()
+        operationPlan.invalidate()
+    }
+
+    private func updateOperationCatalogIssue() {
+        let issue = OperationPlanSelection.admissionIssue(operationSelection, against: cards)
+        if issue != operationCatalogIssue { operationCatalogIssue = issue }
+    }
+
+    private var operationSelectionIssue: String? {
+        guard !operationSelection.isEmpty else { return "Select at least one Mission first." }
+        if let operationCatalogIssue { return operationCatalogIssue }
+        guard (try? OperationPlanSelection.sorted(operationSelection)) != nil else {
+            return "The selected Mission identities are ambiguous or stale. Clear the selection and refresh Plan."
+        }
+        guard model.commandemPath != nil else {
+            return "Commandem is unavailable. Resolve the CLI path before previewing."
+        }
+        return nil
+    }
+
+    private var operationFooter: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "checklist").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(operationSelection.isEmpty
+                     ? "0 Missions selected. Select in Table or Board to preview an Operation."
+                     : "\(operationSelection.count) Mission\(operationSelection.count == 1 ? "" : "s") selected")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("operation.selection-summary")
+                    .lineLimit(2)
+                if let operationCatalogIssue {
+                    Text(operationCatalogIssue).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(2).help(operationCatalogIssue)
+                        .accessibilityIdentifier("operation.selection-issue")
+                }
+            }
+            Spacer(minLength: Space.sm)
+            Button("Clear selection") {
+                operationSelection.removeAll()
+                operationCatalogIssue = nil
+                operationPlan.invalidate()
+            }
+            .accessibilityIdentifier("operation.clear-selection")
+            .disabled(operationSelection.isEmpty)
+            Button("Operation preview") {
+                if let issue = OperationPlanSelection.admissionIssue(operationSelection, against: cards) {
+                    operationCatalogIssue = issue
+                    operationPlan.invalidate()
+                    return
+                }
+                guard let path = model.commandemPath,
+                      let items = try? OperationPlanSelection.sorted(operationSelection),
+                      !items.isEmpty else { return }
+                operationPlan.configure(.init(items: items, commandemPath: path, scope: scopeKey))
+                showOperationPlan = true
+                // Opening this review surface is inert. Its Preview button
+                // requests the read-only plan explicitly, before any Save.
+            }
+            .accessibilityIdentifier("operation.preview")
+            .disabled(operationSelectionIssue != nil)
+            .help(operationSelectionIssue
+                  ?? "Review the selected Missions, then request a read-only preview. No agent starts.")
+        }
+        .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+        .background(Color.secondary.opacity(0.05))
     }
 
     private var visibleDependencyNodes: [CommandemRoadmapBoard.DependencyNode] {
@@ -932,6 +1078,8 @@ struct RoadmapBoardView: View {
 
     private var planTableHeader: some View {
         HStack(spacing: Space.sm) {
+            Image(systemName: "checklist").frame(width: 20)
+                .help("Select Missions for an Operation preview")
             Text("").frame(width: 7)
             Text("Project").frame(width: RoadmapBoardView.planProjectColumnWidth, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: false)
@@ -1708,6 +1856,8 @@ private struct BoardColumn: View {
     let onPromote: (CommandemRoadmapBoard.Mission) -> Void
     let onToggleTask: (CommandemRoadmapBoard.Mission, Int) -> Void
     var onTogglePin: (CommandemRoadmapBoard.Mission) -> Void = { _ in }
+    var operationSelected: (CommandemRoadmapBoard.Mission) -> Bool = { _ in false }
+    var onOperationSelection: ((CommandemRoadmapBoard.Mission, Bool) -> Void)? = nil
     @State private var targeted = false
 
     var body: some View {
@@ -1731,7 +1881,11 @@ private struct BoardColumn: View {
                                   commentCount: commentCount(card),
                                   onComment: { onComment(card) },
                                   onToggleTask: { t in onToggleTask(card, t) },
-                                  onTogglePin: { onTogglePin(card) })
+                                  onTogglePin: { onTogglePin(card) },
+                                  operationSelected: operationSelected(card),
+                                  onOperationSelection: onOperationSelection.map { action in
+                                      { selected in action(card, selected) }
+                                  })
                             .draggable(card.id)
                             .contextMenu {
                                 // Context-menu builders are eager in SwiftUI;
@@ -1787,9 +1941,15 @@ private struct BoardCard: View {
     var onComment: () -> Void = {}
     var onToggleTask: (Int) -> Void = { _ in }
     var onTogglePin: () -> Void = {}
+    var operationSelected = false
+    var onOperationSelection: ((Bool) -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
+                if let onOperationSelection {
+                    OperationMissionToggle(card: card, selected: operationSelected,
+                                           onSelect: onOperationSelection)
+                }
                 if card.pinned ?? false {
                     Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Color.accentColor)
                         .help("Pinned")
@@ -2106,4 +2266,25 @@ private let dueDateFormatter: DateFormatter = {
 private func dueIsOverdue(_ due: String) -> Bool {
     guard let d = dueDateFormatter.date(from: due) else { return false }
     return d < Calendar.current.startOfDay(for: Date())
+}
+
+// A native checkbox, independent of the row/card's inspector and drag actions.
+struct OperationMissionToggle: View {
+    let card: CommandemRoadmapBoard.Mission
+    let selected: Bool
+    let onSelect: (Bool) -> Void
+
+    var body: some View {
+        let item = OperationPlanSelection.item(for: card)
+        Toggle("Select \(card.title) for Operation", isOn: Binding(
+            get: { selected }, set: onSelect))
+            .toggleStyle(.checkbox).labelsHidden()
+            .accessibilityLabel("Select \(card.title) for Operation")
+            .accessibilityIdentifier(item.map { "operation.select.\($0.ref)" }
+                                     ?? "operation.unavailable.\(card.id)")
+            .disabled(item == nil)
+            .help(item == nil
+                  ? "This Mission needs a stable ID and project root before it can be selected."
+                  : "Include this Mission in an Operation preview. Nothing is queued or started.")
+    }
 }
