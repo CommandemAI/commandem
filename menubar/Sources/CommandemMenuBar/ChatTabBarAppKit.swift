@@ -35,7 +35,7 @@ struct ChatTabBarHost: View {
     // other precedent for a themed AppKit view in this codebase.
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
-    @AppStorage(ThemeStore.generationKey) private var themeGen = 0
+    @ThemeGeneration private var themeGen
     // Toolbar chrome style (ToolbarChrome.swift): "" follows the active
     // theme's own chrome.toolbar_style, else pins glass/underline. Lives
     // next to the theme @AppStorage keys above since it resolves through

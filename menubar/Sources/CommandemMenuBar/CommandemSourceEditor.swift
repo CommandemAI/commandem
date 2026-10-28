@@ -30,7 +30,7 @@ struct CommandemSourceEditor: View {
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
-    @AppStorage(ThemeStore.generationKey) private var themeGen = 0  // live theme reload
+    @ThemeGeneration private var themeGen  // live theme reload
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
 
     @State private var editorState = SourceEditorState()

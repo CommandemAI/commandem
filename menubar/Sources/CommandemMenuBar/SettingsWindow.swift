@@ -650,7 +650,7 @@ struct SettingsWindowView: View {
                 Text("Size of the mascot glyph in the menu bar. 22pt is the tallest the menu bar fits.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ThemeSettingsSection(commandemPath: model.commandemPath)
+                ThemeSettingsSection(commandemPath: model.commandemPath, onKept: { model.refreshThemes() })
             }
             }
             if showsTab("appearance") { Section("Conversation appearance") {

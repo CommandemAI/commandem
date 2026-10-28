@@ -77,28 +77,40 @@ enum Surface {
 }
 
 extension View {
-    /// Theme surface background with a fallback to the site's original style
-    /// (a Material or Color) when no theme is active. The safe migration seam.
-    @ViewBuilder
+    /// One stable modifier keeps the content identity while only the style
+    /// value changes. Type erasure preserves the actual native Material (or
+    /// caller-supplied Color) when no authored surface is available.
     func themedSurface<F: ShapeStyle>(_ role: Surface, fallback: F) -> some View {
-        if let c = role.color { background(c) } else { background(fallback) }
+        let style = role.color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(fallback)
+        return background(style)
     }
 
-    /// Shape variant, for sites that fill a RoundedRectangle/Capsule.
-    @ViewBuilder
+    /// Shape variant retains the same shape and the exact caller fallback.
     func themedSurface<F: ShapeStyle, S: Shape>(_ role: Surface, fallback: F, in shape: S) -> some View {
-        if let c = role.color { background(c, in: shape) } else { background(fallback, in: shape) }
+        let style = role.color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(fallback)
+        return background(style, in: shape)
     }
 
-    /// Apply an imported theme's primary foreground at a rendering root. Child
-    /// semantic styles such as .secondary still override it locally.
-    @ViewBuilder
+    /// Keep one modifier structure while passing the selected palette as an
+    /// explicit value, so a same-host preview re-evaluation repaints it.
     func themedForeground() -> some View {
-        if let theme = ThemeStore.current {
-            foregroundStyle(Color(hex: theme.foreground))
-        } else {
-            self
-        }
+        modifier(ThemeForegroundOverride(palette: ThemeStore.current))
+    }
+}
+
+/// Nil retains the inherited context inside the optional color setter. The
+/// stable tree keeps stateful descendants alive during temporary previews.
+/// See design-876 for the measured bounded inherited-gradient raster delta.
+private struct ThemeForegroundOverride: ViewModifier {
+    let palette: LoadedTheme?
+    @Environment(\.self) private var inherited
+
+    func body(content: Content) -> some View {
+        content
+            .transformEnvironment(\.self) { environment in
+                if palette == nil { environment = inherited }
+            }
+            .foregroundColor(palette.map { Color(hex: $0.foreground) })
     }
 }
 
@@ -111,7 +123,107 @@ enum ThemeStore {
     // visual verification can inject a parsed palette without changing the
     // user's selection or support files.
     nonisolated(unsafe) static var verificationOverride: LoadedTheme?
-    static var current: LoadedTheme? { verificationOverride ?? active }
+    // Optional tuple represents "no preview" separately from previewing nil
+    // (the existing appearance/accent preset). Never use `preview?.theme ?? active`.
+    private static var livePreview: (owner: UUID, theme: LoadedTheme?)?
+    private static var previewSaving: UUID?
+    private static var themeMutationPending = false
+    static var current: LoadedTheme? {
+        if let verificationOverride { return verificationOverride }
+        if let livePreview { return livePreview.theme }
+        return active
+    }
+
+    @MainActor static func acquirePreview() -> UUID {
+        let owner = UUID()
+        guard previewSaving == nil, !themeMutationPending else { return owner }
+        livePreview = (owner, active)
+        ThemePreviewRevision.shared.advance()
+        return owner
+    }
+    static func ownsPreview(_ owner: UUID) -> Bool { livePreview?.owner == owner }
+    @MainActor @discardableResult
+    static func publishPreview(_ owner: UUID, theme: LoadedTheme?) -> Bool {
+        guard ownsPreview(owner), previewSaving == nil else { return false }
+        livePreview = (owner, theme)
+        ThemePreviewRevision.shared.advance()
+        return true
+    }
+    @MainActor static func releasePreview(_ owner: UUID) {
+        guard ownsPreview(owner), previewSaving == nil else { return }
+        livePreview = nil
+        reload() // Reflect a newer independent CLI selection, if there was one.
+        ThemePreviewRevision.shared.advance()
+    }
+
+    /// Normal menu/import actions invalidate an open picker. While its Keep is
+    /// executing, deny a competing write instead of racing two subprocesses.
+    @MainActor private static func prepareThemeMutation() -> Bool {
+        guard previewSaving == nil, !themeMutationPending else { return false }
+        themeMutationPending = true
+        if livePreview != nil {
+            livePreview = nil
+            ThemePreviewRevision.shared.advance()
+        }
+        return true
+    }
+
+    @MainActor static func persistPreview(_ owner: UUID, id: String, commandemPath: String?) async throws {
+        guard ownsPreview(owner), previewSaving == nil, !themeMutationPending else {
+            throw ThemePreviewSession.Failure("The theme changed elsewhere. Reopen the picker before keeping a theme.")
+        }
+        previewSaving = owner
+        defer { previewSaving = nil }
+        let arguments = id.isEmpty ? ["theme", "use", "--none"] : ["theme", "use", id]
+        let result = await CommandemExec.capture(commandemPath: commandemPath, arguments, timeout: 15)
+        guard result.ok else {
+            throw ThemePreviewSession.Failure(result.stderr.isEmpty ? "The theme could not be saved. Try again or cancel." : result.stderr)
+        }
+        guard ownsPreview(owner) else {
+            throw ThemePreviewSession.Failure("The theme selection changed while it was saving. Reopen the picker.")
+        }
+        reload()
+        livePreview = nil
+        bump()
+        ThemePreviewRevision.shared.advance()
+    }
+
+    @MainActor static func previewDependencies(commandemPath: String?) -> ThemePreviewSession.Dependencies {
+        ThemePreviewSession.Dependencies(
+            catalog: {
+                let result = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "ls", "--json"], timeout: 8)
+                struct Row: Decodable {
+                    let id: String
+                    let name: String
+                    let appearance: String
+                    let accent: String
+                    let source: String?
+                }
+                struct Response: Decodable { let items: [Row]; let active: String }
+                guard result.ok, let data = result.output.data(using: .utf8),
+                      let response = try? JSONDecoder().decode(Response.self, from: data) else {
+                    throw ThemePreviewSession.Failure("Themes could not be loaded. Check the commandem CLI and reopen the picker.")
+                }
+                return ThemePreviewSession.Catalog(
+                    choices: response.items.map { Choice(id: $0.id, name: $0.name, appearance: $0.appearance, accent: $0.accent, source: $0.source ?? "") },
+                    activeID: response.active)
+            },
+            palette: { id in
+                let result = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "show", id, "--json"], timeout: 8)
+                struct Response: Decodable { let theme: LoadedTheme }
+                guard result.ok, let data = result.output.data(using: .utf8),
+                      let response = try? JSONDecoder().decode(Response.self, from: data),
+                      response.theme.ansi.count == 16 else {
+                    throw ThemePreviewSession.Failure("This theme could not be previewed. Choose another theme or cancel.")
+                }
+                return response.theme
+            },
+            acquire: { acquirePreview() },
+            owns: { ownsPreview($0) },
+            preview: { publishPreview($0, theme: $1) },
+            release: { releasePreview($0) },
+            persist: { try await persistPreview($0, id: $1, commandemPath: commandemPath) })
+    }
 
     // Bumped on every theme change. Theme-dependent views read it via
     // @AppStorage so a change re-renders them (terminal/editor re-apply,
@@ -148,7 +260,7 @@ enum ThemeStore {
     }
 
     static func installed(commandemPath: String?) async -> Installed {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "ls", "--json"])
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "ls", "--json"], timeout: 8)
         guard r.ok, let d = r.output.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         else { return Installed(names: [], choices: [], active: "") }
@@ -165,21 +277,27 @@ enum ThemeStore {
     }
 
     @discardableResult
-    static func activate(_ name: String, commandemPath: String?) async -> Bool {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "use", name])
+    @MainActor static func activate(_ name: String, commandemPath: String?) async -> Bool {
+        guard prepareThemeMutation() else { return false }
+        defer { themeMutationPending = false }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "use", name], timeout: 15)
         reload(); bump()
         return r.ok
     }
 
-    static func deactivate(commandemPath: String?) async {
-        _ = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "use", "--none"])
+    @MainActor static func deactivate(commandemPath: String?) async {
+        guard prepareThemeMutation() else { return }
+        defer { themeMutationPending = false }
+        _ = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "use", "--none"], timeout: 15)
         reload(); bump()
     }
 
     // importAllVSCode imports every installed VS Code theme; returns the count.
     @discardableResult
-    static func importAllVSCode(commandemPath: String?) async -> Int {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", "--all", "--json"])
+    @MainActor static func importAllVSCode(commandemPath: String?) async -> Int {
+        guard prepareThemeMutation() else { return 0 }
+        defer { themeMutationPending = false }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", "--all", "--json"], timeout: 60)
         reload(); bump()
         if r.ok, let d = r.output.data(using: .utf8),
            let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -189,8 +307,10 @@ enum ThemeStore {
 
     // importTheme imports a VS Code theme .json and activates it. Returns the
     // imported theme name (or nil + an error string on failure).
-    static func importTheme(_ path: String, commandemPath: String?) async -> (name: String?, error: String?) {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", path, "--use", "--json"])
+    @MainActor static func importTheme(_ path: String, commandemPath: String?) async -> (name: String?, error: String?) {
+        guard prepareThemeMutation() else { return (nil, "A theme is still saving. Try again when it finishes.") }
+        defer { themeMutationPending = false }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", path, "--use", "--json"], timeout: 30)
         guard r.ok, let d = r.output.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let th = obj["theme"] as? [String: Any], let name = th["name"] as? String
@@ -232,6 +352,8 @@ extension NSColor {
 // imports a VS Code .json via an open panel. A pure view over the `theme` CLI.
 struct ThemeSettingsSection: View {
     let commandemPath: String?
+    var onKept: () -> Void = {}
+    @AppStorage(ThemeStore.generationKey) private var persistedGeneration = 0
     @State private var themes: [ThemeStore.Choice] = []
     @State private var active = ""
     @State private var status = ""
@@ -264,6 +386,16 @@ struct ThemeSettingsSection: View {
                 }
                 .labelsHidden().fixedSize().disabled(busy)
             }
+            HStack {
+                Spacer()
+                Button("Preview themes…") {
+                    ThemePickerController.shared.show(commandemPath: commandemPath, onKept: {
+                        onKept()
+                        Task { await reload() }
+                    })
+                }
+                .help("Cycle through palettes in your workspace, then keep or cancel.")
+            }
             // BUTTONS ON THEIR OWN ROW. They used to share the row with the
             // picker, which is .fixedSize() and therefore demands the full
             // width of "Presets (appearance + accent)" -- so both buttons were
@@ -281,6 +413,7 @@ struct ThemeSettingsSection: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .task { await reload() }
+        .onChange(of: persistedGeneration) { _, _ in Task { await reload() } }
     }
 
     private func reload() async {
@@ -319,7 +452,7 @@ struct ThemeSettingsSection: View {
     private func importAll() {
         Task {
             busy = true
-            let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", "--all", "--json"])
+            let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", "--all", "--json"], timeout: 60)
             if r.ok, let d = r.output.data(using: .utf8),
                let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                let n = obj["imported"] as? Int {
