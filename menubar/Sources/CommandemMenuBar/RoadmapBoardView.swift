@@ -63,6 +63,8 @@ struct RoadmapBoardView: View {
 #if DEBUG
     var previewOperationSelectionProbe: OperationBoardSelectionProbe? = nil
 #endif
+    // Per-view test-only input; nil keeps the existing production .task path.
+    var refreshFixture: CommandemRoadmapBoard.RefreshFixture? = nil
 
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var canonicalCards: [CommandemRoadmapBoard.Mission] = []
@@ -71,6 +73,12 @@ struct RoadmapBoardView: View {
     // done/total counts, so refresh() enriches from the single-project JSON.
     @State private var tasks: [String: [RoadmapTask]] = [:]
     @State private var loading = true
+    @State private var refreshGeneration = PlanRefreshGeneration()
+    @State private var planContextState = PlanEnrichmentState.pending
+    @State private var commentCountStates: [String: PlanEnrichmentState] = [:]
+    @State private var knownCommentTargets: [String: Set<String>] = [:]
+    @State private var taskDetailsPending = false
+    @State private var taskDetailsUnavailable = false
     @State private var working = false
     @AppStorage("commandem.plan.view") private var modeRaw = Mode.table.rawValue
     @AppStorage("commandem.plan.scope") private var scopeKey = "active"
@@ -128,14 +136,16 @@ struct RoadmapBoardView: View {
         for status in CommandemRoadmapBoard.columns {
             next[status] = CommandemRoadmapBoard.cards(scopedCards, in: status, matching: searchText)
         }
-        columnCache = next
+        if columnCache != next { columnCache = next }
     }
 
     private var scopedCards: [CommandemRoadmapBoard.Mission] {
         let scoped: [CommandemRoadmapBoard.Mission]
         switch scopeKey {
         case "active": scoped = cards.filter { $0.status == "now" || $0.status == "next" }
-        case "week": scoped = cards.filter { committedRefs.contains("\($0.project)#\($0.index)") }
+        case "week":
+            scoped = planContextState == .available
+                ? cards.filter { committedRefs.contains("\($0.project)#\($0.index)") } : cards
         case "now", "next", "later", "done": scoped = cards.filter { $0.status == scopeKey }
         case "gated": scoped = cards.filter { ($0.gateReadiness ?? "missing") != "missing" }
         default:
@@ -169,16 +179,22 @@ struct RoadmapBoardView: View {
     private func commentTarget(_ card: CommandemRoadmapBoard.Mission) -> LocalCommentTarget? {
         .mission(card)
     }
-    private func commentCount(_ card: CommandemRoadmapBoard.Mission) -> Int {
-        guard let target = commentTarget(card) else { return 0 }
-        return localCommentCounts[card.project]?[target] ?? 0
+    private func commentCount(_ card: CommandemRoadmapBoard.Mission) -> Int? {
+        checkedCommentCount(project: card.project, target: commentTarget(card))
     }
     private func commentTarget(_ hit: CommandemRoadmapBoard.SearchHit) -> LocalCommentTarget? {
         .searchHit(hit)
     }
-    private func commentCount(_ hit: CommandemRoadmapBoard.SearchHit) -> Int {
-        guard let target = commentTarget(hit) else { return 0 }
-        return localCommentCounts[hit.project]?[target] ?? 0
+    private func commentCount(_ hit: CommandemRoadmapBoard.SearchHit) -> Int? {
+        checkedCommentCount(project: hit.project, target: commentTarget(hit))
+    }
+    private func checkedCommentCount(project: String, target: LocalCommentTarget?) -> Int? {
+        guard let target, let index = localCommentCounts[project] else { return nil }
+        if knownCommentTargets[project]?.contains(target.countKey) == true {
+            return index[target] // checked zero is bound to a target present at that check
+        }
+        guard commentCountStates[project] == nil else { return nil }
+        return index.counts[target.countKey] // explicit preview/manual value only
     }
     private var searchHits: [CommandemRoadmapBoard.SearchHit] {
         CommandemRoadmapBoard.search(cards: cards, campaigns: campaigns, query: searchText)
@@ -255,7 +271,7 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
-            if !capacityRows.isEmpty || !resourceCapacityRows.isEmpty { capacityStrip }
+            if planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
@@ -322,6 +338,7 @@ struct RoadmapBoardView: View {
                 var index = localCommentCounts[target.project] ?? LocalCommentCountIndex()
                 index.counts[target.countKey] = count
                 localCommentCounts[target.project] = index
+                knownCommentTargets[target.project, default: []].insert(target.countKey)
             }
         }
         .onChange(of: searchText) { _ in
@@ -352,7 +369,7 @@ struct RoadmapBoardView: View {
         }
         .onChange(of: modeRaw) { _ in
             recomputeColumns()
-            if modeRaw == Mode.board.rawValue { Task { await refresh() } }
+            if refreshFixture == nil && modeRaw == Mode.board.rawValue { Task { await refresh() } }
         }
         .background(RoadmapSearchKeyHandler(
             onUp: {
@@ -378,6 +395,7 @@ struct RoadmapBoardView: View {
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
+                planContextState = .available
                 capacityRows = previewCapacity ?? []
                 resourceCapacityRows = previewResourceCapacity ?? []
                 scenario = previewScenario ?? PlanScenarioDocument()
@@ -403,6 +421,12 @@ struct RoadmapBoardView: View {
                 }
 #endif
                 return
+            }
+            if let refreshFixture {
+                modeRaw = refreshFixture.initialMode
+                scopeKey = refreshFixture.initialScope
+                await refreshFixture.run { await refresh() }
+                return // fixture owns finite refresh tasks; no scenario disk read or poll
             }
             do {
                 scenario = try PlanScenarioStore.load()
@@ -478,11 +502,37 @@ struct RoadmapBoardView: View {
                 color: outcome.succeeded ? StatusPalette.good : StatusPalette.bad,
                 dismiss: { actionOutcome = nil })
         }
+        if !loading && planContextState == .pending {
+            statusBanner(icon: "arrow.triangle.2.circlepath",
+                         message: scopeKey == "week"
+                            ? "Plan context is updating; showing roadmap items without the Week filter."
+                            : "Plan context is updating. Roadmap items are available.",
+                         color: StatusPalette.info, dismiss: nil)
+        }
+        if commentCountStates.values.contains(.pending) {
+            statusBanner(icon: "text.bubble", message: "Comment counts are updating.",
+                         color: StatusPalette.info, dismiss: nil)
+        }
+        if commentCountStates.values.contains(.unavailable) {
+            statusBanner(icon: "text.bubble", message: "Some comment counts could not refresh; retained counts are from the last successful check.",
+                         color: StatusPalette.warn, dismiss: nil)
+        }
+        if taskDetailsPending || taskDetailsUnavailable {
+            statusBanner(icon: "checklist", message: taskDetailsPending
+                            ? "Checklist details are updating." : "Some checklist details could not refresh; retained details are from the last successful check.",
+                         color: taskDetailsPending ? StatusPalette.info : StatusPalette.warn, dismiss: nil)
+        }
         if let loadError {
             statusBanner(icon: "arrow.triangle.2.circlepath.circle.fill",
                          message: loadError, color: StatusPalette.warn,
                          dismiss: { self.loadError = nil })
-        } else if !sourceErrors.isEmpty {
+        } else if planContextState == .unavailable {
+            statusBanner(icon: "exclamationmark.triangle",
+                         message: scopeKey == "week"
+                            ? "Plan context is unavailable. The Week filter is not applied."
+                            : "Plan context is unavailable; attention and capacity are not checked.",
+                         color: StatusPalette.warn, dismiss: nil)
+        } else if planContextState == .available && !sourceErrors.isEmpty {
             let details = sourceErrors.sorted { $0.key < $1.key }
                 .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
             statusBanner(
@@ -653,7 +703,7 @@ struct RoadmapBoardView: View {
                                     .accessibilityLabel("Open \(hit.project) \(hit.address), \(hit.title)")
                                     .id(hit.id)
                                     if commentTarget(hit) != nil {
-                                        LocalCommentButton(count: commentCount(hit), targetLabel: hit.title) {
+                                        PlanCommentCountButton(count: commentCount(hit), targetLabel: hit.title) {
                                             localCommentTarget = commentTarget(hit)
                                         }
                                         .padding(.trailing, Space.xs)
@@ -1110,14 +1160,15 @@ struct RoadmapBoardView: View {
                 Text("SCOPE").font(.caption2).fontWeight(.semibold)
                     .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
                 scopeButton("Active", key: "active", icon: "bolt", count: cards.filter { $0.status == "now" || $0.status == "next" }.count)
-                scopeButton("This week", key: "week", icon: "calendar", count: committedRefs.count)
+                scopeButton("This week", key: "week", icon: "calendar",
+                            count: planContextState == .available ? committedRefs.count : nil)
                 scopeButton("All work", key: "all", icon: "square.stack.3d.up", count: cards.count)
                 scopeButton("Now", key: "now", icon: "circle.fill", count: cards.filter { $0.status == "now" }.count)
                 scopeButton("Next", key: "next", icon: "circle", count: cards.filter { $0.status == "next" }.count)
                 scopeButton("Later", key: "later", icon: "clock", count: cards.filter { $0.status == "later" }.count)
                 scopeButton("Gated", key: "gated", icon: "checkmark.shield",
                             count: cards.filter { ($0.gateReadiness ?? "missing") != "missing" }.count)
-                if needsYouCount > 0 {
+                if planContextState == .available && needsYouCount > 0 {
                     Label("\(needsYouCount) need you", systemImage: "person.crop.circle.badge.exclamationmark")
                         .font(.caption).foregroundStyle(StatusPalette.warn)
                         .padding(.horizontal, Space.sm).padding(.vertical, 5)
@@ -1129,7 +1180,7 @@ struct RoadmapBoardView: View {
                     scopeButton(project, key: "project:\(project)", icon: "folder",
                                 count: cards.filter { $0.project == project && $0.status != "done" }.count)
                 }
-                if !sourceErrors.isEmpty {
+                if planContextState == .available && !sourceErrors.isEmpty {
                     Divider().padding(.vertical, Space.xs)
                     Label("\(sourceErrors.count) source issue\(sourceErrors.count == 1 ? "" : "s")",
                           systemImage: "exclamationmark.triangle")
@@ -1144,7 +1195,7 @@ struct RoadmapBoardView: View {
         .frame(width: embedded ? 145 : 168, alignment: .topLeading)
     }
 
-    private func scopeButton(_ title: String, key: String, icon: String, count: Int) -> some View {
+    private func scopeButton(_ title: String, key: String, icon: String, count: Int?) -> some View {
         Button {
             scopeKey = key
         } label: {
@@ -1152,7 +1203,7 @@ struct RoadmapBoardView: View {
                 Image(systemName: icon).frame(width: 14)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 2)
-                Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Text(count.map { String($0) } ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
             .font(.caption)
             .padding(.horizontal, Space.sm).padding(.vertical, 5)
@@ -1213,13 +1264,14 @@ struct RoadmapBoardView: View {
                 Divider()
                 if let target = commentTarget(card) {
                     Button { localCommentTarget = target } label: {
-                        Label(commentCount(card) == 0
-                              ? ConversationLanguage.comments
-                              : "\(ConversationLanguage.comments) \(commentCount(card))",
+                        Label(commentCount(card).flatMap { $0 > 0 ? "\(ConversationLanguage.comments) \($0)" : nil }
+                              ?? ConversationLanguage.comments,
                               systemImage: ConversationLanguage.commentsIcon)
                     }
                     .buttonStyle(.bordered)
-                    .help("Durable local discussion; no agent or tracker write")
+                    .help(commentCount(card) == nil
+                          ? "Open local discussion; comment count is unavailable."
+                          : "Durable local discussion; no agent or tracker write")
                 }
                 Button {
                     open(card)
@@ -1451,80 +1503,197 @@ struct RoadmapBoardView: View {
         if scenario.undo.isEmpty && persistenceFailure == nil { showScenarioReview = false }
     }
 
-    private func refresh() async {
+    @MainActor private var refreshPublication: CommandemRoadmapBoard.RefreshPublication {
+        .init(canonicalIDs: canonicalCards.map(\.id), displayedIDs: cards.map(\.id),
+              campaignIDs: campaigns.map(\.id), selectedID: selectedCardID,
+              loading: loading, loadError: loadError, needsYouCount: needsYouCount,
+              sourceErrors: sourceErrors, commentCounts: localCommentCounts.mapValues(\.counts),
+              scopedIDs: scopedCards.map(\.id), committedRefs: committedRefs.sorted(),
+              contextState: String(describing: planContextState), capacityRows: capacityRows,
+              taskDetails: tasks, visibleCommentCounts: visibleCommentCounts,
+              commentStates: commentCountStates.mapValues { String(describing: $0) },
+              taskDetailsPending: taskDetailsPending, taskDetailsUnavailable: taskDetailsUnavailable)
+    }
+
+    private func commentTargets(_ snapshot: CommandemRoadmapBoard.Snapshot) -> [String: Set<String>] {
+        var result: [String: Set<String>] = [:]
+        for target in snapshot.missions.compactMap(LocalCommentTarget.mission)
+            + snapshot.campaigns.compactMap(LocalCommentTarget.campaign) {
+            result[target.project, default: []].insert(target.countKey)
+        }
+        return result
+    }
+
+    private var visibleCommentCounts: [String: [String: Int]] {
+        var result: [String: [String: Int]] = [:]
+        let targets = canonicalCards.compactMap(LocalCommentTarget.mission)
+            + campaigns.compactMap(LocalCommentTarget.campaign)
+        for target in targets {
+            if let count = checkedCommentCount(project: target.project, target: target) {
+                result[target.project, default: [:]][target.countKey] = count
+            }
+        }
+        return result
+    }
+
+    @MainActor private func setPlanContextState(_ state: PlanEnrichmentState) {
+        guard planContextState != state else { return }
+        planContextState = state
+        if scopeKey == "week" { recomputeColumns() }
+    }
+
+    @MainActor private func publishRoadmap(_ snapshot: CommandemRoadmapBoard.Snapshot) {
+        let snapshotChanged = snapshot.missions != canonicalCards || snapshot.campaigns != campaigns
+        // An unchanged poll preserves the last checked context, Week subset,
+        // count availability and checklist details throughout awaited enrichment.
+        if snapshotChanged {
+            let oldByID = Dictionary(grouping: canonicalCards, by: \.id)
+            let newByID = Dictionary(grouping: snapshot.missions, by: \.id)
+            let unchangedIDs = Set(snapshot.missions.filter {
+                oldByID[$0.id] == [$0] && newByID[$0.id]?.count == 1
+            }.map(\.id))
+            let retainedTasks = tasks.filter { unchangedIDs.contains($0.key) }
+            if tasks != retainedTasks { tasks = retainedTasks }
+            if snapshot.missions != canonicalCards { canonicalCards = snapshot.missions }
+            if snapshot.campaigns != campaigns { campaigns = snapshot.campaigns }
+            let displayed = scenarioEnabled ? scenario.projecting(snapshot.missions) : snapshot.missions
+            if displayed != cards { cards = displayed; recomputeColumns() }
+            setPlanContextState(.pending) // context belongs to the prior snapshot
+
+            let targets = commentTargets(snapshot)
+            let projects = CommandemRoadmapBoard.commentProjects(
+                missions: snapshot.missions, campaigns: snapshot.campaigns)
+            var known: [String: Set<String>] = [:]
+            var retainedCounts: [String: LocalCommentCountIndex] = [:]
+            var states: [String: PlanEnrichmentState] = [:]
+            for project in projects {
+                let current = targets[project] ?? []
+                let retained = (knownCommentTargets[project] ?? []).intersection(current)
+                known[project] = retained
+                if let old = localCommentCounts[project] {
+                    retainedCounts[project] = .init(counts: old.counts.filter { current.contains($0.key) })
+                }
+                // A new target has no checked zero. Existing target badges retain
+                // their checked values even if this project's new targets are pending.
+                states[project] = current.isSubset(of: retained)
+                    ? (commentCountStates[project] ?? .pending) : .pending
+            }
+            if knownCommentTargets != known { knownCommentTargets = known }
+            if localCommentCounts != retainedCounts { localCommentCounts = retainedCounts }
+            if commentCountStates != states { commentCountStates = states }
+            let pending = modeRaw == Mode.board.rawValue && snapshot.missions.contains {
+                ($0.tasksTotal ?? 0) > 0 && tasks[$0.id] == nil
+            }
+            if taskDetailsPending != pending { taskDetailsPending = pending }
+            // Preserve an observed failure until a detail response supersedes it.
+        }
+        // Scenario may have changed independently of the canonical snapshot.
+        let displayed = scenarioEnabled ? scenario.projecting(snapshot.missions) : snapshot.missions
+        if displayed != cards { cards = displayed; recomputeColumns() }
+        if loading { loading = false }
+    }
+
+    @MainActor private func refresh() async {
+        refreshGeneration.value += 1
+        let generation = refreshGeneration.value
         let path = model.commandemPath
-        let plan = await CommandemRoadmapBoard.loadPlanSnapshot(commandemPath: path)
-        let fallback = plan == nil
-            ? await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: path) : nil
-        if plan == nil, fallback == nil {
-            loadError = cards.isEmpty
-                ? "Plan could not load. Check the Commandem CLI and try again."
-                : "Refresh failed. Showing the last successful Plan snapshot."
-            loading = false
+        let ports = refreshFixture?.makePorts() ?? .production
+        // No unconditional pending/reset here: last valid values remain visible
+        // while the board is being checked and during an unchanged Plan wait.
+        let board = await ports.board(path)
+        guard generation == refreshGeneration.value, !Task.isCancelled else { return }
+        if let board {
+            publishRoadmap(board)
+            // Preserve an actual enrichment failure until that leg succeeds.
+            ports.publish?(refreshPublication)
+        }
+
+        let plan = await ports.plan(path)
+        guard generation == refreshGeneration.value, !Task.isCancelled else { return }
+        let roadmap: CommandemRoadmapBoard.Snapshot
+        if let board {
+            roadmap = board
+        } else if let plan {
+            roadmap = .init(missions: plan.missions, campaigns: plan.campaigns)
+            publishRoadmap(roadmap)
+        } else {
+            setPlanContextState(.unavailable)
+            let message = cards.isEmpty
+                ? "Roadmap and Plan summary could not load. Check the Commandem CLI and try again."
+                : "Refresh failed. Showing the last successful roadmap; Plan context is unavailable."
+            if loadError != message { loadError = message }
+            if loading { loading = false }
+            ports.publish?(refreshPublication)
             return
         }
-        loadError = plan == nil
-            ? "Plan summary is unavailable. Showing roadmap items only; Week and attention context may be missing."
-            : nil
-        let loaded = plan?.missions ?? fallback?.missions ?? []
-        // The board JSON carries only task counts; fetch the checklist detail
-        // (title/done) per project -- in parallel, and only for the projects
-        // whose cards actually have tasks.
-        // Table is the 2,000+-mission default and uses aggregate task counts from
-        // the Plan snapshot. Only Board needs every checklist title; avoid one
-        // subprocess per task-bearing project until the user opens that view.
+
+        if let plan {
+            let nextCommitted = Set(plan.committed.filter { $0.missing != true }.map(\.ref))
+            if committedRefs != nextCommitted { committedRefs = nextCommitted; recomputeColumns() }
+            if needsYouCount != plan.needsYouCount { needsYouCount = plan.needsYouCount }
+            if sourceErrors != plan.sourceErrors { sourceErrors = plan.sourceErrors }
+            if capacityRows != plan.capacity { capacityRows = plan.capacity }
+            if resourceCapacityRows != plan.resourceCapacity { resourceCapacityRows = plan.resourceCapacity }
+            setPlanContextState(.available)
+            let message: String? = board == nil ? "Direct roadmap read is unavailable. Showing roadmap data from Plan." : nil
+            if loadError != message { loadError = message }
+        } else {
+            setPlanContextState(.unavailable)
+            let message = "Plan summary is unavailable. Showing roadmap items without Week or attention context."
+            if loadError != message { loadError = message }
+        }
+        ports.publish?(refreshPublication)
+
+        let loaded = roadmap.missions
         let projects: Set<String> = modeRaw == Mode.board.rawValue
-            ? Set(loaded.filter { ($0.tasksTotal ?? 0) > 0 }.map(\.project))
-            : []
+            ? Set(loaded.filter { ($0.tasksTotal ?? 0) > 0 }.map(\.project)) : []
+        // Only missing/invalidated details are pending. Known unchanged details
+        // stay usable while their fresh response is awaited.
+        let pending = loaded.contains {
+            projects.contains($0.project) && ($0.tasksTotal ?? 0) > 0 && tasks[$0.id] == nil
+        }
+        if taskDetailsPending != pending { taskDetailsPending = pending }
         var byProject: [String: [Int: [RoadmapTask]]] = [:]
         await withTaskGroup(of: (String, [Int: [RoadmapTask]]).self) { group in
-            for p in projects {
-                group.addTask { (p, await CommandemRoadmapBoard.loadTasks(commandemPath: path, project: p)) }
-            }
-            for await (p, t) in group { byProject[p] = t }
+            for project in projects { group.addTask { (project, await ports.tasks(path, project)) } }
+            for await (project, detail) in group { byProject[project] = detail }
         }
-        var next: [String: [RoadmapTask]] = [:]
-        for card in loaded {
-            if let t = byProject[card.project]?[card.index] { next[card.id] = t }
+        guard generation == refreshGeneration.value, !Task.isCancelled else { return }
+        var nextTasks = tasks
+        for card in loaded where projects.contains(card.project) {
+            if let detail = byProject[card.project]?[card.index] { nextTasks[card.id] = detail }
         }
-        let loadedCampaigns = plan?.campaigns ?? fallback?.campaigns ?? []
-        // One content-free count read per visible project, not one subprocess
-        // per card. Include Campaign-only projects so Plan search never loses
-        // their badges. A failed project retains its last successful badges
-        // while the Plan snapshot remains usable.
+        if tasks != nextTasks { tasks = nextTasks }
+        if taskDetailsPending { taskDetailsPending = false }
+        let unavailable = loaded.contains {
+            projects.contains($0.project) && ($0.tasksTotal ?? 0) > 0 && byProject[$0.project]?[$0.index] == nil
+        }
+        if !projects.isEmpty && taskDetailsUnavailable != unavailable { taskDetailsUnavailable = unavailable }
+        ports.publish?(refreshPublication)
+
+        let targets = commentTargets(roadmap)
         let commentProjects = CommandemRoadmapBoard.commentProjects(
-            missions: loaded, campaigns: loadedCampaigns)
-        var nextCommentCounts = localCommentCounts.filter { commentProjects.contains($0.key) }
+            missions: roadmap.missions, campaigns: roadmap.campaigns)
+        var nextCounts = localCommentCounts
+        var nextKnown = knownCommentTargets
+        var nextStates = commentCountStates
         await withTaskGroup(of: (String, LocalCommentCountIndex?).self) { group in
-            for project in commentProjects {
-                group.addTask {
-                    (project, await LocalCommentCountIndex.load(commandemPath: path,
-                                                                project: project))
+            for project in commentProjects { group.addTask { (project, await ports.counts(path, project)) } }
+            for await (project, index) in group {
+                if let index {
+                    nextCounts[project] = index
+                    nextKnown[project] = targets[project] ?? []
+                    nextStates[project] = .available
+                } else {
+                    nextStates[project] = .unavailable // retain last checked values, disclose failure
                 }
             }
-            for await (project, index) in group {
-                if let index { nextCommentCounts[project] = index }
-            }
         }
-        if nextCommentCounts != localCommentCounts { localCommentCounts = nextCommentCounts }
-        // Change-detected assigns (the render-storm lesson): this runs on a
-        // 15s poll, and an unconditional write re-rendered the whole board
-        // (every column + card) even when nothing moved. @State writes do
-        // not equality-short-circuit on their own.
-        if loaded != canonicalCards { canonicalCards = loaded }
-        let displayed = scenarioEnabled ? scenario.projecting(loaded) : loaded
-        if displayed != cards { cards = displayed; recomputeColumns() }
-        if loadedCampaigns != campaigns { campaigns = loadedCampaigns }
-        let nextCommitted = Set((plan?.committed ?? []).filter { $0.missing != true }.map(\.ref))
-        if committedRefs != nextCommitted { committedRefs = nextCommitted; recomputeColumns() }
-        if needsYouCount != (plan?.needsYouCount ?? 0) { needsYouCount = plan?.needsYouCount ?? 0 }
-        if sourceErrors != (plan?.sourceErrors ?? [:]) { sourceErrors = plan?.sourceErrors ?? [:] }
-        if capacityRows != (plan?.capacity ?? []) { capacityRows = plan?.capacity ?? [] }
-        if resourceCapacityRows != (plan?.resourceCapacity ?? []) {
-            resourceCapacityRows = plan?.resourceCapacity ?? []
-        }
-        if next != tasks { tasks = next }
-        if loading { loading = false }
+        guard generation == refreshGeneration.value, !Task.isCancelled else { return }
+        if localCommentCounts != nextCounts { localCommentCounts = nextCounts }
+        if knownCommentTargets != nextKnown { knownCommentTargets = nextKnown }
+        if commentCountStates != nextStates { commentCountStates = nextStates }
+        ports.publish?(refreshPublication)
     }
 
     private func toggleTask(_ card: CommandemRoadmapBoard.Mission, _ task: Int) async {
@@ -1637,6 +1806,31 @@ struct RoadmapBoardView: View {
     }
 }
 
+// Stable per-view token. Only MainActor refresh() reads/writes the field.
+// Mutating this plain reference does not assign @State or publish observation.
+private final class PlanRefreshGeneration {
+    var value: UInt64 = 0
+}
+
+private enum PlanEnrichmentState: Equatable { case pending, available, unavailable }
+
+/// Plan-only unknown count presentation; the shared comment thread stays unchanged.
+private struct PlanCommentCountButton: View {
+    let count: Int?
+    let targetLabel: String
+    let action: () -> Void
+    var body: some View {
+        if let count {
+            LocalCommentButton(count: count, targetLabel: targetLabel, action: action)
+        } else {
+            Button(action: action) { Image(systemName: ConversationLanguage.commentsIcon) }
+                .buttonStyle(.borderless)
+                .help("Open Comments for \(targetLabel); comment count is unavailable.")
+                .accessibilityLabel("Comments for \(targetLabel), count unavailable")
+        }
+    }
+}
+
 private struct PlanActionOutcome: Equatable {
     let succeeded: Bool
     let message: String
@@ -1652,7 +1846,7 @@ private extension CommandemRoadmapBoard.Mission {
 private struct PlanTableRow: View {
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
-    let commentCount: Int
+    let commentCount: Int?
     let onSelect: () -> Void
     let onComment: () -> Void
     let onTogglePin: () -> Void
@@ -1698,7 +1892,7 @@ private struct PlanTableRow: View {
                 .background(selected ? Color.accentColor.opacity(0.13) : Color.clear)
             }
             .buttonStyle(.plain)
-            LocalCommentButton(count: commentCount, targetLabel: card.title,
+            PlanCommentCountButton(count: commentCount, targetLabel: card.title,
                                action: onComment)
                 .padding(.trailing, Space.sm)
         }
@@ -1850,7 +2044,7 @@ private struct BoardColumn: View {
     let cards: [CommandemRoadmapBoard.Mission]
     let tasks: [String: [RoadmapTask]]
     let working: Bool
-    let commentCount: (CommandemRoadmapBoard.Mission) -> Int
+    let commentCount: (CommandemRoadmapBoard.Mission) -> Int?
     let onComment: (CommandemRoadmapBoard.Mission) -> Void
     let onDrop: (String) -> Void
     let onPromote: (CommandemRoadmapBoard.Mission) -> Void
@@ -1937,7 +2131,7 @@ private struct BoardCard: View {
     // The mission's checklist (empty when the mission has none) + the toggle
     // action, which shells `roadmap <p> --set N --toggle-task T` upstream.
     var tasks: [RoadmapTask] = []
-    var commentCount = 0
+    var commentCount: Int? = nil
     var onComment: () -> Void = {}
     var onToggleTask: (Int) -> Void = { _ in }
     var onTogglePin: () -> Void = {}
@@ -1990,7 +2184,7 @@ private struct BoardCard: View {
                         .lineLimit(1).fixedSize()
                         .help("Linked tracker issue #\(issue)")
                 }
-                LocalCommentButton(count: commentCount, targetLabel: card.title,
+                PlanCommentCountButton(count: commentCount, targetLabel: card.title,
                                    action: onComment)
                 if let due = card.due, !due.isEmpty {
                     // Month-day only on the card; the tooltip carries the year,
