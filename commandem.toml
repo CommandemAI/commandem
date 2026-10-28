@@ -18221,22 +18221,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-ea281002"
     title = "Enforce the Antigravity hard floor before shared session-grant reuse; preserve exact-grant and ordinary deny controls."
 
-  [[mission.comment]]
-    text = "Review of landed Antigravity hook approvals reproduced two unfixed gaps through real local socket gates on pinned source fd6605a4: all five mapped file tools with missing target arguments returned allow under Accept edits without a card; a matching cross-provider session grant returned allow for an SSH action that the no-grant hard-floor control refused. Six intended assertion failures and three healthy controls; no provider, external command or live hook installation ran. Record t-ea281001 and t-ea281002 as pending follow-ups, not catalog or live-provider qualification. Historical stream-only notes are superseded only for the conditional watched hook path; file mappings and native integration remain unverified."
-    at = "2026-10-28T08:00:00Z"
-
   [[mission.task]]
     id = "t-cbc82028"
     title = "Generate the catalog Swift wire client with required string arrays, escaped field keywords, native decoding and all-client drift checks."
     done = true
 
-  [[mission.comment]]
-    text = "Selected Swift catalog generator prerequisite: actual pre-treatment Go controls compiled and failed six intended leaves for unsupported catalog selection, required string arrays, escaped static/class fields and two CLI selectors, with healthy refusal opposites retained. Minimal emitter restores all21 top-level/196 PASS rows; all client generation/drift passes and both news outputs remain byte-identical. Five actual native decoder tests and a standalone wire-package Release build pass with Xcode's matching toolchain; the initial PATH-selected older toolchain refused SDK compilation before tests and is retained. No picker, provider run, App launch or runtime capability promotion; picker remains the next separate unit."
-    at = "2026-10-28T08:13:20Z"
-
   [[mission.task]]
     id = "t-cbc83028"
     title = "Migrate only Antigravity picker discovery to generated passive declarations while preserving parser, overlays and observation ownership."
+    done = true
 
   [[mission.task]]
     id = "t-cbc84028"
@@ -18244,16 +18237,24 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 
   [[mission.task]]
     id = "t-cbc85028"
-    title = "Qualify the pre-existing full-suite WindowReuse interruption before accepting the catalog-picker merge; retain scoped green and incomplete full runs separately."
-
-  [[mission.comment]]
-    text = "Antigravity picker declaration-first candidate is SOURCE_READY, not landed: actual baseline existing parser PASS plus sole passive-first assertion RED; matched16 declaration and78 affected tests PASS, independent runtime/fixture reviews CLEAR, Release build PASS,391 offscreen PNGs rendered with two AGY captures inspected, actual focused-hook discrimination PASS. Parser/default/custom/alias/order/hidden behavior, cooldown/singleflight and setup/account paths preserved. Full unfiltered run1 has4670 PASS93explicit SKIP1mailbox receipt assertion plus a WindowReuse START without terminal; unchanged43 mailbox/window tests PASS in isolation. One preregistered unchanged full repeat again stops at the same WindowReuse method without terminal (mailbox passes), so full acceptance stays UNQUALIFIED; no window/mailbox runtime fix guessed. Separate Go push failure was reproducibly due underscore temp roots and three slash-only Claude fixture encoders; restoring documented hex-root producer preserves all hooks/tests, and unit2 normal full-Go retry passed. Record pending t-cbc84028 and t-cbc85028; original capability Mission and picker task stay open pending merge decision."
-    at = "2026-10-28T09:06:06Z"
+    title = "Qualify the pre-existing full-suite WindowReuse interruption before claiming full-suite acceptance; retain focused-exception delivery and incomplete runs separately."
 
   [[mission.task]]
     id = "t-cbc81028"
     title = "Expose passive built-in model declarations through versioned clis catalog JSON with real no-probe discrimination and generated contracts; migrate generator and picker separately."
     done = true
+
+  [[mission.comment]]
+    text = "Review of landed Antigravity hook approvals reproduced two unfixed gaps through real local socket gates on pinned source fd6605a4: all five mapped file tools with missing target arguments returned allow under Accept edits without a card; a matching cross-provider session grant returned allow for an SSH action that the no-grant hard-floor control refused. Six intended assertion failures and three healthy controls; no provider, external command or live hook installation ran. Record t-ea281001 and t-ea281002 as pending follow-ups, not catalog or live-provider qualification. Historical stream-only notes are superseded only for the conditional watched hook path; file mappings and native integration remain unverified."
+    at = "2026-10-28T08:00:00Z"
+
+  [[mission.comment]]
+    text = "Selected Swift catalog generator prerequisite: actual pre-treatment Go controls compiled and failed six intended leaves for unsupported catalog selection, required string arrays, escaped static/class fields and two CLI selectors, with healthy refusal opposites retained. Minimal emitter restores all21 top-level/196 PASS rows; all client generation/drift passes and both news outputs remain byte-identical. Five actual native decoder tests and a standalone wire-package Release build pass with Xcode's matching toolchain; the initial PATH-selected older toolchain refused SDK compilation before tests and is retained. No picker, provider run, App launch or runtime capability promotion; picker remains the next separate unit."
+    at = "2026-10-28T08:13:20Z"
+
+  [[mission.comment]]
+    text = "Antigravity picker declaration-first candidate is SOURCE_READY, not landed: actual baseline existing parser PASS plus sole passive-first assertion RED; matched16 declaration and78 affected tests PASS, independent runtime/fixture reviews CLEAR, Release build PASS,391 offscreen PNGs rendered with two AGY captures inspected, actual focused-hook discrimination PASS. Parser/default/custom/alias/order/hidden behavior, cooldown/singleflight and setup/account paths preserved. Full unfiltered run1 has4670 PASS93explicit SKIP1mailbox receipt assertion plus a WindowReuse START without terminal; unchanged43 mailbox/window tests PASS in isolation. One preregistered unchanged full repeat again stops at the same WindowReuse method without terminal (mailbox passes), so full acceptance stays UNQUALIFIED; no window/mailbox runtime fix guessed. Separate Go push failure was reproducibly due underscore temp roots and three slash-only Claude fixture encoders; restoring documented hex-root producer preserves all hooks/tests, and unit2 normal full-Go retry passed. Record pending t-cbc84028 and t-cbc85028; original capability Mission and picker task stay open pending merge decision."
+    at = "2026-10-28T09:06:06Z"
 
   [[mission.comment]]
     text = "Bounded model-declaration slice: existing CLI selector baseline failed semantically before implementation. A deliberate provider-version probe in the actual catalog producer made the same real-binary no-invocation test assertion-red; exact restored producer passes. Passive built-in agentspec metadata now emits schema1 named catalog through early clis --catalog --json before startup/canaries; synthetic startup opposite proves dotenv/preferences bypass. Root final155 CLI,22 declaration/contract and7 binary top-level tests pass with zero skips; generated schema/TS/Kotlin/C# plus existing Swift-news outputs regenerated. No provider/auth/model turn, capability promotion, notice or Swift picker migration. The generated markdown also reconciles already-landed release/environment/deferred-announce help drift; those runtime paths are unchanged. Generator and Swift consumer remain separate pending units; original broader Mission tasks stay open."
@@ -18286,6 +18287,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed all three open tasks (t-fb73f1f3, t-7575f3e8, t-62d97dac). No stale-but-shipped tasks found -- every comment through 2026-10-13 closes one narrow bounded child (vendor-matrix freeze, stdio transport, capability decoding, offline CLI inspection) while repeatedly stating the original transport-extraction/runtime-promotion/delivery-proof tasks stay open. Left unchanged."
     at = "2026-10-21T05:54:00Z"
+
+  [[mission.comment]]
+    text = "Catalog-picker unit landed locally at e0b067b9 (source40fb7ccf) and automatic Appworker exited0 after325s. Actual worker package and installed App match all132 byte/type/mode/symlink entries; exact Git stamp, persistent signing and canonical verify-install pass from the producer artifact tree. ONE primary universal CLI install passed with both slices fullVCS e0b067 and honest modified=true for the three preserved owner guide blocks. No duplicate App installer or relaunch. Mark bounded picker task t-cbc83028 done for verified local delivery; ordinary full-Go push remains pending this comment. Existing lane-rules focused+affected exception was independently reviewed and used, not a full-suite waiver:78 scoped passes, Release and391 renders pass; both unfiltered full attempts still UNQUALIFIED at the same unchanged WindowReuse START without terminal, first also one mailbox assertion. Read-only review found no current-run crash report or direct exit call; actual XCTest child status and notification phases need a separate diagnostic. Keep t-cbc85028, fixture path-encoding follow-up t-cbc84028 and hook gaps ea281001/ea281002 pending; broader capability migration remains now. Evidence codex-agent-catalog-20261028/UNIT3_READY.json and unit3-installed-delivery/FINAL.json."
+    at = "2026-10-28T09:25:38Z"
 
 [[mission]]
   id = "m-e3c0b923"
