@@ -27,6 +27,7 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 	watch, _ := cmd.Flags().GetBool("watch")
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	history, _ := cmd.Flags().GetBool("history")
+	envFilter, _ := cmd.Flags().GetString("env")
 
 	interval, err := time.ParseDuration(intervalStr)
 	if err != nil {
@@ -40,11 +41,11 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	// Filter to projects with at least one check (legacy health_url or a
-	// [[check]] entry).
+	// Filter to projects with at least one check (legacy health_url/[[check]],
+	// or any declared [[environment]]'s own health_url/[[environment.check]]).
 	var monitored []registry.ProjectConfig
 	for _, c := range configs {
-		if c.HealthURL != "" || len(c.Checks) > 0 {
+		if projectHasMonitoring(c) {
 			monitored = append(monitored, c)
 		}
 	}
@@ -82,7 +83,15 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 		monitored = filtered
 	}
 
-	if len(monitored) == 0 {
+	// Build the project-monitor list, one entry per project (legacy) or per
+	// declared environment with its own checks (--env scopes to one).
+	pms := projectMonitorsFor(monitored, envFilter)
+	if envFilter != "" && len(pms) == 0 && len(monitored) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: no matched project declares an environment named %q with checks configured.\n", envFilter)
+		return 1
+	}
+
+	if len(pms) == 0 {
 		// --json must keep stdout clean (object, not human text): emit an
 		// empty results object so a consumer parses {"results":[]} instead
 		// of two `commandem:` lines.
@@ -94,24 +103,14 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	// History mode: show recent checks for a single project.
+	// History mode: show recent checks for a single project/environment.
 	if history {
-		if len(monitored) != 1 {
+		if len(pms) != 1 {
 			fmt.Fprintln(os.Stderr,
-				"commandem: --history requires a single project pattern.")
+				"commandem: --history requires a single project (and, for a multi-environment project, a single --env) pattern.")
 			return 2
 		}
-		return showHistory(monitored[0].Name)
-	}
-
-	// Build the project list for checking.
-	pms := make([]monitor.ProjectMonitor, len(monitored))
-	for i, c := range monitored {
-		pms[i] = monitor.ProjectMonitor{
-			Name:      c.Name,
-			HealthURL: c.HealthURL,
-			Checks:    monitorChecks(c.Checks),
-		}
+		return showHistory(pms[0].Name)
 	}
 
 	if watch {
@@ -245,6 +244,60 @@ func monitorChecks(cs []registry.CheckSpec) []monitor.CheckSpec {
 		}
 	}
 	return out
+}
+
+// projectHasMonitoring reports whether c has ANY check configured --
+// legacy top-level health_url/[[check]], or any declared [[environment]]'s
+// own health_url/[[environment.check]].
+func projectHasMonitoring(c registry.ProjectConfig) bool {
+	if c.HealthURL != "" || len(c.Checks) > 0 {
+		return true
+	}
+	for _, e := range c.Environments {
+		if e.HealthURL != "" || len(e.Checks) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// projectMonitorsFor builds the monitor.ProjectMonitor list to check for
+// the given (already check-filtered) projects. A project with NO declared
+// [[environment]] blocks gets ONE entry keyed by its plain name (legacy,
+// unchanged). A project WITH declared environments gets one entry PER
+// environment that has its own checks configured, keyed
+// "<project>:<environment>" (monitor.StateKey) -- envFilter, when
+// non-empty, scopes that to a single named environment (case-insensitive;
+// a project with no environment of that name contributes nothing, not an
+// error -- cmdMonitor reports the "nothing matched" case once, after
+// seeing the aggregate result across every matched project).
+func projectMonitorsFor(configs []registry.ProjectConfig, envFilter string) []monitor.ProjectMonitor {
+	var pms []monitor.ProjectMonitor
+	for _, c := range configs {
+		if len(c.Environments) == 0 {
+			if envFilter != "" {
+				continue // nothing named envFilter on a legacy project
+			}
+			if c.HealthURL != "" || len(c.Checks) > 0 {
+				pms = append(pms, monitor.ProjectMonitor{
+					Name: c.Name, HealthURL: c.HealthURL, Checks: monitorChecks(c.Checks),
+				})
+			}
+			continue
+		}
+		for _, e := range c.Environments {
+			if envFilter != "" && !strings.EqualFold(e.Name, envFilter) {
+				continue
+			}
+			if e.HealthURL == "" && len(e.Checks) == 0 {
+				continue
+			}
+			pms = append(pms, monitor.ProjectMonitor{
+				Name: monitor.StateKey(c.Name, e.Name), HealthURL: e.HealthURL, Checks: monitorChecks(e.Checks),
+			})
+		}
+	}
+	return pms
 }
 
 func watchMonitor(pms []monitor.ProjectMonitor, interval time.Duration, jsonOut bool) int {

@@ -357,6 +357,9 @@ public sealed record MonitorInfo
 
     [JsonPropertyName("consecutive_down")]
     public int? ConsecutiveDown { get; init; }
+
+    [JsonPropertyName("environment")]
+    public string? Environment { get; init; }
 }
 
 public sealed record LinksInfo

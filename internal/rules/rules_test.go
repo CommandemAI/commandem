@@ -270,7 +270,15 @@ func TestAttentionHash_Golden(t *testing.T) {
 		Agent:        &project.AgentStatus{Phase: "planned", Task: "do x"},
 		Monitor:      &project.MonitorInfo{Status: "down", ConsecutiveDown: 3},
 	}
-	const golden = "9a35a45f0c1fea023bded4dfebe5ed68a81a5e4f94c52e3a0ebdb150cacf96e0"
+	// DELIBERATE, disclosed hash-format change (CLAUDE.md phase 4, "attention
+	// names the environment"): Hash's monitor line gained the environment
+	// name ("monitor=%s:%s:%d" instead of "monitor=%s:%d") so an ack on one
+	// environment's down episode doesn't silently suppress a LATER, DIFFERENT
+	// environment going down. One-time, disclosed side effect: any
+	// outstanding monitor-down ack re-surfaces once after this upgrade (the
+	// hash no longer matches what was stored) -- exactly the behavior this
+	// golden test exists to make visible rather than silent.
+	const golden = "908adca3eaec6c1a12f20128f57fe6e359c617a682dac74dfb2e5669c3e264e2"
 	if got := Hash(p); got != golden {
 		t.Errorf("Hash format changed (stored acks will re-surface):\n got:    %s\n golden: %s", got, golden)
 	}
@@ -498,6 +506,18 @@ func TestMonitorTag(t *testing.T) {
 		{"unrecognized status",
 			project.Project{Monitor: &project.MonitorInfo{
 				Status: "weird"}}, ""},
+		// "attention names the environment" (CLAUDE.md phase 4): a
+		// project with declared [[environment]] blocks surfaces WHICH one
+		// is down in the tag text, not just a bare "[DOWN]".
+		{"down with environment name",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 3, Environment: "staging"}}, "  [DOWN staging 3x]"},
+		{"down 1x with environment name (no count suffix)",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 1, Environment: "staging"}}, "  [DOWN staging]"},
+		{"up with environment name is unaffected (legacy tag unchanged)",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "up", Latency: 50, Environment: "production"}}, "  [up 50ms]"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

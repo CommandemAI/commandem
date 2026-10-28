@@ -782,38 +782,48 @@ func tailInputs(path string) (goal, tail string) {
 	return goal, tail
 }
 
-// mergeMonitorState populates project.MonitorInfo on each project that
-// has a health_url and existing monitor state. Configs are passed in by
-// the caller to avoid a redundant registry.Load().
+// mergeMonitorState populates project.MonitorInfo on each project that has
+// EITHER a legacy top-level health_url/[[check]] OR at least one declared
+// [[environment]] with its own checks, from the persisted monitor.json
+// state. Configs are passed in by the caller to avoid a redundant
+// registry.Load().
 func mergeMonitorState(projects []project.Project, configs []registry.ProjectConfig) {
-	// Build a name -> health_url map.
-	healthURLs := make(map[string]string, len(configs))
+	// Build a name -> config map, scoped to projects with SOME monitoring
+	// configured (legacy health_url, or a declared environment with checks).
+	byName := make(map[string]registry.ProjectConfig, len(configs))
 	for _, c := range configs {
-		if c.HealthURL != "" {
-			healthURLs[c.Name] = c.HealthURL
+		if c.HealthURL != "" || environmentsHaveChecks(c.Environments) {
+			byName[c.Name] = c
 		}
 	}
-	if len(healthURLs) == 0 {
+	if len(byName) == 0 {
 		return
 	}
 
 	ms := monitor.LoadState()
 	for i := range projects {
-		url, ok := healthURLs[projects[i].Name]
+		cfg, ok := byName[projects[i].Name]
 		if !ok {
+			continue
+		}
+		if len(cfg.Environments) > 0 {
+			// A project that declared [[environment]] blocks is checked
+			// PER ENVIRONMENT (monitor.StateKey-namespaced state); surface
+			// the worst across them -- see environmentMonitorInfo.
+			projects[i].Monitor = environmentMonitorInfo(cfg, ms)
 			continue
 		}
 		ps, has := ms.Projects[projects[i].Name]
 		if !has {
 			// health_url configured but no check run yet.
 			projects[i].Monitor = &project.MonitorInfo{
-				URL:    url,
+				URL:    cfg.HealthURL,
 				Status: "unknown",
 			}
 			continue
 		}
 		mi := &project.MonitorInfo{
-			URL:             url,
+			URL:             cfg.HealthURL,
 			Status:          string(ps.CurrentStatus),
 			Latency:         latencyFromHistory(ps),
 			ConsecutiveDown: ps.ConsecutiveDown,
@@ -823,6 +833,68 @@ func mergeMonitorState(projects []project.Project, configs []registry.ProjectCon
 		}
 		projects[i].Monitor = mi
 	}
+}
+
+// environmentsHaveChecks reports whether ANY of envs declares a check
+// (health_url or [[environment.check]]) -- the per-environment analog of
+// the legacy "c.HealthURL != \"\" || len(c.Checks) > 0" gate.
+func environmentsHaveChecks(envs []registry.Environment) bool {
+	for _, e := range envs {
+		if e.HealthURL != "" || len(e.Checks) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// environmentMonitorInfo computes ONE project.MonitorInfo representing the
+// WORST of cfg's declared environments -- "attention names the
+// environment" (CLAUDE.md phase 4), the per-environment analog of
+// monitor.CheckProject's own "first failing check wins" aggregation one
+// level up. The first DOWN environment (in manifest declaration order)
+// always wins and names itself via MonitorInfo.Environment; absent any
+// down environment, the FIRST environment with checks configured names
+// itself (whatever its status -- up or never-yet-checked).
+func environmentMonitorInfo(cfg registry.ProjectConfig, ms monitor.MonitorState) *project.MonitorInfo {
+	var best *project.MonitorInfo
+	for _, e := range cfg.Environments {
+		if e.HealthURL == "" && len(e.Checks) == 0 {
+			continue
+		}
+		var mi *project.MonitorInfo
+		if ps, has := ms.Projects[monitor.StateKey(cfg.Name, e.Name)]; has {
+			mi = &project.MonitorInfo{
+				URL: environmentMonitorURL(e), Status: string(ps.CurrentStatus),
+				Latency: latencyFromHistory(ps), ConsecutiveDown: ps.ConsecutiveDown,
+				Environment: e.Name,
+			}
+			if !ps.LastChecked.IsZero() {
+				mi.LastChecked = ps.LastChecked.Format(time.RFC3339)
+			}
+		} else {
+			mi = &project.MonitorInfo{URL: environmentMonitorURL(e), Status: "unknown", Environment: e.Name}
+		}
+		switch {
+		case best == nil:
+			best = mi
+		case mi.Status == string(monitor.StatusDown) && best.Status != string(monitor.StatusDown):
+			best = mi
+		}
+	}
+	return best
+}
+
+// environmentMonitorURL is the display URL for one environment's
+// MonitorInfo: its own health_url, else its first [[environment.check]]'s
+// URL (mirroring ProjectMonitor.specs()'s own ordering), else "".
+func environmentMonitorURL(e registry.Environment) string {
+	if e.HealthURL != "" {
+		return e.HealthURL
+	}
+	if len(e.Checks) > 0 {
+		return e.Checks[0].URL
+	}
+	return ""
 }
 
 // mergeLinksState populates project.LinksInfo on each project that has a
