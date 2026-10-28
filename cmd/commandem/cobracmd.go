@@ -584,7 +584,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt.")
 				fs.Bool("no-monitor", false, "Don't run the post-deploy monitor check.")
 				fs.Bool("history", false, "Show recent deploy receipts for the project and exit.")
-				fs.Bool("json", false, "Emit the gate (or --history) as machine-readable JSON.")
+				fs.Bool("json", false, "Emit the gate (or --history/--rollback/--promote result) as machine-readable JSON; requires --yes (no interactive prompt).")
 				fs.String("env", "", "Named [[environment]] to deploy/roll back (required once a project declares any; a project with none uses the implicit \"production\").")
 				fs.Bool("rollback", false, "Roll --env back to its previous successful deploy instead of shipping HEAD.")
 				fs.String("promote", "", "Ship the exact commit already validated on A to B: --promote A->B (e.g. staging->production).")
