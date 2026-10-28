@@ -18252,6 +18252,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-cbc84028"
     title = "Replace three slash-only Claude session fixture encoders with canonical path encoding; hyphen versus underscore controls reproduce the four existing CLI failures."
+    done = true
 
   [[mission.task]]
     id = "t-cbc85028"
@@ -18356,6 +18357,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-28 bounded Kiro V3 fixture qualification: official V3 permission-RPC documentation supersedes the earlier unknown and invalid protocol-version inference. No production engine or registration change. Five owned synthetic peers delivered actual once-only deny/allow decisions and effects; the same observer caught a denied write, initialization without permission delivery, and permissionless completion. Seven sample test nodes pass; 35 affected normal/race IDs match, vet passes, no failures/skips. Exact source/criterion/ledger and independent reviews: orchestration/evidence/codex-new-agent-support-20261028/kiro/implementation. Persistent consent, native permission authority, state/auth, sandbox and egress stay unqualified. No vendor binary, login or model turn ran. This scoped task is complete; broader transport/native tasks remain open and delivery is separate."
     at = "2026-10-28T16:59:24Z"
+
+  [[mission.comment]]
+    text = "t-cbc84028 fixture-only implementation qualified in this workbench: old three slash-only writers plus deterministic underscore directories reproduced four top-level Claude lookup failures (six failing nodes) while six other-provider nodes passed; canonical EncodePath replacements made the same 12 nodes pass. All 23 affected nodes passed normally and with the race detector, and the existing encoder contract passed, with independent source and raw grades. Production encoder, assertions, payloads and deadlines unchanged; no native provider/App/install. Mark bounded fixture task done in this candidate; SOURCE_READY only, primary integration and ordinary full-Go push remain held for the peer auto-resume lease. Evidence codex-new-agent-support-20261028/claude-fixture-paths."
+    at = "2026-10-28T18:02:27Z"
 
 [[mission]]
   id = "m-e3c0b923"

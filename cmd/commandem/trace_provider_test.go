@@ -12,6 +12,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/providertrace"
 	"github.com/Scarcrux/commandem/internal/registry"
+	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 type traceEnvelope struct {
@@ -27,7 +28,9 @@ func registerTraceFixture(t *testing.T) (string, string) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("GEMINI_CLI_HOME", "")
-	workingDir := filepath.Join(home, "repo")
+	// Keep a non-slash character in every fixture path: slash-only encoding
+	// accidentally works in simple temporary roots but loses these sessions.
+	workingDir := filepath.Join(home, "repo_with_under_score")
 	if err := os.MkdirAll(workingDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +56,7 @@ func decodeTraceOutput(t *testing.T, code int, output string) traceEnvelope {
 func TestTraceRoutesEveryProviderWithVisibleFidelity(t *testing.T) {
 	t.Run("claude", func(t *testing.T) {
 		name, workingDir := registerTraceFixture(t)
-		dir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", strings.ReplaceAll(workingDir, "/", "-"))
+		dir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claudesrc.EncodePath(workingDir))
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/providertrace"
+	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // TestTraceDistinguishesOrdinaryExitsFromRealFailures is the RED/GREEN pair
@@ -21,7 +22,7 @@ import (
 // and that the plain-text printer stops painting both the same.
 func TestTraceDistinguishesOrdinaryExitsFromRealFailures(t *testing.T) {
 	name, workingDir := registerTraceFixture(t)
-	dir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", strings.ReplaceAll(workingDir, "/", "-"))
+	dir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claudesrc.EncodePath(workingDir))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

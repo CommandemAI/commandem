@@ -20,7 +20,7 @@ func TestConversationInventoryPreservesProviderProfileOwnership(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("GEMINI_CLI_HOME", "")
-	workingDir := filepath.Join(home, "repo")
+	workingDir := filepath.Join(home, "repo_with_under_score")
 	if err := os.MkdirAll(workingDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

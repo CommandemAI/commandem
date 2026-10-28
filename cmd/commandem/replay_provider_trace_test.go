@@ -15,11 +15,12 @@ import (
 	"github.com/Scarcrux/commandem/internal/ownereye"
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/providertrace"
+	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 func writeReplayClaudeSession(t *testing.T, workingDir, id, prompt string) {
 	t.Helper()
-	dir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", strings.ReplaceAll(workingDir, "/", "-"))
+	dir := filepath.Join(os.Getenv("HOME"), ".claude", "projects", claudesrc.EncodePath(workingDir))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
