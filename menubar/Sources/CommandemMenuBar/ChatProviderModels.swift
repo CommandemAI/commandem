@@ -85,7 +85,16 @@ final class AntigravityCatalogState: ObservableObject {
         let capture: Runner = runner ?? { path, arguments in
             await CommandemExec.capture(commandemPath: path, arguments, timeout: 35)
         }
-        let result = await capture(commandemPath, ["model", "--agent", "antigravity", "--json"])
+        let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
+        guard isCurrent(ticket) else { return }
+        guard !Task.isCancelled else { clear(.unavailable); return }
+        guard declaration.ok,
+              let arguments = AgentCatalogDiscovery.arguments(
+                from: Data(declaration.output.utf8), selectedID: "antigravity") else {
+            clear(.unavailable)
+            return
+        }
+        let result = await capture(commandemPath, arguments)
         guard isCurrent(ticket) else { return }
         guard !Task.isCancelled else { clear(.unavailable); return }
         guard result.ok else { clear(.unavailable); return }

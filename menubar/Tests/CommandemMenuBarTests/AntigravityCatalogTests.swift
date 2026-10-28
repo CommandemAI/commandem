@@ -19,6 +19,24 @@ final class AntigravityCatalogTests: XCTestCase {
         .init(ok: ok, output: String(decoding: data, as: UTF8.self), stderr: "", exitCode: ok ? 0 : 1)
     }
 
+    /// Keep the existing provider-discovery tests aimed at their original leg.
+    /// The passive declaration stage gets valid metadata; only actual model
+    /// discovery reaches each test's original runner, counters and actions.
+    private func declarationThenDiscovery(
+        _ discovery: @escaping AntigravityCatalogState.Runner
+    ) -> AntigravityCatalogState.Runner {
+        { path, arguments in
+            if arguments == ["clis", "--catalog", "--json"] {
+                return .init(ok: true,
+                    output: #"{"schema_version":1,"catalog":[{"id":"antigravity","label":"Antigravity","models":{"static":[],"discover_cmd":["model","--agent","antigravity","--json"],"effort_levels":[]}}]}"#,
+                    stderr: "", exitCode: 0)
+            }
+            XCTAssertEqual(arguments, ["model", "--agent", "antigravity", "--json"],
+                           "Existing provider controls must exercise the discovery leg")
+            return await discovery(path, arguments)
+        }
+    }
+
     func testStructuredCatalogPublishesSelectorsLabelsAndObservableCompletion() throws {
         let state = AntigravityCatalogState()
         var changes = 0
@@ -100,7 +118,7 @@ final class AntigravityCatalogTests: XCTestCase {
         let state = AntigravityCatalogState()
         let data = try wire()
         var calls = 0
-        await state.refresh(commandemPath: "/synthetic/commandem", runner: { path, arguments in
+        await state.refresh(commandemPath: "/synthetic/commandem", runner: declarationThenDiscovery { path, arguments in
             calls += 1
             XCTAssertTrue(state.isRefreshing)
             XCTAssertEqual(path, "/synthetic/commandem")
@@ -116,7 +134,7 @@ final class AntigravityCatalogTests: XCTestCase {
         let state = AntigravityCatalogState()
         let data = try wire()
         var calls = 0
-        await state.refresh(commandemPath: "/synthetic/commandem", force: true, runner: { _, _ in
+        await state.refresh(commandemPath: "/synthetic/commandem", force: true, runner: declarationThenDiscovery { _, _ in
             calls += 1
             await state.refresh(commandemPath: "/synthetic/commandem", force: true, runner: { _, _ in
                 calls += 1
@@ -133,7 +151,7 @@ final class AntigravityCatalogTests: XCTestCase {
         let state = AntigravityCatalogState()
         let data = try wire()
         var calls = 0
-        let runner: AntigravityCatalogState.Runner = { _, _ in calls += 1; return self.result(data) }
+        let runner = declarationThenDiscovery { _, _ in calls += 1; return self.result(data) }
         await state.refresh(commandemPath: "/synthetic/commandem", runner: runner)
         await state.refresh(commandemPath: "/synthetic/commandem", runner: runner)
         XCTAssertEqual(calls, 1)
@@ -145,10 +163,13 @@ final class AntigravityCatalogTests: XCTestCase {
         let state = AntigravityCatalogState()
         let older = try wire(["older-model"], labels: ["older-model": "Older"])
         let newer = try wire(["newer-model"], labels: ["newer-model": "Newer"])
-        await state.refresh(commandemPath: "/synthetic/commandem", runner: { _, _ in
+        var calls = 0
+        await state.refresh(commandemPath: "/synthetic/commandem", runner: declarationThenDiscovery { _, _ in
+            calls += 1
             XCTAssertTrue(state.accept(newer))
             return self.result(older)
         })
+        XCTAssertEqual(calls, 1, "Newer observation must arrive during actual discovery")
         XCTAssertEqual(state.models, ["newer-model"])
         XCTAssertEqual(state.state, .available)
         XCTAssertFalse(state.isRefreshing)
@@ -159,8 +180,13 @@ final class AntigravityCatalogTests: XCTestCase {
         let older = try wire(["older-model"], labels: ["older-model": "Older"])
         let newer = try wire(["newer-model"], labels: ["newer-model": "Newer"])
         let oldTicket = state.beginObservation() // explicit check A starts first
+        var calls = 0
         await state.refresh(commandemPath: "/synthetic/commandem", force: true,
-                            runner: { _, _ in self.result(newer) })
+                            runner: declarationThenDiscovery { _, _ in
+                                calls += 1
+                                return self.result(newer)
+                            })
+        XCTAssertEqual(calls, 1, "Newer refresh must complete actual discovery")
         XCTAssertFalse(state.isCurrent(oldTicket))
         XCTAssertFalse(state.accept(older, ticket: oldTicket))
         XCTAssertFalse(state.markUnavailable(ticket: oldTicket))
@@ -186,8 +212,13 @@ final class AntigravityCatalogTests: XCTestCase {
     func testFailedRefreshRetiresDiscoveredListButDoesNotLoseConfiguredSelection() async throws {
         defer { ChatProviderModels.markAntigravityCatalogUnavailable() }
         XCTAssertTrue(ChatProviderModels.acceptAntigravityCatalog(try wire()))
+        var calls = 0
         await ChatProviderModels.refreshAntigravity(commandemPath: "/synthetic/commandem", force: true,
-            runner: { _, _ in .init(ok: false, output: "", stderr: "synthetic diagnostic not shown", exitCode: 1) })
+            runner: declarationThenDiscovery { _, _ in
+                calls += 1
+                return .init(ok: false, output: "", stderr: "synthetic diagnostic not shown", exitCode: 1)
+            })
+        XCTAssertEqual(calls, 1, "Failure must be delivered by model discovery, not metadata admission")
         XCTAssertEqual(ChatProviderModels.antigravityCatalog.state, .unavailable)
         XCTAssertEqual(ChatProviderModels.antigravityCatalog.models, [])
         let values = ChatProviderModels.models(for: "antigravity", selected: "configured-selection", preferencesRaw: "")
