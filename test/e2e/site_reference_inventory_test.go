@@ -37,8 +37,8 @@ import (
 // (discard edits)" (Static controls 162 -> 163). This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "553"
-const siteReferenceReviewedIdentitySHA256 = "ac746793857dc5fcc5480785d0b2a4da3427f1d53165b384e94cfedfb4c7fc77"
+const siteReferenceReviewedRowCount = "555"
+const siteReferenceReviewedIdentitySHA256 = "d9cab4f4239104e6569bbe1861e876f24a871c9c397ebcd85c009cdd04c782b6"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
