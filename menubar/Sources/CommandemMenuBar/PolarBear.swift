@@ -62,6 +62,39 @@ func bearMood(_ model: CommandemModel, now: Date = Date()) -> BearMood {
                               now: now)
 }
 
+// moodContributors names WHICH project(s) are driving a non-quiet mood.
+// Diagnostics only -- bearMood's priority chain (and the mood it returns)
+// are completely unchanged by this; it is read by MoodLog so a future
+// "the Dock icon looks stuck" report can be diagnosed from the log alone
+// instead of guessed at again.
+//
+// Trigger: Mission m-7349efdf's own 2026-10-18 comment named the real open
+// question after the generation-ownership fix (66fd3da3) shipped: "this
+// does not yet establish... unresolved failed runs still outrank working
+// by existing policy, and source logs lack current-process attribution."
+// A `mood=failed(1)` line proves the COUNT changed (or didn't); it cannot
+// tell a human whether that 1 is the SAME lingering run every time (a mood
+// pinned by one never-cleared failure, which reads as "the icon stopped
+// changing" even though the pipeline is working exactly as designed) or a
+// genuinely different project each time. Returns every contributor;
+// MoodLog.bodyObserved caps what it actually writes to 5 names so a large
+// fleet-wide spike (e.g. this orchestration swarm) doesn't bloat the log.
+@MainActor
+func moodContributors(_ mood: BearMood, model: CommandemModel) -> [String] {
+    switch mood {
+    case .failed:
+        return model.projects.filter { $0.agent?.phase == "failed" }.map(\.name).sorted()
+    case .approvals:
+        return Set(model.pendingApprovals.map(\.project)).sorted()
+    case .attention:
+        return model.attentionProjects.map(\.name)
+    case .waitingInput:
+        return model.projects.filter(\.hasWaitingChat).map(\.name).sorted()
+    case .quiet, .working, .offline, .proud:
+        return []
+    }
+}
+
 // standingBearMood is bearMood's connectivity-UNAWARE core: the mood every
 // signal OTHER than "is the stream currently up" would pick. Split out so
 // BearMoodDebouncer can decide WHEN `.offline` is allowed to override it,

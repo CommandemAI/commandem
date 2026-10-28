@@ -157,8 +157,19 @@ enum MoodLog {
     /// line here in the real support dir is direct, in-the-field proof that
     /// the MenuBarExtra label's body re-evaluated and observed the new
     /// mood, which is precisely the fact no off-screen test can establish.
-    static func bodyObserved(_ mood: BearMood) {
-        record("body-onchange mood=\(mood)")
+    ///
+    /// `contributors` (see `moodContributors`) names the project(s) behind a
+    /// non-quiet mood's count, capped to 5 with a "+N" remainder marker --
+    /// diagnostics only, never read by any mood-selection or painting logic.
+    static func bodyObserved(_ mood: BearMood, contributors: [String] = []) {
+        var line = "body-onchange mood=\(mood)"
+        if !contributors.isEmpty {
+            let shown = contributors.prefix(5)
+            let extra = contributors.count - shown.count
+            line += " projects=\(shown.joined(separator: ","))"
+            if extra > 0 { line += ",+\(extra)" }
+        }
+        record(line)
     }
 
     /// Called from MascotDock.apply with the outcome it actually took, so

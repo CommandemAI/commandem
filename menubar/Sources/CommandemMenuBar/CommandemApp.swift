@@ -1254,15 +1254,16 @@ struct MenuBarLabel: View {
             // own coalescing; if both show up correctly, the remaining
             // mechanism is the status item not repainting a changed image.
             .onChange(of: bearMood(model)) { _, mood in
-                MoodLog.bodyObserved(mood)
+                MoodLog.bodyObserved(mood, contributors: moodContributors(mood, model: model))
                 MascotDock.apply(mood)
             }
             .onChange(of: notificationCount) { _, count in
                 DockTile.apply(badge: count > 0 ? "\(count)" : nil)
             }
             .onAppear {
-                MoodLog.bodyObserved(bearMood(model))
-                MascotDock.apply(bearMood(model))
+                let mood = bearMood(model)
+                MoodLog.bodyObserved(mood, contributors: moodContributors(mood, model: model))
+                MascotDock.apply(mood)
                 DockTile.apply(badge: notificationCount > 0 ? "\(notificationCount)" : nil)
             }
     }

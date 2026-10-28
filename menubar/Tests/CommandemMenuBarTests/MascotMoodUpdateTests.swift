@@ -293,4 +293,45 @@ final class MascotMoodUpdateTests: XCTestCase {
                        "a flap back to the current mood must cancel the stale pending, " +
                        "not let it repaint the away-mood later")
     }
+
+    // MARK: - 4. moodContributors: names WHICH project(s) pin a non-quiet
+    // mood, so a future "the Dock icon looks stuck" report can be diagnosed
+    // from mood_updates.log alone. Mission m-7349efdf's own 2026-10-18
+    // comment named the open question this closes: a `mood=failed(1)` line
+    // proves the COUNT changed, but not whether that 1 is the SAME
+    // never-cleared run every time (which reads as a frozen icon even
+    // though the paint pipeline is firing correctly). Pure function, no
+    // file IO -- MoodLog's own formatting/capping is exercised separately
+    // by inspection, not by writing to the shared support-dir log in a test.
+
+    func testMoodContributorsNamesTheFailedProject() throws {
+        let model = CommandemModel()
+        model.streamConnected = true
+        model.projects = [try projWithAgentPhase("broken", phase: "failed")]
+        XCTAssertEqual(moodContributors(.failed(1), model: model), ["broken"])
+    }
+
+    func testMoodContributorsNamesEveryApprovalProjectOnceSorted() throws {
+        let model = CommandemModel()
+        model.streamConnected = true
+        model.pendingApprovals = [
+            ApprovalItem(id: "a1", project: "zeta", tool: "bash", preview: ""),
+            ApprovalItem(id: "a2", project: "alpha", tool: "bash", preview: ""),
+            ApprovalItem(id: "a3", project: "alpha", tool: "bash", preview: ""),
+        ]
+        XCTAssertEqual(moodContributors(.approvals(3), model: model), ["alpha", "zeta"],
+                       "a project with >1 pending approval must be named once, not duplicated")
+    }
+
+    func testMoodContributorsIsEmptyForMoodsWithNoProjectToName() throws {
+        let model = CommandemModel()
+        model.streamConnected = true
+        // A failed project is present but irrelevant to these OTHER moods --
+        // contributors must reflect the mood passed in, not model state at large.
+        model.projects = [try projWithAgentPhase("broken", phase: "failed")]
+        XCTAssertEqual(moodContributors(.quiet, model: model), [])
+        XCTAssertEqual(moodContributors(.working, model: model), [])
+        XCTAssertEqual(moodContributors(.offline, model: model), [])
+        XCTAssertEqual(moodContributors(.proud, model: model), [])
+    }
 }
