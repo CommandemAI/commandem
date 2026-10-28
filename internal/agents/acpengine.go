@@ -471,7 +471,10 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				cancelled := optionID == ""
 				approved := false
 				if d.Decision == "allow" {
-					allowID := acpOption(p.options, "allow_once", "allow_always")
+					allowID := acpOption(p.options, "allow_once")
+					if allowID == "" && d.Scope != "" {
+						allowID = acpOption(p.options, "allow_always")
+					}
 					if allowID == "" {
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " offered no supported allow option; request denied."})
 					} else if d.Scope == "" {

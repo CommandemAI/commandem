@@ -18278,6 +18278,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify Kiro V3 once-only shared-ACP fixtures and permission-effect observers with five owned peer runs; keep native authority and presets unqualified."
     done = true
 
+  [[mission.task]]
+    id = "t-0132b01a"
+    title = "Keep a human ACP Allow once within offered one-time options; reproduce the persistent-only mismatch and preserve explicit scoped-grant, deny and cancellation controls."
+    done = true
+
   [[mission.comment]]
     text = "Review of landed Antigravity hook approvals reproduced two unfixed gaps through real local socket gates on pinned source fd6605a4: all five mapped file tools with missing target arguments returned allow under Accept edits without a card; a matching cross-provider session grant returned allow for an SSH action that the no-grant hard-floor control refused. Six intended assertion failures and three healthy controls; no provider, external command or live hook installation ran. Record t-ea281001 and t-ea281002 as pending follow-ups, not catalog or live-provider qualification. Historical stream-only notes are superseded only for the conditional watched hook path; file mappings and native integration remain unverified."
     at = "2026-10-28T08:00:00Z"
@@ -18361,6 +18366,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "t-cbc84028 fixture-only implementation qualified in this workbench: old three slash-only writers plus deterministic underscore directories reproduced four top-level Claude lookup failures (six failing nodes) while six other-provider nodes passed; canonical EncodePath replacements made the same 12 nodes pass. All 23 affected nodes passed normally and with the race detector, and the existing encoder contract passed, with independent source and raw grades. Production encoder, assertions, payloads and deadlines unchanged; no native provider/App/install. Mark bounded fixture task done in this candidate; SOURCE_READY only, primary integration and ordinary full-Go push remain held for the peer auto-resume lease. Evidence codex-new-agent-support-20261028/claude-fixture-paths."
     at = "2026-10-28T18:02:27Z"
+
+  [[mission.comment]]
+    text = "ACP Once scope source acceptance: an owned synthetic peer convicted Allow once selecting allow_always when only a persistent option was offered (one named semantic RED, four healthy peer cases and a discriminating observer). The same seven nodes now PASS with human Allow once limited to allow_once; explicit session grant, deny and cancelled outcomes remain healthy. Exact 86 affected normal/race IDs PASS, independently graded. Native vendor persistence/authority and automatic-grant paths are not qualified. Retained the root split-output grading failure and premature affected-normal start; race began after independent matching acceptance. Scoped task is source-complete; canonical land, universal CLI delivery and ordinary push remain pending the peer integration hold."
+    at = "2026-10-28T18:37:02Z"
 
 [[mission]]
   id = "m-e3c0b923"
