@@ -533,6 +533,49 @@ enum CommandemRoadmapBoard {
         Set(missions.map(\.project)).union(campaigns.map(\.project))
     }
 
+    // Instrumentation seam only: production defaults preserve existing loaders.
+    // Per-invocation values keep overlapping fixture replies independently bound.
+    struct RefreshPublication: Equatable {
+        let canonicalIDs: [String]
+        let displayedIDs: [String]
+        let campaignIDs: [String]
+        let selectedID: String?
+        let loading: Bool
+        let loadError: String?
+        let needsYouCount: Int
+        let sourceErrors: [String: String]
+        let commentCounts: [String: [String: Int]]
+        // Read-only state witness: no production IO or alternate publication path.
+        var scopedIDs: [String] = []
+        var committedRefs: [String] = []
+        var contextState: String = "unobserved"
+        var capacityRows: [CapacityRow] = []
+        var taskDetails: [String: [RoadmapTask]] = [:]
+        var visibleCommentCounts: [String: [String: Int]] = [:]
+        var commentStates: [String: String] = [:]
+        var taskDetailsPending = false
+        var taskDetailsUnavailable = false
+    }
+    struct RefreshPorts: Sendable {
+        let board: @MainActor @Sendable (String?) async -> Snapshot?
+        let plan: @MainActor @Sendable (String?) async -> PlanSnapshot?
+        let tasks: @MainActor @Sendable (String?, String) async -> [Int: [RoadmapTask]]
+        let counts: @MainActor @Sendable (String?, String) async -> LocalCommentCountIndex?
+        var publish: (@MainActor @Sendable (RefreshPublication) -> Void)? = nil
+        @MainActor static var production: RefreshPorts {
+            RefreshPorts(board: { await loadSnapshotIfAvailable(commandemPath: $0) },
+                         plan: { await loadPlanSnapshot(commandemPath: $0) },
+                         tasks: { await loadTasks(commandemPath: $0, project: $1) },
+                         counts: { await LocalCommentCountIndex.load(commandemPath: $0, project: $1) })
+        }
+    }
+    @MainActor struct RefreshFixture {
+        let makePorts: () -> RefreshPorts
+        let run: (@escaping @MainActor () async -> Void) async -> Void
+        var initialMode = "Table"
+        var initialScope = "all"
+    }
+
     static func loadSnapshotIfAvailable(commandemPath: String?) async -> Snapshot? {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
