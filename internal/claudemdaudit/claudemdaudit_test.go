@@ -104,6 +104,75 @@ func TestAudit_RichCurrentDoc_GradesA(t *testing.T) {
 	}
 }
 
+// ---- Python stdlib unittest / pip-install command recognition ---------
+//
+// Trigger: a freshly scaffolded `commandem new --template python` project
+// graded C/78 on its own CLAUDE.md -- the exact content
+// cmd/commandem/new.go's pythonBuildSection/pythonTestSection generate.
+// Traced via Audit() against that real generated content: the "commands"
+// finding fired for a MISSING BUILD command (`pip install -e .` was not
+// recognized by buildCmdRe), not a missing test command -- the stdlib
+// `python3 -m unittest discover ...` test command happened to be rescued
+// only because the generated prose parenthetically also names `pytest` in
+// its own backtick span, which testCmdRe already recognized. That rescue
+// is incidental: drop the "(`pytest` also discovers these tests...)" aside
+// and test-command recognition breaks outright, since bare `unittest` was
+// never in testCmdRe. Both gaps are fixed below.
+
+func TestAudit_PythonStdlibUnittestAndPipInstall_RecognizedAsCommands(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	var b strings.Builder
+	b.WriteString("# Example Python Project\n\n")
+	b.WriteString("## Build & Run\n\n")
+	b.WriteString("No separate build step. Package it with `pip install -e .` once you add a real entry point.\n\n")
+	b.WriteString("## Testing\n\n")
+	// Deliberately WITHOUT the incidental `pytest` mention, so this test
+	// exercises stdlib unittest recognition on its own merit, not rescued
+	// by a second, unrelated tool name landing in the same check.
+	b.WriteString("`python3 -m unittest discover -s tests -p \"*_test.py\"` before you push.\n\n")
+	b.WriteString("## Architecture\n\nEverything lives at the project root today.\n\n")
+	b.WriteString("## Code style\n\n`ruff check .` and `ruff format .`.\n")
+	rep := Audit(dir, b.String())
+	for _, f := range rep.Findings {
+		if f.Check == "commands" {
+			t.Errorf("unexpected commands finding: %+v (pip install / stdlib unittest should both be recognized)", f)
+		}
+	}
+	if rep.Grade != GradeA {
+		t.Errorf("grade = %s, want A once pip install + unittest are both recognized (score %d, findings %+v)", rep.Grade, rep.Score, rep.Findings)
+	}
+}
+
+// TestAudit_UnittestMentionedInProseOnly_StillFlagged is the matcher's
+// negative control: a prose sentence that merely mentions "unittest" with
+// no backticked command at all must NOT satisfy the test-command check --
+// collectCodeSpans only ever feeds scoreCommands backticked content, so a
+// naive word-list expansion that somehow scanned prose too would be caught
+// here.
+func TestAudit_UnittestMentionedInProseOnly_StillFlagged(t *testing.T) {
+	dir := writeFixtureRepo(t, nil)
+	var b strings.Builder
+	b.WriteString("# Example Python Project\n\n")
+	b.WriteString("## Build & Run\n\n`pip install -e .`\n\n")
+	b.WriteString("## Testing\n\n")
+	b.WriteString("We rely on Python's unittest module for our test suite; no command is documented here.\n\n")
+	b.WriteString("## Architecture\n\nEverything lives at the project root today.\n\n")
+	b.WriteString("## Code style\n\n`ruff check .` and `ruff format .`.\n")
+	rep := Audit(dir, b.String())
+	var found *Finding
+	for i, f := range rep.Findings {
+		if f.Check == "commands" {
+			found = &rep.Findings[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected a commands finding: a prose-only mention of 'unittest' must not satisfy the test-command check; findings=%+v", rep.Findings)
+	}
+	if !strings.Contains(found.Message, "test") {
+		t.Errorf("commands finding should name the missing test command, got %q", found.Message)
+	}
+}
+
 // ---- stale path reference --------------------------------------------
 
 // stale_path is Informational (demoted after measuring 0% real-world

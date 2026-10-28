@@ -78,6 +78,33 @@ func TestNewCodingTemplatesComeOutHealthCompliant(t *testing.T) {
 				t.Errorf("%s: %d fixable `commandem health` finding(s) remain after `new`:\n%s",
 					template, len(fixable), strings.Join(fixable, "\n"))
 			}
+
+			// claudemd_quality is never Fixable (content judgment needs a
+			// human; see internal/health's checkCLAUDEMDQuality), so the
+			// fixable-only loop above can't catch a regression there. A
+			// fresh scaffold's own DOCUMENTED build/test commands
+			// (`pythonBuildSection`/`pythonTestSection` etc. in this file)
+			// must be recognized by internal/claudemdaudit's command
+			// regexes -- a freshly scaffolded python project graded C/78
+			// here (missing `pip install` as a build command) before that
+			// fix. "bare" is deliberately excluded: it intentionally ships
+			// without a toolchain-specific build/test section, a separate,
+			// out-of-scope gap this test does not assert on.
+			if template != "bare" {
+				var sawClaudeMDQuality bool
+				for _, c := range hp.Checks {
+					if c.Name != "claudemd_quality" {
+						continue
+					}
+					sawClaudeMDQuality = true
+					if c.Status != health.StatusPass {
+						t.Errorf("%s: claudemd_quality = %s, want pass (the scaffold's own documented build/test commands should be recognized): %s", template, c.Status, c.Message)
+					}
+				}
+				if !sawClaudeMDQuality {
+					t.Errorf("%s: expected a claudemd_quality check result among `commandem health`'s checks", template)
+				}
+			}
 		})
 	}
 }
