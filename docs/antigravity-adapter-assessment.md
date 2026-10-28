@@ -272,8 +272,8 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
    argument-key names (`Path`/`FilePath`/`TargetFile`/`file_path`/`path`),
    NEVER verified against a live turn (no real model turn was spent
    building this). Missing paths still produce edit-shaped mapped inputs. The
-   Accept edits gate checks the mapped tool name, so missing paths do not force
-   a card (see the reproduced defects below). An unrecognized name maps to a
+   Accept edits gate now also checks for a concrete mapped target, so missing
+   targets require a one-time decision (see the fixes and evidence below). An unrecognized name maps to a
    generic `Write`-shaped input; the installed matcher, rather than this fallback,
    determines which native names reach the hook.
    `BuildAntigravityHookForward` wraps this into the EXACT wire shape
