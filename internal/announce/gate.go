@@ -51,6 +51,11 @@ type GateWindow struct {
 }
 
 // GateObservation is one point-in-time read of an agent/account's usage.
+// GateClockSkew is how far a reading may be stamped after "now" and still
+// count as fresh: readers that stamp their own read time run after the
+// caller captured "now".
+const GateClockSkew = 2 * time.Minute
+
 // ObservedAt zero means "no observation" -- never treat a zero time as a
 // real, very-old reading.
 type GateObservation struct {
@@ -89,9 +94,13 @@ func EvaluateGate(obs GateObservation, readErr error, threshold float64, now tim
 	if maxAge <= 0 {
 		maxAge = GateMaxSignalAge
 	}
-	if now.Before(obs.ObservedAt) {
-		// A reading stamped after "now" is exactly as untrustworthy as one
-		// that is too old -- never release on either.
+	if obs.ObservedAt.Sub(now) > GateClockSkew {
+		// A reading stamped well after "now" is exactly as untrustworthy as
+		// one that is too old -- never release on either. A reading a few
+		// moments ahead is normal: callers capture "now" before running the
+		// reader, and Codex stamps its report with its own read time
+		// (observed 2026-10-28: every live Codex reading was held as
+		// "in the future" by sub-millisecond ordering alone).
 		return false, fmt.Sprintf("%s usage unknown (observation is in the future)", agent)
 	}
 	if now.Sub(obs.ObservedAt) > maxAge {
