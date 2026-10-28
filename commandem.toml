@@ -24360,4 +24360,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-1a5e72f1"
     title = "Pass full native integration, normal hooks/land and signed no-kill installation"
+
+  [[mission.comment]]
+    text = "Ported into workbench claude-rec-themepicker and rebased onto main @ 0c4d10e6a. Build + build-tests clean (0 errors). Focused tests green across every Theme*/SidebarProjectTooltip/hover-card file plus the standing smoke set (WireVocabTests/StreamArgumentsTests/RenderStormGuardTests/AgentCopyGuardTests/ResetCompletenessTests): 175 tests executed, 8 skipped (opt-in capture-only instruments requiring an explicit evidence directory), 0 failures. The source commit's 'three existing hover animation tests failed in that session' was convicted as environmental (same commit also reported transparent captures while the Mac was locked) -- every hover-card suite (SidebarHoverCardTests, SidebarHoverCardControllerTests, ChatTabHoverCardHostedTests, ProjectRowHoverReflowTests, SidebarHoverAppLocalPendingTypedIdentityFixtureTests) now passes clean on an unlocked machine; no assertion was loosened. Gaps carried forward honestly: native visual acceptance (opt-in owned-window capture tests still self-skip without an evidence dir), make live-snapshots not re-run (the ported diff never touches CommandemWindow.body, only property declarations + a menu item, so window-chrome risk is low but unverified), and task 3 (full native hooks/land/signed no-kill installation) untouched. Commit: 3ef047e39 on agent/claude-rec-themepicker. Not landed."
+    at = "2026-10-28T14:09:29Z"
 # <<< commandem roadmap <<<
