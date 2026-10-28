@@ -78,11 +78,15 @@ enum ChatModePrefs {
             }
         }
         guard agent == "antigravity" else { return description(mode, agent: agent) }
+        // Default/acceptEdits/bypassPermissions all route through Commandem's
+        // installed PreToolUse hook when approvals are armed for this chat
+        // (internal/agents/antigravityapproval.go) -- only Plan stays a
+        // native-only instruction with no hook involved.
         switch mode {
         case "plan": return "planning instruction; native tool permissions still apply"
-        case "acceptEdits": return "applies edits; unapproved commands are denied"
-        case "bypassPermissions": return "native auto-approval for every tool; terminal sandbox disabled"
-        default: return "native permissions; tools needing review are denied in chat"
+        case "acceptEdits": return "edits auto-apply; shell commands show a Commandem approval card"
+        case "bypassPermissions": return "every tool auto-approved via Commandem's hook; terminal sandbox disabled (the hard guardrail floor still denies)"
+        default: return "Commandem approval card for each shell or file-write call; shared project grants apply"
         }
     }
 
