@@ -33,10 +33,13 @@ final class PrefsSync {
     static let shared = PrefsSync()
     private var observer: NSObjectProtocol?
     private var lastSeen = ""
+    // Retires only launch reads still awaiting adoption; queued writers remain live.
+    private var savedSettingsRevision: UInt64 = 0
     private var commandemPath: (() -> String?)?
 
-    func start(commandemPath: @escaping () -> String?) {
-        guard observer == nil else { return }
+    @discardableResult
+    func start(commandemPath: @escaping () -> String?) -> Task<Void, Never>? {
+        guard observer == nil else { return nil }
         self.commandemPath = commandemPath
         lastSeen = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
         observer = NotificationCenter.default.addObserver(
@@ -44,7 +47,8 @@ final class PrefsSync {
         ) { _ in
             Task { @MainActor in PrefsSync.shared.defaultsChanged() }
         }
-        Task { await adoptFromToml() }
+        let expectedRevision = savedSettingsRevision
+        return Task { await adoptFromToml(expectedRevision: expectedRevision) }
     }
 
     private func defaultsChanged() {
@@ -148,12 +152,14 @@ final class PrefsSync {
         }
     }
 
-    private func adoptFromToml() async {
+    private func adoptFromToml(expectedRevision: UInt64) async {
         // One retry: at cold launch the commandem path may not be resolved yet.
         for attempt in 0..<2 {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+            guard expectedRevision == savedSettingsRevision else { return }
             let r = await CommandemExec.capture(commandemPath: commandemPath?(),
                                                 ["prefs", "--json"])
+            guard expectedRevision == savedSettingsRevision else { return }
             guard r.ok, let d = r.output.data(using: .utf8) else { continue }
             let dec = JSONDecoder()
             dec.keyDecodingStrategy = .convertFromSnakeCase
@@ -161,36 +167,44 @@ final class PrefsSync {
             if let widgets = env.settings.homeWidgets, !widgets.isEmpty {
                 let encoded = HomeLayout(encoded: widgets).normalized().encoded
                 if UserDefaults.standard.string(forKey: HomeLayout.key) != encoded {
+                    guard expectedRevision == savedSettingsRevision else { return }
                     UserDefaults.standard.set(encoded, forKey: HomeLayout.key)
                 }
             }
             if let fw = env.settings.focusWindow, let secs = Self.parseGoDuration(fw) {
+                guard expectedRevision == savedSettingsRevision else { return }
                 Self.focusWindowSeconds = secs
             }
             if let sd = env.settings.snoozeDuration, !sd.isEmpty {
+                guard expectedRevision == savedSettingsRevision else { return }
                 Self.snoozeDuration = sd
             }
             if let ds = env.settings.directiveSync, !ds.isEmpty {
+                guard expectedRevision == savedSettingsRevision else { return }
                 Self.directiveSyncMode = ds
             }
             // agent_name: TOML wins at rest (adopt into the @AppStorage mirror);
             // if only the app side has a non-default name, seed the TOML once so
             // the CLI agrees from now on. Same two-way discipline as default_mode.
+            guard expectedRevision == savedSettingsRevision else { return }
             adoptAgentName(env.settings.agentName ?? "")
             // agent (the GLOBAL default coding agent): the same two-way
             // discipline, closing the provider-audit finding-3 remainder --
             // the desktop's defaultChatAgent used to live only in UserDefaults
             // while cmdChat resolved an omitted --agent through settings.toml,
             // so the two defaults could silently disagree (395.1).
+            guard expectedRevision == savedSettingsRevision else { return }
             adoptDefaultAgent(env.settings.agent ?? "")
             let toml = env.settings.defaultMode ?? ""
             let mirror = UserDefaults.standard.string(forKey: ChatModePrefs.defaultKey) ?? ""
             if !toml.isEmpty, toml != mirror {
+                guard expectedRevision == savedSettingsRevision else { return }
                 lastSeen = toml
                 UserDefaults.standard.set(toml, forKey: ChatModePrefs.defaultKey)
             } else if toml.isEmpty, !mirror.isEmpty, mirror != "default" {
                 // First sync on a machine where only the app pref exists:
                 // seed the TOML side once so the CLI agrees from now on.
+                guard expectedRevision == savedSettingsRevision else { return }
                 let path = commandemPath?()
                 Task.detached(priority: .utility) {
                     _ = await CommandemExec.capture(commandemPath: path,
@@ -199,5 +213,222 @@ final class PrefsSync {
             }
             return
         }
+    }
+}
+// External proposal only; no compile, native execution or production copy.
+// No explicit CLI, provider or session action is added here. Changed mirrors may
+// invoke existing ordinary-UI chatKey reattachment behavior. Comments do not.
+struct SavedSettingsAdoption: Equatable {
+    let statusMessage: String
+    init(statusMessage: String = "Saved.") { self.statusMessage = statusMessage }
+}
+
+enum SavedSettingsAdoptionFailure: Error, LocalizedError {
+    case invalidEnvelope, unsupportedFocusDuration
+    var errorDescription: String? {
+        switch self {
+        case .invalidEnvelope: return "Saved, but could not apply the settings response. Retry."
+        case .unsupportedFocusDuration: return "Saved, but could not apply the focus duration. Retry."
+        }
+    }
+}
+
+fileprivate struct SavedSettingsFields: Decodable {
+    let defaultMode: String?
+    let focusWindow: String?
+    let homeWidgets: String?
+    let agentName: String?
+    let snoozeDuration: String?
+    let agent: String?
+    let directiveSync: String?
+    let autonomy: String?
+    let chatAllowOverride: Bool?
+    let powerMode: Bool?
+}
+fileprivate struct SavedSettingsWire: Decodable { let settings: SavedSettingsFields }
+
+extension PrefsSync {
+    /// Pure validation for an accepted Reload baseline. No app adoption,
+    /// defaults, cache, revision, CLI or provider work is performed.
+    nonisolated static func validateSavedSettingsJSON(_ data: Data) throws {
+        _ = try decodeSavedSettingsFields(data)
+    }
+
+    nonisolated fileprivate static func decodeSavedSettingsFields(_ data: Data) throws -> SavedSettingsFields {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let fields: SavedSettingsFields
+        do { fields = try decoder.decode(SavedSettingsWire.self, from: data).settings }
+        catch { throw SavedSettingsAdoptionFailure.invalidEnvelope }
+        if let raw = fields.focusWindow, !raw.isEmpty,
+           savedSettingsFocusDuration(raw) == nil {
+            throw SavedSettingsAdoptionFailure.unsupportedFocusDuration
+        }
+        return fields
+    }
+
+    // Positive Go duration, with exact integer nanosecond accumulation.
+    // Supports all Go units, including both Unicode microsecond spellings.
+    // No change to the separate existing launch parser is made here.
+    nonisolated fileprivate static func savedSettingsFocusDuration(_ raw: String) -> TimeInterval? {
+        let bytes = Array(raw.utf8)
+        var i = bytes.first == 43 ? 1 : 0
+        let limit = UInt64(Int64.max)
+        var total: UInt64 = 0
+        let units: [([UInt8], UInt64)] = [
+            (Array("ns".utf8), 1), (Array("us".utf8), 1_000),
+            (Array("µs".utf8), 1_000), (Array("μs".utf8), 1_000),
+            (Array("ms".utf8), 1_000_000), (Array("s".utf8), 1_000_000_000),
+            (Array("m".utf8), 60_000_000_000), (Array("h".utf8), 3_600_000_000_000)]
+        while i < bytes.count {
+            let start = i
+            var integer: UInt64 = 0
+            while i < bytes.count, bytes[i] >= 48, bytes[i] <= 57 {
+                let digit = UInt64(bytes[i] - 48)
+                guard integer <= (limit - digit) / 10 else { return nil }
+                integer = integer * 10 + digit
+                i += 1
+            }
+            let hadInteger = i > start
+            var fractionStart = i
+            var fractionEnd = i
+            if i < bytes.count, bytes[i] == 46 {
+                i += 1
+                fractionStart = i
+                while i < bytes.count, bytes[i] >= 48, bytes[i] <= 57 { i += 1 }
+                fractionEnd = i
+            }
+            guard hadInteger || fractionEnd > fractionStart else { return nil }
+            guard let unit = units.first(where: { unit in
+                i + unit.0.count <= bytes.count
+                    && Array(bytes[i..<(i + unit.0.count)]) == unit.0
+            }) else { return nil }
+            i += unit.0.count
+            let product = integer.multipliedReportingOverflow(by: unit.1)
+            guard !product.overflow, product.partialValue <= limit else { return nil }
+            // Scalar long multiplication, discarding exactly the fractional
+            // decimal positions: no floating rounding/huge numerator needed.
+            var fraction: UInt64 = 0
+            if fractionEnd > fractionStart {
+                for digit in bytes[fractionStart..<fractionEnd].reversed() {
+                    fraction = (UInt64(digit - 48) * unit.1 + fraction) / 10
+                }
+            }
+            guard product.partialValue <= limit - fraction else { return nil }
+            let component = product.partialValue + fraction
+            guard total <= limit - component else { return nil }
+            total += component
+        }
+        guard total > 0 else { return nil }
+        return Double(total) / 1_000_000_000
+    }
+}
+
+extension PrefsSync {
+    // The app-owned edit session captures previousJSON before editing and
+    // advances it only after this entire synchronous adoption succeeds. The
+    // caller performs its latest-generation/store guard immediately before
+    // this method. Unchanged configured fields never touch a drifting mirror.
+    @discardableResult
+    func adoptSavedSettingsJSON(_ data: Data, previousJSON: Data,
+                                defaults: UserDefaults = .standard) throws -> SavedSettingsAdoption {
+        let prior = try Self.decodeSavedSettingsFields(previousJSON)
+        let next = try Self.decodeSavedSettingsFields(data)
+        func configured(_ value: String?) -> String? {
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }
+        let modeChanged = configured(prior.defaultMode) != configured(next.defaultMode)
+        let focusChanged = configured(prior.focusWindow) != configured(next.focusWindow)
+        let homeChanged = configured(prior.homeWidgets) != configured(next.homeWidgets)
+        let nameChanged = configured(prior.agentName) != configured(next.agentName)
+        let agentChanged = configured(prior.agent) != configured(next.agent)
+        let snoozeChanged = configured(prior.snoozeDuration) != configured(next.snoozeDuration)
+        let directiveChanged = configured(prior.directiveSync) != configured(next.directiveSync)
+        let autonomyChanged = configured(prior.autonomy) != configured(next.autonomy)
+        let overrideChanged = (prior.chatAllowOverride ?? false) != (next.chatAllowOverride ?? false)
+        let powerChanged = (prior.powerMode ?? false) != (next.powerMode ?? false)
+        let focus: TimeInterval?
+        if focusChanged {
+            if let raw = configured(next.focusWindow) {
+                guard let seconds = Self.savedSettingsFocusDuration(raw) else {
+                    throw SavedSettingsAdoptionFailure.unsupportedFocusDuration
+                }
+                focus = seconds
+            } else { focus = 1_800 }
+        } else { focus = nil }
+        // All decoding and potentially throwing preparation completed above.
+        // Defaults writes below are synchronous, compare-gated and nonthrowing.
+        struct Write { let key: String; let value: Any? }
+        var writes: [Write] = []
+        func planString(_ key: String, _ wanted: String?, fallback: String) -> String? {
+            let current = defaults.string(forKey: key)
+            guard (current ?? fallback) != (wanted ?? fallback) else { return current }
+            writes.append(Write(key: key, value: wanted))
+            return wanted
+        }
+        var finalStoredMode: String?
+        if modeChanged {
+            finalStoredMode = planString(ChatModePrefs.defaultKey, configured(next.defaultMode),
+                                         fallback: "bypassPermissions")
+        }
+        if homeChanged {
+            let wanted = configured(next.homeWidgets).map { HomeLayout(encoded: $0).normalized().encoded }
+            let current = defaults.string(forKey: HomeLayout.key)
+            let fallback = HomeLayout().normalized().encoded
+            let currentEffective = current.map { HomeLayout(encoded: $0).normalized().encoded } ?? fallback
+            if currentEffective != (wanted ?? fallback) {
+                writes.append(Write(key: HomeLayout.key, value: wanted))
+            }
+        }
+        if nameChanged {
+            let trimmed = configured(next.agentName)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let wanted = (trimmed == "" || trimmed == AgentIdentityPrefs.defaultName) ? nil : trimmed
+            _ = planString(AgentIdentityPrefs.key, wanted, fallback: AgentIdentityPrefs.defaultName)
+        }
+        if agentChanged {
+            let wanted = configured(next.agent)
+            let admitted = ChatAgentPrefs.builtIn + AgentModelPreferences.apiAgentIDs(
+                raw: defaults.string(forKey: AgentModelPreferences.key) ?? "")
+            // Terminal-only/unknown provider choices do not acquire invented
+            // app routing. Existing launch adoption also ignores unsupported IDs.
+            if wanted == nil || admitted.contains(wanted!) {
+                _ = planString(ChatAgentPrefs.defaultKey, wanted, fallback: "claude")
+            }
+        }
+        if autonomyChanged {
+            _ = planString("commandem.chatAutonomy", configured(next.autonomy), fallback: "standard")
+        }
+        if overrideChanged, defaults.bool(forKey: "commandem.chatAllowOverride") != (next.chatAllowOverride ?? false) {
+            writes.append(Write(key: "commandem.chatAllowOverride", value: next.chatAllowOverride ?? false))
+        }
+        // Complete typed preparation succeeded. Even a comment-only accepted save
+        // retires an earlier queued/in-flight launch read without mirror writes.
+        savedSettingsRevision &+= 1
+        // Mode is planned first. Echo bookkeeping must precede every mirror
+        // write, including unrelated defaults notifications from other mirrors.
+        if modeChanged { lastSeen = finalStoredMode ?? "" }
+        for write in writes {
+            if let value = write.value { defaults.set(value, forKey: write.key) }
+            else { defaults.removeObject(forKey: write.key) }
+        }
+        // A registration-domain fallback can appear after key removal. The
+        // production observer schedules a MainActor Task; settle its actual raw
+        // echo value before this non-suspending method returns.
+        if modeChanged { lastSeen = defaults.string(forKey: ChatModePrefs.defaultKey) ?? "" }
+        if let focus, Self.focusWindowSeconds != focus { Self.focusWindowSeconds = focus }
+        if snoozeChanged {
+            let wanted = configured(next.snoozeDuration) ?? "24h"
+            if Self.snoozeDuration != wanted { Self.snoozeDuration = wanted }
+        }
+        if directiveChanged {
+            let wanted = configured(next.directiveSync)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "ask"
+            if Self.directiveSyncMode != wanted { Self.directiveSyncMode = wanted }
+        }
+        var notices: [String] = []
+        if overrideChanged { notices.append(next.chatAllowOverride == true ? "chat overrides armed" : "chat overrides disarmed") }
+        if autonomyChanged { notices.append("autonomy updated") }
+        if powerChanged { notices.append(next.powerMode == true ? "power mode enabled for new sessions" : "power mode disabled for new sessions") }
+        return SavedSettingsAdoption(statusMessage: notices.isEmpty ? "Saved." : "Saved: " + notices.joined(separator: "; ") + ".")
     }
 }

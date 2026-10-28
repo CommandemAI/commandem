@@ -23,7 +23,9 @@ import Foundation
 // the shared-preferences hazard this type exists to remove.
 //
 // Production code must NEVER set `active` -- the override exists only for
-// XCTest. With `active == nil` (every real run of the app), `defaults`
+// XCTest, except the explicitly admitted DEBUG private AppTestDriver owned
+// named-suite fixture (same finite save/restore precedent as GuidedAppTestDriverSlice).
+// Ordinary App runs never install that hook. With `active == nil`, `defaults`
 // resolves to `.standard` and behavior is byte-for-byte unchanged from
 // before this type existed. A test sets `TestPrefsOverride.active` to an
 // isolated `UserDefaults(suiteName: "test-\(UUID())")` in `setUp` and MUST
@@ -37,7 +39,8 @@ import Foundation
 // on `@AppStorage` isolates it with the `.defaultAppStorage(suite)` view
 // modifier instead, not this hook.
 enum TestPrefsOverride {
-    /// Set only by XCTest. `nonisolated(unsafe)` because XCTest's
+    /// Set by XCTest or the admitted DEBUG owned-suite private AppTestDriver.
+    /// `nonisolated(unsafe)` because XCTest's
     /// setUp/tearDown around a single test method already serializes access
     /// (tests within one worker process run sequentially unless a test
     /// class opts into its own concurrency), and this file cannot depend on

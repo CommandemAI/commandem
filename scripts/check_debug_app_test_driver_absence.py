@@ -19,6 +19,8 @@ import time
 MARKER = b"COMMANDEM_DEBUG_APP_TEST_DRIVER_V1"
 ENV_PREFIX = b"COMMANDEM_DEBUG_APP_TEST_DRIVER_"
 SYMBOL_FAMILIES = (b"AppTestDriver", b"SnippetTestDriverScenario")
+# Closed raw driver values are reserved even if Release strips its symbols.
+RAW_RESERVED_STRINGS = (b"raw-settings-done-v1", b"raw.open", b"raw.done", b"commandem.debug.raw-driver.")
 MAX_ARTIFACT_BYTES = 256 << 20
 MAX_ARCHITECTURES = 8
 MAX_COMMANDS = 8192
@@ -144,6 +146,7 @@ def thin(view: memoryview, deadline: float) -> dict:
         "code_bytes": sum(finish - start for start, finish in code_ranges),
         "canonical_marker_present": contains_bytes(view, MARKER, deadline),
         "reserved_environment_present": contains_bytes(view, ENV_PREFIX, deadline),
+        "reserved_raw_string_present": any(contains_bytes(view, value, deadline) for value in RAW_RESERVED_STRINGS),
         "defined_driver_symbols": defined_driver_symbols,
     }
 
@@ -200,6 +203,7 @@ def inspect_artifact(path: str) -> tuple[dict, tuple[int, int]]:
         "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
         "slices": values, "canonical_marker_present": contains_bytes(view, MARKER, deadline),
         "reserved_environment_present": contains_bytes(view, ENV_PREFIX, deadline),
+        "reserved_raw_string_present": any(contains_bytes(view, value, deadline) for value in RAW_RESERVED_STRINGS),
     }, (before.st_dev, before.st_ino)
 
 
@@ -210,7 +214,8 @@ def inspect_pair(debug_path: str, release_path: str) -> dict:
     require(all(row["canonical_marker_present"] and row["defined_driver_symbols"] > 0 for row in debug["slices"]), "debug_positive_marker_and_defined_symbol_required")
     # A compiled-out source can retain its filename in debug/source metadata.
     # Family substrings alone are therefore not a Release leak witness.
-    leaks = release["reserved_environment_present"] or any(row["defined_driver_symbols"] > 0 for row in release["slices"])
+    leaks = (release["reserved_environment_present"] or release["reserved_raw_string_present"]
+             or any(row["defined_driver_symbols"] > 0 for row in release["slices"]))
     return {
         "schema_version": 1, "state": "failed" if leaks else "passed",
         "reason": "release_driver_namespace_or_defined_symbol_present" if leaks else "debug_positive_release_absence",

@@ -50,7 +50,11 @@ enum PrivateDemoLaunch {
                          privateDemo: (PrivateDemoConfiguration) -> Void) throws {
         #if DEBUG
         if try AppTestDriverLaunch.dispatchIfRequested(environment: environment, run: {
-            exit(SnippetTestDriverScenario.run(configuration: $0))
+            switch AppTestDriverConfiguration.Scenario(rawValue: $0.scenario) {
+            case .snippetsAdd: exit(SnippetTestDriverScenario.run(configuration: $0))
+            case .rawSettingsDone: exit(RawSettingsAppTestDriverScenario.run(configuration: $0))
+            case nil: preconditionFailure("admitted driver scenario must be closed")
+            }
         }) { return }
         #endif
         switch try selection(environment: environment) {

@@ -102,6 +102,26 @@ final class SettingsAutosaveController<Value: Equatable>: ObservableObject {
         return true
     }
 
+    // Explicit user Reload only, never an external-store subscription. A
+    // running writer is not cancelled; acceptance requires quiescence and the
+    // unchanged revision ticket captured before the fresh observation.
+    @discardableResult
+    func adoptObservedValue(_ value: Value, ifRevision expectedRevision: UInt64) -> Bool {
+        guard revision == expectedRevision, inFlight == nil else { return false }
+        cancelDebounce()
+        revision &+= 1
+        attempt &+= 1
+        pending = nil
+        failed = nil
+        draft = value
+        persisted = value
+        persistedIsKnown = true
+        acknowledgedRevision = revision
+        errorMessage = nil
+        updatePhase()
+        return true
+    }
+
     func edit(_ value: Value, kind: SettingsAutosaveEditKind) {
         guard value != draft else { return }
         submit(value, ready: kind == .discrete, writer: write, forced: false)

@@ -176,6 +176,9 @@ extension CommandemModel {
 // menu-bar icon. The tray submenu remains as a convenience mirror; both read
 // the same @AppStorage keys, so there is no drift surface.
 struct SettingsWindowView: View {
+#if DEBUG
+    var testDriverRawAttachment: AppTestDriverRawAttachment? = nil
+#endif
     @State private var showPolicyEditor = false
     @State private var showDirectivesEditor = false
     @State private var showAgentModelManager = false
@@ -204,6 +207,34 @@ struct SettingsWindowView: View {
         // initialized live singleton must never bypass snapshot no-load mode.
         self.speechVoiceCatalog = speechVoiceCatalog ?? .defaultForPresentation()
     }
+
+    // The local button and DEBUG controller seam share this exact action.
+    private func presentSettingsFileEditor() { showFileEditor = true }
+
+#if DEBUG
+    private var rawFileEditorPresented: Binding<Bool> {
+        if let attachment = testDriverRawAttachment {
+            let installed = $showFileEditor
+            return Binding(get: { installed.wrappedValue }, set: { requested in
+                attachment.bindingRequested(requested)
+                installed.wrappedValue = requested
+            })
+        }
+        return $showFileEditor
+    }
+    private func rawFileEditorDismissed() {
+        testDriverRawAttachment?.sheetDismissed()
+    }
+    private func rawFileEditor() -> SettingsFileEditor {
+        if let attachment = testDriverRawAttachment {
+            var editor = SettingsFileEditor(commandemPath: model.commandemPath,
+                                            environment: attachment.environment)
+            editor.testDriverRawAttachment = attachment
+            return editor
+        }
+        return SettingsFileEditor(commandemPath: model.commandemPath)
+    }
+#endif
 
     private func presentAgentSetup() {
         let agent = ChatAgentPrefs.all.contains(defaultAgent) ? defaultAgent : "claude"
@@ -893,7 +924,7 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("system") { Section("Settings file") {
-                Button("Open Settings File…") { showFileEditor = true }
+                Button("Open Settings File…") { presentSettingsFileEditor() }
                 Text("settings.toml is the hand-editable source of truth the CLI reads. Edit it here, or from a terminal with `commandem prefs --edit`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -968,7 +999,18 @@ struct SettingsWindowView: View {
         // of a cramped 440 gutter, with a sane min for the ⌘, Settings scene.
         .frame(minWidth: 420, idealWidth: 580, maxWidth: 640, maxHeight: .infinity)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
+#if DEBUG
+        .sheet(isPresented: rawFileEditorPresented, onDismiss: rawFileEditorDismissed) { rawFileEditor() }
+        .background {
+            if let attachment = testDriverRawAttachment {
+                AppTestDriverRawRootMount(attachment: attachment,
+                    presented: $showFileEditor, open: { presentSettingsFileEditor() })
+                    .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+#else
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
+#endif
         .sheet(isPresented: $showingImportFolder) {
             ImportProjectsSheet(commandemPath: model.commandemPath, model: model)
         }
@@ -1259,99 +1301,92 @@ struct SettingsWindowView: View {
     }
 }
 
-// SettingsFileEditor edits settings.toml in-app with the tree-sitter TOML
-// editor. It asks the CLI for the file path (`prefs --json`), reads the raw
-// file (no TOML parsing Swift-side -- saving just writes the buffer), and
-// re-validates via the Go parser after a save.
+// SettingsFileEditor: coalesced validated autosave with retained failed drafts.
+@MainActor
 struct SettingsFileEditor: View {
+#if DEBUG
+    var testDriverRawAttachment: AppTestDriverRawAttachment? = nil
+#endif
     let commandemPath: String?
     @Environment(\.dismiss) private var dismiss
-    @State private var path = ""
-    @State private var text = ""
-    @State private var loading = true
-    @State private var status = ""
-    @State private var statusIsError = false
+    @StateObject private var state: SettingsFileEditorState
 
-    private struct Envelope: Decodable { let path: String }
+    init(commandemPath: String?) {
+        self.init(commandemPath: commandemPath, environment: .live)
+    }
+
+    init(commandemPath: String?, environment: SettingsFileEditorEnvironment) {
+        self.commandemPath = commandemPath
+        _state = StateObject(wrappedValue: SettingsFileEditorState(environment: environment))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Label("settings.toml", systemImage: "doc.text").font(.headline)
                 Spacer()
-                if !path.isEmpty {
+                if let fileURL = state.session?.fileURL {
                     Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
                     } label: { Label("Reveal", systemImage: "folder") }
                         .help("Reveal settings.toml in Finder")
                 }
-                Button("Save") { save() }
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(loading || path.isEmpty)
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Done") { state.flush(); dismiss() }.keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("settings-file.done")
             }
             .padding()
             Divider()
-            if loading {
+            if let session = state.session {
+                CommandemSourceEditor(text: Binding(get: { session.adapter.draft },
+                                                    set: { session.adapter.edit($0) }),
+                                      languageHint: "toml", onEditingEnded: { state.flush() })
+                    .id(state.reloadGeneration) // Accepted explicit Reload only.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if state.loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                CommandemSourceEditor(text: $text, languageHint: "toml")
+                Text("Settings could not be loaded.")
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if !status.isEmpty {
-                Divider()
-                Text(status).font(.caption)
-                    .foregroundStyle(statusIsError ? Color.red : .secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Space.md).padding(.vertical, 6)
+            Divider()
+            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                if let session = state.session {
+                    Text(session.adapter.statusMessage)
+                        .foregroundStyle(session.adapter.errorMessage == nil ? Color.secondary : Color.red)
+                    Spacer(minLength: 0)
+                    if session.adapter.errorMessage != nil {
+                        Button("Retry") { Task { await state.retry(commandemPath: commandemPath) } }.buttonStyle(.link)
+                    }
+                    Button("Reload saved (discard edits)") { Task { await state.reloadSaved() } }
+                        .buttonStyle(.link).disabled(!session.adapter.canReload)
+                } else if let issue = state.loadIssue {
+                    Text(issue).foregroundStyle(.red)
+                    Spacer(minLength: 0)
+                    Button("Retry") { Task { await state.retry(commandemPath: commandemPath) } }.buttonStyle(.link)
+                }
             }
+            .font(.caption)
+            .padding(.horizontal, Space.md).padding(.vertical, 6)
         }
         .frame(minWidth: 580, idealWidth: 640, minHeight: 440, idealHeight: 520)
-        .task { await load() }
-    }
-
-    private func load() async {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["prefs", "--json"])
-        guard r.ok, let d = r.output.data(using: .utf8),
-              let env = try? JSONDecoder().decode(Envelope.self, from: d) else {
-            status = "Couldn't locate the settings file (is commandem installed?)."
-            statusIsError = true
-            loading = false
-            return
-        }
-        path = env.path
-        if let content = try? String(contentsOfFile: env.path, encoding: .utf8) {
-            text = content
-        } else {
-            text = ""
-            status = "This file doesn't exist yet -- saving will create it."
-        }
-        loading = false
-    }
-
-    private func save() {
-        guard !path.isEmpty else { return }
-        // A fresh install may not have the support dir yet.
-        let dir = (path as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        do {
-            try text.write(toFile: path, atomically: true, encoding: .utf8)
-        } catch {
-            status = "Write failed: \(error.localizedDescription)"
-            statusIsError = true
-            return
-        }
-        // Validate through the Go parser so a syntax error surfaces immediately.
-        Task {
-            let r = await CommandemExec.capture(commandemPath: commandemPath, ["prefs", "--json"])
-            if r.ok {
-                status = "Saved. Commandem uses these on its next run."
-                statusIsError = false
-            } else {
-                let first = r.combined.split(separator: "\n").first.map(String.init) ?? "syntax error"
-                status = "Saved, but commandem can't parse it yet: \(first)"
-                statusIsError = true
+#if DEBUG
+        .background {
+            if let attachment = testDriverRawAttachment {
+                AppTestDriverRawLeafMount(state: state, attachment: attachment)
+                    .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
             }
+        }
+#endif
+        .task { await state.attach(commandemPath: commandemPath) }
+        .onDisappear {
+#if DEBUG
+            testDriverRawAttachment?.leafDisappearEntered(state)
+#endif
+            state.detach()
+#if DEBUG
+            testDriverRawAttachment?.leafDisappeared(state)
+#endif
         }
     }
 }
