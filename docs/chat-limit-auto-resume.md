@@ -99,9 +99,10 @@ The controls cover duplicate rejection, missing reset/account, default and
 per-tab opt-out, stale asynchronous completion, cancellation before stage,
 lost stage/release replies, terminal reconciliation, expiry, corrupt
 preferences, emergency stop, fresh usage opposites, and unchanged manual
-mailbox behavior. All use private stores and fake backends. No provider turn,
-paid usage refresh, authentication action, or owner preference write is part
-of verification.
+mailbox behavior. The focused feature checks use private stores and fake backends, with no
+provider turn, paid usage refresh or authentication action. These controls
+do not prove that every legacy full-suite preference access is private; the
+subsequent full-run contradiction below prevents that broader claim.
 
 App-relaunch adoption is not implemented. A quit or crash can interrupt the
 asynchronous durable cancellation. A surviving old-owner pending record cannot
@@ -145,3 +146,34 @@ expects an older review date/source already absent at HEAD. The two new
 controls each have one correct target and search row; all 339 previous mappings
 remain unchanged. Those inherited failures are disclosed, not restamped or
 reported as an all-green site gate.
+
+## Subsequent acceptance checks (2026-10-28)
+
+Source `2333ce1ab` and reviewed handbook commit `aaa5aaf1` are committed
+in the workbench, with handbook freshness passing. Current-rebase Go checks
+again passed the same 173 top-level tests in normal and race modes, with one
+Windows-only skip; vet passed. Ordinary Debug and Release builds passed. The
+existing driver-absence gate and four new DEBUG-seam checks passed against
+the actual Release binary and rejected the compiled leak control.
+
+The unfiltered Swift run is **not accepted**. It exited naturally with status
+1 after 539.542 seconds: 4,725 tests passed, 94 skipped, one WindowReuse test
+started without a terminal record, and 61 later catalog entries never started.
+No failed XCTest terminal or assertion diagnostic was recorded. The snapshot
+test passed in 211.847 seconds. A fresh isolated run of the preceding close
+control and the interrupted sibling test passed both in 6.445 seconds. That
+is nonreproduction in a smaller context, not a repair or an established cause.
+
+Independently, the microphone test's named production-domain lookup returned
+a saved value despite the intended empty private profile. Its disconnected
+device skip contradicted the admitted missing-private-value reason. The
+identifier is not reproduced here. The value's origin and Foundation
+preference isolation remain unknown; the private home contained no plist
+files. No repeated production-domain probe or broadened skip was used.
+Owner-preference isolation or preservation is not established by that run.
+
+The full-run failure, isolation contradiction and passing isolated pair remain
+separate evidence. The real focused-hook discriminator did not run because
+the full-suite gate refused. There has been no main integration, installation
+or push for this unit; the main task remains pending. Resolve these acceptance
+blockers before delivery, without turning the known negative run green.

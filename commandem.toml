@@ -24370,6 +24370,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Source review convicted a fail-closed app-lifetime limitation: quit does not await the asynchronous durable cancellation, so a surviving pending intent tied to the old app address can block a later episode for up to its existing 14-day expiry. It cannot deliver to the replacement instance. Keep relaunch adoption out of the live-recovery implementation; scheduling failure must remain visibly paused with manual recovery, and any later explicit recovery must preserve the original binding and audit. No owner data or real relaunch was used in this review."
     at = "2026-10-28T09:12:29Z"
 
+  [[mission.comment]]
+    text = "2026-10-28 source acceptance advanced: committed source2333ce1ab plus reviewed docsaaa5aaf1;152 focused native PASS, current Go173 normal/race PASS plus Windows-only skip, vet and Release/DEBUG-absence controls PASS. Full Swift is NOT accepted: native1 after539.542s,4725PASS94skips, WindowReuse sibling test incomplete and61later IDs unrun; isolated unchanged two-test WindowReuse pair then2PASS, cause UNKNOWN. Separately the named-production-domain microphone skip contradicted private-profile preadmission; value origin/isolation UNKNOWN, no UID exported or repeat owner-domain probe. No install/land/push; task remains pending, Mission now. Evidence codex-auto-resume-limit-20261028/current-main-full-swift-r2 and window-reuse-pair-diagnostic-r1."
+    at = "2026-10-28T10:59:17Z"
+
 [[mission]]
   id = "m-2e510977"
   title = "Core stage buttons in window chrome (Plan/Monitor/Week/Inbox next to Home)"
