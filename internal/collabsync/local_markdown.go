@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	basestore "github.com/Scarcrux/commandem/internal/store"
@@ -38,6 +39,19 @@ type LocalMarkdownAdapter struct {
 	root      string
 	vaultRoot string // optional legacy compatibility or configured vault scope
 	provider  string // empty retains the legacy directory/compatibility identity
+
+	emptyMu sync.Mutex
+	// emptySeenLastPass names indexed remote ids observed reading as a
+	// genuinely empty file on the IMMEDIATELY PRIOR reconcile call. It
+	// exists to bound the transient-empty grace below to exactly one
+	// reconcile pass: a real write race (os.WriteFile's truncate-before-
+	// write gap) resolves in microseconds, long before a SEPARATE later
+	// reconcile call (a distinct debounce cycle, tens to hundreds of ms
+	// later) runs, so a remote id that is STILL empty on a second,
+	// separate pass is not racing anything -- it is a stable, deliberate
+	// empty file, and must surface like any other identity change rather
+	// than being silently re-adopted forever.
+	emptySeenLastPass map[string]struct{}
 }
 
 func NewLocalMarkdownAdapter(root string) (*LocalMarkdownAdapter, error) {
@@ -461,8 +475,29 @@ func loadLocalMarkdownIndex(path string) (localMarkdownIndex, error) {
 	return index, nil
 }
 
+func (a *LocalMarkdownAdapter) snapshotEmptySeen() map[string]struct{} {
+	a.emptyMu.Lock()
+	defer a.emptyMu.Unlock()
+	if len(a.emptySeenLastPass) == 0 {
+		return nil
+	}
+	snapshot := make(map[string]struct{}, len(a.emptySeenLastPass))
+	for id := range a.emptySeenLastPass {
+		snapshot[id] = struct{}{}
+	}
+	return snapshot
+}
+
+func (a *LocalMarkdownAdapter) setEmptySeen(seen map[string]struct{}) {
+	a.emptyMu.Lock()
+	defer a.emptyMu.Unlock()
+	a.emptySeenLastPass = seen
+}
+
 func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding CapabilityBinding) (map[string]localMarkdownDocument, error) {
 	documents := map[string]localMarkdownDocument{}
+	emptyLastPass := a.snapshotEmptySeen()
+	emptyThisPass := map[string]struct{}{}
 	// A present indexed file is not evidence of deletion just because an
 	// editor removed or rewrote the header. Validate filename displacements
 	// against the complete scan: two intact known identities may exchange
@@ -518,6 +553,31 @@ func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding Capa
 				return fmt.Errorf("parse Local Markdown artifact %s: %w", entry.Name(), err)
 			}
 			if indexed {
+				if len(raw) == 0 {
+					// A real external editor (and os.WriteFile itself) truncates
+					// before it writes: open(O_TRUNC) lands before the Write
+					// syscall, so a reconcile racing an in-flight save can
+					// observe a genuinely empty file for an instant. No editor
+					// deliberately saves zero bytes to strip a managed header,
+					// so a FIRST empty observation is never treated as a
+					// plausible identity change -- it is read-your-own-write-
+					// in-progress, and the prior entry is kept exactly as last
+					// known while we retry on a later signal rather than
+					// refusing the whole reconcile or manufacturing a false
+					// deletion. But a write race resolves in microseconds,
+					// long before a SEPARATE, later reconcile pass runs (the
+					// debounce settles in tens to hundreds of ms), so a remote
+					// id still empty on a SECOND consecutive pass is not
+					// racing anything: it is a stable, deliberate empty file,
+					// and surfaces like any other identity change instead of
+					// being silently re-adopted forever.
+					if _, sawEmptyLastPass := emptyLastPass[prior.RemoteID]; sawEmptyLastPass {
+						return identityChanged()
+					}
+					emptyThisPass[prior.RemoteID] = struct{}{}
+					documents[prior.RemoteID] = localMarkdownDocument{metadata: prior.Metadata, remoteRevision: prior.Digest, relativePath: prior.RelativePath}
+					return nil
+				}
 				if !managed || metadata.BindingID != binding.ID {
 					return identityChanged()
 				}
@@ -574,6 +634,7 @@ func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding Capa
 		index.Entries[remoteID] = prior
 		documents[remoteID] = localMarkdownDocument{metadata: metadata, remoteRevision: revision, relativePath: prior.RelativePath}
 	}
+	a.setEmptySeen(emptyThisPass)
 	return documents, nil
 }
 

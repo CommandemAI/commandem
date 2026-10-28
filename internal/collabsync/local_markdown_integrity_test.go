@@ -209,6 +209,105 @@ func assertMarkdownIntegrityBytes(t *testing.T, path string, want []byte) {
 	}
 }
 
+// TestLocalMarkdownTransientEmptyReadDuringWriteIsNotIdentityChange guards
+// against a real race: os.WriteFile (and any editor that truncates in place
+// rather than writing to a temp file and renaming) opens with O_TRUNC before
+// its Write lands, so a reconcile that reads an indexed artifact in that gap
+// observes a genuinely empty file. That is indistinguishable from a deliberate
+// identity change only if the reconciler refuses to tell them apart; a 0-byte
+// read of a path that was a real, non-tombstoned managed artifact a moment
+// ago is never a plausible deliberate replacement (no editor saves zero bytes
+// to intentionally strip a managed header), so it must be treated as
+// inconclusive -- preserve the prior entry and retry on a later signal --
+// never as a confirmed deletion or a hard identity_changed refusal.
+func TestLocalMarkdownTransientEmptyReadDuringWriteIsNotIdentityChange(t *testing.T) {
+	store, adapter, binding, _, _, path := markdownIntegrityFixture(t)
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexPath := filepath.Join(adapter.Root(), localMarkdownIndexName)
+	indexBefore, _ := os.ReadFile(indexPath)
+	operationsBefore, _ := os.ReadFile(store.path)
+
+	// Simulate the truncate-before-write gap: the file momentarily exists
+	// with zero bytes, as os.WriteFile leaves it between opening with
+	// O_TRUNC and completing its Write.
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	added, err := store.RunCollaborationPullPage(context.Background(), binding.ID, 10, adapter)
+	if err != nil {
+		t.Fatalf("transient empty read during a write was refused as an identity change: %v", err)
+	}
+	if len(added) != 0 {
+		t.Fatalf("transient empty read during a write produced a spurious event: %+v", added)
+	}
+	assertMarkdownIntegrityBytes(t, indexPath, indexBefore)
+	assertMarkdownIntegrityBytes(t, store.path, operationsBefore)
+
+	// The write completes; the artifact is back to its real content and
+	// nothing was lost by the transient empty observation.
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if added, err := store.RunCollaborationPullPage(context.Background(), binding.ID, 10, adapter); err != nil || len(added) != 0 {
+		t.Fatalf("restored file after a transient empty read produced an event: events=%d err=%v", len(added), err)
+	}
+
+	// A genuine deletion must still be detected afterward.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if added, err := store.RunCollaborationPullPage(context.Background(), binding.ID, 10, adapter); err != nil || len(added) != 1 || !added[0].Change.Source.Tombstone {
+		t.Fatalf("actual deletion stopped working after the transient-empty fix: events=%d err=%v", len(added), err)
+	}
+}
+
+// TestLocalMarkdownStableEmptyFileEscalatesToIdentityChangeOnSecondPass is the
+// companion edge case to the transient-read test above: a USER can
+// deliberately and permanently empty a tracked file (not a mid-write race).
+// The one-pass grace must not swallow that forever. A write race resolves in
+// microseconds, long before a SEPARATE, later reconcile call runs (a distinct
+// debounce cycle, tens to hundreds of ms later in the real watcher), so a
+// remote id still reading empty on a SECOND consecutive reconcile pass is not
+// racing anything -- it must surface as the same identity-changed refusal any
+// other unsupported content gets, not be silently re-adopted forever.
+func TestLocalMarkdownStableEmptyFileEscalatesToIdentityChangeOnSecondPass(t *testing.T) {
+	store, adapter, binding, _, _, path := markdownIntegrityFixture(t)
+	indexPath := filepath.Join(adapter.Root(), localMarkdownIndexName)
+
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	indexBeforeFirstPass, _ := os.ReadFile(indexPath)
+	operationsBeforeFirstPass, _ := os.ReadFile(store.path)
+
+	// First pass: grace, exactly like the transient-read case.
+	added, err := store.RunCollaborationPullPage(context.Background(), binding.ID, 10, adapter)
+	if err != nil || len(added) != 0 {
+		t.Fatalf("first empty pass should be inconclusive, not refused or an event: events=%d err=%v", len(added), err)
+	}
+	assertMarkdownIntegrityBytes(t, indexPath, indexBeforeFirstPass)
+	assertMarkdownIntegrityBytes(t, store.path, operationsBeforeFirstPass)
+
+	// Second pass, file still empty, nothing rewritten in between: the
+	// grace is spent. This is now a real identity change.
+	indexBeforeSecondPass, _ := os.ReadFile(indexPath)
+	operationsBeforeSecondPass, _ := os.ReadFile(store.path)
+	if _, err := store.RunCollaborationPullPage(context.Background(), binding.ID, 10, adapter); err == nil {
+		t.Fatal("a stably empty tracked file was never surfaced as an identity change")
+	}
+	assertMarkdownIntegrityBytes(t, indexPath, indexBeforeSecondPass)
+	assertMarkdownIntegrityBytes(t, store.path, operationsBeforeSecondPass)
+
+	// The refusal must keep recurring, like any other identity-changed
+	// artifact, until the user fixes it -- never resolve itself silently.
+	if _, err := store.RunCollaborationPullPage(context.Background(), binding.ID, 10, adapter); err == nil {
+		t.Fatal("a stably empty tracked file stopped being refused on a third pass")
+	}
+}
+
 func TestLocalMarkdownTrackedFileReplacedByDirectoryRefusesDeletion(t *testing.T) {
 	store, adapter, binding, _, _, path := markdownIntegrityFixture(t)
 	indexPath := filepath.Join(adapter.Root(), localMarkdownIndexName)
