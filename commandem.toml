@@ -23917,6 +23917,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "S3a: validate exact preference and manifest stdin drafts without startup or storage side effects"
     done = true
 
+  [[mission.task]]
+    id = "t-efbb686b"
+    title = "S3: rewrite the raw settings.toml editor into a coalesced validate/publish/apply autosave controller, extend the DEBUG app-test-driver"
+    done = true
+
   [[mission.comment]]
     text = "Static inventory on ddf474ea:77appSwiftfiles/191Save-Apply-Done literal lines classified, plus typed writer/backing-store traces and25fileSettings pass. Done usually dismisses, not commits. Source findings: raw Settings publishes before validation; raw manifest validation command does not consume proposed draft and ignores result. These need discriminating tests before repair. docs/settings-immediate-persistence-inventory-2026-10-24.md records file/line/store/mechanism, nine per-keystroke text families, preserved confirmations and seven proposed slices. No product/native/settings mutation; inventory is not runtime certification."
     at = "2026-10-24T15:45:23.848533Z"
@@ -23948,6 +23953,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Accepted S3a only: source660210568938e5f9c616c60cd62d32e057b67ec0 and reviewed docs at cbe70c759caa2f09d89d3dacaeed0b5c13419ed5 landed normally. Exact-draft prefs/manifest stdin validators: 14 intended baseline failures with5healthy,105 normal/race identities PASS,5 real-binary controls,120CLI-surface and29reference/design nodes PASS; freshness/site/reference gates PASS. ONE standard universalCLI installed and both fullVCS slices verified at cbe70c759caa2f09d89d3dacaeed0b5c13419ed5; App/build4793, all132 App entries, owner PID/birth, signatures and foreign guides unchanged. No raw-settings/manifest editor autosave UI delivered; parent and other slices remain open. See codex-browser-b2-finish-20261025/integration-s3a-b2-20261025-r1."
     at = "2026-10-25T10:43:58.003927Z"
+
+  [[mission.comment]]
+    text = "S3 recovered + landed in a recovery workbench from the archived commandem-codex-settings-autosave worktree (2026-10-27 workbench-cleanup landed-check: keep-for-owner-review, GENUINELY-UNIQUE, no commits, never landed). SettingsFileAutosaveAdapter/SettingsFileEditSessions/SettingsFileEditorSession/SettingsFilePublisher/SettingsFileDraftCLI replace the old explicit-Save raw editor: validate via prefs --validate-stdin --json BEFORE any write (closing the save-before-validate finding from the S3 inventory doc), publish through a flock-guarded SettingsFilePublisher, then apply via PrefsSync.adoptSavedSettingsJSON (diffs every configured field, writes only changed mirrors, names any protection-relevant change in a non-blocking Saved line -- no settings.toml-representable key needs a second confirmation beyond what its own ordinary Settings control already confirms today). AppTestDriver's registry generalized into a closed Snapshot sum (RawState alongside S1's State) plus RawSettingsAppTestDriverScenario, a new DEBUG-only private-process driver mounting the real editor end to end. swift build clean; 115+103 focused tests incl. the always-run smoke set, 0 failures, 13 explicit opt-in native probes correctly skipped; scripts/test_check_debug_app_test_driver_absence.py 27/27. Fixed two reference-site regressions the net Save->Retry+Reload-saved control swap caused (reference-coverage.json surfaces map + reference.html/reference-preferences.html rows/counts); re-pinned gallery/docs-review.json to the landing commit. No new test_615/test_697 failures vs main (diffed identical). Commits: 680c79858 (feature), 7295dd25 (count fix), c116f337 (docs re-pin)."
+    at = "2026-10-28T07:07:36Z"
 
 [[mission]]
   id = "m-1dc4677f"
