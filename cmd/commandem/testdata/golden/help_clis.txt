@@ -1,0 +1,18 @@
+Check agent CLI health; --catalog --json emits passive built-in model declarations without probes.
+
+Usage:
+  commandem clis [flags]
+
+Flags:
+      --capability-request string     Independent exact-scope request file; requires --inspect-capabilities --json; one input may be -.
+      --catalog                       Emit passive built-in model declarations; requires --json; no health or provider probes.
+      --dry-run                       Show the update plan (method + exact command per CLI) without running it.
+  -h, --help                          help for clis
+      --inspect-capabilities string   Inspect one explicit capability declaration file offline; - reads bounded stdin.
+      --install                       Install a launchd timer that runs the checkup daily and notifies on drift.
+      --interval string               Checkup interval for --install (Go duration; floor 1h). (default "24h")
+      --json                          Emit machine-readable JSON.
+      --notify                        Send a macOS notification when a CLI is behind or degraded.
+      --uninstall                     Remove the launchd checkup timer.
+      --update                        Update CLIs that are behind (or the ones named as args) through the package manager that installed each (npm prefix, Homebrew, or claude's native updater). Shows the exact commands and confirms once.
+      --yes                           With --update: skip the confirmation prompt.

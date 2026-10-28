@@ -18213,6 +18213,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Expose offline exact-scope capability declaration inspection through CLIs with strict supplied request admission and no startup, provider, routing or authorization effects."
     done = true
 
+  [[mission.task]]
+    id = "t-cbc81028"
+    title = "Expose passive built-in model declarations through versioned clis catalog JSON with real no-probe discrimination and generated contracts; migrate generator and picker separately."
+    done = true
+
+  [[mission.comment]]
+    text = "Bounded model-declaration slice: existing CLI selector baseline failed semantically before implementation. A deliberate provider-version probe in the actual catalog producer made the same real-binary no-invocation test assertion-red; exact restored producer passes. Passive built-in agentspec metadata now emits schema1 named catalog through early clis --catalog --json before startup/canaries; synthetic startup opposite proves dotenv/preferences bypass. Root final155 CLI,22 declaration/contract and7 binary top-level tests pass with zero skips; generated schema/TS/Kotlin/C# plus existing Swift-news outputs regenerated. No provider/auth/model turn, capability promotion, notice or Swift picker migration. The generated markdown also reconciles already-landed release/environment/deferred-announce help drift; those runtime paths are unchanged. Generator and Swift consumer remain separate pending units; original broader Mission tasks stay open."
+    at = "2026-10-28T07:22:23Z"
+
   [[mission.comment]]
     text = "Bounded pure capability foundation qualified: exact scope and fixture-to-live omission controls RED7/1; restored128 normal/race PASS, independent source review CLEAR. Full unfiltered CLI65.950s then e2e125.411s plus repository vet/build exit0 on frozen116c/9c61 code. Scope includes16 independent declarations and existing parity grades only; evidence is caller provenance, not authentication. Close only t-a4876a19; original vendor matrix/transport/runtime tasks stay open. No runtime/catalog/provider policy/install/restart/paid call or push."
     at = "2026-10-12T03:52:32Z"

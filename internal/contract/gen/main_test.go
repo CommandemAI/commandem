@@ -88,6 +88,9 @@ func TestSwiftGeneratorSelectionCLI(t *testing.T) {
 		{"default", nil, "project_news.v1.json", 0},
 		{"schema", []string{"-lang", "schema"}, "project_news.v1.json", 0},
 		{"csharp", []string{"-lang", "csharp"}, "ProjectNews.g.cs", 0},
+		{"catalog_default", nil, "agent_catalog.v1.json", 0},
+		{"catalog_schema", []string{"-lang", "schema"}, "agent_catalog.v1.json", 0},
+		{"catalog_csharp", []string{"-lang", "csharp"}, "AgentCatalog.g.cs", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "generated")

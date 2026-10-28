@@ -94,6 +94,9 @@ func runClisCapabilityInspection(args []string, input io.Reader, output, diagnos
 // Cobra callers that bypass main/execute must still select the offline path.
 // The normal installed-CLI workflow is delegated without changing its handler.
 func cmdCLIsWithCapabilityInspection(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed(clisCatalogFlag) {
+		return clisCatalogFromFlags(cmd.Flags(), args, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	}
 	if cmd.Flags().Changed(clisInspectCapabilitiesFlag) || cmd.Flags().Changed(clisCapabilityRequestFlag) {
 		return clisCapabilityInspectionFromFlags(cmd.Flags(), args, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr())
 	}
