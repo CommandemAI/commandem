@@ -280,8 +280,20 @@ func collectCodeSpans(text string) []string {
 const commandsWeight = 30
 
 var (
-	buildCmdRe = regexp.MustCompile(`(?i)\b(go build|npm run build|yarn build|pnpm build|cargo build|swift build|make|docker build|mvn (package|install)|gradle build|\./gradlew build|xcodebuild|dotnet build)\b`)
-	testCmdRe  = regexp.MustCompile(`(?i)\b(go test|go vet|npm test|npm run test|yarn test|pnpm test|pytest|cargo test|swift test|dotnet test|make test|jest|vitest|mocha|rspec|tox|nox|ctest)\b`)
+	// pip install is the Python template's own documented build-equivalent
+	// step ("No separate build step. Package it with `pip install -e .`" --
+	// cmd/commandem/new.go's pythonBuildSection), so it belongs beside the
+	// other packaging-as-build commands (mvn install, gradle build) already
+	// recognized here.
+	buildCmdRe = regexp.MustCompile(`(?i)\b(go build|npm run build|yarn build|pnpm build|cargo build|swift build|make|docker build|mvn (package|install)|gradle build|\./gradlew build|xcodebuild|dotnet build|pip install)\b`)
+	// unittest recognizes Python's stdlib test runner (`python3 -m unittest
+	// discover ...`), the command cmd/commandem/new.go's python template
+	// documents as its test command (pythonTestSection). Restricted to
+	// backticked spans the same as every other entry here (collectCodeSpans
+	// strips prose before scoreCommands ever sees it), so a prose sentence
+	// that merely mentions "unittest" without a backticked command still
+	// does not count.
+	testCmdRe = regexp.MustCompile(`(?i)\b(go test|go vet|npm test|npm run test|yarn test|pnpm test|pytest|cargo test|swift test|dotnet test|make test|jest|vitest|mocha|rspec|tox|nox|ctest|unittest)\b`)
 )
 
 func scoreCommands(spans []string) (int, []Finding) {
