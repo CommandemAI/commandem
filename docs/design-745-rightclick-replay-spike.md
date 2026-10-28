@@ -269,3 +269,87 @@ cleanup ordering, captured cycle identity, reentrant once-only delivery and
 unchanged nil-default effects. Global right-button routing, all six region
 admissions, child arbitration, real sidebar/native-text context preservation and
 supported production hierarchy remain separate acceptance work.
+
+
+## 2026-10-28 resumption: sidebar prerequisite measured, replay still open
+
+The finish-up review compared the archived workbench with current source
+`5650fe154`. The old private SwiftUI pill is superseded: `ChatTabStrip` now
+renders `ChatTabBarHost`, whose actual AppKit chip supplies `menu(for:)`.
+The integrated nil-default gesture lifecycle observer and its tests already
+match the old workbench; they were not imported a second time. The old
+workbench's toolbar commit is also already delivered as `18d02bb09`: all
+fourteen non-roadmap blobs match. None of those facts accepts broader replay.
+
+The latest saved real-sidebar baseline had stopped before input with only
+“receiver/semantic row did not mount.” Its readiness-only successor had
+compiled on October 18 but never executed. The resumption ran one stripped
+successor on unchanged production: the real DEBUG sidebar fixture, an inert
+synthetic model with manifest preference synchronization disabled, injected
+private stores, a disabled transient gesture profile, and a nonkey/nonmain
+offscreen window under an ordinary NSView container. Admission precedes
+NSApplication/model construction. No mouse/keyboard event, AX action,
+explicit menu tracking, capture monitor, adapter or provider was invoked.
+Real SwiftUI rows can eagerly build menu descriptors; that is not a native
+menu-opening witness.
+
+Criteria were written first. Twelve external runner controls rejected missing
+discovery, zero/skipped tests, missing observations/predicates/terminals and
+failed cleanup/frontmost facts; a valid admission refusal remained a distinct
+accepted instrument result. Three additional shell controls proved that a
+failed controls child or an invalid zero-exit receipt cannot start the passive
+observation. Independent authors reviewed the frozen source, runner and both
+actual native phases. The FIFO runtime turn ran controls first and observation
+only after their strict gate passed; each child kept its own environment,
+logs, receipt and thirty-second outer bound. The original sidebar admission
+loop remained two seconds.
+
+| Actual stage | Result and limits |
+| --- | --- |
+| Build/discovery | Natural exit 0 in 553.983 seconds; both exact methods discovered, no test method executed during discovery. |
+| Predicate controls | One selected method passed, no failures/skips; natural exit 0 in 0.485 seconds. Healthy and seven opposed predicate cases were exercised. |
+| Passive sidebar observation | One selected method passed, no failures/skips; natural exit 0 in 2.654 seconds. This is observation completion, **not receiver admission or menu success**. |
+| Existing prerequisites | All 46 samples saw one native table with three rows and the correctly attached gesture marker/region/window. |
+| Missing prerequisite | The exact expected semantic project identifier was absent in all 46 samples (`semantic_count = 0`). No target point could be derived. `semantic_unique`, `semantic_contains`, `marker_contains` and `table_row_hit` stayed false; admission ended at its original deadline. |
+| Cleanup/binding | Owned window detached/closed, private defaults removed, frontmost application equal before/after, source/binary unchanged, both children naturally joined and their groups absent. |
+
+The four retained SwiftUI warnings concern SceneStorage, State and StateObject
+access outside an installed view/lifecycle in the extracted fixture. Their
+relationship to the absent semantic identifier is **unknown**. This sample
+names the failed prerequisite; it does not convict a product defect or justify
+changing AX traversal, row identity, timeout, routing or user preferences.
+
+Evidence is retained in orchestration under
+`evidence/codex-replay-resume-20261028/`: preregistration, exact temporary test,
+source/config freezes, separate raw logs, receipts and final grade. The test
+was removed from the warm workbench only after the final grade and byte proof;
+this report introduces no production or shipped-test change.
+
+- Temporary test SHA256: `f19f8f74980946dc7d8743c7ae09d421973350047c2062a7fd27a88eab1d9968`.
+- Compiled test executable SHA256: `67798dce2a4bc88b84d87f0ee187ab5d29705da8072729242e9cac59f5fc2aeb`.
+- Grade: **qualified receiver-admission refusal; underlying cause unknown**.
+
+Earlier A12 direct native-bar and A13 framework-restoration results retain
+their own limited lifecycle/action evidence. A13's unsupported NSHostingView
+insertion warning remains; A9 manual replay proved only menu BEGIN, and A16
+is an uncompiled private proposal. They do not combine into a qualified
+production pane/sidebar replay matrix. All earlier failures and negative
+results remain retained.
+
+The bounded readiness task is complete. The broad Mission stays open:
+production capture remains strip-confined, and menu replay, sidebar selection
+and drag exclusion remain unaccepted. Any successor must first qualify the
+real installed target and its direct native-menu positive; no automatic retry
+or production widening follows this result.
+
+
+The archived `codex-chat-adoption` workbench was subsequently retired through
+normal removal. Its five tracked deltas and two untracked tests were verified
+byte-for-byte against the archive, its unique commit remains on the archive
+ref, and the two remaining cached binaries were preserved separately. Only
+that verified owned delta was cleared; the clean branch moved to a recorded
+main commit with `reset --keep` before removal. No force operation, foreign
+workbench edit, primary source edit or installer was involved. The separate
+clean, fully landed browser-harness workbench was also removed normally after
+its ignored outputs were archived and verified. Recovery reviews are tracked
+under Mission `m-83bde91e`; transferred recovery workbenches remain untouched.

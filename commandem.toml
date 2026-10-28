@@ -17845,6 +17845,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Prepare source-bound passive locator snapshot readiness without a native attempt"
     done = true
 
+  [[mission.task]]
+    id = "t-a05f02ee"
+    title = "Measure the saved sidebar admission predicates and record the missing semantic identifier without replay or menu input"
+    done = true
+
   [[mission.comment]]
     text = "745 criteria-first SPIKE preparation only, new own bench from whole3a664. Correct original false oracles: eager contextMenu builder and old-strip callback do not prove real menu opening. First sample real production ChatTabPill menu tracks begin/end exactobject/signature; direct native positive must qualify before replay, dead-target refusal and recognized-drag exclusions. Files/sidebar claims remain UNKNOWN until sample discrimination. No production right-click changes; compiler/native queued behind peer742 current next-slot; no installed app/permission/signing/provider action."
     at = "2026-10-11T14:26:20Z"
@@ -17876,6 +17881,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Boundedt-24467468 source-only readiness packet ACCEPTED after independent savedsource/callgraph/18keys/pins review; signed64counts/nativevalidroot>=1 clarified before normaldoc hooks+immediate land0. Only readinessdone; currentnativeP1 cachedprovenance/resource/env/reservationCONDITIONAL, controller/snapshot/delivery/closureNOTRUN. PriorINCONCLUSIVE menu positive unchanged, broad745nowOPEN. No compiler/test/native/provider/app/install/restart/push; explicitdocDRYRUN0/0. Actual ledger design-745-passive-snapshot-readiness.md."
     at = "2026-10-12T00:35:02Z"
+
+  [[mission.comment]]
+    text = "2026-10-28 bounded readiness instrument complete on source5650fe154: build natural0/553.983s; exact2 selected methods PASS0FAIL/SKIP with controls0.485s and observation2.654s. All46 observations table1/rows3 and correct mountedmarker/window, but semanticprojectcount0: no point and original2s admissionrefused. Cleanup/private defaults/front equality/source+binary/ESRCH verified and independently raw-graded. Four SwiftUI out-of-installed-view lifecycle warnings retained; underlyingcauseUNKNOWN. No input/menu/replay/selection/drag acceptance, no capture/routing change. Diagnostic temporarysource f19f8f74 and full receipts retained under codex-replay-resume-20261028; docs causal report follows. Original broad Mission remainsOPEN."
+    at = "2026-10-28T07:27:45Z"
 
 [[mission]]
   id = "m-7349efdf"
@@ -25203,4 +25212,41 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Recorded-only follow-up requested by the coordinator on 2026-10-30; do not implement in this unit. The original push stacked nice 15 twice, yielding Darwin nice 20. Setpriority(19) then failed with EACCES, and lowpri.Demote omitted the refusal from stderr. Opposed syscall and unchanged TestBatchVerbsSelfDemote controls reproduced double-nice RED and single-nice GREEN. A submission-only correction passed full-Go R2. A later product change should disclose refused demotion while preserving scheduling assertions. Evidence: codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/signin-reference-push-r1/priority-real-test-r1."
   issue = 0
+
+[[mission]]
+  id = "m-83bde91e"
+  title = "Review recovered Codex units and retire archived workbenches"
+  status = "next"
+  note = "Owner finish-up queue 2026-10-28: compare each Sonnet recovery with original intent/evidence after it lands; fix forward small gaps. Preserve recovery ownership. Browser harness was clean0ahead and normally retired after110ignored outputs archived/verified and no active cwd process. Replay archive/source audit and bounded prerequisite observation are retained; no generic replay safety claim. Side owns settings/media/capabilities/archive-host."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-6238684f"
+    title = "Verify and retire the fully landed browser-harness workbench"
+    done = true
+
+  [[mission.task]]
+    id = "t-2c8d5f78"
+    title = "Review recovered chat history paging after actual land"
+
+  [[mission.task]]
+    id = "t-455891ce"
+    title = "Review recovered Plan-board Operation screen after actual land"
+
+  [[mission.task]]
+    id = "t-e4a116ca"
+    title = "Review recovered one-notice banner after actual land"
+
+  [[mission.task]]
+    id = "t-f8e3ca29"
+    title = "Review recovered live theme picker after actual land"
+
+  [[mission.task]]
+    id = "t-c35a0014"
+    title = "Retire the archived replay workbench without importing duplicate or unaccepted source"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-10-28 cleanup completed: codex-browser-harness removed normally clean0ahead/no cwd process after110ignored outputs archived+verified; codex-chat-adoption tracked diff+two untracked tests byte-match archived bundle, archive ref retains3d4 and14non-roadmap blobs already delivered18d02bb09. Two cached binaries preserved separately; fresh guard then restore only owned archived delta, clean reset --keep exactmain, normal workbenchrm0, no force/stash/primary edit/install. All six transferred recovery workbenches and side archive-host left untouched. Original replay broadMission remainsOPEN; only bounded prerequisite observation complete."
+    at = "2026-10-28T07:31:58Z"
 # <<< commandem roadmap <<<
