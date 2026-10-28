@@ -351,6 +351,7 @@ func TestWatcherFamiliesPlistPathInstallUninstall(t *testing.T) {
 		{"links", LinksLabel, LinksPlistPath, func(bin string) error { return LinksInstall(bin, 0, nil) }, LinksUninstall},
 		{"vulns", VulnsLabel, VulnsPlistPath, func(bin string) error { return VulnsInstall(bin, 0, nil) }, VulnsUninstall},
 		{"automations", AutomationsLabel, AutomationsPlistPath, func(bin string) error { return AutomationsInstall(bin, nil) }, AutomationsUninstall},
+		{"announce-release-deferred", AnnounceReleaseDeferredLabel, AnnounceReleaseDeferredPlistPath, func(bin string) error { return AnnounceReleaseDeferredInstall(bin, 0) }, AnnounceReleaseDeferredUninstall},
 	}
 
 	for _, tc := range tests {

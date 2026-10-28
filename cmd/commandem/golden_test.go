@@ -128,6 +128,7 @@ var goldenCases = []goldenCase{
 	{name: "help_announce_name", args: []string{"announce", "name", "--help"}},
 	{name: "help_announce_name_set", args: []string{"announce", "name", "set", "--help"}},
 	{name: "help_announce_name_ls", args: []string{"announce", "name", "ls", "--help"}},
+	{name: "help_announce_release_deferred", args: []string{"announce", "release-deferred", "--help"}},
 
 	// S3 draft validators are leaf-only read-only modes; pin both complete
 	// help surfaces so their operands and side-effect disclosures cannot drift.

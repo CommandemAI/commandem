@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -60,7 +61,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: announce --history -n must be zero or greater.")
 			return 2
 		}
-		return showAnnounceHistory(historyN, jsonOut)
+		return showAnnounceHistory(cmd.Context(), historyN, jsonOut)
 	}
 
 	all, _ := cmd.Flags().GetBool("all")
@@ -261,13 +262,14 @@ func normalizeAnnounceAddress(value string) string {
 // showAnnounceHistory is the cross-process inspection seam: staging happens in
 // the CLI, but only the app can resolve matching live lanes. Its receipts make
 // that later decision visible without retaining the message body.
-func showAnnounceHistory(limit int, jsonOut bool) int {
+func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 	receipts, err := announce.ListReceipts(0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: read announce receipts: %v\n", err)
 		return 1
 	}
-	named, err := announce.NamedReceipts(time.Now().UTC())
+	now := time.Now().UTC()
+	named, err := announce.NamedReceipts(now)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: read named announce outcomes: %v\n", err)
 		return 1
@@ -285,24 +287,45 @@ func showAnnounceHistory(limit int, jsonOut bool) int {
 	if receipts == nil {
 		receipts = []announce.Receipt{}
 	}
+	// Deferred (`--when <agent>-available`) notes are a SEPARATE, additive
+	// surface: content-free (no message/options -- see DeferredStatus),
+	// and the gate is re-evaluated live for every still-pending note so the
+	// shown reason is never a stale cached line.
+	deferred, err := announce.DeferredStatuses(ctx, defaultDeferredGateReader, now)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read deferred announce notes: %v\n", err)
+		return 1
+	}
+	if deferred == nil {
+		deferred = []announce.DeferredStatus{}
+	}
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"schema_version": announce.ReceiptSchemaVersion,
 			"receipts":       receipts,
+			"deferred":       deferred,
 		})
 	}
-	if len(receipts) == 0 {
+	if len(receipts) == 0 && len(deferred) == 0 {
 		fmt.Println("No announce outcome receipts recorded yet.")
 		return 0
 	}
-	fmt.Println("Recent announce outcomes:")
-	for _, r := range receipts {
-		target := ""
-		if r.To != "" {
-			target = " to=" + r.To
+	if len(receipts) > 0 {
+		fmt.Println("Recent announce outcomes:")
+		for _, r := range receipts {
+			target := ""
+			if r.To != "" {
+				target = " to=" + r.To
+			}
+			fmt.Printf("  %s  %-9s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), r.Outcome, r.Project, target, r.ID)
+			fmt.Printf("    %s\n", announce.ReceiptSummary(r))
 		}
-		fmt.Printf("  %s  %-9s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), r.Outcome, r.Project, target, r.ID)
-		fmt.Printf("    %s\n", announce.ReceiptSummary(r))
+	}
+	if len(deferred) > 0 {
+		fmt.Println("Deferred notes (`--when <agent>-available`):")
+		for _, d := range deferred {
+			fmt.Printf("  %-9s  %s  @%s  %s\n", d.Outcome, d.Project, d.Name, d.Reason)
+		}
 	}
 	return 0
 }

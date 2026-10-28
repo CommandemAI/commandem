@@ -30,6 +30,19 @@ The output is a ledger snapshot; process liveness and delivery reachability
 are not verified. Legacy address, session and turn metadata is unknown.
 This mode sends no notes and writes no receipts.
 
+`--to @name --when <agent>-available` (claude|codex) holds the note in a
+SEPARATE deferred store instead -- never the live named mailbox -- until
+a fresh read of that agent's OWN usage (the same readers `commandem
+usage` trusts) shows every reported window strictly below --threshold
+(default 95). It is never released on unknown or stale usage, and never
+on the provider's advertised reset time alone (an early/promotional
+reset can land before it) -- only on an observed, fresh reading.
+`commandem announce release-deferred` checks + releases ready notes (or
+`--install` to run that check on a schedule); a released note becomes an
+ordinary stored named note with no Swift change involved. Expires after
+14 days of never becoming ready. Plain `--to @name` without --when is
+unchanged.
+
 Each live delivery SPENDS A TURN in that session, so a run confirms once
 (showing the targeted count -- the app resolves the live/non-live split)
 unless --yes; --json is machine mode.
@@ -45,7 +58,8 @@ Usage:
   commandem announce [command]
 
 Available Commands:
-  name        Manage permanent local names for exact chat tabs.
+  name             Manage permanent local names for exact chat tabs.
+  release-deferred Check every held `--when` note's gate and release the ready ones into the named mailbox.
 
 Flags:
       --all               Announce to every registered project (in the active workspace).
@@ -61,7 +75,9 @@ Flags:
       --options string    Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
       --projects string   Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
       --tag string        Announce to every project with this tag.
+      --threshold float   With --when: release only once every reported usage window for that agent is strictly below this percent. (default 95)
       --to string         Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).
+      --when string       With --to @name: hold the note until this agent's own usage frees up, e.g. "codex-available" (claude|codex). Never delivered until then.
       --yes               Skip the cost/blast-radius confirmation.
 
 Use "commandem announce [command] --help" for more information about a command.
