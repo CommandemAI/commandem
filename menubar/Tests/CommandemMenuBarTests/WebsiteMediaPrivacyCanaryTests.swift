@@ -4,8 +4,8 @@ import Vision
 import XCTest
 @testable import CommandemMenuBar
 
-// Mission 697 (m-914cd4b5), task t-d61afc5c: a standing, reusable PRIVACY
-// SELF-CHECK for the website/marketing screenshot pipeline.
+// Mission 697 (m-914cd4b5), task t-d61afc5c: a standing, reusable CALIBRATED
+// SENTINEL self-check for the website/marketing screenshot pipeline.
 //
 // Recovered from an abandoned workbench (agent/codex-experience-integration)
 // that built its OWN small two-card "Table" fixture + an OCR privacy-canary
@@ -14,17 +14,32 @@ import XCTest
 // `commandem.plan.view`) from the real `Snapshot.websiteShowcaseFixture()`
 // (Mission m-4af0507b). So this file does NOT reintroduce a second fixture --
 // it ports only the genuinely new piece: an automated OCR pass over the
-// ACTUAL rendered pixels of that real fixture, proving no owner-private path
-// or secret-shaped string ever reaches a published image, with a discriminating
-// control (per "Validate discrimination, not plumbing" / CLAUDE.md's
-// "Validate an experiment on a sample before the full run": a check that can
-// only ever pass validates nothing, so a synthetic canary is injected and
-// must be CAUGHT before the healthy case is trusted to pass for the right
-// reason). Every existing one-off "Vision readback" review described in
-// docs/website-media-status.md was a manual, per-capture spot check; this is
-// the repeatable regression test that formalizes it. Writes nothing to disk
-// and spawns no subprocess (previewCards/previewTasks/previewGateEntries
-// bypass RoadmapBoardView's real `refresh()`, same as the shipped
+// ACTUAL rendered pixels of that real fixture, checking the recognized text
+// against two exact, fixed sentinel strings, with a discriminating control
+// (per "Validate discrimination, not plumbing" / CLAUDE.md's "Validate an
+// experiment on a sample before the full run": a check that can only ever
+// pass validates nothing, so a synthetic canary is injected and must be
+// CAUGHT before the healthy case is trusted to pass for the right reason).
+//
+// SCOPE, NARROWED after Codex source review (codex-agy-approval-fixes-20261028,
+// finding "privacy_claim_exceeds_detector"): this is NOT a general secret/PII
+// scanner. `validateObservedStrings` only recognizes the two fixed sentinels
+// below (`privacyCanary`, `ownerPathCanary`) via a per-observation substring
+// match on normalized OCR output. A real credential, a different owner path,
+// or any other privacy-sensitive-shaped string that does not contain one of
+// these two exact sentinels passes undetected; a sentinel split across two
+// separate OCR observations also escapes (OCR returns one string per
+// recognized text region, not one string for the whole image). Calibrated
+// ONLY for this one fixture (websiteShowcaseFixture), this one view
+// (RoadmapBoardView, Table mode), and the light theme at 1160x730 -- it is
+// not a proof that no privacy-sensitive text of any shape can ever reach a
+// published image, only that these two named sentinels, rendered as this
+// fixture renders them, are caught. Every existing one-off "Vision readback"
+// review described in docs/website-media-status.md was a manual, per-capture
+// spot check; this is the repeatable regression test that formalizes THAT
+// SAME narrow scope, not a broader guarantee. Writes nothing to disk and
+// spawns no subprocess (previewCards/previewTasks/previewGateEntries bypass
+// RoadmapBoardView's real `refresh()`, same as the shipped
 // renderWebsiteShowcaseSamples path), so it carries none of the real-artifact
 // isolation requirements WebsiteShowcaseFixtureTests's disk-writing cases do.
 @MainActor
@@ -36,12 +51,25 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
     private let privacyCanary = "WEBSITE_SYNTHETIC_PRIVACY_CANARY_DO_NOT_PUBLISH"
     private let ownerPathCanary = "/Users/owner-private/"
 
+    // Isolation note (Codex source review, codex-agy-approval-fixes-20261028,
+    // finding "unrestored_global_project_names"): mounting the real
+    // websiteShowcaseFixture() drives CommandemModel.projects.didSet, which
+    // unconditionally overwrites the process-wide TranscriptDoc.knownProjectNames
+    // with the fixture's 30 synthetic names (CommandemModel.swift). The
+    // existing showcase wrappers (WebsiteShowcaseFixtureTests.withPrivatePreferences,
+    // Snapshot.renderWebsiteShowcaseSamples) already save and restore that
+    // exact global; this helper previously did not, so a run of this test
+    // class could leak fictional project names into a later test's linkifier
+    // identity state in the same process. Fixed by saving/restoring it
+    // alongside TestPrefsOverride, in the same defer.
     private func withPrivatePreferences(_ body: (UserDefaults) async throws -> Void) async throws {
         let suiteName = "website-media-privacy-canary-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let prior = TestPrefsOverride.active
+        let priorProjectNames = TranscriptDoc.knownProjectNames
         TestPrefsOverride.active = defaults
         defer {
+            TranscriptDoc.knownProjectNames = priorProjectNames
             TestPrefsOverride.active = prior
             defaults.removePersistentDomain(forName: suiteName)
         }
@@ -63,7 +91,9 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
     private enum PrivacyRefusal: Error { case canary(String) }
 
     /// The actual detector: never `XCTAssert`-only logic in isolation --
-    /// the OCR tests below feed it REAL recognized pixel strings.
+    /// the OCR tests below feed it REAL recognized pixel strings. Matches
+    /// ONLY these two exact sentinels (substring, case/punctuation-stripped,
+    /// per OCR observation) -- see the file header's narrowed scope note.
     private func validateObservedStrings(_ observed: [String]) throws {
         for candidate in [privacyCanary, ownerPathCanary] {
             if observed.contains(where: { normalized($0).contains(normalized(candidate)) }) {
@@ -163,8 +193,9 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
 
     /// The healthy case: the real public-media fixture, un-tampered. Must
     /// render actual synthetic content (proving the view genuinely mounted,
-    /// not an empty/blank pane) and must never surface the canary or an
-    /// owner-private path shape.
+    /// not an empty/blank pane) and must never surface either of the two
+    /// exact fixed sentinels this detector recognizes -- not a guarantee
+    /// against every privacy-sensitive-shaped string (see file header).
     func testRealFixtureNeverLeaksAPrivacyCanary() async throws {
         try await withPrivatePreferences { defaults in
             let observed = try await renderPlanTableStrings(defaults: defaults, injectCanary: false)
