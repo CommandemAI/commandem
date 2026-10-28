@@ -157,6 +157,79 @@ type CheckSpec struct {
 	Name          string `toml:"name"`
 }
 
+// Environment is one named deploy target from the manifest's `[[environment]]`
+// array (SPEC.md §2.1b, contract v3): a project with more than one deploy
+// target (staging + production, say) declares one block per target instead
+// of the legacy top-level deploy_command/health_url/[[check]]. Declaring
+// BOTH the legacy fields and any [[environment]] block is a validation
+// error (see Validate) -- a project migrates fully to [[environment]] or
+// stays on the legacy single-environment fields, never both.
+//
+// A project with NO [[environment]] blocks is unaffected: `commandem deploy`
+// synthesizes one implicit "production" Environment from the legacy fields
+// (see cmd/commandem/deploy.go's resolveEnvironment), so today's single-
+// deploy_command behavior is byte-identical.
+type Environment struct {
+	// Name is required, unique case-insensitive within the project, and may
+	// not contain "->" (reserved for `deploy --promote A->B`).
+	Name string `toml:"name"`
+	// DeployCommand ships THIS environment. May be empty for an
+	// environment that's declared only for monitoring/promotion-source
+	// purposes; `deploy --env <name>` then refuses the same way a project
+	// with no deploy_command at all does today.
+	DeployCommand string `toml:"deploy_command"`
+	// RollbackCommand, if set, is what `deploy --env <name> --rollback`
+	// runs INSTEAD of re-deploying the previous commit (e.g. `vercel
+	// rollback`, `fly releases rollback`). Empty falls back to re-running
+	// DeployCommand against the previous successful receipt's commit.
+	RollbackCommand string `toml:"rollback_command"`
+	// RollbackCopyFiles are project-relative paths (e.g. ".env.production")
+	// copied from the primary working_dir into the throwaway rollback
+	// worktree before DeployCommand runs there (only used on the
+	// re-deploy-previous-commit path, never when RollbackCommand is set).
+	// A listed file that doesn't exist refuses the rollback BEFORE the
+	// worktree is created.
+	RollbackCopyFiles []string `toml:"rollback_copy_files"`
+	// PromoteWindow is how long a successful deploy to THIS environment
+	// stays eligible to promote FROM (a Go duration like "24h"). Empty
+	// inherits the machine-wide promote_window_default preference, else a
+	// built-in 24h.
+	PromoteWindow string `toml:"promote_window"`
+	// HealthURL is this environment's single check endpoint -- the
+	// per-environment analog of the legacy top-level health_url.
+	HealthURL string `toml:"health_url"`
+	// Checks are this environment's synthetic HTTP checks -- the
+	// per-environment analog of the legacy top-level [[check]] array.
+	Checks []CheckSpec `toml:"check"`
+	// URL is the environment's own live URL, shown for context in deploy/
+	// promote/rollback confirmations. Independent of HealthURL (which is
+	// the MONITORED endpoint, not necessarily the same as the project's
+	// front door).
+	URL string `toml:"url"`
+}
+
+// EnvironmentNames returns the declared environment names in manifest
+// order, for error messages ("declared: staging, production").
+func EnvironmentNames(c ProjectConfig) []string {
+	names := make([]string, len(c.Environments))
+	for i, e := range c.Environments {
+		names[i] = e.Name
+	}
+	return names
+}
+
+// FindEnvironment resolves name against c's declared [[environment]]
+// blocks, case-insensitively. Returns ok=false if c declares no
+// environments or none matches.
+func FindEnvironment(c ProjectConfig, name string) (Environment, bool) {
+	for _, e := range c.Environments {
+		if strings.EqualFold(e.Name, name) {
+			return e, true
+		}
+	}
+	return Environment{}, false
+}
+
 // Mission is one unit of roadmap work in a project's commandem.toml ([[mission]]).
 // Missions are an ordered list; status is one of done|now|next|later. They live
 // in a managed block at the end of commandem.toml (the brief->CLAUDE.md pattern)
@@ -443,16 +516,22 @@ type ProjectConfig struct {
 	DeployCommand        string
 	HealthURL            string
 	Checks               []CheckSpec
-	LinksCheckCommand    string
-	MemLimitMB           int
-	BudgetTokensWeek     int64
-	Tags                 []string
-	PinnedLinks          []string // per-project pinned URLs (docs/dashboards/tickets)
-	Campaigns            []Campaign
-	Missions             []Mission
-	Roadmap              RoadmapConfig
-	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
-	Attention            AttentionConfig
+	// Environments are the project's named deploy targets (contract v3,
+	// SPEC.md §2.1b). Empty for every project that hasn't adopted
+	// [[environment]] -- see Environment's doc comment for the back-compat
+	// contract. Mutually exclusive with DeployCommand (Validate enforces
+	// this at `commandem add` time).
+	Environments      []Environment
+	LinksCheckCommand string
+	MemLimitMB        int
+	BudgetTokensWeek  int64
+	Tags              []string
+	PinnedLinks       []string // per-project pinned URLs (docs/dashboards/tickets)
+	Campaigns         []Campaign
+	Missions          []Mission
+	Roadmap           RoadmapConfig
+	RoadmapDoc        string // optional ROADMAP.md companion path (relative to WorkingDir)
+	Attention         AttentionConfig
 	// Forge is the code-forge the project couples to ("github" default,
 	// "none" to quiet-skip the forge-coupled surfaces). Empty = the default;
 	// use ForgeOrDefault to normalize.
@@ -507,7 +586,8 @@ type tomlProject struct {
 	RunCommand           string                    `toml:"run_command"`
 	DeployCommand        string                    `toml:"deploy_command"`
 	HealthURL            string                    `toml:"health_url"`
-	Checks               []CheckSpec               `toml:"check"` // [[check]] array
+	Checks               []CheckSpec               `toml:"check"`       // [[check]] array
+	Environments         []Environment             `toml:"environment"` // [[environment]] array (contract v3)
 	LinksCheckCommand    string                    `toml:"links_check_command"`
 	MemLimitMB           int                       `toml:"mem_limit_mb"`
 	BudgetTokensWeek     int64                     `toml:"budget_tokens_week"`
@@ -630,6 +710,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			DeployCommand:        tp.DeployCommand,
 			HealthURL:            tp.HealthURL,
 			Checks:               tp.Checks,
+			Environments:         tp.Environments,
 			LinksCheckCommand:    tp.LinksCheckCommand,
 			MemLimitMB:           tp.MemLimitMB,
 			BudgetTokensWeek:     tp.BudgetTokensWeek,
