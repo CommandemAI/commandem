@@ -24357,6 +24357,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2a797f83"
     title = "Implement one owned, usage-gated continuation after provider limit rejection with cancellation and synthetic acceptance"
+    done = true
 
   [[mission.task]]
     id = "t-6509ca56"
@@ -24409,6 +24410,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "All three owned UI scenarios are now accepted under the explicit state-plus-manual-normal-pixels contract: pending/real Cancel native0 with one PASS; fresh-compiled stage-failure plus Settings global-off/stale-menu checks native0 with two PASS. Five fresh WindowServer originals were reviewed completely by root and an independent author, including opposed on/off switch-state judgments. The only later fixture change removes two Settings caption AX scans after its exact typed-navigation-array crash was convicted; all Form setup, menu assertions, stale actions, preference checks and captures remain. Prior broad AX allocation abort, failed label-only and OCR calibrations, and failed warm Settings batch stay negative. THREE_SCENARIO_ACCEPTANCE4638c6b7 binds both successful native batches and all five images; no all-metadata absence or AppKit repair is claimed. Preparing a normal five-path test/DEBUG-isolation commit, then fresh-main rebase, affected/Release/docs verification and guarded installation/push. Task remains pending and Mission now until actual accepted delivery; old-owner intent recovery remains a separate unresolved owner decision."
     at = "2026-10-28T17:31:21Z"
+
+  [[mission.comment]]
+    text = "2026-10-28 local delivery accepted at a367e344: merged quota recovery passed 186 distinct focused native methods (185 retained under the separately preregistered late-marker grade plus one fresh component method), ten original images reviewed twice, Go normal/race 173 top-level PASS each with the Windows-only skip, vet, fresh Debug/Release and compiled-leak opposites, and the real focused-hook GREEN/RED/GREEN discriminator. One ordinary primary App install and one universal CLI install passed; canonical verify-install now passes against the actual primary package, both CLI slices carry full a367e344, and the installed binary passed DEBUG-absence checks. Running owner App was not restarted; on-disk delivery does not claim current-process adoption. Original full-Swift WindowReuse/AppKit interruption and preference-isolation negatives remain recorded, with the standing focused-suite exception used. Complete only t-2a797f83; t-6509ca56 remains pending for explicit old-owner recovery. Ordinary full-Go push is the separate remaining gate at this metadata commit; its actual outcome is recorded under codex-auto-resume-limit-20261028/ordinary-final-push-draft-r1."
+    at = "2026-10-28T19:22:09Z"
 
 [[mission]]
   id = "m-2e510977"
