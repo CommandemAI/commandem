@@ -1,6 +1,6 @@
 // Package agentaccount stores named CLI identities without reading or copying
-// credentials. Each supported agent declares the vendor-owned state root that
-// isolates authentication, sessions, settings, model metadata, and usage.
+// credentials. Providers declare their state-root conventions. A root record
+// alone does not establish native authentication or state isolation.
 package agentaccount
 
 import (
@@ -126,7 +126,55 @@ func envOrDefault(env, suffix string) func() (string, error) {
 	}
 }
 
+// grokDefaultHome has no inherited home convention: the inactive Grok adapter
+// requires an explicitly selected provider-owned root, never a guessed ~/.grok.
+func grokDefaultHome() (string, error) {
+	home := strings.TrimSpace(os.Getenv("GROK_HOME"))
+	if err := validateGrokRoot(home); err != nil {
+		return "", err
+	}
+	return filepath.Clean(home), nil
+}
+
+// validateGrokRoot is metadata admission only. Missing roots are allowed, and
+// existing roots are inspected without repairs or credential reads. It checks
+// the final path and mode bits, not ancestor ownership, ACLs or containment.
+func validateGrokRoot(home string) error {
+	clean := filepath.Clean(home)
+	if !filepath.IsAbs(home) || filepath.Dir(clean) == clean {
+		return errors.New("GROK_HOME requires an explicit absolute provider state directory")
+	}
+	info, err := os.Lstat(clean)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return errors.New("Grok state directory unavailable")
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return errors.New("Grok state directory must be a private real directory (mode0700)")
+	}
+	return nil
+}
+
+// prepareGrokDirectory creates missing private directories but never chmods an
+// existing provider root or registry directory to make an unsafe root pass.
+func prepareGrokDirectory(home string) error {
+	if err := validateGrokRoot(home); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(home, 0700); err != nil {
+		return errors.New("Grok state directory unavailable")
+	}
+	return validateGrokRoot(home)
+}
+
 var providers = map[string]Provider{
+	"grok": {
+		// State-profile metadata only; native use remains unqualified.
+		Name: "grok", Environment: "GROK_HOME", DefaultHome: grokDefaultHome,
+		ManagedHome: func(name string) string { return support.Path("agent-accounts", "grok", name) },
+	},
 	"codex": {
 		Name: "codex", Environment: "CODEX_HOME", DefaultHome: envOrDefault("CODEX_HOME", ".codex"),
 		// Preserve the phase-494 path so existing named profiles migrate without moving secrets.
@@ -183,6 +231,11 @@ func decodeRegistry(agent string, b []byte) (registry, error) {
 		if !validName.MatchString(p.Name) || strings.EqualFold(p.Name, DefaultName) || !filepath.IsAbs(p.Home) {
 			return registry{}, fmt.Errorf("%s account registry contains an invalid profile", agent)
 		}
+		if agent == "grok" {
+			if err := validateGrokRoot(p.Home); err != nil {
+				return registry{}, fmt.Errorf("%s account registry contains an invalid state root: %w", agent, err)
+			}
+		}
 		folded := strings.ToLower(p.Name)
 		if seen[folded] {
 			return registry{}, fmt.Errorf("%s account registry contains a duplicate profile", agent)
@@ -210,9 +263,14 @@ func List(agent string) ([]Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	home, err := p.DefaultHome()
-	if err != nil {
-		return nil, err
+	// Grok has no inherited default; named metadata remains listable without
+	// selecting one. A nonempty malformed explicit default still refuses.
+	home := ""
+	if p.Name != "grok" || strings.TrimSpace(os.Getenv(p.Environment)) != "" {
+		home, err = p.DefaultHome()
+		if err != nil {
+			return nil, err
+		}
 	}
 	r, err := readRegistry(p.Name)
 	if err != nil {
@@ -220,6 +278,9 @@ func List(agent string) ([]Profile, error) {
 	}
 	ps := r.Profiles
 	sort.Slice(ps, func(i, j int) bool { return strings.ToLower(ps[i].Name) < strings.ToLower(ps[j].Name) })
+	if p.Name == "grok" && home == "" {
+		return ps, nil
+	}
 	defaultProfile := Profile{Name: DefaultName, Home: home}
 	if r.DefaultDataUse != nil {
 		defaultProfile.DataUse = *r.DefaultDataUse
@@ -269,6 +330,35 @@ func Resolve(agent, name string) (Profile, error) {
 	if strings.TrimSpace(name) == "" {
 		name = DefaultName
 	}
+	// Exact named Grok selection must not evaluate an absent or malformed
+	// ambient default. Other providers retain their existing List policy.
+	if strings.EqualFold(strings.TrimSpace(agent), "grok") {
+		home := ""
+		if strings.EqualFold(name, DefaultName) {
+			var err error
+			home, err = grokDefaultHome()
+			if err != nil {
+				return Profile{}, err
+			}
+		}
+		r, err := readRegistry("grok")
+		if err != nil {
+			return Profile{}, err
+		}
+		if strings.EqualFold(name, DefaultName) {
+			p := Profile{Name: DefaultName, Home: home}
+			if r.DefaultDataUse != nil {
+				p.DataUse = *r.DefaultDataUse
+			}
+			return p, nil
+		}
+		for _, p := range r.Profiles {
+			if strings.EqualFold(p.Name, name) {
+				return p, nil
+			}
+		}
+		return Profile{}, fmt.Errorf("grok account %q not found", name)
+	}
 	ps, err := List(agent)
 	if err != nil {
 		return Profile{}, err
@@ -295,7 +385,11 @@ func Add(agent, name string) (Profile, error) {
 	if home == "" || path == "" {
 		return Profile{}, errors.New("Commandem support directory is unavailable")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if p.Name == "grok" {
+		if err := prepareGrokDirectory(filepath.Dir(path)); err != nil {
+			return Profile{}, err
+		}
+	} else if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return Profile{}, err
 	}
 	var created Profile
@@ -310,11 +404,17 @@ func Add(agent, name string) (Profile, error) {
 				return fmt.Errorf("%s account %q already exists", p.Name, name)
 			}
 		}
-		if err := os.MkdirAll(home, 0700); err != nil {
-			return err
-		}
-		if err := os.Chmod(home, 0700); err != nil {
-			return err
+		if p.Name == "grok" {
+			if err := prepareGrokDirectory(home); err != nil {
+				return err
+			}
+		} else {
+			if err := os.MkdirAll(home, 0700); err != nil {
+				return err
+			}
+			if err := os.Chmod(home, 0700); err != nil {
+				return err
+			}
 		}
 		// Codex must use its file credential store: a keyring entry is process-global
 		// and therefore cannot distinguish simultaneous profile homes.

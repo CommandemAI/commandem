@@ -72,13 +72,27 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 		if agent == "antigravity" {
 			fmt.Fprintln(os.Stderr, "commandem: Antigravity does not document an isolated profile root; named accounts would share its keyring and are disabled")
 		} else {
-			fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini)\n", agent)
+			fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini; grok state-profile metadata only)\n", agent)
 		}
 		return 2
 	}
 	sub := "list"
 	if len(args) > 0 {
 		sub = args[0]
+	}
+	// Provider metadata support is not native qualification. Refuse these
+	// operations before registry resolution, privacy writes or Terminal use.
+	if strings.EqualFold(strings.TrimSpace(agent), "grok") {
+		agent = "grok"
+		switch sub {
+		case "status", "login", "logout", "privacy":
+			fmt.Fprintln(os.Stderr, "commandem: Grok native account operations are qualification-pending; only state-profile list, add and remove are available")
+			return 2
+		case "list", "add", "remove":
+		default:
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem account --agent grok [list|add|remove] [name]")
+			return 2
+		}
 	}
 	name := agentaccount.DefaultName
 	if len(args) > 1 {
@@ -117,6 +131,12 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			label := "inherited"
 			if p.Managed {
 				label = "isolated"
+			}
+			if agent == "grok" {
+				label = "explicit root"
+				if p.Managed {
+					label = "prepared state profile"
+				}
 			}
 			fmt.Printf("%s\t%s\t%s\t%s\n", p.Name, label, p.ProductFamily, p.DataUse.Status)
 		}
@@ -158,6 +178,10 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 		}
 		if asJSON {
 			return emitJSON(map[string]any{"agent": agent, "name": p.Name, "managed": true})
+		}
+		if agent == "grok" {
+			fmt.Printf("commandem: prepared Grok state profile %q; native use is qualification-pending.\n", p.Name)
+			return 0
 		}
 		fmt.Printf("commandem: created isolated %s account %q; sign in with `commandem account --agent %s login %s`.\n", agent, p.Name, agent, p.Name)
 		return 0

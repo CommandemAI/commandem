@@ -1253,10 +1253,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
 				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
 			}, cmdVSCode),
-		leafCobra("account [action] [name]", "Manage native login and isolated account profiles for supported agents.",
+		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports state-profile metadata only.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("agent", "claude", "Account provider: claude, codex, or gemini.")
+				fs.String("agent", "claude", "Account provider: claude, codex, gemini, or grok (list/add/remove metadata only; native use pending).")
 				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")

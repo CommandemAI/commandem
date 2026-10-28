@@ -18434,6 +18434,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify inactive fresh-text native Grok ACP binding offline with explicit roots, contract admission, safe diagnostics and delivered fake-peer controls; keep activation and native enforcement unqualified"
     done = true
 
+  [[mission.task]]
+    id = "t-954590da"
+    title = "Prepare explicit Grok state-profile metadata with RED-first account selection and guarded native/retry boundaries; retain inactive runtime and native qualification gates."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-17 local qualification materially advanced (not native-agent readiness): signed ARM64 Grok1.0.62 exact bytes; four isolated help/version exits0; sandbox controls discriminate deny vs healthy; one credential-free network-denied initialize returned protocol1, grok.com auth and advertised load/list/resume/close. No auth/session/prompt/provider call. Startup wrote fresh GROK_HOME state; EOF required exact-owned TERM/join. Dedicated adapter absent and all current tasks remain open. See docs/design-grok-build-local-qualification.md and private orchestration/evidence/codex-grok-qualification-20261017. Next: delivered offline fake-ACP conformance before activation or separately budgeted live smoke."
     at = "2026-10-17T12:28:27Z"
@@ -18461,6 +18466,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Roadmap reconciliation (lane claude-rmreconcile2): reviewed all four open tasks (t-b3160f93, t-e9b9e0a8, t-2f3ddb28, t-1bbe89ed). No stale-but-shipped tasks found -- this Mission has nine comments through 2026-10-17 (four days old at most), each explicitly stating 'original 4 tasks remain OPEN/Mission now', with no native Grok invocation, activation, or live sample anywhere in the trail. Left unchanged."
     at = "2026-10-21T05:56:00Z"
+
+  [[mission.comment]]
+    text = "2026-10-28 scoped offline state-profile preparation: three existing-API semantic REDs became GREEN with Claude/Codex/Gemini healthy controls. Selected affected235 and core169 exact IDs pass normal/race, CLI contracts1311 pass, vet/private build pass; native/retry guard omissions fail their named predicates then exact restoration passes. Grok metadata list/add/remove and explicit roots only; native login/status/privacy, public adapters and selected-account retries remain closed. No vendor invocation, auth, model turn or paid spend. See docs/design-grok-state-profile-preparation.md and private codex-new-agent-support-20261028/grok/account-unit. Native Mission tasks remain open; delivery is separate."
+    at = "2026-10-28T16:22:06Z"
 
 [[mission]]
   id = "m-4384d1e9"
