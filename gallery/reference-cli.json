@@ -772,6 +772,13 @@
       "takes_project": false
     },
     {
+      "name": "release",
+      "short": "Preview (default) or create a semver tag + changelog section from Conventional Commits since the last tag.",
+      "group": "dispatch",
+      "group_title": "Dispatch",
+      "takes_project": true
+    },
+    {
       "name": "remember",
       "short": "Record a cross-project lesson from a project (decision/mistake/pattern/fix).",
       "group": "agent",

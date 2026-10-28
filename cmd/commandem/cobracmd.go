@@ -185,6 +185,7 @@ var verbGroupID = map[string]string{
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
 	"deploy":  "dispatch",
+	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
@@ -585,6 +586,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("history", false, "Show recent deploy receipts for the project and exit.")
 				fs.Bool("json", false, "Emit the gate (or --history) as machine-readable JSON.")
 			}, cmdDeploy)),
+		withProjectCompletion(leafCobra("release [flags] <pattern>", "Preview (default) or create a semver tag + changelog section from Conventional Commits since the last tag.",
+			func(fs *pflag.FlagSet) {
+				fs.String("version", "", "Override the computed version (must be valid semver and greater than the last tag).")
+				fs.String("bump", "", "Override the computed bump (major|minor|patch|prerelease).")
+				fs.Bool("apply", false, "Write the managed CHANGELOG.md section, commit it, and create the annotated tag. Refuses on a dirty tree, a detached HEAD, or an existing tag.")
+				fs.Bool("push", false, "Push the tagging commit's branch and the tag to origin (never force). Refuses with no local tag unless combined with --apply.")
+				fs.Bool("yes", false, "Skip the confirmation prompt.")
+				fs.Bool("json", false, "Emit the preview (or apply/push result) as machine-readable JSON.")
+			}, cmdRelease)),
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafCobra("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {

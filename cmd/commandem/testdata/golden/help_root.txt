@@ -81,6 +81,7 @@ Dispatch:
   next                   Dequeue + start the next queue_file entry for a project.
   open                   Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.
   pull                   Run git pull across all (or one) registered project(s).
+  release                Preview (default) or create a semver tag + changelog section from Conventional Commits since the last tag.
   rewind                 Branch a chat session rewound to before message N (edit/rewind engine).
   run                    Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).
   snooze                 Defer a project from the attention bucket for a duration.

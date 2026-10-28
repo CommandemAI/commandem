@@ -231,7 +231,12 @@ func agentSelfGate(args []string) (bool, int) {
 	// grant itself one, the same self-escalation class policy/prefs/persona/
 	// env already guard against.
 	fleetAddManaged := isFleetAddManaged(verb, args)
-	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	// release --apply/--push writes a changelog commit + an annotated tag (and
+	// pushes it); release's bare preview spends/writes nothing and stays
+	// allowed, the same preview-vs-effect split as automationEffect/
+	// triggerArming above.
+	releaseEffect := verb == "release" && (argsHaveFlag(args, "apply") || argsHaveFlag(args, "push"))
+	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -276,6 +281,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if verb == "triggers" && (argsHaveFlag(args, "watch") || argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall")) {
 		fmt.Fprintln(os.Stderr, "commandem: automation arming is refused for a plugin-invoked commandem. Run it yourself.")
+		return true, 1
+	}
+	if verb == "release" && (argsHaveFlag(args, "apply") || argsHaveFlag(args, "push")) {
+		fmt.Fprintln(os.Stderr, "commandem: `release --apply`/`--push` is refused for a plugin-invoked commandem -- a plugin may PREVIEW a release, not create or push a tag. Drop --apply/--push (dry-run is allowed) or run it yourself.")
 		return true, 1
 	}
 	if isFleetAddManaged(verb, args) {
