@@ -199,6 +199,20 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	evidence := newApprovalEvidence(id, g.project, g.conversation, "antigravity", g.account, p.ToolName, g.incognito)
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
+	// A shared permission never lifts the floor. Check before any grant lookup.
+	if _, isFloor := MatchFloorTool(p.ToolName, cmd); isFloor {
+		// No override-arming mechanism is wired for Antigravity approvals in
+		// this design: the hard guardrail floor is NEVER lifted here, unlike
+		// claude's chat (--allow-override) which has an explicit, logged,
+		// per-call human arm. Deny outright, no card -- there is nothing a
+		// card could offer that this gate would honor.
+		reason := "commandem: hard-guardrail command; Antigravity approvals have no override arm"
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason})
+		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+		return
+	}
+
 	actions := sharedActions(g.workingDir, p)
 	if g.workingDir != "" {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: cmd})) {
@@ -211,19 +225,6 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 			return
 		}
-	}
-
-	if _, isFloor := MatchFloorTool(p.ToolName, cmd); isFloor {
-		// No override-arming mechanism is wired for Antigravity approvals in
-		// this design: the hard guardrail floor is NEVER lifted here, unlike
-		// claude's chat (--allow-override) which has an explicit, logged,
-		// per-call human arm. Deny outright, no card -- there is nothing a
-		// card could offer that this gate would honor.
-		reason := "commandem: hard-guardrail command; Antigravity approvals have no override arm"
-		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason})
-		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
-		return
 	}
 
 	switch {
