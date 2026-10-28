@@ -18262,6 +18262,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Expose passive built-in model declarations through versioned clis catalog JSON with real no-probe discrimination and generated contracts; migrate generator and picker separately."
     done = true
 
+  [[mission.task]]
+    id = "t-65174a5f"
+    title = "Write the six-engine qualification runbook separating fixture protocol evidence from owner-approved native authority; preserve unknowns and per-vendor canary bounds."
+    done = true
+
   [[mission.comment]]
     text = "Review of landed Antigravity hook approvals reproduced two unfixed gaps through real local socket gates on pinned source fd6605a4: all five mapped file tools with missing target arguments returned allow under Accept edits without a card; a matching cross-provider session grant returned allow for an SSH action that the no-grant hard-floor control refused. Six intended assertion failures and three healthy controls; no provider, external command or live hook installation ran. Record t-ea281001 and t-ea281002 as pending follow-ups, not catalog or live-provider qualification. Historical stream-only notes are superseded only for the conditional watched hook path; file mappings and native integration remain unverified."
     at = "2026-10-28T08:00:00Z"
@@ -18329,6 +18334,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Normal final push R2 failed after608.82s: rawexit1/fullGoFAIL despite wrapper0, sole existing suggestion-metrics fixture missing metrics; remote0c unchanged, group joined. Source trace and actual3 clock controls convict fixture clock mismatch: fixed Sep28 events with real Journal.Now crossed30-day cutoff today. Aligned clock and exactcutoff preserve full funnel PASS; +1ns alone reproduces missingmetrics RED. Pair Journal.Now with existing fixed event/report time in bothsame-clock fixtures (Sep28 and analogousOct12), no production retention or assertion changes. Package normal/race identical73PASS, independent source/raw reviewCLEAR. Original interruptions/failures retained; normalcommit/land and complete ordinarypush still required."
     at = "2026-10-28T14:23:37Z"
+
+  [[mission.comment]]
+    text = "Owner six-engine expansion now has a reusable four-stage qualification runbook: exact identity, separately authorized confined negotiation, discriminating hermetic protocol fixtures, then per-vendor owner-approved bounded native canary. Source/fixture evidence cannot certify native permission authority; initialize, environment cleanup and observed silence cannot prove approval or isolation. This doc-only child changes no transport, launches no vendor and leaves all engine/live qualification tasks pending."
+    at = "2026-10-28T14:52:06Z"
 
 [[mission]]
   id = "m-e3c0b923"
