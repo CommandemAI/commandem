@@ -31,11 +31,14 @@ import (
 // to "Project news in Roadmap", whose own count moved 33 -> 35). 2026-10-28:
 // one more reviewed row -- cli "commandem release" (the new Conventional-
 // Commits semver/changelog verb, inserted between "commandem pull" and
-// "commandem rewind" in both reference-cli.html and this index). This is a
+// "commandem rewind" in both reference-cli.html and this index). 2026-10-28
+// (settings autosave S3, 680c79858/7295dd251): the raw settings editor's
+// "Save" control row became "Retry" and one row was added for "Reload saved
+// (discard edits)" (Static controls 162 -> 163). This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "552"
-const siteReferenceReviewedIdentitySHA256 = "0548d8fe9347c7b679aea8529b705f0a5c7e617f0c3a9b31b9f986dece6b247e"
+const siteReferenceReviewedRowCount = "553"
+const siteReferenceReviewedIdentitySHA256 = "ac746793857dc5fcc5480785d0b2a4da3427f1d53165b384e94cfedfb4c7fc77"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
