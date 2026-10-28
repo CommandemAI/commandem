@@ -113,30 +113,34 @@ miss.
   env by the child itself -- deliberate, test-pinned
   (`TestUnattendedTurn_NeverHandsTheAgentFullAccess`), but worth knowing if
   you're reasoning about where the marker actually lives.
-- **Antigravity and goose have NO reachable path for a project's own
-  `commandem.toml [policy] deny` rule, in any mode, interactive or
-  unattended.** (2026-10-14, Mission 807) This is a DIFFERENT, narrower gap
-  than the RiskyToolDenylist bullet above: `docs/guardrail-parity.md`
-  measures `sharedDenied` -- the owner's hand-authored custom deny-rule
-  check -- across claude/codex/gemini-acp/local, and antigravity/goose are
-  not measured there either, because CHECKING (not assuming) found neither
-  adapter has any call site into `sharedDenied` or the gate-side glue that
-  benchmark drives. Antigravity's headless stream has no interactive
-  permission protocol at all (its own doc comment,
-  `internal/agents/antigravity.go:13`); in its sandboxed modes native
-  Antigravity settings decide tool permissions, and in Full access
-  (`--dangerously-skip-permissions`) nothing is confined, a commandem deny
-  rule included. goose has no native OS sandbox and no approval wire
-  commandem can gate (`internal/agents/agentproxy.go`'s gooseAgent doc
-  comment); its only unattended guardrail is the `--verify` gate described
-  above. Independently corroborated by Mission 753's frozen capability
-  matrix (`internal/agentcapabilities/matrix.go`), which grades the broader
-  `Approvals` capability `Unavailable` for both for the same underlying
-  reason. **Do not rely on a project deny rule to stop an Antigravity or
-  goose turn** -- `docs/guardrail-parity.md`'s "Unmeasured adapters"
-  section is the disclosed, cited record of this gap, gated so it cannot
-  silently reopen if a future adapter is added without a parity
-  disposition (`TestGuardrailParityCoversEveryLiveAdapter`).
+- **Antigravity's shared approvals require its watched hook path.**
+  (2026-10-28; supersedes the blanket 2026-10-14 absence recorded here.)
+  Watched, non-Plan turns now install a workspace PreToolUse hook and use an
+  owned per-turn socket. The gate checks explicit project/global command
+  denies and can reuse shared grants for mapped actions. Plan, unwatched and
+  unattended turns retain native permissions; explicit unwatched Full access
+  still uses native permission bypass. The hook matches six named shell/file
+  tools, not every tool or network operation. Full access auto-allows
+  non-floor calls, including git push; string-based command checks are
+  not an OS or network sandbox. Local socket controls also reproduce two
+  unfixed defects: Accept edits allows all five mapped file tools with missing
+  path arguments without a card, and a matching same-conversation session grant
+  allows a hard-floor command before the floor check. Six failing cases and
+  three healthy opposing controls establish those local gate behaviors; they
+  do not establish native malformed payload emission or live integration.
+  Do not rely on unconditional hard-floor enforcement or missing-path refusal
+  in this reviewed source. Only run_command's argument shape has recorded
+  live canary evidence; five file-tool mappings and the integrated Commandem
+  path remain unverified against a live agy turn. See the
+  [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).
+  The older guardrail-parity table and frozen capability matrix describe their
+  earlier measured scope; they do not certify this new path.
+- **Goose has no shared project deny-rule confinement.** Its adapter has no
+  native OS sandbox or approval wire Commandem can gate. Its only unattended
+  guardrail is the required --verify gate unless --force is selected.
+  A project's commandem.toml [policy] deny rule does not confine Goose chat or
+  autopilot turns. The [guardrail-parity record](guardrail-parity.md) retains
+  the evidence and disclosed coverage limit.
 
 ## Platform support
 
