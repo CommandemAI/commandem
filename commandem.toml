@@ -24217,4 +24217,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Shipped on agent/claude-deployenv (not landed): 5 commits (docs, [[environment]] schema, deploy --env+rollback+monitor, deploy --promote). RED-first tests at every layer (internal/registry, internal/worktree, internal/monitor, internal/snapshot, internal/rules, cmd/commandem unit+e2e). Found+fixed a real pre-existing bug along the way: LoadManifest never copied tp.DeployCommand, so commandem add silently wiped deploy_command on re-sync. Deliberate scope narrowing: did not build a blanket SPEC.md field-completeness test (would force-document unrelated pre-existing gaps); did not restamp gallery/docs-review.json (reviewed -- no gallery page references the new flags/prefs; restamping needs a maintainer release pass across HTML meta tags). release verb intentionally untouched (separate lane claude-release)."
     at = "2026-10-28T04:10:30Z"
+
+[[mission]]
+  id = "m-3a5841b3"
+  title = "Auto-resume a chat tab after its provider usage limit resets"
+  status = "next"
+  note = "Trigger: owner 2026-10-28, coordinator session nearing the Claude 5h limit asked to make tab resume a default. Today it needs a manual announce name set plus announce --to @name --when claude-available. Default behavior: when a live chat lane receives a provider limit rejection (claude rate_limit_event status=rejected with resetsAt; codex/gemini equivalents), Commandem (1) ensures a stable tab binding (auto-name or bind by preference key, never rebinding an existing name), (2) stages ONE deferred continuation per tab gated on that agent's own usage at a post-reset threshold with expiry, composed via internal/continuation, and (3) shows a visible, cancellable pending card. Pref auto_resume_after_limit (default on) plus per-tab opt-out; never spends while still limited; delivery via the existing named mailbox (audited in announce --history, one turn each); refused in unattended/plugin contexts. Evidence first: verify the rejected event shape on the current claude CLI, and that unreadable usage gates as not-ready."
+  issue = 0
 # <<< commandem roadmap <<<
