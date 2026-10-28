@@ -39,6 +39,7 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
 	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
@@ -491,6 +492,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "true"
 		}
 		return ""
+	case "auto_resume_after_limit":
+		return strconv.FormatBool(prefs.AutoResumeAfterLimitEnabled())
 	case "chat_resume_pick":
 		return prefs.ChatResumePick
 	case "home_widgets":
@@ -693,6 +696,9 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.A2AEnabled = value == "true"
 	case "power_mode":
 		prefs.PowerMode = value == "true"
+	case "auto_resume_after_limit":
+		enabled := value == "true" // knownPrefs.Valid already requires true|false
+		prefs.AutoResumeAfterLimit = &enabled
 	case "chat_resume_pick":
 		prefs.ChatResumePick = value // SavePreferences validates the value
 	case "home_widgets":
@@ -825,6 +831,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.A2AEnabled = false
 	case "power_mode":
 		prefs.PowerMode = false
+	case "auto_resume_after_limit":
+		prefs.AutoResumeAfterLimit = nil
 	case "chat_resume_pick":
 		prefs.ChatResumePick = ""
 	case "home_widgets":
@@ -964,6 +972,8 @@ func settingsTemplate() string {
 // commented example is valid TOML if uncommented.
 func prefsTemplateExample(key string) string {
 	switch key {
+	case "auto_resume_after_limit":
+		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":
 		return "0"
 	case "max_fanout":

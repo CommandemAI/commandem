@@ -535,6 +535,8 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                ChatLimitResumeSettings(commandemPath: model.commandemPath)
+
                 Picker("When a usage limit hits mid-chat", selection: $sendAtReset) {
                     Text("Wait, then send automatically").tag(true)
                     Text("Queue for me").tag(false)
@@ -1156,6 +1158,7 @@ struct SettingsWindowView: View {
     /// generations) that is not a preference. Every live @AppStorage key must
     /// appear in resettableKeys or here -- enforced by ResetCompletenessTests.
     static let resetKeepPrefixes: [String] = [
+        "auto_resume_after_limit.tab.", // explicit per-tab opt-outs from automatic provider spend
         "commandem.kb.",            // keybindings (explicitly kept)
         "commandem.chatLastRead.",  // per-chat read bookmarks (state)
         "commandem.chatLiveSession.", // live-session pins (state)
@@ -1167,6 +1170,7 @@ struct SettingsWindowView: View {
         "commandem.roadmapSort.",  // per-project Roadmap pane sort mode (view state)
     ]
     static let resetKeepKeys: [String] = [
+        ChatLimitResumePrefs.defaultKey, // read-only TOML mirror; reset appearance never claims to clear its canonical setting
         "commandem.pinnedProjects", "commandem.hiddenProjects", // curation
         "commandem.customCommands",               // user-authored content
         "commandem.agentName",                    // fleet identity (settings.toml mirrors)
