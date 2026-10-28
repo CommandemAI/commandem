@@ -184,6 +184,12 @@ func Payloads() []PayloadSpec {
 			Type:        reflect.TypeOf(ChatOptionsResponse{}),
 		},
 		{
+			ID:          "agent_catalog",
+			Title:       "commandem agent catalog v1",
+			Description: "Static built-in agent declarations with ordered model hints and discovery argv; not runtime capability or installation status. Generated from internal/contract.AgentCatalogResponse; do not hand-edit.",
+			Type:        reflect.TypeOf(AgentCatalogResponse{}),
+		},
+		{
 			ID:          "chat_turn_request",
 			Title:       "commandem POST /api/chat request v1",
 			Description: "One chat turn request, retaining privacy and steering options; the response is streamed ChatEvent NDJSON. Generated from internal/contract.ChatTurnRequest; do not hand-edit.",

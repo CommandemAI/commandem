@@ -1,0 +1,87 @@
+{
+  "$id": "https://commandem.app/contract/agent_catalog.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Static built-in agent declarations with ordered model hints and discovery argv; not runtime capability or installation status. Generated from internal/contract.AgentCatalogResponse; do not hand-edit.",
+  "properties": {
+    "catalog": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "models": {
+            "properties": {
+              "discover_cmd": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "effort_levels": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "static": {
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "discover_cmd",
+              "effort_levels",
+              "static"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "models"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "catalog",
+    "schema_version"
+  ],
+  "title": "commandem agent catalog v1",
+  "type": "object"
+}
