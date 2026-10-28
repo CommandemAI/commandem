@@ -55,6 +55,12 @@ func cmdRetry(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if account != "" {
+		// Grok metadata registration must not newly admit an unattended retry
+		// with a selected account before native use has been qualified.
+		if strings.EqualFold(strings.TrimSpace(source.Agent), "grok") {
+			fmt.Fprintln(os.Stderr, "commandem: Grok native account retries are qualification-pending; no retry was staged")
+			return 1
+		}
 		if source.Agent == "" || !agentaccount.Supports(source.Agent) {
 			fmt.Fprintf(os.Stderr, "commandem: retry %s: source provider %q does not support named Profiles\n", runID, source.Agent)
 			return 1

@@ -24,9 +24,17 @@ func ResolveInspection(agent, name string) (Profile, error) {
 	if err != nil {
 		return Profile{}, errInspection
 	}
-	home, err := provider.DefaultHome()
-	if err != nil {
-		return Profile{}, errInspection
+	if strings.TrimSpace(name) == "" {
+		name = DefaultName
+	}
+	// Only explicit named Grok inspection is independent of the ambient
+	// default. Keep the existing bounded, non-migrating registry reader.
+	home := ""
+	if provider.Name != "grok" || strings.EqualFold(name, DefaultName) {
+		home, err = provider.DefaultHome()
+		if err != nil {
+			return Profile{}, errInspection
+		}
 	}
 	base := support.InspectionPath()
 	if base == "" {
@@ -39,9 +47,6 @@ func ResolveInspection(agent, name string) (Profile, error) {
 	r, err := readInspectionRegistry(base, relative, provider.Name)
 	if err != nil {
 		return Profile{}, errInspection
-	}
-	if strings.TrimSpace(name) == "" {
-		name = DefaultName
 	}
 	if strings.EqualFold(name, DefaultName) {
 		p := Profile{Name: DefaultName, Home: home}
