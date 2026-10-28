@@ -24283,4 +24283,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: owner 2026-10-28, coordinator session nearing the Claude 5h limit asked to make tab resume a default. Today it needs a manual announce name set plus announce --to @name --when claude-available. Default behavior: when a live chat lane receives a provider limit rejection (claude rate_limit_event status=rejected with resetsAt; codex/gemini equivalents), Commandem (1) ensures a stable tab binding (auto-name or bind by preference key, never rebinding an existing name), (2) stages ONE deferred continuation per tab gated on that agent's own usage at a post-reset threshold with expiry, composed via internal/continuation, and (3) shows a visible, cancellable pending card. Pref auto_resume_after_limit (default on) plus per-tab opt-out; never spends while still limited; delivery via the existing named mailbox (audited in announce --history, one turn each); refused in unattended/plugin contexts. Evidence first: verify the rejected event shape on the current claude CLI, and that unreadable usage gates as not-ready."
   issue = 0
+
+[[mission]]
+  id = "m-2e510977"
+  title = "Core stage buttons in window chrome (Plan/Monitor/Week/Inbox next to Home)"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Phase 1 (read-only inventory + proposal + static mock) done on workbench claude-stagebuttons. Inventoried every top-level destination (Home/Plan/Monitor/Week/Notifications/Inbox/Agents/Runner/Fleet/Matrix/Experiments/Automations/Settings) with how each opens today and its shape (super-pane/sheet/standalone NSWindow), file:line cited. Confirmed Mission m-22f667f4 (drag-to-customize) is the unrelated ProjectTabBar/chat-tab drag work, not this chrome strip. Proposal: icon-only buttons inserted between Home and Notifications in TitlebarBarAccessory's center group (CommandemApp.swift:359-443, CommandemWindow.swift:4288-4339); two options (minimal: Plan+Monitor; full: +Week+Inbox), recommend minimal first given the center group's unmeasured narrow-width budget at the real 900pt minimum window width. No new keyboard shortcuts proposed (existing unassigned-but-rebindable KBCommandAction entries already cover Plan/Monitor/Inbox; Week has none and should gain a palette entry for parity). Added an inert static mock (Snapshot.swift renderCoreStageButtonsMock, 8 PNGs: both options x both color schemes x 900/1080pt) for owner review; did NOT touch CommandemWindow.swift (its body is at the documented Swift type-check ceiling -- a real wiring pass must route through model.pendingWindowCommand). Evidence: ~/Library/Application Support/commandem/orchestration/evidence/core-stage-buttons-20261027/ (PROPOSAL.md + 8 PNGs). Committed on workbench claude-stagebuttons, not landed."
+    at = "2026-10-28T03:04:19Z"
 # <<< commandem roadmap <<<
