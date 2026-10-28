@@ -703,6 +703,9 @@ struct CommandemApp: App {
         // account even if no chat pane or Profile manager has been opened.
         let dockModel = model
         Task { @MainActor in
+#if DEBUG
+            guard !OperationLiveFixture.active else { return }
+#endif
             for provider in AgentAccountProfiles.supportedProviders {
                 await AgentAccountProfiles.refresh(provider, commandemPath: dockModel.commandemPath)
             }
@@ -711,7 +714,13 @@ struct CommandemApp: App {
         // One pref, two surfaces: adopt settings.toml's default_mode +
         // focus_window into the app at launch and write mode changes back
         // through `commandem prefs` (see PrefsSync's header).
+#if DEBUG
+        if !OperationLiveFixture.active {
         PrefsSync.shared.start(commandemPath: { [weak model] in model?.commandemPath })
+        }
+#else
+        PrefsSync.shared.start(commandemPath: { [weak model] in model?.commandemPath })
+#endif
 
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (CommandemChat.send/decide); if it
@@ -745,7 +754,18 @@ struct CommandemApp: App {
     // CONTENT views (CommandemWindowView, MenuContent, MenuBarLabel, CommandemCommands)
     // each @ObservedObject the model, so they still update live; only the scene
     // STRUCTURE stops churning.
-    @State private var model = CommandemModel()
+    @State private var model = CommandemApp.makeModel()
+    @MainActor private static func makeModel() -> CommandemModel {
+#if DEBUG
+        if let fixture = OperationLiveFixture.configuration {
+            let value = CommandemModel(notificationCenter: NotificationCenterStore(),
+                synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+            value.commandemPath = fixture.cli.path
+            return value
+        }
+#endif
+        return CommandemModel()
+    }
     @State private var stream: CommandemStream?
 
     // App-wide theme: appearance mode + accent, applied at the window root so

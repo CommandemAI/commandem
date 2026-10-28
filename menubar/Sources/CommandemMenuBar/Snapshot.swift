@@ -212,6 +212,9 @@ func closeCommandemTerminalWindows(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     launch: (Process) throws -> Void = { try $0.run() }
 ) {
+#if DEBUG
+    guard !OperationLiveFixture.active else { return }
+#endif
     // A render-only snapshot must not close windows in the user's Terminal.
     guard environment["COMMANDEM_SNAPSHOT"] == nil,
           environment["POLARIS_SNAPSHOT"] == nil else { return }
@@ -1445,6 +1448,78 @@ enum Snapshot {
         }
     }
 #endif
+    /// One passive synthetic Operation preview. The injected response finishes
+    /// before shot creates any NSWindow; no CLI, Save or provider is invoked.
+    static func renderOperationPlanSample(into dir: String) {
+        let items = [
+            OperationPlanSelection.Item(project: "BirchFixture", root: "/synthetic/birch",
+                missionID: "m-0000000a", title: "Inspect cobalt routing"),
+            OperationPlanSelection.Item(project: "LarchFixture", root: "/synthetic/larch",
+                missionID: "m-0000000b", title: "Review amber results"),
+        ]
+        let routes: [[String: Any]] = items.map { item in [
+            "mission_ref": item.ref, "configured_agent": "claude", "configured_model": "sonnet",
+            "configured_account": "fixture-profile", "resolution": "resolved_at_dispatch", "editable": true,
+        ] }
+        let lane: [String: Any] = [
+            "id": "s0-l1", "project": items[0].project, "mission_ref": items[0].ref,
+            "title": items[0].title, "task": "Inspect this synthetic routing function", "state": "planned",
+            "agent": "claude", "model": "sonnet", "account": "fixture-profile",
+            "max_turns": 8, "max_budget_usd": 0.5, "est_cost_usd": 0.25,
+        ]
+        // Keep the actual Go casing: tagged lane fields are snake_case;
+        // Candidate and PlanWarning fields retain their exported Go names.
+        let value: [String: Any] = ["plan": [
+            "staged": false,
+            "operation": ["schema_version": 5, "route_version": 0,
+                "id": "op-1761230000-0123456789ab", "status": "draft", "spent_usd": 0,
+                "auto_integrate": false, "caps": ["max_turns": 8, "max_budget_usd": 0.5, "fanout": 1],
+                "stages": [["index": 0, "status": "pending", "lanes": [lane]]]],
+            "sizing": ["runs_per_week": 1, "assumed_cost_per_lane_usd": 0.25, "operation_budget_usd": 0.5,
+                "budgets": [["account": "fixture-profile", "provider": "claude", "max_runs": 1,
+                    "max_cost_usd": 0.5, "headroom_percent": 40, "source": "synthetic fixture"]]],
+            "routing": routes,
+            "warnings": [["MissionRef": items[1].ref, "Kind": "quota_deferred",
+                "Detail": "Synthetic run cap admits only the first lane."]],
+            "excluded": [],
+            "deferred": [["Project": items[1].project, "MissionRef": items[1].ref, "Title": items[1].title]],
+        ]]
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else {
+            FileHandle.standardError.write(Data("commandem-snapshot: Operation fixture encoding failed.\n".utf8))
+            return
+        }
+        let expectedArguments = OperationPlanContract.arguments(items: items, stage: false)
+        var calls = 0
+        let controller = CommandemOperationPlan(runner: { path, arguments, timeout in
+            calls += 1
+            guard calls == 1, path == "/synthetic/bin/commandem", arguments == expectedArguments, timeout == 30 else {
+                return .init(ok: false, output: "", stderr: "Unexpected synthetic Operation invocation.", exitCode: 91)
+            }
+            return .init(ok: true, output: String(decoding: data, as: UTF8.self), stderr: "", exitCode: 0)
+        })
+        controller.configure(.init(items: items, commandemPath: "/synthetic/bin/commandem", scope: "all"))
+        var finished = false
+        let task = Task { @MainActor in
+            await controller.preview()
+            finished = true
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        while !finished && ProcessInfo.processInfo.systemUptime < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        guard finished, calls == 1, controller.phase == .preview, controller.canSave,
+              !controller.isBusy, controller.response?.staged == false,
+              controller.response?.operationID == "op-1761230000-0123456789ab" else {
+            task.cancel()
+            FileHandle.standardError.write(Data("commandem-snapshot: Operation preview did not settle; required image was not rendered.\n".utf8))
+            return
+        }
+        FileHandle.standardError.write(Data("commandem-snapshot: rendering 23g-operation-plan-preview (synthetic).\n".utf8))
+        shot("23g-operation-plan-preview", into: dir, size: CGSize(width: 760, height: 620)) {
+            OperationPlanSheet(controller: controller, onClose: {})
+                .preferredColorScheme(.dark)
+        }
+    }
 
     static func renderAll(into dir: String) {
 #if DEBUG
@@ -1457,6 +1532,7 @@ enum Snapshot {
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
         renderCoreStageButtonsMock(into: dir)
+        renderOperationPlanSample(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

@@ -257,11 +257,52 @@ enum WindowSelfCapture {
 // .onAppear calls LiveSnapshot.run(model:), the script drives each state,
 // captures a PNG, and terminates. Unlike POLARIS_SNAPSHOT this does NOT set
 // isSnapshotting -- the window must be real + on screen.
+/// Harness-only policy: a state failure never prevents later state attempts,
+/// and an incomplete-capture opt-out cannot erase a failed state.
+struct LiveSnapshotStateLedger {
+    enum State: String { case operationPlan = "operation-plan" }
+    private(set) var failedStates: [State] = []
+    @MainActor mutating func runState(_ state: State, action: () async throws -> Void) async {
+        do { try await action() }
+        catch { failedStates.append(state) }
+    }
+    func mustFail(incompleteCount: Int, allowIncomplete: Bool) -> Bool {
+        !failedStates.isEmpty || (incompleteCount > 0 && !allowIncomplete)
+    }
+}
+
+/// Uses only the existing rendered status and bounded controller diagnostic.
+/// Diagnostic contents are never logged by the probe.
+enum LiveSnapshotOperationResponse: String {
+    case waiting, planned, refused, transportFailure, unknown
+    static func classify(status: [String], issue: [String]) -> Self {
+        if issue.contains(where: { $0.contains("Subprocess exceeded its capture timeout.") }) {
+            return .transportFailure
+        }
+        if status.contains("Preview only. No draft has been saved.") { return .planned }
+        guard status.contains("The preview is unavailable. Review the cause before trying again.") else { return .waiting }
+        let marker = "Preview could not be confirmed. Commandem reported:"
+        if issue.contains(where: { value in
+            guard let range = value.range(of: marker) else { return false }
+            let detail = value[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            return !detail.isEmpty && detail != "No Save draft was requested."
+        }) { return .refused }
+        return .unknown
+    }
+}
+
 enum LiveSnapshot {
     static var dir: String? {
         ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT").flatMap { $0.isEmpty ? nil : $0 }
     }
     static var enabled: Bool { dir != nil }
+    static var operationPlanOnly: Bool {
+#if DEBUG
+        OperationLiveFixture.active
+#else
+        false
+#endif
+    }
     // Internal fixed request; no provider/Profile/path payload is accepted.
     static let agentSetupRequest = Notification.Name("commandem.liveSnapshot.agentSetup")
 
@@ -725,6 +766,284 @@ enum LiveSnapshot {
         }
     }
 
+    /// Drives only the real read-only preview. Save is deliberately never pressed.
+    @MainActor
+    private static func captureOperationPlan(model: CommandemModel) async throws {
+        enum ProbeError: Error { case unavailable(String) }
+        let probeStarted = ProcessInfo.processInfo.systemUptime
+        var phase = "main-admission"
+        var selectedIDs: [String] = []
+        var selectedChecks = 0
+        var previewPresses = 0
+        var response = LiveSnapshotOperationResponse.waiting
+        func observation(_ event: String, reason: String = "none") {
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - probeStarted) * 1000)
+            log("OPERATION PHASE phase=\(phase) event=\(event) elapsed_ms=\(elapsed) reason=\(reason) selected_count=\(selectedIDs.count) checked_count=\(selectedChecks) preview_presses=\(previewPresses) save_presses=0 response=\(response.rawValue)")
+        }
+        func text(_ node: NSObject, _ name: String) -> String {
+            let selector = NSSelectorFromString(name)
+            guard node.responds(to: selector) else { return "" }
+            let value = node.perform(selector)?.takeUnretainedValue()
+            return (value as? String) ?? (value as? NSAttributedString)?.string ?? ""
+        }
+        func nodes(_ root: NSView) throws -> [NSObject] {
+            var pending: [NSObject] = [root], result: [NSObject] = []
+            var seen = Set<ObjectIdentifier>()
+            while !pending.isEmpty, seen.count < 4096 {
+                let node = pending.removeFirst()
+                guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
+                result.append(node)
+                if NSStringFromClass(type(of: node)).contains("NSAccessibilityTextLink") { continue }
+                if let ax = node as? any NSAccessibilityProtocol {
+                    pending += (ax.accessibilityChildren() ?? []).compactMap { $0 as? NSObject }
+                    pending += (ax.accessibilityContents() ?? []).compactMap { $0 as? NSObject }
+                }
+                pending += (node.accessibilityAttributeValue(.children) as? [NSObject]) ?? []
+                if let view = node as? NSView { pending += view.subviews }
+            }
+            guard pending.isEmpty else { throw ProbeError.unavailable("ax-bound") }
+            return result
+        }
+        func identified(_ id: String, in window: NSWindow) throws -> NSObject? {
+            guard let root = window.contentView else { return nil }
+            let matches = try nodes(root).filter { text($0, "accessibilityIdentifier") == id }
+            guard matches.count <= 1 else { throw ProbeError.unavailable("duplicate-control") }
+            return matches.first
+        }
+        func enabled(_ node: NSObject) -> Bool {
+            (node as? any NSAccessibilityProtocol)?.isAccessibilityEnabled()
+                ?? (node as AnyObject).isAccessibilityEnabled?() ?? false
+        }
+        func checked(_ node: NSObject) -> Bool {
+            let value = (node as? any NSAccessibilityProtocol)?.accessibilityValue()
+                ?? node.accessibilityAttributeValue(.value)
+            return (value as? NSNumber)?.intValue == 1 || (value as? String) == "1"
+        }
+        func press(_ node: NSObject) throws {
+            guard enabled(node) else { throw ProbeError.unavailable("disabled-control") }
+            if let ax = node as? any NSAccessibilityProtocol { _ = ax.accessibilityPerformPress() }
+            else { _ = (node as AnyObject).accessibilityPerformPress?() }
+        }
+        func wait(_ name: String, _ predicate: () throws -> Bool) async throws {
+            phase = name
+            observation("start")
+            let deadline = ProcessInfo.processInfo.systemUptime + 30
+            repeat {
+                if try predicate() { observation("admitted"); return }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } while ProcessInfo.processInfo.systemUptime < deadline
+            throw ProbeError.unavailable("wait-timeout")
+        }
+        func captureComplete(_ name: String, _ window: NSWindow) throws {
+            guard let dir else { throw ProbeError.unavailable("capture-directory") }
+            let destination = URL(fileURLWithPath: dir).appendingPathComponent("\(name).png")
+            let manager = FileManager.default
+            let before = try? manager.attributesOfItem(atPath: destination.path)
+            guard before?[.type] as? FileAttributeType != .typeSymbolicLink else {
+                throw ProbeError.unavailable("capture-destination")
+            }
+            let started = Date()
+            capture(name, window: window)
+            guard let result = outcomes.last, result.name == name,
+                  result.source == "composited",
+                  result.fraction >= WindowSelfCapture.completenessFloor else {
+                throw ProbeError.unavailable("capture-incomplete")
+            }
+            let after = try manager.attributesOfItem(atPath: destination.path)
+            guard after[.type] as? FileAttributeType == .typeRegular,
+                  let modified = after[.modificationDate] as? Date, modified >= started,
+                  modified != (before?[.modificationDate] as? Date),
+                  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: destination)),
+                  bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0 else {
+                throw ProbeError.unavailable("capture-freshness")
+            }
+        }
+        observation("start")
+        guard let main = mainWindow(), main.attachedSheet == nil else {
+            observation("failure", reason: "main-window")
+            throw ProbeError.unavailable("main-window")
+        }
+        observation("admitted")
+        let defaults = UserDefaults.standard
+        let previousMode = defaults.object(forKey: "commandem.plan.view")
+        let previousScope = defaults.object(forKey: "commandem.plan.scope")
+        defer {
+            if let previousMode { defaults.set(previousMode, forKey: "commandem.plan.view") }
+            else { defaults.removeObject(forKey: "commandem.plan.view") }
+            if let previousScope { defaults.set(previousScope, forKey: "commandem.plan.scope") }
+            else { defaults.removeObject(forKey: "commandem.plan.scope") }
+        }
+        var planWindow: NSWindow?
+        var operationWindow: NSWindow?
+        func closeOwned(_ sheet: NSWindow?, parent: NSWindow?, identifier: String, name: String) async -> Bool {
+            guard let sheet, let parent else { return true }
+            phase = name; observation("start")
+            guard parent.attachedSheet === sheet else { observation("already-detached"); return true }
+            guard sheet.attachedSheet == nil else {
+                observation("failure", reason: "owned-sheet-has-child")
+                return false
+            }
+            var requested = false
+            if let close = try? identified(identifier, in: sheet), enabled(close) {
+                do { try press(close); requested = true } catch { }
+            }
+            if !requested {
+                // Only the exact attachment retained after this probe's action.
+                parent.endSheet(sheet); sheet.orderOut(nil)
+            }
+            let deadline = ProcessInfo.processInfo.systemUptime + 30
+            while parent.attachedSheet === sheet && ProcessInfo.processInfo.systemUptime < deadline {
+                // Yield even if the probe Task was cancelled; a cancelled
+                // Task.sleep would spin and starve the sheet dismissal.
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { continuation.resume() }
+                }
+            }
+            if parent.attachedSheet === sheet {
+                // Bounded fallback never searches or closes unrelated windows.
+                parent.endSheet(sheet); sheet.orderOut(nil)
+            }
+            let detached = parent.attachedSheet !== sheet
+            observation(detached ? "admitted" : "failure", reason: detached ? "none" : "owned-close-timeout")
+            return detached
+        }
+        func cleanupOwned() async -> Bool {
+            let operationClosed = await closeOwned(operationWindow, parent: planWindow,
+                identifier: "operation.plan.close", name: "cleanup-operation")
+            let planClosed = await closeOwned(planWindow, parent: main,
+                identifier: "operation.board.close", name: "cleanup-plan")
+            return operationClosed && planClosed
+        }
+        func performCapture() async throws {
+            defaults.set("Table", forKey: "commandem.plan.view")
+            defaults.set("all", forKey: "commandem.plan.scope")
+            model.pendingWindowCommand = "roadmapBoard"
+            try await wait("plan-controls") {
+                guard let window = main.attachedSheet else { return false }
+                // Retain attachment before lookup: an AX failure must not lose cleanup ownership.
+                if planWindow == nil { planWindow = window; observation("attached") }
+                guard planWindow === window else { throw ProbeError.unavailable("plan-attachment-changed") }
+                return try identified("operation.preview", in: window) != nil
+            }
+            guard let plan = planWindow else { throw ProbeError.unavailable("plan-not-retained") }
+            try await wait("selectable-missions") {
+                guard let root = plan.contentView else { return false }
+                let options = try nodes(root).filter {
+                    text($0, "accessibilityIdentifier").hasPrefix("operation.select.") && enabled($0)
+                }
+                let ids = Set(options.map { text($0, "accessibilityIdentifier") }).sorted()
+                guard ids.count >= 2 else { return false }
+                selectedIDs = Array(ids.prefix(2))
+                return true
+            }
+    #if DEBUG
+            if let fixture = OperationLiveFixture.configuration {
+                guard selectedIDs == fixture.expectedControlIDs else { throw ProbeError.unavailable("fixture-provenance") }
+            }
+    #endif
+            for (index, id) in selectedIDs.enumerated() {
+                guard let node = try identified(id, in: plan) else { throw ProbeError.unavailable("selected-control-missing") }
+                if !checked(node) { try press(node) }
+                try await wait(index == 0 ? "mission-one-checked" : "mission-two-checked") {
+                    try identified(id, in: plan).map(checked) == true
+                }
+                selectedChecks += 1
+            }
+            try await wait("selection-summary") {
+                guard let summary = try identified("operation.selection-summary", in: plan) else { return false }
+                return ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"].contains {
+                    text(summary, $0).hasPrefix("2 Missions selected")
+                }
+            }
+            guard let open = try identified("operation.preview", in: plan) else {
+                throw ProbeError.unavailable("preview-control-missing")
+            }
+            phase = "open-operation"; observation("start")
+            try press(open)
+            try await wait("operation-controls") {
+                guard let window = plan.attachedSheet else { return false }
+                if operationWindow == nil { operationWindow = window; observation("attached") }
+                guard operationWindow === window else { throw ProbeError.unavailable("operation-attachment-changed") }
+                return try identified("operation.plan.refresh", in: window) != nil
+            }
+            guard let operation = operationWindow,
+                  let preview = try identified("operation.plan.refresh", in: operation),
+                  let save = try identified("operation.plan.save", in: operation) else {
+                throw ProbeError.unavailable("sheet-actions")
+            }
+            guard !enabled(save) else { throw ProbeError.unavailable("save-enabled-before-preview") }
+    #if DEBUG
+            if OperationLiveFixture.active { try OperationLiveFixture.record("before-preview", selectedIDs: selectedIDs) }
+    #endif
+            phase = "capture-before"; observation("start")
+            try captureComplete("live-01f-operation-before-preview", operation)
+            observation("admitted")
+            phase = "press-preview"; observation("start")
+            try press(preview) // Real read-only op plan --json, never --stage or start.
+            previewPresses += 1
+            observation("admitted")
+            try await wait("preview-settled") {
+                guard let status = try identified("operation.plan.status", in: operation) else { return false }
+                let keys = ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"]
+                let values = keys.map { text(status, $0) }
+                let issue = try identified("operation.plan.issue", in: operation)
+                response = LiveSnapshotOperationResponse.classify(status: values,
+                    issue: issue.map { node in keys.map { text(node, $0) } } ?? [])
+                switch response {
+                case .waiting: return false
+                case .planned, .refused: return true
+                case .transportFailure: throw ProbeError.unavailable("preview-transport-timeout")
+                case .unknown: throw ProbeError.unavailable("preview-outcome-unknown")
+                }
+            }
+    #if DEBUG
+            if OperationLiveFixture.active { try OperationLiveFixture.record("after-preview", selectedIDs: selectedIDs,
+                previewPresses: 1, outcome: response == .refused ? "PREVIEW_REFUSED" : "PREVIEW_PLANNED") }
+    #endif
+            phase = "capture-after"; observation("start")
+            try captureComplete("live-01g-operation-after-preview", operation)
+            observation("admitted")
+            phase = "complete"; observation("admitted")
+        }
+        do {
+            try await performCapture()
+        } catch {
+            let failedPhase = phase
+            let reason: String
+            if case let ProbeError.unavailable(value) = error { reason = value }
+            else if error is CancellationError { reason = "cancelled" }
+            else { reason = "observer-or-capture-error" }
+            observation("failure", reason: reason)
+            // Failure-only evidence from this probe's exact owned attachment.
+            // A missing footer is not evidence that the registry has no Missions.
+            let diagnosticWindow: NSWindow?
+            if let operationWindow, let planWindow, planWindow.attachedSheet === operationWindow {
+                diagnosticWindow = operationWindow
+            } else if let planWindow, main.attachedSheet === planWindow {
+                diagnosticWindow = planWindow
+            } else { diagnosticWindow = nil }
+            if let window = diagnosticWindow, window.isVisible {
+                let all: [NSObject]?
+                if let root = window.contentView { all = try? nodes(root) } else { all = nil }
+                let known = ["operation.preview", "operation.selection-summary", "operation.board.close",
+                             "operation.plan.refresh", "operation.plan.status"]
+                let present = known.map { id in
+                    let count = all?.filter { text($0, "accessibilityIdentifier") == id }.count ?? -1
+                    return "\(id)=\(count)"
+                }.joined(separator: ",")
+                log("OPERATION FAILURE FACTS phase=\(failedPhase) ax_nodes=\(all?.count ?? -1) controls=\(present) width=\(window.frame.width) height=\(window.frame.height)")
+                do {
+                    try captureComplete("live-01h-operation-failed-state", window)
+                    log("OPERATION FAILURE CAPTURE phase=\(failedPhase) result=composited")
+                } catch { log("OPERATION FAILURE CAPTURE phase=\(failedPhase) result=unavailable") }
+            } else { log("OPERATION FAILURE FACTS phase=\(failedPhase) owned_attachment=unavailable") }
+            let clean = await cleanupOwned()
+            log("OPERATION RESULT phase=\(failedPhase) result=failed reason=\(reason) cleanup=\(clean ? "detached" : "failed")")
+            throw ProbeError.unavailable("phase=\(failedPhase) reason=\(reason)")
+        }
+        guard await cleanupOwned() else { throw ProbeError.unavailable("owned-cleanup-failed") }
+    }
+
     // Drive the window through states, capturing each. Called from the window's
     // onAppear; the hasRun guard makes the re-firing onAppear a no-op.
     @MainActor
@@ -736,6 +1055,30 @@ enum LiveSnapshot {
 #if DEBUG
             if GuidedAppTestDriverSlice.enabled {
                 await GuidedAppTestDriverSlice.run(model: model)
+                return
+            }
+            if operationPlanOnly {
+                do {
+                    guard let fixture = OperationLiveFixture.configuration else { throw OperationLiveFixture.Refusal(reason: "admitted fixture disappeared") }
+                    let deadline = ProcessInfo.processInfo.systemUptime + 30
+                    while mainWindow() == nil || model.commandemPath != fixture.cli.path
+                            || !model.projects.contains(where: { $0.name == "CedarFixture" }) {
+                        guard ProcessInfo.processInfo.systemUptime < deadline else { throw OperationLiveFixture.Refusal(reason: "normal assembled startup witness unavailable") }
+                        await settle(0.1)
+                    }
+                    try await captureOperationPlan(model: model)
+                    let expected = ["live-01f-operation-before-preview", "live-01g-operation-after-preview"]
+                    guard outcomes.map(\.name) == expected,
+                          outcomes.allSatisfy({ $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor }) else {
+                        throw OperationLiveFixture.Refusal(reason: "exact two composited captures did not qualify")
+                    }
+                    try OperationLiveFixture.record("complete", previewPresses: 1,
+                        captures: outcomes.map { ["name": $0.name, "source": $0.source, "fraction": $0.fraction] }, outcome: "CAPTURE_CANDIDATE")
+                } catch {
+                    log("Operation-only fixture INVALID: \(String(describing: error))")
+                    try? OperationLiveFixture.record("failed", outcome: "INVALID")
+                }
+                NSApp.terminate(nil) // Normal delegate stops this process's stream.
                 return
             }
 #endif
@@ -803,6 +1146,7 @@ enum LiveSnapshot {
                     exit(0)
                 } catch { log("Saved View verification failed: \(error)"); exit(1) }
             }
+            var stateLedger = LiveSnapshotStateLedger()
             let originalSidebarDensity = UserDefaults.standard.bool(forKey: "commandem.sidebarCollapsed")
             let originalToolbarStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
 
@@ -880,6 +1224,11 @@ enum LiveSnapshot {
             }
             model.pendingWindowCommand = "sidebar:projects"
             await settle(0.4)
+
+            // Operation preview is read-only. The live probe never saves a draft.
+            await stateLedger.runState(.operationPlan) {
+                try await captureOperationPlan(model: model)
+            }
 
             // THE CHAT PANE, on a project with a REAL transcript. Added
             // 2026-08-19 after the owner reported the document renderer "looks
@@ -1329,7 +1678,12 @@ enum LiveSnapshot {
                 let tag = o.fraction < WindowSelfCapture.completenessFloor ? "INCOMPLETE" : "ok        "
                 log("  \(tag) \(pct(o.fraction))% \(o.source.padding(toLength: 11, withPad: " ", startingAt: 0)) \(o.name)")
             }
-            if !incomplete.isEmpty, !allowIncompleteCaptures {
+            log("STATE FAILURES: \(stateLedger.failedStates.count) state(s): \(stateLedger.failedStates.map(\.rawValue).joined(separator: ", "))")
+            if !stateLedger.failedStates.isEmpty {
+                log("FAILING: a named state failed; allow-incomplete cannot override it")
+                exit(1)
+            }
+            if stateLedger.mustFail(incompleteCount: incomplete.count, allowIncomplete: allowIncompleteCaptures) {
                 log("FAILING: \(incomplete.count) capture(s) this doctrine relies on came out "
                     + "incomplete: \(incomplete.map(\.name).joined(separator: ", ")). "
                     + "Grant this debug build Screen Recording (see signing-identity.sh for the "

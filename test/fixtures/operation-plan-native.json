@@ -1,0 +1,784 @@
+[
+  {
+    "response": {
+      "plan": {
+        "deferred": null,
+        "excluded": null,
+        "operation": {
+          "auto_integrate": false,
+          "caps": {
+            "fanout": 3
+          },
+          "created_at": "2026-10-23T19:31:41.085312Z",
+          "events": [
+            {
+              "actor": "owner",
+              "at": "2026-10-23T19:31:41.085312Z",
+              "kind": "created"
+            }
+          ],
+          "id": "op-1792783901-ceddb349f4f7",
+          "name": "Week of 2026-W43",
+          "schema_version": 5,
+          "spent_usd": 0,
+          "stages": [
+            {
+              "index": 0,
+              "lanes": [
+                {
+                  "est_cost_usd": 0.5,
+                  "id": "s0-l1",
+                  "mission_ref": "AtlasFixture@m-0000000a",
+                  "project": "AtlasFixture",
+                  "route_mode": "resolved_at_dispatch",
+                  "route_revision": "sha256:bd794e465aeea8d35606301a4971f5cca4ad477ce152f5fa8558b650e4701833",
+                  "state": "planned",
+                  "task": "Advance the roadmap Mission \"Bounded work\". Make concrete, verifiable progress toward it. When you complete or materially advance it, update the roadmap via `commandem roadmap`. If the Mission is already done or cannot be advanced honestly, say so and stop.",
+                  "title": "Bounded work"
+                },
+                {
+                  "est_cost_usd": 0.5,
+                  "id": "s0-l2",
+                  "mission_ref": "TideFixture@m-0000000b",
+                  "project": "TideFixture",
+                  "route_mode": "resolved_at_dispatch",
+                  "route_revision": "sha256:5c45b28b5ae670caca15ba137cce736aecae10dd300080dc14cb00fd0f3c49f1",
+                  "state": "planned",
+                  "task": "Advance the roadmap Mission \"Review work\". Make concrete, verifiable progress toward it. When you complete or materially advance it, update the roadmap via `commandem roadmap`. If the Mission is already done or cannot be advanced honestly, say so and stop.",
+                  "title": "Review work"
+                }
+              ],
+              "status": "pending"
+            }
+          ],
+          "status": "draft",
+          "week": "2026-W43"
+        },
+        "routing": [
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "AtlasFixture@m-0000000a",
+            "resolution": "resolved_at_dispatch"
+          },
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "TideFixture@m-0000000b",
+            "resolution": "resolved_at_dispatch"
+          }
+        ],
+        "sizing": {
+          "assumed_cost_per_lane_usd": 0.5,
+          "budgets": [
+            {
+              "account": "",
+              "headroom_percent": 50,
+              "max_cost_usd": null,
+              "max_runs": 20,
+              "provider": "claude",
+              "source": "no telemetry -- assuming mid headroom (run a chat/agent or `commandem statusline` to refresh)"
+            }
+          ],
+          "operation_budget_usd": 0,
+          "runs_per_week": 40
+        },
+        "staged": false,
+        "theater": "",
+        "warnings": [
+          {
+            "Detail": "No Mission gate is bound. Project check_command is repo-health evidence only; Mission completion discrimination is unestablished and requires review.",
+            "Kind": "vacuous_gate",
+            "MissionRef": "AtlasFixture@m-0000000a"
+          },
+          {
+            "Detail": "No Mission gate is bound. Project check_command is repo-health evidence only; Mission completion discrimination is unestablished and requires review.",
+            "Kind": "vacuous_gate",
+            "MissionRef": "TideFixture@m-0000000b"
+          }
+        ]
+      }
+    },
+    "scenario": "admitted",
+    "selected": [
+      {
+        "missionID": "m-0000000a",
+        "project": "AtlasFixture",
+        "root": "/fixtures/atlasfixture",
+        "title": "Bounded work"
+      },
+      {
+        "missionID": "m-0000000b",
+        "project": "TideFixture",
+        "root": "/fixtures/tidefixture",
+        "title": "Review work"
+      }
+    ],
+    "staged": false
+  },
+  {
+    "response": {
+      "plan": {
+        "deferred": null,
+        "excluded": null,
+        "operation": {
+          "auto_integrate": false,
+          "caps": {
+            "fanout": 3
+          },
+          "created_at": "2026-10-23T19:31:41.100684Z",
+          "events": [
+            {
+              "actor": "owner",
+              "at": "2026-10-23T19:31:41.100684Z",
+              "kind": "created"
+            }
+          ],
+          "id": "op-1792783901-5969120bfd54",
+          "name": "Week of 2026-W43",
+          "schema_version": 5,
+          "spent_usd": 0,
+          "stages": [
+            {
+              "index": 0,
+              "lanes": [
+                {
+                  "est_cost_usd": 0.5,
+                  "id": "s0-l1",
+                  "mission_ref": "AtlasFixture@m-0000000a",
+                  "project": "AtlasFixture",
+                  "route_mode": "resolved_at_dispatch",
+                  "route_revision": "sha256:bd794e465aeea8d35606301a4971f5cca4ad477ce152f5fa8558b650e4701833",
+                  "state": "planned",
+                  "task": "Advance the roadmap Mission \"Bounded work\". Make concrete, verifiable progress toward it. When you complete or materially advance it, update the roadmap via `commandem roadmap`. If the Mission is already done or cannot be advanced honestly, say so and stop.",
+                  "title": "Bounded work"
+                },
+                {
+                  "est_cost_usd": 0.5,
+                  "id": "s0-l2",
+                  "mission_ref": "TideFixture@m-0000000b",
+                  "project": "TideFixture",
+                  "route_mode": "resolved_at_dispatch",
+                  "route_revision": "sha256:5c45b28b5ae670caca15ba137cce736aecae10dd300080dc14cb00fd0f3c49f1",
+                  "state": "planned",
+                  "task": "Advance the roadmap Mission \"Review work\". Make concrete, verifiable progress toward it. When you complete or materially advance it, update the roadmap via `commandem roadmap`. If the Mission is already done or cannot be advanced honestly, say so and stop.",
+                  "title": "Review work"
+                }
+              ],
+              "status": "pending"
+            }
+          ],
+          "status": "draft",
+          "week": "2026-W43"
+        },
+        "routing": [
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "AtlasFixture@m-0000000a",
+            "resolution": "resolved_at_dispatch"
+          },
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "TideFixture@m-0000000b",
+            "resolution": "resolved_at_dispatch"
+          }
+        ],
+        "sizing": {
+          "assumed_cost_per_lane_usd": 0.5,
+          "budgets": [
+            {
+              "account": "",
+              "headroom_percent": 50,
+              "max_cost_usd": null,
+              "max_runs": 20,
+              "provider": "claude",
+              "source": "no telemetry -- assuming mid headroom (run a chat/agent or `commandem statusline` to refresh)"
+            }
+          ],
+          "operation_budget_usd": 0,
+          "runs_per_week": 40
+        },
+        "staged": true,
+        "theater": "",
+        "warnings": [
+          {
+            "Detail": "No Mission gate is bound. Project check_command is repo-health evidence only; Mission completion discrimination is unestablished and requires review.",
+            "Kind": "vacuous_gate",
+            "MissionRef": "AtlasFixture@m-0000000a"
+          },
+          {
+            "Detail": "No Mission gate is bound. Project check_command is repo-health evidence only; Mission completion discrimination is unestablished and requires review.",
+            "Kind": "vacuous_gate",
+            "MissionRef": "TideFixture@m-0000000b"
+          }
+        ]
+      }
+    },
+    "scenario": "admitted",
+    "selected": [
+      {
+        "missionID": "m-0000000a",
+        "project": "AtlasFixture",
+        "root": "/fixtures/atlasfixture",
+        "title": "Bounded work"
+      },
+      {
+        "missionID": "m-0000000b",
+        "project": "TideFixture",
+        "root": "/fixtures/tidefixture",
+        "title": "Review work"
+      }
+    ],
+    "staged": true
+  },
+  {
+    "response": {
+      "plan": {
+        "deferred": [
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "AtlasFixture@m-0000000c"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "AtlasFixture@m-0000000a",
+            "Model": "",
+            "Priority": null,
+            "Project": "AtlasFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Bounded work",
+            "Verify": ""
+          },
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "AtlasFixture@m-0000000a"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "TideFixture@m-0000000b",
+            "Model": "",
+            "Priority": null,
+            "Project": "TideFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Review work",
+            "Verify": ""
+          }
+        ],
+        "excluded": null,
+        "operation": {
+          "auto_integrate": false,
+          "caps": {
+            "fanout": 3
+          },
+          "created_at": "2026-10-23T19:31:41.139397Z",
+          "events": [
+            {
+              "actor": "owner",
+              "at": "2026-10-23T19:31:41.139397Z",
+              "kind": "created"
+            }
+          ],
+          "id": "op-1792783901-13e39f291c1f",
+          "name": "Week of 2026-W43",
+          "schema_version": 5,
+          "spent_usd": 0,
+          "stages": [],
+          "status": "draft",
+          "week": "2026-W43"
+        },
+        "routing": [
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "AtlasFixture@m-0000000a",
+            "resolution": "resolved_at_dispatch"
+          },
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "TideFixture@m-0000000b",
+            "resolution": "resolved_at_dispatch"
+          }
+        ],
+        "sizing": {
+          "assumed_cost_per_lane_usd": 0.5,
+          "budgets": [
+            {
+              "account": "",
+              "headroom_percent": 50,
+              "max_cost_usd": null,
+              "max_runs": 20,
+              "provider": "claude",
+              "source": "no telemetry -- assuming mid headroom (run a chat/agent or `commandem statusline` to refresh)"
+            }
+          ],
+          "operation_budget_usd": 0,
+          "runs_per_week": 40
+        },
+        "staged": false,
+        "theater": "",
+        "warnings": [
+          {
+            "Detail": "depends on AtlasFixture@m-0000000c, which is outside this exact selection; deferred, not added",
+            "Kind": "unselected_dependency",
+            "MissionRef": "AtlasFixture@m-0000000a"
+          },
+          {
+            "Detail": "depends on AtlasFixture@m-0000000a, which was not admitted into this week's plan",
+            "Kind": "blocked_by_dependency",
+            "MissionRef": "TideFixture@m-0000000b"
+          }
+        ]
+      }
+    },
+    "scenario": "deferred",
+    "selected": [
+      {
+        "missionID": "m-0000000a",
+        "project": "AtlasFixture",
+        "root": "/fixtures/atlasfixture",
+        "title": "Bounded work"
+      },
+      {
+        "missionID": "m-0000000b",
+        "project": "TideFixture",
+        "root": "/fixtures/tidefixture",
+        "title": "Review work"
+      }
+    ],
+    "staged": false
+  },
+  {
+    "response": {
+      "plan": {
+        "deferred": [
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "AtlasFixture@m-0000000c"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "AtlasFixture@m-0000000a",
+            "Model": "",
+            "Priority": null,
+            "Project": "AtlasFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Bounded work",
+            "Verify": ""
+          },
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "AtlasFixture@m-0000000a"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "TideFixture@m-0000000b",
+            "Model": "",
+            "Priority": null,
+            "Project": "TideFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Review work",
+            "Verify": ""
+          }
+        ],
+        "excluded": null,
+        "operation": {
+          "auto_integrate": false,
+          "caps": {
+            "fanout": 3
+          },
+          "created_at": "2026-10-23T19:31:41.153011Z",
+          "events": [
+            {
+              "actor": "owner",
+              "at": "2026-10-23T19:31:41.153011Z",
+              "kind": "created"
+            }
+          ],
+          "id": "op-1792783901-eb9fb441cbfc",
+          "name": "Week of 2026-W43",
+          "schema_version": 5,
+          "spent_usd": 0,
+          "stages": [],
+          "status": "draft",
+          "week": "2026-W43"
+        },
+        "routing": [
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "AtlasFixture@m-0000000a",
+            "resolution": "resolved_at_dispatch"
+          },
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "TideFixture@m-0000000b",
+            "resolution": "resolved_at_dispatch"
+          }
+        ],
+        "sizing": {
+          "assumed_cost_per_lane_usd": 0.5,
+          "budgets": [
+            {
+              "account": "",
+              "headroom_percent": 50,
+              "max_cost_usd": null,
+              "max_runs": 20,
+              "provider": "claude",
+              "source": "no telemetry -- assuming mid headroom (run a chat/agent or `commandem statusline` to refresh)"
+            }
+          ],
+          "operation_budget_usd": 0,
+          "runs_per_week": 40
+        },
+        "staged": true,
+        "theater": "",
+        "warnings": [
+          {
+            "Detail": "depends on AtlasFixture@m-0000000c, which is outside this exact selection; deferred, not added",
+            "Kind": "unselected_dependency",
+            "MissionRef": "AtlasFixture@m-0000000a"
+          },
+          {
+            "Detail": "depends on AtlasFixture@m-0000000a, which was not admitted into this week's plan",
+            "Kind": "blocked_by_dependency",
+            "MissionRef": "TideFixture@m-0000000b"
+          }
+        ]
+      }
+    },
+    "scenario": "deferred",
+    "selected": [
+      {
+        "missionID": "m-0000000a",
+        "project": "AtlasFixture",
+        "root": "/fixtures/atlasfixture",
+        "title": "Bounded work"
+      },
+      {
+        "missionID": "m-0000000b",
+        "project": "TideFixture",
+        "root": "/fixtures/tidefixture",
+        "title": "Review work"
+      }
+    ],
+    "staged": true
+  },
+  {
+    "response": {
+      "plan": {
+        "deferred": null,
+        "excluded": [
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "TideFixture@m-0000000b"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "AtlasFixture@m-0000000a",
+            "Model": "",
+            "Priority": null,
+            "Project": "AtlasFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Bounded work",
+            "Verify": ""
+          },
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "AtlasFixture@m-0000000a"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "TideFixture@m-0000000b",
+            "Model": "",
+            "Priority": null,
+            "Project": "TideFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Review work",
+            "Verify": ""
+          }
+        ],
+        "operation": {
+          "auto_integrate": false,
+          "caps": {
+            "fanout": 3
+          },
+          "created_at": "2026-10-23T19:31:41.184955Z",
+          "events": [
+            {
+              "actor": "owner",
+              "at": "2026-10-23T19:31:41.184955Z",
+              "kind": "created"
+            }
+          ],
+          "id": "op-1792783901-bde44189cd5c",
+          "name": "Week of 2026-W43",
+          "schema_version": 5,
+          "spent_usd": 0,
+          "stages": [],
+          "status": "draft",
+          "week": "2026-W43"
+        },
+        "routing": [
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "AtlasFixture@m-0000000a",
+            "resolution": "resolved_at_dispatch"
+          },
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "TideFixture@m-0000000b",
+            "resolution": "resolved_at_dispatch"
+          }
+        ],
+        "sizing": {
+          "assumed_cost_per_lane_usd": 0.5,
+          "budgets": [
+            {
+              "account": "",
+              "headroom_percent": 50,
+              "max_cost_usd": null,
+              "max_runs": 20,
+              "provider": "claude",
+              "source": "no telemetry -- assuming mid headroom (run a chat/agent or `commandem statusline` to refresh)"
+            }
+          ],
+          "operation_budget_usd": 0,
+          "runs_per_week": 40
+        },
+        "staged": false,
+        "theater": "",
+        "warnings": [
+          {
+            "Detail": "dependency cycle: AtlasFixture@m-0000000a -> TideFixture@m-0000000b -> AtlasFixture@m-0000000a",
+            "Kind": "cycle",
+            "MissionRef": "AtlasFixture@m-0000000a"
+          },
+          {
+            "Detail": "dependency cycle: AtlasFixture@m-0000000a -> TideFixture@m-0000000b -> AtlasFixture@m-0000000a",
+            "Kind": "cycle",
+            "MissionRef": "TideFixture@m-0000000b"
+          }
+        ]
+      }
+    },
+    "scenario": "excluded",
+    "selected": [
+      {
+        "missionID": "m-0000000a",
+        "project": "AtlasFixture",
+        "root": "/fixtures/atlasfixture",
+        "title": "Bounded work"
+      },
+      {
+        "missionID": "m-0000000b",
+        "project": "TideFixture",
+        "root": "/fixtures/tidefixture",
+        "title": "Review work"
+      }
+    ],
+    "staged": false
+  },
+  {
+    "response": {
+      "plan": {
+        "deferred": null,
+        "excluded": [
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "TideFixture@m-0000000b"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "AtlasFixture@m-0000000a",
+            "Model": "",
+            "Priority": null,
+            "Project": "AtlasFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Bounded work",
+            "Verify": ""
+          },
+          {
+            "Account": "",
+            "Agent": "",
+            "DependsOn": [
+              "AtlasFixture@m-0000000a"
+            ],
+            "EstCostUSD": 0.5,
+            "MaxBudgetUSD": 0,
+            "MaxTurns": 0,
+            "MissionRef": "TideFixture@m-0000000b",
+            "Model": "",
+            "Priority": null,
+            "Project": "TideFixture",
+            "Provider": "claude",
+            "ResourceClass": "",
+            "StudyIntents": null,
+            "Task": "",
+            "Tier": 2,
+            "Title": "Review work",
+            "Verify": ""
+          }
+        ],
+        "operation": {
+          "auto_integrate": false,
+          "caps": {
+            "fanout": 3
+          },
+          "created_at": "2026-10-23T19:31:41.198701Z",
+          "events": [
+            {
+              "actor": "owner",
+              "at": "2026-10-23T19:31:41.198701Z",
+              "kind": "created"
+            }
+          ],
+          "id": "op-1792783901-f1792d36a10a",
+          "name": "Week of 2026-W43",
+          "schema_version": 5,
+          "spent_usd": 0,
+          "stages": [],
+          "status": "draft",
+          "week": "2026-W43"
+        },
+        "routing": [
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "AtlasFixture@m-0000000a",
+            "resolution": "resolved_at_dispatch"
+          },
+          {
+            "configured_account": "",
+            "configured_agent": "",
+            "configured_model": "",
+            "editable": false,
+            "mission_ref": "TideFixture@m-0000000b",
+            "resolution": "resolved_at_dispatch"
+          }
+        ],
+        "sizing": {
+          "assumed_cost_per_lane_usd": 0.5,
+          "budgets": [
+            {
+              "account": "",
+              "headroom_percent": 50,
+              "max_cost_usd": null,
+              "max_runs": 20,
+              "provider": "claude",
+              "source": "no telemetry -- assuming mid headroom (run a chat/agent or `commandem statusline` to refresh)"
+            }
+          ],
+          "operation_budget_usd": 0,
+          "runs_per_week": 40
+        },
+        "staged": true,
+        "theater": "",
+        "warnings": [
+          {
+            "Detail": "dependency cycle: AtlasFixture@m-0000000a -> TideFixture@m-0000000b -> AtlasFixture@m-0000000a",
+            "Kind": "cycle",
+            "MissionRef": "AtlasFixture@m-0000000a"
+          },
+          {
+            "Detail": "dependency cycle: AtlasFixture@m-0000000a -> TideFixture@m-0000000b -> AtlasFixture@m-0000000a",
+            "Kind": "cycle",
+            "MissionRef": "TideFixture@m-0000000b"
+          }
+        ]
+      }
+    },
+    "scenario": "excluded",
+    "selected": [
+      {
+        "missionID": "m-0000000a",
+        "project": "AtlasFixture",
+        "root": "/fixtures/atlasfixture",
+        "title": "Bounded work"
+      },
+      {
+        "missionID": "m-0000000b",
+        "project": "TideFixture",
+        "root": "/fixtures/tidefixture",
+        "title": "Review work"
+      }
+    ],
+    "staged": true
+  }
+]

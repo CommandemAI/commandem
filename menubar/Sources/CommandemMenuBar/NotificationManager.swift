@@ -133,6 +133,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// and registers as the delegate so notifications also show while Commandem
     /// is the foreground app.
     func bootstrap() {
+#if DEBUG
+        guard !OperationLiveFixture.active else { return }
+#endif
         guard Self.usable else {
             Self.log("skipped (not a usable app bundle)")
             return
@@ -196,6 +199,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
               title: String, body: String, identifier: String? = nil,
               destination: String? = nil, reference: String? = nil,
               project: String? = nil) {
+#if DEBUG
+        guard !OperationLiveFixture.active else { return }
+#endif
         let requestID = identifier ?? UUID().uuidString.lowercased()
         let attempt = NotificationEvidence.beginRequest(
             identifier: requestID, kind: kind, project: project)
@@ -356,6 +362,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// Editor (a click opens it), but it works with no bundle and no
     /// authorization, so it's the safe fallback.
     static func osascriptFallback(title: String, body: String, playsSound: Bool = true) {
+#if DEBUG
+        guard !OperationLiveFixture.active else { return }
+#endif
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")

@@ -512,7 +512,10 @@ final class CommandemStream {
     }
 
     private func findCommandem() -> URL? {
-        CommandemExec.commandemBinaryPath().map { URL(fileURLWithPath: $0) }
+#if DEBUG
+        if let fixture = OperationLiveFixture.configuration { return fixture.cli }
+#endif
+        return CommandemExec.commandemBinaryPath().map { URL(fileURLWithPath: $0) }
     }
 }
 
