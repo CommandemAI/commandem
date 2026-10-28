@@ -18214,6 +18214,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     done = true
 
   [[mission.task]]
+    id = "t-ea281001"
+    title = "Refuse automatic Antigravity file-edit approval when mapped hook arguments have no target; reproduce through the gate before fixing."
+
+  [[mission.task]]
+    id = "t-ea281002"
+    title = "Enforce the Antigravity hard floor before shared session-grant reuse; preserve exact-grant and ordinary deny controls."
+
+  [[mission.comment]]
+    text = "Review of landed Antigravity hook approvals reproduced two unfixed gaps through real local socket gates on pinned source fd6605a4: all five mapped file tools with missing target arguments returned allow under Accept edits without a card; a matching cross-provider session grant returned allow for an SSH action that the no-grant hard-floor control refused. Six intended assertion failures and three healthy controls; no provider, external command or live hook installation ran. Record t-ea281001 and t-ea281002 as pending follow-ups, not catalog or live-provider qualification. Historical stream-only notes are superseded only for the conditional watched hook path; file mappings and native integration remain unverified."
+    at = "2026-10-28T08:00:00Z"
+
+  [[mission.task]]
     id = "t-cbc81028"
     title = "Expose passive built-in model declarations through versioned clis catalog JSON with real no-probe discrimination and generated contracts; migrate generator and picker separately."
     done = true
