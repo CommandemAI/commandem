@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-// GenerateSwiftFiles emits only the explicitly supported project-news slice.
+// GenerateSwiftFiles emits only the explicitly supported news and agent-catalog slices.
 // Every selected reachable type is validated before any output is returned.
 // Optionality follows the schema: absence and a present null are distinct.
 func GenerateSwiftFiles(ids []string) (map[string][]byte, error) {
@@ -33,7 +33,7 @@ func GenerateSwiftFiles(ids []string) (map[string][]byte, error) {
 		if !ok {
 			return nil, fmt.Errorf("unknown Swift payload %q", id)
 		}
-		if id != "project_news" && id != "project_news_unavailable" {
+		if id != "project_news" && id != "project_news_unavailable" && id != "agent_catalog" {
 			return nil, fmt.Errorf("unsupported Swift payload %q", id)
 		}
 		selected = append(selected, s)
@@ -68,6 +68,22 @@ func swiftIdentifier(s string) bool {
 	}
 	return true
 }
+
+// A wire field may be a Swift keyword, such as the catalog's "static".
+// Escape its emitted references while retaining the raw name for collision
+// checks and leaving type-name validation unchanged.
+func swiftFieldIdentifier(s string) (string, bool) {
+	if swiftIdentifier(s) {
+		return s, true
+	}
+	for _, keyword := range swiftKeywords {
+		if s == keyword {
+			return "`" + s + "`", true
+		}
+	}
+	return "", false
+}
+
 func swiftProperty(s string) string {
 	p := strings.Split(s, "_")
 	for i := 1; i < len(p); i++ {
@@ -138,6 +154,9 @@ func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
 				}
 				return "", false, fmt.Errorf("unsupported pointer %s", t)
 			case reflect.Slice:
+				if !optional && t.Elem().Kind() == reflect.String && t.Elem().PkgPath() == "" {
+					return "[String]", true, nil
+				}
 				if optional || t.Elem().Kind() != reflect.Struct || t.Elem() == timeType {
 					return "", false, fmt.Errorf("unsupported slice %s", t)
 				}
@@ -197,7 +216,8 @@ func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
 					return fmt.Errorf("unsupported Swift field/tag %s.%s", t, f.Name)
 				}
 				name := swiftProperty(p[0])
-				if !swiftIdentifier(name) || used[name] || strings.Contains(p[0], "__") || strings.HasPrefix(p[0], "_") || strings.HasSuffix(p[0], "_") {
+				identifier, valid := swiftFieldIdentifier(name)
+				if !valid || used[name] || strings.Contains(p[0], "__") || strings.HasPrefix(p[0], "_") || strings.HasSuffix(p[0], "_") {
 					return fmt.Errorf("invalid or colliding Swift property %q", p[0])
 				}
 				used[name] = true
@@ -206,7 +226,7 @@ func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
 				if err != nil {
 					return fmt.Errorf("%s.%s: %w", t, f.Name, err)
 				}
-				st.fields = append(st.fields, swiftField{name, p[0], base, optional, nullable})
+				st.fields = append(st.fields, swiftField{identifier, p[0], base, optional, nullable})
 			}
 			active[t] = false
 			done[t] = true

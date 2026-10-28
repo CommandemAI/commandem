@@ -95,7 +95,7 @@ func TestSwiftUnsupportedGraphsRefuseWithoutOutput(t *testing.T) {
 	if err != nil || len(out) != 1 {
 		t.Fatalf("healthy: %v", err)
 	}
-	for _, v := range []any{SwiftMap{}, SwiftFloat{}, SwiftUnsigned{}, SwiftInterface{}, SwiftBadTag{}, SwiftMissingTag{}, SwiftKeyword{}, SwiftCollision{}, SwiftEmbedded{}, SwiftRecursive{}, SwiftRequiredPointer{}, SwiftNestedSlice{}, SwiftMarshal{}} {
+	for _, v := range []any{SwiftMap{}, SwiftFloat{}, SwiftUnsigned{}, SwiftInterface{}, SwiftBadTag{}, SwiftMissingTag{}, SwiftCollision{}, SwiftEmbedded{}, SwiftRecursive{}, SwiftRequiredPointer{}, SwiftNestedSlice{}, SwiftMarshal{}} {
 		typ := reflect.TypeOf(v)
 		t.Run(typ.Name(), func(t *testing.T) {
 			out, err := generateSwiftSpecs([]PayloadSpec{healthy, {ID: "unsupported", Type: typ}})
@@ -132,7 +132,7 @@ func swiftDirectoryMatches(dir string, want map[string][]byte) error {
 	return nil
 }
 func TestContractSwiftNewsInSync(t *testing.T) {
-	files, err := GenerateSwiftFiles([]string{"project_news", "project_news_unavailable"})
+	files, err := GenerateSwiftFiles([]string{"project_news", "project_news_unavailable", "agent_catalog"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestContractSwiftNewsInSync(t *testing.T) {
 	}
 }
 func TestSwiftDriftDiscriminates(t *testing.T) {
-	files, err := GenerateSwiftFiles([]string{"project_news", "project_news_unavailable"})
+	files, err := GenerateSwiftFiles([]string{"project_news", "project_news_unavailable", "agent_catalog"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,23 +154,29 @@ func TestSwiftDriftDiscriminates(t *testing.T) {
 	if err := swiftDirectoryMatches(dir, files); err != nil {
 		t.Fatal(err)
 	}
-	name := "ProjectNews.g.swift"
-	p := filepath.Join(dir, name)
-	bad := bytes.Replace(files[name], []byte("refresh_ms"), []byte("mutant_ms"), 1)
-	if bytes.Equal(bad, files[name]) {
-		t.Fatal("mutant not delivered")
-	}
-	if err := os.WriteFile(p, bad, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if swiftDirectoryMatches(dir, files) == nil {
-		t.Fatal("mutant not rejected")
-	}
-	if err := os.WriteFile(p, files[name], 0600); err != nil {
-		t.Fatal(err)
-	}
-	if swiftDirectoryMatches(dir, files) != nil {
-		t.Fatal("restored output rejected")
+	for _, mutant := range []struct {
+		name, before, after string
+	}{
+		{"ProjectNews.g.swift", "refresh_ms", "mutant_ms"},
+		{"AgentCatalog.g.swift", "discover_cmd", "mutant_cmd"},
+	} {
+		p := filepath.Join(dir, mutant.name)
+		bad := bytes.Replace(files[mutant.name], []byte(mutant.before), []byte(mutant.after), 1)
+		if bytes.Equal(bad, files[mutant.name]) {
+			t.Fatalf("mutant not delivered: %s", mutant.name)
+		}
+		if err := os.WriteFile(p, bad, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if swiftDirectoryMatches(dir, files) == nil {
+			t.Fatalf("mutant not rejected: %s", mutant.name)
+		}
+		if err := os.WriteFile(p, files[mutant.name], 0600); err != nil {
+			t.Fatal(err)
+		}
+		if swiftDirectoryMatches(dir, files) != nil {
+			t.Fatalf("restored output rejected: %s", mutant.name)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "Extra.swift"), []byte("// stale"), 0600); err != nil {
 		t.Fatal(err)

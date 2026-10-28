@@ -825,10 +825,10 @@ generate-contract-cs:
 	go run ./internal/contract/gen -lang csharp -out windows/Commandem.Contract/Generated
 	@echo "commandem: wrote windows/Commandem.Contract/Generated/*.g.cs"
 
-# Explicit selected Swift slice only; no app/CommandemKit migration and no
+# Explicit selected Swift news/catalog slices only; no app migration and no
 # dependency from generate-clients, go:generate or CLI installation.
 generate-contract-swift-news:
-	go run ./internal/contract/gen -lang swift -payloads project_news,project_news_unavailable -out contract/gen/swift
+	go run ./internal/contract/gen -lang swift -payloads project_news,project_news_unavailable,agent_catalog -out contract/gen/swift
 
 # Explicit dev-only gate: cached Node generators are required; never a Go
 # build/install prerequisite. Regenerate privately and compare indexed bytes.

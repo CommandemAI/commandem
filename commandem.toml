@@ -18226,6 +18226,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-10-28T08:00:00Z"
 
   [[mission.task]]
+    id = "t-cbc82028"
+    title = "Generate the catalog Swift wire client with required string arrays, escaped field keywords, native decoding and all-client drift checks."
+    done = true
+
+  [[mission.comment]]
+    text = "Selected Swift catalog generator prerequisite: actual pre-treatment Go controls compiled and failed six intended leaves for unsupported catalog selection, required string arrays, escaped static/class fields and two CLI selectors, with healthy refusal opposites retained. Minimal emitter restores all21 top-level/196 PASS rows; all client generation/drift passes and both news outputs remain byte-identical. Five actual native decoder tests and a standalone wire-package Release build pass with Xcode's matching toolchain; the initial PATH-selected older toolchain refused SDK compilation before tests and is retained. No picker, provider run, App launch or runtime capability promotion; picker remains the next separate unit."
+    at = "2026-10-28T08:13:20Z"
+
+  [[mission.task]]
     id = "t-cbc81028"
     title = "Expose passive built-in model declarations through versioned clis catalog JSON with real no-probe discrimination and generated contracts; migrate generator and picker separately."
     done = true
