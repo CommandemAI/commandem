@@ -147,9 +147,36 @@ enum DockTile {
 // from `.onChange`, which SwiftUI only invokes on a genuine value change),
 // so no additional rate limit is needed beyond that.
 enum MoodLog {
-    private static let log: URL = ThemeStore.supportDir
-        .appendingPathComponent("mood_updates.log")
+    /// A diagnostic harness (XCTest, the off-screen snapshot tool, or
+    /// live-snapshots) writes to its OWN pid-scoped file under tmp, never
+    /// the owner's real support dir -- even though `ThemeStore.supportDir`
+    /// itself still resolves to the real directory in these processes
+    /// (`make soak`'s COMMANDEM_SUPPORT_DIR redirect already covers its
+    /// own case; this covers the harnesses that have no such override).
+    ///
+    /// RED before this: the owner's real mood_updates.log contained the
+    /// fixture project name "broken" and a repeating ~52s quiet->offline
+    /// cadence matching a live-snapshots launch-then-quit cycle --
+    /// confirmed live: `MoodLogIsolationTests` failed against the
+    /// unconditional `ThemeStore.supportDir` path (both paths resolved to
+    /// the SAME real file, and a real write grew it by 160 bytes, visibly
+    /// tagged `kind=harness` by the previous commit's own instrumentation).
+    private static let log: URL = {
+        if isDiagnosticHarness {
+            return URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("commandem-mood-updates-harness-" +
+                    "\(ProcessInfo.processInfo.processIdentifier).log")
+        }
+        return ThemeStore.supportDir.appendingPathComponent("mood_updates.log")
+    }()
     private static let logMaxBytes = 64 * 1024
+
+    /// Test-only observability (MoodLogIsolationTests), matching the
+    /// project's `...ForTesting` convention (MascotDock.appliedForTesting).
+    /// Exposes the path THIS process actually resolved, so a test can
+    /// assert it diverges from the owner's real support dir under a
+    /// diagnostic harness.
+    static var resolvedLogPathForTesting: String { log.path }
 
     /// Identifies the WRITING PROCESS on every line: pid, the harness/app
     /// classification (see `isDiagnosticHarness`), and the running bundle's
@@ -221,7 +248,9 @@ enum MoodLog {
         let stamp = ISO8601DateFormatter().string(from: Date())
         guard let data = "\(stamp) \(tagged)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
-        try? fm.createDirectory(at: ThemeStore.supportDir, withIntermediateDirectories: true)
+        // The actual resolved parent -- never unconditionally the owner's
+        // real support dir, which a harness process must not even mkdir.
+        try? fm.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Rotate by truncation when oversized -- a diagnostic log, not an
         // audit trail; the recent tail is what matters.
         if let attrs = try? fm.attributesOfItem(atPath: log.path),
