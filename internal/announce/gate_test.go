@@ -102,6 +102,15 @@ func TestEvaluateGateHeldOnFutureObservation(t *testing.T) {
 	}
 }
 
+func TestEvaluateGateAcceptsReadingStampedJustAfterNow(t *testing.T) {
+	now := time.Now().UTC()
+	obs := GateObservation{Agent: "codex", ObservedAt: now.Add(300 * time.Microsecond), Windows: []GateWindow{{Name: "weekly", UsedPercent: 10}}}
+	ready, reason := EvaluateGate(obs, nil, 95, now, 0)
+	if !ready {
+		t.Fatalf("a reading stamped moments after now must count as fresh, got held: %q", reason)
+	}
+}
+
 func TestEvaluateGateDefaultsMaxSignalAge(t *testing.T) {
 	now := time.Now().UTC()
 	obs := GateObservation{Agent: "claude", ObservedAt: now.Add(-GateMaxSignalAge - time.Second), Windows: []GateWindow{{Name: "five_hour", UsedPercent: 1}}}
