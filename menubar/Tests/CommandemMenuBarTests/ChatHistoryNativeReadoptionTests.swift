@@ -397,10 +397,16 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
         let actual = NSMutableAttributedString(string: "ab\n", attributes: [
             .paragraphStyle: paragraph, .foregroundColor: NSColor.labelColor])
         let sealed = try XCTUnwrap(ChatHistoryViewport.sealNativeBody(actual))
-        XCTAssertTrue(sealed.isEqual(to: actual))
+        // NSAttributedString.isEqual delegates to NSParagraphStyle.isEqual per
+        // attribute run, which is unreliable here (measured 2026-10-28: false
+        // in both directions for value-identical instances whenever either
+        // side is NSMutableParagraphStyle, independent of customization).
+        // nativeBodyMatches is sealNativeBody's own non-broken comparator;
+        // verify fidelity through it instead of the generic isEqual.
+        XCTAssertTrue(ChatHistoryViewport.nativeBodyMatches(sealed, actual))
         let mutable = try XCTUnwrap(actual.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSMutableParagraphStyle)
         mutable.paragraphSpacing = 7
-        XCTAssertFalse(sealed.isEqual(to: actual), "Detached paragraph must retain original semantics")
+        XCTAssertFalse(ChatHistoryViewport.nativeBodyMatches(sealed, actual), "Detached paragraph must retain original semantics")
         let unsupported = NSMutableAttributedString(string: "x", attributes: [
             NSAttributedString.Key("owned-control-mutable"): NSMutableDictionary(dictionary: ["flag": 1])])
         XCTAssertNil(ChatHistoryViewport.sealNativeBody(unsupported), "Never ignore an unsupported payload/key")

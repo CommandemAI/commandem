@@ -100,6 +100,28 @@ final class ChatHistoryViewport {
     // Paragraph containers need a detached immutable value, not a shallow copy
     // of the attributed-string container. Mutable nested text blocks/lists and
     // tab options are deliberately unsupported by this bootstrap-only path.
+    //
+    // NSParagraphStyle.isEqual is not a usable value-equality check for a
+    // customized (non-default) style: measured 2026-10-28 -- comparing a
+    // detached copy against the original NSMutableParagraphStyle TranscriptDoc
+    // attaches (same for comparing two independently-built instances with
+    // identical properties and no cast at all) returns false in BOTH
+    // directions despite every public property, tabStops, and hash matching.
+    // That broke this function two ways: the old per-attribute guard here
+    // refused every ordinary TranscriptDoc paragraph style outright, and even
+    // after removing that guard, the function's own final whole-string
+    // `sealed.isEqual(to: actual)` check hit the identical comparison (proven
+    // by walking both strings' effective attribute ranges: every mismatch was
+    // exactly the .paragraphStyle key, same ranges, NSMutableParagraphStyle vs
+    // NSParagraphStyle). Either way, didReplaceNative's seal step never
+    // succeeded for any real document (ChatHistoryNativeReadoptionTests, all
+    // 5 methods, root cause). The fix: detachment only needs the COPY to
+    // succeed -- NSMutableParagraphStyle.copy() producing a genuinely separate,
+    // immutable NSParagraphStyle is a documented Foundation guarantee, not
+    // something that needs isEqual to confirm -- so paragraphStylesMatch below
+    // never calls NSParagraphStyle.isEqual; it compares the scalar properties
+    // this bootstrap path actually supports (the earlier guard already
+    // excludes textBlocks/textLists/non-empty tab options).
     static func sealNativeBody(_ actual: NSAttributedString) -> NSAttributedString? {
         guard actual.length > 0, actual.length <= HistoryReadingWindow.maximumPaintedCost else { return nil }
         let sealed = NSMutableAttributedString(string: actual.string)
@@ -115,8 +137,7 @@ final class ChatHistoryViewport {
                     }
                     let mutable = NSMutableParagraphStyle()
                     mutable.setParagraphStyle(paragraph)
-                    guard let immutable = mutable.copy() as? NSParagraphStyle,
-                          immutable.isEqual(paragraph) else {
+                    guard let immutable = mutable.copy() as? NSParagraphStyle else {
                         supported = false; stop.pointee = true; return
                     }
                     copy = immutable
@@ -141,8 +162,58 @@ final class ChatHistoryViewport {
             }
             sealed.setAttributes(detached, range: range)
         }
-        guard supported, sealed.isEqual(to: actual) else { return nil }
+        guard supported, nativeBodyMatches(sealed, actual) else { return nil }
         return NSAttributedString(attributedString: sealed)
+    }
+
+    // Whole-body fidelity check used in place of NSAttributedString.isEqual
+    // (see sealNativeBody's doc comment: that delegates to NSParagraphStyle.
+    // isEqual per attribute run, which is unreliable for a customized style).
+    // Every key besides .paragraphStyle still goes through ordinary isEqual --
+    // this function narrows the known-broken comparator, it does not widen
+    // what the seal trusts. Not private: the test target (@testable import)
+    // verifies seal fidelity through this same comparator rather than the
+    // generic NSAttributedString.isEqual its own measurements disproved.
+    static func nativeBodyMatches(_ sealed: NSAttributedString, _ actual: NSAttributedString) -> Bool {
+        guard sealed.length == actual.length, sealed.string == actual.string else { return false }
+        var offset = 0
+        while offset < actual.length {
+            var ar = NSRange(), br = NSRange()
+            let a = actual.attributes(at: offset, effectiveRange: &ar)
+            let b = sealed.attributes(at: offset, effectiveRange: &br)
+            let end = min(NSMaxRange(ar), NSMaxRange(br))
+            guard end > offset else { return false }
+            for keyedKey in Set(a.keys).union(b.keys) {
+                if keyedKey == .paragraphStyle {
+                    guard let ap = a[keyedKey] as? NSParagraphStyle,
+                          let bp = b[keyedKey] as? NSParagraphStyle,
+                          paragraphStylesMatch(ap, bp) else { return false }
+                    continue
+                }
+                let av = a[keyedKey] as? NSObject, bv = b[keyedKey] as? NSObject
+                if av == nil, bv == nil { continue }
+                guard let av, let bv, av.isEqual(bv) else { return false }
+            }
+            offset = end
+        }
+        return true
+    }
+
+    // Scalar-property comparison covering exactly what this bootstrap path
+    // supports (textBlocks/textLists/non-empty tab options are already
+    // refused before a style reaches here, so they are not compared).
+    private static func paragraphStylesMatch(_ a: NSParagraphStyle, _ b: NSParagraphStyle) -> Bool {
+        a.alignment == b.alignment && a.lineSpacing == b.lineSpacing &&
+        a.paragraphSpacing == b.paragraphSpacing && a.headIndent == b.headIndent &&
+        a.tailIndent == b.tailIndent && a.firstLineHeadIndent == b.firstLineHeadIndent &&
+        a.minimumLineHeight == b.minimumLineHeight && a.maximumLineHeight == b.maximumLineHeight &&
+        a.lineBreakMode == b.lineBreakMode && a.baseWritingDirection == b.baseWritingDirection &&
+        a.lineHeightMultiple == b.lineHeightMultiple && a.paragraphSpacingBefore == b.paragraphSpacingBefore &&
+        a.hyphenationFactor == b.hyphenationFactor && a.usesDefaultHyphenation == b.usesDefaultHyphenation &&
+        a.tighteningFactorForTruncation == b.tighteningFactorForTruncation && a.headerLevel == b.headerLevel &&
+        a.allowsDefaultTighteningForTruncation == b.allowsDefaultTighteningForTruncation &&
+        a.lineBreakStrategy == b.lineBreakStrategy && a.defaultTabInterval == b.defaultTabInterval &&
+        a.tabStops == b.tabStops
     }
 
     struct Snapshot {
@@ -761,7 +832,7 @@ final class ChatHistoryViewport {
         guard mutation.nativeInstallationEpoch == nativeInstallationEpoch,
               bootstrapNativeInstallationIdle, currentToken == token,
               nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
-              view.textStorage === storage, body.isEqual(to: storage) else {
+              view.textStorage === storage, Self.nativeBodyMatches(body, storage) else {
             revokeNativeInstallations()
             return nil
         }
@@ -804,7 +875,7 @@ final class ChatHistoryViewport {
               proof.inputs == inputs, latestNativeInputs == inputs, proof.key == key,
               nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
               owner.ranges == proof.ranges, owner.historyMessageIDs == proof.ids,
-              let storage = view.textStorage, proof.body.isEqual(to: storage),
+              let storage = view.textStorage, Self.nativeBodyMatches(proof.body, storage),
               let scroll = view.enclosingScrollView, scroll === scrollView,
               let document = scroll.documentView, let rowsNow else { return false }
         let clip = scroll.contentView.bounds, frame = view.convert(view.bounds, to: document)
@@ -817,7 +888,7 @@ final class ChatHistoryViewport {
               proof.epoch == nativeInstallationEpoch, latestNativeInputs == inputs,
               nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
               proof.storage === view.textStorage, owner.ranges == proof.ranges,
-              proof.body.isEqual(to: storage), view.enclosingScrollView === scroll,
+              Self.nativeBodyMatches(proof.body, storage), view.enclosingScrollView === scroll,
               scrollView === scroll, scroll.documentView === document,
               currentToken == token, proof.epoch == nativeInstallationEpoch else { return false }
         frameTrusted = true // only the complete opaque-install proof admits this frame
