@@ -24,14 +24,16 @@ package agents
 // replace_file_content, multi_replace_file_content, sed_file, notebook_edit)
 // were never driven through a live agy turn in this work (the lane brief
 // forbids spending real model turns); their argument KEY names are a
-// best-effort guess over plausible shapes. A guess that misses still gates
-// the call (never silently allows) -- it just shows a less specific preview.
+// best-effort guess over plausible shapes. When acceptEdits cannot resolve a
+// concrete mapped file target, the gate asks for a one-time decision. Full
+// access retains its intentional bypass posture, subject to the hard floor.
 // Re-verify this mapping against a live canary before relying on the Edit/
 // Write/MultiEdit distinction for anything besides the approval card text.
 
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // antigravityPathArgKeys are the plausible argument keys naming the target
@@ -144,4 +146,25 @@ func isEditShapedAntigravityTool(tool string) bool {
 		return true
 	}
 	return false
+}
+
+// antigravityHasConcreteEditTarget checks mapping confidence only. It does not
+// certify the vendor argument schema, file existence, or sandbox enforcement.
+// The mapper's generic fallback is descriptive preview text, never a target.
+func antigravityHasConcreteEditTarget(p hookPayload) bool {
+	key := "file_path"
+	switch p.ToolName {
+	case "Write", "Edit", "MultiEdit":
+	case "NotebookEdit":
+		key = "notebook_path"
+	default:
+		return false
+	}
+	var input map[string]any
+	if json.Unmarshal(p.ToolInput, &input) != nil {
+		return false
+	}
+	target, ok := input[key].(string)
+	return ok && strings.TrimSpace(target) != "" && !strings.ContainsRune(target, 0) &&
+		!strings.HasPrefix(target, "(antigravity:")
 }
