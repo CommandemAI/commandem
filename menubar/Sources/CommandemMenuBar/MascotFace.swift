@@ -151,6 +151,42 @@ enum MoodLog {
         .appendingPathComponent("mood_updates.log")
     private static let logMaxBytes = 64 * 1024
 
+    /// Identifies the WRITING PROCESS on every line: pid, the harness/app
+    /// classification (see `isDiagnosticHarness`), and the running bundle's
+    /// path. Resolved once per process (cheap: no per-line cost beyond
+    /// string interpolation).
+    ///
+    /// Trigger (coordinator finding, 2026-10-28): the owner's real
+    /// mood_updates.log showed the exact fixture project name "broken"
+    /// (MascotMoodUpdateTests' `projWithAgentPhase`) and a repeating ~52s
+    /// quiet->offline cadence matching a live-snapshots launch-then-quit
+    /// cycle -- meaning this session's earlier "live evidence" (every
+    /// transition in that log looked healthy) was reading test/harness
+    /// noise, not the owner's real app, and the log as it stood could not
+    /// tell the two apart. This tag makes every future line
+    /// self-describing instead of requiring another guess.
+    private static let processTag: String = {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let kind = isDiagnosticHarness ? "harness" : "app"
+        return "pid=\(pid) kind=\(kind) bundle=\(Bundle.main.bundlePath)"
+    }()
+
+    /// True for a process that is NOT the owner's one real running app --
+    /// an XCTest run (unit/UI tests), the off-screen snapshot tool, or the
+    /// live-snapshots harness. `make soak` is deliberately NOT listed: it
+    /// already points `ThemeStore.supportDir` at a throwaway directory via
+    /// `COMMANDEM_SUPPORT_DIR`, so its lines never reach the real log in
+    /// the first place and tagging/redirecting it here would be inert.
+    static var isDiagnosticHarness: Bool {
+        if NSClassFromString("XCTestCase") != nil { return true }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return true }
+        for key in ["COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT",
+                    "COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT"] {
+            if !(ProcessInfo.processInfo.environment[key] ?? "").isEmpty { return true }
+        }
+        return false
+    }
+
     /// Called from MenuBarLabel's `.onChange(of: bearMood(model))` in the
     /// REAL running app only (the off-screen test harness asserts on
     /// MascotDock.appliedForTesting directly and never calls this) -- so a
@@ -180,9 +216,10 @@ enum MoodLog {
     }
 
     private static func record(_ line: String) {
-        FileHandle.standardError.write(Data("commandem-mood: \(line)\n".utf8))
+        let tagged = "\(line) \(processTag)"
+        FileHandle.standardError.write(Data("commandem-mood: \(tagged)\n".utf8))
         let stamp = ISO8601DateFormatter().string(from: Date())
-        guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+        guard let data = "\(stamp) \(tagged)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: ThemeStore.supportDir, withIntermediateDirectories: true)
         // Rotate by truncation when oversized -- a diagnostic log, not an
