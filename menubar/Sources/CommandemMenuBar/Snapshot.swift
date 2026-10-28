@@ -6790,6 +6790,47 @@ enum Snapshot {
                          previewTab: .swarms, previewSelectedID: "sw-4-dddddddddddd",
                          previewRecord: nil, previewReport: swarmLiveKilledReport)
         }
+
+        // Opt-in Codex paged chat history (COMMANDEM_CHAT_HISTORY_DISPLAY=
+        // pages-v1): rendered through the real ChatMessageRow dispatch --
+        // role == "history_activity" routes to ChatHistoricalActivityRow (a
+        // folded tool_call excerpt with its "partial history", reported-error,
+        // and truncated-preview disclosures), alongside a plain historical
+        // message row for contrast. No chat proxy or source read involved.
+        trace("69-chat-history-activity-row")
+        shot("69-chat-history-activity-row", into: dir, size: CGSize(width: 520, height: 340)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                toggleTool: { _ in }, openFile: { _ in })
+            let toolCall: CommandemChat.ChatMessage = {
+                var m = CommandemChat.ChatMessage(role: "history_activity",
+                    text: String(repeating: "synthetic command output line\n", count: 40))
+                m.sourceID = "source-call-1"; m.recordRevision = "revision-1"
+                m.historical = true; m.historyPartial = true
+                m.historyActivityKind = "tool_call"
+                m.toolName = "shell"; m.toolInput = m.text
+                m.historyReportedError = true
+                m.messageBodyTruncated = true
+                return m
+            }()
+            let plainMessage: CommandemChat.ChatMessage = {
+                var m = CommandemChat.ChatMessage(role: "assistant", text: "Here is the earlier saved answer.")
+                m.sourceID = "source-message-1"; m.recordRevision = "revision-2"
+                m.historical = true
+                return m
+            }()
+            return VStack(alignment: .leading, spacing: 12) {
+                ForEach([toolCall, plainMessage]) { msg in
+                    ChatMessageRow(message: msg, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: nil,
+                                   actions: noop)
+                        .equatable()
+                }
+            }
+            .padding(Space.md)
+        }
     }
 
     private static func cursorImportReviewSnapshotFixture() -> CursorImportReviewedPreview? {

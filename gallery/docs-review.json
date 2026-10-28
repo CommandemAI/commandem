@@ -1,7 +1,8 @@
 {
-  "release": "pre-release",
-  "reviewed": "2026-10-28",
   "schema": 1,
+  "reviewed": "2026-10-28",
+  "source": "40fb7ccfc7e27a02fa5fa70a431dac864b187d05",
+  "release": "pre-release",
   "sha256": {
     "Makefile": "a8e83ca6ceb49fada350b2ffbc18dc53ae901fb73cd42114d2a88cb5de1f54fa",
     "cmd/commandem/account.go": "addf498c9d879ed5a67e00b0139f6ea593a63a76c44c150cd3ff9ad26bce3e3d",

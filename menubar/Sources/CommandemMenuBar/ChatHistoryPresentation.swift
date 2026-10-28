@@ -1,0 +1,512 @@
+import Foundation
+import Observation
+
+/// EXTERNAL adapter proposal only. No compile, application or UI acceptance.
+/// Root owns actual lifecycle, binary verification, renderer and navigation.
+@MainActor @Observable
+final class ChatHistoryPresentation {
+    struct Owner {
+        let chat: CommandemChat
+        let project: String // presented UI identity; may differ from CLI workbench project
+        let presentationGeneration: Int
+        let executable: String
+        let commandemIdentity: String
+        let placement: HistoryOrderedEviction.Placement
+        init(chat: CommandemChat, project: String, presentationGeneration: Int,
+             executable: String, commandemIdentity: String,
+             placement: HistoryOrderedEviction.Placement = .unqualified) {
+            self.chat = chat; self.project = project
+            self.presentationGeneration = presentationGeneration
+            self.executable = executable; self.commandemIdentity = commandemIdentity
+            self.placement = placement
+        }
+    }
+    struct SettledDocument {
+        let messages: [CommandemChat.ChatMessage]
+        let newMarker: Date?
+        let foldSteps: Bool
+    }
+    let navigation: ChatHistoryNavigationGate
+    let viewport = ChatHistoryViewport()
+    private struct State {
+        var bindingID: UUID?
+        var isBrowsing = false
+        var isAvailable = false
+        var canRetryOlder = false // semantic refresh only, never a body query
+        var publication: UInt64 = 0
+        var displayedMessages: [CommandemChat.ChatMessage] = []
+        var batch: ChatHistoryPaging.Batch?
+        var failure: String?
+    }
+    private var state = State()
+    var bindingID: UUID? { state.bindingID }
+    var isBrowsing: Bool { state.isBrowsing }
+    var isAvailable: Bool { state.isAvailable }
+    var canRetryOlder: Bool { state.canRetryOlder } // pure body-safe published value
+    var publication: UInt64 { state.publication }
+    var displayedMessages: [CommandemChat.ChatMessage] { state.displayedMessages }
+    var batch: ChatHistoryPaging.Batch? { state.batch }
+    var failure: String? { state.failure }
+
+    @ObservationIgnored private let currentOwner: @MainActor () -> Owner?
+    @ObservationIgnored private let validateExecutable: @MainActor () -> Bool
+    private struct InstalledDocument {
+        let document: SettledDocument
+        let token: HistoryReadingWindow.Token
+    }
+    @ObservationIgnored private var installedDocument: InstalledDocument?
+    @ObservationIgnored private weak var chat: CommandemChat?
+    @ObservationIgnored private var presentedProject = ""
+    @ObservationIgnored private var scope: HistoryPageStore.Scope?
+    @ObservationIgnored private var executable = ""
+    @ObservationIgnored private var controller: ChatHistoryPaging?
+    @ObservationIgnored private var controllerID: UUID?
+    @ObservationIgnored private var retryOlderIntent = false
+    private struct ReadingBinding: Equatable {
+        let scope: HistoryPageStore.Scope
+        let presentation: UUID
+    }
+    private enum BindingFailure {
+        case source, executable
+        var message: String {
+            switch self {
+            case .source: return "Saved history is unavailable because this session's source binding changed. Jump to latest."
+            case .executable: return "Saved history stopped because the selected CLI changed. Jump to latest or reopen the session."
+            }
+        }
+    }
+    @ObservationIgnored private var unavailableScope: HistoryPageStore.Scope?
+    @ObservationIgnored private var unavailableReason: String?
+    @ObservationIgnored private var retiring: ChatHistoryPaging?
+    @ObservationIgnored private var lastSnapshot: ChatHistoryViewport.Snapshot?
+    @ObservationIgnored private var handoffSnapshot: ChatHistoryViewport.Snapshot?
+    @ObservationIgnored private var parentPayloads: [UUID: CommandemChat.ChatMessage] = [:]
+    @ObservationIgnored private var protectedHeldIDs: Set<UUID> = []
+    @ObservationIgnored private var payloadKey: [String] = []
+    @ObservationIgnored private var payloadIDs: [UUID] = []
+
+    init(navigation: ChatHistoryNavigationGate? = nil,
+         currentOwner: @escaping @MainActor () -> Owner?,
+         validateExecutable: @escaping @MainActor () -> Bool = { false }) {
+        if let navigation {
+            self.navigation = navigation
+        } else {
+            self.navigation = ChatHistoryNavigationGate()
+        }
+        self.currentOwner = currentOwner
+        self.validateExecutable = validateExecutable
+    }
+
+    /// Semantic lifecycle only. Repeated configuration of the SAME source
+    /// binding never reinstalls a controller or snapshots the live transcript.
+    func configure(chat: CommandemChat, project: String) {
+        guard let owner = currentOwner() else {
+            bindingLostDuringConfigure(chat: chat, project: project, failure: .source)
+            return
+        }
+        guard owner.chat === chat, owner.project == project,
+              owner.executable == chat.permissionCommandemPath,
+              owner.executable.hasPrefix("/"), !owner.executable.contains("\0"),
+              !owner.commandemIdentity.isEmpty,
+              let next = chat.savedHistoryScope(presentationGeneration: owner.presentationGeneration,
+                                                commandemIdentity: owner.commandemIdentity),
+              chat.savedHistory != nil else {
+            bindingLostDuringConfigure(chat: chat, project: project, failure: .source)
+            return
+        }
+        if unavailableScope == next {
+            // A cached owner cannot silently reauthorize a failed binding.
+            self.chat = chat; presentedProject = project; scope = next; executable = owner.executable
+            if !state.isBrowsing { publishUnavailableLatest() }
+            return
+        }
+        if self.chat === chat, presentedProject == project, scope == next,
+           executable == owner.executable, bindingID != nil, isAvailable { return }
+        guard validateExecutable() else {
+            if let binding = readingBinding, self.chat === chat, presentedProject == project {
+                latchUnavailable(binding, failure: .executable)
+            } else {
+                clearLatestBinding()
+                if unavailableScope == nil {
+                    unavailableScope = next; unavailableReason = BindingFailure.executable.message
+                }
+                self.chat = chat; presentedProject = project; scope = next; executable = owner.executable
+                publishUnavailableLatest()
+            }
+            return
+        }
+        unavailableScope = nil; unavailableReason = nil // different, validated lifecycle binding
+        retireController()
+        navigation.activateLatest()
+        self.chat = chat; presentedProject = project; scope = next; executable = owner.executable
+        parentPayloads = [:]; protectedHeldIDs = []; payloadKey = []; payloadIDs = []
+        lastSnapshot = nil; handoffSnapshot = nil; installedDocument = nil
+        let presentation = UUID()
+        activate(presentation: presentation, browsing: false)
+        var nextState = State()
+        nextState.bindingID = presentation // root forces a REAL normal-doc update/remount
+        nextState.isAvailable = true
+        state = nextState
+    }
+
+    /// Called only AFTER actual native storage/ranges/key installation, with
+    /// the exact payload and effective fold policy used by that native build.
+    func recordInstalledDocument(messages: [CommandemChat.ChatMessage], newMarker: Date?, foldSteps: Bool) {
+        guard let token = viewport.currentToken else { installedDocument = nil; return }
+        installedDocument = InstalledDocument(
+            document: .init(messages: messages, newMarker: newMarker, foldSteps: foldSteps), token: token)
+    }
+
+    func deactivate() {
+        retireController(); viewport.deactivate(); navigation.deactivate()
+        clearValues()
+    }
+    func jumpLatest() {
+        let oldChat = chat, oldProject = presentedProject
+        retireController(); viewport.deactivate(); navigation.latest()
+        clearValues()
+        if unavailableScope != nil { publishUnavailableLatest(); return }
+        if let oldChat { configure(chat: oldChat, project: oldProject) }
+    }
+    func requestOlder() {
+        guard state.isAvailable, admitReading(readingBinding) else { return }
+        viewport.requestOlder()
+    }
+    func retryOlder() {
+        guard state.canRetryOlder, state.isAvailable, isBrowsing, controller != nil,
+              !retryOlderIntent, admitReading(readingBinding) else { return }
+        retryOlderIntent = true
+        defer { retryOlderIntent = false } // admitted callback is synchronous
+        viewport.requestOlder() // EXISTING owned intent + fresh snapshot path
+    }
+    // Declared dependency: symmetric requestNewer in root-approved viewport R3.
+    func requestNewer() {
+        guard state.isAvailable, admitReading(readingBinding) else { return }
+        viewport.requestNewer()
+    }
+
+    /// Explicit navigation, NOT preservation of the old legacy-cache anchor.
+    /// Root must navigate/remount the new bounded document identified by bindingID.
+    func browseSavedHistory() {
+        guard !isBrowsing, state.isAvailable, retiring == nil, admitReading(readingBinding) else { return }
+        do {
+            let baseline = try captureBaseline()
+            let ids = try explicitWindow(baseline.order)
+            retireController()
+            payloadIDs = []; payloadKey = []
+            let value = makeController()
+            try value.install(scope: baseline.scope, canonicalWireRows: baseline.projection.rows,
+                exactSourceIDexistingMessages: baseline.projection.sourceIDs,
+                metadata: baseline.projection.metadata, executable: executable,
+                latestOnly: baseline.locals, latestOrder: baseline.order)
+            try value.beginBrowsing(currentIDs: ids)
+            navigation.enterReading()
+            // False is deliberate: first canonical storage has no old-anchor
+            // premise. Its first subsequent owned intent promotes browsing:true.
+            activate(presentation: value.batch.token.presentation, browsing: false)
+            refresh(value, bindingID: value.batch.token.presentation)
+        } catch { refuse("Saved history could not be opened in a bounded window.") }
+    }
+
+    private struct Baseline {
+        let scope: HistoryPageStore.Scope
+        let projection: ChatHistoryReplayCohort.Projection
+        let locals: [HistoryReadingWindow.Entry]
+        let order: [UUID]
+    }
+    private enum Invalid: Error { case source, identities, legacyWindow, budget, payload }
+
+    private func captureBaseline() throws -> Baseline {
+        guard let scope = freshScope(requireExecutable: true), let chat, let projection = chat.savedHistory,
+              let locals = chat.savedHistoryLocalMessages() else { throw Invalid.source }
+        let values = projection.messages + locals
+        guard values.count <= 500, Set(values.map(\.id)).count == values.count else { throw Invalid.identities }
+        parentPayloads = Dictionary(uniqueKeysWithValues: values.map { ($0.id, $0) })
+        protectedHeldIDs = Set(chat.heldSends.map(\.id))
+        // Canonical source order, then proven current-generation local order.
+        // An interleaved/unknown painted legacy layout conservatively fails the
+        // automatic contiguous-window check; explicit navigation may use this run.
+        return Baseline(scope: scope, projection: projection,
+            locals: locals.map { .init(id: $0.id, cost: ChatHistoryReadingCost.cost($0)) },
+            order: values.map(\.id))
+    }
+    private func explicitWindow(_ order: [UUID]) throws -> [UUID] {
+        var ids: [UUID] = [], cost = 0
+        for id in order.prefix(HistoryReadingWindow.maximumPaintedRows) {
+            guard let message = parentPayloads[id] else { throw Invalid.payload }
+            let next = ChatHistoryReadingCost.cost(message)
+            guard next >= 0, next <= HistoryReadingWindow.maximumPaintedCost - cost else { break }
+            ids.append(id); cost += next
+        }
+        guard !ids.isEmpty else { throw Invalid.budget }
+        return ids
+    }
+    private func isExactWindow(_ ids: [UUID], in order: [UUID]) -> Bool {
+        guard !ids.isEmpty, let first = ids.first, let low = order.firstIndex(of: first),
+              ids.count <= 60, low + ids.count <= order.count,
+              Array(order[low..<(low + ids.count)]) == ids else { return false }
+        var total = 0
+        for id in ids {
+            guard let message = parentPayloads[id] else { return false }
+            let cost = ChatHistoryReadingCost.cost(message)
+            guard cost >= 0, cost <= 12_000 - total else { return false }
+            total += cost
+        }
+        return true
+    }
+
+    private func freshScope(requireExecutable: Bool = false) -> HistoryPageStore.Scope? {
+        guard let scope, unavailableScope != scope,
+              let chat, let owner = currentOwner(), owner.chat === chat,
+              owner.project == presentedProject, owner.executable == executable,
+              owner.commandemIdentity == scope.commandemIdentity,
+              owner.presentationGeneration == scope.presentationGeneration,
+              chat.permissionCommandemPath == executable,
+              chat.savedHistoryScope(presentationGeneration: owner.presentationGeneration,
+                                     commandemIdentity: owner.commandemIdentity) == scope else { return nil }
+        guard !requireExecutable || validateExecutable() else { return nil }
+        return scope
+    }
+    private var readingBinding: ReadingBinding? {
+        guard let scope, let presentation = state.bindingID else { return nil }
+        return ReadingBinding(scope: scope, presentation: presentation)
+    }
+
+    // Reading actions validate before native currentToken can silently refuse.
+    // This is semantic admission only; body/currentToken remain memory-only.
+    private func admitReading(_ expected: ReadingBinding?) -> Bool {
+        guard let expected, readingBinding == expected else { return false }
+        guard unavailableScope != expected.scope else { return false }
+        guard freshScope() != nil else { latchUnavailable(expected, failure: .source); return false }
+        guard validateExecutable() else { latchUnavailable(expected, failure: .executable); return false }
+        return true
+    }
+
+    private func latchUnavailable(_ expected: ReadingBinding, failure: BindingFailure) {
+        guard readingBinding == expected, unavailableScope != expected.scope else { return }
+        let preserved = state
+        if preserved.isBrowsing { viewport.blockUnavailableReadingReplacement() }
+        unavailableScope = expected.scope; unavailableReason = failure.message
+        retireController() // existing sole Task hold; no child-closure claim
+        viewport.deactivate()
+        if preserved.isBrowsing { navigation.enterReading() } // retain follow veto
+        var next = preserved
+        next.isAvailable = false; next.canRetryOlder = false; next.failure = failure.message
+        state = next // exact prior payload/publication/mode remain installed
+    }
+
+    private func bindingLostDuringConfigure(chat: CommandemChat, project: String, failure: BindingFailure) {
+        if self.chat === chat, presentedProject == project, let binding = readingBinding {
+            latchUnavailable(binding, failure: failure)
+        } else { clearLatestBinding() }
+    }
+
+    private func publishUnavailableLatest() {
+        let reason = unavailableReason ?? BindingFailure.source.message
+        guard state.isAvailable || state.canRetryOlder || state.failure != reason else { return }
+        var next = state
+        next.isAvailable = false; next.canRetryOlder = false; next.failure = reason
+        state = next
+    }
+
+    private func activate(presentation: UUID, browsing: Bool) {
+        viewport.activate(presentation: presentation, browsing: browsing,
+            isPresented: { [weak self] in self?.freshScope() != nil },
+            protectedIDsNow: { [weak self] in
+                guard let self, let ids = self.lastSnapshot?.evidence.currentIDs else { return [] }
+                return self.protectedHeldIDs.intersection(Set(ids))
+            }, callbacks: callbacks(presentation: presentation))
+    }
+    private func callbacks(presentation: UUID) -> ChatHistoryViewport.Callbacks {
+        let expected = scope.map { ReadingBinding(scope: $0, presentation: presentation) }
+        var result = ChatHistoryViewport.Callbacks()
+        result.reserveIntent = { [weak self] direction in
+            guard let self, self.retiring == nil, self.admitReading(expected) else { return false }
+            if let value = self.controller {
+                return self.isBrowsing && !value.batch.loading && !value.batch.restorePending && !value.batch.restoreFailed
+            }
+            switch direction { case .older: return self.isAvailable; case .newer: return false }
+        }
+        result.admitted = { [weak self] direction, snapshot in self?.admitted(direction, snapshot) }
+        result.unavailable = { [weak self] _ in self?.refuse("This view cannot preserve a saved-history reading position. Browse saved history explicitly.") }
+        result.restored = { [weak self] token, preserves in
+            guard let self, let value = self.controller else { return }
+            // Style success with no transaction is a zero-write path,
+            // including adapter state. Transaction success still refreshes.
+            let expectedTransaction = value.batch.restorePending
+            value.nativeLayoutRestored(token: token, preserves: preserves)
+            if expectedTransaction || !preserves { self.refresh(value) }
+        }
+        result.interrupted = { [weak self] token in
+            guard let self, let value = self.controller else { return }
+            value.interrupted(token: token); self.refresh(value)
+        }
+        result.publicationRefused = { [weak self] target, installed, _ in
+            guard let self, let value = self.controller else { return }
+            value.nativePublicationRefused(expected: target, installed: installed); self.refresh(value)
+        }
+        return result
+    }
+    private func admitted(_ direction: HistoryReadingWindow.Direction, _ snapshot: ChatHistoryViewport.Snapshot) {
+        guard freshScope() != nil else { viewport.finishIntent(); return }
+        lastSnapshot = snapshot
+        do {
+            let value: ChatHistoryPaging
+            if let existing = controller {
+                value = existing
+                activate(presentation: existing.batch.token.presentation, browsing: true)
+            } else {
+                guard let installed = installedDocument,
+                      installed.token.presentation == snapshot.evidence.token.presentation,
+                      installed.token.publication == snapshot.evidence.token.publication,
+                      installed.token.interaction <= snapshot.evidence.token.interaction,
+                      installed.document.messages.map(\.id) == snapshot.evidence.currentIDs else { throw Invalid.legacyWindow }
+                let document = installed.document
+                let boundary = ChatTranscriptView.firstNewBoundary(document.messages, marker: document.newMarker) ?? -1
+                guard !document.foldSteps || TranscriptDoc.toolRunHeads(document.messages, boundary: boundary).isEmpty else {
+                    throw Invalid.legacyWindow // expanded runs still change layout when foldSteps becomes false
+                }
+                let baseline = try captureBaseline()
+                guard document.messages.allSatisfy({ parentPayloads[$0.id] == $0 }),
+                      snapshot.evidence.token.publication == 0,
+                      isExactWindow(snapshot.evidence.currentIDs, in: baseline.order) else { throw Invalid.legacyWindow }
+                value = makeController()
+                try value.install(scope: baseline.scope, canonicalWireRows: baseline.projection.rows,
+                    exactSourceIDexistingMessages: baseline.projection.sourceIDs,
+                    metadata: baseline.projection.metadata, executable: executable,
+                    latestOnly: baseline.locals, latestOrder: baseline.order,
+                    initialNativeToken: snapshot.evidence.token)
+                handoffSnapshot = snapshot
+                navigation.enterReading()
+                activate(presentation: snapshot.evidence.token.presentation, browsing: true)
+                try value.beginBrowsing(currentIDs: snapshot.evidence.currentIDs)
+                handoffSnapshot = nil
+            }
+            switch direction {
+            case .older:
+                if retryOlderIntent { value.retryOlder() } else { value.older() }
+            case .newer: value.newer()
+            }
+            refresh(value)
+        } catch {
+            handoffSnapshot = nil
+            if !isBrowsing {
+                retireController(); navigation.latest()
+                if let bindingID { activate(presentation: bindingID, browsing: false) }
+            }
+            refuse("The current transcript cannot be mapped to saved source rows. Browse saved history explicitly.")
+        }
+    }
+
+    private func makeController() -> ChatHistoryPaging {
+        let id = UUID(); controllerID = id
+        let value = ChatHistoryPaging(
+            currentScope: { [weak self] in self?.controllerID == id ? self?.freshScope(requireExecutable: true) : nil },
+            currentViewport: { [weak self] in self?.nativeViewport(for: id) },
+            currentViewportToken: { [weak self] in self?.controllerID == id ? self?.viewport.currentToken : nil },
+            rowCost: { row in (try? ChatHistoryRows.message(row)).map(ChatHistoryReadingCost.cost) ?? Int.max },
+            preparePublication: { [weak self] view, ids, serial in
+                guard let self, self.controllerID == id, let snapshot = self.lastSnapshot,
+                      snapshot.evidence.token == view.window.token,
+                      snapshot.evidence.currentIDs == view.window.currentIDs,
+                      snapshot.evidence.anchorID == view.window.anchorID else { return false }
+                do { try self.viewport.preparePublication(snapshot, nextIDs: ids, nextPublication: serial); return true }
+                catch { return false }
+            }, finishIntent: { [weak self] in if self?.controllerID == id { self?.viewport.finishIntent() } },
+            invalidateNavigation: { [weak self] in if self?.controllerID == id { self?.viewport.invalidateNavigation() } })
+        controller = value
+        observe(value, id: id)
+        return value
+    }
+    private func nativeViewport(for id: UUID) -> ChatHistoryPaging.Viewport? {
+        guard controllerID == id, freshScope() != nil else { return nil }
+        do {
+            let snapshot: ChatHistoryViewport.Snapshot
+            if let initial = handoffSnapshot {
+                guard initial.evidence.token == viewport.currentToken else { return nil }
+                snapshot = initial
+            } else { snapshot = try viewport.snapshotForAdoption() }
+            lastSnapshot = snapshot
+            return .init(window: snapshot.evidence,
+                cacheProvenBelowViewport: snapshot.evidence.provenBelowViewport,
+                placement: currentOwner()?.placement ?? .unqualified)
+        } catch { return nil }
+    }
+    private func observe(_ value: ChatHistoryPaging, id: UUID) {
+        withObservationTracking { _ = value.batch } onChange: { [weak self, weak value] in
+            Task { @MainActor [weak self, weak value] in
+                guard let self, let value, self.controllerID == id, self.controller === value else { return }
+                self.refresh(value); self.observe(value, id: id)
+            }
+        }
+    }
+    private func refresh(_ value: ChatHistoryPaging, bindingID: UUID? = nil) {
+        guard controller === value, let binding = readingBinding else { return }
+        guard admitReading(binding) else { return }
+        let next = value.batch
+        guard next.scope == binding.scope else {
+            latchUnavailable(binding, failure: .source)
+            return
+        }
+        var published = state
+        if let bindingID { published.bindingID = bindingID }
+        published.batch = next
+        // Semantic MainActor refresh only: no View getter polls owner/stat.
+        published.canRetryOlder = value.canRetryOlder
+        guard next.browsing else { state = published; return }
+        let key = next.paintedRows.map { "\($0.id):\($0.source.sourceID):\($0.source.revision)" }
+        do {
+            if payloadIDs != next.windowIDs || payloadKey != key {
+                var payloads = parentPayloads
+                // Only the controller's immutable PAINTED revisions authorize
+                // display. Never inspect cachedRows to update a painted row.
+                for row in next.paintedRows {
+                    let wire = try JSONDecoder().decode(HistoryPageWire.Row.self, from: row.source.payload)
+                    guard wire.sourceID == row.source.sourceID, wire.recordRevision == row.source.revision,
+                          (wire.messageBodyTruncated ?? false) == row.source.bodyTruncated else { throw Invalid.payload }
+                    payloads[row.id] = try ChatHistoryRows.message(wire, preserving: row.id)
+                }
+                let messages = try next.windowIDs.map { id -> CommandemChat.ChatMessage in
+                    guard let message = payloads[id] else { throw Invalid.payload }; return message
+                }
+                published.displayedMessages = messages
+                payloadIDs = next.windowIDs; payloadKey = key
+            }
+            published.publication = next.token.publication
+            published.isBrowsing = true; published.failure = nil
+            state = published // payload + token + mode/status publish atomically
+        } catch {
+            // No invalid payload reaches native storage. Preserve the prior
+            // published document; route through the existing pre-swap refusal.
+            viewport.rejectPublication(.unavailable, publication: next.token.publication)
+            published.failure = "Saved history payload could not be displayed. Jump to latest."
+            state = published // prior document/publication remain together
+        }
+    }
+    private func retireController() {
+        guard let old = controller else { return }
+        let waiting = old.batch.loading
+        old.retire()
+        controller = nil; controllerID = nil
+        lastSnapshot = nil; handoffSnapshot = nil
+        if waiting {
+            // One retired Task hold; another install is refused until it returns.
+            // Joining this Task is NOT a claim that a quarantined child is closed.
+            retiring = old
+            Task { @MainActor [weak self, old] in
+                await old.waitForPendingRead()
+                if self?.retiring === old { self?.retiring = nil }
+            }
+        }
+    }
+    private func refuse(_ message: String) { viewport.finishIntent(); state.failure = message }
+    private func clearLatestBinding() {
+        retireController(); viewport.deactivate(); navigation.activateLatest(); clearValues()
+    }
+    private func clearValues() {
+        chat = nil; presentedProject = ""; scope = nil; executable = ""
+        state = State()
+        parentPayloads = [:]; protectedHeldIDs = []; payloadKey = []; payloadIDs = []
+        lastSnapshot = nil; handoffSnapshot = nil; installedDocument = nil
+    }
+}
