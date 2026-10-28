@@ -223,3 +223,74 @@ remains not shipped, and the full Swift suite is not accepted. Evidence is under
 `window-reuse-stop-review-r1`, `synthetic-preferences-routing-r1`,
 `mic-test-hygiene-treatment-r1` and the later focused receipt in the existing
 Mission evidence root. The prior negative records above remain unchanged.
+
+## Merged-source verification continuation (2026-10-28)
+
+The five feature/test/documentation commits were normally rebased onto current
+main, producing reviewed source `441727fc`. The composition retains the newer
+theme-generation wrapper, density-scaled jump control and theme refresh callback,
+plus the owned DEBUG preferences bridge. All 918 other main Missions and the
+managed-guide changes were preserved. This source review is not an installed
+or provider-execution claim.
+
+The merged affected selection uses two sequential processes with separate owned
+homes because the unchanged assembled-window and legacy component fixtures
+require incompatible state/support paths. In the first process all 185 selected
+methods passed, with natural native exit 0 and unchanged source. Its original
+outer result remains refused: two known admission diagnostic rows appeared after
+the XCTest summary, outside the grader's assumed interval. A source-bound
+supplemental grade of those same immutable raw files checked the unique emitter,
+exact keys/values and count; it changes neither the original result nor product
+code. No attribution to Swift's output-buffering internals is established, and
+the 185 methods were not rerun to erase that negative.
+
+The separate fresh legacy process passed its one component-capture method in
+7.77988 seconds with natural exit 0. Both processes retain their own original
+process-group and source-integrity receipts; the observer covers that original
+group, not detached or escaped descendants. The component images and assembled
+window images are distinct evidence. The manifests retain automated state-pass
+and manual visual-review requirements; an automated pass alone never accepts a
+capture.
+
+Two reviewers separately inspected all ten fresh original PNGs from the same
+merged source: five actual assembled-window/Settings Form captures and five
+synthetic component captures. The assembled pending view shows the recovery
+heading and Cancel; the post-Cancel view removes both while retaining the paused
+hold. The stage-failure view shows the scoped recovery explanation without a
+pending card. The real Settings Form label and distinct on/off switch positions
+are readable. The separate components show ordinary pending Cancel versus
+failed-cancellation Retry cancel, the readable scoped hold failure, and distinct
+checked/unchecked Settings states. Each role was checked against its opposite.
+The composite accepts the exact 186 methods and these named visual contents;
+it does not rewrite the original refused outer result or the manifests' separate
+manual-review requirement. The Settings fixtures seed owned defaults rather
+than exercising a real user toggle, and neither components nor assembled
+captures establish owner-domain isolation, every accessibility property,
+installed-provider recovery or the complete owner main-window chrome.
+
+Current merged-source Go refresh passed the unchanged selection in both normal
+and race modes: 173 top-level passes and 341 exact PASS events per run, with
+one explicit Windows-only skip. Normal took 17.8526 seconds, race 23.5445 seconds,
+and vet passed in 1.93659 seconds. The selected end-to-end contract test built
+the current CLI and deep-compared `man --json` with all 169 reviewed rows in
+both passes; indexed verbs were not executed. All 6,085 inputs and the clean
+source/index identity stayed exact. These are focused Go results, not a full
+Go-suite or installed-provider claim.
+
+Ordinary builds of the same merged source passed: Debug in 5.72736 seconds
+and Release in 243.14512 seconds. The existing test-driver absence gate and
+quota-recovery DEBUG-seam gate both accepted the actual Release artifact.
+Their compiled-leak opposites produced the required refusals (exit 2 and exit 1),
+with the known Debug positives present. All six phases completed naturally,
+joined, and recorded original-group ESRCH; source and artifact hashes stayed
+exact. These are build and static binary-absence checks, not binary execution,
+a full Swift-suite pass or installed delivery. The separate focused-hook
+discriminator is not included in those six results.
+
+The earlier unfiltered Swift run remains unaccepted, including its recorded
+WindowReuse/AppKit exit and preference-isolation contradiction. The standing
+focused-plus-affected acceptance exception is used for this continuation; it
+does not turn the old full run green or establish owner-preferences isolation.
+No paid provider turn, authentication action or owner App action was part of
+these fake-backend checks. Main integration, installation and push for this
+feature remain pending at this draft stage.
