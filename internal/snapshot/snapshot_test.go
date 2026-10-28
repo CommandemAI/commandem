@@ -248,6 +248,70 @@ func TestMergeMonitorStateNoHealthURLs(t *testing.T) {
 	}
 }
 
+// TestMergeMonitorState_Environments pins "attention names the
+// environment" (CLAUDE.md phase 4): a project declaring [[environment]]
+// blocks has NO top-level health_url, so the legacy branch finds nothing --
+// mergeMonitorState must instead check each declared environment's own
+// checks and surface the WORST one (any DOWN wins, naming itself), the
+// same "first failing check wins" aggregation CheckProject already uses
+// one level up.
+func TestMergeMonitorState_Environments(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := monitor.SaveState(monitor.MonitorState{
+		SchemaVersion: monitor.CurrentSchemaVersion,
+		Projects: map[string]monitor.ProjectState{
+			"multi:staging":    {CurrentStatus: monitor.StatusDown, ConsecutiveDown: 3},
+			"multi:production": {CurrentStatus: monitor.StatusUp},
+		},
+	}); err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+	configs := []registry.ProjectConfig{{
+		Name: "multi",
+		Environments: []registry.Environment{
+			{Name: "staging", HealthURL: "https://staging"},
+			{Name: "production", HealthURL: "https://prod"},
+		},
+	}}
+	projects := []project.Project{{Name: "multi", WorkingDir: "/multi"}}
+	mergeMonitorState(projects, configs)
+
+	m := projects[0].Monitor
+	if m == nil || m.Status != "down" || m.Environment != "staging" || m.ConsecutiveDown != 3 {
+		t.Errorf("multi monitor = %+v, want down/staging/3 (staging is down, names itself)", m)
+	}
+
+	// All environments up -> the FIRST declared one names itself (no down
+	// to prioritize), status up.
+	if err := monitor.SaveState(monitor.MonitorState{
+		SchemaVersion: monitor.CurrentSchemaVersion,
+		Projects: map[string]monitor.ProjectState{
+			"multi:staging":    {CurrentStatus: monitor.StatusUp},
+			"multi:production": {CurrentStatus: monitor.StatusUp},
+		},
+	}); err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+	projects = []project.Project{{Name: "multi", WorkingDir: "/multi"}}
+	mergeMonitorState(projects, configs)
+	m = projects[0].Monitor
+	if m == nil || m.Status != "up" || m.Environment != "staging" {
+		t.Errorf("multi monitor (all up) = %+v, want up/staging", m)
+	}
+
+	// No monitor.json entries at all yet for either environment -> unknown,
+	// naming the first declared environment (configured, never checked).
+	if err := monitor.SaveState(monitor.MonitorState{SchemaVersion: monitor.CurrentSchemaVersion, Projects: map[string]monitor.ProjectState{}}); err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+	projects = []project.Project{{Name: "multi", WorkingDir: "/multi"}}
+	mergeMonitorState(projects, configs)
+	m = projects[0].Monitor
+	if m == nil || m.Status != "unknown" || m.Environment != "staging" {
+		t.Errorf("multi monitor (never checked) = %+v, want unknown/staging", m)
+	}
+}
+
 // --- MergeMonitorStateForProject (registry-backed single-project path) ---
 
 func TestMergeMonitorStateForProject(t *testing.T) {

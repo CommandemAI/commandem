@@ -283,10 +283,17 @@ func MonitorTag(p project.Project) string {
 	case "up":
 		return "  [up " + strconv.FormatInt(p.Monitor.Latency, 10) + "ms]"
 	case "down":
-		if p.Monitor.ConsecutiveDown > 1 {
-			return "  [DOWN " + strconv.Itoa(p.Monitor.ConsecutiveDown) + "x]"
+		// "attention names the environment" (CLAUDE.md phase 4): a project
+		// with no declared [[environment]] blocks leaves Environment ""
+		// and the tag is byte-identical to before environments existed.
+		label := "DOWN"
+		if p.Monitor.Environment != "" {
+			label = "DOWN " + p.Monitor.Environment
 		}
-		return "  [DOWN]"
+		if p.Monitor.ConsecutiveDown > 1 {
+			return "  [" + label + " " + strconv.Itoa(p.Monitor.ConsecutiveDown) + "x]"
+		}
+		return "  [" + label + "]"
 	case "unknown":
 		return "  [monitor: unchecked]"
 	}
@@ -981,9 +988,12 @@ func Hash(p project.Project) string {
 		fmt.Fprintf(h, "agent=%s:%s\n", p.Agent.Phase, p.Agent.Task)
 	}
 	// monitor status folded in so an ack auto-invalidates when the
-	// service goes down (or recovers), re-surfacing it for review.
+	// service goes down (or recovers), re-surfacing it for review. The
+	// environment name is folded in too (additive) so an ack on a
+	// multi-environment project's staging-down episode doesn't silently
+	// also suppress a LATER, different environment going down.
 	if p.Monitor != nil {
-		fmt.Fprintf(h, "monitor=%s:%d\n", p.Monitor.Status, p.Monitor.ConsecutiveDown)
+		fmt.Fprintf(h, "monitor=%s:%s:%d\n", p.Monitor.Status, p.Monitor.Environment, p.Monitor.ConsecutiveDown)
 	}
 	// vuln counts folded in so an ack auto-invalidates when a new
 	// critical/high finding appears (or is resolved), re-surfacing it.

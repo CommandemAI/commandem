@@ -121,6 +121,7 @@ export interface CommandemStreamSnapshotEventV1 {
         log_glob?: string;
         monitor?: {
           consecutive_down?: number;
+          environment?: string;
           last_checked?: string;
           latency_ms?: number;
           status: string;

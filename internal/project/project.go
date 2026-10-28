@@ -294,12 +294,22 @@ type AttentionRules struct {
 // when the project declares a health_url. ConsecutiveDown is the
 // count of consecutive failures; attention rules can key on it to
 // promote a persistently-down service to the attention bucket.
+//
+// Environment names WHICH declared [[environment]] this status reflects
+// (additive, omitempty -- a project with no declared environments never
+// sets it, so its wire shape is unchanged from before environments
+// existed). A project with SEVERAL environments still surfaces only ONE
+// MonitorInfo today: the worst across its environments (any DOWN one
+// wins, naming itself; ties/no-down fall back to the first configured),
+// mirroring CheckProject's own "first failing check wins" aggregation one
+// level up. See internal/snapshot's environmentMonitorInfo.
 type MonitorInfo struct {
 	URL             string `json:"url"`
 	Status          string `json:"status"` // "up", "down", "unknown"
 	Latency         int64  `json:"latency_ms,omitempty"`
 	LastChecked     string `json:"last_checked,omitempty"`
 	ConsecutiveDown int    `json:"consecutive_down,omitempty"`
+	Environment     string `json:"environment,omitempty"`
 }
 
 // LinksInfo is the per-project link-check summary from links.json. A

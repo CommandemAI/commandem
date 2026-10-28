@@ -368,6 +368,9 @@
               "consecutive_down": {
                 "type": "integer"
               },
+              "environment": {
+                "type": "string"
+              },
               "last_checked": {
                 "type": "string"
               },

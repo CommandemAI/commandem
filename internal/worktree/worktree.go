@@ -57,6 +57,36 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: strings.TrimSpace(base)}, nil
 }
 
+// CreateAt makes a worktree on a new (unnamed-branch-less, detached) checkout
+// of a SPECIFIC PAST commit -- unlike Create, which always isolates the
+// repo's CURRENT HEAD. This is `deploy --rollback`'s primitive (owner
+// decision 2026-10-28 §5): re-deploying an old commit when the primary
+// checkout's HEAD has since moved on, without ever touching the primary
+// checkout's own HEAD (the design's "Commandem never runs git checkout for
+// you" invariant -- it isolates the OLD commit in a throwaway dir instead).
+// commit must resolve to a real commit in repoDir; label/uniq are the same
+// branch-naming inputs Create takes.
+func CreateAt(repoDir, label, uniq, commit string) (*Worktree, error) {
+	if !isGitRepo(repoDir) {
+		return nil, fmt.Errorf("not a git repository: %s", repoDir)
+	}
+	resolved, err := git(repoDir, "rev-parse", "--verify", strings.TrimSpace(commit)+"^{commit}")
+	if err != nil {
+		return nil, fmt.Errorf("commit %q does not exist in %s: %w", commit, repoDir, err)
+	}
+	resolved = strings.TrimSpace(resolved)
+	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix()
+	dir, err := os.MkdirTemp("", "polaris-wt-")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := git(repoDir, "worktree", "add", "-b", branch, dir, resolved); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, fmt.Errorf("git worktree add: %w", err)
+	}
+	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: resolved}, nil
+}
+
 // Resume checks out an existing isolated run branch into a fresh temporary
 // worktree. A context-review pause commits and removes its first checkout so
 // the branch survives app relaunches without leaving a temp directory as the

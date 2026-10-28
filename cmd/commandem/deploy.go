@@ -71,9 +71,21 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	noMonitor, _ := cmd.Flags().GetBool("no-monitor")
 	history, _ := cmd.Flags().GetBool("history")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	envFlag, _ := cmd.Flags().GetString("env")
+	rollback, _ := cmd.Flags().GetBool("rollback")
 
 	if history {
-		return showDeployHistory(cfg.Name, jsonOut)
+		return showDeployHistory(cfg.Name, envFlag, jsonOut)
+	}
+
+	env, envErr := resolveEnvironment(*cfg, envFlag)
+	if envErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", envErr)
+		return 2
+	}
+
+	if rollback {
+		return cmdRollback(cfg, env, yes, jsonOut)
 	}
 
 	items := assessReadiness(*cfg, skipTests)
@@ -81,13 +93,18 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 
 	if jsonOut {
 		return emitJSON(map[string]any{
-			"project": cfg.Name,
-			"ready":   ready,
-			"gate":    items,
+			"project":     cfg.Name,
+			"environment": env.Name,
+			"ready":       ready,
+			"gate":        items,
 		})
 	}
 
-	fmt.Printf("Pre-deploy readiness for %s:\n", cfg.Name)
+	header := fmt.Sprintf("Pre-deploy readiness for %s", cfg.Name)
+	if len(cfg.Environments) > 0 {
+		header += fmt.Sprintf(" (env: %s)", env.Name)
+	}
+	fmt.Println(header + ":")
 	for _, it := range items {
 		detail := ""
 		if it.Detail != "" {
@@ -105,9 +122,10 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	if strings.TrimSpace(cfg.DeployCommand) == "" {
-		fmt.Fprintf(os.Stderr, "\ncommandem: %s has no deploy_command in its manifest (%s).\n"+
-			"commandem: add `deploy_command = \"...\"` and `commandem add` to re-sync.\n", cfg.Name, cfg.ConfigPath)
+	if strings.TrimSpace(env.DeployCommand) == "" {
+		fmt.Fprintf(os.Stderr, "\ncommandem: %s has no deploy_command for environment %q (%s).\n"+
+			"commandem: add `deploy_command = \"...\"` to that [[environment]] block and `commandem add` to re-sync.\n",
+			cfg.Name, env.Name, cfg.ConfigPath)
 		return 2
 	}
 
@@ -120,7 +138,7 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	}
 
 	if !yes {
-		fmt.Printf("\nDeploy %s? runs: %s\n[y/N] ", cfg.Name, cfg.DeployCommand)
+		fmt.Printf("\nDeploy %s (%s)? runs: %s\n[y/N] ", cfg.Name, env.Name, env.DeployCommand)
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 			fmt.Println("Aborted.")
@@ -129,9 +147,10 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	}
 
 	version := gitDescribe(cfg.WorkingDir)
-	fmt.Printf("\ncommandem: deploying %s...\n", cfg.Name)
+	commitSHA := gitRevParseHEAD(cfg.WorkingDir)
+	fmt.Printf("\ncommandem: deploying %s (%s)...\n", cfg.Name, env.Name)
 	start := time.Now()
-	dc := exec.Command("/bin/sh", "-c", cfg.DeployCommand)
+	dc := exec.Command("/bin/sh", "-c", env.DeployCommand)
 	dc.Dir = cfg.WorkingDir
 	dc.Stdout = os.Stdout
 	dc.Stderr = os.Stderr
@@ -143,6 +162,7 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	// reads these. Timestamp/duration are stamped here, not in the pure store.
 	writeDeployReceipt(deployReceipt{
 		TS: time.Now().UTC().Format(time.RFC3339), Project: cfg.Name, Version: version,
+		Environment: env.Name, CommitSHA: commitSHA,
 		OK: runErr == nil, Forced: !ready, DurationS: elapsed.Round(time.Second).Seconds(),
 	})
 
@@ -150,13 +170,13 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "\ncommandem: deploy FAILED after %s: %v\n", elapsed.Round(time.Second), runErr)
 		return 1
 	}
-	fmt.Printf("\ncommandem: deployed %s in %s.\n", cfg.Name, elapsed.Round(time.Second))
+	fmt.Printf("\ncommandem: deployed %s (%s) in %s.\n", cfg.Name, env.Name, elapsed.Round(time.Second))
 
-	// Auto-arm monitoring: a project that declares synthetic checks is VERIFIED
-	// right after ship (a real check run, not just a suggestion), closing the
-	// dev -> ship -> watch loop. --no-monitor opts out.
-	if !noMonitor && (len(cfg.Checks) > 0 || cfg.HealthURL != "") {
-		armMonitor(*cfg)
+	// Auto-arm monitoring: an environment that declares synthetic checks is
+	// VERIFIED right after ship (a real check run, not just a suggestion),
+	// closing the dev -> ship -> watch loop. --no-monitor opts out.
+	if !noMonitor && (len(env.Checks) > 0 || env.HealthURL != "") {
+		armMonitorEnv(*cfg, env)
 	}
 	return 0
 }
@@ -273,12 +293,35 @@ func gitDescribe(dir string) string {
 // armMonitor runs the project's synthetic checks ONCE right after a deploy, so a
 // freshly-shipped service is verified rather than merely suggested. Only called
 // when the project declares [[check]]s or a health_url.
-func armMonitor(cfg registry.ProjectConfig) {
+// armMonitorEnv runs one environment's synthetic checks ONCE right after a
+// deploy/rollback/promote to it, so a freshly-shipped target is VERIFIED
+// rather than merely suggested -- the per-environment analog of the
+// original single-environment armMonitor. The state key is namespaced
+// "<project>:<environment>" (monitor.StateKey) ONLY when the project has
+// actually declared [[environment]] blocks; a legacy project (the implicit
+// "production" synthesis) keeps the plain, unnamespaced project-name key it
+// has always used, so its monitor.json entry (and the attention it can
+// raise) is byte-identical to before environments existed.
+func armMonitorEnv(cfg registry.ProjectConfig, env registry.Environment) {
+	key := cfg.Name
+	if len(cfg.Environments) > 0 {
+		key = monitor.StateKey(cfg.Name, env.Name)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	pm := monitor.ProjectMonitor{Name: cfg.Name, HealthURL: cfg.HealthURL, Checks: monitorChecks(cfg.Checks)}
-	fmt.Printf("commandem: verifying %s post-deploy...\n", cfg.Name)
-	for _, r := range monitor.CheckAll(ctx, []monitor.ProjectMonitor{pm}) {
+	pm := monitor.ProjectMonitor{Name: key, HealthURL: env.HealthURL, Checks: monitorChecks(env.Checks)}
+	label := cfg.Name
+	if key != cfg.Name {
+		label = key
+	}
+	fmt.Printf("commandem: verifying %s post-deploy...\n", label)
+	results := monitor.CheckAll(ctx, []monitor.ProjectMonitor{pm})
+	if err := monitor.MutateState(func(s *monitor.MonitorState) {
+		monitor.UpdateState(s, results)
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: save monitor state: %v\n", err)
+	}
+	for _, r := range results {
 		switch r.Status {
 		case monitor.StatusUp:
 			fmt.Printf("  [x] up (%dms)\n", r.Latency.Milliseconds())
@@ -294,13 +337,36 @@ func armMonitor(cfg registry.ProjectConfig) {
 // deployReceipt records one deploy for `commandem deploy --history` -- what shipped
 // (version), when, whether it succeeded, and whether the gate was forced. Written
 // to deploys.jsonl (append-only, capped), mirroring the agent-run receipts.
+//
+// Environment/CommitSHA/PromotedFrom/RolledBackFrom are additive (all
+// omitempty): an OLD receipt (written before [[environment]] existed)
+// decodes with Environment == "" -- EnvironmentOrDefault treats that as
+// "production", so --history/--env filtering and promotion/rollback's
+// own receipt lookups behave correctly against history written by an
+// older commandem, with no schema_version needed (deploys.jsonl is
+// append-only and never rewritten, so an old AND a new reader both just
+// skip fields they don't know -- the existing additive-JSON contract
+// already covers this).
 type deployReceipt struct {
-	TS        string  `json:"ts"`
-	Project   string  `json:"project"`
-	Version   string  `json:"version"`
-	OK        bool    `json:"ok"`
-	Forced    bool    `json:"forced"`
-	DurationS float64 `json:"duration_s"`
+	TS             string  `json:"ts"`
+	Project        string  `json:"project"`
+	Version        string  `json:"version"`
+	Environment    string  `json:"environment,omitempty"`
+	CommitSHA      string  `json:"commit_sha,omitempty"`
+	OK             bool    `json:"ok"`
+	Forced         bool    `json:"forced"`
+	DurationS      float64 `json:"duration_s"`
+	PromotedFrom   string  `json:"promoted_from,omitempty"`
+	RolledBackFrom string  `json:"rolled_back_from,omitempty"`
+}
+
+// EnvironmentOrDefault returns r.Environment, defaulting to "production"
+// for a receipt written before [[environment]] existed.
+func (r deployReceipt) EnvironmentOrDefault() string {
+	if r.Environment == "" {
+		return "production"
+	}
+	return r.Environment
 }
 
 func deploysPath() string { return support.Path("deploys.jsonl") }
@@ -316,6 +382,13 @@ func writeDeployReceipt(r deployReceipt) {
 // readDeployReceipts returns the receipts for project (all if empty), oldest
 // first, capped to the last n (0 = all). Tolerant: malformed lines are skipped.
 func readDeployReceipts(project string, n int) []deployReceipt {
+	return readDeployReceiptsEnv(project, "", n)
+}
+
+// readDeployReceiptsEnv is readDeployReceipts with an additional optional
+// environment filter (case-insensitive against EnvironmentOrDefault, so an
+// old pre-environment receipt still matches "" or "production").
+func readDeployReceiptsEnv(project, environment string, n int) []deployReceipt {
 	data, err := os.ReadFile(deploysPath())
 	if err != nil {
 		return nil
@@ -326,9 +399,13 @@ func readDeployReceipts(project string, n int) []deployReceipt {
 		if json.Unmarshal(line, &r) != nil {
 			continue
 		}
-		if project == "" || strings.EqualFold(r.Project, project) {
-			out = append(out, r)
+		if project != "" && !strings.EqualFold(r.Project, project) {
+			continue
 		}
+		if environment != "" && !strings.EqualFold(r.EnvironmentOrDefault(), environment) {
+			continue
+		}
+		out = append(out, r)
 	}
 	if n > 0 && len(out) > n {
 		out = out[len(out)-n:]
@@ -337,14 +414,18 @@ func readDeployReceipts(project string, n int) []deployReceipt {
 }
 
 // showDeployHistory prints the recent deploy receipts for project (--json for the
-// machine-readable shape). Backs `commandem deploy <pat> --history`.
-func showDeployHistory(project string, jsonOut bool) int {
-	receipts := readDeployReceipts(project, 20)
+// machine-readable shape). Backs `commandem deploy <pat> --history [--env NAME]`.
+func showDeployHistory(project, environment string, jsonOut bool) int {
+	receipts := readDeployReceiptsEnv(project, environment, 20)
 	if jsonOut {
-		return emitJSON(map[string]any{"project": project, "deploys": receipts})
+		return emitJSON(map[string]any{"project": project, "environment": environment, "deploys": receipts})
 	}
 	if len(receipts) == 0 {
-		fmt.Printf("No deploys recorded for %s yet.\n", project)
+		if environment != "" {
+			fmt.Printf("No deploys recorded for %s (env: %s) yet.\n", project, environment)
+		} else {
+			fmt.Printf("No deploys recorded for %s yet.\n", project)
+		}
 		return 0
 	}
 	fmt.Printf("Recent deploys for %s:\n", project)
@@ -353,12 +434,18 @@ func showDeployHistory(project string, jsonOut bool) int {
 		if !r.OK {
 			mark = "[!]"
 		}
-		line := fmt.Sprintf("  %s %s  %s", mark, r.TS, r.Version)
+		line := fmt.Sprintf("  %s %s  %s  (%s)", mark, r.TS, r.Version, r.EnvironmentOrDefault())
 		if r.DurationS > 0 {
 			line += fmt.Sprintf("  (%.0fs)", r.DurationS)
 		}
 		if r.Forced {
 			line += "  forced"
+		}
+		if r.PromotedFrom != "" {
+			line += "  promoted from " + r.PromotedFrom
+		}
+		if r.RolledBackFrom != "" {
+			line += "  rolled back from " + r.RolledBackFrom
 		}
 		fmt.Println(line)
 	}
