@@ -24,42 +24,42 @@
     },
     {
       "name": "acp",
-      "short": "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
+      "short": "Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:\u003cname\u003e` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "activity",
-      "short": "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.",
+      "short": "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional \u003cpattern\u003e scopes to one project; --news-json requires an exact registered name.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "add",
       "short": "Add a project to polaris's central registry from its commandem.toml.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "adopt",
       "short": "Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "agents",
-      "short": "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template <slug>`, `--validate`, `--source <name>` (print the exact stored TOML/YAML/JSON, read-only), `--compile --engine <...>`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to <toml|yaml|json>`.",
+      "short": "List .claude/agents/*.md across registered projects; `agents \u003cproject\u003e --rename \u003cold\u003e --to \u003cnew\u003e` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete \u003cname\u003e` author one (the Agents-center backend). Agent Builder: `--templates`, `--create --template \u003cslug\u003e`, `--validate`, `--source \u003cname\u003e` (print the exact stored TOML/YAML/JSON, read-only), `--compile --engine \u003c...\u003e`, `--check`, `--import`/`--export --to managed-agents`, `--export --to managed-agents --deploy [--execute]` (originate + publish a local definition to Managed Agents), `--export --to outcome-gate` (stdout-only unreviewed manual draft), `--check-findings -` (stdin-only committed-location check), `--convert --to \u003ctoml|yaml|json\u003e`.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
     },
     {
       "name": "analyze",
-      "short": "Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against <design> = verify an implementation against its mockup.",
+      "short": "Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against \u003cdesign\u003e = verify an implementation against its mockup.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
@@ -96,7 +96,7 @@
       "name": "archive",
       "short": "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
@@ -131,7 +131,7 @@
       "name": "automations",
       "short": "Versioned triggers, schedules, effects, quota posture, and exact-revision history.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
@@ -152,21 +152,21 @@
       "name": "bisect",
       "short": "Automated git bisect run for a registered project.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "board",
       "short": "Read the cross-project message board (all, or one project's thread + what it's working on).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "brief",
       "short": "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -194,7 +194,7 @@
       "name": "chatsearch",
       "short": "Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -222,14 +222,14 @@
       "name": "codescan",
       "short": "Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "comment",
       "short": "Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -243,7 +243,7 @@
       "name": "complexity",
       "short": "Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -257,35 +257,35 @@
       "name": "config",
       "short": "List or show a project's claude config files.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "context",
       "short": "Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "context-inspect",
       "short": "Inspect the bounded, redacted context manifest captured at one model-request boundary.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "control",
       "short": "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "cost",
       "short": "Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -313,12 +313,12 @@
       "name": "deps",
       "short": "Show which registered projects depend on each other.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "design",
-      "short": "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
+      "short": "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design-\u003ecode intake; plan-only). See also: enqueue, conduct, analyze.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -327,21 +327,21 @@
       "name": "diff",
       "short": "Show uncommitted changes across all (or one) registered project(s).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "digest",
       "short": "Weekly work summary across registered projects (workbenches hidden by default).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "doctor",
       "short": "Audit registry state; --deps preflights tools and --missions migrates legacy Mission references.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -374,7 +374,7 @@
     },
     {
       "name": "exec",
-      "short": "Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> \"<cmd>\"`.",
+      "short": "Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec \u003cpattern\u003e \"\u003ccmd\u003e\"`.",
       "group": "dispatch",
       "group_title": "Dispatch",
       "takes_project": false
@@ -404,21 +404,21 @@
       "name": "gate",
       "short": "Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "gitguard",
       "short": "Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "group",
       "short": "Manage first-class project groups (named collections of projects).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -432,14 +432,14 @@
       "name": "health",
       "short": "Audit engineering hygiene across registered projects.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "history",
       "short": "Tail polaris's check transition log (history.jsonl).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -453,28 +453,28 @@
       "name": "icon",
       "short": "Set a project's avatar emoji (or --clear for the monogram).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "import",
       "short": "Bootstrap commandem from your claude history: register every project you've used claude in.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "inbox",
       "short": "Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "init",
       "short": "Scaffold a commandem.toml manifest in the current dir.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -495,21 +495,21 @@
       "name": "limits",
       "short": "Show exhaustion, near-limit preparation, and handback rules with each field's source; simulate a quota window or set scoped JSON on stdin.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "links",
       "short": "Run each project's links_check_command + report broken links (--install schedules it).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "log",
       "short": "Tail the most recent log file for a project.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -523,14 +523,14 @@
       "name": "manifest",
       "short": "Show or edit a project's commandem.toml convention fields (comment-preserving).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "mcp",
-      "short": "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), search the official MCP registry (`mcp search <query>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
+      "short": "Attach ANY MCP server to a project (`mcp add|ls|rm \u003cproject\u003e`), search the official MCP registry (`mcp search \u003cquery\u003e`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
@@ -544,14 +544,14 @@
       "name": "metrics",
       "short": "Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "migrate",
       "short": "Import beacon's project registry into polaris's.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -565,14 +565,14 @@
       "name": "monitor",
       "short": "HTTP health checks against projects with health_url configured.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "new",
       "short": "Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -586,21 +586,21 @@
       "name": "node",
       "short": "Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "notes",
       "short": "Per-project scratchpad: append, show, or clear timestamped notes.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "notify",
       "short": "Watch the attention bucket and send macOS notifications.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
@@ -614,14 +614,14 @@
       "name": "observe",
       "short": "Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "onboard",
       "short": "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -649,28 +649,28 @@
       "name": "pair",
       "short": "Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "persona",
       "short": "Security personas: bundle directives + policy floor + autonomy into one posture.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "plan",
       "short": "Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "plugins",
       "short": "List installed plugins, or browse/install/publish community plugins via a registry.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
@@ -705,28 +705,28 @@
       "name": "pressure",
       "short": "Machine compute pressure: load, memory, heaviest processes (attributed to projects). The \"why is it laggy?\" answer.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "privacy",
       "short": "Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "projects",
       "short": "List all projects in polaris's registry.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "provider",
       "short": "Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -754,21 +754,21 @@
       "name": "recipe",
       "short": "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "redact",
-      "short": "Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.",
+      "short": "Mask likely secrets (API keys, tokens, private keys) in stdin -\u003e stdout.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "registry",
       "short": "Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -796,28 +796,28 @@
       "name": "remove",
       "short": "Un-track a project from polaris's registry (in-repo commandem.toml kept).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "rename",
       "short": "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "replay",
       "short": "Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "repos",
       "short": "Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -838,7 +838,7 @@
       "name": "reviews",
       "short": "Show GitHub PRs awaiting your review across all (or one) registered project(s).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -852,12 +852,12 @@
       "name": "roadmap",
       "short": "Show or edit a project's roadmap: its Campaigns and the Missions that support them.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "roles",
-      "short": "Show or set role bindings and task preferences (manifest > global > default).",
+      "short": "Show or set role bindings and task preferences (manifest \u003e global \u003e default).",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -894,28 +894,28 @@
       "name": "scan",
       "short": "Scan a directory tree for git repos and register them in bulk.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "screenshots",
       "short": "List recent screenshots, or --watch for new ones to analyze.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "search",
       "short": "git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "sessions",
       "short": "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -927,7 +927,7 @@
     },
     {
       "name": "skills",
-      "short": "List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
+      "short": "List .claude/skills across projects + user level; `skills new \u003cname\u003e [\u003cpattern\u003e]` scaffolds a SKILL.md + eval.toml; `skills install \u003cname|dir|proj:name\u003e` installs a builtin/published/fleet skill; `skills search`/`skills publish \u003cdir\u003e` use the marketplace.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
@@ -936,14 +936,14 @@
       "name": "slack",
       "short": "Post attention-bucket changes to Slack via Incoming Webhook.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "smartgroup",
-      "short": "Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead>2) every shell renders as a sidebar section.",
+      "short": "Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead\u003e2) every shell renders as a sidebar section.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -957,28 +957,28 @@
       "name": "stalled",
       "short": "List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "stash",
       "short": "Show git stashes across all (or one) registered project(s).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "stats",
       "short": "Per-project stats: messages, tokens, git commits/files.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "status",
       "short": "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -1006,7 +1006,7 @@
       "name": "stream",
       "short": "Long-lived NDJSON stream of status snapshots + attention deltas.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -1027,28 +1027,28 @@
       "name": "sync",
       "short": "Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "sync-state",
       "short": "Sync commandem state across machines via iCloud Drive.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "tag",
       "short": "Edit a project's tags in the registry index.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "tags",
       "short": "List all tags in use across registered projects with counts.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
@@ -1062,28 +1062,28 @@
       "name": "theme",
       "short": "Full-palette theme engine: import a VS Code theme .json; the app applies it.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {
       "name": "time",
       "short": "Estimated time per project from git commit clustering.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "tokens",
       "short": "Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "trace",
       "short": "Trace one provider-owned session with explicit message, tool, and result fidelity.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
@@ -1097,14 +1097,14 @@
       "name": "triggers",
       "short": "Declarative reactions to attention events (notify/slack/enqueue; dry-run unless --watch).",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "ui",
       "short": "Interactive terminal UI (SSH-friendly); live status + dispatch.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -1118,7 +1118,7 @@
       "name": "usage",
       "short": "Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
@@ -1132,56 +1132,56 @@
       "name": "vscode",
       "short": "Scaffold .vscode/tasks.json with polaris/claude tasks.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "vulns",
       "short": "Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention (--install schedules it).",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "waste",
       "short": "Flag Claude sessions with model-tier overspend (model OUTRANKS what the router would pick) or a low cache-hit rate (below what the session's turn count should plausibly achieve). Observation-only; high-confidence by default, --all adds medium. See `tokens`/`route`.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": true
     },
     {
       "name": "web",
       "short": "Serve a mobile-responsive web dashboard for project status and dispatch.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "webhook",
       "short": "Receive GitHub webhook POSTs and invalidate project cache on events.",
       "group": "channels",
-      "group_title": "Channels & servers",
+      "group_title": "Channels \u0026 servers",
       "takes_project": false
     },
     {
       "name": "week",
       "short": "One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
       "group": "status",
-      "group_title": "Status & observation",
+      "group_title": "Status \u0026 observation",
       "takes_project": false
     },
     {
       "name": "workbench",
       "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": true
     },
     {
       "name": "workspace",
       "short": "Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     }
   ]

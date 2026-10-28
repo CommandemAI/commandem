@@ -1,14 +1,16 @@
-Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
+Manage declared custom ACP (Agent Client Protocol) CLI profiles: ls|add|rm; ls --presets lists passive launch recipes. A saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and `open` (acp_agents.toml; see docs/acp-agents.md).
 
 Usage:
   commandem acp [flags]
 
 Flags:
       --arg stringArray           Launch flag appended verbatim on every turn, e.g. --acp (repeatable, add).
-      --command string            Absolute path, or a bare name resolved via PATH -- never a shell expression (required, add).
-      --egress-host stringArray   Egress allow-list entry, exact host or a leading "." domain suffix (repeatable, add; sandbox=confined only, empty denies all network).
+      --command string            Absolute path, or a bare name resolved via PATH -- never a shell expression (required without --preset, add).
+      --egress-host stringArray   Egress allow-list entry, exact host or a leading "." domain suffix (repeatable, add; sandbox=confined only, empty permits no proxy destinations; loopback remains reachable).
       --env stringArray           Extra NON-SECRET environment entry key=value, merged over the inherited env (repeatable, add; a credential belongs in the CLI's own login/API-key storage, never here).
   -h, --help                      help for acp
       --json                      Emit a JSON object.
       --label string              Display label shown in notices and acp ls (add; defaults to the name).
+      --preset string             Launch recipe: cursor, copilot or opencode (add); requires explicit --sandbox, conflicts with --command/--arg.
+      --presets                   List passive ACP launch recipes instead of saved profiles (ls); no executable probes or native qualification.
       --sandbox string            Sandbox posture: confined (Commandem's seatbelt write+network confinement) or none (fully disclosed, unconfined) -- required, no default (add).
