@@ -202,4 +202,31 @@ func printMatrixUsefulnessSummary(w io.Writer, report matrixlearning.UsefulnessI
 		c := report.Counts
 		fmt.Fprintf(w, "observations=%d useful=%d distracting=%d stale=%d scopes=%d rerated_scopes=%d\n", c.RetainedObservations, c.Useful, c.Distracting, c.Stale, c.DistinctScopes, c.ReratedScopes)
 	}
+	// Surface the same diagnostic fields the JSON payload already carries
+	// (matrixlearning.UsefulnessInspection) so a human reading `sessions
+	// --learning-status` can see WHY a status is busy/incomplete, or that
+	// quality-filtered entries were dropped, without re-running --json.
+	// Zero/absent values are omitted rather than printed as noise.
+	var diagnostics []string
+	if report.Reason != "" {
+		diagnostics = append(diagnostics, "reason="+report.Reason)
+	}
+	if report.InvalidRecords != 0 {
+		diagnostics = append(diagnostics, fmt.Sprintf("invalid_records=%d", report.InvalidRecords))
+	}
+	if report.UnsafeEntries != 0 {
+		diagnostics = append(diagnostics, fmt.Sprintf("unsafe_entries=%d", report.UnsafeEntries))
+	}
+	if report.PendingEntries != 0 {
+		diagnostics = append(diagnostics, fmt.Sprintf("pending_entries=%d", report.PendingEntries))
+	}
+	if report.OtherEntries != 0 {
+		diagnostics = append(diagnostics, fmt.Sprintf("other_entries=%d", report.OtherEntries))
+	}
+	if report.QuarantineEntries != 0 {
+		diagnostics = append(diagnostics, fmt.Sprintf("quarantine_entries=%d", report.QuarantineEntries))
+	}
+	if len(diagnostics) > 0 {
+		fmt.Fprintln(w, strings.Join(diagnostics, " "))
+	}
 }
