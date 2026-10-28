@@ -359,6 +359,25 @@ func TestReadChatTransportAttachDescriptor(t *testing.T) {
 // first attacher back-to-back with no synchronous wait of its own, so the
 // attacher must retry until the host finishes publishing descriptor.json
 // rather than erroring on the very first, likely-too-early, read.
+//
+// The late publish below writes via a tmp-file + rename, mirroring how
+// publishChatTransportDescriptorWithControl actually makes descriptor.json
+// visible (write-to-temp, fsync, close, then one atomic directory-entry
+// operation). A plain os.WriteFile to the final path was tried here first
+// and is NOT equivalent: open+truncate+write is two-plus syscalls, so a
+// concurrent poller that opens the path between the truncate and the write
+// completing observes a torn (empty/partial) file -- confirmed by a
+// standalone repro (os.WriteFile raced against a concurrent reader tore
+// ~10% of 2000 iterations; the same repro against a tmp+rename publish
+// never tore in 2000 iterations) and by this test itself flaking 3/200 on
+// an unmodified tree with "chat transport descriptor is not valid JSON:
+// unexpected end of JSON input" -- the exact torn-read signature, not a
+// real product bug: awaitChatTransportAttachDescriptor correctly keeps
+// retrying on os.ErrNotExist (the file doesn't exist yet) and correctly
+// stops retrying on a JSON parse error (a stable corrupt descriptor must
+// stay a terminal error, not something the attacher waits out) -- it was
+// this test's unrealistic non-atomic publish producing a transient state
+// the real host never produces.
 func TestAwaitChatTransportAttachDescriptorRetriesUntilPublished(t *testing.T) {
 	dir := t.TempDir()
 	done := make(chan error, 1)
@@ -368,7 +387,23 @@ func TestAwaitChatTransportAttachDescriptorRetriesUntilPublished(t *testing.T) {
 	}()
 	time.Sleep(80 * time.Millisecond) // give it a couple of failed polls first
 	body := `{"protocol_version":1,"transport":"unix-v1","descriptor":{"socket_path":"/tmp/x.sock"}}`
-	if err := os.WriteFile(filepath.Join(dir, chatTransportDescriptorName), []byte(body), 0600); err != nil {
+	finalPath := filepath.Join(dir, chatTransportDescriptorName)
+	tmp, err := os.CreateTemp(dir, ".descriptor-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tmp.Write([]byte(body)); err != nil {
+		tmp.Close()
+		t.Fatal(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		t.Fatal(err)
+	}
+	if err := tmp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp.Name(), finalPath); err != nil {
 		t.Fatal(err)
 	}
 	select {
