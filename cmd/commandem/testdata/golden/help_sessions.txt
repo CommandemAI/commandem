@@ -9,6 +9,7 @@ Flags:
       --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed.
       --all-accounts          List sessions across every configured account profile.
       --analyze               With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).
+      --before string         With --page: opaque continuation returned by the preceding page; omitted loads the recent page.
       --cached                With --graph --all: return the last compatible Matrix index without scanning providers.
       --capture-status        Inspect retained Matrix capture metadata without writing; optional project checks its recorder opt-in only.
       --cross-provider        With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs.
@@ -25,6 +26,7 @@ Flags:
       --ledger                Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.
   -n, --limit string          Limit: sessions listed, or turns shown with --view (0 = sensible default). (default "0")
       --model string          With --analyze: LLM provider (claude|gemini|openai|local|auto). (default "auto")
+      --page                  With --view --json --agent codex and an exact --session: load one local display-history page without a model turn.
       --rollback-learning     Deactivate the learned Matrix scorer; deterministic edges remain intact.
       --same-model            With --label: pair records the same historical model.
       --score float           With --label: deterministic similarity shown when judged (0..1).

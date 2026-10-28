@@ -63,6 +63,9 @@ struct StreamScrollDriver: View {
     // Optional + defaulted nil so a fixture/preview that never wires one keeps
     // compiling; nil just skips the extra bounded reassert below.
     var scrollHandle: FallbackScrollHandle? = nil
+    // Default nil keeps existing fixture callers unchanged. The real fallback
+    // passes one reference from its FIRST mount, before source paging is ready.
+    var historyNavigation: ChatHistoryNavigationGate? = nil
 
     @State private var throttle = ScrollThrottle()
 
@@ -91,6 +94,13 @@ struct StreamScrollDriver: View {
         // below it -- see TranscriptDoc.hasPendingOptionSelection.
         guard autoScrollMode.followsActivity(wasAtBottom: atBottom),
               !TranscriptDoc.hasPendingOptionSelection else { return }
+        let navigation = historyNavigation
+        let navigationLease = navigation?.capture()
+        guard navigation == nil || navigationLease != nil else { return }
+        let canDeliver: () -> Bool = {
+            guard let navigation else { return true }
+            return navigationLease.map(navigation.permits) == true
+        }
         let now = Date()
         guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
         throttle.last = now
@@ -107,7 +117,7 @@ struct StreamScrollDriver: View {
         // path is already throttled to <=4x/s, so it is one extra scrollTo per
         // accepted follow, not per token.
         DispatchQueue.main.async {
-            guard ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom),
+            guard canDeliver(), ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom),
                   !TranscriptDoc.hasPendingOptionSelection else { return }
             AutoScrollLiveProbe.traceAutomaticFollow("stream-reassert-\(id)") {
                 proxy.scrollTo(id, anchor: .bottom)
@@ -123,7 +133,7 @@ struct StreamScrollDriver: View {
         // which already has its own bounded cadence and a different target.
         if id == "chatBottom", let handle = scrollHandle {
             FallbackScrollConverge.schedule(handle) {
-                ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom)
+                canDeliver() && ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom)
                     && !TranscriptDoc.hasPendingOptionSelection
             }
         }
