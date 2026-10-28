@@ -4,6 +4,7 @@ Usage:
   commandem monitor [pattern] [flags]
 
 Flags:
+      --env string        Scope to one named [[environment]] (a project declaring none is unaffected).
   -h, --help              help for monitor
       --history           Show recent check history for the matched project.
       --interval string   Polling interval for --watch (floor 5s). (default "60s")

@@ -89,6 +89,13 @@ type Preferences struct {
 	// time. The rate-limit guard still refuses a cadence that would overrun the
 	// shared gh budget. focus_window is the sibling duration-pref pattern.
 	RoadmapSyncPollInterval string `json:"roadmap_sync_poll_interval,omitempty" toml:"roadmap_sync_poll_interval,omitempty"`
+	// PromoteWindowDefault is the MACHINE-WIDE fallback for how long a
+	// successful staging deploy stays eligible to `deploy --promote
+	// A->B` FROM (a Go duration like "24h"), when the source environment
+	// has no PER-ENVIRONMENT promote_window of its own in commandem.toml
+	// (registry.Environment.PromoteWindow always wins over this). Empty
+	// means the built-in 24h. Owner decision 2026-10-28.
+	PromoteWindowDefault string `json:"promote_window_default,omitempty" toml:"promote_window_default,omitempty"`
 	// ChatResumePick decides WHICH conversation `@latest` reopens.
 	//
 	//   "commandem" (default) -- the session commandem itself last ran for
@@ -618,6 +625,11 @@ func validatePreferences(p Preferences) error {
 			return fmt.Errorf("invalid roadmap_sync_poll_interval %q (want a positive Go duration like 45m or 1h)", p.RoadmapSyncPollInterval)
 		}
 	}
+	if p.PromoteWindowDefault != "" {
+		if d, err := time.ParseDuration(p.PromoteWindowDefault); err != nil || d <= 0 {
+			return fmt.Errorf("invalid promote_window_default %q (want a positive Go duration like 24h or 48h)", p.PromoteWindowDefault)
+		}
+	}
 	if p.SnoozeDuration != "" {
 		if d, err := time.ParseDuration(p.SnoozeDuration); err != nil || d <= 0 {
 			return fmt.Errorf("invalid snooze_duration %q (want a positive Go duration like 24h or 4h)", p.SnoozeDuration)
@@ -771,6 +783,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setInt("plan_human_hours_week", p.PlanHumanHoursWeek, cur.PlanHumanHoursWeek)
 	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
 	setStr("roadmap_sync_poll_interval", p.RoadmapSyncPollInterval, cur.RoadmapSyncPollInterval)
+	setStr("promote_window_default", p.PromoteWindowDefault, cur.PromoteWindowDefault)
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
