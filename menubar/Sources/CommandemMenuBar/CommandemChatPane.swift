@@ -679,18 +679,6 @@ struct ChatPaneView: View {
             target: $agentSetupTarget, model: model)
     }
 
-    @ViewBuilder private var agentSetupFirstChat: some View {
-        let expected = agentSetupContext
-        let epoch = agentSetupEpoch
-        if !chat.hasMessages && !chat.loading && !chat.busy
-            && dismissedAgentSetup != expected.invitation {
-            AgentSetupFirstChatCard(
-                provider: expected.provider,
-                onSetup: { openAgentSetup(expected: expected, epoch: epoch) },
-                onLater: { dismissedAgentSetup = expected.invitation })
-        }
-    }
-
     /// Native menus can retain a closure after this view has rebound. Check
     /// live bindings/state before capturing the immutable presentation target.
     /// The scope witness comes from the presenter, never the old closure's
@@ -711,7 +699,7 @@ struct ChatPaneView: View {
 
     /// Neutral navigation: lastError alone does not prove an auth failure or
     /// identify its Profile. This action manages the current active selection.
-    private func ordinaryChatError(_ error: String) -> some View {
+    private func ordinaryChatError(_ error: String, canAct: @escaping () -> Bool = { true }) -> some View {
         let expected = agentSetupContext
         let epoch = agentSetupEpoch
         return VStack(alignment: .leading, spacing: Space.sm) {
@@ -719,10 +707,13 @@ struct ChatPaneView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Chat error: \(error)")
             HStack(spacing: Space.sm) {
-                Button("Agent setup…") { openAgentSetup(expected: expected, epoch: epoch) }
+                Button("Agent setup…") {
+                    guard canAct() else { return }
+                    openAgentSetup(expected: expected, epoch: epoch)
+                }
                     .accessibilityIdentifier("chat.agent-setup")
                     .help("Manage the currently selected agent and active Profile. This does not retry the failed request.")
-                Button("Reconnect") { reconnectChat() }
+                Button("Reconnect") { guard canAct() else { return }; reconnectChat() }
                     .help("Restart the chat session, resuming the latest conversation")
             }
             .font(.caption)
@@ -898,8 +889,450 @@ struct ChatPaneView: View {
         .help("Find in conversation (⌘F)")
     }
 
+    // Source reads retain the legacy exclusive recovery chain; this does not
+    // make previously masked recovery actions eligible.
+    private var noticeHeaderSources: [ChatNoticeHeaderEligibility.Source] {
+        // Preserve the legacy chain's Observation reads: lower error/generic
+        // sources and headroom remain unread while an earlier state masks them.
+        // Quota presence was already read independently by the headroom gate.
+        let headerHasReconnect = chat.reconnectStatus != nil
+        let headerHasLimitResume = !headerHasReconnect && chat.limitResumeController?.pending != nil
+        let headerHasQuotaHold = !headerHasLimitResume && chat.quotaHold != nil
+        let headerHasError = !headerHasReconnect && !headerHasLimitResume && !headerHasQuotaHold && chat.lastError != nil
+        let headerHasGeneric = !headerHasReconnect && !headerHasLimitResume && !headerHasQuotaHold
+            && !headerHasError && chat.paneNoticeOccurrence != nil
+        let headerHasHeadroom = !headerHasQuotaHold && !headerHasLimitResume
+            && (chat.rateLimit.map { $0.severity != .silent } ?? false)
+        return ChatNoticeHeaderEligibility.legacySources(.init(
+            flaggedRefusal: chat.flaggedTurn != nil,
+            restoredUnsent: !chat.restoredUnsent.isEmpty,
+            interrupted: chat.interruptedNotice,
+            pendingPeerNote: chat.pendingAnnounceNote != nil,
+            privacyIssue: chat.privacyIssue != nil,
+            privacyOverride: chat.privacyOverrideUse != nil,
+            reconnect: headerHasReconnect,
+            limitResume: headerHasLimitResume,
+            quotaHold: headerHasQuotaHold,
+            error: headerHasError,
+            generic: headerHasGeneric,
+            headroom: headerHasHeadroom,
+            vscode: model.projects.first(where: { $0.name == project })?.vscodeOpen == true))
+    }
+
+    /// The row shapes only a short headline; original full text stays in Details.
+    private func noticeHeadline(_ text: String) -> String {
+        let prefix = text.prefix(161)
+        let headline = String(prefix.prefix(160)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return headline + (prefix.count > 160 ? "…" : "")
+    }
+
+    private var noticeSetupIsEligible: Bool {
+        let expected = agentSetupContext
+        return !chat.hasMessages && !chat.loading && !chat.busy
+            && dismissedAgentSetup != expected.invitation
+    }
+
+    /// Length-delimited in-memory identity, never raw notice text or a hash.
+    /// Invitation owner intentionally excludes process generation/path discovery.
+    private func noticeOwnerKey(_ context: ChatAgentSetupContext) -> String {
+        [context.provider, context.profile, context.scopeKey, context.ownerID]
+            .map { "\($0.utf8.count):\($0)" }.joined()
+    }
+
+    private func noticeSetupID(_ context: ChatAgentSetupContext) -> String {
+        "setup:" + noticeOwnerKey(context)
+    }
+
+    private func noticeRevisionKind(_ source: ChatNoticeHeaderEligibility.Source)
+        -> ChatNoticeOccurrenceRevisions.Kind? {
+        switch source {
+        case .flaggedRefusal: return .flaggedTurn
+        case .restoredUnsent: return .restoredUnsent
+        case .interrupted: return .interrupted
+        case .pendingPeerNote: return .pendingAnnounceNote
+        case .reconnect: return .reconnect
+        case .quotaHold: return .quotaHold
+        case .error: return .lastError
+        case .headroom: return .rateLimit
+        case .privacyIssue, .privacyOverride, .generic, .vscode, .limitResume: return nil
+        }
+    }
+
+    private func noticeID(_ source: ChatNoticeHeaderEligibility.Source,
+                          context: ChatAgentSetupContext) -> String {
+        let prefix = noticeOwnerKey(context) + ":generation:\(context.generation):"
+        if let kind = noticeRevisionKind(source) {
+            if let stamp = chat.noticeOccurrenceRevisions.current(kind) {
+                return prefix + "revision:\(kind.rawValue):\(stamp.revision)"
+            }
+            // Preserve source visibility even if an identity cannot be minted.
+            // All business callbacks refuse this unsupported token below.
+            return prefix + "unsupported-revision:\(kind.rawValue)"
+        }
+        switch source {
+        case .privacyIssue:
+            return prefix + "privacy-issue:" + (chat.privacyIssue?.id.uuidString ?? "absent")
+        case .privacyOverride:
+            return prefix + "privacy-override:" + (chat.privacyOverrideUse?.id ?? "absent")
+        case .generic:
+            return prefix + "information:" + (chat.paneNoticeOccurrence?.id.uuidString ?? "absent")
+        case .limitResume:
+            // ChatLimitResumeController.Pending.episode is already a stable
+            // per-resume-attempt identity; enrichment (a phase transition
+            // like staging -> cancelling) does not need a new identity, the
+            // same "enrichment never rotates identity" contract the revision
+            // system holds elsewhere.
+            return prefix + "limit-resume:" + (chat.limitResumeController?.pending?.episode ?? "absent")
+        case .vscode:
+            // Source-only episode: observed false removes the item and the
+            // reducer forgets its hidden ID. An unobserved false/true edge
+            // cannot be reconstructed from the existing boolean source.
+            return noticeOwnerKey(context) + ":vscode"
+        default: return prefix + "unsupported-source"
+        }
+    }
+
+    private func noticeItems(sources: [ChatNoticeHeaderEligibility.Source],
+                             context: ChatAgentSetupContext) -> [ChatNoticeItem] {
+        var result: [ChatNoticeItem] = sources.map { source in
+            let id = noticeID(source, context: context)
+            var item: ChatNoticeItem
+            switch source {
+            case .flaggedRefusal:
+                item = .init(id: id, kind: .flaggedTurn,
+                    title: "\(ChatAgentPrefs.label(chatAgent)) declined a turn",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .restoredUnsent:
+                item = .init(id: id, kind: .restoredUnsent,
+                    title: "\(chat.restoredUnsent.count) messages unsent from before quit",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .interrupted:
+                item = .init(id: id, kind: .interrupted,
+                    title: "A previous chat may have been interrupted",
+                    primaryActionTitle: "Continue", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .pendingPeerNote:
+                item = .init(id: id, kind: .peerNote, title: "A staged note is ready",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .privacyIssue:
+                item = .init(id: id, kind: .privacyIssue, title: "Privacy needs your attention",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .privacyOverride:
+                item = .init(id: id, kind: .privacyOverride,
+                    title: "Project privacy override", hasDetails: true)
+            case .reconnect:
+                item = .init(id: id, kind: .reconnect, title: "Connection lost. Reconnecting…",
+                    primaryActionTitle: "Retry now", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .limitResume:
+                item = .init(id: id, kind: .limitResume, title: "Resume after this usage limit",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .quotaHold:
+                item = .init(id: id, kind: .quotaHold,
+                    title: "\(ChatAgentPrefs.label(chatAgent)) usage limit",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .error:
+                let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
+                item = .init(id: id, kind: capacity ? .modelCapacity : .chatError,
+                    title: capacity ? "Model temporarily at capacity" : "Chat needs your attention",
+                    primaryActionTitle: "Review", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            case .generic:
+                item = .init(id: id, kind: .information,
+                    title: noticeHeadline(chat.paneNoticeOccurrence?.text ?? "Chat notice"), hasDetails: true)
+            case .headroom:
+                item = .init(id: id, kind: .headroom, title: "Usage needs your attention",
+                    hasDetails: true)
+            case .vscode:
+                item = .init(id: id, kind: .editorSession, title: "Project is open in VS Code",
+                    primaryActionTitle: "View sessions", hasDetails: true,
+                    hasAvailableDetailAction: true)
+            }
+            item.primaryOpensDetails = item.primaryActionTitle == "Review"
+            if let kind = noticeRevisionKind(source),
+               chat.noticeOccurrenceRevisions.current(kind) == nil {
+                item.primaryActionEnabled = false
+                item.hasAvailableDetailAction = false
+                item.dismissible = false
+            }
+            return item
+        }
+        if noticeSetupIsEligible {
+            result.append(.init(id: noticeSetupID(context), kind: .firstChatSetup,
+                title: "Set up \(ChatAgentPrefs.label(context.provider)) for this chat",
+                primaryActionTitle: "Set up", hasDetails: true,
+                hasAvailableDetailAction: true))
+        }
+        return result
+    }
+
+    /// @State-backed presenter values are the installed-host witness. In
+    /// particular, onDisappear clears liveContext and advances epoch; retaining
+    /// a captured old chat object cannot pass these guards on its own.
+    private func noticeOwnerIsCurrent(_ owner: String,
+        expected: ChatAgentSetupContext, epoch: UInt64) -> Bool {
+        agentSetupEpoch == epoch && agentSetupLiveContext == expected
+            && agentSetupContext == expected && owner == noticeOwnerKey(expected)
+    }
+
+    private func noticePresentationIsCurrent(_ owner: String, id: String,
+        expected: ChatAgentSetupContext, epoch: UInt64) -> Bool {
+        guard noticeOwnerIsCurrent(owner, expected: expected, epoch: epoch) else { return false }
+        if id == noticeSetupID(expected) { return noticeSetupIsEligible }
+        return noticeHeaderSources.contains { noticeID($0, context: expected) == id }
+    }
+
+    private func noticeActionIsCurrent(_ owner: String, id: String,
+        expected: ChatAgentSetupContext, epoch: UInt64) -> Bool {
+        guard noticePresentationIsCurrent(owner, id: id, expected: expected, epoch: epoch) else { return false }
+        if id == noticeSetupID(expected) { return true }
+        guard let source = noticeHeaderSources.first(where: {
+            noticeID($0, context: expected) == id
+        }) else { return false }
+        if let kind = noticeRevisionKind(source) {
+            return chat.noticeOccurrenceRevisions.current(kind) != nil
+        }
+        return true
+    }
+
+    private func performNoticePrimary(_ owner: String, id: String,
+        expected: ChatAgentSetupContext, epoch: UInt64) {
+        guard noticeActionIsCurrent(owner, id: id, expected: expected, epoch: epoch) else { return }
+        if id == noticeSetupID(expected) {
+            openAgentSetup(expected: expected, epoch: epoch)
+            return
+        }
+        guard let source = noticeHeaderSources.first(where: {
+            noticeID($0, context: expected) == id
+        }) else { return }
+        switch source {
+        case .interrupted: chat.continueFromInterruption()
+        case .reconnect: chat.retryReconnectNow()
+        case .vscode: pick = .auto
+        default: break // Review actions open lazy Details in the shared row.
+        }
+    }
+
+    @ViewBuilder private func currentNoticeDetails(_ owner: String, id: String,
+        expected: ChatAgentSetupContext, epoch: UInt64) -> some View {
+        if noticePresentationIsCurrent(owner, id: id, expected: expected, epoch: epoch) {
+            if id == noticeSetupID(expected) {
+                AgentSetupFirstChatCard(provider: expected.provider,
+                    onSetup: {
+                        guard noticeActionIsCurrent(owner, id: id, expected: expected, epoch: epoch) else { return }
+                        openAgentSetup(expected: expected, epoch: epoch)
+                    }, onLater: {
+                        guard noticeActionIsCurrent(owner, id: id, expected: expected, epoch: epoch) else { return }
+                        dismissedAgentSetup = expected.invitation
+                    })
+            } else if let source = noticeHeaderSources.first(where: {
+                noticeID($0, context: expected) == id
+            }) {
+                noticeDetails(for: source, canAct: {
+                    noticeActionIsCurrent(owner, id: id, expected: expected, epoch: epoch)
+                })
+            }
+        }
+    }
+
+    // Lazy source-specific original rows. The caller MUST separately resolve
+    // captured owner + occurrence against its current installed owner before
+    // requesting this builder. Every business callback also validates at click time.
+    // This helper itself adds no identity, dismissal, routing or source lifetime.
+    @ViewBuilder
+    private func noticeDetails(for source: ChatNoticeHeaderEligibility.Source,
+                       canAct: @escaping () -> Bool) -> some View {
+        if source == .flaggedRefusal, let flagged = chat.flaggedTurn {
+            flaggedBanner(flagged, canAct: canAct)
+        }
+
+        if source == .restoredUnsent, !chat.restoredUnsent.isEmpty {
+            ChatRestoredUnsentBanner(
+                items: chat.restoredUnsent,
+                onSend: {
+                    guard canAct() else { return }
+                    leaveSavedHistoryForOwnSend()
+                    chat.sendRestoredUnsent()
+                },
+                onDiscard: { guard canAct() else { return }; chat.discardRestoredUnsent() })
+        }
+
+        if source == .interrupted, chat.interruptedNotice {
+            ChatInterruptedBanner(
+                onContinue: { guard canAct() else { return }; chat.continueFromInterruption() },
+                onDismiss: { guard canAct() else { return }; chat.dismissInterruptedNotice() })
+        }
+
+        if source == .pendingPeerNote, let note = chat.pendingAnnounceNote {
+            PendingAnnounceCard(
+                note: note,
+                onSend: { guard canAct() else { return }; sendPendingAnnounceNote(note) },
+                onDiscard: { guard canAct() else { return }; chat.pendingAnnounceNote = nil })
+        }
+
+        if source == .privacyIssue, let issue = chat.privacyIssue {
+            ChatPrivacyIssueBanner(
+                issue: issue,
+                onSettings: { guard canAct() else { return }; model.openSettings(.security) },
+                onDismiss: { guard canAct() else { return }; chat.dismissPrivacyIssue(id: issue.id) },
+                onStartOwnerSession: { guard canAct() else { return }; chat.startProjectPrivacyOwnerSession() },
+                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession)
+                .equatable()
+        }
+
+        if source == .privacyOverride, let use = chat.privacyOverrideUse {
+            ChatPrivacyOverrideBanner(use: use,
+                onDismiss: { guard canAct() else { return }; chat.dismissPrivacyOverrideUse(id: use.id) })
+                .equatable()
+        }
+
+        if source == .reconnect, let reconnect = chat.reconnectStatus {
+            // A Transient network failure (DNS/connection/timeout/5xx) is
+            // being recovered without tearing down this pane's process --
+            // see ChatReconnectingBanner's doc comment. Checked before
+            // quotaHold/lastError: a network blip and a provider quota
+            // limit are different failure classes with different
+            // recoveries, and this one is actively in progress, not an
+            // error to dismiss.
+            ChatReconnectingBanner(
+                status: reconnect,
+                onRetryNow: { guard canAct() else { return }; chat.retryReconnectNow() },
+                onCancel: { guard canAct() else { return }; chat.stop() })
+                .equatable()
+        }
+
+        if source == .limitResume, chat.reconnectStatus == nil,
+           let pending = chat.limitResumeController?.pending {
+            ChatLimitResumeCard(pending: pending,
+                onCancel: { guard canAct() else { return }; chat.cancelLimitResume() },
+                onDisableForTab: {
+                    guard canAct() else { return }
+                    chat.cancelLimitResume(disableForTab: true)
+                })
+                .equatable()
+        }
+
+        if source == .quotaHold, chat.reconnectStatus == nil,
+           chat.limitResumeController?.pending == nil, let hold = chat.quotaHold {
+            let merge = chat.heldBurstMerge
+            ChatQuotaHoldBanner(
+                hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent,
+                window: chat.rateLimit?.type, now: Date(),
+                combineCount: chat.pendingImages.isEmpty
+                    && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
+                resumeDetail: chat.limitResumeHoldDetail,
+                onSendAtReset: { guard canAct() else { return }; chat.armSendAtReset($0) },
+                onCombine: { guard canAct() else { return }; beginHeldBurstPreview() },
+                onSendNow: {
+                    guard canAct() else { return }
+                    cancelHeldBurstPreview(keepSeparate: true)
+                    chat.releaseQuotaHold(dispatch: true)
+                },
+                onSwitchAgent: { agent in
+                    guard canAct() else { return }
+                    // The agent binding change restarts the session (the
+                    // chatKey .task); the held messages ride the new one.
+                    chat.prepareHeldDispatchAfterSwitch()
+                    chatAgent = agent
+                },
+                onDismiss: { guard canAct() else { return }; chat.releaseQuotaHold(dispatch: false) })
+        }
+
+        if source == .error, chat.reconnectStatus == nil, chat.quotaHold == nil, let err = chat.lastError {
+            if ChatCapacityError.isModelCapacity(err) {
+                ChatModelCapacityBanner(
+                    detail: err,
+                    alternatives: models.filter { $0 != chatModel },
+                    agent: chatAgent,
+                    onRetry: { guard canAct() else { return }; retryAfterModelCapacity(on: $0) },
+                    onReconnect: { guard canAct() else { return }; reconnectChat() })
+            } else {
+                ordinaryChatError(err, canAct: canAct)
+            }
+        }
+
+        if source == .generic, chat.reconnectStatus == nil, chat.quotaHold == nil, chat.lastError == nil,
+           let n = chat.paneNoticeOccurrence {
+            ChatNoticeBanner(notice: n, onDismiss: { guard canAct() else { return }; chat.dismissNotice(n) })
+                .equatable()
+        }
+
+        if source == .headroom, chat.quotaHold == nil, let rl = chat.rateLimit, rl.severity != .silent {
+            let window = humanRateWindow(rl.type)
+            let resetStr: String = rl.resetsAt.map {
+                " · resets \(formatRateReset($0))"
+            } ?? ""
+            // Real % for THIS exact window from `commandem statusline`
+            // (Claude's own /usage), when harvested -- the concrete "how
+            // close am I" number, not just "approaching".
+            let pct: Int? = {
+                let up: Double?
+                switch rl.type {
+                case "five_hour": up = usage?.real?.fiveHour?.usedPercentage
+                case "seven_day": up = usage?.real?.sevenDay?.usedPercentage
+                case "seven_day_opus", "seven_day_oauth_opus": up = usage?.real?.sevenDayOpus?.usedPercentage
+                case "seven_day_sonnet": up = usage?.real?.sevenDaySonnet?.usedPercentage
+                default: up = usage?.real?.sevenDay?.usedPercentage
+                }
+                return up.map { Int($0.rounded()) }
+            }()
+            let pctPrefix: String = pct.map { "\($0)% of " } ?? ""
+            let banner = Self.rateLimitBanner(severity: rl.severity,
+                                              pctPrefix: pctPrefix,
+                                              hasPct: pct != nil,
+                                              window: window,
+                                              resetStr: resetStr)
+            let icon: String = banner.icon
+            let label: String = banner.label
+            let color: Color = banner.color
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .accessibilityHidden(true)
+                Text(label)
+            }
+            .font(.caption)
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.sm)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(label)
+        }
+
+        if source == .vscode, let proj = model.projects.first(where: { $0.name == project }),
+           proj.vscodeOpen == true {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .accessibilityHidden(true)
+                Text("Open in VS Code. A \(ChatAgentPrefs.label(chatAgent)) session there may edit the same files.")
+                Spacer()
+                Button("View sessions") {
+                    guard canAct() else { return }
+                    pick = .auto
+                }
+                .font(.caption)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+            .background(Color.blue.opacity(0.08))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Project is open in VS Code. A \(ChatAgentPrefs.label(chatAgent)) session there may edit the same files.")
+        }
+    }
+
+
     var body: some View {
         let _ = RenderWatch.tick("ChatPaneView[\(project)]")
+        let noticeContext = agentSetupContext
+        let noticeEpoch = agentSetupEpoch
+        let noticeOwner = noticeOwnerKey(noticeContext)
+        let headerItems = noticeItems(sources: noticeHeaderSources, context: noticeContext)
         VStack(spacing: 0) {
             // PANE-ROOT structural beacon (wedge 43): the chat pane's own
             // VStack chain, between the split level and the scroll/leaf
@@ -908,183 +1341,20 @@ struct ChatPaneView: View {
             Color.clear.frame(width: 0, height: 0)
                 .background(LayoutBeaconProbe(sub: .paneRoot))
 
-            if let flagged = chat.flaggedTurn {
-                flaggedBanner(flagged)
-            }
-
-            // Restored unsent/held text from a PRIOR quit (mission
-            // m-1066c30f), under ChatLifecyclePrefs.ResumeUnsent.chip.
-            // Independent of the quota-hold/error/notice chain below --
-            // ready to co-display with any of them.
-            if !chat.restoredUnsent.isEmpty {
-                ChatRestoredUnsentBanner(
-                    items: chat.restoredUnsent,
-                    onSend: {
-                        leaveSavedHistoryForOwnSend()
-                        chat.sendRestoredUnsent()
-                    },
-                    onDiscard: { chat.discardRestoredUnsent() })
-            }
-
-            // A previous run's subprocess for THIS exact tab was found alive
-            // and reconciled as a crash orphan at launch (ChatProcessLedger +
-            // ChatInterruptedPrefs). Independent of the other banners here --
-            // ready to co-display with any of them.
-            if chat.interruptedNotice {
-                ChatInterruptedBanner(
-                    onContinue: { chat.continueFromInterruption() },
-                    onDismiss: { chat.dismissInterruptedNotice() })
-            }
-
-            // A staged operator/peer note for a lane that wasn't live when it
-            // arrived (AnnounceWatch's .drafted outcome). Independent of the
-            // other banners here -- ready to co-display with any of them.
-            if let note = chat.pendingAnnounceNote {
-                PendingAnnounceCard(
-                    note: note,
-                    onSend: { sendPendingAnnounceNote(note) },
-                    onDiscard: { chat.pendingAnnounceNote = nil })
-            }
-
-            if let issue = chat.privacyIssue {
-                ChatPrivacyIssueBanner(
-                    issue: issue,
-                    onSettings: { model.openSettings(.security) },
-                    onDismiss: { chat.dismissPrivacyIssue(id: issue.id) },
-                    onStartOwnerSession: { chat.startProjectPrivacyOwnerSession() },
-                    canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession)
-                    .equatable()
-            }
-
-            if let use = chat.privacyOverrideUse {
-                ChatPrivacyOverrideBanner(use: use,
-                    onDismiss: { chat.dismissPrivacyOverrideUse(id: use.id) })
-                    .equatable()
-            }
-
-            if let reconnect = chat.reconnectStatus {
-                // A Transient network failure (DNS/connection/timeout/5xx) is
-                // being recovered without tearing down this pane's process --
-                // see ChatReconnectingBanner's doc comment. Checked before
-                // quotaHold/lastError: a network blip and a provider quota
-                // limit are different failure classes with different
-                // recoveries, and this one is actively in progress, not an
-                // error to dismiss.
-                ChatReconnectingBanner(
-                    status: reconnect,
-                    onRetryNow: { chat.retryReconnectNow() },
-                    onCancel: { chat.stop() })
-                    .equatable()
-            } else if let pending = chat.limitResumeController?.pending {
-                ChatLimitResumeCard(pending: pending,
-                    onCancel: { chat.cancelLimitResume() },
-                    onDisableForTab: { chat.cancelLimitResume(disableForTab: true) })
-                    .equatable()
-            } else if let hold = chat.quotaHold {
-                let merge = chat.heldBurstMerge
-                ChatQuotaHoldBanner(
-                    hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent,
-                    window: chat.rateLimit?.type, now: Date(),
-                    combineCount: chat.pendingImages.isEmpty
-                        && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
-                    resumeDetail: chat.limitResumeHoldDetail,
-                    onSendAtReset: { chat.armSendAtReset($0) },
-                    onCombine: { beginHeldBurstPreview() },
-                    onSendNow: {
-                        cancelHeldBurstPreview(keepSeparate: true)
-                        chat.releaseQuotaHold(dispatch: true)
-                    },
-                    onSwitchAgent: { agent in
-                        // The agent binding change restarts the session (the
-                        // chatKey .task); the held messages ride the new one.
-                        chat.prepareHeldDispatchAfterSwitch()
-                        chatAgent = agent
-                    },
-                    onDismiss: { chat.releaseQuotaHold(dispatch: false) })
-            } else if let err = chat.lastError {
-                if ChatCapacityError.isModelCapacity(err) {
-                    ChatModelCapacityBanner(
-                        detail: err,
-                        alternatives: models.filter { $0 != chatModel },
-                        agent: chatAgent,
-                        onRetry: { retryAfterModelCapacity(on: $0) },
-                        onReconnect: { reconnectChat() })
-                } else {
-                    ordinaryChatError(err)
-                }
-            } else if let n = chat.noticeOccurrence {
-                ChatNoticeBanner(notice: n, onDismiss: { chat.dismissNotice(n) })
-                    .equatable()
-            }
-
-            // Live headroom from claude's own rate_limit_event. Only
-            // shown when actionable; the normal "allowed, no overage"
-            // state is silent (see RateLimit.Severity for why
-            // allowed_warning is NOT "rate limited").
-            if chat.quotaHold == nil, let rl = chat.rateLimit, rl.severity != .silent {
-                let window = humanRateWindow(rl.type)
-                let resetStr: String = rl.resetsAt.map {
-                    " · resets \(formatRateReset($0))"
-                } ?? ""
-                // Real % for THIS exact window from `commandem statusline`
-                // (Claude's own /usage), when harvested -- the concrete "how
-                // close am I" number, not just "approaching".
-                let pct: Int? = {
-                    let up: Double?
-                    switch rl.type {
-                    case "five_hour": up = usage?.real?.fiveHour?.usedPercentage
-                    case "seven_day": up = usage?.real?.sevenDay?.usedPercentage
-                    case "seven_day_opus", "seven_day_oauth_opus": up = usage?.real?.sevenDayOpus?.usedPercentage
-                    case "seven_day_sonnet": up = usage?.real?.sevenDaySonnet?.usedPercentage
-                    default: up = usage?.real?.sevenDay?.usedPercentage
-                    }
-                    return up.map { Int($0.rounded()) }
-                }()
-                let pctPrefix: String = pct.map { "\($0)% of " } ?? ""
-                let banner = Self.rateLimitBanner(severity: rl.severity,
-                                                  pctPrefix: pctPrefix,
-                                                  hasPct: pct != nil,
-                                                  window: window,
-                                                  resetStr: resetStr)
-                let icon: String = banner.icon
-                let label: String = banner.label
-                let color: Color = banner.color
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .accessibilityHidden(true)
-                    Text(label)
-                }
-                .font(.caption)
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Space.sm)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(label)
-            }
-
-            if let proj = model.projects.first(where: { $0.name == project }),
-               proj.vscodeOpen == true {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left.forwardslash.chevron.right")
-                        .accessibilityHidden(true)
-                    Text("Open in VS Code. A \(ChatAgentPrefs.label(chatAgent)) session there may edit the same files.")
-                    Spacer()
-                    Button("View sessions") {
-                        pick = .auto
-                    }
-                    .font(.caption)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-                .background(Color.blue.opacity(0.08))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Project is open in VS Code. A \(ChatAgentPrefs.label(chatAgent)) session there may edit the same files.")
-            }
+            ChatNoticeRow(items: headerItems, owner: noticeOwner,
+                routingRevision: noticeEpoch,
+                onPrimaryAction: { owner, id in
+                    performNoticePrimary(owner, id: id,
+                        expected: noticeContext, epoch: noticeEpoch)
+                }, details: { owner, id in
+                    currentNoticeDetails(owner, id: id,
+                        expected: noticeContext, epoch: noticeEpoch)
+                })
+                .equatable()
+                .id(noticeOwner)
 
             if showFind { findBar }
 
-            agentSetupFirstChat
 
             // The transcript list behind its own Equatable boundary: a
             // composer keystroke (draft @State) re-runs THIS body, but the
@@ -2178,7 +2448,8 @@ struct ChatPaneView: View {
     // so the proxy records what WE sent (resume id, the invisible seed, the
     // turn) and this banner turns that into named next steps -- the
     // no-dead-ends rule applied to a failure we don't control.
-    private func flaggedBanner(_ flagged: CommandemChat.FlaggedTurn) -> some View {
+    private func flaggedBanner(_ flagged: CommandemChat.FlaggedTurn,
+                               canAct: @escaping () -> Bool = { true }) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(spacing: Space.sm) {
                 Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
@@ -2187,7 +2458,7 @@ struct ChatPaneView: View {
                      : "\(ChatAgentPrefs.label(chatAgent)) declined this turn.")
                     .font(.caption)
                 Spacer(minLength: Space.sm)
-                Button { chat.flaggedTurn = nil } label: {
+                Button { guard canAct() else { return }; chat.flaggedTurn = nil } label: {
                     Image(systemName: "xmark")
                 }
                 .buttonStyle(HoverFillButtonStyle())
@@ -2198,21 +2469,23 @@ struct ChatPaneView: View {
             // only offered when it would actually change what gets sent.
             HStack(spacing: Space.sm) {
                 if flagged.hasCarriedContext {
-                    Button("Retry without carried context") { retryFlaggedClean() }
+                    Button("Retry without carried context") { guard canAct() else { return }; retryFlaggedClean() }
                         .font(.caption)
                         .help("Resend on a fresh session with no resumed transcript and no carried summary -- only what you typed.")
                 }
-                Button("Start a fresh session") { startFreshAfterRefusal() }
+                Button("Start a fresh session") { guard canAct() else { return }; startFreshAfterRefusal() }
                     .font(.caption)
                     .help("A retry normally reattaches to the same transcript, so it refuses identically.")
                 if chatAgent == "claude", flagFallbackModel != chatModel {
                     Button("Retry on \(ChatModelPrefs.label(flagFallbackModel))") {
+                        guard canAct() else { return }
                         retryFlaggedOnFallback()
                     }
                     .font(.caption)
                 }
                 if let path = flagged.diagnosticPath {
                     Button("Show what was sent") {
+                        guard canAct() else { return }
                         NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
                     }
                     .font(.caption)

@@ -104,6 +104,7 @@ final class SnapshotTests: XCTestCase {
             "00h-matrix-bridge-feedback.png",
             "00p-matrix-feedback-narrow.png",
             "00q-matrix-feedback-guide.png",
+            "00j-chat-notice-row-collapsed.png",
             "00i-project-saved-views.png",
             "00j-collaboration-recovery.png",
             "00j-recovery-inbox-retry.png",

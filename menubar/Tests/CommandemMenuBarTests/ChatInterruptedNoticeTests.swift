@@ -137,6 +137,30 @@ final class ChatInterruptedNoticeTests: XCTestCase {
         XCTAssertTrue(chat.messages.isEmpty, "with no live process, Continue's send() must not fabricate a bubble")
     }
 
+    // Owner spec (2026-10-26, notice consolidation): the banner must clear
+    // itself once the chat resumes or a new turn starts, not only via the
+    // explicit Continue/Dismiss actions -- a user who ignores the banner and
+    // just keeps typing has, by definition, already resumed the chat. Any
+    // ordinary send() (even the stdin-less no-op this fixture proves is
+    // otherwise harmless) must retire a stale notice.
+    func testOrdinarySendClearsStaleInterruptedNoticeEvenWithoutContinue() {
+        let chat = makeChat(pane: "ordinary-send")
+        chat.interruptedNotice = true
+        chat.send("A fresh unrelated message, not the Continue action")
+        XCTAssertFalse(chat.interruptedNotice,
+                       "a new turn starting means the chat resumed; the stale banner must clear itself")
+    }
+
+    // An EMPTY/no-op send() attempt (nothing actually sent) must not clear
+    // the notice -- only a genuine new turn counts as "resumed".
+    func testEmptySendAttemptDoesNotClearTheNotice() {
+        let chat = makeChat(pane: "empty-send")
+        chat.interruptedNotice = true
+        chat.send("   ")
+        XCTAssertTrue(chat.interruptedNotice,
+                      "an empty/no-op send is not a new turn and must not clear the banner")
+    }
+
     // A cleanup receipt can come from an idle proxy. Mount the real banner
     // for that case, inspect its presented AX notice, and exercise its real
     // buttons. This catches both an unsupported mid-response claim and a

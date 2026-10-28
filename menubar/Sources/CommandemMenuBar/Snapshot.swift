@@ -1614,6 +1614,26 @@ enum Snapshot {
                 .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
         }
 
+        // Owner report (2026-10-26): the interruption notice and a generic
+        // notice stacked on top of each other above the composer. This is
+        // the exact scenario the one-row consolidation fixes -- the row
+        // shows only the highest-priority item (Continue, actionable),
+        // collapses the rest behind "+1 more", and offers one Dismiss all.
+        trace("00j-chat-notice-row-collapsed")
+        shot("00j-chat-notice-row-collapsed", into: dir, size: CGSize(width: 560, height: 60)) {
+            ChatNoticeRow(items: [
+                ChatNoticeItem(id: "demo-interrupted", kind: .interrupted,
+                    title: "A previous chat may have been interrupted",
+                    primaryActionTitle: "Continue", hasDetails: true, hasAvailableDetailAction: true),
+                ChatNoticeItem(id: "demo-generic", kind: .information,
+                    title: "Chat notice: resumed transcript was truncated", hasDetails: true),
+            ], owner: "snapshot-owner", onPrimaryAction: { _, _ in },
+               details: { _, _ in EmptyView() })
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.sm)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         for (name, width, height, expanded, saving) in [
             ("00p-matrix-feedback-narrow", 320.0, 160.0, false, false),
             ("00q-matrix-feedback-guide", 600.0, 270.0, true, true),

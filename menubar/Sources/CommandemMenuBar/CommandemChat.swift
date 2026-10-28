@@ -368,7 +368,15 @@ final class CommandemChat {
     }
     // When the current turn started (nil when idle). Drives the elapsed counter.
     var turnStartedAt: Date? = nil
-    var lastError: String? = nil
+    // In-memory notice publication stamps, read only by the notice adapter.
+    // These eight bounded counters are not preferences and are never token state.
+    private(set) var noticeOccurrenceRevisions = ChatNoticeOccurrenceRevisions()
+    var lastError: String? = nil {
+        didSet {
+            if lastError != nil { noticeOccurrenceRevisions.published(.lastError) }
+            else if oldValue != nil { noticeOccurrenceRevisions.cleared(.lastError) }
+        }
+    }
     private(set) var privacyIssue: ChatPrivacyIssueOccurrence?
     private(set) var privacyOverrideUse: ChatPrivacyOverrideUse?
     @ObservationIgnored private var privacyOwnerClientGeneration: Int?
@@ -414,6 +422,15 @@ final class CommandemChat {
     var notice: String? {
         get { noticeOccurrence?.text }
         set { noticeOccurrence = newValue.map { ChatNoticeOccurrence(text: $0) } }
+    }
+
+    /// Header-only compatibility view. Retain the raw occurrence, UUID and
+    /// existing exact-ID dismissal/history behavior; never mutate from body.
+    var paneNoticeOccurrence: ChatNoticeOccurrence? {
+        guard let occurrence = noticeOccurrence else { return nil }
+        let provider = capabilityProvider ?? lastStartArgs?.agent
+        return ChatLegacyFullAutoNotice.isCanonicalLegacyFullAutoSummary(
+            provider: provider, text: occurrence.text) ? nil : occurrence
     }
 
     /// Clear only the occurrence that a rendered action displayed. Repeated
@@ -660,7 +677,17 @@ final class CommandemChat {
     // Live rate-limit headroom from claude's own rate_limit_event —
     // hard facts (not an estimate). Persists across turns within the
     // session; cleared on stop(). Drives the header banner.
-    var rateLimit: RateLimit? = nil
+    var rateLimit: RateLimit? = nil {
+        didSet {
+            // A visible severity class is one episode. Repeated snapshots and
+            // reset-time enrichment preserve dismissal; escalation is new.
+            if oldValue?.severity != rateLimit?.severity {
+                if let severity = rateLimit?.severity, severity != .silent {
+                    noticeOccurrenceRevisions.beganEpisode(.rateLimit)
+                } else { noticeOccurrenceRevisions.cleared(.rateLimit) }
+            }
+        }
+    }
 
     // Staged image attachments (base64 PNG) for the NEXT send. Lives on
     // the model, NOT view-local @State: ChatPaneView is recreated on
@@ -693,7 +720,15 @@ final class CommandemChat {
     // Carries the flagged user prompt so the view can offer a one-click
     // "retry on another model", or auto-switch when that pref is on.
     // Cleared on the next send()/stop().
-    var flaggedTurn: FlaggedTurn? = nil
+    var flaggedTurn: FlaggedTurn? = nil {
+        didSet {
+            if oldValue == nil, flaggedTurn != nil {
+                noticeOccurrenceRevisions.beganEpisode(.flaggedTurn)
+            } else if oldValue != nil, flaggedTurn == nil {
+                noticeOccurrenceRevisions.cleared(.flaggedTurn)
+            }
+        }
+    }
     struct FlaggedTurn: Equatable {
         let text: String    // the flagged user prompt, to resend
         let reason: String  // raw stop_reason, for the banner/diagnosis
@@ -828,6 +863,11 @@ final class CommandemChat {
         // its reset or send-at-reset choice while messages are held rewrites
         // the record. A repeated limit hit (hits += 1) does not.
         didSet {
+            if oldValue == nil, quotaHold != nil {
+                noticeOccurrenceRevisions.beganEpisode(.quotaHold)
+            } else if oldValue != nil, quotaHold == nil {
+                noticeOccurrenceRevisions.cleared(.quotaHold)
+            }
             guard !heldSends.isEmpty,
                   oldValue?.resetsAt != quotaHold?.resetsAt
                     || oldValue?.sendAtReset != quotaHold?.sendAtReset
@@ -871,7 +911,15 @@ final class CommandemChat {
         var maxAttempts: Int
         var retryAt: Date        // startedAt + retryInSeconds, for a live countdown
     }
-    var reconnectStatus: ReconnectStatus? = nil
+    var reconnectStatus: ReconnectStatus? = nil {
+        didSet {
+            if oldValue == nil, reconnectStatus != nil {
+                noticeOccurrenceRevisions.beganEpisode(.reconnect)
+            } else if oldValue != nil, reconnectStatus == nil {
+                noticeOccurrenceRevisions.cleared(.reconnect)
+            }
+        }
+    }
     // Messages sent while held: kept HERE (never in the proxy's stdin, which
     // would drain them straight into the limit) until release dispatches them
     // in order. Each still has its queued bubble in `messages`.
@@ -1109,7 +1157,12 @@ final class CommandemChat {
     // .autoResend they are sent immediately instead (see
     // applyRestoredUnsentIfAny) and this stays empty. Cleared by either
     // sendRestoredUnsent() or discardRestoredUnsent().
-    var restoredUnsent: [ChatUnsentPrefs.Item] = []
+    var restoredUnsent: [ChatUnsentPrefs.Item] = [] {
+        didSet {
+            if !restoredUnsent.isEmpty { noticeOccurrenceRevisions.published(.restoredUnsent) }
+            else if !oldValue.isEmpty { noticeOccurrenceRevisions.cleared(.restoredUnsent) }
+        }
+    }
     // True once this pane+agent lane's previous subprocess was found alive
     // and reconciled as a crash orphan at THIS launch (ChatInterruptedPrefs,
     // session-restore reliability 2026-10-12) -- i.e. a kill -9 / OS-killed
@@ -1117,13 +1170,26 @@ final class CommandemChat {
     // ChatInterruptedBanner with a manual Continue action; NEVER auto-sent.
     // Set by applyInterruptedNoticeIfAny(), cleared by
     // continueFromInterruption() or dismissInterruptedNotice().
-    var interruptedNotice: Bool = false
+    var interruptedNotice: Bool = false {
+        didSet {
+            if interruptedNotice, !oldValue {
+                noticeOccurrenceRevisions.beganEpisode(.interrupted)
+            } else if !interruptedNotice, oldValue {
+                noticeOccurrenceRevisions.cleared(.interrupted)
+            }
+        }
+    }
     // A staged operator/peer note for a lane that was not live when it
     // arrived (AnnounceWatch's .drafted outcome). Surfaced as a labeled card
     // (PendingAnnounceCard) instead of being dumped into the free-text
     // composer -- see PendingAnnounceNote's declaration. Cleared by sending
     // (ChatActions.sendPendingAnnounceNote) or discarding.
-    var pendingAnnounceNote: AnnounceWatch.PendingAnnounceNote?
+    var pendingAnnounceNote: AnnounceWatch.PendingAnnounceNote? {
+        didSet {
+            if pendingAnnounceNote != nil { noticeOccurrenceRevisions.published(.pendingAnnounceNote) }
+            else if oldValue != nil { noticeOccurrenceRevisions.cleared(.pendingAnnounceNote) }
+        }
+    }
     // Set by an agent switch or a release that had to respawn the proxy:
     // dispatch the held messages once the new session reports `ready`.
     private var pendingHeldDispatch = false
@@ -3656,6 +3722,15 @@ final class CommandemChat {
         // always non-empty), so a normal send is unchanged.
         let wireText = (wire ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !images.isEmpty else { return }
+        // Owner spec (notice consolidation, 2026-10-26): the interrupted-
+        // session notice must clear itself once the chat resumes, not only
+        // via the banner's own Continue/Dismiss actions. Any genuine new
+        // turn -- typed text the user actually sends, whether or not it is
+        // literally "Continue your previous response" -- IS the chat
+        // resuming, so a stale banner left over from a prior reconnect no
+        // longer describes reality. An empty/no-op attempt (caught by the
+        // guard above) does not count.
+        if interruptedNotice { interruptedNotice = false }
         // HELD: a provider limit is in effect. Keep the message locally with a
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
