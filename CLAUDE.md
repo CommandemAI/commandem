@@ -1969,7 +1969,11 @@ section above or in `commandem <verb> -h`.
   watcher; `clis` the DAILY HEALTH CHECKUP across every CLI commandem drives
   (claude/codex/gemini/gh): installed vs latest-published version, drift, and
   auth/credential state, `--json`/`--notify`/`--install` (launchd, 24h
-  default). Exists because THREE of them drifted in one day (2026-09-06) and
+  default). The separate `clis --catalog --json` path emits a versioned
+  `catalog` object containing passive built-in model declarations and discovery
+  argv, without startup, account, provider, version or network probes. Declarations
+  do not certify current availability, entitlements or runtime authorization.
+  Exists because THREE of them drifted in one day (2026-09-06) and
   each was found by hand, late: claude 2.1.263 added an unparsed
   `tool_progress` event, codex sat 18 versions behind and could no longer
   DECODE its own models response (silently stranding the account on a

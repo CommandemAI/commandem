@@ -1269,8 +1269,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the launchd version-check timer.")
 				fs.String("interval", "1h", "Check interval for --install (Go duration; floor 15m).")
 			}, cmdClaudeCheck),
-		leafCobra("clis", "Daily health checkup of the CLIs commandem drives (claude/codex/gemini/gh): version drift + auth state.",
+		leafCobra("clis", "Check agent CLI health; --catalog --json emits passive built-in model declarations without probes.",
 			func(fs *pflag.FlagSet) {
+				fs.Bool(clisCatalogFlag, false, "Emit passive built-in model declarations; requires --json; no health or provider probes.")
 				fs.String(clisInspectCapabilitiesFlag, "", "Inspect one explicit capability declaration file offline; - reads bounded stdin.")
 				fs.String(clisCapabilityRequestFlag, "", "Independent exact-scope request file; requires --inspect-capabilities --json; one input may be -.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -2229,6 +2230,9 @@ func execute(args []string) int {
 	}
 	if handled, code := tryAnnounceLanes(args); handled {
 		return code
+	}
+	if clisCatalogRequested(args) {
+		return executeClisCatalog(args)
 	}
 	if clisCapabilityInspectionRequested(args) {
 		return executeClisCapabilityInspection(args)

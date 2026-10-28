@@ -40,6 +40,9 @@ func main() {
 	if handled, code := tryAnnounceLanes(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if clisCatalogRequested(os.Args[1:]) {
+		os.Exit(executeClisCatalog(os.Args[1:]))
+	}
 	if clisCapabilityInspectionRequested(os.Args[1:]) {
 		os.Exit(executeClisCapabilityInspection(os.Args[1:]))
 	}
