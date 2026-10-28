@@ -1,5 +1,7 @@
 package contract
 
+import "github.com/Scarcrux/commandem/internal/chathistorywire"
+
 // ChatEvent mirrors internal/agents.ChatEvent (chat.go): one
 // commandem-framed NDJSON line emitted by the chat proxy (served live by
 // the native macOS/iOS chat panes and by POST /api/chat --
@@ -94,12 +96,21 @@ type ChatEvent struct {
 	SkippedResume string               `json:"skipped_resume,omitempty"`
 	Incognito     bool                 `json:"incognito,omitempty"`
 	Historical    bool                 `json:"historical,omitempty"`
-	Pending       int                  `json:"pending,omitempty"`
-	UserMessageID string               `json:"user_message_id,omitempty"`
-	TurnID        string               `json:"turn_id,omitempty"`
-	SidecarID     string               `json:"id,omitempty"`
-	SlashCommands []string             `json:"slash_commands,omitempty"`
-	Model         string               `json:"model,omitempty"`
+	// Shared display-history values are deliberately acyclic: page rows do
+	// not contain another ChatEvent or history page. No runtime import is needed.
+	SourceID             string                       `json:"source_id,omitempty"`
+	RecordRevision       string                       `json:"record_revision,omitempty"`
+	MessageBodyTruncated bool                         `json:"message_body_truncated,omitempty"`
+	HistoryPartial       bool                         `json:"history_partial,omitempty"`
+	HistoryActivityKind  string                       `json:"history_activity_kind,omitempty"`
+	NoticeCategory       string                       `json:"notice_category,omitempty"`
+	HistoryPage          *chathistorywire.HistoryPage `json:"history_page,omitempty"`
+	Pending              int                          `json:"pending,omitempty"`
+	UserMessageID        string                       `json:"user_message_id,omitempty"`
+	TurnID               string                       `json:"turn_id,omitempty"`
+	SidecarID            string                       `json:"id,omitempty"`
+	SlashCommands        []string                     `json:"slash_commands,omitempty"`
+	Model                string                       `json:"model,omitempty"`
 	// ContinuityReason: see the package-level doc comment above for why
 	// this is a plain string rather than a named ContinuityReason type.
 	ContinuityReason string `json:"continuity_reason,omitempty"`

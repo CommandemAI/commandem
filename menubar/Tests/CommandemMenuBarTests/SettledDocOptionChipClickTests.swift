@@ -60,6 +60,7 @@ final class SettledDocOptionChipClickTests: XCTestCase {
 
     // MARK: - Multi-select checkbox toggle
 
+    @MainActor
     func testOptionToggleInSettledDocumentChecksTheBox() {
         let body = "Pick:\n\n```options-multi\nClose the issues\nRepoint the doc\n```\n"
         let doc = buildHistoricalDoc(body)
@@ -81,6 +82,7 @@ final class SettledDocOptionChipClickTests: XCTestCase {
 
     // MARK: - "Use N selected"
 
+    @MainActor
     func testOptionSendInSettledDocumentLoadsTheComposer() {
         let body = "Pick:\n\n```options-multi\nClose the issues\nRepoint the doc\n```\n"
         let doc = buildHistoricalDoc(body)
@@ -193,6 +195,7 @@ final class SettledDocOptionChipClickTests: XCTestCase {
 
     // MARK: - Single-select chip
 
+    @MainActor
     func testSingleSelectOptionInSettledDocumentLoadsTheComposer() {
         let body = "Pick:\n\n```options\nAlpha\nBeta\n```\n"
         let doc = buildHistoricalDoc(body)
@@ -233,6 +236,7 @@ final class SettledDocOptionChipClickTests: XCTestCase {
 
     // MARK: - Red-before-fix guard: unhandled commandem-chat links still consumed
 
+    @MainActor
     func testUnrelatedCommandemChatLinkIsStillConsumedNotLeaked() {
         let coordinator = TranscriptDocView.Coordinator()
         let handled = coordinator.textView(

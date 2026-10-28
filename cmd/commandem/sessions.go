@@ -743,6 +743,11 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 
 func cmdSessions(cmd *cobra.Command, args []string) int {
 	commandStarted := time.Now()
+	page, _ := cmd.Flags().GetBool("page")
+	if err := validateSessionsHistoryPageFlags(cmd); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
 	captureStatus, _ := cmd.Flags().GetBool("capture-status")
 	if captureStatus {
 		incompatible := false
@@ -807,6 +812,9 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	if agentaccount.Supports(agent) {
 		account, err := agentaccount.Resolve(agent, accountName)
 		if err != nil {
+			if page {
+				return emitSessionsHistoryPageError("profile_unavailable", "The selected Profile is unavailable; select it again before loading history.")
+			}
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
@@ -875,6 +883,10 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return cmdGeminiSessions(*cfg, view, sessionID, n, jsonOut, agentHome, resolvedAccount, allAccounts)
 	}
 	if agent == "codex" {
+		if page {
+			before, _ := cmd.Flags().GetString("before")
+			return cmdCodexHistoryPage(*cfg, sessionID, n, agentHome, resolvedAccount, before)
+		}
 		return cmdCodexSessions(*cfg, view, sessionID, n, jsonOut, agentHome, resolvedAccount, allAccounts)
 	}
 	if agent == "local" {

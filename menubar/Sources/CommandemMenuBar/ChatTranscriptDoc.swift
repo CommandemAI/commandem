@@ -285,11 +285,13 @@ enum TranscriptDoc {
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
         let base = "\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
+        let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
+        let sourceBase = base + source
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
         if m.text.contains("```") {
-            var k = base + ":copy=" + copyKeyComponent()
+            var k = sourceBase + ":copy=" + copyKeyComponent()
             // Multi-select boxes are DISPLAY STATE too: a toggle rebuilds the
             // document, and without the checked set in the key the rebuild
             // served this fragment's CACHED unchecked rendering -- so the box
@@ -302,7 +304,7 @@ enum TranscriptDoc {
             }
             return k
         }
-        return base
+        return sourceBase
     }
 
     static func fragment(_ m: CommandemChat.ChatMessage, style: Style,
@@ -359,6 +361,8 @@ enum TranscriptDoc {
         let ts = ChatMessageRow.chatTimestamp(m.timestamp)
 
         switch m.role {
+        case "history_activity":
+            out.append(ChatHistoryDocument.fragment(m, style: style, expanded: expandedBody))
         case "tool":
             // One-line summary: name, input, outcome. No in-place expansion
             // in the settled region (the affordance simplification).
@@ -725,6 +729,10 @@ enum TranscriptDoc {
                         .paragraphStyle: para(before: 2, align: align),
                     ]))
             }
+        }
+        if m.messageBodyTruncated, m.role != "history_activity" {
+            out.append(chrome("The saved source preview is truncated.\n", style: style,
+                              color: .tertiaryLabelColor))
         }
         return out
     }
@@ -2025,6 +2033,43 @@ enum TranscriptDoc {
         return (out, ranges)
     }
 
+    struct HistoryRenderInputs: Equatable {
+        let messages: [CommandemChat.ChatMessage]
+        let style: Style
+        let marker: Date?
+        let canRetry: Bool
+        let canRewind: Bool
+        let expanded: Set<UUID>
+        let expandedTools: Set<UUID>
+        let expandedRuns: Set<UUID>
+        let copyState: String
+        let optionState: String
+
+        @MainActor init(messages: [CommandemChat.ChatMessage], style: Style,
+                        marker: Date?, policy: ActionPolicy) {
+            self.messages = messages; self.style = style; self.marker = marker
+            canRetry = policy.canRetry; canRewind = policy.canRewind
+            expanded = policy.expanded; expandedTools = policy.expandedTools
+            expandedRuns = policy.expandedRuns
+            copyState = TranscriptDoc.copyKeyComponent()
+            optionState = TranscriptDoc.optionKeyComponent()
+        }
+
+        @MainActor var fitsNativeReadingBudget: Bool {
+            guard !messages.isEmpty, messages.count <= HistoryReadingWindow.maximumPaintedRows,
+                  Set(messages.map(\.id)).count == messages.count else { return false }
+            var total = 0
+            for message in messages {
+                let cost = ChatHistoryReadingCost.cost(message)
+                let sum = total.addingReportingOverflow(cost)
+                guard cost >= 0, !sum.overflow,
+                      sum.partialValue <= HistoryReadingWindow.maximumPaintedCost else { return false }
+                total = sum.partialValue
+            }
+            return true
+        }
+    }
+
     /// One stable key for the whole settled slice; the representable rebuilds
     /// the storage only when this changes (a new settled message, a tool
     /// result landing, a pref change) -- never per token.
@@ -2034,6 +2079,9 @@ enum TranscriptDoc {
         h.combine(messages.count)
         for m in messages {
             h.combine(m.id)
+            h.combine(m.sourceID); h.combine(m.recordRevision)
+            h.combine(m.messageBodyTruncated); h.combine(m.historyPartial)
+            h.combine(m.historyActivityKind); h.combine(m.historyReportedError)
             h.combine(m.text.count)
             h.combine(m.toolResult?.count ?? -1)
             h.combine(m.toolImages)
@@ -3078,6 +3126,18 @@ struct TranscriptDocView: NSViewRepresentable {
     /// explicit send. Owner, 2026-10-21: "i select multiple options but they
     /// don't populate or stack in chat."
     var onOptionsSelectionChanged: (([String]) -> Void)? = nil
+    // Optional native history seam. Root owns controller/default-renderer wiring.
+    // No pixel value or per-token state enters SwiftUI through these defaults.
+    var historyViewport: ChatHistoryViewport? = nil
+    var historyPublication: UInt64 = 0
+    /// Actual native installation receipt, never a desired body snapshot.
+    /// The adapter stores this without publishing SwiftUI state. A later owned
+    /// native intent must still qualify current geometry/token/identities.
+    var onInstalledHistoryDocument: (([CommandemChat.ChatMessage], Date?, Bool) -> Void)? = nil
+
+    // Browsing requires independently measured source-order blocks. Keep the
+    // user's existing latest-transcript folding unchanged by default.
+    var historyUnfoldToolRuns: Bool = false
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -3087,10 +3147,85 @@ struct TranscriptDocView: NSViewRepresentable {
               showStamp: ChatAppearancePrefs.showTimestamp,
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
               agentName: agentName,
+              foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
+        // Monotonic lifetime guard for already queued legacy anchor passes.
+        // A retained old text view may still be attached after dismantle.
+        private(set) var dismantled = false
+        weak var historyViewport: ChatHistoryViewport?
+        var historyMessageIDs: [UUID] = []
+        #if DEBUG
+        // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+        // VIEW at the last existing write site only, not a content/storage-validity proof.
+        weak var lastHistoryWriteSiteTextForTesting: NSTextView?
+        func historyWriteSiteViewForTesting(_ tv: NSTextView) -> ChatHistoryViewport.ChronologyWriteSiteView {
+            guard let previous = lastHistoryWriteSiteTextForTesting else { return .none }
+            return previous === tv ? .same : .differentLive
+        }
+        #endif
+
+        private(set) var nativeInstallation: ChatHistoryViewport.NativeInstallation?
+
+        func markDismantled() { dismantled = true; nativeInstallation = nil }
+
+        func discardNativeInstallation() { nativeInstallation = nil }
+
+        func finishHistoryInstallation(_ mutation: ChatHistoryViewport.Mutation?,
+                                       publication: UInt64, viewport: ChatHistoryViewport?,
+                                       view: NSTextView, inputs: TranscriptDoc.HistoryRenderInputs?) {
+            guard let viewport, let inputs else { nativeInstallation = nil; return }
+            nativeInstallation = viewport.didReplaceNative(mutation, publication: publication,
+                view: view, owner: self, inputs: inputs, key: key)
+        }
+
+        @discardableResult
+        func readoptHistoryIfNeeded(_ view: NSTextView, inputs: TranscriptDoc.HistoryRenderInputs,
+                                    key: Int) -> Bool {
+            guard !dismantled, let historyViewport, historyViewport.needsNativeReadoption else { return false }
+            return historyViewport.readoptNativeInstallation(nativeInstallation, view: view,
+                owner: self, inputs: inputs, key: key)
+        }
+
+        // The production schedule and lifecycle control use this exact gate.
+        // Live absent-seam nil/nil behavior and nonnil native leases are unchanged.
+        func legacyDeliveryGate(tv: NSTextView, captured: ChatHistoryViewport?,
+                                lease: ChatHistoryViewport.LegacyDeliveryLease?) -> () -> Bool {
+            { [weak tv, weak self] in
+                guard tv != nil, let self, !self.dismantled else { return false }
+                return ChatHistoryViewport.legacyDeliveryAllowed(captured: captured,
+                    current: self.historyViewport, lease: lease)
+            }
+        }
+
+        func connectHistory(_ tv: NSTextView, to viewport: ChatHistoryViewport?) {
+            if historyViewport !== viewport {
+                nativeInstallation = nil
+                #if DEBUG
+                // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+                historyViewport?.recordDisconnectCallsiteForTesting(.coordinatorReassignment, callerDismantled: dismantled)
+                #endif
+                historyViewport?.disconnect(tv)
+            }
+            historyViewport = viewport
+            viewport?.connect(tv, rowsNow: { [weak tv, weak self] in
+                guard let tv, let self, let scroll = tv.enclosingScrollView,
+                      let document = scroll.documentView else { return [] }
+                return ReadingAnchor.docRows(tv: tv, ranges: self.ranges, document: document)
+            }, idsNow: { [weak self] in self?.historyMessageIDs ?? [] },
+            selectionIDsNow: { [weak tv, weak self] in
+                guard let tv, let self else { return [] }
+                return Set(self.ranges.compactMap { id, range in
+                    tv.selectedRanges.contains(where: {
+                        $0.rangeValue.length > 0 && NSIntersectionRange($0.rangeValue, range).length > 0
+                    }) ? id : nil
+                })
+            })
+        }
+
         var key: Int = 0
         var heights: [CGFloat: CGFloat] = [:]
         // Rebuilds the document in place (set each updateNSView). Used to
@@ -3217,6 +3352,15 @@ struct TranscriptDocView: NSViewRepresentable {
             return true
         }
     }
+    // The first update may precede mount. Reconnect through the actual native
+    // mount lifecycle, not polling or an unbounded asynchronous retry.
+    @MainActor
+    final class HistoryMountTextView: TranscriptTextView {
+        var onHistoryMount: (() -> Void)?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); onHistoryMount?() }
+        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); onHistoryMount?() }
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     #if DEBUG
@@ -3238,7 +3382,17 @@ struct TranscriptDocView: NSViewRepresentable {
         container.lineFragmentPadding = 0
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
-        let tv = TranscriptTextView(frame: .zero, textContainer: container)
+        let tv = HistoryMountTextView(frame: .zero, textContainer: container)
+        tv.onHistoryMount = { [weak tv, weak coordinator = context.coordinator] in
+            guard let tv, let coordinator else { return }
+            #if DEBUG
+            // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+            coordinator.historyViewport?.recordConnectCallsiteForTesting(.nativeMount,
+                callerDismantled: coordinator.dismantled,
+                writeSiteView: coordinator.historyWriteSiteViewForTesting(tv))
+            #endif
+            coordinator.connectHistory(tv, to: coordinator.historyViewport)
+        }
         tv.isEditable = false
         tv.isSelectable = true
         tv.drawsBackground = false
@@ -3260,6 +3414,13 @@ struct TranscriptDocView: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         let _ = RenderWatch.tick("TranscriptDoc")
+        #if DEBUG
+        // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+        historyViewport?.recordConnectCallsiteForTesting(.representableUpdate,
+            callerDismantled: context.coordinator.dismantled,
+            writeSiteView: context.coordinator.historyWriteSiteViewForTesting(tv))
+        #endif
+        context.coordinator.connectHistory(tv, to: historyViewport)
         // The fold policy: expansion state only (no action lines -- style's
         // inlineActions stays false here). Built once and shared with the
         // copy-control rebuild so a mid-expansion copy doesn't collapse it.
@@ -3270,11 +3431,29 @@ struct TranscriptDocView: NSViewRepresentable {
         // flip repaints against the CURRENT messages/style (set before the
         // docKey guard so it's always current even on an early return).
         let msgs = messages, st = style, nm = newMarker
-        context.coordinator.rebuild = { [weak tv, weak coordinator = context.coordinator] in
+        let viewport = historyViewport, historySerial = historyPublication
+        let installedHistoryDocument = onInstalledHistoryDocument
+        context.coordinator.rebuild = { [weak tv, weak coordinator = context.coordinator, weak viewport] in
+            guard let tv, let coordinator else { return }
+            let mutation: ChatHistoryViewport.Mutation?
+            do { mutation = try viewport?.willReplace(nextIDs: msgs.map(\.id), nextPublication: historySerial) }
+            catch { viewport?.rejectPublication(error as? ChatHistoryViewport.Failure ?? .geometry, publication: historySerial); return }
+            let inputs = viewport.map { _ in
+                TranscriptDoc.HistoryRenderInputs(messages: msgs, style: st, marker: nm, policy: policy)
+            }
             let built = TranscriptDoc.buildWithRanges(msgs, style: st, newMarker: nm, policy: policy)
-            tv?.textStorage?.setAttributedString(built.text)
-            coordinator?.ranges = built.ranges
-            if let tv { AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges) }
+            coordinator.discardNativeInstallation()
+            tv.textStorage?.setAttributedString(built.text)
+            coordinator.ranges = built.ranges
+            coordinator.historyMessageIDs = msgs.map(\.id)
+            #if DEBUG
+            // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+            coordinator.lastHistoryWriteSiteTextForTesting = tv
+            #endif
+            AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges)
+            coordinator.finishHistoryInstallation(mutation, publication: historySerial,
+                viewport: viewport, view: tv, inputs: inputs)
+            installedHistoryDocument?(msgs, nm, st.foldSteps)
         }
         context.coordinator.onToggleFold = onToggleFold
         context.coordinator.onCopyToComposer = onCopyToComposer
@@ -3293,7 +3472,34 @@ struct TranscriptDocView: NSViewRepresentable {
         // are unchanged.
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
         key = key &* 31 &+ expanded.hashValue
-        guard context.coordinator.key != key else { return }
+        if let historyViewport {
+            key = key &* 31 &+ ObjectIdentifier(historyViewport).hashValue
+            key = key &* 31 &+ Int(truncatingIfNeeded: historyPublication)
+            key = key &* 31 &+ (historyViewport.currentToken?.presentation.hashValue ?? 0)
+        }
+        guard context.coordinator.key != key else {
+            #if DEBUG
+            // HISTORY_CHRONOLOGY_DEBUG_ONLY
+            historyViewport?.recordTranscriptEqualKeyReturnForTesting(
+                callerDismantled: context.coordinator.dismantled,
+                writeSiteView: context.coordinator.historyWriteSiteViewForTesting(tv))
+            #endif
+            if historyViewport?.needsNativeReadoption == true {
+                let inputs = TranscriptDoc.HistoryRenderInputs(messages: messages, style: style,
+                    marker: newMarker, policy: policy)
+                context.coordinator.readoptHistoryIfNeeded(tv, inputs: inputs, key: key)
+            }
+            return
+        }
+        let historyMutation: ChatHistoryViewport.Mutation?
+        do {
+            historyMutation = try historyViewport?.willReplace(nextIDs: messages.map(\.id),
+                                                                nextPublication: historyPublication)
+        } catch {
+            historyViewport?.rejectPublication(error as? ChatHistoryViewport.Failure ?? .geometry, publication: historyPublication)
+            return // OLD native storage/ranges/key stay installed on refusal.
+        }
+        let historyOwnsAnchor = historyViewport?.ownsHistoryAnchor == true
         // Mission 658 task 2: a genuine STYLE rebuild (not an ordinary
         // content append/update -- see Coordinator.lastStyle) is about to
         // replace every row's attributes, including every row ABOVE a
@@ -3322,7 +3528,7 @@ struct TranscriptDocView: NSViewRepresentable {
         let coordinator = context.coordinator
         let styleChanged = coordinator.lastStyle != nil && coordinator.lastStyle != style
         let anchor: TranscriptReaderOracle.Anchor? = {
-            guard styleChanged, !coordinator.ranges.isEmpty,
+            guard !historyOwnsAnchor, styleChanged, !coordinator.ranges.isEmpty,
                   let scroll = tv.enclosingScrollView, let document = scroll.documentView,
                   !FallbackScrollConverge.isAtBottom(scroll)
             else { return nil }
@@ -3332,19 +3538,46 @@ struct TranscriptDocView: NSViewRepresentable {
         coordinator.key = key
         coordinator.lastStyle = style
         coordinator.heights = [:]
+        let inputs = historyViewport.map { _ in
+            TranscriptDoc.HistoryRenderInputs(messages: messages, style: style, marker: newMarker, policy: policy)
+        }
         let built = TranscriptDoc.buildWithRanges(messages, style: style, newMarker: newMarker, policy: policy)
+        coordinator.discardNativeInstallation()
         tv.textStorage?.setAttributedString(built.text)
         coordinator.ranges = built.ranges
+        coordinator.historyMessageIDs = messages.map(\.id)
+        #if DEBUG
+        // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+        coordinator.lastHistoryWriteSiteTextForTesting = tv
+        #endif
         AutoScrollLiveProbe.registerReaderDocument(tv, ranges: built.ranges)
+        coordinator.finishHistoryInstallation(historyMutation, publication: historyPublication,
+            viewport: historyViewport, view: tv, inputs: inputs)
+        onInstalledHistoryDocument?(messages, newMarker, style.foldSteps)
         if let anchor {
+            let legacyViewport = historyViewport
+            let legacyLease = legacyViewport?.legacyDeliveryLease()
             ReadingAnchor.schedule(anchor, resolveScroll: { [weak tv] in tv?.enclosingScrollView },
-                isDeliverable: { [weak tv] in tv != nil },
+                isDeliverable: coordinator.legacyDeliveryGate(tv: tv, captured: legacyViewport, lease: legacyLease),
                 rowsNow: { [weak tv, weak coordinator] in
                     guard let tv, let coordinator, let scroll = tv.enclosingScrollView,
                           let document = scroll.documentView else { return [] }
                     return ReadingAnchor.docRows(tv: tv, ranges: coordinator.ranges, document: document)
                 })
         }
+    }
+
+    static func dismantleNSView(_ tv: NSTextView, coordinator: Coordinator) {
+        coordinator.markDismantled() // FIRST: invalidate all queued legacy passes
+        (tv as? HistoryMountTextView)?.onHistoryMount = nil
+        #if DEBUG
+        // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
+        coordinator.historyViewport?.recordDisconnectCallsiteForTesting(.representableDismantle,
+            callerDismantled: coordinator.dismantled)
+        #endif
+        coordinator.historyViewport?.disconnect(tv)
+        coordinator.historyViewport = nil
+        coordinator.rebuild = nil
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,

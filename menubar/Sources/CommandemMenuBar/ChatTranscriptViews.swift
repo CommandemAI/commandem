@@ -329,7 +329,11 @@ struct ChatMessageRow: View, Equatable {
     var body: some View {
         let _ = RenderWatch.tick("ChatMessageRow")
         let _ = Self.bodyEvalProbe?(message)
-        if message.role == "tool" {
+        if message.role == "history_activity" {
+            ChatHistoricalActivityRow(message: message, expanded: toolExpanded,
+                onToggleExcerpt: { actions.toggleTool(message.id) })
+                .equatable()
+        } else if message.role == "tool" {
             // Claude's TodoWrite is the agent's live plan -- render it as a real
             // checklist (like the VS Code plan panel), not a generic tool row.
             if message.toolName == "TodoWrite" {
@@ -341,6 +345,12 @@ struct ChatMessageRow: View, Equatable {
             sidecarRow
         } else {
             bubbleRow
+        }
+        if ChatHistoryTranscriptPolicy.showsPreviewDisclosure(message) {
+            Text("The saved source preview is truncated.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -1208,6 +1218,10 @@ struct ChatTranscriptView: View, Equatable {
     let isResume: Bool
     let onShowAllHistory: () -> Void
     let actions: ChatRowActions
+    // One shared navigation reference arrives from FIRST mount; nil preserves
+    // inert/default callers. These are references, not body-time owner reads.
+    var history: ChatHistoryPresentation? = nil
+    var navigation: ChatHistoryNavigationGate? = nil
 
     static func == (l: ChatTranscriptView, r: ChatTranscriptView) -> Bool {
         l.project == r.project
@@ -1222,6 +1236,8 @@ struct ChatTranscriptView: View, Equatable {
             && l.expandedTools == r.expandedTools
             && l.findScrollTarget == r.findScrollTarget
             && l.isResume == r.isResume
+            && l.history === r.history
+            && l.navigation === r.navigation
     }
 
     // showAllHistory clamps the painted transcript to the last maxVisibleCount
@@ -1530,8 +1546,12 @@ struct ChatTranscriptView: View, Equatable {
     /// Bounded and self-terminating by construction: never an unbounded loop.
     private func reassertBottom(_ proxy: ScrollViewProxy, openingConversation: Bool) {
         let handle = scrollHandle
+        let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+        guard delivery.permitted else { return }
         Task { @MainActor in
+            guard delivery.permitted else { return }
             DeferredChatFollow.deliver(openingConversation: openingConversation) {
+                guard delivery.permitted else { return }
                 AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
                 AutoScrollLiveProbe.traceAutomaticFollow("count-task") {
                     proxy.scrollTo("chatBottom", anchor: .bottom)
@@ -1539,7 +1559,9 @@ struct ChatTranscriptView: View, Equatable {
             }
         }
         DispatchQueue.main.async {
+            guard delivery.permitted else { return }
             DeferredChatFollow.deliver(openingConversation: openingConversation) {
+                guard delivery.permitted else { return }
                 AutoScrollLiveProbe.didDeliverAutomaticFollow("main-queue")
                 AutoScrollLiveProbe.traceAutomaticFollow("count-main-queue") {
                     proxy.scrollTo("chatBottom", anchor: .bottom)
@@ -1547,9 +1569,35 @@ struct ChatTranscriptView: View, Equatable {
             }
         }
         FallbackScrollConverge.schedule(handle) {
-            openingConversation || ChatAutoScrollPrefs.mode() != .never
+            delivery.permitted && (openingConversation || ChatAutoScrollPrefs.mode() != .never)
         }
         AutoScrollLiveProbe.didQueueAutomaticFollow()
+    }
+
+    private var historyNavigation: ChatHistoryNavigationGate? { navigation ?? history?.navigation }
+
+    private func leaveSavedHistory() {
+        if history?.isBrowsing == true { history?.jumpLatest() }
+        else { historyNavigation?.latest() }
+    }
+
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        let wasBrowsing = history?.isBrowsing == true
+        leaveSavedHistory()
+        setAtBottom(true)
+        if wasBrowsing {
+            // The current-live branch must first replace the reading document.
+            // Opening=true preserves explicit navigation even in Never mode.
+            reassertBottom(proxy, openingConversation: true)
+        } else {
+            let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+            guard delivery.permitted else { return }
+            withAnimation(Motion.animation(.default)) {
+                AutoScrollLiveProbe.traceAutomaticFollow("manual-latest") {
+                    if delivery.permitted { proxy.scrollTo("chatBottom", anchor: .bottom) }
+                }
+            }
+        }
     }
 
     /// True when the "New" divider belongs directly above displayed[idx].
@@ -1577,24 +1625,27 @@ struct ChatTranscriptView: View, Equatable {
     var body: some View {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
         let _ = SwitchProbe.markBody(project)
-        var displayed = Self.displayedMessages(messages: chat.messages,
-                                               showAll: showAllHistory,
-                                               extra: historyExtra)
-        if fastFirstPaint && displayed.count > Self.firstPaintCount {
-            displayed = Array(displayed.suffix(Self.firstPaintCount))
-        }
-        let hiddenCount = Self.hiddenHistoryCount(messages: chat.messages,
+        let browsing = history?.isBrowsing == true
+        let displayed = ChatHistoryTranscriptPolicy.messages(
+            saved: browsing ? history?.displayedMessages : nil,
+            latest: Self.displayedMessages(messages: chat.messages, showAll: showAllHistory, extra: historyExtra),
+            fastFirstPaint: fastFirstPaint, firstPaintCount: Self.firstPaintCount)
+        let hiddenCount = browsing ? 0 : Self.hiddenHistoryCount(messages: chat.messages,
                                                   showAll: showAllHistory,
                                                   extra: historyExtra)
-        let busy = chat.busy
+        let busy = browsing ? false : chat.busy
         // Both were O(n) per render (userIndexByID also allocated a dict and
         // hashed every user message). They are now maintained on mutation --
         // same values, computed once per change instead of once per frame.
-        let userIdx = chat.userIndexByID
-        let historicalUserCount = chat.messages.reduce(into: 0) { count, message in
+        let userIdx: [UUID: Int] = browsing ? [:] : chat.userIndexByID
+        let historicalUserCount = browsing ? 0 : chat.messages.reduce(into: 0) { count, message in
             if message.role == "user" && message.historical { count += 1 }
         }
         return ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                if let history, history.isAvailable || history.isBrowsing || history.failure != nil {
+                    ChatSavedHistoryControls(history: history, onLatest: { jumpToLatest(proxy) })
+                }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     // Earlier-history expander: rendering 150
@@ -1603,11 +1654,13 @@ struct ChatTranscriptView: View, Equatable {
                     // complaint. Clamp to last N visible by
                     // default; the rest are one click away. claude
                     // still has full server-side context.
-                    if hiddenCount > 0 {
+                    if !browsing && hiddenCount > 0 {
                         Button {
-                            onShowAllHistory()
+                            if history?.isAvailable == true { history?.browseSavedHistory() }
+                            else { onShowAllHistory() }
                         } label: {
-                            Label("Show \(hiddenCount) earlier message\(hiddenCount == 1 ? "" : "s")",
+                            Label(history?.isAvailable == true ? "Browse saved history"
+                                  : "Show \(hiddenCount) earlier message\(hiddenCount == 1 ? "" : "s")",
                                   systemImage: "arrow.up")
                                 .font(.caption)
                                 .frame(maxWidth: .infinity)
@@ -1615,7 +1668,7 @@ struct ChatTranscriptView: View, Equatable {
                         }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
-                    } else if showAllHistory && chat.historyTruncated {
+                    } else if !browsing && showAllHistory && chat.historyTruncated {
                         // Fully expanded, but this is a bounded replay: the oldest
                         // rows of a huge resumed session were dropped from the UI
                         // (claude still has the full context). Say so rather than
@@ -1635,7 +1688,8 @@ struct ChatTranscriptView: View, Equatable {
                     // the same displayed window is drawn. Dividers ("New",
                     // resumed-session) that fall inside the doc are rendered
                     // BY the doc with the same placement logic.
-                    let split = Self.settledSplit(displayed)
+                    let split = ChatHistoryTranscriptPolicy.settledCount(browsing: browsing,
+                        count: displayed.count, latest: Self.settledSplit(displayed))
                     if split > 0 {
                         TranscriptDocView(messages: Array(displayed.prefix(split)),
                                           fontSizeName: fontSizeName,
@@ -1662,7 +1716,15 @@ struct ChatTranscriptView: View, Equatable {
                                           // The settled region's checkbox toggles live-merge
                                           // into the composer draft too (owner, 2026-10-21),
                                           // through the SAME closure the live tail uses.
-                                          onOptionsSelectionChanged: actions.onOptionsSelectionChanged)
+                                          onOptionsSelectionChanged: actions.onOptionsSelectionChanged,
+                                          historyViewport: (browsing || history?.isAvailable == true) ? history?.viewport : nil,
+                                          historyPublication: history?.publication ?? 0,
+                                          onInstalledHistoryDocument: { messages, marker, folds in
+                                              history?.recordInstalledDocument(messages: messages,
+                                                  newMarker: marker, foldSteps: folds)
+                                          },
+                                          historyUnfoldToolRuns: browsing)
+                            .id(history?.bindingID)
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
@@ -1751,36 +1813,42 @@ struct ChatTranscriptView: View, Equatable {
                     // chat.streaming/chat.thinking re-evaluates on a token
                     // flush. This transcript body must never read them -- that
                     // was the freeze (enforced by RenderStormGuardTests).
-                    StreamingTail(chat: chat,
-                                  fontDesignName: fontDesignName,
-                                  fontSizeName: fontSizeName)
-                    // Bottom sentinel: its presence in the lazy container's
-                    // realized window IS the at-bottom signal (the classic
-                    // technique; no scroll-geometry API on macOS 14). Also
-                    // the stable scroll target for every follow/jump.
-                    // 12pt, not 1pt: a 1-point sentinel frequently never
-                    // entered the LazyVStack's realized window, so atBottom
-                    // latched false and follow mode silently died ("chat
-                    // doesn't jump to the latest message like VS Code",
-                    // 2026-07-28). A row-height sentinel realizes reliably.
-                    Color.clear.frame(height: 12)
-                        .id("chatBottom")
-                        .background {
-                            if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe(isSentinel: true) }
-                        }
-                        // Resolve SwiftUI's internal NSScrollView here (inside
-                        // the LazyVStack, where enclosingScrollView is defined)
-                        // so the bounded reassert schedule can drive it
-                        // directly (Mission 658 task 1).
-                        .background(EnclosingScrollViewReader { scrollHandle.scroll = $0 })
-                        .onAppear {
-                            RenderWatch.FollowChurn.noteAppear()
-                            setAtBottom(true); markRead()
-                        }
-                        .onDisappear {
-                            RenderWatch.FollowChurn.noteDisappear()
-                            setAtBottom(false)
-                        }
+                    if !browsing {
+                        StreamingTail(chat: chat,
+                                      fontDesignName: fontDesignName,
+                                      fontSizeName: fontSizeName)
+                        // Bottom sentinel: its presence in the lazy container's
+                        // realized window IS the at-bottom signal (the classic
+                        // technique; no scroll-geometry API on macOS 14). Also
+                        // the stable scroll target for every follow/jump.
+                        // 12pt, not 1pt: a 1-point sentinel frequently never
+                        // entered the LazyVStack's realized window, so atBottom
+                        // latched false and follow mode silently died ("chat
+                        // doesn't jump to the latest message like VS Code",
+                        // 2026-07-28). A row-height sentinel realizes reliably.
+                        Color.clear.frame(height: 12)
+                            .id("chatBottom")
+                            .background {
+                                if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe(isSentinel: true) }
+                            }
+                            // Resolve SwiftUI's internal NSScrollView here (inside
+                            // the LazyVStack, where enclosingScrollView is defined)
+                            // so the bounded reassert schedule can drive it
+                            // directly (Mission 658 task 1).
+                            .background(EnclosingScrollViewReader { scrollHandle.scroll = $0 })
+                            .onAppear {
+                                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                                guard delivery.permitted else { return }
+                                RenderWatch.FollowChurn.noteAppear()
+                                setAtBottom(true); markRead()
+                            }
+                            .onDisappear {
+                                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                                guard delivery.permitted else { return }
+                                RenderWatch.FollowChurn.noteDisappear()
+                                setAtBottom(false)
+                            }
+                    }
                     // The in-list "thinking" indicator was moved
                     // out to the composer area (anchored below the
                     // ScrollView in ChatPaneView), where it's always
@@ -1789,6 +1857,8 @@ struct ChatTranscriptView: View, Equatable {
                 .padding(Space.md)
             }
             .onChange(of: chat.messages.count) { _ in
+                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                guard delivery.permitted else { return } // incoming output never exits reading
                 AutoScrollLiveProbe.noteAutomaticFollowRequest(pin: atBottom, mode: autoScrollMode)
                 // The marker is DYNAMIC: your own activity dismisses it.
                 // Sending a message means you're caught up (even if
@@ -1828,20 +1898,35 @@ struct ChatTranscriptView: View, Equatable {
                 NSLog("commandem-chat: transcript view for %@ left the hierarchy", project)
             }
             .task(id: project) {
+                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                guard delivery.permitted else { return }
                 fastFirstPaint = true
                 try? await Task.sleep(nanoseconds: 120_000_000)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, delivery.permitted else { return }
                 fastFirstPaint = false
                 hasInitialContent = hasInitialContent || !chat.messages.isEmpty
                 let id = chat.messages.last?.id
-                Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
+                Task { @MainActor in
+                    guard delivery.permitted else { return }
+                    proxy.scrollTo(id, anchor: .bottom)
+                }
             }
             // Follow-along scroll now lives in StreamScrollDriver: onChange's
             // value read would otherwise make THIS body observe the hot
             // properties under @Observable, re-creating the freeze.
-            .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom, autoScrollMode: autoScrollMode, scrollHandle: scrollHandle))
+            .background {
+                if !browsing {
+                    StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom,
+                        autoScrollMode: autoScrollMode, scrollHandle: scrollHandle,
+                        historyNavigation: historyNavigation)
+                }
+            }
             .onChange(of: findScrollTarget) { target in
                 guard let target else { return }
+                let wasBrowsing = history?.isBrowsing == true
+                leaveSavedHistory()
+                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                guard delivery.permitted else { return }
                 // A find hit inside the settled document has no row id to
                 // scroll to; jump to the document block instead (approximate
                 // by design -- the affordance simplification, stated in
@@ -1850,19 +1935,28 @@ struct ChatTranscriptView: View, Equatable {
                                                        showAll: showAllHistory)
                 let split = Self.settledSplit(displayed)
                 let inDoc = displayed.prefix(split).contains { $0.id == target }
-                withAnimation(Motion.animation(.default)) {
-                    if inDoc { proxy.scrollTo("settledDoc", anchor: .top) }
-                    else { proxy.scrollTo(target, anchor: .center) }
+                let deliver = {
+                    guard delivery.permitted else { return }
+                    withAnimation(Motion.animation(.default)) {
+                        if inDoc { proxy.scrollTo("settledDoc", anchor: .top) }
+                        else { proxy.scrollTo(target, anchor: .center) }
+                    }
                 }
+                if wasBrowsing { DispatchQueue.main.async { deliver() } }
+                else { deliver() }
             }
             .onChange(of: chat.busy) { _ in
                 // Defer a tick: the "thinking" row is added in the
                 // same state mutation, so a synchronous scrollTo
                 // would target a not-yet-realized LazyVStack row and
                 // no-op (same lesson as the messages.count scroll).
-                guard chat.busy, autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
+                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                guard delivery.permitted, chat.busy,
+                      autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
                 DispatchQueue.main.async {
+                    guard delivery.permitted else { return }
                     DeferredChatFollow.deliver {
+                        guard delivery.permitted else { return }
                         AutoScrollLiveProbe.didDeliverAutomaticFollow("busy-main-queue")
                         proxy.scrollTo("thinking", anchor: .bottom)
                     }
@@ -1874,12 +1968,15 @@ struct ChatTranscriptView: View, Equatable {
             // Names `tail:` when the rows are the sub-region laying out.
             .background(LayoutBeaconProbe(sub: .tail))
             .onAppear {
+                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                guard delivery.permitted else { return }
                 // Returning to the Chat tab with a loaded
                 // transcript: jump straight to the newest message
                 // (after layout, so it lands exactly at bottom).
                 hasInitialContent = hasInitialContent || !chat.messages.isEmpty
                 let id = chat.messages.last?.id
                 DispatchQueue.main.async {
+                    guard delivery.permitted else { return }
                     proxy.scrollTo(id, anchor: .bottom)
                 }
             }
@@ -1894,9 +1991,11 @@ struct ChatTranscriptView: View, Equatable {
                 // inline in this body it re-evaluated the whole transcript ~40x/s
                 // for the entire load window (a measured render storm on opening a
                 // conversation). Isolated, the spinner's animation stays contained.
-                TranscriptEmptyOverlay(chat: chat, isResume: isResume,
-                                       project: project,
-                                       onResumeLatest: actions.resumeLatest)
+                if !browsing {
+                    TranscriptEmptyOverlay(chat: chat, isResume: isResume,
+                                           project: project,
+                                           onResumeLatest: actions.resumeLatest)
+                }
             }
             .overlay(alignment: .bottom) {
                 // Floating jump-to-latest. Shown when scrolled up (!atBottom)
@@ -1909,15 +2008,10 @@ struct ChatTranscriptView: View, Equatable {
                 // ("where's the jump to bottom button???"). The length gate
                 // makes it reliably findable; at the bottom it's a harmless
                 // re-pin.
-                if (autoScrollMode == .never && !displayed.isEmpty)
+                if browsing || (autoScrollMode == .never && !displayed.isEmpty)
                     || !atBottom || displayed.count >= Self.jumpButtonMinMessages {
                     Button {
-                        setAtBottom(true)
-                        withAnimation(Motion.animation(.default)) {
-                            AutoScrollLiveProbe.traceAutomaticFollow("manual-latest") {
-                                proxy.scrollTo("chatBottom", anchor: .bottom)
-                            }
-                        }
+                        jumpToLatest(proxy)
                     } label: {
                         Label("Latest", systemImage: "arrow.down.to.line")
                             .font(.caption.weight(.medium))
@@ -1933,6 +2027,7 @@ struct ChatTranscriptView: View, Equatable {
                     .transition(.opacity)
                 }
             }
+            } // saved status is outside the measured native scroll viewport
         }
         // The live tail uses SwiftUI Text while settled messages use the
         // TextKit document above. Override local Markdown links here so both

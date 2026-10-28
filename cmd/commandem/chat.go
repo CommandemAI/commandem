@@ -343,6 +343,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Incognito:             incognitoMode,
 			PrivacyMode:           privacyMode,
 			ContinuityHint:        continuityHint,
+			PagedHistoryDisplay:   os.Getenv("COMMANDEM_CHAT_HISTORY_DISPLAY") == "pages-v1",
 		}
 		err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
 			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,

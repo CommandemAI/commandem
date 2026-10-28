@@ -17,6 +17,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/agentspec"
+	"github.com/Scarcrux/commandem/internal/chathistorywire"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -315,20 +316,43 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// This identifies the requested thread; the first vendor turn verifies
 		// resumability. A missing display file must not silently start fresh.
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
-		history, err := codex.ReadHistoryAt(opts.AgentHome, opts.WorkingDir, resumeID)
-		if err != nil {
-			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
-		} else {
-			for _, m := range history.Messages {
-				event, visible := historicalDisplayEvent(ChatEvent{
-					Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
-				})
-				if visible {
-					emit(event)
+		if opts.PagedHistoryDisplay {
+			history, err := codex.ReadHistoryPageAt(opts.AgentHome, opts.WorkingDir, resumeID, codex.HistoryPageRequest{})
+			if err != nil {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
+			} else {
+				page := CodexHistoryPageForDisplay(history, opts.Account, resumeID)
+				for _, row := range page.Rows {
+					emit(historyReplayEvent(row))
+				}
+				page.Rows = []chathistorywire.HistoryRow{}
+				emit(ChatEvent{Event: "history_page", Ts: nowRFC(), HistoryPage: &page})
+				// Only a caller that declared the paged display wire reaches this branch.
+				// Keep an honest notice until its progressive reader adopts this continuation.
+				if historyPageNeedsLimitDisclosure(page) {
+					text := "Older Codex messages aren't loaded yet."
+					if !page.HasMore {
+						text = "Some Codex transcript content couldn't be fully displayed."
+					}
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), NoticeCategory: "history_display_limit", Text: text})
 				}
 			}
-			if history.Truncated {
-				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the Codex transcript. The complete conversation remains in Codex."})
+		} else {
+			history, err := codex.ReadHistoryAt(opts.AgentHome, opts.WorkingDir, resumeID)
+			if err != nil {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
+			} else {
+				for _, m := range history.Messages {
+					event, visible := historicalDisplayEvent(ChatEvent{
+						Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+					})
+					if visible {
+						emit(event)
+					}
+				}
+				if history.Truncated {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the Codex transcript. The complete conversation remains in Codex."})
+				}
 			}
 		}
 	}

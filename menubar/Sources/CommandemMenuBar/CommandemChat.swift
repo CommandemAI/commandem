@@ -1620,6 +1620,15 @@ final class CommandemChat {
         matrixBridgeWrite = nil
       }
     }
+    // Optional saved-history browsing is a separate source projection. It
+    // never replaces the live transcript or invents source IDs from text.
+    @ObservationIgnored private let historyChatObject = UUID()
+    @ObservationIgnored private let historyReplay = ChatHistoryReplayCohort()
+    @ObservationIgnored private var historyReuse: ChatHistoryReplayCohort.BoundMessages?
+    @ObservationIgnored private var historyHelloMatches = false
+    private(set) var savedHistory: ChatHistoryReplayCohort.Projection?
+    private(set) var savedHistoryFailure: String?
+
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
@@ -1736,12 +1745,20 @@ final class CommandemChat {
     }
 
     struct ChatMessage: Identifiable, Hashable {
-        let id = UUID()
+        var id = UUID() // source-bound history can preserve an existing UUID
         let role: String  // "user" | "assistant" | "system" | "tool" | "sidecar"
         var text: String  // var so boundHistorical can cap a giant replayed row
         var privacyOverrideUse: ChatPrivacyOverrideUse? = nil
         var timestamp = Date()  // event ts (replay = original) or now
         var historical = false  // replayed from a resumed session
+        // Display-only local source provenance. These never identify a live
+        // turn, approval or permission and remain absent for legacy messages.
+        var sourceID = ""
+        var recordRevision = ""
+        var messageBodyTruncated = false
+        var historyPartial = false
+        var historyActivityKind = ""
+        var historyReportedError = false // source-reported, independent of live tool state
         var queued = false      // sent while a turn was in flight; the
                                 // proxy is holding it (released 1/turn)
         // role == "tool": a resolved tool call. toolResult is filled
@@ -2063,6 +2080,7 @@ final class CommandemChat {
             notice = "Project privacy overrides require a supported local stdio chat. Attached and background chats cannot enable them."
             return
         }
+        retireSavedHistory()
         generation &+= 1
         privacyOwnerClientGeneration = nil
         privacyOverrideUse = nil
@@ -2274,6 +2292,11 @@ final class CommandemChat {
             // guarded. Skew-safe: an old binary ignores the unknown env var.
             env["COMMANDEM_CHAT_AUTONOMY"] = tier
         }
+        // Negotiate source-paged display only with this app's retained Codex
+        // reader. An older CLI ignores the env key; actual typed metadata must
+        // still qualify. Direct launch and a NEW transport host share this env.
+        env = ChatHistoryClientCapability.applying(to: env, agent: agent,
+            usesEphemeralRetention: privacyMode.usesEphemeralRetention)
         p.environment = env
 
         // Mission m-60289f3a (chat-survive-app-recovery), default OFF
@@ -2482,6 +2505,7 @@ final class CommandemChat {
                                project: String, agent: String, transportDir: String,
                                transportGeneration: UInt64, commandemPath: String?) {
         guard process == nil, p.isRunning else { return }
+        retireSavedHistory()
         generation &+= 1  // this instance's own session counter, distinct from transportGeneration
         everStarted = true
         startedProject = project
@@ -4174,6 +4198,7 @@ final class CommandemChat {
         // Invalidate any stdout-reader work already dispatched to the main
         // actor: a line split before this cancel can still be mid-hop, and
         // would otherwise mutate state belonging to the next session.
+        retireSavedHistory()
         generation &+= 1
         // Close the stdout pipe BEFORE cancelling the read task so the
         // availableData call sees EOF cleanly instead of racing with
@@ -5093,11 +5118,21 @@ final class CommandemChat {
             // Non-JSON lines are genuinely unknown transport noise: skip
             // silently for forward-compat.
             if (try? JSONSerialization.jsonObject(with: data)) != nil {
+                if lastStartArgs?.agent == "codex", historyReplay.generation == generation {
+                    rejectSavedHistoryReplay()
+                }
                 lastError = "chat event decode failed: \(error)"
             }
             return
         }
         defer { mentionEvent?(ev.event) }
+        // Observe replay ownership BEFORE existing privacy/steering early
+        // returns. Their actual behavior/order remains unchanged.
+        if ev.historical == true, lastStartArgs?.agent == "codex",
+           historyReplay.generation == generation,
+           !(["message", "history_activity"].contains(ev.event) && ev.historySourceRow != nil) {
+            rejectSavedHistoryReplay()
+        }
         if ev.event == "notice",
            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
            object.keys.contains("privacy_override") {
@@ -5124,8 +5159,14 @@ final class CommandemChat {
         if reconnectStatus != nil, ev.event != "reconnecting" {
             reconnectStatus = nil
         }
+        if consumeSavedHistoryEvent(ev) { return }
         switch ev.event {
         case "hello":
+            historyHelloMatches = lastStartArgs.map { args in
+                args.agent == "codex" && ev.provider == args.agent
+                    && ev.project == args.project && ev.account == args.account
+                    && ev.incognito != true && !args.privacyMode.usesEphemeralRetention
+            } ?? false
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
             limitResumeObservedAccount = ev.account.map(Self.limitResumeAccount)
@@ -5307,6 +5348,7 @@ final class CommandemChat {
                          turnID: pendingResend != nil ? turnEvidenceCarry?.id : nil, transition: true)
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
             reconcileHistory()  // one batch, one scroll (honors a cache preload)
+            finishSavedHistoryReplay() // display-only projection; ready drains below stay in order
             // Report the OUTCOME, not the fact that we called it. The old
             // line printed unconditionally, so a reconcile that dropped
             // everything still logged "flushed history into messages" -- it
@@ -5955,6 +5997,12 @@ final class CommandemChat {
             rebuildFilesTouched(from: bounded)  // keep the files list in sync with a restored transcript
             preloadedSID = resume
         }
+        if let args = lastStartArgs, args.agent == "codex",
+           !args.privacyMode.usesEphemeralRetention {
+            historyReplay.begin(generation: generation,
+                context: .init(project: args.project, provider: args.agent, account: args.account),
+                priorMessages: messages)
+        }
     }
 
     // reconcileHistory replaces flushHistory at the `ready` boundary. When we
@@ -6002,6 +6050,94 @@ final class CommandemChat {
                                   workbench: false, noSeed: false, privacyMode: privacyMode)
     }
 #endif
+
+    private func savedHistorySourceScope() -> ChatHistoryReplayCohort.Scope? {
+        guard historyHelloMatches, let args = lastStartArgs, args.agent == "codex",
+              !args.privacyMode.usesEphemeralRetention, let sessionID,
+              !sessionID.isEmpty, sessionID != "@latest" else { return nil }
+        return .init(context: .init(project: args.project, provider: args.agent, account: args.account),
+                     session: sessionID)
+    }
+
+    private func retireSavedHistory() {
+        if let savedHistory, historyReplay.isAdmitted(savedHistory) {
+            historyReuse = .init(scope: savedHistory.scope, messages: savedHistory.messages)
+        }
+        savedHistory = nil
+        savedHistoryFailure = nil
+        historyHelloMatches = false
+        historyReplay.retire()
+    }
+
+    private func rejectSavedHistoryReplay() {
+        historyReplay.observeUntypedHistorical(generation: generation)
+        if savedHistory != nil { savedHistory = nil }
+        if savedHistoryFailure == nil {
+            savedHistoryFailure = "Saved history is unavailable for this replay. The live transcript is unchanged."
+        }
+    }
+
+    private func consumeSavedHistoryEvent(_ event: ChatEvent) -> Bool {
+        guard lastStartArgs?.agent == "codex", historyReplay.generation == generation else { return false }
+        if event.event == "history_page" {
+            historyReplay.recordMetadata(event.historyPage, generation: generation)
+            return true
+        }
+        if ["message", "history_activity"].contains(event.event), let row = event.historySourceRow {
+            if let scope = savedHistorySourceScope(),
+               let message = try? historyReplay.record(row, generation: generation,
+                                                       scope: scope, existing: historyReuse) {
+                appendHistory(message)
+                return true
+            }
+            rejectSavedHistoryReplay()
+            // Optional source admission cannot erase a valid display record.
+            // Keep its neutral display subset without enabling the pager.
+            if let message = try? ChatHistoryRows.message(row) {
+                appendHistory(message)
+                return true
+            }
+        }
+        if event.historical == true { rejectSavedHistoryReplay() }
+        return false
+    }
+
+    private func finishSavedHistoryReplay() {
+        guard savedHistory == nil, historyReplay.generation == generation,
+              let scope = savedHistorySourceScope() else { return }
+        do {
+            savedHistory = try historyReplay.finish(generation: generation, scope: scope)
+            historyReuse = nil
+            savedHistoryFailure = nil
+        } catch {
+            if savedHistoryFailure == nil {
+                savedHistoryFailure = "Saved history is unavailable for this replay. The live transcript is unchanged."
+            }
+        }
+    }
+
+    /// Call from an explicit native reading intent, not on every token/body.
+    /// Existing buffers are committed in their normal order before capturing
+    /// the source/local projection. This never mutates the paging cache.
+    func savedHistoryLocalMessages() -> [ChatMessage]? {
+        guard let savedHistory, historyReplay.isAdmitted(savedHistory),
+              savedHistory.generation == generation,
+              savedHistorySourceScope() == savedHistory.scope else { return nil }
+        commitLive()
+        return savedHistory.localMessages(currentMessages: messages,
+                                         protectedLocalIDs: Set(heldSends.map(\.id)))
+    }
+
+    func savedHistoryScope(presentationGeneration: Int, commandemIdentity: String) -> HistoryPageStore.Scope? {
+        guard let savedHistory, historyReplay.isAdmitted(savedHistory),
+              savedHistory.generation == generation, let args = lastStartArgs,
+              savedHistorySourceScope() == savedHistory.scope,
+              !commandemIdentity.isEmpty else { return nil }
+        return .init(chatObject: historyChatObject, commandemIdentity: commandemIdentity,
+            project: args.project, workbench: args.workbench, provider: args.agent,
+            account: args.account, session: savedHistory.scope.session,
+            chatGeneration: generation, presentationGeneration: presentationGeneration)
+    }
 
     private func reconcileHistory() {
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
@@ -6246,6 +6382,14 @@ struct ChatEvent: Decodable {
     let resumed: String?
     let skippedResume: String?  // hello: oversized pick skipped by policy
     let historical: Bool?
+    // Additive display-history fields; legacy events omit them unchanged.
+    let sourceID: String?
+    let recordRevision: String?
+    let messageBodyTruncated: Bool?
+    let historyPartial: Bool?
+    let historyActivityKind: String?
+    let historyPage: ChatHistoryPageMetadataEnvelope?
+    let noticeCategory: String?
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
     let filePath: String?    // tool: absolute path a file tool touched (click-to-open)
@@ -6302,6 +6446,13 @@ struct ChatEvent: Decodable {
         case privacyOverride = "privacy_override"
         case skippedResume = "skipped_resume"
         case historical, overage, diff, flagged, pending, elevated, incognito
+        case sourceID = "source_id"
+        case recordRevision = "record_revision"
+        case messageBodyTruncated = "message_body_truncated"
+        case historyPartial = "history_partial"
+        case historyActivityKind = "history_activity_kind"
+        case historyPage = "history_page"
+        case noticeCategory = "notice_category"
         case elevatedNote = "elevated_note"
         case pattern, floor
         case floorNote = "floor_note"

@@ -160,6 +160,27 @@ public sealed record ChatEvent
     [JsonPropertyName("historical")]
     public bool? Historical { get; init; }
 
+    [JsonPropertyName("source_id")]
+    public string? SourceId { get; init; }
+
+    [JsonPropertyName("record_revision")]
+    public string? RecordRevision { get; init; }
+
+    [JsonPropertyName("message_body_truncated")]
+    public bool? MessageBodyTruncated { get; init; }
+
+    [JsonPropertyName("history_partial")]
+    public bool? HistoryPartial { get; init; }
+
+    [JsonPropertyName("history_activity_kind")]
+    public string? HistoryActivityKind { get; init; }
+
+    [JsonPropertyName("notice_category")]
+    public string? NoticeCategory { get; init; }
+
+    [JsonPropertyName("history_page")]
+    public HistoryPage? HistoryPage { get; init; }
+
     [JsonPropertyName("pending")]
     public int? Pending { get; init; }
 
@@ -240,4 +261,124 @@ public sealed record ChatImageReference
 
     [JsonPropertyName("size_bytes")]
     public int SizeBytes { get; init; }
+}
+
+public sealed record HistoryPage
+{
+    [JsonPropertyName("schema_version")]
+    public int SchemaVersion { get; init; }
+
+    [JsonPropertyName("provider")]
+    public string Provider { get; init; } = "";
+
+    [JsonPropertyName("account")]
+    public string Account { get; init; } = "";
+
+    [JsonPropertyName("session")]
+    public string Session { get; init; } = "";
+
+    [JsonPropertyName("representation")]
+    public string Representation { get; init; } = "";
+
+    [JsonPropertyName("source_current")]
+    public bool SourceCurrent { get; init; }
+
+    [JsonPropertyName("rows")]
+    public List<HistoryRow>? Rows { get; init; }
+
+    [JsonPropertyName("next_cursor")]
+    public string? NextCursor { get; init; }
+
+    [JsonPropertyName("has_more")]
+    public bool HasMore { get; init; }
+
+    [JsonPropertyName("body_preview_limited")]
+    public bool BodyPreviewLimited { get; init; }
+
+    [JsonPropertyName("limits")]
+    public List<HistoryLimit>? Limits { get; init; }
+
+    [JsonPropertyName("accounting")]
+    public HistoryAccounting Accounting { get; init; } = new();
+}
+
+public sealed record HistoryRow
+{
+    [JsonPropertyName("event")]
+    public string Event { get; init; } = "";
+
+    [JsonPropertyName("ts")]
+    public string Ts { get; init; } = "";
+
+    [JsonPropertyName("role")]
+    public string? Role { get; init; }
+
+    [JsonPropertyName("text")]
+    public string? Text { get; init; }
+
+    [JsonPropertyName("tool")]
+    public string? Tool { get; init; }
+
+    [JsonPropertyName("tool_id")]
+    public string? ToolId { get; init; }
+
+    [JsonPropertyName("tool_input")]
+    public string? ToolInput { get; init; }
+
+    [JsonPropertyName("file_path")]
+    public string? FilePath { get; init; }
+
+    [JsonPropertyName("tool_error")]
+    public bool? ToolError { get; init; }
+
+    [JsonPropertyName("historical")]
+    public bool Historical { get; init; }
+
+    [JsonPropertyName("source_id")]
+    public string SourceId { get; init; } = "";
+
+    [JsonPropertyName("record_revision")]
+    public string RecordRevision { get; init; } = "";
+
+    [JsonPropertyName("message_body_truncated")]
+    public bool? MessageBodyTruncated { get; init; }
+
+    [JsonPropertyName("history_partial")]
+    public bool? HistoryPartial { get; init; }
+
+    [JsonPropertyName("history_activity_kind")]
+    public string? HistoryActivityKind { get; init; }
+}
+
+public sealed record HistoryLimit
+{
+    [JsonPropertyName("code")]
+    public string Code { get; init; } = "";
+
+    [JsonPropertyName("offset")]
+    public long Offset { get; init; }
+}
+
+public sealed record HistoryAccounting
+{
+    [JsonPropertyName("lookup_unbounded")]
+    public bool LookupUnbounded { get; init; }
+
+    [JsonPropertyName("lookup_microseconds")]
+    public long LookupMicroseconds { get; init; }
+
+    [JsonPropertyName("source_bytes")]
+    public long SourceBytes { get; init; }
+
+    [JsonPropertyName("metadata_bytes")]
+    public long MetadataBytes { get; init; }
+
+    [JsonPropertyName("witness_bytes")]
+    public long WitnessBytes { get; init; }
+
+    [JsonPropertyName("discovery_bytes")]
+    public long DiscoveryBytes { get; init; }
+
+    [JsonPropertyName("decoded_records")]
+    public int DecodedRecords { get; init; }
 }

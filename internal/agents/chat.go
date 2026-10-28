@@ -375,6 +375,15 @@ type ChatEvent struct {
 	// turns on stdout, so without this the window would look empty on
 	// resume even though the model remembers everything.
 	Historical bool `json:"historical,omitempty"`
+	// Stable local source identity for progressive display paging. Neither a
+	// provider message id nor an authorization/turn identity.
+	SourceID             string           `json:"source_id,omitempty"`
+	RecordRevision       string           `json:"record_revision,omitempty"`
+	MessageBodyTruncated bool             `json:"message_body_truncated,omitempty"`
+	HistoryPartial       bool             `json:"history_partial,omitempty"`
+	HistoryActivityKind  string           `json:"history_activity_kind,omitempty"`
+	NoticeCategory       string           `json:"notice_category,omitempty"`
+	HistoryPage          *ChatHistoryPage `json:"history_page,omitempty"`
 	// thinkingBlock marks a "thinking" event lifted whole from a completed
 	// assistant message (the persisted block), as opposed to a streamed
 	// thinking_delta. Wire-invisible: it exists so the live loop can drop the
@@ -463,9 +472,14 @@ type ChatOpts struct {
 	AccountSource        string // admitted selection provenance; absent or unknown cannot bind a remedy
 	Mode                 string // claude permission mode; "" -> "default"
 	ResumeID             string // optional: resume a prior claude session id
-	Fork                 bool   // with ResumeID: branch into a NEW session (--fork-session)
-	Model                string // claude --model; "" / "default" -> claude default
-	Effort               string // claude --effort low|medium|high; "" -> default
+	// PagedHistoryDisplay declares that this caller can consume source-paged
+	// Codex replay. False keeps the shipped legacy message replay for old
+	// clients. Only the CLI entry translates the exact environment version;
+	// direct library callers never inherit this display capability implicitly.
+	PagedHistoryDisplay bool
+	Fork                bool   // with ResumeID: branch into a NEW session (--fork-session)
+	Model               string // claude --model; "" / "default" -> claude default
+	Effort              string // claude --effort low|medium|high; "" -> default
 	// HandoffFromSession records the source conversation when this fresh chat's
 	// first turn succeeds. The context itself remains an ordinary, visible user
 	// message; these fields only preserve graph provenance locally.

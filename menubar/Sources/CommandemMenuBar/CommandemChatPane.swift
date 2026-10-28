@@ -61,6 +61,10 @@ private struct ChatAgentSetupSheetPresenter: View {
 
 struct ChatPaneView: View {
     let project: String
+    // Stable from the first default-transcript mount, including before the
+    // optional saved-history projection is ready. No per-token observation.
+    @State private var savedHistoryOwner = ChatHistoryOwnerBox()
+    @State private var savedHistoryPresentation: ChatHistoryPresentation? = nil
 
     #if DEBUG
     @Environment(\.matrixSuggestionHostFixture) private var matrixHostFixture
@@ -915,7 +919,10 @@ struct ChatPaneView: View {
             if !chat.restoredUnsent.isEmpty {
                 ChatRestoredUnsentBanner(
                     items: chat.restoredUnsent,
-                    onSend: { chat.sendRestoredUnsent() },
+                    onSend: {
+                        leaveSavedHistoryForOwnSend()
+                        chat.sendRestoredUnsent()
+                    },
                     onDiscard: { chat.discardRestoredUnsent() })
             }
 
@@ -1222,7 +1229,9 @@ struct ChatPaneView: View {
                                    findScrollTarget: findScrollTarget,
                                    isResume: effectiveResume != nil,
                                    onShowAllHistory: { showAllHistory = true },
-                                   actions: transcriptRowActions)
+                                   actions: transcriptRowActions,
+                                   history: savedHistoryPresentation,
+                                   navigation: savedHistoryOwner.navigation)
                     .equatable()
                     // Identity per project: WITHOUT this, a project switch reuses
                     // the transcript view instance, so its @State fastFirstPaint
@@ -1921,6 +1930,10 @@ struct ChatPaneView: View {
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
         .background(agentSetupPresentation)
+        .background(ChatHistoryPaneBinding(
+            chat: chat, project: project,
+            enabled: !ChatListView.enabled && !AppKitTranscriptView.enabled,
+            owner: savedHistoryOwner, presentation: $savedHistoryPresentation))
         .sheet(isPresented: Binding(
             get: { chat.showContinueEditor },
             set: { chat.showContinueEditor = $0 }
@@ -1950,6 +1963,18 @@ struct ChatPaneView: View {
             onLand: { Task { await landWorkbench() } },
             onMain: { chatWorkbench = false },
             compact: compact)
+    }
+
+    /// Explicit pane action only. A newly received unhistorical row is not
+    /// proof of a user's navigation intent. A retained old composer closure
+    /// cannot retire a different chat/project now presented in this pane.
+    func leaveSavedHistoryForOwnSend() {
+        guard savedHistoryOwner.isPresented(chat: chat, project: project) else { return }
+        if savedHistoryPresentation?.isBrowsing == true {
+            savedHistoryPresentation?.jumpLatest()
+        } else {
+            savedHistoryOwner.navigation.latest()
+        }
     }
 
     private func consumePendingDraft() {
