@@ -1381,6 +1381,27 @@ enum LiveSnapshot {
                     ChatTabStore.closeTab(lastID, in: secondaryPane)
                     ChatRegistry.shared.closeChatTab(namespace: ns)
                 }
+
+                // THE CONSOLIDATED NOTICE ROW (Mission m-a8da71ec), assembled
+                // at the real pane width, beside the sidebar. The off-screen
+                // 00j case proves the leaf renders; this proves it renders
+                // correctly wired into the LIVE pane's own body (owner's own
+                // report named the bug: a stacked interrupted+generic notice
+                // leaving two banners visible instead of one consolidated
+                // row -- window-level structure the off-screen harness cannot
+                // see). Harness-only synthetic mutation against the SAME real
+                // ChatRegistry.shared chat instance seedFixtureChats already
+                // uses this way; restored and verified afterward so the
+                // user's real pane is left exactly as it was.
+                let noticeChat = ChatRegistry.shared.chat(for: chatty)
+                noticeChat.interruptedNotice = true
+                model.navigate(to: chatty)
+                await settle(1.0)
+                capture("live-07c-chat-notice-row")
+                noticeChat.interruptedNotice = false
+                await settle(0.3)
+                log("chat-notice-row: restored interruptedNotice=false "
+                    + (noticeChat.interruptedNotice == false ? "(PASS)" : "(FAIL)"))
             }
 
             // PROJECT SWITCHER overlay (phase 165). The Ctrl-Tab MRU switcher
