@@ -1315,39 +1315,25 @@ enum Snapshot {
 
     // Owner ask (2026-10-27): buttons for the core stages (Plan, Monitor,
     // and the other first-class workspaces) next to the Home button /
-    // around the search bar. This is a STATIC, INERT mock of the proposed
-    // title-bar chrome cluster for owner review -- it does not call into
-    // model.pendingWindowCommand or any @State in CommandemWindow (that
-    // body is at the documented Swift type-check ceiling; see CLAUDE.md's
-    // "CommandemWindow type-check ceiling" note -- a real wiring pass
-    // must route through model.pendingWindowCommand, not a new inline
-    // closure in CommandemWindow.body). It approximates, but does not
-    // pixel-reproduce, TitlebarBarAccessory's absolute AppKit positioning
+    // around the search bar. Owner chose the "full" option from the Phase-1
+    // mock below (Home, Plan, Monitor, Week, Inbox, Notifications), shipped
+    // in CoreStageButtons.swift + wired into CommandemWindow's
+    // titlebarCenterGroup. This render now embeds the REAL
+    // `CoreStageButtonsBar` (the actual production type CommandemWindow
+    // uses -- same enum, same threshold function, same SF Symbols) rather
+    // than the Phase-1 hand-copied glyphs, so these PNGs prove the shipped
+    // component's real narrow-width collapse (CoreStageButtonsBar.
+    // fitsStageButtons, 1000pt) rather than a separate approximation of it.
+    // Home/Notifications/the search pill and the leading/trailing groups
+    // stay lightweight mocks (unchanged production code, not worth
+    // extracting further just for this render) -- it still does not
+    // pixel-reproduce TitlebarBarAccessory's absolute AppKit positioning
     // (CommandemApp.swift's Coordinator.layout()): leading/trailing groups
-    // here are plain HStacks pushed to the ends by Spacers, not centered
-    // on the real traffic-light/sidebar geometry. Good enough to judge
-    // button set, order, icon choice, and whether the center cluster
-    // crowds its neighbors at the app's real 900pt minimum window width
-    // (CommandemApp.swift's `.frame(minWidth: 900, ...)`).
-    private enum CoreStageButtonsMockVariant {
-        case full    // Plan, Monitor, Week, Inbox -- every first-class stage
-        case minimal // Plan, Monitor only -- the two the owner named explicitly
-    }
-
-    private struct CoreStageButtonMockGlyph: View {
-        let systemImage: String
-        let active: Bool
-        let help: String
-        var body: some View {
-            Image(systemName: systemImage)
-                .foregroundStyle(active ? Color.accentColor : .secondary)
-                .help(help)
-                .accessibilityLabel(help)
-        }
-    }
-
-    private struct CoreStageButtonsMockBar: View {
-        let variant: CoreStageButtonsMockVariant
+    // here are plain HStacks pushed to the ends by Spacers, not centered on
+    // the real traffic-light/sidebar geometry. `make live-snapshots`
+    // separately proves the real, assembled window.
+    private struct CoreStageButtonsChromeMock: View {
+        let windowWidth: CGFloat
         let activeID: String?
 
         private func isActive(_ id: String) -> Bool { activeID == id }
@@ -1367,35 +1353,18 @@ enum Snapshot {
 
                 Spacer(minLength: 8)
 
-                // Center group: Home, then the PROPOSED new stage buttons,
-                // then Notifications and the search pill -- the real
-                // relative order of Home/Notifications/search today
-                // (CommandemWindow.swift:4288-4339), with the new buttons
-                // inserted between Home and Notifications so they read as
-                // one contiguous "stage switcher" anchored to Home.
+                // Center group: Home, then the REAL CoreStageButtonsBar,
+                // then Notifications and the search pill -- the shipped
+                // order in CommandemWindow.titlebarCenterGroup.
                 HStack(spacing: 10) {
-                    CoreStageButtonMockGlyph(
-                        systemImage: isActive("home") ? "house.fill" : "house",
-                        active: isActive("home"),
-                        help: "Home: the Command Center over your panes. Cmd-Shift-H")
-                    CoreStageButtonMockGlyph(
-                        systemImage: "rectangle.3.group",
-                        active: isActive("plan"),
-                        help: "Plan: the cross-project roadmap board")
-                    CoreStageButtonMockGlyph(
-                        systemImage: "antenna.radiowaves.left.and.right",
-                        active: isActive("monitor"),
-                        help: "Monitor: health, activity, and recovery across every project")
-                    if variant == .full {
-                        CoreStageButtonMockGlyph(
-                            systemImage: "calendar.day.timeline.leading",
-                            active: isActive("week"),
-                            help: "Week: your weekly review")
-                        CoreStageButtonMockGlyph(
-                            systemImage: "tray.full",
-                            active: isActive("inbox"),
-                            help: "Inbox: everything that needs you, ranked")
-                    }
+                    Image(systemName: isActive("home") ? "house.fill" : "house")
+                        .foregroundStyle(isActive("home") ? Color.accentColor : .secondary)
+                        .help("Home: the Command Center over your panes. Cmd-Shift-H")
+                        .accessibilityLabel("Home")
+                    CoreStageButtonsBar(
+                        windowWidth: windowWidth,
+                        isActive: { isActive($0.rawValue) },
+                        onSelect: { _ in }) // inert for the render; CommandemWindow wires model.pendingWindowCommand
                     NotificationBadgeIcon(count: 3, active: isActive("notifications"))
                         .foregroundStyle(isActive("notifications") ? Color.accentColor : .secondary)
                         .help("Notifications: everything that needs you in one ranked stream")
@@ -1422,28 +1391,27 @@ enum Snapshot {
         }
     }
 
-    /// Renders the proposed core-stage-buttons chrome strip in isolation
-    /// (no live model, no action wiring) at both candidate button sets
-    /// (full / minimal), both color schemes, and both the app's default
-    /// (1080pt) and minimum-supported (900pt) window widths, so the owner
-    /// can judge the proposal from PNGs before any CommandemWindow.swift
-    /// change is attempted. See docs/PROPOSAL.md in the evidence bundle
-    /// for the written rationale this mock accompanies.
+    /// Renders the shipped core-stage-buttons chrome strip (embedding the
+    /// real `CoreStageButtonsBar`) at both color schemes and both the
+    /// app's default (1080pt) and minimum-supported (900pt) window widths.
+    /// 900pt is below `CoreStageButtonsBar.narrowWidthThreshold` (1000pt),
+    /// so the narrow renders prove the real component folds itself away
+    /// rather than crowding the leading group -- not merely a proposal
+    /// mock's approximation of that behavior. See PROPOSAL.md in the
+    /// evidence bundle (~/Library/Application Support/commandem/
+    /// orchestration/evidence/core-stage-buttons-20261027/) for the
+    /// written rationale.
     static func renderCoreStageButtonsMock(into dir: String) {
-        let cases: [(name: String, width: CGFloat, dark: Bool, variant: CoreStageButtonsMockVariant)] = [
-            ("core-stage-buttons-full-wide-light", 1080, false, .full),
-            ("core-stage-buttons-full-wide-dark", 1080, true, .full),
-            ("core-stage-buttons-full-narrow-light", 900, false, .full),
-            ("core-stage-buttons-full-narrow-dark", 900, true, .full),
-            ("core-stage-buttons-minimal-wide-light", 1080, false, .minimal),
-            ("core-stage-buttons-minimal-wide-dark", 1080, true, .minimal),
-            ("core-stage-buttons-minimal-narrow-light", 900, false, .minimal),
-            ("core-stage-buttons-minimal-narrow-dark", 900, true, .minimal),
+        let cases: [(name: String, width: CGFloat, dark: Bool)] = [
+            ("core-stage-buttons-wide-light", 1080, false),
+            ("core-stage-buttons-wide-dark", 1080, true),
+            ("core-stage-buttons-narrow-light", 900, false),
+            ("core-stage-buttons-narrow-dark", 900, true),
         ]
         for c in cases {
             FileHandle.standardError.write(Data("commandem-snapshot: rendering \(c.name)\n".utf8))
             shot(c.name, into: dir, size: CGSize(width: c.width, height: 60)) {
-                CoreStageButtonsMockBar(variant: c.variant, activeID: "plan")
+                CoreStageButtonsChromeMock(windowWidth: c.width, activeID: "plan")
                     .preferredColorScheme(c.dark ? .dark : .light)
             }
         }

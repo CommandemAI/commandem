@@ -3117,6 +3117,106 @@ struct CommandemWindowView: View {
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
 
+    // The titlebar CENTER group: Home, the core-stage buttons (Plan/Monitor/
+    // Week/Inbox, owner ask 2026-10-27), Notifications, then the search
+    // pill. EXTRACTED out of the `.background(TitlebarBarAccessory(...))`
+    // modifier's inline `center:` closure (where Home/Notifications/the
+    // pill used to live directly) into its own computed property, matching
+    // the existing `titlebarLeadingButtons`/`titlebarTrailingButtons`
+    // pattern above -- `body` now only REFERENCES this property by name
+    // (`center: { titlebarCenterGroup }`), so growing this property's own
+    // content does not add to `body`'s own expression complexity. This
+    // matters because `CommandemWindow.body` is at the documented Swift
+    // release type-check ceiling (see the "CommandemWindow type-check
+    // ceiling" note in CLAUDE.md): inlining the new buttons' logic directly
+    // into the `center:` trailing closure the way Home/Notifications
+    // originally were would have grown `body`'s own composite expression;
+    // extracting first (the ceiling note's own documented fix: "extract an
+    // EXISTING large inline closure from the body into a method to buy
+    // type-check budget") buys the headroom instead of spending it.
+    //
+    // Home and Notifications are UNCHANGED from their original inline
+    // code (moved verbatim); only the new `CoreStageButtonsBar` is new
+    // here. Every new button dispatches through the EXISTING
+    // `model.pendingWindowCommand` path (CoreStageDestination.command is
+    // one of "roadmapBoard"/"monitor"/"week"/"inbox", each already handled
+    // by the switch at ~line 4050) -- the same mechanism the ellipsis
+    // overflow menu's matching items already use, so there is no new
+    // dispatch path to drift from the existing one.
+    @ViewBuilder private var titlebarCenterGroup: some View {
+        HStack(spacing: 10) {
+            // Home: toggle the command-center SUPER-PANE over the dual
+            // panes (sidebar stays). Right beside the search pill; tinted
+            // when it's up. Cmd-Shift-H.
+            Button {
+                notifCenterActive = false
+                model.cancelCreatedProjectOpen()
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
+            } label: {
+                Image(systemName: homeActive ? "house.fill" : "house")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(homeActive ? Color.accentColor : .secondary)
+            .accessibilityIdentifier("commandcenter.toolbar.home")
+            .keyboardShortcut("h", modifiers: [.command, .shift])
+            .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
+            // Core-stage buttons (Plan/Monitor/Week/Inbox): one tap to the
+            // four destinations the owner named, beside Home. Active-tint
+            // mirrors each destination's own backing @State -- showRoadmapBoard/
+            // showMonitor/showInbox are plain sheet-presentation bools that
+            // stay true for the sheet's whole lifetime, and weekActive is
+            // the super-pane bool Home/Settings/Notifications already use,
+            // so the SAME color-tint convention works for all four with no
+            // new state. windowWidth is a plain, cheap NSApp.keyWindow read
+            // (see CoreStageButtonsBar's own doc comment for the narrow-
+            // width/multi-window/resize-staleness caveats this implies).
+            CoreStageButtonsBar(
+                windowWidth: NSApp.keyWindow?.frame.width ?? 1080,
+                isActive: { destination in
+                    switch destination {
+                    case .plan: showRoadmapBoard
+                    case .monitor: showMonitor
+                    case .week: weekActive
+                    case .inbox: showInbox
+                    }
+                },
+                onSelect: { destination in model.pendingWindowCommand = destination.command })
+            // Notification center (phase 138): one ranked stream of
+            // everything that needs you. Tinted when up; the rebindable
+            // shortcut lives in the hidden accelerator group.
+            Button {
+                if notifCenterActive {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { notifCenterActive = false }
+                } else {
+                    openNotificationCenter()
+                }
+            } label: {
+                NotificationBadgeIcon(
+                    count: notificationCount,
+                    active: notifCenterActive)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(notifCenterActive ? Color.accentColor : .secondary)
+            .help("Notifications: everything that needs you in one ranked, inline-actionable stream. Cmd-Shift-B")
+            .contextMenu {
+                Button("Open Notifications") { openNotificationCenter() }
+                Button("Clear Board Notifications") {
+                    Task { await model.clearAllBoardMessages(surface: "menu") }
+                }
+                .disabled(!model.notificationCenter.hasUnreadBoardMessages)
+                Button("Clear All Notifications") {
+                    model.clearAllNotifications(surface: "menu")
+                }
+                .disabled(!model.notificationCenter.hasClearableItems(model: model))
+                Divider()
+                Button("Notification Settings…") {
+                    model.openSettings(.notifications)
+                }
+            }
+            TitlebarPalettePill(action: { showPalette = true })
+        }
+    }
+
     // The activity/project rail IS the condensed sidebar, not permanent chrome
     // beside the current named sidebar.  Rendering both at once duplicated every
     // project (avatar-only and named) and spent 58 points even in the default
@@ -4285,58 +4385,7 @@ struct CommandemWindowView: View {
             // concrete (a .background on all three would erase their generic
             // types through NSHostingView<L/C/T>).
             leading: { titlebarLeadingButtons.background(LayoutBeaconProbe(counter: .titlebar)) },
-            center: {
-                HStack(spacing: 10) {
-                    // Home: toggle the command-center SUPER-PANE over the dual
-                    // panes (sidebar stays). Right beside the search pill; tinted
-                    // when it's up. Cmd-Shift-H.
-                    Button {
-                        notifCenterActive = false
-                        model.cancelCreatedProjectOpen()
-                        withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
-                    } label: {
-                        Image(systemName: homeActive ? "house.fill" : "house")
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(homeActive ? Color.accentColor : .secondary)
-                    .accessibilityIdentifier("commandcenter.toolbar.home")
-                    .keyboardShortcut("h", modifiers: [.command, .shift])
-                    .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
-                    // Notification center (phase 138): one ranked stream of
-                    // everything that needs you. Tinted when up; the rebindable
-                    // shortcut lives in the hidden accelerator group.
-                    Button {
-                        if notifCenterActive {
-                            withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { notifCenterActive = false }
-                        } else {
-                            openNotificationCenter()
-                        }
-                    } label: {
-                        NotificationBadgeIcon(
-                            count: notificationCount,
-                            active: notifCenterActive)
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(notifCenterActive ? Color.accentColor : .secondary)
-                    .help("Notifications: everything that needs you in one ranked, inline-actionable stream. Cmd-Shift-B")
-                    .contextMenu {
-                        Button("Open Notifications") { openNotificationCenter() }
-                        Button("Clear Board Notifications") {
-                            Task { await model.clearAllBoardMessages(surface: "menu") }
-                        }
-                        .disabled(!model.notificationCenter.hasUnreadBoardMessages)
-                        Button("Clear All Notifications") {
-                            model.clearAllNotifications(surface: "menu")
-                        }
-                        .disabled(!model.notificationCenter.hasClearableItems(model: model))
-                        Divider()
-                        Button("Notification Settings…") {
-                            model.openSettings(.notifications)
-                        }
-                    }
-                    TitlebarPalettePill(action: { showPalette = true })
-                }
-            },
+            center: { titlebarCenterGroup },
             trailing: { titlebarTrailingButtons }))
         // Drop NavigationSplitView's automatic sidebar toggle -- ours is in the
         // title bar's leading group, and a stray auto toggle would shift the

@@ -1,0 +1,130 @@
+import SwiftUI
+
+// Owner ask (2026-10-27): buttons for the core stages (Plan, Monitor, and
+// the other first-class workspaces) next to the Home button. Owner chose
+// the "full" option from the mock in Snapshot.swift's
+// renderCoreStageButtonsMock: Home, Plan, Monitor, Week, Inbox, Notifications.
+// This file supplies the four NEW destinations; Home and Notifications are
+// unchanged (see CommandemWindow.swift's titlebarCenterGroup).
+
+/// The core-stage destinations surfaced as one-tap chrome buttons. Each
+/// case's `command` is the EXACT string `CommandemWindow`'s
+/// `pendingWindowCommand` switch already handles
+/// (CommandemWindow.swift: "roadmapBoard" -> showRoadmapBoard = true,
+/// "monitor" -> openMonitor(nil), "week" -> openWeek(),
+/// "inbox" -> showInbox = true) -- this type invents no new dispatch path,
+/// it only NAMES the existing one, so a button and the matching
+/// ellipsis-overflow-menu item (CommandemWindow.swift:3039-3069,3077) can
+/// never drift apart silently. Same role as `ProductWorkspace`/
+/// `KBCommandAction`: a single source of truth for a destination's
+/// identity, reused by the test suite.
+enum CoreStageDestination: String, CaseIterable, Identifiable {
+    case plan, monitor, week, inbox
+
+    var id: String { rawValue }
+
+    /// The exact `model.pendingWindowCommand` value CommandemWindow's
+    /// existing switch (CommandemWindow.swift:4050-4230) already handles.
+    var command: String {
+        switch self {
+        case .plan: "roadmapBoard"
+        case .monitor: "monitor"
+        case .week: "week"
+        case .inbox: "inbox"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        // Reuses the exact glyph already used for "Plan" in the overflow
+        // menu (CommandemWindow.swift:3040) -- no new icon vocabulary.
+        case .plan: "rectangle.3.group"
+        // ProductWorkspace.monitor.systemImage (ProductLanguage.swift) --
+        // the canonical Monitor icon already.
+        case .monitor: "antenna.radiowaves.left.and.right"
+        // Week has no canonical icon anywhere in the app today. A timeline
+        // glyph distinct from the plain "calendar" already used for
+        // due-date tags inside Roadmap/Plan views (RoadmapBoardView.swift,
+        // RoadmapView.swift), so "a due date" and "the weekly review
+        // workspace" don't read as the same thing.
+        case .week: "calendar.day.timeline.leading"
+        // Reuses InboxView.swift's own icon for "Review inbox" -- no new
+        // icon vocabulary.
+        case .inbox: "tray.full"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .plan: "Plan: the cross-project roadmap board"
+        case .monitor: "Monitor: health, activity, and recovery across every project"
+        case .week: "Week: your weekly review"
+        case .inbox: "Inbox: everything that needs you, ranked"
+        }
+    }
+
+    var accessibilityIdentifier: String { "commandcenter.toolbar.\(rawValue)" }
+}
+
+/// One-tap row of the four core-stage buttons, inserted between Home and
+/// Notifications in `CommandemWindow`'s `titlebarCenterGroup`. Deliberately
+/// a separate, stateless file/type (not inlined into `CommandemWindow.body`
+/// the way the original Home/Notifications buttons were): `CommandemWindow`
+/// is at the documented Swift release type-check ceiling (see its own
+/// `titlebarCenterGroup` doc comment), so every decision here (which
+/// destination is "active", what a tap does) is supplied by the caller
+/// through plain closures/values -- the mapping logic is testable WITHOUT a
+/// live window or AX (`CoreStageButtonsBarTests`), and `CommandemWindow`
+/// only ever references this type by name, never grows its own body
+/// expression to host the new buttons' logic.
+///
+/// Narrow-width behavior: below `narrowWidthThreshold` this renders
+/// nothing. The four destinations stay reachable through the existing
+/// `ellipsis.circle` overflow menu (CommandemWindow.swift:3039-3069,3077),
+/// which already lists every one of them -- "collapsing" needs no NEW menu
+/// entry, only hiding this shortcut row. See the core-stage-buttons
+/// proposal (~/Library/Application Support/commandem/orchestration/
+/// evidence/core-stage-buttons-20261027/PROPOSAL.md) for the narrow-width
+/// math this threshold is based on.
+///
+/// `windowWidth` is a caller-supplied value, not a `GeometryReader` or new
+/// `@State`/modifier on `CommandemWindow.body` -- a plain, cheap read
+/// (render-performance doctrine's "a single stat() is tolerated" rule).
+/// DISCLOSED LIMITATION: `TitlebarBarAccessory` only re-renders its hosted
+/// SwiftUI content when its `key` changes (CommandemApp.swift's
+/// `Coordinator.updateNSView`), not on every AppKit resize tick (a live
+/// resize only repositions the already-hosted views via `layout()`). So a
+/// mid-drag resize can leave this stale until the next `key`-changing
+/// render (switching projects, toggling a super-pane, etc.); it is not
+/// reactive to every pixel of a live drag. Initial layout and any
+/// `key`-changing state transition still reads it fresh.
+struct CoreStageButtonsBar: View {
+    static let narrowWidthThreshold: CGFloat = 1000
+
+    /// Pure decision function, kept separate from `body` so a test can
+    /// assert the threshold without rendering a View (the "assert
+    /// state/controller, not AX discovery" testing doctrine).
+    static func fitsStageButtons(windowWidth: CGFloat) -> Bool {
+        windowWidth >= narrowWidthThreshold
+    }
+
+    var windowWidth: CGFloat
+    var isActive: (CoreStageDestination) -> Bool
+    var onSelect: (CoreStageDestination) -> Void
+
+    var body: some View {
+        if Self.fitsStageButtons(windowWidth: windowWidth) {
+            ForEach(CoreStageDestination.allCases) { destination in
+                Button {
+                    onSelect(destination)
+                } label: {
+                    Image(systemName: destination.systemImage)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(isActive(destination) ? Color.accentColor : .secondary)
+                .accessibilityIdentifier(destination.accessibilityIdentifier)
+                .help(destination.help)
+            }
+        }
+    }
+}
