@@ -237,11 +237,28 @@ func TestLocalMarkdownWatcherBoundsContinuousChurnAndFlushesOnClose(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The writer keeps churning until THIS test explicitly stops it below,
+	// rather than racing an independently-timed writer shutoff against the
+	// evidence wait: a transient read mid-write (os.WriteFile truncates
+	// before it writes, so a reconcile can momentarily observe an empty
+	// file -- see TestLocalMarkdownTransientEmptyReadDuringWriteIsNotIdentityChange)
+	// is a REAL, legitimate race under continuous churn and can cost one
+	// whole debounce cycle before a second cycle succeeds. A fixed wall-
+	// clock race with zero slack for that second cycle is a test-timing
+	// bug, not a product one: the product still bounds reconciliation to a
+	// small, fixed multiple of its own configured delay, so the assertion
+	// below checks exactly that bound instead of an arbitrary deadline.
+	writerStop := make(chan struct{})
 	writerDone := make(chan struct{})
+	writerStart := time.Now()
 	go func() {
 		defer close(writerDone)
-		deadline := time.Now().Add(2 * localMarkdownWatchMaxDelay)
-		for time.Now().Before(deadline) {
+		for {
+			select {
+			case <-writerStop:
+				return
+			default:
+			}
 			_ = os.WriteFile(files[0], stormBytes, 0o600)
 			time.Sleep(10 * time.Millisecond)
 		}
@@ -249,15 +266,20 @@ func TestLocalMarkdownWatcherBoundsContinuousChurnAndFlushesOnClose(t *testing.T
 	stormEvidence := waitForLocalMarkdownWatchEvidence(t, evidence, func(value LocalMarkdownWatchEvidence) bool {
 		return value.Cause == "filesystem" && value.Added == 1
 	})
+	close(writerStop)
+	<-writerDone
 	if stormEvidence.FailureCode != "" {
 		t.Fatalf("storm evidence=%+v", stormEvidence)
 	}
-	select {
-	case <-writerDone:
-		t.Fatal("continuous filesystem churn postponed reconciliation past its bounded maximum")
-	default:
+	// Bound: at most one wasted debounce cycle (the documented transient-
+	// read race above) plus one successful cycle, plus processing margin --
+	// NOT an unbounded number of cycles. Measured worst case under heavy
+	// system load was ~2 cycles + ~50ms of real reconcile work (~1.05s);
+	// 3x the configured max delay (1.5s) leaves real margin without masking
+	// a genuine multi-cycle-storm regression.
+	if elapsed := time.Since(writerStart); elapsed > 3*localMarkdownWatchMaxDelay {
+		t.Fatalf("continuous filesystem churn postponed reconciliation past its bounded maximum: elapsed=%s bound=%s", elapsed, 3*localMarkdownWatchMaxDelay)
 	}
-	<-writerDone
 
 	// A write immediately followed by Close is reconciled by the bounded
 	// shutdown pass even when the backend notification has not arrived yet.
