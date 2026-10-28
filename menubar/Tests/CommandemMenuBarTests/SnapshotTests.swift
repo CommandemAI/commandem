@@ -141,6 +141,7 @@ final class SnapshotTests: XCTestCase {
             "00z-saved-comment-confirmed.png",
             "00k-note-conflict-review.png",
             "00l-delivery-retry-review.png",
+            "26b-theme-picker.png",
             "01-overview.png",
             "01r-review-counts.png",
             "01r-review-counts-narrow.png",

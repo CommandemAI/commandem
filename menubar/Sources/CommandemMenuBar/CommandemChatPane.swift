@@ -142,7 +142,7 @@ struct ChatPaneView: View {
     // cannot retain dark AppKit picker styling (caught by the theme snapshots).
     @AppStorage(ThemePrefs.modeKey) var composerAppearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) var composerAccentName = "system"
-    @AppStorage(ThemeStore.generationKey) var composerThemeGeneration = 0
+    @ThemeGeneration var composerThemeGeneration
     // Flagged-message handling (global, like claude's "switch models when a
     // message is flagged"): when on, a turn the safety system declines
     // auto-retries on the fallback model; when off, the flag banner offers

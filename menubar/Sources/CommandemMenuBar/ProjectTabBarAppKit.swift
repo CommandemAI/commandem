@@ -60,7 +60,7 @@ struct ProjectGroupBarHost: View {
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
-    @AppStorage(ThemeStore.generationKey) private var themeGen = 0
+    @ThemeGeneration private var themeGen
     // Toolbar chrome style (ToolbarChrome.swift) -- SAME key the chat-tab
     // strip reads, so the two bars always agree.
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
