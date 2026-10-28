@@ -467,6 +467,11 @@ extension ChatPaneView {
                         .themedForeground()
                         .tint(composerAccent)
                         .preferredColorScheme(composerColorScheme)
+                        #if DEBUG
+                        // Keep nested AppStorage in the explicit owned test
+                        // suite without disabling the default hosting boundary.
+                        .defaultAppStorage(TestPrefsOverride.defaults)
+                        #endif
                 }
                 .frame(height: composerBarHeight)
             } else {
