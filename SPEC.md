@@ -3,8 +3,8 @@
 The authoritative format every project follows to be coordinated by
 commandem. If something here disagrees with code, the code is the bug.
 
-Versioned with the spec: **contract v2** (v2 adds `run_command`; v1
-manifests remain valid — the field is optional).
+Versioned with the spec: **contract v3** (v3 adds `[[environment]]`; v2
+added `run_command`; v1 manifests remain valid — both are optional).
 
 ## 1. How a project joins commandem
 
@@ -42,8 +42,10 @@ old TOMLs bootstrap-import via `commandem migrate`.)
 | `progress_total` | int | no | Denominator for progress display. |
 | `queue_file` | string | no | Path to a queued-runs file (informational today). |
 | `run_command` | string | no (v2) | Shell command `commandem run` starts (detached, in `working_dir`). Enables process control without changing the project's mode. |
+| `deploy_command` | string | no | Shell command `commandem deploy` runs to ship the project (in `working_dir`). Mutually exclusive with `[[environment]]` (see §2.1b) -- declare one or the other, never both. |
 | `health_url` | string | no | Single endpoint `commandem monitor` GETs (up = any 2xx). Shorthand for one `[[check]]`. |
 | `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
+| `[[environment]]` | array of tables | no (v3) | Named deploy environments (staging/production/...), each with its own `deploy_command` and checks (see §2.1b). |
 | `links_check_command` | string | no | Hook `commandem links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Commandem owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
 | `[privacy]` | table | no | Project data classification and local sensitivity-scan policy (see §2.2). |
 | `[memory]` | table | no | Cross-project recall visibility opt-out (see §2.3). |
@@ -90,6 +92,61 @@ ssl_expiry_days = 14
 [[check]]                       # multi-endpoint: just add more
 url = "https://example.com/"
 ```
+
+### 2.1b Named deploy environments (`[[environment]]`)
+
+A project with exactly one deployment target (the common case) keeps the
+top-level `deploy_command` + `health_url`/`[[check]]` from §2 and §2.1
+unchanged -- `commandem deploy <project>` behaves exactly as it always has.
+
+A project that ships to more than one target (staging + production, say)
+declares one `[[environment]]` block per target instead. Declaring **both**
+a top-level `deploy_command` **and** any `[[environment]]` block is a
+validation error at `commandem add` time (ambiguous: which one wins?) --
+migrate fully to `[[environment]]` or stay on the top-level field, never
+both.
+
+| field | type | required | meaning |
+|---|---|---|---|
+| `name` | string | **yes** | Unique (case-insensitive) within the project. May not contain `->` (reserved for `deploy --promote A->B`). |
+| `deploy_command` | string | no | Shell command run to ship THIS environment. |
+| `rollback_command` | string | no | Shell command `deploy --rollback` runs instead of re-deploying. Empty = fall back to re-running `deploy_command` against the previous successful commit. |
+| `rollback_copy_files` | string array | no | Project-relative files (e.g. `.env.production`) copied into the throwaway rollback worktree before `deploy_command` runs there. A missing file refuses the rollback before anything runs. |
+| `promote_window` | string | no | How long a successful deploy here stays eligible to promote FROM (a Go duration like `24h`). Empty inherits the machine-wide `promote_window_default` preference, else a built-in 24h. |
+| `health_url` | string | no | This environment's single check endpoint. Shorthand for one `[[environment.check]]`. |
+| `[[environment.check]]` | array of tables | no | This environment's synthetic checks -- same shape as `[[check]]` (§2.1), scoped to this environment instead of the project. |
+| `url` | string | no | The environment's own live URL, for display only (e.g. in a deploy/promote confirmation). Independent of `health_url`. |
+
+```toml
+[[environment]]
+name = "staging"
+deploy_command = "./scripts/deploy-staging.sh"
+url = "https://staging.example.com"
+
+  [[environment.check]]
+  url = "https://staging.example.com/health"
+  expect_status = 200
+
+[[environment]]
+name = "production"
+deploy_command = "./scripts/deploy-prod.sh"
+rollback_command = "./scripts/rollback-prod.sh"
+rollback_copy_files = [".env.production"]
+promote_window = "48h"
+url = "https://example.com"
+
+  [[environment.check]]
+  url = "https://example.com/health"
+  expect_status = 200
+```
+
+Once any `[[environment]]` block exists, `commandem deploy <project>`
+**requires** `--env <name>`; a bare `deploy` refuses and lists the declared
+names (there is no implicit "default" environment once any are declared).
+`commandem deploy <project> --promote staging->production` ships the EXACT
+commit already validated on staging to production -- see `commandem deploy
+-h` and CLAUDE.md's verb index for the full gate (receipt age, staging
+checks passing, HEAD match).
 
 ### 2.2 Privacy policy (`[privacy]`)
 
