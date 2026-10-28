@@ -218,3 +218,159 @@ A future adapter would bind each request to its owned process, project, conversa
 **First RED:** once the actual schema is available, use a fake owned server that requests permission before a private file write and refuses to continue without the matching answer. The current adapter must fail the named missing-approval-roundtrip criterion, even if its process exits 0. The replacement must emit one card, produce no side effect before approval, and execute once only after the matching human allow. Deny, stale/wrong-project reply, cancellation and timeout must leave the file absent; a healthy ordinary-chat control must still complete. A project grant must cover only operations admitted by the existing policy matcher, with floors re-evaluated. These are proposed offline controls, not executed vendor proof or implementation approval.
 
 Research evidence: `codex-antigravity-approval-protocol-20261026` local free-help receipts, official source grid v2 and `official-distribution-refinement-r1`. Current opened metadata 1.4.3 supersedes the stale indexed 1.2.1 search snippet; no version was selected from the snippet. Broad ACP-negative wording was corrected after official sources were found; all earlier findings remain retained.
+
+## Implemented: hooks.json-backed live approvals (2026-10-27)
+
+The "First RED" above is closed. A live canary against the installed agy
+1.4.7 binary (`antigravity-hooks-probe-20261027`,
+`antigravity-hooks-canary-20261027`,
+`antigravity-hooks-canary-20261027-followup-bypass`) proved the engine
+hooks (`.agents/hooks.json`'s `PreToolUse` event) are a real, synchronous,
+owned answering surface: a hook that exits nonzero, prints malformed JSON,
+or times out BLOCKS the tool (fail-closed by agy's own contract); under
+`--sandbox` a SECOND native permission layer still auto-denies a headless
+shell call even after the hook answers "allow" (turn6 of the canary); under
+`--dangerously-skip-permissions` the hook is the SOLE gate (turns 1-5); the
+hook process inherits env vars set on the agy process, and a hook that
+conditions on a marker's absence correctly no-ops for an unmarked session
+(the followup-bypass fixture). This is architecturally the SAME shape
+claude's own PreToolUse hook (`internal/agents/chatperm.go` +
+`cmd/commandem/chathook.go`) already uses -- a short-lived
+`commandem __<x>-permission-hook` subprocess dialing a Commandem-owned unix
+socket -- not the codex/gemini bidirectional-RPC shape, because agy has no
+such transport.
+
+**Design as built:**
+
+1. **Tool mapping** (`internal/agents/antigravitytoolmap.go`,
+   `MapAntigravityToolCall`): agy's native `toolCall.name`/`args` (camelCase
+   protojson) maps to the SAME Bash/Edit/Write/MultiEdit/NotebookEdit
+   vocabulary claude's hook speaks: `run_command` -> `Bash` (`args.
+   CommandLine` -> `command`; the ONLY argument shape verified live, in the
+   canary). `write_to_file` -> `Write`, `replace_file_content`/`sed_file` ->
+   `Edit`, `multi_replace_file_content` -> `MultiEdit`, `notebook_edit` ->
+   `NotebookEdit` -- these five map over a best-effort guess of plausible
+   argument-key names (`Path`/`FilePath`/`TargetFile`/`file_path`/`path`),
+   NEVER verified against a live turn (no real model turn was spent
+   building this). An unrecognized tool name still maps to a generic,
+   still-gated `Write`-shaped call rather than falling through ungated.
+   `BuildAntigravityHookForward` wraps this into the EXACT wire shape
+   `chatperm.go`'s `hookPayload` already decodes (`cwd`/`tool_name`/
+   `tool_input`/`tool_use_id`), so the gate needs no Antigravity-specific
+   parsing at all.
+2. **The hook subcommand** (`cmd/commandem/antigravityhook.go`,
+   `commandem __agy-permission-hook`): reads agy's PreToolUse JSON
+   from stdin, checks `COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK` (no-op "allow"
+   when absent -- a manual owner session, or a hooks.json left installed
+   from an earlier chat, where agy was never passed
+   `--dangerously-skip-permissions` by Commandem, so its own native
+   permission layer still gates the call exactly as the canary's turn6
+   showed), denies outright if `COMMANDEM_AGENT_RUN=1` is ALSO present (the
+   existing unattended-run marker; defensive -- by construction this
+   combination should never occur, since `capUnattendedModeFor` never lets
+   an unattended turn reach `--dangerously-skip-permissions`), maps the
+   payload, and dials the socket via `askProxy` -- the EXACT function
+   claude's hook already uses. Output is agy's documented
+   `{"decision":"allow"|"deny","reason":...}` shape (never `ask`/
+   `force_ask`: there is no unattended human to fall back to prompting).
+3. **The gate** (`internal/agents/antigravityapproval.go`,
+   `antigravityApprovalGate`): a per-turn, owner-only unix socket (mirrors
+   `newPermGate`'s 0700-tempdir pattern). Reuses, rather than forks, every
+   existing primitive: `hookPayload`/`permDecision`/`writeDecision`
+   (chatperm.go's wire types), `sharedActions`/`sharedDenied`/
+   `policy.GrantsAllow`/`policy.AddGrant` (the shared grant store --
+   "shared project grants" for Antigravity now mean the exact same
+   `policy.toml`/grants store claude/codex/gemini/local write to),
+   `MatchElevatedTool`/`MatchFloorTool`, `suggestAllowPattern`,
+   `previewToolInput`/`diffForTool`, the `approvals` cross-project registry,
+   and the approval-evidence ledger (`antigravity` was already a
+   recognized `approvalProvider`). Only the per-request control flow is
+   new, and deliberately SMALLER than `permGate.handle()`: no
+   autonomy-tier bypass semantics, no floor-override arming, no elevated
+   web-fetch lift -- none of those were designed for this surface. A HARD
+   guardrail-floor command (`MatchFloorTool`) always denies outright, no
+   card, no override arm (unlike claude chat's `--allow-override`, nothing
+   lifts it here). `bypassPermissions` mode auto-allows everything else
+   (preserving the pre-existing "Full access: every tool is auto-approved"
+   promise, now minus the hard floor -- a safety IMPROVEMENT over the
+   prior native-only bypass). `acceptEdits` auto-allows edit-shaped tools
+   only, mirroring claude's own acceptEdits split. `default` cards every
+   matched tool call. A decision arrives on the SAME `opts.
+   approvalDecisions` channel the chat pane's control replies and the
+   mobile/inbox `providerApprovalBridge` socket already feed -- so an
+   Antigravity approval card answers from the desktop pane, the phone, or
+   the notification center exactly like every other provider's, with zero
+   new client-facing wiring.
+4. **Hook installation** (`internal/agents/antigravityhooks.go`,
+   `InstallAntigravityHook`/`RemoveAntigravityHook`): additively merges one
+   named entry (`commandem-chat-approval`) into the git-root-resolved
+   `.agents/hooks.json` (agy's own doc: "hooks load from workspace
+   `.agents/hooks.json` (cwd up to `.git` root) even in headless `-p`,
+   independent of folder trust" -- proven in the probe). A corrupt file is
+   refused outright, never clobbered (the `.mcp.json` discipline). Every
+   foreign hook entry (a plugin's, or the owner's own) survives untouched;
+   re-installing an already-current entry is a true no-op (compared
+   structurally, not byte-for-byte, so pretty-printing differences never
+   defeat idempotence). A hooks.json CREATED by this install (not one that
+   already existed) gets one `.git/info/exclude` line added, once -- a
+   pre-existing file is never touched that way. `RemoveAntigravityHook`
+   drops only Commandem's own key, deleting the file only once removing it
+   leaves the file empty.
+5. **Spawn posture** (`internal/agents/antigravityapproval.go`,
+   `runAntigravityApprovalTurn`/`antigravityApprovalCommand`): reachable
+   ONLY when `AntigravityApprovalEnabled(opts)` is true (a live client, not
+   unattended, not plan mode -- the `LocalToolEnabled` shape). It installs
+   the hook FIRST and fails the turn outright on an install error rather
+   than ever falling back to an unguarded spawn ("never bypass without the
+   hook" held structurally: `--dangerously-skip-permissions` is built in
+   exactly one function, and only alongside the hook + socket env var set
+   immediately before it). The plain (non-approval) `antigravityAgent.
+   Command` path is UNCHANGED -- Plan, and any session without a live
+   approving client, still runs the old native `--sandbox`/`--mode`
+   posture with no hook involved. The resume-per-turn stdout-streaming loop
+   itself (`runResumePerTurnCmd`) was extracted, unchanged in behavior,
+   from `runAgentTurnPreflighted` so the approval path reuses the EXACT
+   same session-id tracking, error classification, and diagnostic-stderr
+   notice the plain path already had, rather than forking a second copy.
+6. **App** (`menubar/Sources/CommandemMenuBar/CommandemChat.swift`): the
+   `COMMANDEM_CHAT_APPROVE=1` env var (which arms `InteractiveApproval`
+   Go-side) now includes `agent == "antigravity"` alongside claude/codex/
+   gemini/local. Because the wire protocol is the UNCHANGED shared
+   `ChatEvent` "confirm"/"confirm_resolved" shape, the GENERIC approval
+   card UI, the Permissions menu's "approvals" capability gate
+   (`state.supports("approvals", ...)`), and `providerApprovalBridge`'s
+   mobile/inbox mirroring all pick this up with NO further Swift change --
+   confirming the "reuse the generic approval card UI" design goal. The
+   only Swift edits are: that one env-var line, `ProviderPermissionDisclosure
+   .swift`'s static antigravity copy (updated to describe the hook-backed
+   posture instead of "cannot return approval prompts"), and
+   `ChatPrefs.swift`'s `providerDescription` strings for the composer's
+   mode picker.
+
+**Limits, recorded rather than hidden:**
+
+- Only `run_command`'s argument shape is empirically verified. The other
+  five mapped tools' argument-key guesses were never exercised against a
+  real agy turn (the lane explicitly forbade spending real model turns);
+  a wrong guess degrades to a less-specific card preview, never to a
+  silent allow.
+- No override-arming mechanism exists for Antigravity approvals (unlike
+  claude chat's `--allow-override`/`--allow-elevated`): the hard floor is
+  unconditionally denied and the liftable/elevated remainder (git push,
+  `gh`, curl/wget) is treated as an ordinary gated call, not specially
+  labeled-and-liftable. This is a strictly safer default, not full parity.
+- Static workspace scoping: the hook installs at the git root of the
+  chat's working dir. A linked git worktree (whose `.git` is a file, not a
+  directory) is skipped for the `.git/info/exclude` convenience (best
+  effort; the hook itself still installs and works).
+- `.agents/hooks.json` is shared with whatever OTHER tooling a project
+  already uses it for (a plugin, a lint hook); those other entries keep
+  firing unchanged, and a second tool's hook could in principle still slow
+  or (if it itself misbehaves) block a turn -- Commandem only owns its one
+  named entry, not the file's overall health.
+- No real `agy` model turn was run to validate this end-to-end (per the
+  lane's constraint); every test here drives the gate/hook/mapping
+  directly with fixture payloads shaped like the canary's real JSON, not a
+  live agy process. Re-verify against a live canary before relying on the
+  non-`run_command` tool mappings for anything beyond the approval card's
+  display text.

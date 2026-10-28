@@ -1,25 +1,30 @@
 import SwiftUI
 
 /// Provider-specific permission facts that do not fit the shared mode names.
-/// Antigravity's headless protocol cannot return an approval decision, so its
-/// safe/default modes and Full access have a sharper boundary than Claude or
-/// Codex. Keep that boundary identical in the composer menu, hover help, and
-/// unified defaults manager.
+/// Antigravity's headless protocol has no bidirectional RPC transport, so
+/// Commandem answers its tool calls through a PreToolUse hook it installs
+/// into the project's `.agents/hooks.json` instead (internal/agents/
+/// antigravityapproval.go) -- live only when this chat's approvals are armed
+/// (Settings/composer "approve" state, mirrored here by the live
+/// Permissions menu's "approvals" capability once `hello` reports it; Plan
+/// mode never arms it, matching Antigravity's own "Plan is an instruction,
+/// not read-only enforcement" semantics). Keep that boundary identical in
+/// the composer menu, hover help, and unified defaults manager.
 enum ProviderPermissionDisclosure {
     static func menuNotice(agent: String, mode: String) -> String? {
         guard agent == "antigravity" else { return nil }
-        if ChatModePrefs.effective(mode, agent: agent) == "bypassPermissions" {
-            return "Full access: every tool is auto-approved; terminal sandbox off"
+        if ChatModePrefs.effective(mode, agent: agent) == "plan" {
+            return "Plan is a planning instruction, not a read-only boundary"
         }
-        return "No approval cards: tools needing confirmation are denied"
+        return "Commandem approval cards + shared project grants (native permissions delegated to Commandem)"
     }
 
     static func detail(agent: String, mode: String) -> String? {
         guard agent == "antigravity" else { return nil }
-        if ChatModePrefs.effective(mode, agent: agent) == "bypassPermissions" {
-            return "Antigravity Full access auto-approves every tool and disables its terminal sandbox. Commandem cannot show live approval cards or apply shared grants to this provider."
+        if ChatModePrefs.effective(mode, agent: agent) == "plan" {
+            return "Plan mode is a planning instruction only; Antigravity does not enforce it as a read-only boundary. No Commandem approval hook runs in plan mode."
         }
-        return "Antigravity cannot return approval prompts to Commandem. Tools that require confirmation are denied. Use Full access only for turns where you intend to approve every tool and disable the vendor terminal sandbox."
+        return "Commandem installs a PreToolUse hook and runs Antigravity with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls show a live approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted (no override is wired for Antigravity)."
     }
 }
 

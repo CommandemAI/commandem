@@ -2210,8 +2210,11 @@ final class CommandemChat {
             }
         }
         // Claude uses its hook gate; watched Codex/Gemini use their native
-        // bidirectional protocols; local models use Commandem's own tool loop.
-        if isClaude || agent == "codex" || agent == "gemini" || agent == "local" {
+        // bidirectional protocols; local models use Commandem's own tool loop;
+        // Antigravity now uses a Commandem-installed PreToolUse hook (its own
+        // headless stream has no bidirectional transport, so the hook is the
+        // only answering surface -- see internal/agents/antigravityapproval.go).
+        if isClaude || agent == "codex" || agent == "gemini" || agent == "local" || agent == "antigravity" {
             env["COMMANDEM_CHAT_APPROVE"] = "1"
         }
         // Elevated approval (opt-in, persisted): let normally-denied tools

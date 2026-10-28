@@ -112,7 +112,7 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertTrue(modelSettings.contains { $0.title == "Account & sign-in…" })
         let permissions = try XCTUnwrap(groups.first { $0.title == "Permissions" }?.submenu)
         XCTAssertTrue(permissions.contains {
-            $0.disabled && $0.title == "No approval cards: tools needing confirmation are denied"
+            $0.disabled && $0.title.contains("approval cards")
         })
         try XCTUnwrap(permissions.first { $0.title.hasPrefix("Plan —") }?.action)()
         XCTAssertEqual(mode, "plan", "Menu and quick control must share the binding")
@@ -181,19 +181,29 @@ final class ChatOptionsMenuTests: XCTestCase {
         XCTAssertLessThanOrEqual(host.fittingSize.height, 30)
     }
 
-    func testAntigravityPermissionDisclosureNamesBothNativePostures() {
-        XCTAssertEqual(
-            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "default"),
-            "No approval cards: tools needing confirmation are denied")
+    func testAntigravityPermissionDisclosureNamesHookBackedApprovalsAndPlanBoundary() {
+        // Default/acceptEdits/bypassPermissions all now go through Commandem's
+        // installed PreToolUse hook (internal/agents/antigravityapproval.go),
+        // so they share one disclosure; Plan alone keeps the old
+        // "no enforcement" language since no hook runs there.
+        XCTAssertTrue(
+            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "default")?
+                .contains("approval cards") == true)
         XCTAssertTrue(
             ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "default")?
-                .contains("cannot return approval prompts") == true)
-        XCTAssertEqual(
-            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "bypassPermissions"),
-            "Full access: every tool is auto-approved; terminal sandbox off")
+                .contains("PreToolUse hook") == true)
+        XCTAssertTrue(
+            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "bypassPermissions")?
+                .contains("approval cards") == true)
         XCTAssertTrue(
             ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "bypassPermissions")?
-                .contains("cannot show live approval cards") == true)
+                .contains("PreToolUse hook") == true)
+        XCTAssertEqual(
+            ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "plan"),
+            "Plan is a planning instruction, not a read-only boundary")
+        XCTAssertTrue(
+            ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "plan")?
+                .contains("No Commandem approval hook runs in plan mode") == true)
         XCTAssertNil(ProviderPermissionDisclosure.detail(agent: "codex", mode: "default"))
     }
 }
