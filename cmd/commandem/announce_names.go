@@ -129,15 +129,31 @@ func cmdAnnounceNameList(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: read lane names: invalid or unreadable source; no state was changed.")
 		return 1
 	}
+	// deferredPendingByName is a bounded, CONTENT-FREE count (no message
+	// body, no live usage probe -- this path bypasses the ordinary
+	// announce self-gate for every caller, so it must stay a cheap file
+	// read; `announce --history` is where the live gate reason lives).
+	deferredPendingByName := map[string]int{}
+	if deferred, derr := announce.ListDeferred(); derr == nil {
+		for _, d := range deferred {
+			if d.Outcome == announce.DeferredPending {
+				deferredPendingByName[d.Name]++
+			}
+		}
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
-		return emitJSON(map[string]any{"schema_version": announce.NamedSchemaVersion, "bindings": bindings})
+		return emitJSON(map[string]any{"schema_version": announce.NamedSchemaVersion, "bindings": bindings, "deferred_pending": deferredPendingByName})
 	}
 	if len(bindings) == 0 {
 		fmt.Println("No permanent chat tab names are registered.")
 	}
 	for _, binding := range bindings {
-		fmt.Printf("@%s  project=%q  preference_key=%q\n", binding.Name, binding.Project, binding.PreferenceKey)
+		fmt.Printf("@%s  project=%q  preference_key=%q", binding.Name, binding.Project, binding.PreferenceKey)
+		if n := deferredPendingByName[binding.Name]; n > 0 {
+			fmt.Printf("  deferred_pending=%d", n)
+		}
+		fmt.Println()
 	}
 	fmt.Println("Names identify permanent tabs; current session liveness is not verified.")
 	return 0
@@ -186,7 +202,7 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 // broadcasts that an older app can skip or route to a preferred provider tab.
 func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject string) int {
 	invalid := false
-	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true}
+	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true}
 	for current := cmd; current != nil; current = current.Parent() {
 		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
 			flags.Visit(func(flag *pflag.Flag) {
@@ -198,7 +214,31 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 	}
 	name := strings.TrimPrefix(to, "@")
 	if invalid || !announce.ValidName(name) || (strings.Contains(from, "@") && !announce.ValidLaneAddress(from)) {
-		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
+		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
+		return 2
+	}
+	// --when defers delivery until the named agent's OWN usage frees up
+	// (Mission m-62902978). It is independent of the ordinary stage path
+	// below: a plain `--to @name` (no --when) is byte-for-byte unchanged.
+	when, _ := cmd.Flags().GetString("when")
+	deferAgent := ""
+	if when != "" {
+		matches := announceWhenAvailablePattern.FindStringSubmatch(when)
+		if matches == nil {
+			fmt.Fprintf(os.Stderr, "commandem: --when must be one of: %s; no note was stored.\n", strings.Join(announceWhenAvailableChoices(), ", "))
+			return 2
+		}
+		deferAgent = matches[1]
+	} else if cmd.Flags().Changed("threshold") {
+		fmt.Fprintln(os.Stderr, "commandem: --threshold requires --when; no note was stored.")
+		return 2
+	}
+	threshold := announce.DefaultGateThreshold
+	if cmd.Flags().Changed("threshold") {
+		threshold, _ = cmd.Flags().GetFloat64("threshold")
+	}
+	if deferAgent != "" && (threshold <= 0 || threshold > 100) {
+		fmt.Fprintln(os.Stderr, "commandem: --threshold must be between 0 and 100; no note was stored.")
 		return 2
 	}
 	binding, err := announce.LookupName(name)
@@ -238,13 +278,18 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 	options := announceOptions(optionsRaw)
 	now := time.Now().UTC()
 	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, To: to, From: from, FromProject: fromProject, Options: options}
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	if deferAgent != "" {
+		return cmdAnnounceNamedDeferred(cmd, binding, record, deferAgent, threshold, now, dryRun, jsonOut)
+	}
+
 	prospective := announce.NamedRecord{SchemaVersion: announce.NamedSchemaVersion, ID: record.ID, Name: binding.Name, Project: binding.Project, PreferenceKey: binding.PreferenceKey, Message: message, From: from, FromProject: fromProject, Options: options, CreatedAt: now, ExpiresAt: now.Add(announce.NamedTTL), Outcome: announce.OutcomeStored}
 	if err := announce.ValidateNamedRecord(prospective); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid named note: %v\n", err)
 		return 2
 	}
-	dryRun, _ := cmd.Flags().GetBool("dry-run")
-	jsonOut, _ := cmd.Flags().GetBool("json")
 	if dryRun {
 		if jsonOut {
 			return emitJSON(map[string]any{"dry_run": true, "name": name, "to": to, "projects": []string{binding.Project}, "preference_key": binding.PreferenceKey})

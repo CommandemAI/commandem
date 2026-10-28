@@ -147,6 +147,29 @@ func TestRoadmapPollSpecHonorsExplicitInterval(t *testing.T) {
 	}
 }
 
+func TestAnnounceReleaseDeferredSpecDefaultsToFiveMinutes(t *testing.T) {
+	s := announceReleaseDeferredSpec(0)
+	if s.StartInterval != 300 {
+		t.Errorf("StartInterval = %d, want 300 (5m default)", s.StartInterval)
+	}
+	if s.KeepAlive {
+		t.Error("announceReleaseDeferredSpec must be one-shot (KeepAlive=false); StartInterval drives cadence")
+	}
+	if s.Label != AnnounceReleaseDeferredLabel {
+		t.Errorf("Label = %q, want AnnounceReleaseDeferredLabel", s.Label)
+	}
+	want := []string{"announce", "release-deferred"}
+	if strings.Join(s.Args, " ") != strings.Join(want, " ") {
+		t.Errorf("Args = %v, want %v", s.Args, want)
+	}
+}
+
+func TestAnnounceReleaseDeferredSpecHonorsExplicitInterval(t *testing.T) {
+	if s := announceReleaseDeferredSpec(60); s.StartInterval != 60 {
+		t.Errorf("StartInterval = %d, want 60", s.StartInterval)
+	}
+}
+
 func TestAutomationsSpecUsesClosedWatcher(t *testing.T) {
 	s := automationsSpec([]string{"--interval", "45s"})
 	want := []string{"triggers", "--watch", "--interval", "45s"}
@@ -181,7 +204,7 @@ func TestCheckAbsBin(t *testing.T) {
 }
 
 func TestLabelsShareDefaultPrefix(t *testing.T) {
-	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel, VulnsLabel, RoadmapPollLabel} {
+	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel, VulnsLabel, RoadmapPollLabel, AnnounceReleaseDeferredLabel} {
 		if !strings.HasPrefix(l, defaultLabelPrefix+".") {
 			t.Errorf("label %q does not derive from the default prefix %q", l, defaultLabelPrefix)
 		}
