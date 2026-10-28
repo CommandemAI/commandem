@@ -24390,6 +24390,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-6509ca56"
     title = "Review explicit recovery of old-owner automatic intents after app exit; no silent takeover or foreign cancellation"
 
+  [[mission.task]]
+    id = "t-14af2801"
+    title = "Prevent phantom automatic turns on completed or empty session restart"
+
   [[mission.comment]]
     text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
     at = "2026-10-28T08:01:33Z"
@@ -24445,6 +24449,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-28 final push R1 failed and is retained: 190 Go packages passed, 11 had no tests, and the sole failing e2e assertion pinned the older 553-row reference identity inventory; per-test skips are unknown in that nonverbose run. Exact unchanged-Go-extractor proof preserved all 553 previous identities in order and identified only this unit's quota-resume toggle and shared Retry additions (555 total). Correct only the two expected count/digest constants, retaining every parser, assertion, mutation control and deadline. Fresh targeted matching passed all seven test IDs, including all four inventory rejection controls and the CLI contract, with no skips or failures. Installed App and universal CLI remain at verified a367e344; no runtime change, second installation or owner restart. The corrected ordinary full-Go push remains pending. Evidence: reference-identity-delta-proof-r1 and reference-inventory-two-test-matching-run-r1 under codex-auto-resume-limit-20261028. Original full-Swift interruption and old-owner recovery follow-up remain unchanged."
     at = "2026-10-28T19:57:20Z"
+  [[mission.comment]]
+    text = "Owner incident 2026-10-28: two idle Claude chats received apparent RECOVERED CONTEXT-only turns at 15:55:28Z. Trace the actual inbound sender and reseed consumption before treatment; preserve timestamp chronology because the report predates this Mission's later source delivery. Read-only Swift quota/restart, Go injection and content-free transcript reviews run separately. Required treatment is bounded to a convicted path, with idle/no-pending RED versus genuine pending-message healthy controls; no real provider turns or owner app actions. Evidence codex-idle-reseed-turn-20261028."
+    at = "2026-10-28T20:19:17Z"
+
+  [[mission.comment]]
+    text = "Current generic-restart mechanism convicted on untreated production: completed and empty resumed chats each wrote the exact static continuation; genuine typed-held delivery and interrupted-turn controls passed. Ready-bound candidate keeps the original held/quota paths, then uses shared goal/tail/completion eligibility and the normal idle window after real replay readiness. Six matching native cases passed, including delayed history and duplicate ready; original stderr-only checker refusal is retained, with separate same-raw stream-aware acceptance (ff021). Affected 204/26 classes passed without skips; current Debug/Release builds and compiled DEBUG-leak opposites passed (9afa8). Historical incident callback remains unknown; no eventual 450-second dispatch or full-Swift acceptance claim. Source accepted only: normal commit, installation and push remain pending. Evidence codex-idle-reseed-turn-20261028."
+    at = "2026-10-28T21:29:40Z"
 
 [[mission]]
   id = "m-2e510977"

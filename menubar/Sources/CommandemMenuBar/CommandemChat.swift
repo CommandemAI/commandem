@@ -5238,26 +5238,10 @@ final class CommandemChat {
                     controlKey = parts.joined(separator: "|")
                 }
             }
-            // Restart continuation: full auto was armed and we resumed a real
-            // conversation, so fire ONE continuation to pick the work back up.
-            // Deferred so the resume's history replay settles first; guarded like
-            // maybeAutoContinue (a mid-replay send just queues as the next turn,
-            // which is safe). One-shot -- clears the flag immediately.
-            if resumeContinuationPending {
+            // Only an actual resumed hello may keep the start() request. Ready
+            // owns the decision after history and pending deliveries settle.
+            if resumeContinuationPending, ev.resumed?.isEmpty != false {
                 resumeContinuationPending = false
-                let continuationGeneration = generation
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                    guard let self, self.autoContinue, self.autoContinueRemaining > 0,
-                          self.generation == continuationGeneration,
-                          self.limitResumeSpec == nil, !self.limitResumeControlsAutomaticReset,
-                          self.process?.isRunning == true, self.pendingConfirm == nil,
-                          self.pendingPlan == nil, self.flaggedTurn == nil,
-                          !KillSentinel.active, // respect the kill brake on restart
-                          !CommandemChat.autoContinueQuotaHalt(self.rateLimit?.severity) // and quota-overage
-                    else { return }
-                    self.autoContinueRemaining -= 1
-                    self.send(CommandemChat.autoContinuePrompt, auto: true)
-                }
             }
             timingLogger?("received hello")
         case "session":
@@ -5312,6 +5296,11 @@ final class CommandemChat {
             if let m = ev.model, !m.isEmpty { sessionModel = m }
             timingLogger?("received session id")
         case "ready":
+            // Consume this generation's request before a pending delivery can
+            // reenter start() and install a newer generation's request.
+            let restartContinuationRequested = resumeContinuationPending
+            let restartContinuationGeneration = generation
+            resumeContinuationPending = false
             namedAnnounceReadyGeneration = generation
             loading = false  // initial load done (deterministic boundary)
             emitEvidence("provider_ready", eventID: sessionEvidenceID,
@@ -5364,6 +5353,23 @@ final class CommandemChat {
             // (ChatProcessLedger). Surface that distinctly now that the
             // lane is live again; no-op when nothing was marked.
             applyInterruptedNoticeIfAny()
+            if restartContinuationRequested, generation == restartContinuationGeneration,
+               connected, process?.isRunning == true, autoContinue, autoContinueRemaining > 0,
+               limitResumeSpec == nil, !limitResumeControlsAutomaticReset,
+               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
+               !KillSentinel.active, !Self.autoContinueQuotaHalt(rateLimit?.severity),
+               !busy, heldSends.isEmpty, pendingResend == nil, idleNudgeItem == nil {
+                // Eligibility is not elapsed idle time. The ordinary loop owns
+                // its real idle window, backstops, budget and eventual send.
+                let window = SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec)
+                let eligible = SessionStateSwift.state(
+                    tail: ContinuationPrompt.lastAssistantText(messages) ?? "",
+                    goal: ContinuationPrompt.goalFrom(messages) ?? "",
+                    agentSpokeLast: messages.last(where: { $0.role == "user" || $0.role == "assistant" })?.role == "assistant",
+                    busy: busy, idle: window, window: window) == .idleAfterReply
+                let armed = eligible && maybeAutoContinue(turnDidWork: lastTurnDidWork)
+                timingLogger?("restart continuation eligible=\(eligible) idle_armed=\(armed) idle_window_sec=\(Int(window))")
+            }
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
             // assignment even when the value is unchanged, and this runs per
