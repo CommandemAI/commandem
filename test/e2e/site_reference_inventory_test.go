@@ -28,11 +28,14 @@ import (
 // unique anchor in reference-project.html's existing prose (own id, own
 // <code>storage -> initializer</code> span) and gets its own reference.html
 // search-index row (kind "preference", in the Feature explanations group next
-// to "Project news in Roadmap", whose own count moved 33 -> 35). This is a
+// to "Project news in Roadmap", whose own count moved 33 -> 35). 2026-10-28:
+// one more reviewed row -- cli "commandem release" (the new Conventional-
+// Commits semver/changelog verb, inserted between "commandem pull" and
+// "commandem rewind" in both reference-cli.html and this index). This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "551"
-const siteReferenceReviewedIdentitySHA256 = "3d8ab0bc49bde00cbf35f631d4fb900bef62d918074015992a7c7d418c344213"
+const siteReferenceReviewedRowCount = "552"
+const siteReferenceReviewedIdentitySHA256 = "0548d8fe9347c7b679aea8529b705f0a5c7e617f0c3a9b31b9f986dece6b247e"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

@@ -256,6 +256,25 @@ func TestPluginFleetGate(t *testing.T) {
 	if refused, _ := pluginFleetGate([]string{"fleet", "rm", "anthropic"}); refused {
 		t.Error("plugin gate should ALLOW fleet rm (reduces capability, mints nothing)")
 	}
+
+	// release: the bare preview spends/writes nothing and stays allowed for a
+	// plugin; --apply/--push create a commit + tag (or push one) and are
+	// refused, mirroring conduct/orchestrate/recipe's preview-vs-dispatch split.
+	if refused, _ := pluginFleetGate([]string{"release", "Commandem"}); refused {
+		t.Error("plugin gate should ALLOW release's bare preview")
+	}
+	if refused, _ := pluginFleetGate([]string{"release", "Commandem", "--json"}); refused {
+		t.Error("plugin gate should ALLOW release --json preview")
+	}
+	if refused, code := pluginFleetGate([]string{"release", "Commandem", "--apply"}); !refused || code != 1 {
+		t.Errorf("plugin gate should refuse release --apply (refused=%v code=%d)", refused, code)
+	}
+	if refused, code := pluginFleetGate([]string{"release", "Commandem", "--push"}); !refused || code != 1 {
+		t.Errorf("plugin gate should refuse release --push (refused=%v code=%d)", refused, code)
+	}
+	if refused, code := pluginFleetGate([]string{"release", "Commandem", "--apply", "--yes"}); !refused || code != 1 {
+		t.Errorf("plugin gate should refuse release --apply even with --yes (refused=%v code=%d)", refused, code)
+	}
 }
 
 func TestTryPluginDispatch_NoPlugin(t *testing.T) {
@@ -345,6 +364,18 @@ func TestAgentSelfGate(t *testing.T) {
 	}
 	if refused, _ := agentSelfGate([]string{"fleet", "ls"}); refused {
 		t.Error("fleet ls must stay allowed inside an agent run")
+	}
+	// release: the bare preview stays allowed (same as queue/open above);
+	// --apply/--push commit + tag (and push) and must be refused -- an
+	// unattended run must not cut its own release.
+	if refused, _ := agentSelfGate([]string{"release", "Commandem"}); refused {
+		t.Error("release's bare preview must stay allowed inside an agent run")
+	}
+	if refused, code := agentSelfGate([]string{"release", "Commandem", "--apply"}); !refused || code != 1 {
+		t.Errorf("release --apply: not refused inside an agent run (refused=%v code=%d)", refused, code)
+	}
+	if refused, code := agentSelfGate([]string{"release", "Commandem", "--push"}); !refused || code != 1 {
+		t.Errorf("release --push: not refused inside an agent run (refused=%v code=%d)", refused, code)
 	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	if refused, _ := agentSelfGate([]string{"exec", "x"}); refused {
