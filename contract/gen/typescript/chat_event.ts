@@ -22,6 +22,55 @@ export interface CommandemChatProxyNDJSONEventV1 {
   floor?: boolean;
   floor_note?: string;
   historical?: boolean;
+  history_activity_kind?: string;
+  history_page?: {
+    account: string;
+    accounting: {
+      decoded_records: number;
+      discovery_bytes: number;
+      lookup_microseconds: number;
+      lookup_unbounded: boolean;
+      metadata_bytes: number;
+      source_bytes: number;
+      witness_bytes: number;
+      [k: string]: unknown;
+    };
+    body_preview_limited: boolean;
+    has_more: boolean;
+    limits?: {
+      code: string;
+      offset: number;
+      [k: string]: unknown;
+    }[];
+    next_cursor?: string;
+    provider: string;
+    representation: string;
+    rows:
+      | {
+          event: string;
+          file_path?: string;
+          historical: boolean;
+          history_activity_kind?: string;
+          history_partial?: boolean;
+          message_body_truncated?: boolean;
+          record_revision: string;
+          role?: string;
+          source_id: string;
+          text?: string;
+          tool?: string;
+          tool_error?: boolean;
+          tool_id?: string;
+          tool_input?: string;
+          ts: string;
+          [k: string]: unknown;
+        }[]
+      | null;
+    schema_version: number;
+    session: string;
+    source_current: boolean;
+    [k: string]: unknown;
+  };
+  history_partial?: boolean;
   id?: string;
   images?: {
     id: string;
@@ -33,8 +82,10 @@ export interface CommandemChatProxyNDJSONEventV1 {
   incognito?: boolean;
   max_attempts?: number;
   message?: string;
+  message_body_truncated?: boolean;
   mode?: string;
   model?: string;
+  notice_category?: string;
   output_tokens?: number;
   overage?: boolean;
   pattern?: string;
@@ -60,6 +111,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   provider?: string;
   rate_status?: string;
   rate_type?: string;
+  record_revision?: string;
   refusal_path?: string;
   resets_at?: string;
   resumed?: string;
@@ -70,6 +122,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   session_id?: string;
   skipped_resume?: string;
   slash_commands?: string[];
+  source_id?: string;
   stop_reason?: string;
   text?: string;
   tool?: string;

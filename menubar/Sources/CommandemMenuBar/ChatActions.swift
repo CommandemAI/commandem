@@ -401,6 +401,7 @@ extension ChatPaneView {
     // original session is untouched; on any failure it degrades to a normal
     // send so the message is never lost.
     func editAndRewind(text: String, beforeUserIndex: Int, roadmapRef: String? = nil) {
+        leaveSavedHistoryForOwnSend()
         guard canEditWithRewind else {
             chat.notice = "Rewind is unavailable for this provider or privacy mode; sent as a new message. Earlier history is unchanged."
             chat.send(text, roadmapRef: roadmapRef); return
@@ -569,6 +570,7 @@ extension ChatPaneView {
     // so the `ready` handler delivers it the moment the session comes up
     // (the same mechanism a queued model switch or a flagged retry uses).
     func sendPendingAnnounceNote(_ note: AnnounceWatch.PendingAnnounceNote) {
+        leaveSavedHistoryForOwnSend()
         chat.pendingAnnounceNote = nil
         if chat.isRunning {
             chat.send(note.sendText, force: true)

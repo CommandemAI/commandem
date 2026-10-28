@@ -968,6 +968,7 @@ extension ChatPaneView {
                 return
             }
             guard chat.sendMention(text, task: route.remainder, agent: agent) else { return }
+            leaveSavedHistoryForOwnSend()
             draft = ""
             historyIndex = nil
             historyStash = ""
@@ -985,6 +986,9 @@ extension ChatPaneView {
             chat.notice = "This agent cannot receive images. Remove the attachments or switch agents; your draft is kept."
             return
         }
+        // Only after submission/attachment admission, before actual normal
+        // send dispatch. Incoming output never navigates a saved-history view.
+        leaveSavedHistoryForOwnSend()
         // Sending consumes the composer -> leave the history ring. Keep any
         // armed rewind: a recalled-then-edited turn SHOULD branch on send (the
         // rewind paths below own clearing rewindBeforeIndex).
@@ -1044,6 +1048,7 @@ extension ChatPaneView {
                                                provider: ChatAgentPrefs.label(chatAgent))
             return
         }
+        leaveSavedHistoryForOwnSend()
         chat.askSidecar(draft)
         draft = ""
         draftSaveTask?.cancel()

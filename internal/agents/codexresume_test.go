@@ -31,7 +31,7 @@ func TestCodexResumeReplaysBeforeReadyWithoutVendorTurn(t *testing.T) {
 	for _, id := range []string{"saved-thread", "missing-thread", "@latest"} {
 		t.Run(id, func(t *testing.T) {
 			var out strings.Builder
-			if err := ChatViaAgent(context.Background(), codexAgent{}, ChatOpts{Project: "fixture", WorkingDir: root, ResumeID: id}, strings.NewReader(""), &out); err != nil {
+			if err := ChatViaAgent(context.Background(), codexAgent{}, ChatOpts{Project: "fixture", WorkingDir: root, ResumeID: id, PagedHistoryDisplay: true}, strings.NewReader(""), &out); err != nil {
 				t.Fatal(err)
 			}
 			var events []ChatEvent
@@ -55,7 +55,7 @@ func TestCodexResumeReplaysBeforeReadyWithoutVendorTurn(t *testing.T) {
 				t.Fatalf("lost requested identity: %+v", events)
 			}
 			if id == "saved-thread" {
-				if len(events) != 5 || !events[2].Historical || events[2].Text != "previous prompt" || events[3].Text != "previous answer" {
+				if len(events) != 6 || !events[2].Historical || events[2].Text != "previous prompt" || events[3].Text != "previous answer" || events[4].Event != "history_page" || events[4].HistoryPage == nil || events[4].HistoryPage.HasMore {
 					t.Fatalf("replay: %+v", events)
 				}
 			} else if events[2].Event != "notice" {

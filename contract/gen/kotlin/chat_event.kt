@@ -56,6 +56,16 @@ data class ChatEvent (
     val floorNote: String? = null,
 
     val historical: Boolean? = null,
+
+    @SerialName("history_activity_kind")
+    val historyActivityKind: String? = null,
+
+    @SerialName("history_page")
+    val historyPage: HistoryPage? = null,
+
+    @SerialName("history_partial")
+    val historyPartial: Boolean? = null,
+
     val id: String? = null,
     val images: List<Image>? = null,
     val incognito: Boolean? = null,
@@ -64,8 +74,15 @@ data class ChatEvent (
     val maxAttempts: Long? = null,
 
     val message: String? = null,
+
+    @SerialName("message_body_truncated")
+    val messageBodyTruncated: Boolean? = null,
+
     val mode: String? = null,
     val model: String? = null,
+
+    @SerialName("notice_category")
+    val noticeCategory: String? = null,
 
     @SerialName("output_tokens")
     val outputTokens: Long? = null,
@@ -98,6 +115,9 @@ data class ChatEvent (
     @SerialName("rate_type")
     val rateType: String? = null,
 
+    @SerialName("record_revision")
+    val recordRevision: String? = null,
+
     @SerialName("refusal_path")
     val refusalPath: String? = null,
 
@@ -126,6 +146,9 @@ data class ChatEvent (
     @SerialName("slash_commands")
     val slashCommands: List<String>? = null,
 
+    @SerialName("source_id")
+    val sourceID: String? = null,
+
     @SerialName("stop_reason")
     val stopReason: String? = null,
 
@@ -152,6 +175,106 @@ data class ChatEvent (
 
     @SerialName("user_message_id")
     val userMessageID: String? = null
+)
+
+@Serializable
+data class HistoryPage (
+    val account: String? = null,
+    val accounting: Accounting? = null,
+
+    @SerialName("body_preview_limited")
+    val bodyPreviewLimited: Boolean? = null,
+
+    @SerialName("has_more")
+    val hasMore: Boolean? = null,
+
+    val limits: List<Limit>? = null,
+
+    @SerialName("next_cursor")
+    val nextCursor: String? = null,
+
+    val provider: String? = null,
+    val representation: String? = null,
+    val rows: List<Row>? = null,
+
+    @SerialName("schema_version")
+    val schemaVersion: Long? = null,
+
+    val session: String? = null,
+
+    @SerialName("source_current")
+    val sourceCurrent: Boolean? = null
+)
+
+@Serializable
+data class Accounting (
+    @SerialName("decoded_records")
+    val decodedRecords: Long? = null,
+
+    @SerialName("discovery_bytes")
+    val discoveryBytes: Long? = null,
+
+    @SerialName("lookup_microseconds")
+    val lookupMicroseconds: Long? = null,
+
+    @SerialName("lookup_unbounded")
+    val lookupUnbounded: Boolean? = null,
+
+    @SerialName("metadata_bytes")
+    val metadataBytes: Long? = null,
+
+    @SerialName("source_bytes")
+    val sourceBytes: Long? = null,
+
+    @SerialName("witness_bytes")
+    val witnessBytes: Long? = null
+)
+
+@Serializable
+data class Limit (
+    val code: String? = null,
+    val offset: Long? = null
+)
+
+@Serializable
+data class Row (
+    val event: String? = null,
+
+    @SerialName("file_path")
+    val filePath: String? = null,
+
+    val historical: Boolean? = null,
+
+    @SerialName("history_activity_kind")
+    val historyActivityKind: String? = null,
+
+    @SerialName("history_partial")
+    val historyPartial: Boolean? = null,
+
+    @SerialName("message_body_truncated")
+    val messageBodyTruncated: Boolean? = null,
+
+    @SerialName("record_revision")
+    val recordRevision: String? = null,
+
+    val role: String? = null,
+
+    @SerialName("source_id")
+    val sourceID: String? = null,
+
+    val text: String? = null,
+    val tool: String? = null,
+
+    @SerialName("tool_error")
+    val toolError: Boolean? = null,
+
+    @SerialName("tool_id")
+    val toolID: String? = null,
+
+    @SerialName("tool_input")
+    val toolInput: String? = null,
+
+    val ts: String? = null
 )
 
 @Serializable

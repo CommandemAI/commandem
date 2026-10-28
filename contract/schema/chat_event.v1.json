@@ -60,6 +60,172 @@
     "historical": {
       "type": "boolean"
     },
+    "history_activity_kind": {
+      "type": "string"
+    },
+    "history_page": {
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "accounting": {
+          "properties": {
+            "decoded_records": {
+              "type": "integer"
+            },
+            "discovery_bytes": {
+              "type": "integer"
+            },
+            "lookup_microseconds": {
+              "type": "integer"
+            },
+            "lookup_unbounded": {
+              "type": "boolean"
+            },
+            "metadata_bytes": {
+              "type": "integer"
+            },
+            "source_bytes": {
+              "type": "integer"
+            },
+            "witness_bytes": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "decoded_records",
+            "discovery_bytes",
+            "lookup_microseconds",
+            "lookup_unbounded",
+            "metadata_bytes",
+            "source_bytes",
+            "witness_bytes"
+          ],
+          "type": "object"
+        },
+        "body_preview_limited": {
+          "type": "boolean"
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "limits": {
+          "items": {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "offset": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "code",
+              "offset"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "representation": {
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "properties": {
+              "event": {
+                "type": "string"
+              },
+              "file_path": {
+                "type": "string"
+              },
+              "historical": {
+                "type": "boolean"
+              },
+              "history_activity_kind": {
+                "type": "string"
+              },
+              "history_partial": {
+                "type": "boolean"
+              },
+              "message_body_truncated": {
+                "type": "boolean"
+              },
+              "record_revision": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "source_id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "tool_error": {
+                "type": "boolean"
+              },
+              "tool_id": {
+                "type": "string"
+              },
+              "tool_input": {
+                "type": "string"
+              },
+              "ts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "event",
+              "historical",
+              "record_revision",
+              "source_id",
+              "ts"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "schema_version": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "source_current": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account",
+        "accounting",
+        "body_preview_limited",
+        "has_more",
+        "provider",
+        "representation",
+        "rows",
+        "schema_version",
+        "session",
+        "source_current"
+      ],
+      "type": "object"
+    },
+    "history_partial": {
+      "type": "boolean"
+    },
     "id": {
       "type": "string"
     },
@@ -98,10 +264,16 @@
     "message": {
       "type": "string"
     },
+    "message_body_truncated": {
+      "type": "boolean"
+    },
     "mode": {
       "type": "string"
     },
     "model": {
+      "type": "string"
+    },
+    "notice_category": {
       "type": "string"
     },
     "output_tokens": {
@@ -185,6 +357,9 @@
     "rate_type": {
       "type": "string"
     },
+    "record_revision": {
+      "type": "string"
+    },
     "refusal_path": {
       "type": "string"
     },
@@ -217,6 +392,9 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "source_id": {
+      "type": "string"
     },
     "stop_reason": {
       "type": "string"
