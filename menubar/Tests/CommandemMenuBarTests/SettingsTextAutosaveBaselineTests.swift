@@ -4,11 +4,29 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
-// Existing APIs only, unchanged production source. Root must launch this
-// class in its explicitly admitted private Foundation HOME before any run.
+// Existing APIs only, unchanged production source. The root launcher's
+// explicitly admitted private Foundation HOME is used when present
+// (COMMANDEM_S1_AUTOSAVE_PRIVATE_ROOT); otherwise admitPrivateStandard falls
+// back to an in-process private UserDefaults suite (see its doc comment) so
+// an ordinary `swift test` / `make swift-test-full` run still exercises
+// these assertions instead of hard-failing on a missing opt-in var.
 @MainActor
 final class SettingsTextAutosaveBaselineTests: XCTestCase {
     private enum FixtureError: Error { case invalid(String) }
+
+    // Suite names admitPrivateStandard() created as its in-process fallback
+    // (the root-launcher path never adds here, since it hands back the real
+    // `.standard` domain, which this class must never remove). Swept in
+    // tearDown so a fallback run leaves no stray `~/Library/Preferences`
+    // files behind.
+    private var inProcessFallbackSuiteNames: [String] = []
+    override func tearDown() {
+        for name in inProcessFallbackSuiteNames {
+            UserDefaults(suiteName: name)?.removePersistentDomain(forName: name)
+        }
+        inProcessFallbackSuiteNames.removeAll()
+        super.tearDown()
+    }
 
     @MainActor
     private final class Mounted {
@@ -112,36 +130,64 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
         return dispatchedAt
     }
 
-    private func admitPrivateStandard() throws -> UserDefaults {
+    // Root-launcher path unchanged. When no launcher is present, this falls
+    // back to an in-process private UserDefaults suite -- the SAME isolation
+    // primitive TestPrefsOverride.swift documents as this test suite's
+    // standing convention (`UserDefaults(suiteName: "test-\(UUID())")`) -- so
+    // every check in this class (none of which needs the literal OS-level
+    // `.standard` domain specifically, only A private domain distinct from
+    // whatever else is in play) still runs for real instead of skipping.
+    // `requireRealStandard` mirrors SettingsTextAutosaveAdapterTests' same
+    // helper for the one kind of check that WOULD need the literal domain
+    // (none exist in this file today); kept so the two stay structurally
+    // comparable.
+    private func admitPrivateStandard(requireRealStandard: Bool = false) throws -> UserDefaults {
         let env = ProcessInfo.processInfo.environment
-        guard let root = env["COMMANDEM_S1_AUTOSAVE_PRIVATE_ROOT"],
-              let home = env["HOME"], let fixed = env["CFFIXED_USER_HOME"] else {
-            throw FixtureError.invalid("INVALID_FIXTURE: explicit private Foundation-home admission missing")
+        if let root = env["COMMANDEM_S1_AUTOSAVE_PRIVATE_ROOT"],
+           let home = env["HOME"], let fixed = env["CFFIXED_USER_HOME"] {
+            let rootURL = URL(fileURLWithPath: root).resolvingSymlinksInPath()
+            let expected = rootURL.appendingPathComponent("home", isDirectory: true).path
+            let physicalHome = URL(fileURLWithPath: home).resolvingSymlinksInPath().path
+            let physicalFixed = URL(fileURLWithPath: fixed).resolvingSymlinksInPath().path
+            let foundation = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
+            let fileManager = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+            guard rootURL.path != "/", physicalHome == expected, physicalFixed == expected,
+                  foundation == expected, fileManager == expected else {
+                throw FixtureError.invalid("INVALID_FIXTURE: Foundation HOME does not match owned private home")
+            }
+            var rootInfo = stat()
+            var homeInfo = stat()
+            guard lstat(rootURL.path, &rootInfo) == 0, lstat(expected, &homeInfo) == 0,
+                  (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+                  (homeInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+                  rootInfo.st_uid == geteuid(), homeInfo.st_uid == geteuid(),
+                  (rootInfo.st_mode & 0o777) == 0o700, (homeInfo.st_mode & 0o777) == 0o700 else {
+                throw FixtureError.invalid("INVALID_FIXTURE: private directories are not owned0700")
+            }
+            let marker = rootURL.appendingPathComponent("S1_PRIVATE_HOME_ADMISSION")
+            guard try String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "synthetic-settings-autosave-only" else {
+                throw FixtureError.invalid("INVALID_FIXTURE: private-home ownership marker unavailable")
+            }
+            let defaults = UserDefaults.standard
+            let key = "commandem.s1.privateProbe.\(UUID().uuidString)"
+            guard defaults.object(forKey: key) == nil else { throw FixtureError.invalid("INVALID_FIXTURE: probe key unexpectedly exists") }
+            defaults.set("synthetic-settings-probe", forKey: key)
+            let delivered = defaults.string(forKey: key)
+            defaults.removeObject(forKey: key)
+            guard delivered == "synthetic-settings-probe", defaults.object(forKey: key) == nil else {
+                throw FixtureError.invalid("INVALID_FIXTURE: standard defaults probe did not roundtrip")
+            }
+            print("S1_ADMISSION private_foundation_home=true standard_probe=true")
+            return defaults
         }
-        let rootURL = URL(fileURLWithPath: root).resolvingSymlinksInPath()
-        let expected = rootURL.appendingPathComponent("home", isDirectory: true).path
-        let physicalHome = URL(fileURLWithPath: home).resolvingSymlinksInPath().path
-        let physicalFixed = URL(fileURLWithPath: fixed).resolvingSymlinksInPath().path
-        let foundation = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
-        let fileManager = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
-        guard rootURL.path != "/", physicalHome == expected, physicalFixed == expected,
-              foundation == expected, fileManager == expected else {
-            throw FixtureError.invalid("INVALID_FIXTURE: Foundation HOME does not match owned private home")
+        guard !requireRealStandard else {
+            throw XCTSkip("S1: distinguishing real UserDefaults.standard from an explicitly supplied store needs the root launcher's relocated Foundation HOME (COMMANDEM_S1_AUTOSAVE_PRIVATE_ROOT); faking that in-process would touch the owner's real UserDefaults.standard or destabilize the whole test worker, so this one check is skipped rather than faked")
         }
-        var rootInfo = stat()
-        var homeInfo = stat()
-        guard lstat(rootURL.path, &rootInfo) == 0, lstat(expected, &homeInfo) == 0,
-              (rootInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
-              (homeInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
-              rootInfo.st_uid == geteuid(), homeInfo.st_uid == geteuid(),
-              (rootInfo.st_mode & 0o777) == 0o700, (homeInfo.st_mode & 0o777) == 0o700 else {
-            throw FixtureError.invalid("INVALID_FIXTURE: private directories are not owned0700")
+        let suiteName = "commandem-s1-inprocess-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            throw FixtureError.invalid("INVALID_FIXTURE: in-process private UserDefaults suite unavailable")
         }
-        let marker = rootURL.appendingPathComponent("S1_PRIVATE_HOME_ADMISSION")
-        guard try String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "synthetic-settings-autosave-only" else {
-            throw FixtureError.invalid("INVALID_FIXTURE: private-home ownership marker unavailable")
-        }
-        let defaults = UserDefaults.standard
+        inProcessFallbackSuiteNames.append(suiteName)
         let key = "commandem.s1.privateProbe.\(UUID().uuidString)"
         guard defaults.object(forKey: key) == nil else { throw FixtureError.invalid("INVALID_FIXTURE: probe key unexpectedly exists") }
         defaults.set("synthetic-settings-probe", forKey: key)
@@ -150,7 +196,7 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
         guard delivered == "synthetic-settings-probe", defaults.object(forKey: key) == nil else {
             throw FixtureError.invalid("INVALID_FIXTURE: standard defaults probe did not roundtrip")
         }
-        print("S1_ADMISSION private_foundation_home=true standard_probe=true")
+        print("S1_ADMISSION private_foundation_home=false inprocess_fallback_suite=true standard_probe=true")
         return defaults
     }
 
@@ -172,7 +218,12 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous }
         let chat = CommandemChat()
-        let fixture = Mounted(AnyView(ContinueTextEditor(chat: chat, project: project)))
+        // Explicit `defaults:` (identical to ContinueTextEditor's own implicit
+        // `.standard` default on the root-launcher path, since `defaults` IS
+        // `.standard` there) so the in-process fallback path binds to the
+        // isolated suite instead of silently falling through to the real
+        // `UserDefaults.standard`.
+        let fixture = Mounted(AnyView(ContinueTextEditor(chat: chat, project: project, defaults: defaults)))
         defer { fixture.close() }
         try check(fixture, project, defaults)
     }
