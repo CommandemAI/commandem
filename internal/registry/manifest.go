@@ -193,27 +193,35 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		ProgressTotal:        tp.ProgressTotal,
 		QueueFile:            tp.QueueFile,
 		RunCommand:           tp.RunCommand,
-		HealthURL:            tp.HealthURL,
-		Checks:               tp.Checks,
-		LinksCheckCommand:    tp.LinksCheckCommand,
-		MemLimitMB:           tp.MemLimitMB,
-		Tags:                 tp.Tags,
-		Attention:            tp.Attention,
-		Campaigns:            campaigns,
-		Missions:             missions,
-		RoadmapDoc:           tp.RoadmapDoc,
-		Roadmap:              tp.Roadmap,
-		Roles:                tp.Roles,
-		RolesSuperFloor:      tp.RolesSuperFloor,
-		RolesEnforceEdits:    tp.RolesEnforceEdits,
-		RolesReadCapLines:    tp.RolesReadCapLines,
-		RolesTasks:           tp.RolesTasks,
-		Forge:                tp.Forge,
-		Hooks:                tp.Hooks,
-		Memory:               tp.Memory,
-		Limits:               tp.Limits,
-		Privacy:              tp.Privacy,
-		ConfigPath:           mp,
+		// DeployCommand was missing here (a pre-existing bug, convicted
+		// 2026-10-28 while adding [[environment]]): LoadManifest backs
+		// `commandem add`'s re-sync via Register(cfg), so dropping it meant
+		// every re-add silently wiped a project's deploy_command from the
+		// registry's materialized copy. Environments would have shipped
+		// with the identical bug had this not been fixed alongside it.
+		DeployCommand:     tp.DeployCommand,
+		HealthURL:         tp.HealthURL,
+		Checks:            tp.Checks,
+		Environments:      tp.Environments,
+		LinksCheckCommand: tp.LinksCheckCommand,
+		MemLimitMB:        tp.MemLimitMB,
+		Tags:              tp.Tags,
+		Attention:         tp.Attention,
+		Campaigns:         campaigns,
+		Missions:          missions,
+		RoadmapDoc:        tp.RoadmapDoc,
+		Roadmap:           tp.Roadmap,
+		Roles:             tp.Roles,
+		RolesSuperFloor:   tp.RolesSuperFloor,
+		RolesEnforceEdits: tp.RolesEnforceEdits,
+		RolesReadCapLines: tp.RolesReadCapLines,
+		RolesTasks:        tp.RolesTasks,
+		Forge:             tp.Forge,
+		Hooks:             tp.Hooks,
+		Memory:            tp.Memory,
+		Limits:            tp.Limits,
+		Privacy:           tp.Privacy,
+		ConfigPath:        mp,
 	}
 	if err := Validate(cfg); err != nil {
 		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
@@ -820,8 +828,42 @@ func Validate(c ProjectConfig) error {
 	if c.IsPeriodic() && c.IsLongRunning() {
 		return errors.New("declare at most one mode: check_command (periodic) OR process_pattern (long-running), not both")
 	}
+	if err := validateEnvironments(c); err != nil {
+		return err
+	}
 	if err := privacydata.ValidateProjectPolicy(c.Privacy); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateEnvironments enforces SPEC.md §2.1b's [[environment]] rules
+// (contract v3): declaring both the legacy top-level deploy_command AND any
+// [[environment]] block is ambiguous and rejected (migrate fully to
+// [[environment]] or stay on the legacy field, never both); each
+// environment needs a non-empty name, unique case-insensitively within the
+// project, that never contains "->" (reserved for `deploy --promote A->B`).
+func validateEnvironments(c ProjectConfig) error {
+	if len(c.Environments) == 0 {
+		return nil
+	}
+	if strings.TrimSpace(c.DeployCommand) != "" {
+		return errors.New("declare deploy_command OR [[environment]] blocks, not both -- migrate fully to [[environment]] or stay on the legacy field")
+	}
+	seen := make(map[string]bool, len(c.Environments))
+	for _, e := range c.Environments {
+		name := strings.TrimSpace(e.Name)
+		if name == "" {
+			return errors.New("[[environment]] blocks require a non-empty `name`")
+		}
+		if strings.Contains(name, "->") {
+			return fmt.Errorf("[[environment]] name %q may not contain \"->\" (reserved for `deploy --promote A->B`)", name)
+		}
+		lower := strings.ToLower(name)
+		if seen[lower] {
+			return fmt.Errorf("[[environment]] name %q is declared more than once (names are unique case-insensitively)", name)
+		}
+		seen[lower] = true
 	}
 	return nil
 }
@@ -860,6 +902,7 @@ func Register(c ProjectConfig) (string, error) {
 		DeployCommand:        c.DeployCommand,
 		HealthURL:            c.HealthURL,
 		Checks:               c.Checks,
+		Environments:         c.Environments,
 		LinksCheckCommand:    c.LinksCheckCommand,
 		MemLimitMB:           c.MemLimitMB,
 		Tags:                 c.Tags,
