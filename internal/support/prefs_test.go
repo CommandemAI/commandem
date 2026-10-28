@@ -286,6 +286,25 @@ func TestFocusWindowValidation(t *testing.T) {
 	}
 }
 
+// TestPromoteWindowDefaultValidation mirrors TestFocusWindowValidation for
+// the new machine-wide `deploy --promote` window fallback (owner decision
+// 2026-10-28).
+func TestPromoteWindowDefaultValidation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, bad := range []string{"banana", "-5m", "0s"} {
+		if err := SavePreferences(Preferences{PromoteWindowDefault: bad}); err == nil {
+			t.Errorf("promote_window_default %q: want validation error, got nil", bad)
+		}
+	}
+	if err := SavePreferences(Preferences{PromoteWindowDefault: "48h"}); err != nil {
+		t.Errorf("promote_window_default 48h rejected: %v", err)
+	}
+	p, err := LoadPreferences()
+	if err != nil || p.PromoteWindowDefault != "48h" {
+		t.Errorf("round-trip: got (%q, %v), want (48h, nil)", p.PromoteWindowDefault, err)
+	}
+}
+
 // Bool prefs had no writer: `prefs power_mode true` reported success and
 // persisted NOTHING (2026-07-28 -- "power mode on but still denied").
 func TestBoolPrefsPersist(t *testing.T) {

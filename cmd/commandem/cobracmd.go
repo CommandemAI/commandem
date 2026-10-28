@@ -580,13 +580,14 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Gate only: report readiness and exit (0 ready, 1 not); never deploy.")
 				fs.Bool("skip-tests", false, "Skip the check_command (tests) gate.")
-				fs.Bool("force", false, "Deploy even if the gate has blocking failures.")
+				fs.Bool("force", false, "Deploy even if the gate has blocking failures (or a promotion's staging-window/checks gate -- recorded in the receipt; never overrides the HEAD-match or no-staging-checks refusals).")
 				fs.Bool("yes", false, "Skip the confirmation prompt.")
 				fs.Bool("no-monitor", false, "Don't run the post-deploy monitor check.")
 				fs.Bool("history", false, "Show recent deploy receipts for the project and exit.")
 				fs.Bool("json", false, "Emit the gate (or --history) as machine-readable JSON.")
 				fs.String("env", "", "Named [[environment]] to deploy/roll back (required once a project declares any; a project with none uses the implicit \"production\").")
 				fs.Bool("rollback", false, "Roll --env back to its previous successful deploy instead of shipping HEAD.")
+				fs.String("promote", "", "Ship the exact commit already validated on A to B: --promote A->B (e.g. staging->production).")
 			}, cmdDeploy)),
 		withProjectCompletion(leafCobra("release [flags] <pattern>", "Preview (default) or create a semver tag + changelog section from Conventional Commits since the last tag.",
 			func(fs *pflag.FlagSet) {

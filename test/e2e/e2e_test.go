@@ -2417,6 +2417,217 @@ health_url = %q
 	}
 }
 
+// newPromoteFixture scaffolds a project with staging + production
+// environments, each writing the deploying commit to its own log file
+// (outside the repo, so the write never dirties the git-clean gate), and
+// staging's health_url pointed at an httptest server whose response the
+// caller controls via upStatus. Returns the repo dir and the two log paths.
+func newPromoteFixture(t *testing.T, c *cli, name string, upStatus int) (dir, stagingLog, prodLog string, server *httptest.Server) {
+	t.Helper()
+	dir = filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stagingLog = filepath.Join(c.home, name+"-staging.log")
+	prodLog = filepath.Join(c.home, name+"-production.log")
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(upStatus) }))
+	t.Cleanup(server.Close)
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "staging"
+deploy_command = "git rev-parse HEAD >> %s"
+health_url = %q
+
+[[environment]]
+name = "production"
+deploy_command = "git rev-parse HEAD >> %s"
+`, name, stagingLog, server.URL, prodLog))
+	for _, a := range [][]string{{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	commitChange(t, dir, "main.go", "package main\nfunc main() {}\n", "init")
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+	return dir, stagingLog, prodLog, server
+}
+
+// TestDeployPromoteHappyPath pins the full owner-decision promotion gate
+// (HEAD-match, window, staging-checks-passing) end to end against the real
+// binary: staging is deployed and its health check passes, then
+// `--promote staging->production` ships the EXACT validated commit.
+func TestDeployPromoteHappyPath(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "promotehappy"
+	dir, _, prodLog, _ := newPromoteFixture(t, c, name, 200)
+
+	if out, _, code := c.run("deploy", name, "--env", "staging", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy staging exited %d:\n%s", code, out)
+	}
+	if out, _, code := c.run("monitor", name, "--env", "staging"); code != 0 {
+		t.Fatalf("monitor --env staging exited %d:\n%s", code, out)
+	}
+
+	out, stderr, code := c.run("deploy", name, "--promote", "staging->production", "--yes")
+	if code != 0 {
+		t.Fatalf("promote exited %d:\nstdout:\n%s\nstderr:\n%s", code, out, stderr)
+	}
+	if _, err := os.Stat(prodLog); err != nil {
+		t.Errorf("production deploy_command never ran: %v", err)
+	}
+	head := commitChangeHead(t, dir)
+	logged, err := os.ReadFile(prodLog)
+	if err != nil || !strings.Contains(string(logged), head) {
+		t.Errorf("production log should contain HEAD %s, got:\n%s (err=%v)", head, logged, err)
+	}
+
+	hj, _, _ := c.run("deploy", name, "--history", "--env", "production", "--json")
+	var hist map[string]any
+	if err := json.Unmarshal([]byte(hj), &hist); err != nil {
+		t.Fatalf("deploy --history --json: %v\n%s", err, hj)
+	}
+	deploys, _ := hist["deploys"].([]any)
+	if len(deploys) != 1 {
+		t.Fatalf("production deploys = %d, want 1", len(deploys))
+	}
+	row, _ := deploys[0].(map[string]any)
+	if row["promoted_from"] != "staging" {
+		t.Errorf("receipt promoted_from = %v, want staging", row["promoted_from"])
+	}
+	if row["commit_sha"] != head {
+		t.Errorf("receipt commit_sha = %v, want %s (the exact validated commit)", row["commit_sha"], head)
+	}
+}
+
+// TestDeployPromoteHeadMismatch pins the non-force-overridable HEAD-match
+// refusal: a new commit after staging's last validated deploy must block
+// promotion, naming the exact SHA to check out.
+func TestDeployPromoteHeadMismatch(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "promotedrift"
+	dir, _, _, _ := newPromoteFixture(t, c, name, 200)
+
+	if out, _, code := c.run("deploy", name, "--env", "staging", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy staging exited %d:\n%s", code, out)
+	}
+	c.run("monitor", name, "--env", "staging")
+
+	// HEAD drifts past the validated commit.
+	commitChange(t, dir, "main.go", "package main\nfunc main() { println(2) }\n", "drift")
+
+	_, stderr, code := c.run("deploy", name, "--promote", "staging->production", "--yes")
+	if code != 1 {
+		t.Fatalf("promote after drift exited %d, want 1 (refuse):\n%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "HEAD is") {
+		t.Errorf("expected a named-SHA HEAD-mismatch refusal, got:\n%s", stderr)
+	}
+	// --force must NOT override a HEAD mismatch -- it's a correctness
+	// invariant, not a risk the operator can choose to accept.
+	if _, stderr, code := c.run("deploy", name, "--promote", "staging->production", "--yes", "--force"); code != 1 || !strings.Contains(stderr, "HEAD is") {
+		t.Errorf("--force must not override a HEAD mismatch: exit %d, stderr:\n%s", code, stderr)
+	}
+}
+
+// TestDeployPromoteNoStagingChecks pins the non-force-overridable "checks
+// requirement can NOT be disabled" refusal: a staging environment with NO
+// health_url/[[environment.check]] declared at all is refused outright,
+// never treated as "no checks = passing" -- even with --force.
+func TestDeployPromoteNoStagingChecks(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "promotenochecks"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(dir, "commandem.toml"), fmt.Sprintf(`name = %q
+
+[[environment]]
+name = "staging"
+deploy_command = "true"
+
+[[environment]]
+name = "production"
+deploy_command = "true"
+`, name))
+	for _, a := range [][]string{{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	commitChange(t, dir, "main.go", "package main\nfunc main() {}\n", "init")
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+	if out, _, code := c.run("deploy", name, "--env", "staging", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy staging exited %d:\n%s", code, out)
+	}
+
+	for _, extraArgs := range [][]string{{}, {"--force"}} {
+		args := append([]string{"deploy", name, "--promote", "staging->production", "--yes"}, extraArgs...)
+		_, stderr, code := c.run(args...)
+		if code != 1 {
+			t.Errorf("promote with no staging checks (%v) exited %d, want 1", extraArgs, code)
+		}
+		if !strings.Contains(stderr, "cannot be bypassed with --force") {
+			t.Errorf("promote with no staging checks (%v): expected the non-overridable disclosure, got:\n%s", extraArgs, stderr)
+		}
+	}
+}
+
+// TestDeployPromoteFailingChecksForced pins the FORCE-overridable
+// staging-checks-failing refusal: --force ships anyway, disclosed and
+// recorded on the receipt.
+func TestDeployPromoteFailingChecksForced(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	name := "promoteforced"
+	_, _, prodLog, _ := newPromoteFixture(t, c, name, 503) // staging health check will be DOWN
+
+	if out, _, code := c.run("deploy", name, "--env", "staging", "--skip-tests", "--yes"); code != 0 {
+		t.Fatalf("deploy staging exited %d:\n%s", code, out)
+	}
+	c.run("monitor", name, "--env", "staging") // records staging as down
+
+	// Without --force: refused.
+	if _, stderr, code := c.run("deploy", name, "--promote", "staging->production", "--yes"); code != 1 || !strings.Contains(stderr, "not passing") {
+		t.Errorf("promote with failing staging checks (no --force): exit %d, stderr:\n%s", code, stderr)
+	}
+	if _, err := os.Stat(prodLog); err == nil {
+		t.Error("production must not have been deployed before --force")
+	}
+
+	// With --force: ships anyway, disclosed.
+	out, stderr, code := c.run("deploy", name, "--promote", "staging->production", "--yes", "--force")
+	if code != 0 {
+		t.Fatalf("promote --force exited %d:\nstdout:\n%s\nstderr:\n%s", code, out, stderr)
+	}
+	if !strings.Contains(stderr, "OVERRIDDEN by --force") {
+		t.Errorf("expected the override to be disclosed, got stderr:\n%s", stderr)
+	}
+	if _, err := os.Stat(prodLog); err != nil {
+		t.Errorf("production should have been deployed under --force: %v", err)
+	}
+
+	hj, _, _ := c.run("deploy", name, "--history", "--env", "production", "--json")
+	var hist map[string]any
+	_ = json.Unmarshal([]byte(hj), &hist)
+	deploys, _ := hist["deploys"].([]any)
+	if len(deploys) != 1 {
+		t.Fatalf("production deploys = %d, want 1", len(deploys))
+	}
+	row, _ := deploys[0].(map[string]any)
+	if forced, _ := row["forced"].(bool); !forced {
+		t.Errorf("forced promotion receipt should record forced=true, got %#v", row)
+	}
+}
+
 func TestCommitNoStaged(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)

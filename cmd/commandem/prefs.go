@@ -115,6 +115,10 @@ var knownPrefs = []struct {
 		Desc: "default cadence for the scheduled roadmap<->GitHub-Issue poll (Go duration, default 45m; read by `roadmap --poll-install`)",
 	},
 	{
+		Key:  "promote_window_default",
+		Desc: "machine-wide fallback for how long a successful staging deploy stays eligible to `deploy --promote A->B` FROM (Go duration, default 24h; a source environment's own promote_window always wins)",
+	},
+	{
 		Key:   "chat_allow_override",
 		Desc:  "arm ONE-TIME hard-floor overrides at the live chat gate (seeds COMMANDEM_CHAT_ALLOW_OVERRIDE)",
 		Valid: []string{"true", "false"},
@@ -495,6 +499,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.FocusWindow
 	case "roadmap_sync_poll_interval":
 		return prefs.RoadmapSyncPollInterval
+	case "promote_window_default":
+		return prefs.PromoteWindowDefault
 	case "chat_allow_override":
 		if prefs.ChatAllowOverride {
 			return "true"
@@ -698,6 +704,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.FocusWindow = value // SavePreferences validates the duration
 	case "roadmap_sync_poll_interval":
 		prefs.RoadmapSyncPollInterval = value // SavePreferences validates the duration
+	case "promote_window_default":
+		prefs.PromoteWindowDefault = value // SavePreferences validates the duration
 	case "chat_allow_override":
 		prefs.ChatAllowOverride = value == "true"
 	case "stash_guard_disabled":
@@ -825,6 +833,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.FocusWindow = ""
 	case "roadmap_sync_poll_interval":
 		prefs.RoadmapSyncPollInterval = ""
+	case "promote_window_default":
+		prefs.PromoteWindowDefault = ""
 	case "chat_allow_override":
 		prefs.ChatAllowOverride = false
 	case "stash_guard_disabled":

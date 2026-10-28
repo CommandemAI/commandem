@@ -73,9 +73,18 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	envFlag, _ := cmd.Flags().GetString("env")
 	rollback, _ := cmd.Flags().GetBool("rollback")
+	promote, _ := cmd.Flags().GetString("promote")
 
 	if history {
 		return showDeployHistory(cfg.Name, envFlag, jsonOut)
+	}
+
+	if promote != "" {
+		if envFlag != "" || rollback {
+			fmt.Fprintln(os.Stderr, "commandem: --promote cannot be combined with --env or --rollback.")
+			return 2
+		}
+		return cmdPromote(cfg, promote, force, yes, jsonOut, skipTests)
 	}
 
 	env, envErr := resolveEnvironment(*cfg, envFlag)
