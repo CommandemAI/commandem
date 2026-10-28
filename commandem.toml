@@ -16923,6 +16923,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Recovered from abandoned workbench agent/codex-experience-integration (coord-recover-common, 2026-10-27/28): that lane's websiteMediaPlanTable fixture + 23-plan-table snapshot case duplicated what main already ships (websiteShowcaseFixture + the Table-mode 23-plan-current capture, the richer 30-project fixture). Ported only the genuinely new piece: WebsiteMediaPrivacyCanaryTests.swift, a standing OCR-based privacy-canary regression test over the REAL fixture (no parallel toy fixture added). RED-first proven: temporarily suppressed canary injection -> testInjectedCanaryOverRealFixtureIsCaught failed as expected (2 failures); reverted -> 3/3 GREEN (swift test --filter WebsiteMediaPrivacyCanaryTests, 3.96s). Writes no file, spawns no subprocess (previewCards bypasses RoadmapBoardView.refresh()). Does not close task t-d61afc5c (the broader marketing-screenshot replacement); adds a reusable safety net for it."
     at = "2026-10-28T13:01:50Z"
 
+  [[mission.comment]]
+    text = "Follow-up to 15326391b per Codex source review (codex-agy-approval-fixes-20261028/privacy-canary-review/SOURCE_REVIEW.json, verdict FOLLOWUP_REQUIRED_TEST_ISOLATION_AND_SCOPE_CLAIMS): (1) withPrivatePreferences now saves/restores TranscriptDoc.knownProjectNames alongside TestPrefsOverride, matching WebsiteShowcaseFixtureTests's existing pattern -- mounting websiteShowcaseFixture() was overwriting the process-wide global via CommandemModel.projects.didSet with no restore. (2) Narrowed the file header + per-test doc comments: the detector matches exactly two fixed sentinel strings per OCR observation, not a general secret/PII scanner; a differently-shaped private string or a sentinel split across two OCR observations passes undetected. 3/3 tests green after both fixes (swift test --filter WebsiteMediaPrivacyCanaryTests, 2.4s)."
+    at = "2026-10-28T13:50:15Z"
+
 [[mission]]
   id = "m-20f68cc5"
   title = "Harden internal/health test coverage (engineering-hygiene checks + auto-fix, 60.0% today)"
