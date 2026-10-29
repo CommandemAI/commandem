@@ -504,9 +504,21 @@ soak-preflight:
 		echo "  which is the file PASS/FAIL is read from. Wait for it, or pkill it."; \
 		exit 1; \
 	fi
-	@cores=$$(sysctl -n hw.ncpu); \
-	load=$$(sysctl -n vm.loadavg | awk '{print $$2}'); \
-	busy=$$(echo "$$load $$cores" | awk '{printf "%d", ($$1 / $$2) * 100}'); \
+	@# Absolute /usr/sbin/sysctl, and FAIL CLOSED when load can't be read: a
+	@# background shell without /usr/sbin on PATH once made sysctl "command not
+	@# found", busy became empty, `[ "" -ge 35 ]` errored false, and three soaks
+	@# ran unrefused at 110-140% load (2026-10-29) -- a gate that silently opens
+	@# on its own measurement failure is worse than no gate.
+	@cores=$$(/usr/sbin/sysctl -n hw.ncpu 2>/dev/null); \
+	load=$$(/usr/sbin/sysctl -n vm.loadavg 2>/dev/null | awk '{print $$2}'); \
+	busy=$$(echo "$$load $$cores" | awk '$$2 > 0 {printf "%d", ($$1 / $$2) * 100}'); \
+	case "$$busy" in ''|*[!0-9]*) \
+		if [ -z "$$COMMANDEM_SOAK_ALLOW_BUSY" ]; then \
+			echo "commandem: soak REFUSED -- could not measure machine load (cores='$$cores' load='$$load')."; \
+			echo "  The busy gate fails closed: an unmeasured machine is not a quiet one."; \
+			exit 1; \
+		fi; busy=0;; \
+	esac; \
 	if [ "$$busy" -ge 35 ] && [ -z "$$COMMANDEM_SOAK_ALLOW_BUSY" ]; then \
 		echo "commandem: soak REFUSED -- machine is busy ($$load load / $$cores cores = $$busy%)."; \
 		echo "  This harness measures MAIN-THREAD wedges, which ambient load induces on its"; \
