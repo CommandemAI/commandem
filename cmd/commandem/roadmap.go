@@ -1438,6 +1438,12 @@ func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 			"hidden_workbenches": hidden,
 		}
 		attachExperimentLinks(out, links)
+		// theater_progress is additive (theater synergy #2): a fleet with
+		// no theaters declared omits the key entirely, like every other
+		// optional rollup field in this envelope.
+		if theaters, err := roadmap.TheaterRollupWithOptions(opts); err == nil && len(theaters) > 0 {
+			out["theater_progress"] = theaters
+		}
 		return emitJSON(out)
 	}
 	renderExperimentLinks(os.Stdout, links)
