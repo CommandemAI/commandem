@@ -21942,10 +21942,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-190bd279"
     title = "Theater synergy #5 (agent routing by theater): internal/roles.ResolveForTheater (manifest > theater > global > default), Preferences.RolesByTheater persistence, roles --theater CLI (preview + write), and Candidate/Lane.Theater threaded through op plan/start routing."
+    done = true
 
   [[mission.task]]
     id = "t-b8207eae"
     title = "Synergy #4 (2026-10-29 theater-synergies survey): memory recall by theater -- memory.ScopeTheater (recall --scope theater / theater:<name>), internal/memory.SearchScopedInSet (allowed-project-set-aware, filterPoolByProjectSet, sameProjectBoost-safe), cmd/commandem recall_scope.go resolveTheaterScope (registry.KnownTheaters/ProjectsInTheater/TheaterOfProject -- union across the caller's own theaters, disclosed; explicit named theater errors loudly when unknown, preference degrades silently; caller-in-no-theater and no-determinable-caller both degrade to fleet, disclosed). [memory] share opt-out unchanged/orthogonal under theater scope. Measured (internal/ctxeval/theater_scope_experiment_test.go, docs/retrieval-quality.md): a confound-free 5-case corpus found fleet MRR=0.70/nDCG@3=0.79 vs theater MRR=1.00/nDCG@3=1.00 (precision@3 tied at 0.40 -- rank-insensitive at this corpus size). Unit tests in internal/memory/scope_test.go + cmd/commandem/recall_scope_test.go; e2e in test/e2e/theater_recall_test.go."
+    done = true
+
+  [[mission.task]]
+    id = "t-290bef4f"
+    title = "Synergy #3 (2026-10-29 theater-synergies survey): messages to a whole theater -- selectExecProjectsList (the shared exec/announce/orchestrate/recipe-run selector) gained a --theater parameter that COMPOSES (intersects) with --all/--tag/--group/--projects per the design doc's own recommendation; tell gained its own new --theater fan-out, posting the same body as N ordinary per-project board.Message posts (never a new To value, never tell all), excluding the sender. theaterProjectSet mirrors op plan --theater's unknown-theater refusal shape. Unit tests in cmd/commandem/theater_messages_test.go; e2e in test/e2e/theater_messages_test.go (dry-run target lists + unknown-theater refusal per verb)."
     done = true
 
   [[mission.comment]]
