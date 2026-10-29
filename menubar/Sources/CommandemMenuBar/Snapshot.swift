@@ -6863,6 +6863,9 @@ enum Snapshot {
         // folded tool_call excerpt with its "partial history", reported-error,
         // and truncated-preview disclosures), alongside a plain historical
         // message row for contrast. No chat proxy or source read involved.
+        // Updated 2026-10-29 (wall-of-noise fix): the tool_call body is now
+        // the one-line "Ran: ..." summary + an expand affordance, never the
+        // raw 40-line dump this fixture used to show unfolded.
         trace("69-chat-history-activity-row")
         shot("69-chat-history-activity-row", into: dir, size: CGSize(width: 520, height: 340)) {
             let noop = ChatRowActions(
@@ -6896,6 +6899,63 @@ enum Snapshot {
                 }
             }
             .padding(Space.md)
+        }
+
+        // 70: a REALISTIC mixed Codex history, rendered through the actual
+        // SETTLED-DOCUMENT path (TranscriptDocView / TranscriptDoc.build) --
+        // the real render path for a resumed Codex session's paged history
+        // viewport, not the standalone-row fixture above. Reproduces the
+        // owner's 2026-10-29 report shape: several empty "encrypted_content
+        // only" reasoning steps, a tool call with a huge exec heredoc, a
+        // sub-agent send_message call carrying a Fernet-encrypted payload,
+        // a raw-JSON tool output, and two real assistant turns -- which used
+        // to be buried behind dozens of "This source record contains no
+        // display text." lines. Eyeball this PNG: the two real replies must
+        // read clearly, the token must never appear, and the reasoning
+        // steps must collapse to one quiet line.
+        trace("70-chat-history-mixed-realistic")
+        shot("70-chat-history-mixed-realistic", into: dir, size: CGSize(width: 620, height: 820)) {
+            func emptyThinking(_ id: String) -> CommandemChat.ChatMessage {
+                var m = CommandemChat.ChatMessage(role: "history_activity", text: "", historical: true)
+                m.historyActivityKind = "thinking"; m.historyPartial = true
+                m.sourceID = id; m.recordRevision = "r1"
+                return m
+            }
+            func activity(_ id: String, kind: String, toolName: String = "",
+                         toolInput: String = "", text: String = "") -> CommandemChat.ChatMessage {
+                var m = CommandemChat.ChatMessage(role: "history_activity", text: text, historical: true)
+                m.historyActivityKind = kind; m.historyPartial = true
+                m.toolName = toolName; m.toolInput = toolInput
+                m.sourceID = id; m.recordRevision = "r1"
+                return m
+            }
+            func plain(_ id: String, role: String, _ text: String) -> CommandemChat.ChatMessage {
+                var m = CommandemChat.ChatMessage(role: role, text: text, historical: true)
+                m.sourceID = id; m.recordRevision = "r1"
+                return m
+            }
+            let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
+            let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
+                + String(repeating: "print('line')\n", count: 200) + "EOF\"}))"
+            let messages: [CommandemChat.ChatMessage] = [
+                plain("m1", role: "user", "please reconcile the queue and report back"),
+                emptyThinking("t1"), emptyThinking("t2"), emptyThinking("t3"),
+                activity("c1", kind: "tool_call", toolName: "exec", toolInput: heredoc),
+                activity("o1", kind: "tool_output",
+                    text: #"{"chunk_id":1,"exit_code":0,"output":"done\nmore"}"#),
+                emptyThinking("t4"),
+                activity("c2", kind: "tool_call", toolName: "send_message",
+                    toolInput: #"{"target":"queue_reconcile","message":"\#(token)"}"#),
+                activity("o2", kind: "tool_output", text: #"{"chunk_id":2,"output":"ack"}"#),
+                plain("m2", role: "assistant", "Reconciled the queue; 12 stale entries were removed."),
+                plain("m3", role: "user", "thanks, anything else to flag?"),
+                plain("m4", role: "assistant", "No, everything else checked out clean."),
+            ]
+            return ScrollView {
+                TranscriptDocView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                  newMarker: nil)
+                    .padding(Space.md)
+            }
         }
     }
 

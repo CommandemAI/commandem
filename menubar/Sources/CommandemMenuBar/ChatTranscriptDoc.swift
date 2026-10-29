@@ -1952,6 +1952,49 @@ enum TranscriptDoc {
         toolRunLine("\u{2699} steps", arrow: "\u{25B4}", head: head, failed: false)
     }
 
+    /// Consecutive `history_activity`/`thinking` records with NO text (Codex
+    /// stores the reasoning body as `encrypted_content` only -- see
+    /// `ChatHistoryRows.isEmptyThinking`) fold to ONE quiet line. Owner
+    /// report 2026-10-29: a resumed Codex session repeated "This source
+    /// record contains no display text." once per reasoning step, burying
+    /// the real messages between dozens of them.
+    ///
+    /// Unlike `toolRunHeads`, a run of just ONE empty-thinking record still
+    /// folds (`toolRunFoldThreshold` does not apply here): a single real
+    /// tool call is worth its own row because it has content to inspect, but
+    /// a single empty-thinking record has nothing more to show even
+    /// unfolded -- the one-line label already says everything the record
+    /// can say, so there is no "fold one row into one row" cost to avoid.
+    /// Also unlike tool runs, this fold is unconditional (not gated by the
+    /// `foldSteps`/`historyUnfoldToolRuns` preference): that preference
+    /// trades compactness for the ability to inspect real tool content, and
+    /// there is no content here to trade away.
+    static func emptyThinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
+                                      boundary: Int = -1) -> [Int: UUID] {
+        var out: [Int: UUID] = [:]
+        var i = 0
+        while i < messages.count {
+            guard ChatHistoryRows.isEmptyThinking(messages[i]) else { i += 1; continue }
+            var j = i + 1
+            while j < messages.count, ChatHistoryRows.isEmptyThinking(messages[j]), j != boundary { j += 1 }
+            let head = messages[i].id
+            for k in i..<j { out[k] = head }
+            i = j
+        }
+        return out
+    }
+
+    /// No link, no expand -- there is nothing behind this line to reveal.
+    private static func emptyThinkingRunSummary(_ run: [CommandemChat.ChatMessage]) -> NSAttributedString {
+        let n = run.count
+        let label = "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s") (stored encrypted, not readable)"
+        return NSAttributedString(string: label + "\n", attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+            .foregroundColor: NSColor.tertiaryLabelColor,
+            .paragraphStyle: para(before: 8, spacing: 2),
+        ])
+    }
+
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
                                 newMarker: Date?, policy: ActionPolicy? = nil)
         -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
@@ -1969,7 +2012,23 @@ enum TranscriptDoc {
         // expandedRuns -- its own set, so the head row's result arrowhead
         // keeps its own meaning when the run is open).
         let headOf = style.foldSteps ? toolRunHeads(messages, boundary: boundary ?? -1) : [:]
+        // Empty-thinking runs fold unconditionally (see emptyThinkingRunHeads'
+        // doc comment) -- never gated by style.foldSteps, and disjoint from
+        // headOf by construction (that keys on role == "tool"; this keys on
+        // role == "history_activity").
+        let thinkingHeadOf = emptyThinkingRunHeads(messages, boundary: boundary ?? -1)
         for (i, m) in messages.enumerated() {
+            if let head = thinkingHeadOf[i] {
+                if m.id == head {
+                    var run: [CommandemChat.ChatMessage] = []
+                    var k = i
+                    while k < messages.count, thinkingHeadOf[k] == head { run.append(messages[k]); k += 1 }
+                    let start = out.length
+                    out.append(emptyThinkingRunSummary(run))
+                    for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
+                }
+                continue // every member of an empty-thinking run renders nothing of its own
+            }
             if let head = headOf[i] {
                 if !(policy?.expandedRuns.contains(head) ?? false) {
                     if m.id == head {

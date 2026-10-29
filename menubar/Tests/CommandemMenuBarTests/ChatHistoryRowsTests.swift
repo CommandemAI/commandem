@@ -54,6 +54,16 @@ final class ChatHistoryRowsTests: XCTestCase {
     }
 
     func testEmptyActivityRecordsStayIndependentPartialAndNeutral() throws {
+        // Display expectations differ per kind now (the 2026-10-29 wall-of-
+        // noise fix): an empty thinking record quietly names itself as
+        // encrypted rather than claiming "no display text", and tool_call/
+        // tool_output fall back to a short, honest placeholder instead of
+        // the same literal string repeated for every empty record.
+        let expectedText: [String: String] = [
+            "thinking": "",
+            "tool_call": "(no arguments)",
+            "tool_output": "Tool output",
+        ]
         for kind in ["thinking", "tool_call", "tool_output"] {
             let source = try row(sourceID: "record-" + kind, event: "history_activity", text: "",
                                  kind: kind, partial: true)
@@ -69,9 +79,163 @@ final class ChatHistoryRowsTests: XCTestCase {
             XCTAssertFalse(mapped.isOrphanResult)
             XCTAssertEqual(mapped.failureKind, "")
             XCTAssertEqual(mapped.toolID, "correlation-a")
-            XCTAssertTrue(ChatHistoryRows.activityTitle(mapped).contains("partial history"))
-            XCTAssertEqual(ChatHistoryRows.activityText(mapped), "This source record contains no display text.")
+            XCTAssertNotEqual(ChatHistoryRows.activityText(mapped), "This source record contains no display text.",
+                "an empty record must never show the old per-record filler line")
+            XCTAssertEqual(ChatHistoryRows.activityText(mapped), expectedText[kind])
         }
+        // thinking keeps its honesty marker in the TITLE now (the text body
+        // is empty, so there is nothing left to mark as partial there);
+        // tool_call/tool_output are unchanged.
+        let thinking = try ChatHistoryRows.message(
+            try row(sourceID: "record-thinking2", event: "history_activity", text: "",
+                   kind: "thinking", partial: true))
+        XCTAssertTrue(ChatHistoryRows.activityTitle(thinking).contains("encrypted"))
+        for kind in ["tool_call", "tool_output"] {
+            let source = try row(sourceID: "record-title-" + kind, event: "history_activity", text: "",
+                                 kind: kind, partial: true)
+            let mapped = try ChatHistoryRows.message(source)
+            XCTAssertTrue(ChatHistoryRows.activityTitle(mapped).contains("partial history"))
+        }
+    }
+
+    func testIsEmptyThinkingOnlyMatchesBlankReasoningText() throws {
+        var thinking = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        thinking.historyActivityKind = "thinking"
+        XCTAssertTrue(ChatHistoryRows.isEmptyThinking(thinking))
+        thinking.text = "   \n  "
+        XCTAssertTrue(ChatHistoryRows.isEmptyThinking(thinking), "whitespace-only reasoning text is still empty")
+        thinking.text = "a real thought"
+        XCTAssertFalse(ChatHistoryRows.isEmptyThinking(thinking))
+        var toolCall = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        toolCall.historyActivityKind = "tool_call"
+        XCTAssertFalse(ChatHistoryRows.isEmptyThinking(toolCall), "only the thinking kind can be empty-thinking")
+    }
+
+    // MARK: - Fernet / encrypted-payload detection (owner excerpt shape:
+    // `{"target":"queue_reconcile","message":"gAAAAABq42Nh..."}`)
+
+    func testFernetTokenDetectionNeverLeaksTheTokenItself() {
+        let token = "gAAAAABq42Nh" + String(repeating: "x", count: 80)
+        let payload = #"{"target":"queue_reconcile","message":"\#(token)"}"#
+        XCTAssertTrue(ChatHistoryRows.containsEncryptedPayload(payload))
+        let found = ChatHistoryRows.encryptedPayload(in: payload)
+        XCTAssertEqual(found?.target, "queue_reconcile")
+        // The one invariant that matters most: the summary must never
+        // contain the raw token, however it is phrased.
+        let summary = "Encrypted agent message" + (found?.target.map { " to \($0)" } ?? "")
+        XCTAssertFalse(summary.contains(token))
+        XCTAssertFalse(summary.contains("gAAAAA"))
+    }
+
+    func testFernetDetectionIgnoresShortCoincidentalPrefix() {
+        XCTAssertFalse(ChatHistoryRows.containsEncryptedPayload("gAAAAA"), "too short to be a real token")
+        XCTAssertFalse(ChatHistoryRows.containsEncryptedPayload("plain text with no token at all"))
+    }
+
+    func testEncryptedPayloadWithoutParsableTargetStillFlags() {
+        let token = "gAAAAABq42Nh" + String(repeating: "y", count: 80)
+        // Not the {"target":...} shape -- still must be recognized as
+        // encrypted so the raw text is never shown.
+        let payload = "followup_task(\(token))"
+        XCTAssertTrue(ChatHistoryRows.containsEncryptedPayload(payload))
+        let found = ChatHistoryRows.encryptedPayload(in: payload)
+        XCTAssertNotNil(found)
+        XCTAssertNil(found?.target)
+    }
+
+    func testToolCallSummaryRendersEncryptedMessageAndNeverTheToken() {
+        let token = "gAAAAABq42Nh" + String(repeating: "z", count: 90)
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "tool_call"
+        message.toolName = "send_message"
+        message.toolInput = #"{"target":"queue_reconcile","message":"\#(token)"}"#
+        let summary = ChatHistoryRows.toolCallSummary(message)
+        XCTAssertEqual(summary, "Encrypted agent message to queue_reconcile")
+        XCTAssertFalse(summary.contains(token))
+        // The expand affordance must refuse to exist at all for an
+        // encrypted record -- there is nothing safe to reveal, ever.
+        XCTAssertNil(ChatHistoryRows.activityDetail(message))
+        XCTAssertTrue(ChatHistoryRows.isEncryptedActivity(message))
+        let expanded = ChatHistoryRows.activityBody(message, expanded: true)
+        XCTAssertFalse(expanded.contains(token))
+        XCTAssertEqual(expanded, summary)
+    }
+
+    // MARK: - Tool-call command summary (owner excerpt shape: a huge exec
+    // heredoc, `text(await tools.exec_command({cmd:"...huge python
+    // heredoc..."}))`)
+
+    func testToolCallSummaryExtractsFirstLineOfCmdAndTruncates() {
+        let longLine = "python3 - " + String(repeating: "x", count: 300)
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "tool_call"
+        message.toolName = "exec"
+        message.toolInput = "text(await tools.exec_command({cmd:\"\(longLine)\nimport sys\nsys.exit(0)\"}))"
+        let summary = ChatHistoryRows.toolCallSummary(message)
+        XCTAssertTrue(summary.hasPrefix("Ran: "))
+        XCTAssertFalse(summary.contains("\n"), "only the first line of the command is shown")
+        XCTAssertFalse(summary.contains("import sys"), "the heredoc body stays out of the summary")
+        XCTAssertLessThanOrEqual(summary.count, "Ran: ".count + ChatHistoryRows.activitySummaryCap + 1)
+        // The full raw input stays available behind the expand affordance.
+        XCTAssertEqual(ChatHistoryRows.activityDetail(message), message.toolInput)
+        XCTAssertTrue(ChatHistoryRows.activityExpandable(message))
+        XCTAssertEqual(ChatHistoryRows.activityBody(message, expanded: true), message.toolInput)
+    }
+
+    func testToolCallSummaryExtractsStrictJSONCmdField() {
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "tool_call"
+        message.toolInput = #"{"cmd":"sed -n '2230,2398p' menubar/Sources/CommandemMenuBar/ChatTranscriptDoc.swift"}"#
+        XCTAssertEqual(ChatHistoryRows.toolCallSummary(message),
+            "Ran: sed -n '2230,2398p' menubar/Sources/CommandemMenuBar/ChatTranscriptDoc.swift")
+    }
+
+    func testToolCallSummaryFallsBackToFirstLineWhenNoCmdField() {
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "tool_call"
+        message.toolInput = "some free-form argument\nsecond line never shown"
+        XCTAssertEqual(ChatHistoryRows.toolCallSummary(message), "some free-form argument")
+    }
+
+    // MARK: - Tool-output summary (owner excerpt shape: `{"chunk_id":...,
+    // "output":"..."}`)
+
+    func testToolOutputSummarySurfacesExitCodeAndFirstOutputLine() {
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "tool_output"
+        message.text = #"{"chunk_id":42,"exit_code":0,"output":"build succeeded\nmore detail"}"#
+        let summary = ChatHistoryRows.toolOutputSummary(message)
+        XCTAssertTrue(summary.contains("exit 0"))
+        XCTAssertTrue(summary.contains("build succeeded"))
+        XCTAssertFalse(summary.contains("more detail"))
+    }
+
+    func testToolOutputSummaryWithoutRecognizedShapeFallsBackToFirstLine() {
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "tool_output"
+        message.text = #"{"chunk_id":7,"payload":"irrelevant"}"#
+        XCTAssertEqual(ChatHistoryRows.toolOutputSummary(message), message.text)
+    }
+
+    // MARK: - Fold/expand centralization (activityExpandable / activityBody)
+
+    func testThinkingWithRealTextKeepsExistingLengthBasedFold() {
+        var message = CommandemChat.ChatMessage(role: "history_activity",
+            text: String(repeating: "a real thought line\n", count: 1000))
+        message.historyActivityKind = "thinking"
+        XCTAssertTrue(ChatHistoryRows.activityExpandable(message))
+        let collapsed = ChatHistoryRows.activityBody(message, expanded: false)
+        XCTAssertLessThan(collapsed.count, message.text.count)
+        let expanded = ChatHistoryRows.activityBody(message, expanded: true)
+        XCTAssertEqual(expanded, message.text)
+    }
+
+    func testEmptyThinkingHasNoExpandAffordanceAtAll() {
+        var message = CommandemChat.ChatMessage(role: "history_activity", text: "")
+        message.historyActivityKind = "thinking"
+        XCTAssertFalse(ChatHistoryRows.activityExpandable(message))
+        XCTAssertEqual(ChatHistoryRows.activityBody(message, expanded: false), "")
+        XCTAssertEqual(ChatHistoryRows.activityBody(message, expanded: true), "")
     }
 
     func testSourceReportedErrorAndBodyLimitDoNotBecomeLegacyToolCompletion() throws {

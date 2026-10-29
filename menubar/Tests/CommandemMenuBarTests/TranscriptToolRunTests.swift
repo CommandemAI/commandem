@@ -367,3 +367,134 @@ extension TranscriptToolRunTests {
                        "exit")
     }
 }
+
+/// Rebuilt Codex history wall-of-noise fix (owner report, 2026-10-29): a
+/// resumed session's saved rollout replays dozens of empty `thinking`
+/// activity records (Codex stores reasoning as `encrypted_content` only for
+/// most turns), each of which used to print its own
+/// "Thinking (partial history) / This source record contains no display
+/// text." line and bury the real assistant messages. These records fold the
+/// same way a tool-call run folds, but unconditionally (even a single one).
+extension TranscriptToolRunTests {
+    private func emptyThinking() -> CommandemChat.ChatMessage {
+        var m = CommandemChat.ChatMessage(role: "history_activity", text: "", historical: true)
+        m.historyActivityKind = "thinking"
+        m.historyPartial = true
+        m.sourceID = UUID().uuidString
+        m.recordRevision = "r1"
+        return m
+    }
+
+    private func historyActivity(_ kind: String, toolName: String = "", toolInput: String = "",
+                                 text: String = "") -> CommandemChat.ChatMessage {
+        var m = CommandemChat.ChatMessage(role: "history_activity", text: text, historical: true)
+        m.historyActivityKind = kind
+        m.historyPartial = true
+        m.toolName = toolName
+        m.toolInput = toolInput
+        m.sourceID = UUID().uuidString
+        m.recordRevision = "r1"
+        return m
+    }
+
+    func testConsecutiveEmptyThinkingRecordsFoldToOneQuietLine() {
+        let run = (0..<5).map { _ in emptyThinking() }
+        let messages = [msg("user", "go")] + run + [msg("assistant", "done")]
+        let heads = TranscriptDoc.emptyThinkingRunHeads(messages)
+        XCTAssertEqual(heads.count, 5, "all five empty records belong to one run")
+        XCTAssertEqual(Set(heads.values), [run[0].id], "keyed by the head row")
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("5 reasoning steps"), "one summary line names the count")
+        XCTAssertFalse(doc.string.contains("This source record contains no display text."),
+                       "the old per-record filler line must never appear")
+        XCTAssertEqual(doc.string.components(separatedBy: "reasoning step").count - 1, 1,
+                       "exactly one fold line, not one per record")
+    }
+
+    // Unlike a single tool call (which keeps its own row -- "fold one row
+    // into one row buys nothing"), a single empty-thinking record ALSO
+    // folds: there is nothing more to show even unfolded.
+    func testSingleEmptyThinkingRecordAlsoFoldsUnlikeToolRuns() {
+        let messages = [msg("user", "go"), emptyThinking(), msg("assistant", "done")]
+        let heads = TranscriptDoc.emptyThinkingRunHeads(messages)
+        XCTAssertEqual(heads.count, 1)
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("1 reasoning step"), "singular, not \"1 reasoning steps\"")
+        XCTAssertFalse(doc.string.contains("This source record contains no display text."))
+    }
+
+    func testEmptyThinkingRunBreaksAtNewMarkerBoundary() {
+        let run = (0..<4).map { _ in emptyThinking() }
+        var messages = [msg("user", "go")] + run + [msg("assistant", "done")]
+        // messages: [0]=user [1..4]=the run [5]=assistant. Space timestamps
+        // 10s apart and plant the marker so the boundary lands INSIDE the
+        // run (between indices 2 and 3), the case that actually exercises
+        // the split -- not merely at the run's natural start.
+        let base = messages[0].timestamp
+        for i in 0..<messages.count { messages[i].timestamp = base.addingTimeInterval(Double(i) * 10) }
+        let marker = base.addingTimeInterval(25)
+        let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: marker)
+        XCTAssertEqual(boundary, 3, "sanity: the marker lands mid-run, not at the run's own start")
+        let heads = TranscriptDoc.emptyThinkingRunHeads(messages, boundary: boundary ?? -1)
+        // The boundary index must never be swallowed into a run as a hidden
+        // non-head member -- it starts its OWN run instead (mirrors
+        // toolRunHeads' "Runs break at the New-marker boundary" contract).
+        XCTAssertEqual(heads[boundary!], messages[boundary!].id)
+        XCTAssertEqual(heads[1], messages[1].id, "the first sub-run (indices 1-2) keeps its own head")
+        XCTAssertNotEqual(heads[1], heads[boundary!], "the boundary splits one run into two")
+    }
+
+    // Real thinking WITH text is completely unaffected: it still displays
+    // its own content (never folded into the empty-run summary).
+    func testEmptyThinkingFoldNeverAbsorbsThinkingWithRealText() {
+        let messages = [msg("user", "go"), emptyThinking(),
+                        msg("thinking", "a real thought"), emptyThinking(),
+                        msg("assistant", "done")]
+        // msg("thinking", ...) is role == "thinking" (the LIVE thinking role),
+        // not role == "history_activity" -- isEmptyThinking only matches the
+        // historical activity kind, so it cannot be absorbed by construction.
+        let heads = TranscriptDoc.emptyThinkingRunHeads(messages)
+        XCTAssertEqual(heads.count, 2, "only the two empty history_activity records fold")
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("a real thought"))
+    }
+
+    // End-to-end reproduction of the owner's excerpt: empty thinking steps,
+    // an exec tool call with a huge heredoc, an encrypted send_message call,
+    // a raw JSON tool output, and two real assistant messages buried among
+    // them. The real messages must be trivially findable afterward, the
+    // Fernet token and the heredoc body must never appear unexpanded, and
+    // the old per-record filler line must be gone entirely.
+    func testRealisticMixedCodexHistoryDoesNotBuryRealMessages() {
+        let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
+        let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
+            + String(repeating: "print('line')\n", count: 200) + "EOF\"}))"
+        let messages: [CommandemChat.ChatMessage] = [
+            msg("user", "please reconcile the queue and report back"),
+            emptyThinking(), emptyThinking(), emptyThinking(),
+            historyActivity("tool_call", toolName: "exec", toolInput: heredoc),
+            historyActivity("tool_output", text: #"{"chunk_id":1,"exit_code":0,"output":"done\nmore"}"#),
+            emptyThinking(),
+            historyActivity("tool_call", toolName: "send_message",
+                toolInput: #"{"target":"queue_reconcile","message":"\#(token)"}"#),
+            historyActivity("tool_output", text: #"{"chunk_id":2,"output":"ack"}"#),
+            msg("assistant", "Reconciled the queue; 12 stale entries were removed."),
+            msg("user", "thanks, anything else to flag?"),
+            msg("assistant", "No, everything else checked out clean."),
+        ]
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        let text = doc.string
+        XCTAssertTrue(text.contains("Reconciled the queue; 12 stale entries were removed."))
+        XCTAssertTrue(text.contains("No, everything else checked out clean."))
+        XCTAssertFalse(text.contains("This source record contains no display text."))
+        XCTAssertFalse(text.contains(token), "the Fernet token must never appear, folded or not")
+        XCTAssertFalse(text.contains("gAAAAA"))
+        XCTAssertFalse(text.contains("print('line')"), "the heredoc body stays collapsed by default")
+        XCTAssertTrue(text.contains("3 reasoning steps"), "the three empty thinking records fold together")
+        XCTAssertTrue(text.contains("Encrypted agent message to queue_reconcile"))
+    }
+}
