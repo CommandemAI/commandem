@@ -375,6 +375,70 @@ func TestOpPlanUnknownTheaterWhenNoneDeclaredIsRefused(t *testing.T) {
 	}
 }
 
+// TestOpPlanUnscopedCarriesPerCandidateTheater is theater synergy #5's
+// routing test: EVEN AN UNSCOPED `op plan` (no --theater flag at all) must
+// thread each Mission's own Campaign.Theater onto its Lane/routing
+// projection, because a Mission's theater membership is a property of its
+// own Campaign -- never ambiguous (a Campaign names exactly one theater) --
+// and an owner should not have to pass --theater just to SEE which lanes
+// will route through a theater's declared binding.
+func TestOpPlanUnscopedCarriesPerCandidateTheater(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	opWriteProject(t, "clients-ios", nil, []string{"m-0000000a"},
+		"[[campaign]]\ntitle = \"iOS App\"\ntheater = \"clients\"\n\n"+
+			"[[mission]]\nid = \"m-0000000a\"\ntitle = \"Ship iOS\"\nstatus = \"now\"\ncampaign = \"iOS App\"\n")
+	opWriteProject(t, "no-campaign", nil, []string{"m-0000000b"},
+		"[[mission]]\nid = \"m-0000000b\"\ntitle = \"Campaign-less\"\nstatus = \"now\"\n")
+
+	code, out := execVerb(t, "op", "plan", "--json")
+	if code != 0 {
+		t.Fatalf("op plan: %d %s", code, out)
+	}
+	var env struct {
+		Plan struct {
+			Operation struct {
+				Stages []struct {
+					Lanes []struct {
+						Project string `json:"project"`
+						Theater string `json:"theater"`
+					} `json:"lanes"`
+				} `json:"stages"`
+			} `json:"operation"`
+			Routing []struct {
+				MissionRef string `json:"mission_ref"`
+				Theater    string `json:"theater"`
+			} `json:"routing"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	laneTheater := map[string]string{}
+	for _, s := range env.Plan.Operation.Stages {
+		for _, l := range s.Lanes {
+			laneTheater[l.Project] = l.Theater
+		}
+	}
+	if laneTheater["clients-ios"] != "clients" {
+		t.Fatalf("clients-ios lane theater = %q, want %q (unscoped plan must still carry it)", laneTheater["clients-ios"], "clients")
+	}
+	if laneTheater["no-campaign"] != "" {
+		t.Fatalf("no-campaign lane theater = %q, want empty", laneTheater["no-campaign"])
+	}
+	routeTheater := map[string]string{}
+	for _, r := range env.Plan.Routing {
+		routeTheater[r.MissionRef] = r.Theater
+	}
+	if routeTheater["clients-ios@m-0000000a"] != "clients" {
+		t.Fatalf("routing projection theater = %q, want %q", routeTheater["clients-ios@m-0000000a"], "clients")
+	}
+	if routeTheater["no-campaign@m-0000000b"] != "" {
+		t.Fatalf("routing projection theater = %q, want empty", routeTheater["no-campaign@m-0000000b"])
+	}
+}
+
 // TestOpPlanTheaterDispatchesNothing is the TestOpPlanDispatchesNothing
 // pattern applied to the new flag: a theater-scoped `op plan --stage` must
 // still spend and dispatch NOTHING. COMMANDEM_CLAUDE_BIN points at a fake
