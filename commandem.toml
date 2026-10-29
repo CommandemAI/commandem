@@ -24509,6 +24509,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-cdfb1039"
     title = "Qualify ordinary disconnected send after EOF retains an exited Process; reproduce before a separate runtime fix."
+    done = true
 
   [[mission.comment]]
     text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
@@ -24601,6 +24602,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-29 source6d2ad861 over releasedc5df208b: actual matching50, affected413, all old11 criteria across actual cohorts, four root/non-author original pixels and six-phase Release accepted. Exact automatic payload/manual-owner and peer history/notice/Jump boundaries preserved. Full Swift suite UNQUALIFIED under standing SharedWindowReuse focused-plus-affected exception. Source/verification complete; installation/push pending. Original negatives and sender/callback UNKNOWN retained. Disconnected EOF followup t-cdfb1039 pending; broad Mission remains now."
     at = "2026-10-29T06:54:31Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 owner continued t-cdfb1039 after automatic-turn delivery26256893. Current3dba source still has EOF retaining Process versus disconnected-send liveness/start nil-object predicates. Source review alone is not runtime conviction: preregister actual two-receiver EOF-to-owner-send RED plus explicit-stop healthy opposite and ordinary roles lookup receipt before any fix. Private codex-disconnected-eof owns claude-slot1; no provider, owner App or integration action."
+    at = "2026-10-29T14:34:58Z"
+
+  [[mission.comment]]
+    text = "t-cdfb1039 source qualified: untreated natural-EOF ordinary-send target alone RED while three healthy controls passed; retained exited Process blocked start. Narrow exited-proxy cleanup now passes unchanged4 matching and172 disjoint affected methods, independently reviewed2bf6/e796/d6ef. Preserve original negatives. Current-main reconciliation, Debug/Release artifacts, App install and ordinary full-Go push pending. Full Swift UNQUALIFIED standing WindowReuse exception; broad Mission stays now."
+    at = "2026-10-29T17:13:56Z"
 
 [[mission]]
   id = "m-2e510977"

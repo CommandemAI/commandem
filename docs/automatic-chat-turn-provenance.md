@@ -377,3 +377,47 @@ remains active.
   "release_independent_review_sha256": "b41b9941ecb4ae527d053f7d18beb276ca3e281d9527e7f6b6c528d4657e1e5e"
 }
 ```
+
+
+## Disconnected send after natural EOF — source checkpoint, 2026-10-29
+
+Follow-up `t-cdfb1039` sampled the discrepancy retained above. A real synthetic
+receiver reached hello/ready, received no input and exited naturally; its
+`Process` was reaped before an ordinary owner send. The untreated target retained
+that exited object and one queued request. No second receiver became ready. The
+explicit-stop opposite delivered the exact unlabelled payload once, and both
+existing disconnected-send controls passed. Independent raw review qualified
+this sole named semantic RED; earlier inconclusive EOF runs and fixture refusals
+remain preserved.
+
+The mechanism is the mismatch between the disconnected-send branch accepting an
+exited proxy and `start()` requiring `process == nil`. Before that branch queues
+its next request, it now retires the exited proxy's ledger binding, lifecycle,
+pipes, reader and fallback task. Existing `start()` creates the next generation.
+The helper does not call Stop, signal a process, create an automatic prompt or
+clear held work, reason metadata or turn evidence. The named-delivery refusal
+still precedes this cleanup, and composer send eligibility is unchanged.
+
+The unchanged four-method matching sample passed: both receiver pairs joined
+naturally, each replacement resumed the same synthetic session, the payload
+arrived exactly once without an automatic label, and the quiet tail added no
+frame. The 172 disjoint affected methods also passed, covering lifecycle and
+ledger races, superseded starts, named delivery, privacy, held reasons and queue
+behavior. The fake `roles --json` returned an empty object and exercised the
+existing fallback. These results qualify this private stdio path; configured
+tier decisions and live providers remain untested.
+
+Evidence is retained in
+`O/evidence/codex-disconnected-eof-20261029/{baseline-r1,matching-r1,affected-r1}`.
+Native baseline/matching/affected receipts record natural exits 1/0/0, joined
+original process groups and no remaining original group. Baseline and matching
+independent reviews are `2bf6d4b0` and `e7968791`. The affected independent review
+is `d6ef1b49`. Existing test assertions
+and all earlier negative records remain unchanged.
+
+This checkpoint precedes final-main reconciliation, current Debug/Release
+artifact checks, App installation and the ordinary full-Go push; each requires
+its own actual receipt. Full Swift remains **UNQUALIFIED** under the standing
+SharedWindowReuse/AppKit focused-plus-affected exception. The historical
+sender/callback remains **UNKNOWN**. No owner App action, paid provider turn,
+physical-input, whole-window or OS-containment result is claimed.

@@ -3705,6 +3705,25 @@ final class CommandemChat {
         send(text, wire: text, tierRouted: true, automaticReason: automaticReason, transportReceipt: completion)
     }
 
+    /// Retire our exited proxy before an explicit queued request starts another.
+    /// This is resource cleanup, not Stop: pending work, reasons and turn evidence
+    /// must survive. start() owns the replacement generation and its launch.
+    private func retireExitedProxyForDisconnectedSend() {
+        guard let exited = process, !exited.isRunning else { return }
+        laneLedgerBinding?.close()
+        laneLedgerBinding = nil
+        laneLifecycle = nil
+        try? stdoutRead?.close()
+        stdoutRead = nil
+        readTask?.cancel()
+        readTask = nil
+        fallbackTask?.cancel()
+        fallbackTask = nil
+        try? stdin?.close()
+        stdin = nil
+        process = nil
+    }
+
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false,
               privacyOwnerGeneration: Int? = nil, automaticReason: ChatAutomaticReason? = nil,
@@ -3786,6 +3805,7 @@ final class CommandemChat {
             // The process can exit after named preflight. Never turn an
             // addressed delivery attempt into a reconnect or a held resend.
             if transportReceipt != nil { return }
+            retireExitedProxyForDisconnectedSend()
             let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
                                       originalPlainText: originalPlainText, hadImages: !images.isEmpty, automaticReason: automaticReason)
