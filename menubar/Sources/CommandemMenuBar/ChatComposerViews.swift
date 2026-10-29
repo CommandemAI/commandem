@@ -544,7 +544,7 @@ extension ChatPaneView {
     static let bottomBarKeyNames: [String] = [
         "project", "agent", "account", "model", "effort", "mode", "pick", "sessionLabel",
         "canSend", "switchOnFlag", "flagFallback", "models", "efforts",
-        "sessionsIdentity", "promptTokens", "outputTokens", "tokensReported",
+        "sessionsIdentity",
         "appearanceMode", "accentName", "themeGeneration", "controlDensityName", "loadoutIdentity",
     ]
 
@@ -559,19 +559,37 @@ extension ChatPaneView {
     /// while the isolated bottom bar was mounted left those controls stale
     /// until some OTHER key field happened to change. Fixed here, alongside
     /// the row this bar now renders actually needing it.
+    ///
+    /// `promptTokens`/`outputTokens`/`tokensReported` REMOVED (owner report
+    /// 2026-10-29, "the chat flashed blank temporarily"; render_storms.log
+    /// showed repeated "HOST reassign composerBar[canSend]" /
+    /// "[promptTokens,outputTokens]" lines every few seconds while a turn
+    /// streamed). They were by-value snapshots of `chat.promptTokens`/
+    /// `chat.outputTokens`/`chat.tokenUsageReported` -- live @Observable
+    /// properties on `chat`, which this file's own contract comment above
+    /// already says "stay live inside the host without re-keying." Including
+    /// them anyway meant every `usage`/`result` stream event (i.e. during
+    /// any active turn) flipped the key and forced `IsolatedHost` to fully
+    /// REASSIGN rootView -- rebuilding the bar's eager AppKit menus/pickers,
+    /// the exact storm this boundary exists to prevent (see IsolatedHost.swift's
+    /// "why updateNSView does NOT push a fresh rootView every tick"). Dead
+    /// weight besides: the composer redesign (d895330ce) moved token display
+    /// out of `bottomBar` entirely (into the separately-isolated
+    /// ChatHeaderTelemetry leaf / the usage popover) -- nothing in
+    /// `bottomBar`'s current body reads any of the three, so there was no
+    /// freshness need being served, only the unnecessary remount cost.
     static func makeBottomBarKey(project: String, agent: String, account: String, model: String,
                                  effort: String, mode: String, pick: SessionPick,
                                  sessionLabel: String, canSend: Bool,
                                  switchOnFlag: Bool, flagFallback: String,
                                  models: [String], efforts: [String],
                                  sessionsIdentity: String,
-                                 promptTokens: Int, outputTokens: Int,
-                                 tokensReported: Bool, appearanceMode: String,
+                                 appearanceMode: String,
                                  accentName: String, themeGeneration: Int,
                                  controlDensityName: String, loadoutIdentity: String = "") -> [AnyHashable] {
         [project, agent, account, model, effort, mode, pick, sessionLabel,
          canSend, switchOnFlag, flagFallback, models, efforts,
-         sessionsIdentity, promptTokens, outputTokens, tokensReported,
+         sessionsIdentity,
          appearanceMode, accentName, themeGeneration, controlDensityName, loadoutIdentity]
     }
 
@@ -587,8 +605,6 @@ extension ChatPaneView {
             sessionLabel: sessionLabel, canSend: canSend,
             switchOnFlag: switchOnFlag, flagFallback: flagFallbackModel,
             models: models, efforts: efforts, sessionsIdentity: ident,
-            promptTokens: chat.promptTokens, outputTokens: chat.outputTokens,
-            tokensReported: chat.tokenUsageReported,
             appearanceMode: composerAppearanceMode, accentName: composerAccentName,
             themeGeneration: composerThemeGeneration,
             controlDensityName: ControlDensityPrefs.effective(controlDensityName),
