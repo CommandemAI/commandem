@@ -11,10 +11,12 @@ import SwiftUI
 // menu-redundancy-20261028/{INVENTORY,PROPOSAL}.md and this workbench's
 // docs/design-needs-you-view.md): Inbox's own tray.full icon duplicated
 // the adjacent Notifications bell and the Approvals hand.raised icon, so
-// all three collapsed into the single "Needs You" button that now sits
+// all three collapsed into the single combined button (titled "Needs
+// You" from 2026-10-28 to 2026-10-29, "Inbox" since) that now sits
 // where Notifications used to (see CommandemWindow.swift's
 // titlebarCenterGroup). This file now supplies the THREE remaining new
-// destinations; Home and Needs You are unchanged by this file.
+// destinations; Home and the combined Inbox button are unchanged by
+// this file.
 
 /// The core-stage destinations surfaced as one-tap chrome buttons. Each
 /// case's `command` is the EXACT string `CommandemWindow`'s
@@ -69,8 +71,9 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
     var accessibilityIdentifier: String { "commandcenter.toolbar.\(rawValue)" }
 }
 
-/// One-tap row of the core-stage buttons, inserted between Home and
-/// Needs You in `CommandemWindow`'s `titlebarCenterGroup`. Deliberately
+/// One-tap row of the core-stage buttons, inserted between Home and the
+/// combined Inbox button (titled "Needs You" from 2026-10-28 to
+/// 2026-10-29) in `CommandemWindow`'s `titlebarCenterGroup`. Deliberately
 /// a separate, stateless file/type (not inlined into `CommandemWindow.body`
 /// the way the original Home/Notifications buttons were): `CommandemWindow`
 /// is at the documented Swift release type-check ceiling (see its own

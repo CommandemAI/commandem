@@ -158,7 +158,7 @@ final class NeedsYouViewTests: XCTestCase {
     func testHomeWidgetRegistryNoLongerDeclaresAStandaloneApprovalsWidget() throws {
         let source = try readSource("HomeWidget.swift")
         XCTAssertFalse(source.contains("HomeWidget(id: \"approvals\""))
-        XCTAssertTrue(source.contains("HomeWidget(id: \"inbox\", title: \"Needs You\""))
+        XCTAssertTrue(source.contains("HomeWidget(id: \"inbox\", title: \"Inbox\""))
     }
 
     func testHomeCommandCenterNoLongerMountsTheStandaloneApprovalsSection() throws {
