@@ -18461,18 +18461,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-b3160f93"
     title = "Qualify exact Grok Build ACP/headless schema, executable identity, state roots and permission/steering contracts."
+    done = true
 
   [[mission.task]]
     id = "t-e9b9e0a8"
     title = "Implement the smallest qualified adapter without importing another provider's sandbox or trust policy."
+    done = true
 
   [[mission.task]]
     id = "t-2f3ddb28"
     title = "Prove fake-server healthy/red lifecycle controls and separate model-only versus native-agent capability labels."
+    done = true
 
   [[mission.task]]
     id = "t-1bbe89ed"
     title = "Pass full local gates; keep experimental/unknown claims until an explicitly budgeted live sample earns them."
+    done = true
 
   [[mission.task]]
     id = "t-28eb5b6d"
@@ -18515,6 +18519,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-28 scoped offline state-profile preparation: three existing-API semantic REDs became GREEN with Claude/Codex/Gemini healthy controls. Selected affected235 and core169 exact IDs pass normal/race, CLI contracts1311 pass, vet/private build pass; native/retry guard omissions fail their named predicates then exact restoration passes. Grok metadata list/add/remove and explicit roots only; native login/status/privacy, public adapters and selected-account retries remain closed. No vendor invocation, auth, model turn or paid spend. See docs/design-grok-state-profile-preparation.md and private codex-new-agent-support-20261028/grok/account-unit. Native Mission tasks remain open; delivery is separate."
     at = "2026-10-28T16:22:06Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 (lane claude-grok) ACTIVATED the already-offline-qualified Grok Build binding end to end: `chat --agent grok --approve` and `open --agent grok` now reach it (internal/agents/agentproxy.go LookupTurnAgent + runAgentTurnPreflighted; internal/agentcli registry; internal/agentspec label+notice). Guardrail parity closed a real gap found while verifying against the installed local binary (grok 1.0.62, codesign-verified, ~/.local/bin/grok): grokACPCommand previously passed NO --sandbox flag at all (Grok's own default is \"off\" = unrestricted), contradicting \"never grant full access by default\"; now passes the vendor's own top-level `--sandbox workspace` flag (re-verified ordering against real --help: --sandbox is global, parsed BEFORE `agent`, while --no-leader is agent-scoped and parsed AFTER -- `grok --sandbox workspace agent --no-leader stdio`). The live ACP approval channel (session/request_permission, via the SAME shared acpengine.go gemini's watched transport uses) remains the primary guardrail; grokACPAdmission still refuses unconditionally: any mode but default, resume, incognito/strict privacy, model/effort override, steering, and ANY unattended/unwatched caller (autopilot/orchestrate/conduct/runner/enqueue/retry all funnel through resolveAutopilotAgent, which now explicitly refuses \"grok\" with a named reason instead of the old generic \"no unparseable adapter\" message, before the misleading bypassPermissions confirmation text would show). Re-verified today, no paid/account calls: --version/--help/`agent`/`agent stdio`/`inspect`/`doctor` --help, codesign --verify, and the binary's own bundled docs (18-sandbox.md, 22-permissions-and-safety.md, 15-agent-mode.md) confirmed the sandbox profile names/semantics and that default (ask) mode without `_meta.yoloMode` sends a real session/request_permission RPC -- matching the existing adapter design exactly. Did not run a live initialize/session/prompt round trip against the real binary (no paid/account call per the lane floor); that remains the one explicitly deferred gate (docs/design-agent-portability.md's \"native permission-authority canary\"). Model-only vs native-agent separation (t-2f3ddb28's second half): agentspec's \"grok\" entry is native-agent-only, labeled \"Grok Build (experimental)\", distinct by construction from any future model-only \"Grok Code Fast\" `api:<name>` profile (a different routing namespace already). EXPERIMENTAL disclosed everywhere it surfaces: agentcli Label, agentspec Label + a session \"notice\" ChatEvent emitted on every grok chat session, CLAUDE.md's dispatch bullet and multi-agent-proxy bullet, this Mission. Tests: internal/agents/grokacp_test.go (updated argv fixture for the new --sandbox flag + new admission/hello-prediction/NotFoundMsg-passthrough cases), internal/agents/guardparity_test.go (grok mapped to the shared \"gemini-acp\" measured row, not a fabricated new one -- it reuses the identical acpActions/sharedDenied call site), internal/agentspec tests (flipped from \"grok must stay unknown\" to \"grok is active, only native-agent\", session-notice tests extended for grok's partial-field notice), internal/agentcli_test.go (Label discloses experimental, Path() delegates to grokbin), cmd/commandem/autopilot_agent_test.go (new refusal case), cmd/commandem/account_grok_*_test.go (3 tests flipped from \"grok stays inactive\" to \"grok is active for chat/open dispatch, still refused for unattended dispatch\" -- the real invariant that matters), test/e2e/grok_chat_test.go (NEW: a real built-binary end-to-end approval round trip against a self-reexec fake ACP peer -- hello advertises \"approvals\", the EXPERIMENTAL notice fires, an allowed permission actually writes the fake peer's effect file, exactly one result event -- plus an unavailable-binary case asserting a clean, actionable error). All green: go build ./..., go vet ./..., and focused package runs (internal/agents full suite, agentspec, agentcli, agentaccount, grokbin, incognito, roles, agentcapabilities, providerparity, cmd/commandem full package, test/e2e full package). docs/design-agent-portability.md (the static planning doc) left untouched; this comment is this change's status-of-record alongside t-28eb5b6d/t-954590da's existing comments above. See orchestration/evidence/new-agents-grok-meta-20261028/{ASSESSMENT.md,PLAN.md} for the coordinator's prior desk research this activation follows (Unit 3 of PLAN.md)."
+    at = "2026-10-29T19:39:02Z"
 
 [[mission]]
   id = "m-4384d1e9"
