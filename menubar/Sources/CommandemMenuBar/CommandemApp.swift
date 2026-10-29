@@ -1924,6 +1924,46 @@ func clipText(_ s: String, _ n: Int) -> String {
     return String(s.prefix(max(1, n - 1))).trimmingCharacters(in: .whitespaces) + "…"
 }
 
+// sidebarHoverCardActionCap bounds fullActionText below. A read cap is not a
+// render cap (the project's own "a read/IO cap is not a render cap" render
+// doctrine): the hover card wraps and lays out whatever this returns, so an
+// unbounded source (a pathological commit subject, a runaway task string)
+// must never reach SidebarHoverCardView unbounded. Generous relative to the
+// row's 44-char display clip -- the point is to show the REST of the
+// message, not to re-impose the same budget -- but still finite.
+let sidebarHoverCardActionCap = 320
+
+// fullActionText is the hover card's UNTRUNCATED counterpart to
+// lastActionLine's action portion: the SAME source precedence (the live
+// summary when the project is active, else lastActionSummary, else
+// lastAction, else the commit subject), bounded by sidebarHoverCardActionCap
+// rather than the row's 44-char display clip. nil when there's nothing to
+// show.
+//
+// Exists because the sidebar hover card previously carried NO action text at
+// all -- only a bucket pill, git state, tags, and "Last activity <recency>"
+// -- so hovering a row whose one-line status had been clipText-truncated
+// gave no way to read the rest (owner report, 2026-10-28: "the mouseover for
+// sidebar projects doesn't include the last action when that text is
+// truncated and the user expects to be able to read the rest of the
+// message somehow, which logically would be from the mouseover tooltip").
+func fullActionText(_ p: CommandemProject, active: Bool) -> String? {
+    if active {
+        let s = summary(of: p)
+        if !s.isEmpty { return clipText(s, sidebarHoverCardActionCap) }
+    }
+    if let s = p.lastActionSummary, !s.isEmpty {
+        return clipText(s, sidebarHoverCardActionCap)
+    }
+    if let a = p.lastAction, !a.isEmpty {
+        return clipText(a, sidebarHoverCardActionCap)
+    }
+    if let subj = p.git?.lastCommitSubject, !subj.isEmpty {
+        return "committed " + clipText(stripConventionalPrefix(subj), sidebarHoverCardActionCap)
+    }
+    return nil
+}
+
 // sidebarRowDetail is the sidebar row's status line for the user-chosen status
 // field. Single source of truth shared by the live sidebar (rowDetail) AND the
 // snapshot harness, so the visual audit stays faithful. Attention rows always

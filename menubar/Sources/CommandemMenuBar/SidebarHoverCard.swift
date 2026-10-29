@@ -90,6 +90,17 @@ struct SidebarHoverCardModel: Equatable {
     /// Compact "3h ago" (recencyText(p)); "" when unknown.
     let lastActivity: String
     var chatSnapshotAvailable: Bool = true
+    /// The FULL, untruncated last-action text (fullActionText(p, active:)) --
+    /// distinct from `reason` (rules.Suggest, attention-only) and from the
+    /// row's own 44-char clipText'd status line. nil when there's nothing to
+    /// show. See fullActionText's doc comment for why this field exists.
+    /// `var` (not `let`), matching ChatLane.lastTurnEnd's own doc comment
+    /// above: a `let` with a default value is excluded from the synthesized
+    /// memberwise init entirely ("already initialized", not "defaulted"),
+    /// which would make `build()`'s explicit `fullAction:` argument below
+    /// fail to compile as an "extra argument" rather than simply override
+    /// the default.
+    var fullAction: String? = nil
 
     static let empty = SidebarHoverCardModel(
         projectName: "", avatar: ProjectAvatar(), bucketLabel: "", bucketColor: .secondary,
@@ -126,6 +137,7 @@ struct SidebarHoverCardModel: Equatable {
             parts.append("\(pendingApprovals) pending approval\(pendingApprovals == 1 ? "" : "s")")
         }
         if !tags.isEmpty { parts.append("tags: " + tags.joined(separator: ", ")) }
+        if let fullAction, !fullAction.isEmpty { parts.append(fullAction) }
         if !lastActivity.isEmpty { parts.append("last activity \(lastActivity)") }
         return parts.joined(separator: ", ")
     }
@@ -135,9 +147,13 @@ struct SidebarHoverCardModel: Equatable {
     /// statusText in CommandemWindow), build the card's data. Deliberately
     /// takes bucketLabel/bucketColor as INPUT rather than re-deriving
     /// attention/active from the project -- a second derivation is exactly
-    /// how a card and its row could silently disagree.
+    /// how a card and its row could silently disagree. `active` IS taken as
+    /// input for the same reason sidebarRowDetail's caller passes it to
+    /// lastActionLine -- it selects fullActionText's live-summary branch;
+    /// default false keeps every existing (pre-fullAction) call site valid.
     static func build(project p: CommandemProject, bucketLabel: String, bucketColor: Color,
-                      chatLanes: [ChatLane], chatSnapshotAvailable: Bool = true) -> SidebarHoverCardModel {
+                      chatLanes: [ChatLane], chatSnapshotAvailable: Bool = true,
+                      active: Bool = false) -> SidebarHoverCardModel {
         let g = p.git
         var runningSummary: String? = nil
         if let agent = p.agent, let phase = agent.phase, !phase.isEmpty {
@@ -162,7 +178,8 @@ struct SidebarHoverCardModel: Equatable {
             boardUnread: p.boardUnread ?? 0,
             runningSummary: runningSummary,
             chatLanes: chatLanes,
-            lastActivity: recencyText(p), chatSnapshotAvailable: chatSnapshotAvailable)
+            lastActivity: recencyText(p), chatSnapshotAvailable: chatSnapshotAvailable,
+            fullAction: fullActionText(p, active: active))
     }
 
     /// Cheap, SYNCHRONOUS accessibility text -- no ChatRegistry read, unlike
@@ -257,10 +274,23 @@ struct SidebarHoverCardView: View {
             }
             if !model.chatLanes.isEmpty || !model.chatSnapshotAvailable { Divider(); chatLanesSection }
 
-            if !model.lastActivity.isEmpty {
+            // fullAction: the hover card's answer to "the row's status line
+            // got truncated -- where's the rest of it?" (owner report,
+            // 2026-10-28). No `.lineLimit` here, so it wraps within the
+            // card's fixed `Self.width` rather than clipping again; the
+            // string itself is already bounded (sidebarHoverCardActionCap)
+            // so wrapping can never grow the card unbounded.
+            if model.fullAction != nil || !model.lastActivity.isEmpty {
                 Divider()
-                Text("Last activity \(model.lastActivity)")
-                    .font(.caption2).foregroundStyle(.secondary)
+                if let fullAction = model.fullAction, !fullAction.isEmpty {
+                    Text(fullAction)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !model.lastActivity.isEmpty {
+                    Text("Last activity \(model.lastActivity)")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(Space.md)

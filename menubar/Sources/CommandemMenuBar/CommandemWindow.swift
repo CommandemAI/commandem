@@ -951,13 +951,19 @@ struct CommandemWindowView: View {
         let snapshot = await Task.detached(priority: .utility) {
             ChatProcessLedger.observedSnapshot()
         }.value
+        // Same `active` the row's own rowDetail()/lastActionLine already use
+        // (model.activeNames.contains(p.name)) -- so the card's fullAction
+        // picks the SAME live-summary-vs-stored-action branch the row did,
+        // never a second, possibly-disagreeing derivation.
+        let active = model.activeNames.contains(p.name)
         switch snapshot {
         case .available(let entries):
             return .build(project: p, bucketLabel: statusText(p), bucketColor: statusColor(p),
-                chatLanes: SidebarHoverCardModel.recordedChatLanes(from: entries, for: p.name))
+                chatLanes: SidebarHoverCardModel.recordedChatLanes(from: entries, for: p.name),
+                active: active)
         case .unavailable:
             return .build(project: p, bucketLabel: statusText(p), bucketColor: statusColor(p),
-                          chatLanes: [], chatSnapshotAvailable: false)
+                          chatLanes: [], chatSnapshotAvailable: false, active: active)
         }
     }
 

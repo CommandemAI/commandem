@@ -179,6 +179,96 @@ final class SidebarHoverCardTests: XCTestCase {
         XCTAssertNil(m.runningSummary)
     }
 
+    // MARK: - fullAction (owner report, 2026-10-28: "the mouseover for
+    // sidebar projects doesn't include the last action when that text is
+    // truncated and the user expects to be able to read the rest of the
+    // message somehow, which logically would be from the mouseover
+    // tooltip"). The row's own status line clips lastActionSummary at 44
+    // chars (lastActionLine -> clipText); the card must carry the FULL
+    // string so hovering reveals the rest, bounded only by the card's own,
+    // much larger safety cap.
+
+    func testBuildCarriesFullUntruncatedLastAction() {
+        let longAction = String(repeating: "a very long thing happened in this project. ", count: 4)
+        XCTAssertGreaterThan(longAction.count, 44,
+                             "fixture must exceed the row's own 44-char clip to prove the point")
+        var p = project()
+        p.lastActionSummary = longAction
+        let m = SidebarHoverCardModel.build(project: p, bucketLabel: "idle",
+                                            bucketColor: .secondary, chatLanes: [])
+        XCTAssertEqual(m.fullAction, longAction)
+        XCTAssertNotEqual(m.fullAction, clipText(longAction, 44),
+                          "the card must not re-clip to the row's own display budget")
+    }
+
+    func testFullActionFallsBackToLastActionThenCommitSubject() {
+        var p = project()
+        p.lastAction = "did a thing"
+        let m1 = SidebarHoverCardModel.build(project: p, bucketLabel: "idle",
+                                             bucketColor: .secondary, chatLanes: [])
+        XCTAssertEqual(m1.fullAction, "did a thing")
+
+        let git = GitStatus(branch: "main", dirty: false, ahead: 0, behind: 0,
+                            lastCommitTime: nil, lastCommitSubject: "feat(cli): add a usage section")
+        let p2 = project(git: git)
+        let m2 = SidebarHoverCardModel.build(project: p2, bucketLabel: "idle",
+                                             bucketColor: .secondary, chatLanes: [])
+        XCTAssertEqual(m2.fullAction, "committed add a usage section")
+    }
+
+    func testFullActionIsBoundedForAPathologicalSource() {
+        // "A read cap is not a render cap" -- the card lays out whatever
+        // this string is, so a pathological source must never reach it
+        // unbounded.
+        var p = project()
+        p.lastActionSummary = String(repeating: "x", count: 5000)
+        let m = SidebarHoverCardModel.build(project: p, bucketLabel: "idle",
+                                            bucketColor: .secondary, chatLanes: [])
+        XCTAssertLessThan(m.fullAction?.count ?? 0, 5000)
+        XCTAssertGreaterThan(m.fullAction?.count ?? 0, 44,
+                             "the bound must still be generous relative to the row's own 44-char clip")
+    }
+
+    func testFullActionNilWhenNothingToShow() {
+        let m = SidebarHoverCardModel.build(project: project(), bucketLabel: "idle",
+                                            bucketColor: .secondary, chatLanes: [])
+        XCTAssertNil(m.fullAction)
+    }
+
+    func testFullActionPrefersLiveSummaryWhenActiveOverStoredAction() {
+        let agent = AgentStatus(task: "add a usage section to the README",
+                                phase: "executing", runID: "r1")
+        var p = project(agent: agent, runningPID: 4321)
+        p.lastActionSummary = "should not show, agent is live"
+        let m = SidebarHoverCardModel.build(project: p, bucketLabel: "active", bucketColor: .blue,
+                                            chatLanes: [], active: true)
+        XCTAssertEqual(m.fullAction, summary(of: p))
+        XCTAssertNotEqual(m.fullAction, "should not show, agent is live")
+    }
+
+    func testFullActionDefaultsToInactiveWhenActiveParamOmitted() {
+        // `active` defaults to false -- every pre-existing call site (the
+        // Snapshot.swift fixtures, this file's own earlier tests) must keep
+        // compiling and keep its prior (non-live) behavior.
+        let agent = AgentStatus(task: "t", phase: "executing", runID: "r1")
+        var p = project(agent: agent, runningPID: 4321)
+        p.lastActionSummary = "stored action"
+        let m = SidebarHoverCardModel.build(project: p, bucketLabel: "active",
+                                            bucketColor: .blue, chatLanes: [])
+        XCTAssertEqual(m.fullAction, "stored action")
+    }
+
+    func testRichCardRendersFullActionText() {
+        let m = SidebarHoverCardModel.build(project: {
+            var p = self.project()
+            p.lastActionSummary = "a committed change that got clipped on the row"
+            return p
+        }(), bucketLabel: "idle", bucketColor: .secondary, chatLanes: [])
+        XCTAssertNotNil(m.fullAction)
+        let size = fittingSize(SidebarHoverCardView(model: m, variant: .rich))
+        XCTAssertGreaterThan(size.height, 0)
+    }
+
     func testBuildCarriesChatLanesVerbatimIncludingUnknownAndAwaitingApproval() {
         // .unknown is the ledger's own nil-metadata case (no turn observed
         // yet / an entry predating these fields), never a fourth
