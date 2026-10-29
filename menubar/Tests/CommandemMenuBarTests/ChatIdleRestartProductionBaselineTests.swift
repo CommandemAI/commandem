@@ -996,3 +996,209 @@ extension ChatIdleRestartProductionBaselineTests {
         XCTAssertEqual(received, [retained, owner], "QUOTA_CANCELLED_RESET_REASON_MUST_NOT_BLEED_TO_OWNER_BATCH")
     }
 }
+
+extension ChatIdleRestartProductionBaselineTests {
+    private func observeOwnerSendAfterNaturalEOF(explicitStop: Bool) async throws {
+        // Per-case fake instrumentation only. The actual ordinary public owner path
+        // invokes roles --json; {} deliberately exercises the existing fallback,
+        // not a real cost-tier decision or provider. Record that delivery explicitly.
+        func prepareReceiver() throws {
+            try makeReceiver(completed: false)
+            let original = try String(contentsOf: script, encoding: .utf8)
+            let old = "[ \"$1\" = chat ] || { printf '%s\\n' '{}'; exit 0; }"
+            try require(original.components(separatedBy: old).count == 2,
+                        "unique owned fake non-chat branch")
+            let escapedRoot = root.path.replacingOccurrences(of: "'", with: "'\\''")
+            let escapedProject = project.replacingOccurrences(of: "'", with: "'\\''")
+            let replacement = """
+            root='\(escapedRoot)'
+            if [ "$1" != chat ]; then
+              if [ "$1" = roles ]; then
+                printf '%s\\n' "$@" >> "$root/eof-roles-argv"
+                printf '%s\\n' call >> "$root/eof-roles-calls"
+                [ "$#" -eq 3 ] && [ "$2" = --json ] && [ "$3" = '\(escapedProject)' ] || exit 24
+                printf '%s\\n' '{}'
+                exit 0
+              fi
+              printf '%s\\n' "$@" >> "$root/eof-unexpected-argv"
+              exit 25
+            fi
+            """
+            try original.replacingOccurrences(of: old, with: replacement)
+                .write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        }
+        func lines(_ name: String) throws -> [String] {
+            try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+                .split(separator: "\n").map(String.init)
+        }
+        func respawnRows() throws -> [[String: Any]] {
+            InteractionEventJournal.flushForTesting()
+            let data = try Data(contentsOf: root.appendingPathComponent("interaction.jsonl"))
+            return try data.split(separator: 10).map {
+                try JSONSerialization.jsonObject(with: Data($0)) as? [String: Any] ?? [:]
+            }.filter {
+                $0["stage"] as? String == "queued"
+                    && $0["outcome"] as? String == "respawn"
+                    && $0["source"] as? String == "composer"
+            }
+        }
+
+        // The same real hello/ready/stdin and calibrated finite receiver as the
+        // accepted empty-idle case. It must emit NO user frame before natural EOF.
+        try prepareReceiver()
+        let first = try await observe({
+            self.chat.start(commandemPath: self.script.path, project: self.project,
+                            mode: "default", resume: self.session, agent: "claude")
+        }, completed: false)
+        try require(first.isEmpty && joined && !chat.isRunning && !chat.connected
+                    && !chat.busy && !chat.loading && chat.heldCount == 0
+                    && chat.quotaHold == nil && chat.pendingResend == nil,
+                    "first actual EOF naturally joined without pending owner work")
+        let firstPID = try XCTUnwrap(Int32(try lines("pid").joined()),
+                                    "INSTRUMENT_INVALID: first receiver exact PID receipt")
+        // Keep first-generation artifacts separately; receiver2 may overwrite the
+        // legacy current-slot files, so stale receipts cannot masquerade as new.
+        for name in ["pid", "argv", "frames.jsonl", "termination"] {
+            let bytes = try Data(contentsOf: root.appendingPathComponent(name))
+            let saved = root.appendingPathComponent("first-" + name)
+            try bytes.write(to: saved, options: [.atomic])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: saved.path)
+        }
+        let quiet = XCTestExpectation(description: "post-EOF no-work observation horizon")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { quiet.fulfill() }
+        let quietResult = await XCTWaiter.fulfillment(of: [quiet], timeout: 2.5)
+        try require(quietResult == .completed, "post-EOF main actor observation completed")
+        let pidAfterQuiet = try lines("pid")
+        let framesAfterQuiet = try frames()
+        try require(pidAfterQuiet == [String(firstPID)] && framesAfterQuiet.isEmpty
+                    && !chat.isRunning && chat.heldCount == 0 && chat.pendingResend == nil
+                    && !FileManager.default.fileExists(atPath: root.appendingPathComponent("eof-roles-calls").path),
+                    "natural EOF alone did not spawn query or manufacture an owner send")
+        if explicitStop {
+            chat.stop() // HEALTHY OPPOSITE ONLY: the old repaired two-receiver lifecycle.
+            try require(chat.processIdentifierForTesting == nil, "explicit clean reconnect control")
+        }
+
+        try prepareReceiver()
+        let owner = "synthetic explicit manual owner payload after naturally joined EOF"
+        let ready = XCTestExpectation(description: "second manual receiver actual ready")
+        let eof = XCTestExpectation(description: "second manual receiver natural EOF")
+        var readyAt: TimeInterval?
+        var eofAt: TimeInterval?
+        var readyCount = 0
+        chat.mentionEvent = { event in
+            if event == "ready" {
+                readyCount += 1
+                if readyAt == nil { readyAt = ProcessInfo.processInfo.systemUptime; ready.fulfill() }
+            }
+            if event == "eof", eofAt == nil {
+                eofAt = ProcessInfo.processInfo.systemUptime; eof.fulfill()
+            }
+        }
+        // A second process may be launched by the real owner action; cleanup must
+        // not inherit the first generation's joined=true, even on the RED branch.
+        joined = false
+        let began = ProcessInfo.processInfo.systemUptime
+        chat.sendOwnerMessage(owner)
+        // A standalone waiter returns a result without XCTestCase's automatic
+        // timeout failure. Missing second ready is the PRODUCT assertion below.
+        let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 2)
+        let roleCalls = try lines("eof-roles-calls")
+        let roleArguments = try lines("eof-roles-argv")
+        let ownerRespawns = try respawnRows()
+        let roleQuery = ["roles", "--json", project]
+        // Ready drains heldSends through generic send, which starts the second
+        // existing roles-empty query asynchronously. Do not race that query or
+        // the temporary removal/reappend of its owner bubble at the ready hook.
+        try require((roleCalls == ["call"] || roleCalls == ["call", "call"])
+                    && Array(roleArguments.prefix(roleQuery.count)) == roleQuery
+                    && ownerRespawns.count == 1
+                    && !FileManager.default.fileExists(atPath: root.appendingPathComponent("eof-unexpected-argv").path),
+                    "actual initial roles-empty fallback and queued-respawn path delivered without unexpected command")
+        if readyResult != .completed {
+            try require(roleCalls == ["call"] && roleArguments == roleQuery,
+                        "missing-ready target stopped after the sole original owner roles query")
+            let ownerRows = chat.messages.filter { $0.role == "user" && !$0.historical }
+            try require(ownerRows.count == 1 && ownerRows[0].text == owner
+                        && ownerRows[0].originalPlainText == owner && ownerRows[0].automaticReason == nil,
+                        "exact one held manual owner bubble admitted without automatic label")
+        }
+        let facts: [String: Any] = [
+            "schema": 1, "kind": explicitStop ? "explicit_stop_control" : "natural_eof_target",
+            "first_pid": firstPID, "first_joined": true, "first_frames": first.count,
+            "owner_roles_calls": roleCalls.count, "queued_respawn_rows": 1,
+            "second_ready": readyResult == .completed, "ready_count": readyCount,
+            "current_pid": chat.processIdentifierForTesting.map { $0 as Any } ?? NSNull(),
+            "running": chat.isRunning, "held_count": chat.heldCount]
+        print("DISCONNECTED_EOF_OWNER_FACTS " + String(decoding:
+            try JSONSerialization.data(withJSONObject: facts, options: [.sortedKeys]), as: UTF8.self))
+        guard readyResult == .completed else {
+            XCTFail("OWNER_SEND_AFTER_NATURAL_EOF_MUST_RESPAWN_AND_DELIVER_ONCE")
+            return
+        }
+        let secondPID = try XCTUnwrap(chat.processIdentifierForTesting,
+                                      "INSTRUMENT_INVALID: second actual receiver PID")
+        let secondPIDReceipt = try lines("pid")
+        try require(secondPID != firstPID && secondPIDReceipt == [String(secondPID)]
+                    && readyCount == 1 && readyAt != nil && readyAt! - began <= 2
+                    && chat.connected && !chat.loading && chat.isRunning && chat.sessionID == session,
+                    "new exact second receiver hello/ready and retained session admitted")
+        let argv = try lines("argv")
+        try require(argv.first == "chat" && argv.last == project && argv.contains("--resume")
+                    && argv.contains(session) && argv.contains("claude"), "second actual same-owner resume argv")
+        let checkpoint = XCTestExpectation(description: "second receiver bounded quiet checkpoint")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { checkpoint.fulfill() }
+        let checkpointResult = await XCTWaiter.fulfillment(of: [checkpoint], timeout: 4.5)
+        try require(checkpointResult == .completed, "second receiver checkpoint observer delivered")
+        let checkpointAt = ProcessInfo.processInfo.systemUptime
+        try require(chat.isRunning && checkpointAt - readyAt! >= 4 && checkpointAt - readyAt! <= 4.75,
+                    "second receiver remains live through unchanged checkpoint")
+        let replayRoleCalls = try lines("eof-roles-calls")
+        let replayRoleArguments = try lines("eof-roles-argv")
+        try require(replayRoleCalls == ["call", "call"]
+                    && replayRoleArguments == roleQuery + roleQuery
+                    && !FileManager.default.fileExists(atPath: root.appendingPathComponent("eof-unexpected-argv").path),
+                    "initial owner and held replay each used the existing roles-empty fallback once")
+        let beforeQuietTail = try frames()
+        let eofResult = await XCTWaiter.fulfillment(of: [eof], timeout: 4)
+        try require(eofResult == .completed && eofAt != nil && eofAt! - checkpointAt >= 1 && eofAt! - began <= 9,
+                    "second actual finite natural EOF and quiet tail")
+        let absent = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            errno = 0; return Darwin.kill(secondPID, 0) == -1 && errno == ESRCH
+        }, object: nil)
+        let absentResult = await XCTWaiter.fulfillment(of: [absent], timeout: 2)
+        try require(absentResult == .completed, "second owned receiver exit observer delivered")
+        errno = 0
+        try require(Darwin.kill(secondPID, 0) == -1 && errno == ESRCH && !chat.isRunning,
+                    "second owned receiver naturally reaped")
+        joined = true
+        let received = try frames()
+        let terminal = try lines("termination").joined().split(separator: ":")
+        try require(terminal.count == 3 && terminal[0] == "timeout"
+                    && (Int(terminal[1]) ?? 0) >= 6 && Int(terminal[2]) == received.count
+                    && received == beforeQuietTail && readyCount == 1,
+                    "same calibrated terminal receipt with no late or duplicate frame")
+        let finalRoleCalls = try lines("eof-roles-calls")
+        let finalRoleArguments = try lines("eof-roles-argv")
+        try require(finalRoleCalls == ["call", "call"] && finalRoleArguments == roleQuery + roleQuery
+                    && !FileManager.default.fileExists(atPath: root.appendingPathComponent("eof-unexpected-argv").path),
+                    "exact two expected role queries and no unexpected command through natural EOF")
+        XCTAssertEqual(received, [owner], "OWNER_SEND_AFTER_NATURAL_EOF_MUST_DELIVER_EXACT_MANUAL_BYTES_ONCE")
+        XCTAssertEqual(chat.heldCount, 0, "EOF_OWNER_SEND_MUST_DRAIN_THE_ONE_REAL_HELD_OWNER_REQUEST")
+        XCTAssertNil(chat.pendingResend, "EOF_OWNER_SEND_MUST_NOT_MANUFACTURE_A_RESEND")
+        let finalOwnerRows = chat.messages.filter { $0.role == "user" && !$0.historical }
+        XCTAssertTrue(finalOwnerRows.count == 1 && finalOwnerRows.allSatisfy {
+            $0.text == owner && $0.originalPlainText == owner && $0.automaticReason == nil && !$0.queued
+        }, "EOF_OWNER_SEND_MUST_RETAIN_ONE_UNLABELLED_NONQUEUED_OWNER_ROW")
+        print("DISCONNECTED_EOF_OWNER_MATCHING admitted=true explicit_stop=\(explicitStop) receivers_joined=2 frame_count=\(received.count) manual_reason_nil=true")
+    }
+
+    func testOwnerSendAfterNaturalEOFRespawnsWithoutExplicitStop() async throws {
+        try await observeOwnerSendAfterNaturalEOF(explicitStop: false)
+    }
+
+    func testOwnerSendAfterNaturalEOFWithExplicitStopIsHealthyControl() async throws {
+        try await observeOwnerSendAfterNaturalEOF(explicitStop: true)
+    }
+}
