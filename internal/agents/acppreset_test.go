@@ -207,7 +207,12 @@ func runACPPresetFixture(t *testing.T, spec acpPresetFixtureSpec, decision strin
 	if runtime.GOOS == "windows" {
 		t.Skip("owned exec-wrapper/process-absence fixture is POSIX-only; no Windows vendor qualification")
 	}
-	root := t.TempDir()
+	// Child Getwd reports the physical directory; keep this owned fixture
+	// root consistent before deriving even not-yet-created effect paths.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve owned fixture root: %v", err)
+	}
 	home, cwd := filepath.Join(root, "home"), filepath.Join(root, "project")
 	for _, dir := range []string{home, cwd} {
 		if err := os.MkdirAll(dir, 0700); err != nil {

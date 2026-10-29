@@ -13,7 +13,7 @@ import (
 // Kept finite and inventory-tested: classifying argv must not construct the
 // ordinary command tree, migrate preferences or load credentials.
 var matrixCaptureSessionOperands = map[string]bool{
-	"agent": true, "account": true, "session": true, "limit": true, "model": true,
+	"agent": true, "account": true, "session": true, "before": true, "limit": true, "model": true,
 	"label": true, "from": true, "to": true, "score": true, "label-batch": true, "export-links": true,
 }
 
