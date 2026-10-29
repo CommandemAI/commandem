@@ -85,14 +85,14 @@ func projectNewsFailureTo(emit projectNewsOutput, status int, project, code stri
 	emit(status, "application/json", append(encoded, '\n'))
 }
 
-func projectNewsProjection(project string, limit int, source []activity.Event, from, at time.Time, staleRunsDropped int) contract.ProjectNewsResponse {
+func projectNewsProjection(project string, limit int, source []activity.GroupedRow, from, at time.Time, staleRunsDropped int) contract.ProjectNewsResponse {
 	rows := make([]contract.ProjectNewsEvent, 0, len(source))
 	for _, row := range source {
 		groupOldestTS := ""
-		if row.GroupCount > 0 {
-			groupOldestTS = row.GroupOldestTS.UTC().Format(time.RFC3339)
+		if row.Count > 0 {
+			groupOldestTS = row.OldestTS.UTC().Format(time.RFC3339)
 		}
-		rows = append(rows, contract.ProjectNewsEvent{ID: row.ID, Kind: row.Kind, Project: row.Project, TS: row.TS, Title: row.Title, OK: row.OK, URL: row.URL, Significance: row.Significance, GroupCount: row.GroupCount, GroupOldestTS: groupOldestTS})
+		rows = append(rows, contract.ProjectNewsEvent{ID: row.ID, Kind: row.Kind, Project: row.Project, TS: row.TS, Title: row.Title, OK: row.OK, URL: row.URL, Significance: row.Significance, GroupCount: row.Count, GroupOldestTS: groupOldestTS})
 	}
 	// Observation timestamps are excluded. The token expresses snapshot equality,
 	// not source identity, history completeness, a cursor or authorization.
@@ -187,27 +187,27 @@ func serveProjectNews(ctx context.Context, name string, limit int, filter projec
 			return
 		}
 	}
-	// Project News DEFAULTS applied after validating source shape (so a bad
-	// event from the source still fails loudly, never silently dropped) and
-	// before the user's own kind/significance filter, so a stale run can
-	// never masquerade as "nothing to drop" under a narrowing filter and a
-	// grouped row carries the filter's own kind/significance (the newest
-	// member's) rather than a pre-group one (committee audit,
-	// Mission: m-6719091c -- see activity.DropStaleRuns/GroupEvents):
+	// Project News DEFAULTS applied after validating source shape, so a bad
+	// event from the source still fails loudly rather than being silently
+	// dropped (committee audit, Mission: m-6719091c -- see
+	// activity.DropStaleRuns/GroupEvents):
 	//  1. Drop finished-run events older than the 7-day staleness window,
 	//     disclosed via StaleRunsDropped rather than silently shrinking the
 	//     count.
-	//  2. Fold the noise classes GroupEvents targets (repeated same-title
-	//     runs; routine same-day maintenance commits) into fewer rows.
+	//  2. Apply the user's own kind/significance filter (unchanged
+	//     position/behavior from before grouping existed: every member of
+	//     any real group shares one Kind by construction, and the
+	//     maintenance rule additionally requires one shared Significance,
+	//     so filtering before or after GroupEvents can never disagree).
+	//  3. Fold the noise classes GroupEvents targets (repeated same-title
+	//     runs; routine same-day maintenance commits) into fewer rows --
+	//     last, so a filtered response's SnapshotID is hashed from the
+	//     grouped rows actually returned below (its own stable identity).
 	events, staleRunsDropped := activity.DropStaleRuns(events, started.Add(-activity.StaleRunWindow))
-	events = activity.GroupEvents(events)
-	// Filter AFTER the defaults above, so a bad event from the source still
-	// fails loudly rather than being silently dropped by a filter, and a
-	// filtered response's SnapshotID is hashed from the events actually
-	// returned below (its own stable identity, same as before).
 	events = activity.FilterByKind(events, filter.Kind)
 	events = activity.FilterBySignificance(events, filter.Significance)
-	response := projectNewsProjection(selected.Name, limit, events, started, time.Now().UTC(), staleRunsDropped)
+	grouped := activity.GroupEvents(events)
+	response := projectNewsProjection(selected.Name, limit, grouped, started, time.Now().UTC(), staleRunsDropped)
 	encoded, err := json.Marshal(response)
 	if err != nil || len(encoded)+1 > projectNewsResponseCap {
 		projectNewsFailureTo(emit, http.StatusServiceUnavailable, selected.Name, "response_refused")

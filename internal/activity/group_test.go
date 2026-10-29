@@ -33,15 +33,15 @@ func TestGroupEventsConsecutiveMaintenanceCommitsOfSameKindAndDayCollapse(t *tes
 	if len(rows) != 1 {
 		t.Fatalf("expected 1 collapsed row, got %d: %+v", len(rows), rows)
 	}
-	if rows[0].GroupCount != 3 {
-		t.Errorf("GroupCount = %d, want 3", rows[0].GroupCount)
+	if rows[0].Count != 3 {
+		t.Errorf("GroupCount = %d, want 3", rows[0].Count)
 	}
 	if rows[0].ID != "1" {
 		t.Errorf("surviving row should be the newest member (id=1), got %q", rows[0].ID)
 	}
 	wantOldest, _ := time.Parse(time.RFC3339, "2026-08-19T10:00:00Z")
-	if !rows[0].GroupOldestTS.Equal(wantOldest) {
-		t.Errorf("GroupOldestTS = %v, want %v", rows[0].GroupOldestTS, wantOldest)
+	if !rows[0].OldestTS.Equal(wantOldest) {
+		t.Errorf("GroupOldestTS = %v, want %v", rows[0].OldestTS, wantOldest)
 	}
 }
 
@@ -52,8 +52,8 @@ func TestGroupEventsLoneMaintenanceEventNeverCollapsesByItself(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("expected 1 row, got %d", len(rows))
 	}
-	if rows[0].GroupCount != 0 {
-		t.Errorf("a lone event must not report a group: GroupCount = %d", rows[0].GroupCount)
+	if rows[0].Count != 0 {
+		t.Errorf("a lone event must not report a group: GroupCount = %d", rows[0].Count)
 	}
 }
 
@@ -69,7 +69,7 @@ func TestGroupEventsFeatureEventBreaksMaintenanceRun(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("feature event must split the run into three rows, got %d: %+v", len(rows), rows)
 	}
-	if rows[1].ID != "2" || rows[1].GroupCount != 0 {
+	if rows[1].ID != "2" || rows[1].Count != 0 {
 		t.Errorf("middle row must be the ungrouped feature event: %+v", rows[1])
 	}
 }
@@ -100,7 +100,7 @@ func TestGroupEventsDayBoundaryBreaksTheRun(t *testing.T) {
 		t.Fatalf("a maintenance group must never swallow a day separator, got %d: %+v", len(rows), rows)
 	}
 	for _, r := range rows {
-		if r.GroupCount != 0 {
+		if r.Count != 0 {
 			t.Errorf("each lone-day item must stay ungrouped: %+v", r)
 		}
 	}
@@ -145,15 +145,15 @@ func TestGroupEventsCollapsesRepeatedSameTitleRunEvents(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("expected repeated same-title run events to collapse into 1 row, got %d: %+v", len(rows), rows)
 	}
-	if rows[0].GroupCount != 3 {
-		t.Errorf("GroupCount = %d, want 3", rows[0].GroupCount)
+	if rows[0].Count != 3 {
+		t.Errorf("GroupCount = %d, want 3", rows[0].Count)
 	}
 	if rows[0].ID != "1" {
 		t.Errorf("surviving row should be the newest member (id=1), got %q", rows[0].ID)
 	}
 	wantOldest, _ := time.Parse(time.RFC3339, "2026-09-27T12:00:00Z")
-	if !rows[0].GroupOldestTS.Equal(wantOldest) {
-		t.Errorf("GroupOldestTS = %v, want %v", rows[0].GroupOldestTS, wantOldest)
+	if !rows[0].OldestTS.Equal(wantOldest) {
+		t.Errorf("GroupOldestTS = %v, want %v", rows[0].OldestTS, wantOldest)
 	}
 }
 

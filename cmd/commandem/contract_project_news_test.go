@@ -12,10 +12,25 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
+// newsFieldsWithoutActivityShape is the DOCUMENTED, DELIBERATE exception to
+// the subset-match rule below: GroupCount/GroupOldestTS carry
+// internal/activity.GroupEvents' fold metadata, which deliberately does NOT
+// live on activity.Event itself (see GroupedRow's doc comment and
+// contract.ProjectNewsEvent's) because the two surfaces need incompatible
+// shapes -- Event must keep these fields genuinely omittable so the general,
+// frozen `activity --json` never changes shape for an ungrouped event, while
+// the hand-rolled Swift generator refuses an optional Int or any custom
+// marshaler on this Swift-generated payload type. Any OTHER news field must
+// still match activity.Event exactly.
+var newsFieldsWithoutActivityShape = map[string]bool{"group_count": true, "group_oldest_ts": true}
+
 func TestProjectNewsContractIsActivitySubset(t *testing.T) {
 	source := jsonFields(reflect.TypeOf(activity.Event{}))
 	projection := jsonFields(reflect.TypeOf(contract.ProjectNewsEvent{}))
 	for name, field := range projection {
+		if newsFieldsWithoutActivityShape[name] {
+			continue
+		}
 		original, exists := source[name]
 		if !exists || field.tag != original.tag || field.kind != original.kind {
 			t.Errorf("news field %q drifted from source", name)

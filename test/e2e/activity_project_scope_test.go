@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -228,6 +229,18 @@ func TestActivityVerifiedRunNotMislabeledRealCLI(t *testing.T) {
 	t.Run("unscoped", func(t *testing.T) {
 		out, stderr, code := f.run(t, "activity", "--json", "--limit", "20")
 		assertOKFeature(t, parse(out, stderr, code))
+		// The general cross-project `activity --json` shape is FROZEN
+		// (Mission: m-6719091c): GroupEvents/DropStaleRuns are Project-News-
+		// only defaults, and internal/activity.Event deliberately keeps no
+		// Group* fields of its own (see GroupedRow's doc comment) precisely
+		// so this array never gains a new always-present key. A single
+		// ungrouped run with no staleness applied must never show any of
+		// Project News' own wire fields here.
+		for _, leaked := range []string{"group_count", "group_oldest_ts", "stale_runs_dropped"} {
+			if strings.Contains(out, leaked) {
+				t.Errorf("frozen activity --json leaked a Project-News-only field %q: %s", leaked, out)
+			}
+		}
 	})
 	t.Run("exact_project", func(t *testing.T) {
 		out, stderr, code := f.run(t, "activity", "scope-target", "--json", "--limit", "20")

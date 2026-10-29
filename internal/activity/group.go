@@ -2,6 +2,31 @@ package activity
 
 import "time"
 
+// GroupedRow is one row of GroupEvents' output: an Event (the newest member
+// verbatim when folded) plus the fold's own metadata. Deliberately NOT
+// fields added onto Event itself -- Event is activity.Gather/GatherProject's
+// shared, frozen wire type (cmd/commandem's TestProjectNewsContractIsActivity
+// Subset pins contract.ProjectNewsEvent as an exact tag+kind subset of it),
+// and Count/OldestTS have no faithful same-shape representation on BOTH
+// sides at once: the hand-rolled Swift generator (internal/contract/swift.go)
+// refuses an optional Int or any custom JSON marshaler on a Swift-generated
+// payload type, so contract.ProjectNewsEvent's own GroupCount/GroupOldestTS
+// are REQUIRED fields with a zero-value sentinel -- a shape that would make
+// Event's general, frozen `activity --json` output always carry two new
+// keys instead of omitting them when nothing is grouped. Keeping the
+// metadata on a separate result type lets each wire type keep its own
+// correct shape with zero coupling.
+type GroupedRow struct {
+	Event
+	// Count is the number of underlying events folded into this row. 0 or 1
+	// means ungrouped -- a lone event never "collapses" into a one-member
+	// group.
+	Count int
+	// OldestTS is the oldest folded member's timestamp, set only when
+	// Count > 1 (the newest timestamp is Event.TS, unchanged by folding).
+	OldestTS time.Time
+}
+
 // GroupEvents folds two activity-noise classes identified by the committee
 // audit (Mission: m-6719091c) into fewer, more legible rows. It is a PURE
 // post-pass over an already newest-first-sorted event slice (Gather's and
@@ -31,16 +56,16 @@ import "time"
 // change always breaks a run, and -- for rule 2 -- a day boundary or a
 // non-maintenance event in between always breaks a run too. The surviving
 // row for a real group is the NEWEST member verbatim (ID/Title/Kind/OK/
-// Significance included), annotated with GroupCount/GroupOldestTS.
-func GroupEvents(events []Event) []Event {
-	out := make([]Event, 0, len(events))
+// Significance included), annotated with Count/OldestTS.
+func GroupEvents(events []Event) []GroupedRow {
+	out := make([]GroupedRow, 0, len(events))
 	var run []Event
 	flush := func() {
 		switch len(run) {
 		case 0:
 			return
 		case 1:
-			out = append(out, run[0])
+			out = append(out, GroupedRow{Event: run[0]})
 		default:
 			out = append(out, foldGroup(run))
 		}
@@ -86,9 +111,10 @@ func sameLocalDay(a, b time.Time) bool {
 
 // foldGroup collapses 2+ members (newest-first, i.e. members[0] is newest)
 // into one row: the newest member verbatim, annotated with the fold.
-func foldGroup(members []Event) Event {
-	row := members[0]
-	row.GroupCount = len(members)
-	row.GroupOldestTS = members[len(members)-1].TS
-	return row
+func foldGroup(members []Event) GroupedRow {
+	return GroupedRow{
+		Event:    members[0],
+		Count:    len(members),
+		OldestTS: members[len(members)-1].TS,
+	}
 }

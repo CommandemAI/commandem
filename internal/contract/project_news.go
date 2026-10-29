@@ -2,8 +2,11 @@ package contract
 
 import "time"
 
-// ProjectNewsEvent is a documented subset of activity.Event. ID correlates a
-// source record; it is not guaranteed unique. Ordered duplicate rows survive.
+// ProjectNewsEvent is a documented subset of activity.Event, PLUS two
+// deliberate, DOCUMENTED EXCEPTIONS (GroupCount/GroupOldestTS below) that
+// have no same-shape home on activity.Event itself -- see TestProjectNews
+// ContractIsActivitySubset's explicit allowlist. ID correlates a source
+// record; it is not guaranteed unique. Ordered duplicate rows survive.
 // Detail and local comments are deliberately outside this compact projection.
 type ProjectNewsEvent struct {
 	ID      string    `json:"id"`
@@ -17,16 +20,25 @@ type ProjectNewsEvent struct {
 	// (internal/activity.ClassifySignificance), additive and omitempty; left
 	// unset when the classifier can't place the event with confidence.
 	Significance string `json:"significance,omitempty"`
-	// GroupCount/GroupOldestTS mirror activity.Event's own grouping fields
-	// (internal/activity.GroupEvents, Mission: m-6719091c): 0/"" means this
-	// row is ungrouped; when GroupCount>1 this row is the newest folded
-	// member and GroupOldestTS (RFC3339) names the oldest member's
-	// timestamp. Project News applies GroupEvents by default (see
-	// ProjectNewsResponse.StaleRunsDropped). REQUIRED, not omitempty: the
-	// hand-rolled Swift generator (internal/contract/swift.go) does not
-	// support an optional Int or a custom JSON marshaler on a
-	// Swift-generated payload type, so the zero value is the sentinel
-	// instead -- the same shape StaleRunsDropped below already uses.
+	// GroupCount/GroupOldestTS carry internal/activity.GroupEvents' fold
+	// metadata (internal/activity.GroupedRow.Count/OldestTS, Mission:
+	// m-6719091c), which Project News applies by default (see
+	// ProjectNewsResponse.StaleRunsDropped). 0/"" means this row is
+	// ungrouped; when GroupCount>1 this row is the newest folded member and
+	// GroupOldestTS (RFC3339) names the oldest member's timestamp.
+	//
+	// DELIBERATELY NOT a literal activity.Event field (the usual subset
+	// contract this type otherwise holds): GroupedRow keeps the fold
+	// metadata OFF Event on purpose, because Event is the shared, FROZEN
+	// wire type the general cross-project `activity --json` also emits
+	// byte-identical, and these two fields have no shape that is correct
+	// for both surfaces at once -- the hand-rolled Swift generator
+	// (internal/contract/swift.go) refuses an optional Int or any custom
+	// JSON marshaler on a Swift-generated payload type (Project News needs
+	// a REQUIRED int/string sentinel here), while Event needs them
+	// genuinely omittable so an ungrouped event's wire shape never changes
+	// for the frozen general feed. Keeping them off Event and only on this
+	// projection resolves the conflict with zero coupling.
 	GroupCount    int    `json:"group_count"`
 	GroupOldestTS string `json:"group_oldest_ts"`
 }
