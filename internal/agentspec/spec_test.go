@@ -26,7 +26,13 @@ func TestRegistryHasUniqueExactIdentitiesAndExplicitEmptyMetadata(t *testing.T) 
 			t.Errorf("%s: lookup disagrees with registry", spec.Name)
 		}
 	}
-	for _, name := range []string{"", "Claude", " claude ", "grok", "copilot", "aider", "api:fixture", "acp:fixture"} {
+	// "grok" is deliberately absent here (unlike "copilot"/"aider"): Mission
+	// m-0dbd288f registered it as a real LookupTurnAgent dispatch target
+	// (internal/agents/agentproxy.go), so it IS now a built-in -- the
+	// negative check below would wrongly fail on it, and
+	// TestRegistryCoversCurrentBuiltinChatDispatch is what actually proves
+	// Registry() stays exactly in sync with the dispatcher's real switch.
+	for _, name := range []string{"", "Claude", " claude ", "copilot", "aider", "api:fixture", "acp:fixture"} {
 		if got, ok := Lookup(name); ok || !reflect.DeepEqual(got, Spec{}) {
 			t.Errorf("%q: unknown or dynamic profile must not become a built-in", name)
 		}

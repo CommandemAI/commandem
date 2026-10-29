@@ -156,14 +156,26 @@ func TestGrokPreparationCLIOnlyMetadata(t *testing.T) {
 	}
 }
 
-func TestGrokPreparationPublicRegistriesRemainInactive(t *testing.T) {
+// TestGrokPreparationPublicDispatchActiveSignInRemainsInactive. Renamed and
+// flipped (Mission m-0dbd288f, 2026-10-29): it used to pin that
+// LookupTurnAgent/agentcli.Lookup stayed inactive for "grok" entirely. That
+// was correct for the PRE-wiring state this baseline captured, not a
+// permanent invariant -- the Mission's whole point is to make the
+// already-offline-qualified adapter (grokACPAdmission etc.) REACHABLE for
+// `chat --agent grok --approve` / `open --agent grok`. What stays correctly
+// inactive is native account sign-in/status (`commandem account --agent
+// grok login`, a separate, still-unqualified surface this change does not
+// touch) and unattended dispatch (see
+// TestGrokPreparationExplicitEnqueueRefusesBeforeQueue /
+// TestGrokPreparationInvalidRoleFallsBackToKnownProvider).
+func TestGrokPreparationPublicDispatchActiveSignInRemainsInactive(t *testing.T) {
 	cmdGrokPrepR1New(t)
 	// These are static lookups, not executable discovery or starts.
-	if _, ok := agents.LookupTurnAgent("grok"); ok {
-		t.Fatal("GROK_PUBLIC_TURN_LOOKUP_STAYS_INACTIVE")
+	if _, ok := agents.LookupTurnAgent("grok"); !ok {
+		t.Fatal("GROK_PUBLIC_TURN_LOOKUP_NOW_ACTIVE")
 	}
-	if _, ok := agentcli.Lookup("grok"); ok {
-		t.Fatal("GROK_PUBLIC_TERMINAL_LOOKUP_STAYS_INACTIVE")
+	if _, ok := agentcli.Lookup("grok"); !ok {
+		t.Fatal("GROK_PUBLIC_TERMINAL_LOOKUP_NOW_ACTIVE")
 	}
 	if _, ok := agents.LookupTurnAgent("codex"); !ok {
 		t.Fatal("INVALID known chat registry opposite")
@@ -171,8 +183,10 @@ func TestGrokPreparationPublicRegistriesRemainInactive(t *testing.T) {
 	if _, ok := agentcli.Lookup("codex"); !ok {
 		t.Fatal("INVALID known Terminal registry opposite")
 	}
-	// Existing closed sign-in constructor must reject without locating or
-	// starting a vendor binary. This does not test OS Terminal behavior.
+	// Existing closed sign-in constructor must still reject without locating
+	// or starting a vendor binary -- activation of chat/open dispatch did
+	// NOT also activate native account sign-in. This does not test OS
+	// Terminal behavior.
 	if _, err := actions.ProviderSignInCommandWith("grok", "/synthetic-owned-root", actions.SignInOptions{}); err == nil {
 		t.Fatal("GROK_NATIVE_SIGNIN_CONSTRUCTOR_STAYS_UNAVAILABLE")
 	}
