@@ -63,7 +63,8 @@ func TestQuotaSamplesPersistDedupBound(t *testing.T) {
 func TestEstimateQuotaFromCache(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	supp := filepath.Join(home, "Library", "Application Support", "commandem")
+	supp := filepath.Join(home, "state")
+	t.Setenv("COMMANDEM_HOME", supp)
 	if err := os.MkdirAll(supp, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,8 @@ func redirectSupport(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := filepath.Join(home, "Library", "Application Support", "commandem")
+	dir := filepath.Join(home, "state")
+	t.Setenv("COMMANDEM_HOME", dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

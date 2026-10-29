@@ -1084,7 +1084,8 @@ func TestParseAgentRunSurfacesScanError(t *testing.T) {
 // and an ask-tier entry is folded into the unattended deny set.
 func TestPolicyReachesClaudeArgs(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	dir := os.Getenv("HOME") + "/Library/Application Support/commandem"
+	dir := filepath.Join(os.Getenv("HOME"), "state")
+	t.Setenv("COMMANDEM_HOME", dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -434,6 +435,14 @@ not json
 
 func TestDiscoverProjects(t *testing.T) {
 	home := t.TempDir()
+	if runtime.GOOS == "linux" {
+		var err error
+		home, err = os.MkdirTemp("/var/tmp", "commandem-discovery-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(home) })
+	}
 	t.Setenv("HOME", home)
 
 	// A real project with 2 sessions carrying its cwd.

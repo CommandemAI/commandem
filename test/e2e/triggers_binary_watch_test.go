@@ -32,7 +32,7 @@ func TestTriggersExitsOnBinarySwap(t *testing.T) {
 	// such run is ever written here. The watcher still starts its full
 	// loop (initial snapshot fetch, pre-arm dedup, run-store poll) exactly
 	// as `commandem triggers --install` would leave running across login.
-	triggersPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "triggers.toml")
+	triggersPath := supportPath(c.home, "triggers.toml")
 	if err := os.MkdirAll(filepath.Dir(triggersPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestTriggersBinaryWatchOptOut(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
 
-	triggersPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "triggers.toml")
+	triggersPath := supportPath(c.home, "triggers.toml")
 	if err := os.MkdirAll(filepath.Dir(triggersPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

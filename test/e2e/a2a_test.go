@@ -28,7 +28,7 @@ func TestA2AStagesAndAudits(t *testing.T) {
 		t.Errorf("a2a log missing the staged entry:\n%s", logOut)
 	}
 	// A record file exists under the a2a store; nothing was delivered.
-	dir := filepath.Join(c.home, "Library", "Application Support", "commandem", "a2a")
+	dir := supportPath(c.home, "a2a")
 	if entries, _ := filepathGlobJSON(dir); len(entries) != 1 {
 		t.Errorf("want 1 staged record on disk, got %d", len(entries))
 	}

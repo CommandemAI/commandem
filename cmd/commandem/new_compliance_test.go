@@ -96,6 +96,10 @@ func TestNewCodingTemplatesComeOutHealthCompliant(t *testing.T) {
 	for _, template := range []string{"bare", "go", "python", "node", "swift", "rust"} {
 		t.Run(template, func(t *testing.T) {
 			isolateWorkspaceRegistry(t)
+			t.Setenv("GIT_AUTHOR_NAME", "fixture")
+			t.Setenv("GIT_AUTHOR_EMAIL", "fixture@users.noreply.github.com")
+			t.Setenv("GIT_COMMITTER_NAME", "fixture")
+			t.Setenv("GIT_COMMITTER_EMAIL", "fixture@users.noreply.github.com")
 			logPath := fakePreCommitOnPath(t)
 			dir := filepath.Join(t.TempDir(), "proj")
 

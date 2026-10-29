@@ -91,7 +91,7 @@ func TestPerCheckAck(t *testing.T) {
 		t.Fatalf("add exited %d: %s", code, stderr)
 	}
 
-	supportDir := filepath.Join(c.home, "Library", "Application Support", "commandem")
+	supportDir := supportPath(c.home)
 	storePath := filepath.Join(supportDir, "check_state.json")
 	// internal/cache is a file-backed, 5s-TTL snapshot cache shared by every
 	// commandem invocation in this HOME (status/ack/stream all read it

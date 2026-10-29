@@ -139,8 +139,14 @@ func TestSwarmAddedWorkerAgentProcess(t *testing.T) {
 
 func runAddedWorkerFixture(t *testing.T, stop, reject bool) ([]orchestrate.SubResult, *swarm.Swarm, []*agents.AgentRun) {
 	t.Helper()
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	root := ownedChildFixtureRoot(t)
+	for _, name := range []string{"home", "support"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("COMMANDEM_TEST_ADDED_HOME", os.Getenv("COMMANDEM_HOME"))
 	t.Setenv("COMMANDEM_TEST_ADDED_PARENT_HOME", os.Getenv("HOME"))
 	for _, key := range []string{"COMMANDEM_WORKSPACE", "COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "COMMANDEM_EGRESS_SANDBOX", "COMMANDEM_SANDBOX_WRITABLE"} {
