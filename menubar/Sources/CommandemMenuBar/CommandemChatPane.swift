@@ -216,6 +216,11 @@ struct ChatPaneView: View {
     // field -- press Enter to send, no second click (owner request).
     @State var composerFocusNonce = 0
     @State var draftSaveTask: Task<Void, Never>?
+    // The composer's Quick Actions popover (QuickActionsMenu.swift). Lives
+    // here (not local to the button view) so typing "/" at the start of an
+    // empty draft -- handled in composerBox, ChatComposerViews.swift -- can
+    // open it too, the same way a tapped chip bumps composerFocusNonce.
+    @State var quickActionsOpen = false
     // Cheaper-model nudge (composer): a quiet, dismissible chip that appears
     // when the FREE `commandem complexity` estimator judges the draft simpler
     // than the current model/effort. State is pane-local (no shared cross-row

@@ -443,6 +443,20 @@ extension ChatPaneView {
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
+                // Typing "/" as the FIRST character of an empty draft opens
+                // Quick Actions (QuickActionsMenu.swift), the same menu the
+                // ⚡ button below opens -- UNLESS the connected agent already
+                // advertises its own native slash commands, which
+                // ComposerField's existing autocomplete owns (see
+                // QuickActionsSlashTrigger's doc comment for why this steps
+                // aside rather than risk a double-popup).
+                .onChange(of: draft) { old, new in
+                    if QuickActionsSlashTrigger.shouldOpen(
+                        old: old, new: new, nativeSlashCommandsAvailable: !chat.slashCommands.isEmpty) {
+                        draft = ""
+                        quickActionsOpen = true
+                    }
+                }
 
             // One quiet canvas: toolbar spacing, rather than a second border,
             // separates the writing surface from its actions.
@@ -505,6 +519,15 @@ extension ChatPaneView {
     @ViewBuilder func bottomBar(canSend: Bool) -> some View {
         HStack(spacing: 8) {
             attachButton
+            // Quick Actions (QuickActionsMenu.swift): frequent prior
+            // messages, saved templates, runnable scripts, and insertable
+            // context, all fetched lazily when the popover opens (never on
+            // a keystroke). Owner request 2026-10-29.
+            QuickActionsButton(project: project, workingDir: projectWorkingDir,
+                                commandemPath: model.commandemPath,
+                                draft: $draft, composerFocusNonce: $composerFocusNonce,
+                                isPresented: $quickActionsOpen,
+                                onNotice: { model.flash($0) })
             composerCommandControl
             loadoutHeaderControl()
             Spacer(minLength: 8)

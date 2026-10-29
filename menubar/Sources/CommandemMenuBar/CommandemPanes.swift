@@ -1130,6 +1130,12 @@ struct ActionsPaneView: View {
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: Space.md) {
+            // Frequent/saved messages, scripts, and insertable context moved
+            // into the chat composer itself (the ⚡ Quick Actions button, or
+            // "/" on an empty draft) -- owner request 2026-10-29. This tab
+            // stays for dispatch/process-control/agent actions.
+            Text("For frequent messages, saved templates, and quick scripts, use the ⚡ Quick Actions button in the chat composer.")
+                .font(.caption).foregroundStyle(.secondary)
             Text("Dispatch").font(.headline)
             HStack {
                 Button("Open in \(ChatAgentPrefs.label(ChatAgentPrefs.agent(for: project)))") {

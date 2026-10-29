@@ -1569,6 +1569,38 @@ enum Snapshot {
                 Data("commandem-snapshot: rendering \(name)\n".utf8))
         }
 
+        trace("00k-quick-actions-menu")
+        shot("00k-quick-actions-menu", into: dir, size: CGSize(width: 380, height: 420)) {
+            QuickActionsBrowsingView(
+                payload: QuickActionsPayload(
+                    project: "Data Pipeline",
+                    frequent: QuickActionsSection(status: "ok", reason: nil, items: [
+                        QuickFrequentItem(text: "run the full test suite before committing", reason: "asked 4 times", score: 0.9),
+                        QuickFrequentItem(text: "explain why the parser is slow", reason: "recent", score: 0.6),
+                    ]),
+                    saved: QuickActionsSection(status: "ok", reason: nil, items: [
+                        QuickSavedItem(name: "review-diff", title: "Review Uncommitted Changes",
+                                       description: "Review the uncommitted changes for correctness, risk, and missing tests.",
+                                       builtin: true, needsInput: false),
+                        QuickSavedItem(name: "ask-about", title: nil, description: "Ask a focused question about {{input}}.",
+                                       builtin: false, needsInput: true),
+                    ]),
+                    scripts: QuickActionsSection(status: "ok", reason: nil, items: [
+                        QuickScriptItem(id: "check", name: "check", kind: "manifest",
+                                        command: "go test ./...", description: "Run this project's check_command.", outward: false),
+                        QuickScriptItem(id: "deploy", name: "deploy", kind: "manifest",
+                                        command: "./deploy.sh", description: "Run this project's deploy_command (outward-facing; needs --yes).", outward: true),
+                    ]),
+                    context: QuickActionsSection(status: "ok", reason: nil, items: [
+                        QuickContextItem(key: "diff", label: "Uncommitted diff", preview: "+ added a retry\n- removed a stale comment", bytes: 412, truncated: false),
+                        QuickContextItem(key: "failing_checks", label: "Failing checks", preview: "build: compile error", bytes: 21, truncated: false),
+                    ])),
+                isLoading: false, loadError: nil, canSaveDraft: true)
+                .frame(width: 340)
+                .padding(12)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         trace("00c-tray-notification-dot")
         shot("00c-tray-notification-dot", into: dir, size: CGSize(width: 150, height: 54)) {
             HStack(spacing: 22) {
