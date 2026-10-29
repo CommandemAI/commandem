@@ -105,6 +105,15 @@ struct InboxView: View {
     var onOpenProject: ((String) -> Void)? = nil
     // Fixture seam for the snapshot harness (renders without a live fetch).
     var preview: [CommandemInbox.Item]? = nil
+    // embedded: true when hosted as NeedsYouView's Inbox tab (owner decision
+    // 2026-10-28, Option C -- see this workbench's
+    // docs/design-needs-you-view.md). Embedded mode drops this view's own
+    // title header + "Done" button + fixed frame (NeedsYouView supplies
+    // one shared header/close and sizes the pane) but keeps the refresh
+    // control and the entire keyboard-driven, Equatable-row list
+    // unchanged -- the render doctrine's "the inbox... remains row-based,
+    // deliberately not converted" applies exactly as before.
+    var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var items: [CommandemInbox.Item] = []
@@ -113,12 +122,38 @@ struct InboxView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
+            if embedded {
+                embeddedActionBar
+                Divider()
+            } else {
+                header
+                Divider()
+            }
             content
         }
-        .frame(width: 580, height: 480)
+        .frame(width: embedded ? nil : 580, height: embedded ? nil : 480)
+        .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
         .task { await refresh() }
+    }
+
+    private var embeddedActionBar: some View {
+        HStack(spacing: 8) {
+            if !items.isEmpty {
+                Text("\(items.count)")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(Color.secondary.opacity(0.2)))
+            }
+            Spacer()
+            Button {
+                Task { await refresh() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh")
+        }
+        .padding(.horizontal).padding(.vertical, Space.sm)
     }
 
     private var header: some View {

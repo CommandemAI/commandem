@@ -32,8 +32,10 @@ import SwiftUI
 //   - `commandem board --unread`: workspace-scoped cross-project messages; the
 //                                 same durable read state Home displays/clears
 //
-// Hosted as a SUPER-PANE over the panes (CommandemWindow.notificationCenterSuperPane),
-// the same host as Home/Settings -- NOT a modal sheet. Rows are composed EQUATABLE
+// Hosted as the Notifications tab of NeedsYouView (owner decision
+// 2026-10-28, Option C; CommandemWindow.needsYouSuperPane), itself a
+// SUPER-PANE over the panes, the same host as Home/Settings -- NOT a
+// modal sheet. Rows are composed EQUATABLE
 // child structs (the inbox is the deliberate DOCUMENT exception in CLAUDE.md:
 // per-row identity + inline actions ARE the affordance, so it is NOT converted to
 // a TextKit document like the sidebar). The subprocess-backed inbox, board, and
