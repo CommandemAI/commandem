@@ -267,3 +267,120 @@ func TestRolesTaskPrefsCompleteness(t *testing.T) {
 		}
 	}
 }
+
+// TestRolesTheaterFlagPrecedenceAndWrite is theater synergy #5's CLI-level
+// proof: `roles set <role> <binding> --theater <name>` writes the GLOBAL
+// [roles.theater.<name>] table, `roles <pattern>` auto-derives the theater
+// layer when the project belongs to exactly one, an explicit `--theater`
+// always wins, and every disclosed row names its source "theater:<name>"
+// when that layer actually won (roles.ResolveForTheater's own contract).
+func TestRolesTheaterFlagPrecedenceAndWrite(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("COMMANDEM_WORKSPACE", "")
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	run := func(args ...string) string {
+		t.Helper()
+		code, out := execVerb(t, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d: %s", args, code, out)
+		}
+		return out
+	}
+	rolesJSON := func(args ...string) (map[string]roleRow, string) {
+		t.Helper()
+		out := run(append(args, "--json")...)
+		var payload struct {
+			Theater string    `json:"theater"`
+			Roles   []roleRow `json:"roles"`
+		}
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatalf("decode %s: %v", out, err)
+		}
+		byRole := map[string]roleRow{}
+		for _, row := range payload.Roles {
+			byRole[string(row.Role)] = row
+		}
+		return byRole, payload.Theater
+	}
+
+	// Writing the global theater table (no project pattern).
+	run("roles", "set", "worker", "codex/gpt-5", "--theater", "web-presence")
+	var prefs struct {
+		Settings support.Preferences `json:"settings"`
+	}
+	if err := json.Unmarshal([]byte(run("prefs", "--json")), &prefs); err != nil {
+		t.Fatal(err)
+	}
+	if got := prefs.Settings.RolesByTheater["web-presence"]["worker"]; got != "codex/gpt-5" {
+		t.Fatalf("stored theater binding = %q", got)
+	}
+	run("roles", "set", "super", "claude/opus", "--theater", "data-platform")
+
+	// Explicit --theater preview (no project pattern): source discloses
+	// "theater:<name>" exactly when that layer wins, and must not leak
+	// across theater names.
+	rows, theater := rolesJSON("roles", "--theater", "web-presence")
+	if theater != "web-presence" || rows["worker"].Agent != "codex" || rows["worker"].Model != "gpt-5" || rows["worker"].Source != "theater:web-presence" {
+		t.Fatalf("explicit web-presence preview: %+v theater=%q", rows["worker"], theater)
+	}
+	if rows["super"].Source != "default" {
+		t.Fatalf("web-presence must not see data-platform's super binding: %+v", rows["super"])
+	}
+	rows, theater = rolesJSON("roles", "--theater", "data-platform")
+	if theater != "data-platform" || rows["super"].Agent != "claude" || rows["super"].Model != "opus" || rows["super"].Source != "theater:data-platform" {
+		t.Fatalf("explicit data-platform preview: %+v theater=%q", rows["super"], theater)
+	}
+
+	// No --theater, no pattern: unchanged, the theater layer never applies.
+	rows, theater = rolesJSON("roles")
+	if theater != "" || rows["worker"].Source != "default" {
+		t.Fatalf("bare roles must skip the theater layer: %+v theater=%q", rows["worker"], theater)
+	}
+
+	// A project in exactly ONE theater auto-applies it.
+	opWriteProject(t, "single-theater", nil, nil,
+		"[[campaign]]\ntitle = \"Marketing site\"\ntheater = \"web-presence\"\n")
+	rows, theater = rolesJSON("roles", "single-theater")
+	if theater != "web-presence" || rows["worker"].Agent != "codex" || rows["worker"].Source != "theater:web-presence" {
+		t.Fatalf("single-theater auto-apply: %+v theater=%q", rows["worker"], theater)
+	}
+
+	// The project's own manifest override still wins over the auto-applied
+	// theater.
+	run("roles", "set", "worker", "gemini/flash", "single-theater")
+	rows, theater = rolesJSON("roles", "single-theater")
+	if theater != "web-presence" || rows["worker"].Agent != "gemini" || rows["worker"].Source != "manifest" {
+		t.Fatalf("manifest over auto-applied theater: %+v theater=%q", rows["worker"], theater)
+	}
+
+	// A project in TWO theaters refuses ambiguity rather than guessing.
+	opWriteProject(t, "dual-theater", nil, nil,
+		"[[campaign]]\ntitle = \"Marketing site\"\ntheater = \"web-presence\"\n\n"+
+			"[[campaign]]\ntitle = \"Internal data\"\ntheater = \"data-platform\"\n")
+	code, out := execVerb(t, "roles", "dual-theater", "--json")
+	if code == 0 {
+		t.Fatalf("dual-theater project resolved without --theater: %s", out)
+	}
+	if !strings.Contains(out, "web-presence") || !strings.Contains(out, "data-platform") || !strings.Contains(out, "dual-theater") {
+		t.Fatalf("ambiguous-theater refusal did not name the project and both theaters: %s", out)
+	}
+	// An explicit --theater disambiguates even a multi-theater project.
+	rows, theater = rolesJSON("roles", "dual-theater", "--theater", "data-platform")
+	if theater != "data-platform" || rows["super"].Source != "theater:data-platform" {
+		t.Fatalf("explicit --theater on a dual-theater project: %+v theater=%q", rows["super"], theater)
+	}
+
+	// --theater is refused combined with a project pattern on `set` (the
+	// binding is a global table, never per-project) and with `set-task`
+	// (no task-kind-routing counterpart exists for a theater).
+	for _, args := range [][]string{
+		{"roles", "set", "worker", "claude/sonnet", "single-theater", "--theater", "web-presence"},
+		{"roles", "set-task", "plan", "super", "--theater", "web-presence"},
+	} {
+		if code, out := execVerb(t, args...); code == 0 {
+			t.Fatalf("accepted %v: %s", args, out)
+		}
+	}
+}
