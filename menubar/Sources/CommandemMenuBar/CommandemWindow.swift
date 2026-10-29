@@ -2125,10 +2125,20 @@ struct CommandemWindowView: View {
     /// appears ~4s after launch instead of immediately. It re-runs on every
     /// later evaluation instantly (settled latches true once).
     @State private var launchSettled = false
+    // Owner report 2026-10-29 ("the resizable sections like project news --
+    // i drag to resize, then release and it snaps back"): CommandemStream's
+    // snapshot decode is deliberately lossy per project, so a single tick
+    // can omit an otherwise-still-registered project from model.projects.
+    // Without this memo a bare `model.projects.first(where:)` lookup below
+    // flipped to nil on exactly that tick, remounting the companion (a
+    // brand-new ResizableSectionsNativeView starting at its 50/50 default)
+    // until the next snapshot resolved -- the resolution-presence class
+    // PaneResolutionMemo already closes for primaryPaneKey, applied here.
+    @State private var companionResolutionMemo = CompanionResolutionMemo()
 
     private var roadmapCompanionProject: String? {
         guard launchSettled, !roadmapCompanionHidden, let name = selection,
-              let p = model.projects.first(where: { $0.name == name }),
+              let p = companionResolutionMemo.project(selection: name, projects: model.projects),
               !p.workingDir.isEmpty,
               hasCommandemToml(name, p.workingDir),
               // Never DOUBLE the roadmap: with the primary pane already on the

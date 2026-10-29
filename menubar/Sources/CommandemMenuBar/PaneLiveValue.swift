@@ -124,6 +124,61 @@ final class PaneResolutionMemo {
     }
 }
 
+// The SAME resolution-presence class PaneResolutionMemo closes for
+// primaryPaneKey's "resolved" field, applied to the roadmap companion's
+// existence check (owner report 2026-10-29, "the resizable sections like
+// project news -- i drag to resize, then release and it snaps back").
+//
+// THE MECHANISM: roadmapCompanionProject (CommandemWindow.swift) gates the
+// companion -- which hosts the resizable "Project news"/"Roadmap" split --
+// behind `model.projects.first(where: { $0.name == name })`. CommandemStream's
+// snapshot decode is DELIBERATELY LOSSY per project ("Surfaced as a soft
+// error; the good projects still render" -- CommandemStream.swift's
+// StreamSnapshot init): a single project's blob can fail to decode on ONE
+// tick (a transient field glitch, most likely on the very project the user
+// is actively working in, since that is the one with git/check state
+// changing underneath it) and simply be DROPPED from that tick's array,
+// recovering on the next. secondPaneKey folds roadmapCompanionProject's
+// result into its "companion" key component, so that single missed tick
+// flips the key and makes IsolatedHost REASSIGN rootView for the second
+// pane -- a full remount of the companion, including a BRAND NEW
+// ResizableSectionsNativeView that starts at its built-in 50/50 default
+// before its own async store reload resolves. A user who just dragged the
+// news/roadmap divider and glances back a moment later can catch exactly
+// this window: the divider visibly "snaps back" toward the default, before
+// silently self-correcting once the reload completes. This is the same
+// resolution-PRESENCE vector `paneIdentityFields`/`primaryResolutionMemo`
+// already close for the primary and explicit-secondary panes (see
+// CommandemWindow.swift's "phase 46" commentary); the companion's own
+// existence check was never given the same protection.
+//
+// THE FIX: retain the last project actually found for the CURRENT
+// selection, and keep using it when a single tick's lookup misses. A
+// selection change (a different name) clears the retention outright, so a
+// stale snapshot never survives a genuine project switch.
+final class CompanionResolutionMemo {
+    private var retained: CommandemProject?
+
+    /// Pure lookup: `retained` is honored only when it matches `selection`
+    /// (never cross-project), so this can never paper over a genuine switch.
+    /// Unit-pinned without any CommandemWindowView (CompanionResolutionMemoTests).
+    static func resolve(selection: String, projects: [CommandemProject],
+                        retained: CommandemProject?) -> CommandemProject? {
+        if let found = projects.first(where: { $0.name == selection }) { return found }
+        guard let retained, retained.name == selection else { return nil }
+        return retained
+    }
+
+    /// Stateful wrapper for the render path: untracked storage, safe to
+    /// mutate during body evaluation (same discipline as ChatIdentityMemo).
+    func project(selection: String?, projects: [CommandemProject]) -> CommandemProject? {
+        guard let selection else { retained = nil; return nil }
+        let result = Self.resolve(selection: selection, projects: projects, retained: retained)
+        retained = result
+        return result
+    }
+}
+
 struct PaneRoot<Content: View>: View {
     let box: PaneProjectBox
     let initial: CommandemProject

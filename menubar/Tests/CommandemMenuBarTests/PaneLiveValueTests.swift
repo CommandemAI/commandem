@@ -123,4 +123,61 @@ final class PaneLiveValueTests: XCTestCase {
             """)
     }
 
+    // CompanionResolutionMemo: owner report 2026-10-29, "the resizable
+    // sections like project news -- i drag to resize, then release and it
+    // snaps back." CommandemStream's snapshot decode is deliberately LOSSY
+    // per project, so a single tick can genuinely omit an otherwise-still-
+    // registered project from `model.projects` (CommandemStream.swift's
+    // StreamSnapshot init, "the good projects still render"). Without a
+    // memo, roadmapCompanionProject's `model.projects.first(where:)` lookup
+    // flips to nil on exactly that tick -- which remounts the companion
+    // (a brand-new ResizableSectionsNativeView starting at its 50/50
+    // default) until the next snapshot resolves again.
+
+    func testCompanionMemoRetainsLastKnownProjectAcrossATransientMiss() {
+        let alpha = project("alpha")
+        XCTAssertEqual(CompanionResolutionMemo.resolve(
+            selection: "alpha", projects: [alpha, project("beta")], retained: nil)?.name, "alpha",
+            "sanity: a normal lookup resolves without retention")
+        // The SAME tick the owner can hit: a lossy decode drops "alpha" from
+        // THIS snapshot (e.g. its check/git fields hit a transient decode
+        // issue) while "alpha" was the last project actually resolved.
+        XCTAssertEqual(CompanionResolutionMemo.resolve(
+            selection: "alpha", projects: [project("beta")], retained: alpha)?.name, "alpha",
+            "a single-tick lossy-decode omission must not drop the companion -- "
+            + "the bug mechanism this memo exists to close")
+    }
+
+    func testCompanionMemoNeverLeaksARetainedProjectAcrossARealSelectionChange() {
+        let alpha = project("alpha")
+        // Switched to "beta", which genuinely is not (yet, or ever) resolved,
+        // while a stale "alpha" snapshot is still retained from before the
+        // switch. The retained value must never leak across projects.
+        XCTAssertNil(CompanionResolutionMemo.resolve(
+            selection: "beta", projects: [], retained: alpha),
+            "a retained snapshot for a DIFFERENT project must never surface here")
+    }
+
+    func testCompanionMemoFreshResolutionAlwaysWinsOverRetained() {
+        let staleAlpha = project("alpha", checkOK: true)
+        let freshAlpha = project("alpha", checkOK: false)
+        XCTAssertEqual(CompanionResolutionMemo.resolve(
+            selection: "alpha", projects: [freshAlpha], retained: staleAlpha)?.checkOK, false,
+            "a tick that DOES resolve the project must use its current data, never the retained snapshot")
+    }
+
+    func testCompanionMemoStatefulWrapperTracksSelectionAndClearsOnNil() {
+        let memo = CompanionResolutionMemo()
+        let alpha = project("alpha")
+        XCTAssertEqual(memo.project(selection: "alpha", projects: [alpha])?.name, "alpha")
+        // The transient miss, driven through the stateful wrapper exactly as
+        // roadmapCompanionProject calls it every render.
+        XCTAssertEqual(memo.project(selection: "alpha", projects: [])?.name, "alpha",
+                       "the wrapper must retain across its OWN prior successful resolution")
+        XCTAssertNil(memo.project(selection: nil, projects: [alpha]),
+                    "no selection at all must clear retention outright")
+        XCTAssertNil(memo.project(selection: "alpha", projects: []),
+                    "retention cleared by a nil selection must not resurrect on the next call")
+    }
+
 }
