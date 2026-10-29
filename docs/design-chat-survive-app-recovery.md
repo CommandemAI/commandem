@@ -12,9 +12,20 @@ Status, up front, so a reader never has to infer it from prose below:
 | CLI opt-in bridge (`commandem chat --transport unix-v1`) | **Landed, tested.** Off by default; ordinary `commandem chat` is unchanged. |
 | Real-process proof that a live turn survives a forced owner kill | **Landed** (`TestChatTransportActualCLIOriginalSDKTurnSurvivesForcedOwnerLoss`). |
 | Real-process proof that a second, *simultaneously live* owner is refused | **Landed in this lane** (`TestChatTransportSecondOwnerRefusedWhileFirstIsLive`, added below). |
-| Real-process proof that a pending tool approval survives an owner swap | **Not built.** Architecturally plausible (see "Open gap" below), not exercised. |
-| Swift app adoption (`CommandemChat`, `ChatProcessLedger`, `RenderWatch`) | **Not built.** The app still only speaks anonymous-pipe stdio and still kills every orphan on recovery and on next launch. See "Swift follow-up" below for the exact list. |
+| Real-process proof that a pending tool approval survives an owner swap | **Landed.** `TestChatTransportPendingApprovalSurvivesOwnerSwap` and its no-reconnect deny control close the earlier Go proof gap. |
+| Swift app adoption (`CommandemChat`, `ChatProcessLedger`, `RenderWatch`) | **Wired behind a default-off preference.** Host/attach spawning, launch reservation, transport-aware reap exclusion and update-relaunch detach exist. This does not qualify forced-recovery survival: current zero-offset adoption conflicts with the attach bridge's ACK/pruning behavior. |
 | Swift checkpoint actor/store (`ChatReconnectCheckpoint*.swift`) | Built in isolation, explicitly inactive; no transport or reducer wired to it. |
+
+Current source/qualification correction, 2026-10-29: the historical sections
+below describe the earlier Go/design lane and retain its original claims and
+limits. Later lanes built the approval proof and default-off Swift wiring; the
+Mission comments record those increments. A new real-process, fake-provider
+sample now convicts the remaining ACK/cursor mismatch. See
+[the recovery ACK boundary](design-chat-recovery-ack-boundary.md) for exact
+opposed receipts and the dependency plan. Neither the two open parent tasks nor
+the broad Mission is complete, and `commandem.chatTransportEnabled` stays off
+by default. The old "not built" statements below are historical, not a claim
+about the current source tree.
 
 This document supersedes `docs/design-chat-proxy-adoption.md` and
 `docs/design-chat-reconnect-checkpoint.md` as the entry point for Mission
