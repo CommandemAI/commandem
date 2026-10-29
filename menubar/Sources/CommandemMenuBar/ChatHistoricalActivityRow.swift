@@ -12,21 +12,22 @@ struct ChatHistoricalActivityRow: View, Equatable {
     }
 
     var body: some View {
-        let text = ChatHistoryRows.activityText(message)
-        let folded = ChatMessageRow.shouldFold(text)
-        let shown = folded && !expanded ? ChatMessageRow.foldedPreview(text) : text
+        let shown = ChatHistoryRows.activityBody(message, expanded: expanded)
+        let expandable = ChatHistoryRows.activityExpandable(message)
         VStack(alignment: .leading, spacing: 4) {
             Text(ChatHistoryRows.activityTitle(message))
                 .font(.caption.weight(.semibold))
-            Text(shown)
-                .font(.system(size: 11, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if !shown.isEmpty {
+                Text(shown)
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if message.historyReportedError {
                 Text("This source record reports a tool error.")
                     .font(.caption2)
             }
-            if folded {
+            if expandable {
                 Button(expanded ? "Collapse excerpt" : "Expand excerpt", action: onToggleExcerpt)
                     .buttonStyle(.borderless)
                     .font(.caption2)

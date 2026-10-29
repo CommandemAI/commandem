@@ -21,18 +21,18 @@ enum ChatHistoryDocument {
             .font: style.chrome, .foregroundColor: NSColor.secondaryLabelColor,
             .paragraphStyle: paragraph
         ]))
-        let body = ChatHistoryRows.activityText(message)
-        let folded = ChatMessageRow.shouldFold(body)
-        let shown = folded && !expanded ? ChatMessageRow.foldedPreview(body) : body
-        out.append(NSAttributedString(string: shown + "\n", attributes: [
-            .font: style.mono, .foregroundColor: NSColor.secondaryLabelColor
-        ]))
+        let shown = ChatHistoryRows.activityBody(message, expanded: expanded)
+        if !shown.isEmpty {
+            out.append(NSAttributedString(string: shown + "\n", attributes: [
+                .font: style.mono, .foregroundColor: NSColor.secondaryLabelColor
+            ]))
+        }
         if message.historyReportedError {
             out.append(NSAttributedString(string: "This source record reports a tool error.\n", attributes: [
                 .font: style.chrome, .foregroundColor: NSColor.secondaryLabelColor
             ]))
         }
-        if folded {
+        if ChatHistoryRows.activityExpandable(message) {
             out.append(NSAttributedString(string: expanded ? "Collapse excerpt\n" : "Expand excerpt\n", attributes: [
                 .font: style.chrome, .foregroundColor: NSColor.controlAccentColor,
                 .link: TranscriptDoc.linkURL(action: "fold", message: message.id)
