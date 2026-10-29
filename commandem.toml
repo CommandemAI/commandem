@@ -24751,6 +24751,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-29 Go instrument final local acceptance: actual private holder182.399ms/waiter226.356ms (7attempts/6failed realflocks) versus unblocked2.375us wait/1attempt; no historical ownercause claim. Real closed-stderr control then convicted optional trace SIGPIPE13 after durable SetName while trace0 healthy. Narrow one-write platform sink fixed it without global signal changes; exact oldcontrol now botharms return normally. Final announce normal/race identical143PASS+2 helperSKIP, vet0, Linuxcompile-only0; independent reviews. Old27e READY explicitly superseded/not-for-land; native baseline still unrun, slot3 acquired for unchanged baseline only; no delivery or main/push/install hold."
     at = "2026-10-29T20:49:13Z"
 
+
+  [[mission.task]]
+    id = "t-e21fc2ab"
+    title = "Preregister and qualify native mailbox lock observation baseline on unchanged production (trace disabled/enabled, private store)"
+  [[mission.comment]]
+    text = "Native mailbox observation baseline only: owner busy reports have no measured holder attribution. Preserve unchanged NamedAnnounceStore, run one private synthetic pruneHistory method in fresh trace0/trace1 processes; expected trace1 missing-observation RED with trace0 healthy. Root-owned slot3, no runtime treatment or owner-store sample. Baseline runner/prereg retained externally; no native run or result yet."
+    at = "2026-10-29T20:50:10Z"
+  [[mission.comment]]
+    text = "Native instrumentation: unchanged-production private prune baseline qualified both actual storage tests (512 terminal records, one pending payload preserved); disabled trace healthy, enabled expected MAILBOX_LOCK_OBSERVATION_MISSING RED. Both native arms natural exit0/original groups absent; independent baseline grade retained. Reviewed R2 observer applied only in owned slot3, preserving one-shot admission and refusal/storage policy. Candidate not yet run: preflight review caught the external checker misreading per-class XCTest summaries; source-faithful checker controls are being qualified before any candidate native execution. No owner mailbox sampled, no historical holder or reliability fix claimed; source/Release/delivery acceptance pending."
+    at = "2026-10-29T21:16:41Z"
+  [[mission.comment]]
+    text = "Native lock-observation instrument qualified on private source cohort 6a77c4c6: 12 focused methods passed, direct fresh-process trace-disabled/enabled controls both passed, and 43 existing affected methods passed without skips. Ordinary Release build and existing Debug-positive/ARM64 Release-absence gate exited zero. Original wrapper outer2 is retained: Make emitted an exact Go toolchain download notice, accepted only by an independently reviewed separate receipt continuation for local commit preparation. Earlier compile/checker/transport negatives remain recorded. Runtime/test bytes remain frozen; final docs clarify acquisition and close-error limits. Private prune measured about 3.8 seconds of hold, proving possible synthetic long holds, not the owner historical cause. Native source commit, fresh-main requalification, integration and delivery are still pending; no task or reliability Mission is marked done. Evidence: codex-mailbox-lock-timing-20261029."
+    at = "2026-10-29T22:27:36Z"
+
 [[mission]]
   id = "m-ed49b27a"
   title = "Preview themes live in the current workspace with reversible Keep and Cancel"
