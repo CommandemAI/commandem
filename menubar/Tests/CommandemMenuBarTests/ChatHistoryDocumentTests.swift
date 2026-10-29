@@ -34,15 +34,29 @@ final class ChatHistoryDocumentTests: XCTestCase {
     }
 
     func testCallInputIsDisplayedAndCostsItsActualBody() {
+        // 2026-10-29 wall-of-noise fix: the UNEXPANDED document shows only the
+        // one-line summary (the first line of the raw input), never the full
+        // multi-line dump -- that raw dump is what buried the owner's real
+        // messages. The full input stays reachable behind "Expand excerpt".
         var message = activity("tool_call", body: "")
         message.toolName = "ExampleTool"
         message.toolInput = "first line\nsecond line"
-        let result = ChatHistoryDocument.fragment(message, style: style, expanded: false)
-        XCTAssertTrue(result.string.contains("Tool call: ExampleTool (partial history)"))
-        XCTAssertTrue(result.string.contains(message.toolInput))
-        XCTAssertEqual(ChatHistoryDocument.cost(message), message.toolInput.utf8.count + 40)
-        XCTAssertFalse(result.string.contains("✓"))
-        XCTAssertFalse(result.string.contains("Approve"))
+        let folded = ChatHistoryDocument.fragment(message, style: style, expanded: false)
+        XCTAssertTrue(folded.string.contains("Tool call: ExampleTool (partial history)"))
+        XCTAssertTrue(folded.string.contains("first line"))
+        XCTAssertFalse(folded.string.contains("second line"), "the collapsed view shows only the first line")
+        XCTAssertTrue(folded.string.contains("Expand excerpt"))
+        XCTAssertFalse(folded.string.contains("✓"))
+        XCTAssertFalse(folded.string.contains("Approve"))
+        let expanded = ChatHistoryDocument.fragment(message, style: style, expanded: true)
+        XCTAssertTrue(expanded.string.contains(message.toolInput), "expanding reveals the full raw input")
+        XCTAssertTrue(expanded.string.contains("Collapse excerpt"))
+        // Cost tracks what's actually painted by default (the short summary),
+        // not the full raw body -- the document no longer lays out the full
+        // dump unless the user expands it.
+        XCTAssertEqual(ChatHistoryDocument.cost(message),
+            ChatHistoryRows.activityText(message).utf8.count)
+        XCTAssertLessThan(ChatHistoryDocument.cost(message), message.toolInput.utf8.count)
     }
 
     func testOutputErrorStaysSourceEvidenceWithoutCompletionInference() {
