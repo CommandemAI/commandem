@@ -388,6 +388,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. |
 | `--all-accounts` | List sessions across every configured account profile. |
 | `--analyze` | With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities). |
+| `--before` | With --page: opaque continuation returned by the preceding page; omitted loads the recent page. |
 | `--cached` | With --graph --all: return the last compatible Matrix index without scanning providers. |
 | `--capture-status` | Inspect retained Matrix capture metadata without writing; optional project checks its recorder opt-in only. |
 | `--cross-provider` | With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs. |
@@ -403,6 +404,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--ledger` | Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session. |
 | `-n, --limit` | Limit: sessions listed, or turns shown with --view (0 = sensible default). |
 | `--model` | With --analyze: LLM provider (claude|gemini|openai|local|auto). |
+| `--page` | With --view --json --agent codex and an exact --session: load one local display-history page without a model turn. |
 | `--rollback-learning` | Deactivate the learned Matrix scorer; deterministic edges remain intact. |
 | `--same-model` | With --label: pair records the same historical model. |
 | `--score` | With --label: deterministic similarity shown when judged (0..1). |
@@ -588,6 +590,7 @@ Stage an operator note for live chat sessions or durable named tabs; inspect its
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
 | `--tag` | Announce to every project with this tag. |
+| `--theater` | Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist). |
 | `--threshold` | With --when: release only once every reported usage window for that agent is strictly below this percent. |
 | `--to` | Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry). |
 | `--when` | With --to @name: hold the note until this agent's own usage frees up, e.g. "codex-available" (claude|codex). Never delivered until then. |
@@ -680,7 +683,7 @@ Run the pre-deploy readiness gate (git clean, tests, health), then the project's
 | `--skip-tests` | Skip the check_command (tests) gate. |
 | `--yes` | Skip the confirmation prompt. |
 
-### `commandem exec [--all|--group G|--tag T] "<command>"`
+### `commandem exec [--all|--group G|--tag T|--theater N] "<command>"`
 
 Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> "<cmd>"`.
 
@@ -692,6 +695,7 @@ Run a shell command across projects in parallel and aggregate the output (the cr
 | `--json` | Emit per-project results as JSON. |
 | `--projects` | Run in this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here). |
 | `--tag` | Run in every project with this tag. |
+| `--theater` | Run in every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist). |
 | `--yes` | Skip the multi-project confirmation. |
 
 ### `commandem next`
@@ -1261,7 +1265,7 @@ Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERAT
 
 ### `commandem orchestrate [flags] <pattern> --task "..." --task "..."`
 
-Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
+Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.
 
 | flag | meaning |
 |---|---|
@@ -1289,6 +1293,7 @@ Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolat
 | `--role` | Task role (super|worker|research|trivial); overrides complexity demotion. |
 | `--tag` | Cross-project: broadcast --goal to every project with this tag. |
 | `--task` | A sub-task to run (repeatable; at least 2). Each runs in its own worktree. |
+| `--theater` | Cross-project: broadcast --goal to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist). |
 | `--verify` | Per-sub-task gate on AUTOPILOT_DONE (e.g. "go test ./..."). |
 | `--wait-quota` | This dispatch only: park workers for a known quota reset, up to this duration. |
 | `--yes` | Skip the confirmation prompt (it is autonomous + auto-approving). |
@@ -1531,6 +1536,7 @@ Post a note to another project on the message board (pull-based; never triggers 
 | `--from` | Sender project (default: the project the cwd is in, else you). |
 | `--kind` | Message kind: note|handoff|status. |
 | `--reply-to` | Record an explicit reply to this retained board message ID. |
+| `--theater` | Post to every project whose commandem.toml declares a Campaign in this theater (no recipient positional in this mode: `tell --theater <name> "<message>"`; each member gets its own ordinary post, never `tell all`; unknown theater is refused, naming the ones that exist). |
 
 ### `commandem transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]`
 
@@ -1815,6 +1821,7 @@ Reusable prompt library: render a curated/your-own template with project context
 | `--submitter` | With publish: your name/handle for provenance (used only when --anonymous or no GitHub app is set; otherwise the registry derives a verified GitHub login). |
 | `--tag` | With run: broadcast across projects carrying the tag. |
 | `--text` | With add: the template text inline. |
+| `--theater` | With run: broadcast across every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist). |
 | `--var` | With run: a key=value substitution (repeatable). |
 | `--verify` | With run --all/--group/--tag: gate completion on this check passing. |
 | `--yes` | With install: skip the confirmation prompt. |
@@ -1999,6 +2006,7 @@ Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/st
 | `--output` | With export: write the workspace bundle to this file (else stdout). |
 | `--scope-memory` | With new: scope recall/memory reads to this workspace's members (opt-in isolation). |
 | `--smartgroup` | With new: an expression defining dynamic membership (e.g. "tag:client and dirty"). |
+| `--theater` | With new: define membership by a registry theater (live, via registry.ProjectsInTheater; mutually exclusive with --smartgroup). |
 
 ## Channels & servers
 
