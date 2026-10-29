@@ -1433,7 +1433,31 @@ struct ChatPaneView: View {
                     // boundary (not per scroll tick), and the token bump scrolls
                     // to the newest message. Restores the pill the SwiftUI
                     // transcript had before the 229x document conversion.
-                    onScrolledUpChanged: { chatScrolledUp = $0 },
+                    // DEFERRED on purpose (convicted 2026-10-28): this callback
+                    // can fire SYNCHRONOUSLY from inside updateNSView (its own
+                    // tail call to reportScrolledUp, and scrollToLatest's
+                    // direct call) and from an NSView bounds-changed
+                    // notification posted during the hosting view's own AppKit
+                    // layout pass -- both "during a view update" from SwiftUI's
+                    // perspective. Writing @State there triggers SwiftUI's own
+                    // "Modifying state during view update, this will cause
+                    // undefined behavior" warning, and the practical effect
+                    // (reproduced live: a real on-screen scroll away from the
+                    // bottom, and in ChatJumpPillPaneWiringTests hosting the
+                    // real pane) is that the write never reaches a subsequent
+                    // render -- chatScrolledUp keeps reading false forever,
+                    // which is why the pill "isn't appearing consistently".
+                    // Hopping to the next run-loop tick moves the write
+                    // outside any in-flight update, same as the documented fix
+                    // for this exact SwiftUI warning. Still at most one flip
+                    // per scroll-boundary crossing (Coordinator.reportScrolledUp
+                    // only calls back on an actual up/down transition), so
+                    // this adds no new per-scroll-tick cost.
+                    onScrolledUpChanged: { v in
+                        DispatchQueue.main.async {
+                            chatScrolledUp = v
+                        }
+                    },
                     scrollToLatestToken: chatJumpToken,
                     agentName: ChatAgentPrefs.label(chatAgent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1471,6 +1495,11 @@ struct ChatPaneView: View {
                             }
                             .buttonStyle(.plain)
                             .help("Jump to the latest message")
+                            // Explicit label (not just .help's tooltip/AX-help
+                            // text) so VoiceOver announces it and so this
+                            // control is reliably discoverable in tests --
+                            // the icon alone (chevron.down) carries no label.
+                            .accessibilityLabel("Jump to the latest message")
                             .padding(Space.md)
                             .transition(.opacity)
                         }
