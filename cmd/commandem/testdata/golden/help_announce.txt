@@ -63,23 +63,24 @@ Available Commands:
   release-deferred Check every held `--when` note's gate and release the ready ones into the named mailbox.
 
 Flags:
-      --all               Announce to every registered project (in the active workspace).
-      --draft             Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
-      --dry-run           List the target projects; stage nothing.
-      --from string       Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.
-      --group string      Announce to every project in this group.
-  -h, --help              help for announce
-      --history           Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.
-      --json              Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).
-      --lanes             Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.
-  -n, --n int             With --history: maximum recent outcomes (0 = all). (default 20)
-      --options string    Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
-      --projects string   Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
-      --tag string        Announce to every project with this tag.
-      --theater string    Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
-      --threshold float   With --when: release only once every reported usage window for that agent is strictly below this percent. (default 95)
-      --to string         Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).
-      --when string       With --to @name: hold the note until this agent's own usage frees up, e.g. "codex-available" (claude|codex). Never delivered until then.
-      --yes               Skip the cost/blast-radius confirmation.
+      --all                      Announce to every registered project (in the active workspace).
+      --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
+      --dry-run                  List the target projects; stage nothing.
+      --from string              Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.
+      --group string             Announce to every project in this group.
+  -h, --help                     help for announce
+      --history                  Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.
+      --idempotency-key string   With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.
+      --json                     Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).
+      --lanes                    Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.
+  -n, --n int                    With --history: maximum recent outcomes (0 = all). (default 20)
+      --options string           Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
+      --projects string          Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
+      --tag string               Announce to every project with this tag.
+      --theater string           Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
+      --threshold float          With --when: release only once every reported usage window for that agent is strictly below this percent. (default 95)
+      --to string                Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).
+      --when string              With --to @name: hold the note until this agent's own usage frees up, e.g. "codex-available" (claude|codex). Never delivered until then.
+      --yes                      Skip the cost/blast-radius confirmation.
 
 Use "commandem announce [command] --help" for more information about a command.
