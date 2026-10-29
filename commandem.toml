@@ -21934,6 +21934,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "P4 synergy #2: Theater progress rollup on roadmap/week (claude-th-progress) -- internal/roadmap.TheaterRollup(Options)/TheaterRollupWithOptions groups the existing per-project RollupWithOptions rows + registry.ProjectCampaigns by registry.TheaterOfProject; additive theater_progress field on commandem roadmap --json and commandem week --json (weekCollectors.theaterProgress, optional like experiments)."
     done = true
 
+  [[mission.task]]
+    id = "t-d484fe94"
+    title = "Synergy #1 (2026-10-29 theater-synergies survey): theater as a workspace -- a workspace can be defined by registry.ProjectsInTheater, scoping every surface (status/sidebar/stream/broadcast verbs) to the theater's live members via the existing snapshot.Fetch -> workspace.FilterProjects seam. Shipped: Workspace.Theater field, Create validation (mutual exclusion with Smartgroup, unknown-theater refusal naming known theaters), live (never snapshotted) resolution in FilterProjects/MemberNames/MemberNamesReadOnly, workspace new/use/ls disclosure of the live member set (including an explicitly disclosed empty theater). Unit tests in internal/workspace/theater_test.go; e2e in test/e2e/workspace_theater_test.go."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
