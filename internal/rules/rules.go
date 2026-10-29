@@ -384,8 +384,8 @@ func Urgency(p project.Project) int {
 		return 72 // configured project ceiling reached; intervene before provider quota
 	case phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.AwaitingContextReview):
 		return 70 // an agent plan awaiting your approval
-	case phaseIs(p, agents.Killed):
-		return 65 // a killed run to review
+	case killedNeedsAttention(p):
+		return 65 // a killed run to review (aged out past KilledAttentionMaxAge)
 	case reviewRequested(p):
 		return 60 // a PR requesting your review
 	case budgetWarning(p):
@@ -538,6 +538,35 @@ func phaseIs(p project.Project, phases ...agents.Phase) bool {
 	return false
 }
 
+// KilledAttentionMaxAge is how long a killed agent run stays in the
+// attention bucket (and so in status/the sidebar/Home/stream, plus
+// Suggest/SuggestAction/Urgency's own agents.Killed branches, which this
+// package only reaches for a project baseBucket already decided needs
+// attention). It is the SAME window `commandem inbox` already applies to a
+// killed run's EndedAt (cmd/commandem/inbox.go's reviewQueueDefaultCutoff,
+// which now reuses this constant directly rather than re-declaring its own
+// 48h) -- reused here, not re-derived, because the asymmetry between the
+// two was exactly the bug: a 2026-10-29 demo-readiness audit found two
+// killed runs 16-18 days old still headlining "Needs attention" on status/
+// the sidebar/Home/Notification Center while `inbox --json` correctly
+// showed 0, because this bucket never aged them out at all.
+const KilledAttentionMaxAge = 48 * time.Hour
+
+// killedNeedsAttention reports whether a killed-phase project is still
+// recent enough to need a look (see KilledAttentionMaxAge). An unknown
+// timestamp (p.Agent.UpdatedAt zero -- older state predating the field, or
+// a source that never stamped it) stays visible rather than silently
+// aging out: unknown must never read as "resolved".
+func killedNeedsAttention(p project.Project) bool {
+	if !phaseIs(p, agents.Killed) {
+		return false
+	}
+	if p.Agent == nil || p.Agent.UpdatedAt.IsZero() {
+		return true
+	}
+	return time.Since(p.Agent.UpdatedAt) < KilledAttentionMaxAge
+}
+
 // The attention-condition predicates. Each was inlined (identically) in
 // BOTH baseBucket and Suggest -- the "decide-and-explain computed twice"
 // smell. Named here once so the (error-prone) multi-clause checks live in a
@@ -660,8 +689,15 @@ func baseBucket(p project.Project) string {
 	}
 	// agent signal: a plan you asked for (ask) or the runner produced
 	// is waiting on your approve — among the most actionable states.
-	// A killed run also needs you (review the partial diff).
-	if phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.AwaitingContextReview, agents.Killed) {
+	if phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.AwaitingContextReview) {
+		return BucketAttention
+	}
+	// A killed run also needs you (review the partial diff) -- but only
+	// while it's recent. See killedNeedsAttention's doc comment: this ages
+	// out on the SAME window `commandem inbox` already applies, which this
+	// bucket previously never mirrored (a killed run stayed in attention/
+	// status/the sidebar/Home forever).
+	if killedNeedsAttention(p) {
 		return BucketAttention
 	}
 	// An agent workbench with commits to land needs the user regardless of
@@ -757,7 +793,7 @@ func Suggest(p project.Project) string {
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
 		return fmt.Sprintf("review the agent plan, then `commandem approve %s`", p.Name)
 	}
-	if phaseIs(p, agents.Killed) {
+	if killedNeedsAttention(p) {
 		return fmt.Sprintf("agent run was killed - review the partial diff in %s", p.Name)
 	}
 	if reviewRequested(p) {
@@ -898,7 +934,7 @@ func SuggestAction(p project.Project) contract.SuggestionAction {
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
 		return contract.SuggestionAction{Kind: SuggestActionApprove, Ref: p.Name, Label: "Approve plan"}
 	}
-	if phaseIs(p, agents.Killed) {
+	if killedNeedsAttention(p) {
 		return contract.SuggestionAction{Kind: SuggestActionReview, Ref: p.Name, Label: "Review killed run"}
 	}
 	if reviewRequested(p) {
