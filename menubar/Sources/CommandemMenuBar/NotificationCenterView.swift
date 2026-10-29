@@ -1242,9 +1242,10 @@ struct NotificationCenterView: View {
     static func directiveSyncItem(outOfDateCount: Int) -> NotifItem? {
         guard outOfDateCount > 0 else { return nil }
         let plural = outOfDateCount == 1 ? "project" : "projects"
+        let verb = outOfDateCount == 1 ? "needs" : "need"
         return NotifItem(
             id: "directive_sync", kind: .directiveSync, urgency: urgencyDirectiveSync,
-            project: "", title: "\(outOfDateCount) \(plural) need the latest directives",
+            project: "", title: "\(outOfDateCount) \(plural) \(verb) the latest directives",
             detail: "Your standing directives changed.", age: "", ref: "directive_sync",
             url: nil, node: nil, pattern: nil,
             revision: "count:\(outOfDateCount)")
