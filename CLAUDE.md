@@ -1532,8 +1532,9 @@ section above or in `commandem <verb> -h`.
   conductor P4 cross-project moat; `internal/memory`). FLEET-WIDE BY
   DEFAULT, but `recall_scope` (D10, 2026-10-15) makes that a preference --
   see "How commandem recall scope works" below; `recall --scope
-  fleet|project|project+general` is the per-call override, and a result
-  always states which scope applied and why; `tell` POST a note
+  fleet|project|project+general|theater|theater:<name>` is the per-call
+  override, and a result always states which scope applied and why;
+  `tell` POST a note
   to the cross-project message board -- `tell <project|all> "<msg>"`, sender
   inferred from the cwd's project (or `--from`), `--kind note|handoff|
   status`; pull-based (the recipient reads it via `board`, it never starts
@@ -2173,17 +2174,29 @@ made that default a **preference** instead of a hardcoded behavior, with a
 disclosed precedence chain and a privacy opt-out, both measured against
 `internal/ctxeval`'s retrieval-quality corpus (`docs/retrieval-quality.md`).
 
-**Three named scopes** (`internal/memory.Scope`): `fleet` (every project,
+**Four named scopes** (`internal/memory.Scope`): `fleet` (every project,
 the default), `project` (the caller's own project only), `project+general`
 (the caller's own project plus untagged/"general" lessons — entries with no
-`Project` at all). `internal/memory.SearchScoped` is the shared primitive
-every surface funnels through.
+`Project` at all), and `theater` (theater synergy #4, 2026-10-29: every
+project sharing a cross-project THEATER, `registry.Campaign.Theater`, with
+the caller — bare `theater` derives the allowed-project set from the
+caller's OWN theater membership, unioned across every theater it belongs
+to when more than one; an explicit `theater:<name>` names one directly,
+independent of the caller's own membership). `internal/memory.SearchScoped`
+(and, for `theater`, the allowed-project-set-aware
+`internal/memory.SearchScopedInSet`) is the shared primitive every surface
+funnels through.
 
 **Precedence (highest first):**
 
 1. An explicit **per-call override** — `recall --scope fleet|project|
-   project+general` on the CLI. An invalid value here is a real error (a
-   typo in a flag you just typed should be loud).
+   project+general|theater|theater:<name>` on the CLI. An invalid value
+   here is a real error (a typo in a flag you just typed should be loud) —
+   EXCEPT an explicit `theater:<name>` naming a theater the registry has
+   never heard of is likewise a loud error (the same "typo should be loud"
+   rule), while the SAME unresolvable name reached via the `recall_scope`
+   PREFERENCE instead degrades to fleet (a stale config value must never
+   hard-fail recall).
 2. An **agent definition's own declared project scope** — on the MCP
    surface, a `commandem mcp --projects <names>` restriction (compiled from
    a `commandem.agent`'s `[[mcp_servers]].projects`, see
@@ -2199,9 +2212,12 @@ every surface funnels through.
    looking at.
 4. **Built-in default: `fleet`.**
 
-A `project`/`project+general` scope with no determinable caller project
-(e.g. `commandem recall` run outside any registered repo) **degrades to
-`fleet`**, disclosed in the reason — never a silent empty result. The
+A `project`/`project+general`/bare `theater` scope with no determinable
+caller project (e.g. `commandem recall` run outside any registered repo)
+**degrades to `fleet`**, disclosed in the reason — never a silent empty
+result. A caller project that resolves but belongs to NO theater at all
+degrades the same way, equally disclosed (an explicit `theater:<name>` has
+no such case — it never depends on the caller's own membership). The
 caller project is inferred from cwd the same way `commandem tell` infers
 its sender (`projectForCwdName`).
 
@@ -2218,7 +2234,10 @@ has no pre-existing project-set clamp to lean on the way MCP does).
 **Self-describing output** (every recall result states which scope applied
 and why): the CLI prints `commandem: recall scope: <scope> (<reason>)` to
 stderr and nests a `"scope":{"scope":...,"project":...,"reason":...}` object
-in `--json`; the MCP tool adds `scope`/`scope_reason` to its JSON result.
+in `--json`; under `theater` scope that object additionally carries
+`"theaters":[...]` — the actual theater name(s) the resolution matched
+(disclosed as a union, never collapsed to one, when the caller belongs to
+more than one). The MCP tool adds `scope`/`scope_reason` to its JSON result.
 
 ## How the macOS menubar shell works
 
