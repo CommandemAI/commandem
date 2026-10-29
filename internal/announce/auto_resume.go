@@ -135,7 +135,7 @@ func AutoResumeID(spec AutoResumeSpec) string {
 	return "auto-" + hex.EncodeToString(sum[:16])
 }
 
-func ensureAutoName(s AutoResumeSpec, now time.Time) (NameBinding, error) {
+func ensureAutoName(s AutoResumeSpec, now time.Time, trace *mailboxLockTrace) (NameBinding, error) {
 	bindings, err := ListNames()
 	if err != nil {
 		return NameBinding{}, err
@@ -145,12 +145,22 @@ func ensureAutoName(s AutoResumeSpec, now time.Time) (NameBinding, error) {
 			return b, nil
 		}
 	}
-	return SetName(NameBinding{Name: "auto-" + autoHash(s.Project, s.PreferenceKey), Project: s.Project, PreferenceKey: s.PreferenceKey, CreatedAt: now})
+	return setNameWithTrace(NameBinding{Name: "auto-" + autoHash(s.Project, s.PreferenceKey), Project: s.Project, PreferenceKey: s.PreferenceKey, CreatedAt: now}, trace)
 }
 
 // autoMailboxLock shares the existing nofollow, private-directory contract.
 // When both locks are needed, the only order is deferred then named.
 func autoMailboxLock(dir string) (func(), error) {
+	trace := newMailboxLockTrace()
+	release, err := autoMailboxLockScoped(dir, mailboxLockScope{}, trace)
+	if err != nil {
+		trace.flush()
+		return nil, err
+	}
+	return func() { release(); trace.flush() }, nil
+}
+
+func autoMailboxLockScoped(dir string, scope mailboxLockScope, trace *mailboxLockTrace) (func(), error) {
 	if dir == "" {
 		return nil, errors.New("announce: support directory unavailable")
 	}
@@ -161,7 +171,7 @@ func autoMailboxLock(dir string) (func(), error) {
 	if err != nil || !namedDirectorySafe(info) {
 		return nil, errors.New("announce: automatic resume store is not a private owned directory")
 	}
-	return namedLock(filepath.Join(dir, ".mailbox.lck"))
+	return namedLockScoped(filepath.Join(dir, ".mailbox.lck"), scope, trace)
 }
 
 func writeAutoJSON(dir, id string, value any, limit int) error {
@@ -181,6 +191,8 @@ func writeAutoJSON(dir, id string, value any, limit int) error {
 // No raw user goal is accepted or persisted; only the bounded assistant tail
 // selects the existing continuation template.
 func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (DeferredRecord, error) {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
 	if err := autoResumeContext(); err != nil {
 		return DeferredRecord{}, err
 	}
@@ -192,7 +204,7 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 	if now.IsZero() || spec.Binding.RejectedAt.After(now.Add(GateClockSkew)) || !spec.Binding.ResetAt.Before(now.Add(DeferredTTL)) {
 		return DeferredRecord{}, errors.New("announce: automatic resume rejection/reset is outside its delivery window")
 	}
-	unlock, err := autoMailboxLock(DeferredDir())
+	unlock, err := autoMailboxLockScoped(DeferredDir(), mailboxLockScope{mailboxLockStoreDeferred, mailboxLockStageAutoResume}, trace)
 	if err != nil {
 		return DeferredRecord{}, err
 	}
@@ -202,7 +214,7 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 		return DeferredRecord{}, err
 	}
 	// Named reads/writes use the second lock; the native claim must use it too.
-	namedUnlock, err := autoMailboxLock(NamedDir())
+	namedUnlock, err := autoMailboxLockScoped(NamedDir(), mailboxLockScope{mailboxLockStoreNamed, mailboxLockStageAutoResume}, trace)
 	if err != nil {
 		return DeferredRecord{}, err
 	}
@@ -290,7 +302,7 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 	if len(records) >= MaxDeferredRecords || stored >= MaxDeferredStored {
 		return DeferredRecord{}, errors.New("announce: deferred mailbox capacity reached")
 	}
-	binding, err := ensureAutoName(spec, now)
+	binding, err := ensureAutoName(spec, now, trace)
 	if err != nil {
 		return DeferredRecord{}, err
 	}
@@ -453,10 +465,12 @@ func CheckAutoResume(ctx context.Context, id string, spec AutoResumeSpec, reader
 // ReleaseAutoResume rechecks one exact ID/spec, then uses the shared named
 // insertion helper. It never starts a process or writes to a chat pipe.
 func ReleaseAutoResume(ctx context.Context, id string, spec AutoResumeSpec, reader GateReader, now time.Time) (AutoResumeCheck, error) {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
 	if err := autoResumeContext(); err != nil {
 		return AutoResumeCheck{}, err
 	}
-	unlock, err := autoMailboxLock(DeferredDir())
+	unlock, err := autoMailboxLockScoped(DeferredDir(), mailboxLockScope{mailboxLockStoreDeferred, mailboxLockReleaseAutoResume}, trace)
 	if err != nil {
 		return AutoResumeCheck{}, err
 	}
@@ -473,7 +487,7 @@ func ReleaseAutoResume(ctx context.Context, id string, spec AutoResumeSpec, read
 	if !check.Ready {
 		return check, nil
 	}
-	namedUnlock, err := autoMailboxLock(NamedDir())
+	namedUnlock, err := autoMailboxLockScoped(NamedDir(), mailboxLockScope{mailboxLockStoreNamed, mailboxLockReleaseAutoResume}, trace)
 	if err != nil {
 		return check, err
 	}
@@ -529,10 +543,12 @@ func ReleaseAutoResume(ctx context.Context, id string, spec AutoResumeSpec, read
 // delivered wins and cancellation truthfully refuses. Named is written first
 // so an interrupted cancellation cannot leave a dispatchable note behind.
 func CancelAutoResume(id string, spec AutoResumeSpec, now time.Time) error {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
 	if err := autoResumeContext(); err != nil {
 		return err
 	}
-	unlock, err := autoMailboxLock(DeferredDir())
+	unlock, err := autoMailboxLockScoped(DeferredDir(), mailboxLockScope{mailboxLockStoreDeferred, mailboxLockCancelAutoResume}, trace)
 	if err != nil {
 		return err
 	}
@@ -564,7 +580,7 @@ func CancelAutoResume(id string, spec AutoResumeSpec, now time.Time) error {
 			return errors.New("announce: automatic resume is already resolved")
 		}
 	}
-	namedUnlock, err := autoMailboxLock(NamedDir())
+	namedUnlock, err := autoMailboxLockScoped(NamedDir(), mailboxLockScope{mailboxLockStoreNamed, mailboxLockCancelAutoResume}, trace)
 	if err != nil {
 		return err
 	}
@@ -612,7 +628,7 @@ func CancelAutoResume(id string, spec AutoResumeSpec, now time.Time) error {
 			return errors.New("announce: deferred mailbox capacity reached")
 		}
 		if d.Name == "" {
-			binding, err := ensureAutoName(spec, now)
+			binding, err := ensureAutoName(spec, now, trace)
 			if err != nil {
 				return err
 			}
