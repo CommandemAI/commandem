@@ -198,3 +198,182 @@ checks.
 ```
 
 Private pre-rebase artifact verification subsequently completed all six phases with expected exits `0/0/2/1/0/0`. Both ordinary builds completed, each deliberately leaking compiled control was rejected, and the actual Release passed canonical-driver and limit-debug-seam absence checks. Independent raw/source/process review accepted the artifacts without executing or installing them. These receipts remain scoped to this pre-rebase composition; the combined history source and installed runtime remain pending.
+
+## Combined-source checkpoint after the history rebase
+
+The preceding content, including its JSON status block, is retained as the
+earlier checkpoint. Its pending delivery and old-tree qualification limits are
+historical statements, not acceptance of the later combined tree. Original
+four-class R1/R2 invalid runs, the failed affected350R1 run and their raw evidence
+remain unchanged. The historical incident’s exact sender/callback remains
+unknown.
+
+A private rebase combined the reviewed automatic-turn changes with the current
+history implementation at source commit
+`494155d6146ecf560b488cb53aa5f5a1f599fe62`, over main `9a6f2362`.
+Source-preservation review retained both automatic provenance and peer history
+metadata: held/local projection, readiness ordering and source cache keys were
+reviewed together. Existing runtime guards, exact original payload checks and
+permission boundaries were preserved. The following new selected runs were
+independently accepted on that coherent committed source:
+
+| Selected cohort | Actual result | Run elapsed seconds | Scope |
+| --- | --- | --- | --- |
+| Cache identity opposites | 2 passed | 330.293 | Reason/replay grouping identity and peer source-revision/flag cache identity |
+| Existing history replay hooks | 12 passed | 5.210 | Nil-process ready sealing, owned-held/local projection and malformed/privacy/identity/revocation opposites |
+| Eleven-method receiver sample | 11 passed | 36.432 | Existing private receiver and state predicates on the merged source |
+| Four-class matching | 37 passed | 137.684 | Exact runtime predicates and four fresh row/document light/dark component captures |
+| Affected regression | 350 passed | 36.163 | The unchanged selected affected cohort |
+
+There were no failures or skips in these accepted cohorts. Counts are per cohort
+and can overlap. The elapsed values are observed run durations, including build
+work where present; they are not product-latency measurements. Root and an
+independent reviewer inspected all four new original component images. The
+37-method build criterion retained ordinary build completion plus the current
+source-bound XCTest artifact observed after the accepted eleven-method sample,
+without forcing a fresh compile.
+
+History hooks run before that eleven-method artifact observation, so their
+separate build does not substitute for or invalidate the later artifact binding.
+Their private suites and journal override are installed before controller
+construction; source UUIDs and fake executable files are owned fixture inputs.
+They exercise existing controller replay/projection paths without launching a
+provider or a normal App session. They do not establish continuous viewport
+paging, physical scrolling or live vendor history behavior.
+
+**Private-source Release checkpoint:** the actual six-phase gate for
+`494155d6146ecf560b488cb53aa5f5a1f599fe62` completed and was independently
+accepted. Debug and Release ordinary builds exited 0. The compiled driver-leak
+negative exited 2 at the canonical namespace gate and 1 at the four-seam gate;
+both actual Release checks exited 0. The phase exit sequence was
+`0, 0, 2, 1, 0, 0`. These are bounded artifact namespace and defined-symbol
+checks, including the delivered negative controls; they do not execute the built
+App or certify private scenario behavior by themselves. Each original process
+group joined naturally and was absent afterward; escaped descendants remain
+outside the observer's coverage.
+
+This acceptance belongs to the private source **494 only**. Main advanced after
+its rebase base, and the coordinator's final Jump and NeedsYou revisions are
+still pending. A future merged source, its artifacts, handbook pins and delivery
+remain **UNQUALIFIED** until their own reviewed source identity and actual gates.
+No private494 receipt can be substituted for that later acceptance.
+
+The full Swift suite remains **UNQUALIFIED** under the standing focused-plus-
+affected exception for the independently recorded SharedWindowReuse/AppKit
+window-identity blocker. These selected source/component checks do not certify a
+live provider, mounted whole-window behavior, installed runtime, OS containment
+or the historical incident’s exact trigger. Installation and the ordinary push
+remain pending until their own actual delivery receipts. The disconnected-EOF
+follow-up remains pending and the broad Mission remains active.
+
+```json
+{
+  "checkpoint": "combined_committed_source_494155d6146ecf560b488cb53aa5f5a1f599fe62",
+  "cache_two": "2 passed; independently accepted",
+  "history_hooks": "12 passed; independently accepted",
+  "eleven_method_sample": "11 passed; independently accepted",
+  "matching_four_classes": "37 passed; independently accepted",
+  "fresh_component_originals": "four originals accepted by root and independent review",
+  "affected_cohort": "350 passed; independently accepted",
+  "release_six_phase": "PRIVATE494 accepted: phase exits 0,0,2,1,0,0; artifact/source scope only",
+  "release_result_sha256": "e9c6626fcf9a060dea3202b13c17fe46d1adbe94ca7e0e60d449e74fb5a8484d",
+  "release_independent_review_sha256": "451fbb676e12dac706dbb03ab393e1c082ce479e6be244c7e050e9b2a04f1368",
+  "future_final_merged_source": "UNQUALIFIED; coordinator final SHA and new acceptance pending",
+  "full_swift_suite": "UNQUALIFIED; standing SharedWindowReuse focused-plus-affected exception",
+  "installation": "PENDING actual delivery receipt",
+  "ordinary_push": "PENDING actual full-Go/remote receipt",
+  "historical_sender_callback": "UNKNOWN",
+  "original_negative_runs": "retained without regrade"
+}
+```
+
+## Final-main rebase checkpoint — selected source and Release accepted
+
+This is a separate checkpoint on private source
+`6d2ad861c56c9c219af189f387ad975955aa47d9`, rebased over the coordinator's
+released main `c5df208bc9735784749828ad69efcf5d94224ded`. The preceding private494
+checkpoint and all original negative or invalid runs remain historical evidence;
+none is substituted for acceptance of this later source.
+
+Independent source review found the full peer tree outside the nineteen owned
+paths unchanged, all owned added/removed lines preserved, and an exact
+identity-aware roadmap union. The final selected cohorts are 50 matching methods
+and 413 affected methods. The latter retains the original 350, two later-result
+error/quota guards, sixty notice controls and the real-pane jump-pill control.
+The cohorts are disjoint. All eleven legacy method bodies remain byte-exact;
+their categorical criteria must also pass across the two actual cohort logs.
+
+The actual matching run passed all 50 methods in 323.826 seconds, including
+ordinary build completion and the existing payload, overflow, cancellation,
+manual-opposite and capture predicates. A fresh test compile was observed; it
+was not forced. Its current XCTest artifact was captured after the passing
+checks in the same FIFO turn. The artifact receipt precedes final RESULT and
+binds its exact anticipated JSON hash. This is the prospectively reviewed new
+initial-build criterion, not the older eleven-before-thirty-seven prerequisite.
+The root reviewer inspected all four new original light/dark row/document images.
+Independent raw/source review and original-pixel review accepted this current
+matching result, and the root accepted the corresponding four-original
+aggregate. Runtime capture completeness alone was not used to accept pixels.
+
+The actual affected run passed all 413 methods in 37.940 seconds with no
+failures or skips. The retained legacy-eleven grader accepted all eleven exact
+methods across the two disjoint actual cohorts: 22 start/pass case records,
+completed/idle cases at generation one with zero frames, in-flight retry at
+generation two with two frames and no-seed retry true, and exactly one
+cancelled-zero/ready-two-frame witness. No assertion error or malformed fact
+was accepted. The independent affected review confirmed the exact IDs and all
+of those criteria.
+
+The current-source Release gate was also independently accepted. Ordinary
+Debug and Release builds exited 0 (5.525 and 256.679 seconds). The compiled
+leaking control exited 2 at the canonical namespace gate and 1 at the four-seam
+gate; the corresponding actual Release gates both exited 0. The six-phase exit
+sequence was `0, 0, 2, 1, 0, 0`. Original process groups joined naturally and were
+absent afterward; escaped descendants remain outside the observer's coverage.
+These are bounded source/artifact namespace and defined-symbol checks, not
+execution of the installed App.
+
+**Still pending:** installation and the ordinary full-Go push require their own
+actual delivery receipts. Selected cohort and build durations above are observed
+run times, not product-latency measurements. This checkpoint qualifies source
+`6d2ad861c56c9c219af189f387ad975955aa47d9`; any later runtime composition needs its
+own source-preservation and applicable validation proof. Pure docs/roadmap
+followthrough must retain the verified runtime bytes and does not itself prove
+delivery.
+
+The full Swift suite remains **UNQUALIFIED** under the standing focused-plus-
+affected SharedWindowReuse/AppKit exception. Selected component/source checks do
+not certify a live provider, physical input, whole-window behavior, installed
+runtime or OS containment. The historical sender/callback remains **UNKNOWN**.
+Disconnected EOF follow-up `t-cdfb1039` remains pending and the broad Mission
+remains active.
+
+```json
+{
+  "checkpoint": "final_main_rebased_source_6d2ad861c56c9c219af189f387ad975955aa47d9",
+  "source_base": "c5df208bc9735784749828ad69efcf5d94224ded",
+  "matching50": "ACTUAL 50 PASS, 0 failures/skips; independently accepted with four originals",
+  "matching_elapsed_s": 323.8258109580056,
+  "matching_result_sha256": "7ff954f357e1dd79bdce598ec0e8169d295ffa1e0e99d10bdd620f2823da74ac",
+  "matching_compiled_artifact_receipt_sha256": "899ed1bcd975b3368dffa6bd359c32b08847e83c3cf32b591f30b48a96a28afd",
+  "matching_compiled_artifact_sha256": "28d536316bec3fb5b2b4fd462604b82640573d64b6097f499e67ad609b5a8c7a",
+  "root_four_original_visual_review_sha256": "0d2d9f6163b8745c40740ce6f560f7a290354e88c69f9e457f89018e9b5c8494",
+  "independent_matching_acceptance": "accepted; actual b68ebed4 and root aggregate408693b3",
+  "affected413": "ACTUAL 413 PASS, 0 failures/skips; independently accepted",
+  "all_old11_criteria_across_actual_cohorts": "accepted: exact11 IDs/22 case rows, 0/0/2 overflow and cancel0/ready2 facts",
+  "release_six_phase": "ACTUAL independent PASS; phase exits0,0,2,1,0,0",
+  "installation": "PENDING actual delivery receipt",
+  "ordinary_full_go_push": "PENDING actual full-Go and remote receipt",
+  "full_swift_suite": "UNQUALIFIED; standing SharedWindowReuse focused-plus-affected exception",
+  "historical_sender_callback": "UNKNOWN",
+  "original_negative_runs": "retained without regrade",
+  "disconnected_EOF_followup": "PENDING t-cdfb1039",
+  "matching_independent_review_sha256": "b68ebed40d4d08ff6f1aecc1b33f9e9af4099d0bc8352a9e776f4d3d24309853",
+  "matching_visual_acceptance_sha256": "408693b3085bed30cedad2a6c80d12fa9a36c98d11013c83bb906dd21aebe57d",
+  "affected_elapsed_s": 37.94009404099779,
+  "affected_result_sha256": "99b031d40365252468b7a12eaa84aaa8b3ff0dcbaea007d957d987f3133012df",
+  "affected_independent_review_sha256": "e2aaed77dd7b887c937ba764f8351311a48e92001d23424c4af1b25fccda239a",
+  "release_result_sha256": "03d774c74d857173e66e22c0a8f1d2792f381d1ebc4112fb8d90af11da190e19",
+  "release_independent_review_sha256": "b41b9941ecb4ae527d053f7d18beb276ca3e281d9527e7f6b6c528d4657e1e5e"
+}
+```
