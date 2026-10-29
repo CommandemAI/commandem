@@ -1184,7 +1184,24 @@ section above or in `commandem <verb> -h`.
   resume-per-turn model -- see the multi-agent proxy scope evolution);
   `pull` git
   pull across projects; `rewind` branch a chat session rewound to before
-  message N (the edit/rewind engine).
+  message N (the edit/rewind engine); `quick` the composer's QUICK ACTIONS
+  data source (owner request 2026-10-29, "the actions menu seems like a
+  dud ... frequent and useful messages, user scripts") -- `commandem quick
+  <pattern> --json` returns four sections, each with an explicit ok/empty/
+  unavailable status: `frequent` (internal/suggest retrieval over the
+  project's own prior prompts, free, no `--generate`), `saved` (recipe
+  templates, user ones first then a few builtins), `scripts` (the
+  manifest's check/run/deploy commands, installed plugins, and the
+  project's own additive `[[script]]` manifest table), and `context`
+  (an insertable diff/status/failing-checks snippet via
+  `recipe.Render`'s existing placeholder machinery, secret-redacted).
+  `--render <name> [--input TEXT]` fills a saved template with project
+  context; `--run <id> [--yes]` executes exactly one DECLARED script (never
+  a free-form command) -- bounded timeout (120s default), output truncated
+  (~16KB) and redacted, a `deploy_command` script refused without `--yes`,
+  and refused inside an unattended agent run or a plugin invocation (the
+  same self-gate `exec` uses); `--save <name>` (stdin) records a new saved
+  quick message via the recipe user-dir path.
 - **Agent runtime:** `enqueue` queue a task; `saturate` the quota-maximizing
   worker -- propose (and `--stage` plan-only) roadmap-derived agent work sized
   to your UNUSED weekly Claude allowance (reads the exact statusLine headroom

@@ -33,6 +33,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/quick"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/transitionplan"
 )
@@ -184,6 +185,7 @@ var verbGroupID = map[string]string{
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
+	"quick":   "dispatch",
 	"deploy":  "dispatch",
 	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
@@ -1476,6 +1478,17 @@ func subcommands() []*cobra.Command {
 				fs.String("accept", "", "Record that you tapped this suggestion (re-ranks future retrieval toward what you pick); logs and exits.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdSuggest)),
+		withProjectCompletion(leafCobra("quick [flags] <pattern>",
+			"Quick-actions data for the chat composer: frequent prompts, saved templates, runnable scripts, and insertable context (--render/--run/--save for the write/execute paths).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("render", "", "Render this saved template with project context (--input fills {{input}}).")
+				fs.String("input", "", "Text to substitute for {{input}} when rendering with --render.")
+				fs.String("run", "", "Run exactly this declared script id (see the scripts section ids). Never a free-form command.")
+				fs.Bool("yes", false, "Confirm running an outward-facing script (deploy_command).")
+				fs.Duration("timeout", quick.DefaultScriptTimeout, "Bound on --run's execution (floor 1s, ceiling 10m).")
+				fs.String("save", "", "Save stdin as a new saved quick message under this name.")
+			}, cmdQuick)),
 		withProjectCompletion(leafCobra("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
 			func(fs *pflag.FlagSet) {

@@ -236,7 +236,12 @@ func agentSelfGate(args []string) (bool, int) {
 	// allowed, the same preview-vs-effect split as automationEffect/
 	// triggerArming above.
 	releaseEffect := verb == "release" && (argsHaveFlag(args, "apply") || argsHaveFlag(args, "push"))
-	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	// quick --run EXECUTES a declared script (check/run/deploy/[[script]]/a
+	// plugin), the same execution class exec/release-apply guard; the bare
+	// listing (frequent/saved/scripts/context) and --render/--save (which
+	// only read or write a prompt template, never run anything) stay allowed.
+	quickRunEffect := verb == "quick" && argsHaveFlag(args, "run")
+	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -297,6 +302,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if pluginExecuteGatedVerbs[verb] && argsHaveFlag(args, "execute") {
 		fmt.Fprintf(os.Stderr, "commandem: `%s --execute` is refused for a plugin-invoked commandem -- a plugin may PREVIEW a fan-out but not DISPATCH it. Drop --execute (dry-run is allowed) or run it yourself.\n", verb)
+		return true, 1
+	}
+	if verb == "quick" && argsHaveFlag(args, "run") {
+		fmt.Fprintln(os.Stderr, "commandem: `quick --run` is refused for a plugin-invoked commandem -- plugins may read the quick-actions sections (frequent/saved/scripts/context) and --render/--save a template, not EXECUTE a declared script. Run it yourself.")
 		return true, 1
 	}
 	return false, 0
