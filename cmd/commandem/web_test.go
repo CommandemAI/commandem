@@ -383,7 +383,7 @@ func TestWebDispatchGated(t *testing.T) {
 	// task (Mission m-0dc26132). The share flow adds no new privilege --
 	// staging a share must be refused by the SAME --allow-dispatch gate as
 	// every other mutating dispatch action, never a bypass.
-	for _, action := range []string{"ack", "snooze", "open", "run", "stop", "kill", "enqueue"} {
+	for _, action := range []string{"ack", "snooze", "open", "run", "stop", "kill", "enqueue", "op-start"} {
 		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
 			`{"action":"`+action+`","project":"foo","flags":{"task":"look into this"}}`)
 		if w.Code != http.StatusForbidden {
@@ -1214,6 +1214,76 @@ func TestWebDispatchEnqueueArgv(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWebDispatchOpStartArgv pins the Mac/phone-triggered remote op-start
+// surface (theater synergy #6, DESIGN.md option B, owner decision
+// 2026-10-29): the request carries ONLY an operation id -- no project, no
+// goal/task text -- and the node ALWAYS forces --execute --yes --detach
+// server-side, never a plain synchronous `op start`, because op start
+// --execute runs a real stage-by-stage dispatch+integrate loop that can
+// outlast the dispatch handler's bounded HTTP timeout (web.go's 30s
+// context). An op id that doesn't match operation.IsID's shape is rejected
+// before it ever reaches argv -- this is the ONLY validation standing
+// between the request body and a subprocess argv, so it must be strict.
+func TestWebDispatchOpStartArgv(t *testing.T) {
+	cases := []struct {
+		name    string
+		req     webDispatchRequest
+		want    []string
+		wantErr bool
+	}{
+		{"happy path",
+			webDispatchRequest{Action: "op-start", Flags: map[string]string{"op": "op-1700000000-aabbccddeeff"}},
+			[]string{"op", "start", "op-1700000000-aabbccddeeff", "--execute", "--yes", "--detach"}, false},
+		{"no project needed (op-start is not project-scoped)",
+			webDispatchRequest{Action: "op-start", Flags: map[string]string{"op": "op-1700000000-aabbccddeeff"}},
+			[]string{"op", "start", "op-1700000000-aabbccddeeff", "--execute", "--yes", "--detach"}, false},
+		{"missing op id", webDispatchRequest{Action: "op-start"}, nil, true},
+		{"blank op id", webDispatchRequest{Action: "op-start", Flags: map[string]string{"op": "   "}}, nil, true},
+		{"malformed op id (not operation.IsID)",
+			webDispatchRequest{Action: "op-start", Flags: map[string]string{"op": "op-not-an-id"}}, nil, true},
+		{"flag-injection op id",
+			webDispatchRequest{Action: "op-start", Flags: map[string]string{"op": "--force"}}, nil, true},
+		{"prefix of a valid id is still rejected (must be the FULL id)",
+			webDispatchRequest{Action: "op-start", Flags: map[string]string{"op": "op-1700000000"}}, nil, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			argv, errMsg := webDispatchArgv(c.req)
+			if c.wantErr {
+				if errMsg == "" {
+					t.Fatalf("want error, got argv %v", argv)
+				}
+				return
+			}
+			if errMsg != "" {
+				t.Fatalf("unexpected error: %s", errMsg)
+			}
+			if strings.Join(argv, " ") != strings.Join(c.want, " ") {
+				t.Fatalf("argv = %v, want %v", argv, c.want)
+			}
+		})
+	}
+}
+
+// TestWebDispatchOpStartHTTP is the happy-path round trip over the real
+// handler: a well-formed op-start request reaches the (faked) subprocess
+// and reports ok, same shape as the kill/enqueue HTTP tests.
+func TestWebDispatchOpStartHTTP(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
+		`{"action":"op-start","flags":{"op":"op-1700000000-aabbccddeeff"}}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
+	}
+	var resp webDispatchResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK {
+		t.Errorf("ok = false, error = %q", resp.Error)
 	}
 }
 

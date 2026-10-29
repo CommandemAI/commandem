@@ -51,6 +51,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -1259,6 +1260,17 @@ var webAllowedActions = map[string]bool{
 	// --execute) stays off this surface on purpose -- a bearer token must
 	// not be a remote shell.
 	"enqueue": true,
+	// op-start is the theater synergy #6 ("Operations on the Outpost",
+	// DESIGN.md option B; owner decision 2026-10-29) Mac-triggered remote
+	// op execution. Unlike every action above it DOES trigger real,
+	// unattended, multi-turn dispatch on the node -- deliberately moving
+	// the line CLAUDE.md's fleet-aggregation section used to hold ("What
+	// stays OUT is free-form EXECUTION from the Mac"). It stays bounded the
+	// same way enqueue does: no free-form goal/task text reaches this
+	// request at all, only a reference to an operation ALREADY staged (via
+	// `op plan --stage`) on the node -- see webDispatchArgv's op-start case
+	// and DispatchOpStart's doc comment for the full guardrail chain.
+	"op-start": true,
 }
 
 // webRunIDRe validates a kill --run target before it reaches the argv:
@@ -1301,11 +1313,14 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 	}
 	// kill carve-out: a run-targeted ("run" flag present), swarm-targeted
 	// ("swarm" flag present) or fleet-wide ("all") kill needs no project.
+	// op-start is a second carve-out: like kill --run, it targets a single
+	// id (an operation, not a project) -- see the op-start case below.
 	// Every other action requires one.
 	_, killByRun := req.Flags["run"]
 	killBySwarm := req.Flags["swarm"] != ""
 	killTargeted := req.Action == "kill" && (killByRun || killBySwarm || req.Flags["all"] == "true")
-	if req.Project == "" && !killTargeted {
+	opStartAction := req.Action == "op-start"
+	if req.Project == "" && !killTargeted && !opStartAction {
 		return nil, "project is required"
 	}
 	// Reject a flag-like project name: argv dispatch isn't a shell (no
@@ -1316,6 +1331,30 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 	// verbs don't honor a "--" terminator, so reject it here.
 	if strings.HasPrefix(req.Project, "-") {
 		return nil, "invalid project name"
+	}
+	if opStartAction {
+		opID := strings.TrimSpace(req.Flags["op"])
+		// operation.IsID is the SAME strict shape check the store itself
+		// uses to keep an operation reference from ever escaping its own
+		// directory (internal/operation.IsID's doc comment) -- reused here
+		// as the argv-injection guard: a "-"-prefixed or otherwise
+		// malformed value is rejected outright rather than merely checked
+		// for a leading dash, since this is the only validation standing
+		// between the request body and a subprocess argv.
+		if !operation.IsID(opID) {
+			return nil, "op-start needs a valid, exact operation id (flags.op)"
+		}
+		// ALWAYS --execute --yes --detach, regardless of anything the
+		// caller sent: a remote-origin op-start can never be an
+		// authorize-only call (there's nothing local to persist to -- the
+		// operation already exists on THIS node), can never show an
+		// interactive confirm (so --yes is forced, matching --detach's own
+		// requirement), and must never run synchronously (op start
+		// --execute's real dispatch+integrate loop runs stage by stage,
+		// far longer than this handler's own bounded 30s HTTP context --
+		// --detach makes `op start` itself fork a background child and
+		// return almost immediately, well inside the timeout).
+		return []string{"op", "start", opID, "--execute", "--yes", "--detach"}, ""
 	}
 	if req.Action == "kill" {
 		if killByRun {

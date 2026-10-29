@@ -168,3 +168,122 @@ Wrap it in a systemd unit for restart-on-boot (the Docker image uses `tini` +
 
 `commandem node --bootstrap-only …` clones + registers the repos and exits —
 useful to pre-seed the workspace or test config without serving.
+
+---
+
+## Running operations on the Outpost
+
+`commandem op` (Mission 850, "the weekly planner") plans, authorizes, and
+dispatches a quota-sized, dependency-ordered Operation across projects. The
+node bootstraps the SAME registered repos your Mac does (`commandem node`'s
+own repo-registration step), so once a repo is present on the node it has
+the SAME `commandem.toml` `[[campaign]]`/Theater declarations — `op plan
+--theater X` and `op start --execute` already work on the node with **zero
+new code**, the same way every other verb does.
+
+Two ways to trigger that dispatch, by how far the command travels:
+
+### A. Stage and run directly on the node (recommended default)
+
+SSH in (or `docker compose exec node sh`) and run `op` exactly as you would
+on your Mac:
+
+```bash
+docker compose exec node commandem op plan --theater my-theater --stage --json
+docker compose exec node commandem op start <op-id> --execute --yes
+```
+
+The node dispatches its stages under its own guardrails (the
+RiskyToolDenylist floor, per-run turn/budget caps, quota-gating, the node's
+own `commandem kill`), integrates each stage locally (the integrator always
+operates on its OWN `repoDir` — there is no remote-integrator RPC, by
+design), and the resulting `AgentRun`s + receipts show up on the Mac for
+free through the EXISTING queue/fleet fold-in (`commandem queue`,
+`commandem fleet`, `commandem status`'s fleet-attention section) — the same
+visibility a node's autopilot/enqueue runs already get. Only the TRIGGER
+stays local to the node; nothing else changes.
+
+This path needs no `commandem fleet add` registration at all (though you'll
+want one anyway for queue visibility) and is the one to prefer when you
+don't need to kick off an operation from your laptop specifically.
+
+### B. Trigger it from the Mac (owner decision 2026-10-29)
+
+As of owner decision 2026-10-29, the Mac can ALSO trigger dispatch of an
+operation already staged on a registered node, without SSHing in — the one
+place commandem deliberately crosses the line this doc used to hold (see
+CLAUDE.md's "How Outpost fleet aggregation works" and its scope-evolution
+entry for the full record of that decision). This is a narrow, guardrailed
+exception, not a general remote-execution feature:
+
+1. Register the node, same as any other fleet node:
+
+   ```bash
+   commandem fleet add box https://box.<tailnet>.ts.net:7375 --token-file <file>
+   ```
+
+2. Stage the operation **on the node itself** (step A above — the Mac never
+   authors, edits, or resolves the operation record; it only ever learns
+   the id):
+
+   ```bash
+   docker compose exec node commandem op plan --theater my-theater --stage --json
+   ```
+
+   Note the `"id": "op-..."` it prints.
+
+3. From the Mac, dispatch it remotely:
+
+   ```bash
+   commandem op start op-1700000000-abcdef012345 --node box --execute
+   ```
+
+   This requires `--execute` (there is nothing to authorize-only remotely —
+   the node already holds the staged plan) and confirms once unless `--yes`.
+   It POSTs `{"action":"op-start","flags":{"op":"<id>"}}` to the node's
+   OWN gated `/api/dispatch` — the same endpoint `enqueue <node>:<project>`
+   and `kill --run <node>:<id>` already use — which the node maps to
+   `commandem op start <id> --execute --yes --detach` (always forcing
+   `--detach` server-side, since a multi-stage operation's real
+   dispatch+integrate loop runs far longer than the dispatch endpoint's
+   bounded 30s HTTP timeout). The node dispatches it exactly as it would a
+   locally-typed `op start --execute` — same denylist floor, same quota
+   gating, same kill switch.
+
+4. Watch and stop it from the Mac exactly like any other fleet work:
+
+   ```bash
+   commandem queue             # the node's lanes fold in, namespaced <node>:<run-id>
+   commandem fleet             # reachability + run counts
+   commandem kill --run box:<run-id>   # stop one lane
+   ```
+
+**Guardrails retained** (every one inherited, none invented new for this
+path):
+
+- Explicit, owner-typed authorization only — `--execute`, confirmed once
+  unless `--yes`. There is no schedule, no daemon, and no way to trigger
+  this from inside an unattended run.
+- Refused outright inside an unattended agent run (`COMMANDEM_AGENT_RUN=1`)
+  or a plugin-invoked commandem (`COMMANDEM_PLUGIN=1`) — `op start` is
+  already self-gated for every action, and `--node` doesn't carve out an
+  exception.
+- Rides the node's own `--allow-dispatch` gate and bearer token — a node
+  started without `--allow-dispatch`, or an invalid/missing token, refuses
+  the call the same way it refuses every other dispatch action.
+- Plan-bound, like `conduct --execute`: this request carries ONLY an
+  operation id, never a goal or task string — a "bare goal" has nothing to
+  attach to on this surface, because the plan was already reviewed and
+  staged in step 2, on the node, before the Mac ever sends anything.
+- The node's own RiskyToolDenylist floor, quota-gating, and `commandem
+  kill` stop sentinel apply to the resulting dispatch unchanged.
+- The Mac can SEE the run (the existing queue/fleet fold-in) and STOP it
+  (`commandem kill --run <node>:<id>`) exactly as it already can for any
+  other node-hosted work.
+
+**Honest status: this is UNVERIFIED end to end.** No real Outpost node is
+deployed from this installation today — the dispatch path above is proven
+against a FAKE node (an `httptest` server standing in for the node's web
+API) in `internal/fleet`'s and `cmd/commandem`'s test suites, never against
+real hardware. Treat this section as the documented, guardrail-complete
+design until it has actually been run end to end against a box you own.

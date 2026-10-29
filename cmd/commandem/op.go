@@ -26,6 +26,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -40,7 +41,7 @@ var opActions = map[string]opAction{}
 
 func init() {
 	opActions["plan"] = opAction{run: opPlan, usage: "op plan [--mission Project@m-id] [--tag T] [--theater NAME] [--budget USD] [--window week|<Nd>] [--stage] [--json]"}
-	opActions["start"] = opAction{run: opStart, selfGated: true, usage: "op start <op> [--yes] [--json]"}
+	opActions["start"] = opAction{run: opStart, selfGated: true, usage: "op start <op> [--yes] [--json] [--node <name> --execute] [--detach]"}
 	opActions["ls"] = opAction{run: opList, usage: "op [ls] [-n N] [--all] [--json]"}
 	opActions["show"] = opAction{run: opShow, usage: "op show <op> [--json]"}
 	opActions["status"] = opAction{run: opStatusCmd, usage: "op status <op> [--json]"}
@@ -73,6 +74,11 @@ func cmdOp(cmd *cobra.Command, args []string) int {
 	for _, name := range []string{"lane", "agent", "model", "account", "if-route-revision"} {
 		if cmd.Flags().Changed(name) && action != "adjust" {
 			return opError(cmd, fmt.Errorf("--%s is only valid for op adjust; start uses the saved route", name))
+		}
+	}
+	for _, name := range []string{"node", "detach"} {
+		if cmd.Flags().Changed(name) && action != "start" {
+			return opError(cmd, fmt.Errorf("--%s is only valid for op start", name))
 		}
 	}
 	if entry.selfGated && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
@@ -403,6 +409,13 @@ func opReport(cmd *cobra.Command, args []string) int {
 // synchronous stage-by-stage scheduler loop. A terminal op (finished/
 // stopped) is refused outright -- nothing left to start.
 func opStart(cmd *cobra.Command, args []string) int {
+	// --node routes the whole dispatch to a REGISTERED FLEET NODE instead of
+	// resolving/running anything locally (theater synergy #6, "Operations on
+	// the Outpost", owner decision 2026-10-29). This never touches the local
+	// operation store at all -- opStartRemote returns before opResolve runs.
+	if nodeName, _ := cmd.Flags().GetString("node"); nodeName != "" {
+		return opStartRemote(cmd, args, nodeName)
+	}
 	o, code := opResolve(cmd, args, "start")
 	if o == nil {
 		return code
@@ -413,6 +426,22 @@ func opStart(cmd *cobra.Command, args []string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
 	yes, _ := cmd.Flags().GetBool("yes")
 	asJSON, _ := cmd.Flags().GetBool("json")
+
+	// Background the dispatch loop if asked (meaningful only when
+	// executing): --detach re-execs this exact command decoupled from this
+	// terminal, outliving an app quit/relaunch, same as autopilot/
+	// orchestrate/conduct's --detach. A remote-origin op-start (the node's
+	// own dispatch handler, web.go's "op-start" action) ALWAYS forces this
+	// server-side on the NODE -- a multi-stage operation's real
+	// dispatch+integrate loop (op_execute.go) runs far longer than the
+	// dispatch endpoint's bounded HTTP timeout, and --detach is what makes
+	// `op start` itself fork a background child and return almost
+	// immediately instead of blocking past it.
+	if execute {
+		if handled, code := maybeDetach(cmd, "op"); handled {
+			return code
+		}
+	}
 
 	studyWarnings, err := opCheckExperimentIntents(o, -1)
 	if err != nil {
@@ -560,6 +589,97 @@ func opStart(cmd *cobra.Command, args []string) int {
 	}
 
 	return opDispatchExecute(cmd, o, studyWarnings)
+}
+
+// opStartRemote is the Mac-triggered remote op-start synergy (owner decision
+// 2026-10-29, theater synergy #6 "Operations on the Outpost", DESIGN.md
+// option B): `op start <id> --node <name> --execute` dispatches an ALREADY-
+// STAGED operation on a registered fleet node instead of resolving/running
+// it locally. This deliberately moves the line CLAUDE.md's "How Outpost
+// fleet aggregation works" section previously drew ("What stays OUT is
+// free-form EXECUTION from the Mac... immediate remote command execution IS
+// the 'bearer token as remote shell' line, and it is held") -- see that
+// doc's updated scope-evolution entry for the full record.
+//
+// Every guardrail that applied to the locally-resolved path still applies,
+// relocated to where it is actually enforceable:
+//   - EXPLICIT, OWNER-TYPED AUTHORIZATION: this function requires --execute
+//     (there is nothing useful to authorize-only remotely -- the node
+//     already holds the staged plan) and confirms once unless --yes,
+//     mirroring the local branch's own prompt.
+//   - REFUSED FOR UNATTENDED/PLUGIN CALLERS: cmdOp's existing selfGated
+//     check for "start" runs BEFORE opStart (and therefore this function)
+//     is ever reached, so a run or plugin invoking `op start --node` is
+//     refused exactly like a local `op start` -- no separate check needed
+//     here.
+//   - THE NODE'S OWN --allow-dispatch GATE + BEARER TOKEN: enforced by the
+//     node's /api/dispatch handler (web.go), same as kill --run/enqueue.
+//     This function only ever learns "forbidden"/"unauthorized", never a
+//     way around either.
+//   - PLAN-BOUND, LIKE conduct/execute: op-start never carries a goal or
+//     task string -- opID is the ONLY payload, and it must already resolve
+//     to a staged operation ON THE NODE (`op plan --stage`, run there per
+//     docs/node-deploy.md). There is no "bare goal" shape on this surface
+//     to refuse; it is bound by construction, since nothing but an id ever
+//     reaches the wire.
+//   - THE NODE'S OWN DENYLIST/QUOTA/KILL SWITCH: unchanged -- the node's
+//     own `op start --execute` (forced server-side) runs the SAME
+//     op_execute.go dispatch loop a node operator's own local `op start`
+//     would, under the same guardrails.
+//   - VISIBILITY + STOP-THROUGH: unchanged -- the dispatched lanes register
+//     as ordinary AgentRuns in the node's agents.Store, which the Mac's
+//     EXISTING queue/fleet fold-in (internal/fleet.FetchRuns) already
+//     surfaces namespaced `<node>:<run_id>`, and `commandem kill --run
+//     <node>:<id>` already reaches them -- nothing new to build there.
+func opStartRemote(cmd *cobra.Command, args []string, nodeName string) int {
+	if len(args) != 1 {
+		return opUsage(cmd, "start")
+	}
+	opID := strings.TrimSpace(args[0])
+	// operation.IsID is the exact shape the store itself requires (and the
+	// same check web.go's "op-start" dispatch action re-applies server-side
+	// before building argv) -- checked here too so a typo is refused
+	// locally, before ever contacting the node.
+	if !operation.IsID(opID) {
+		return opError(cmd, fmt.Errorf("%q is not a well-formed operation id (expected op-<unixseconds>-<12 hex chars>); op start --node needs the EXACT id of an operation already staged on the node", opID))
+	}
+	if detach, _ := cmd.Flags().GetBool("detach"); detach {
+		return opError(cmd, fmt.Errorf("--detach is applied automatically on the node for a --node dispatch; drop it here (it would only detach the sender, not the node's own dispatch)"))
+	}
+	execute, _ := cmd.Flags().GetBool("execute")
+	if !execute {
+		return opError(cmd, fmt.Errorf("op start --node requires --execute: the node already holds the staged plan, so there is nothing to authorize-only remotely"))
+	}
+	yes, _ := cmd.Flags().GetBool("yes")
+	asJSON, _ := cmd.Flags().GetBool("json")
+
+	n, found := fleet.FindNode(nodeName)
+	if !found {
+		return opError(cmd, fmt.Errorf("no registered fleet node %q (see `commandem fleet`)", nodeName))
+	}
+	if n.IsManaged() {
+		return opError(cmd, fmt.Errorf("fleet node %q is a Managed Agents surface, not an Outpost node; op start --node needs a node with its own operation store (op-start has no Managed Agents equivalent yet)", nodeName))
+	}
+
+	if !yes {
+		fmt.Fprintf(cmd.OutOrStdout(), "Dispatch %s on fleet node %q now? This authorizes AND EXECUTES the staged operation there -- the node dispatches its stages under its own guardrails (denylist floor, quota, kill switch); from here the Mac only OBSERVES via `commandem queue`/`commandem fleet`.\n[y/N] ", opID, nodeName)
+		line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+			fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
+			return 0
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := fleet.DispatchOpStart(ctx, n, opID); err != nil {
+		return opError(cmd, fmt.Errorf("op-start on node %q: %w", nodeName, err))
+	}
+	if asJSON {
+		return opJSON(cmd, "operation", map[string]any{"id": opID, "node": nodeName, "dispatched": true})
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "commandem: dispatched %s on fleet node %q (the node runs it detached, under its own guardrails). Watch with `commandem queue`/`commandem fleet`; stop with `commandem kill --run %s:<run-id>` once lanes appear.\n", opID, nodeName, nodeName)
+	return 0
 }
 
 // resolveAutoIntegrate resolves Operation.AutoIntegrate at authorization

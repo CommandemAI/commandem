@@ -273,3 +273,89 @@ func TestNamespaceRoundTrips(t *testing.T) {
 		t.Fatalf("round-trip failed: (%q,%q,%v)", node, run, ok)
 	}
 }
+
+// TestDispatchOpStart pins the theater synergy #6 ("Operations on the
+// Outpost", DESIGN.md option B, owner decision 2026-10-29) Mac-triggered
+// remote op-start: POST {node}/api/dispatch {"action":"op-start",
+// "flags":{"op":"<id>"}}, mirroring EnqueueRemote/KillRemote's shape and
+// error handling exactly (same readiness pre-check, same 401/403/200
+// mapping).
+func TestDispatchOpStart(t *testing.T) {
+	const tok = "node-bearer-token-1234567890abcdef"
+	var gotAction, gotOp string
+	var posts int
+	readiness := Readiness{Status: ReadinessReady, Provider: "claude"}
+	dispatchStatus := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+tok {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/queue":
+			_ = json.NewEncoder(w).Encode(map[string]any{"readiness": readiness})
+		case "/api/dispatch":
+			posts++
+			var body struct {
+				Action string            `json:"action"`
+				Flags  map[string]string `json:"flags"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			gotAction, gotOp = body.Action, body.Flags["op"]
+			w.WriteHeader(dispatchStatus)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	node := Node{Name: "box", BaseURL: srv.URL, Token: tok}
+
+	// Happy path: op-start posted with the exact op id, un-namespaced.
+	if err := DispatchOpStart(context.Background(), node, "op-1700000000-aabbccddeeff"); err != nil {
+		t.Fatalf("DispatchOpStart: %v", err)
+	}
+	if gotAction != "op-start" || gotOp != "op-1700000000-aabbccddeeff" {
+		t.Errorf("node received action=%q op=%q, want op-start/op-1700000000-aabbccddeeff", gotAction, gotOp)
+	}
+	if posts != 1 {
+		t.Fatalf("expected exactly 1 dispatch POST, got %d", posts)
+	}
+
+	// A wrong token is rejected, not silently accepted.
+	if err := DispatchOpStart(context.Background(), Node{Name: "box", BaseURL: srv.URL, Token: "wrong"}, "op-1700000000-aabbccddeeff"); err == nil {
+		t.Error("DispatchOpStart with a bad token should error")
+	}
+
+	// A node that refused the dispatch (not started with --allow-dispatch)
+	// surfaces the same actionable error EnqueueRemote/KillRemote give.
+	dispatchStatus = http.StatusForbidden
+	postsBefore := posts
+	if err := DispatchOpStart(context.Background(), node, "op-1700000000-aabbccddeeff"); err == nil || !strings.Contains(err.Error(), "--allow-dispatch") {
+		t.Fatalf("forbidden DispatchOpStart error = %v, want --allow-dispatch guidance", err)
+	}
+	if posts != postsBefore+1 {
+		t.Fatalf("expected the forbidden case to still reach the dispatch call, posts %d -> %d", postsBefore, posts)
+	}
+	dispatchStatus = http.StatusOK
+
+	// A node rejecting the op id (bad request) surfaces an actionable error.
+	dispatchStatus = http.StatusBadRequest
+	if err := DispatchOpStart(context.Background(), node, "op-1700000000-aabbccddeeff"); err == nil {
+		t.Error("DispatchOpStart with a 400 should error")
+	}
+	dispatchStatus = http.StatusOK
+
+	// A node whose own provider evidence shows it can't run anything refuses
+	// BEFORE the op-start POST -- same guardrail EnqueueRemote already has
+	// (fleet.go's readiness pre-check), so a remote op-start can't trigger a
+	// dispatch doomed to fail on arrival.
+	readiness = Readiness{Status: ReadinessBlocked, Provider: "claude", Reason: "latest provider run could not authenticate"}
+	postsBefore = posts
+	if err := DispatchOpStart(context.Background(), node, "op-1700000000-aabbccddeeff"); err == nil || !strings.Contains(err.Error(), "not runnable") {
+		t.Fatalf("blocked DispatchOpStart error = %v, want readiness refusal", err)
+	}
+	if posts != postsBefore {
+		t.Fatalf("blocked DispatchOpStart posted dispatch: posts %d -> %d", postsBefore, posts)
+	}
+}

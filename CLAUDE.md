@@ -3286,9 +3286,46 @@ bidirectional state merge.
   opted into `--auto-execute`). What stays OUT is free-form EXECUTION from
   the Mac (a remote `exec`, or `conduct --execute` targeting a node) --
   immediate remote command execution IS the "bearer token as remote shell"
-  line, and it is held. So the Mac now SEES (queue fold-in), STOPS
-  (KillRemote), and PUSHES the safest kind of work (EnqueueRemote) to a
-  node it owns; it does not run arbitrary commands there.
+  line, and it is held for everything except the one narrow, guardrailed
+  exception below (`op start --node`, owner decision 2026-10-29): there is
+  still no remote shell, no free-form goal/task reaching a node from this
+  surface, and no new authority for enqueue/kill. So the Mac now SEES
+  (queue fold-in), STOPS (KillRemote), PUSHES the safest kind of new work
+  (EnqueueRemote), and -- as of the named exception -- DISPATCHES an
+  ALREADY-STAGED operation to a node it owns; it still does not run
+  arbitrary commands there.
+
+- **Scope moved deliberately (owner decision 2026-10-29): Mac-triggered
+  `op start` on a registered fleet node is now IN** (theater synergy #6,
+  "Operations on the Outpost", orchestration DESIGN.md option B). This is
+  the one place that line above is actually crossed -- recorded honestly
+  rather than folded into the enqueue bullet's language, because enqueue
+  stages inert text while this triggers real, unattended, multi-turn
+  execution on the node. `op start <id> --node <name> --execute` POSTs
+  `{"action":"op-start","flags":{"op":"<id>"}}` to the node's OWN gated
+  `/api/dispatch` (`fleet.DispatchOpStart`, mirroring `EnqueueRemote`'s
+  shape exactly), which the node maps to `commandem op start <id>
+  --execute --yes --detach` (--detach forced server-side, since a
+  multi-stage operation's real dispatch+integrate loop outlives the
+  dispatch handler's bounded 30s HTTP context). Every other guardrail is
+  unchanged and still holds: explicit, owner-typed authorization only
+  (`--execute`, confirmed once unless `--yes` -- no schedule, no daemon);
+  refused outright inside an unattended agent run or a plugin-invoked
+  commandem (`op start` is already self-gated for every action, `--node`
+  carves out no exception); the node's own `--allow-dispatch` gate and
+  bearer token, unchanged; plan-bound like `conduct --execute` (the
+  request carries ONLY an operation id -- no goal/task text ever reaches
+  this surface, so a bare goal has nothing to attach to; the plan must
+  already exist, staged on the NODE via `op plan --stage` run there, per
+  `docs/node-deploy.md`'s runbook); the node's own RiskyToolDenylist floor,
+  quota-gating, and `commandem kill` stop sentinel, unchanged; and the Mac
+  still only ever SEES (queue/fleet fold-in) and STOPS (`kill --run
+  <node>:<id>`) the resulting runs, never drives their integration (that
+  stays entirely local to the node, same as every other node-hosted run).
+  **Unverified end to end**: proven only against a fake node (`httptest`)
+  in `internal/fleet`'s and `cmd/commandem`'s tests -- no real Outpost node
+  is registered in this installation, so the path has never run against
+  actual hardware.
 
 - **Activity-feed folding (SHIPPED).** The last read-only piece of "one
   queue, one attention view": the Mac already SEES a node's LIVE runs in
@@ -3930,6 +3967,44 @@ standard `brief` was held to):
   prefers due-dated roadmap tasks for obligations, since those already
   surface overdue/due-soon; this bullet is the general capability other
   agent definitions can use.
+
+- **Mac-triggered remote `op start` on an Outpost node** (owner decision
+  2026-10-29, theater synergy #6 "Operations on the Outpost" --
+  orchestration DESIGN.md option B) — SANCTIONED, and the deliberate,
+  RECORDED move of a line this very doc used to hold. Trigger: the theater
+  synergy design survey found that dispatching a multi-stage `op start
+  --execute` on a registered fleet node from the Mac is functionally
+  "immediate remote unattended multi-turn execution triggered by one Mac
+  HTTP call" -- exactly the shape "How Outpost fleet aggregation works"
+  (above) drew as explicitly OUT ("What stays OUT is free-form EXECUTION
+  from the Mac... immediate remote command execution IS the 'bearer token
+  as remote shell' line, and it is held"). The owner chose to allow it
+  anyway, narrowly: `op start <id> --node <name> --execute` now triggers
+  dispatch of an operation ALREADY STAGED on the node (never a goal/task
+  string -- there is no "bare goal" shape on this surface at all, so
+  nothing resembling free-form execution ever reaches it). What is now
+  allowed: a single, explicit, owner-typed Mac command can start a
+  multi-stage agent operation running unattended on hardware the Mac
+  doesn't own the process on. Every guardrail already on the rest of the
+  fleet surface is retained unchanged: explicit owner-typed authorization
+  only (`--execute`, confirmed once unless `--yes`; no schedule, no
+  daemon, nothing self-starting); refused outright inside an unattended
+  agent run or a plugin-invoked commandem (`op start` was already
+  self-gated for every action; `--node` carves out no exception); the
+  node's own `--allow-dispatch` gate and bearer token, unchanged; the
+  node's own RiskyToolDenylist floor, quota-gating, and `commandem kill`
+  stop sentinel, unchanged; and the Mac still only ever SEES (the existing
+  queue/fleet fold-in) and STOPS (`kill --run <node>:<id>`) the resulting
+  runs -- it never drives their integration, which stays entirely local to
+  the node like every other node-hosted run. See "How Outpost fleet
+  aggregation works" above for the full mechanism
+  (`fleet.DispatchOpStart`, the node's `/api/dispatch` `"op-start"`
+  action) and `docs/node-deploy.md`'s "Running operations on the Outpost"
+  for the runbook covering both this path and the plain SSH-and-run-it-
+  yourself path it builds on. **UNVERIFIED END TO END**: this is proven
+  only against a fake node (`httptest`) in `internal/fleet`'s and
+  `cmd/commandem`'s test suites -- no real Outpost node is registered in
+  this installation, so the path has never run against actual hardware.
 
 The boundary itself is refined, not erased: still NOT a MULTI-USER PM tool or
 system of record, still NOT a beacon replacement, still NOT generic non-coding
