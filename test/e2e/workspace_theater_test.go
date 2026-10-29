@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-// writeTheaterRepo registers a project (mirroring c.gitRepo) with a real
+// writeWorkspaceTheaterRepo registers a project (mirroring c.gitRepo) with a real
 // commandem.toml declaring one [[campaign]] whose theater is theater (empty
 // = no campaign at all), so registry.ProjectsInTheater -- the live primitive
 // the theater-as-workspace synergy depends on -- has something real on disk
 // to read.
-func writeTheaterRepo(t *testing.T, c *cli, name, theater string) string {
+func writeWorkspaceTheaterRepo(t *testing.T, c *cli, name, theater string) string {
 	t.Helper()
 	dir := filepath.Join(c.home, "Code", name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -51,9 +51,9 @@ func TestWorkspaceTheaterScopesStatusLive(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 
-	writeTheaterRepo(t, c, "ws-theater-ios", "clients")
-	writeTheaterRepo(t, c, "ws-theater-android", "clients")
-	writeTheaterRepo(t, c, "ws-theater-internal", "internal-only")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-ios", "clients")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-android", "clients")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-internal", "internal-only")
 
 	out, stderr, code := c.run("workspace", "new", "clients-ws", "--theater", "clients")
 	if code != 0 {
@@ -88,7 +88,7 @@ func TestWorkspaceTheaterScopesStatusLive(t *testing.T) {
 
 	// LIVE resolution: a brand-new project joining the SAME theater is
 	// visible with no workspace re-save at all.
-	writeTheaterRepo(t, c, "ws-theater-web", "clients")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-web", "clients")
 	statusOut, _, code = c.run("status")
 	if code != 0 {
 		t.Fatalf("status (after live join) exit %d: %s", code, statusOut)
@@ -104,7 +104,7 @@ func TestWorkspaceTheaterScopesStatusLive(t *testing.T) {
 func TestWorkspaceTheaterUnknownRefused(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	writeTheaterRepo(t, c, "ws-theater-known", "clients")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-known", "clients")
 
 	_, stderr, code := c.run("workspace", "new", "bad-ws", "--theater", "cilents")
 	if code == 0 {
@@ -120,7 +120,7 @@ func TestWorkspaceTheaterUnknownRefused(t *testing.T) {
 func TestWorkspaceTheaterSmartgroupExclusive(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	writeTheaterRepo(t, c, "ws-theater-excl", "clients")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-excl", "clients")
 
 	_, stderr, code := c.run("workspace", "new", "bad-ws", "--theater", "clients", "--smartgroup", "dirty")
 	if code == 0 {
@@ -138,7 +138,7 @@ func TestWorkspaceTheaterSmartgroupExclusive(t *testing.T) {
 func TestWorkspaceTheaterLsDisclosesEmpty(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	writeTheaterRepo(t, c, "ws-theater-only", "solo-theater")
+	writeWorkspaceTheaterRepo(t, c, "ws-theater-only", "solo-theater")
 
 	if _, _, code := c.run("workspace", "new", "solo-ws", "--theater", "solo-theater"); code != 0 {
 		t.Fatalf("workspace new --theater solo-theater failed")
