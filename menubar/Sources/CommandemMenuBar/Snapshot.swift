@@ -4432,7 +4432,7 @@ enum Snapshot {
         // pending (NeedsYouTab.defaultTab).
         trace("27b-needsyou-combined")
         shot("27b-needsyou-combined", into: dir, size: CGSize(width: 640, height: 520)) {
-            NeedsYouView(model: m, initialTab: .approvals)
+            NeedsYouView(model: m, tab: .constant(.approvals))
         }
 
         // Review & Merge cockpit with one branch auto-expanded -- the shape

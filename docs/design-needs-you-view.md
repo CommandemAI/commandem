@@ -100,6 +100,43 @@ this record as they land.
   about for a view hosting frequently-changing state.
 - No new `@AppStorage` reads in a hot render path.
 
+## A real bug the live-snapshot harness caught (recorded causally)
+
+- **Trigger**: the first `make live-snapshots` run of this feature
+  (2026-10-29) produced `live-09-notification-center.png` and
+  `live-09b-needsyou-approvals.png` -- captured by dispatching
+  `pendingWindowCommand` `"notifications"` then `"approvals"` while the
+  pane stayed continuously open between the two -- as **byte-identical**
+  files (sha256 `acbf870a...793a0` for both).
+- **Mechanism**: `NeedsYouView` originally seeded its tab selection via a
+  one-time `@State var tab` set in a custom `init(initialTab:)`. Because
+  `needsYouActive` never toggled back to `false` between the two
+  captures, SwiftUI never tore down and recreated `NeedsYouView`, so its
+  initializer never ran a second time -- the second `openNeedsYou
+  (.approvals)` call updated the OUTER `CommandemWindow.needsYouTab`
+  state, but the already-mounted child view's own `@State` had already
+  latched onto the first tab and ignored the change.
+- **Fix**: `tab` is now an externally-owned `@Binding` (CommandemWindow's
+  `needsYouTab`), not a locally-seeded `@State`. A Binding reflects every
+  assignment live, whether the pane is freshly opening or already open --
+  which is exactly the behavior every existing entry point (palette,
+  overflow menu, native-notification click-through, Home widgets) needs:
+  tapping "Approvals" while the pane is already showing "Notifications"
+  must actually move it.
+- **Effect (re-measured)**: a second `make live-snapshots` run confirmed
+  `live-09-notification-center.png` and `live-09b-needsyou-approvals.png`
+  are no longer identical (see the run's own CAPTURE SUMMARY for the
+  fresh hashes/fractions). `NeedsYouViewTests.swift` gained two
+  source-pinning regression tests
+  (`testTabIsAnExternallyOwnedBindingNotAOneTimeSeed`,
+  `testCommandemWindowPassesTheLiveBindingNotAOneTimeInitialTab`) so this
+  cannot silently regress back to a one-time seed.
+- **Confidence**: PROVEN by the live-snapshot's own byte-diff (not a
+  guess) -- this is exactly the "static reasoning is least trustworthy on
+  the assembled, layer-hosted, runtime-driven window" lesson CLAUDE.md's
+  render-performance doctrine already names, reproduced on a brand-new
+  feature within hours of writing it.
+
 ## Tests
 
 - `NeedsYouViewTests.swift` (new): `NeedsYouCount.badge` (RED/GREEN: max

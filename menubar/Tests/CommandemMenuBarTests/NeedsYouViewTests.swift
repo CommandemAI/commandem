@@ -184,4 +184,34 @@ final class NeedsYouViewTests: XCTestCase {
         XCTAssertTrue(source.contains("var embedded: Bool = false"))
         XCTAssertTrue(source.contains(".frame(width: embedded ? nil : 580, height: embedded ? nil : 480)"))
     }
+
+    // MARK: - tab selection is a live Binding, not a one-time seed
+    //
+    // RED finding (first `make live-snapshots` run of this feature,
+    // 2026-10-29): live-09-notification-center.png and
+    // live-09b-needsyou-approvals.png -- captured by dispatching
+    // pendingWindowCommand "notifications" then "approvals" while the
+    // pane stayed continuously open -- came back BYTE-IDENTICAL
+    // (sha256 acbf870a...793a0 for both). Mechanism: NeedsYouView
+    // originally seeded `@State var tab` ONCE via a custom
+    // `init(initialTab:)`; since the pane's `needsYouActive` never
+    // toggled false in between, SwiftUI never re-ran that initializer,
+    // so the second `openNeedsYou(.approvals)` call silently failed to
+    // move the already-open pane off its first tab. Fixed by making
+    // `tab` an externally-owned `@Binding` (CommandemWindow's own
+    // `needsYouTab`), which is live for every assignment regardless of
+    // mount state. These assertions pin the fix structurally so it
+    // cannot regress back to a one-time seed.
+    func testTabIsAnExternallyOwnedBindingNotAOneTimeSeed() throws {
+        let source = try readSource("NeedsYouView.swift")
+        XCTAssertTrue(source.contains("@Binding var tab: NeedsYouTab"))
+        XCTAssertFalse(source.contains("@State var tab: NeedsYouTab"))
+        XCTAssertFalse(source.contains("_tab = State(initialValue:"))
+    }
+
+    func testCommandemWindowPassesTheLiveBindingNotAOneTimeInitialTab() throws {
+        let window = try readSource("CommandemWindow.swift")
+        XCTAssertTrue(window.contains("tab: $needsYouTab"))
+        XCTAssertFalse(window.contains("initialTab: needsYouTab"))
+    }
 }

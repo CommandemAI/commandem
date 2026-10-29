@@ -102,6 +102,21 @@ enum NeedsYouCount {
 
 struct NeedsYouView: View {
     let model: CommandemModel
+    // `tab` is an EXTERNALLY-OWNED Binding (CommandemWindow's own
+    // `needsYouTab` @State), not a locally-seeded @State. Trigger: the
+    // first live-snapshot run of this view (live-09-notification-center
+    // vs live-09b-needsyou-approvals) produced BYTE-IDENTICAL PNGs --
+    // proof the "approvals" entry point was not actually switching tabs
+    // while the pane was already open. Mechanism: the pane stays mounted
+    // across repeated `openNeedsYou(tab)` calls (`needsYouActive` never
+    // toggles false->true->false between them), so SwiftUI never
+    // re-invokes NeedsYouView's initializer -- a one-time `@State
+    // initialValue: initialTab` seed is read exactly once, at the pane's
+    // FIRST mount, and every later `openNeedsYou(.inbox)`/`(.approvals)`
+    // call while it is still open silently no-ops on tab selection. A
+    // Binding reflects the owner's state reactively on every change,
+    // fixing this for both an already-open pane and a fresh one.
+    @Binding var tab: NeedsYouTab
     var onOpenProject: ((String) -> Void)? = nil
     var onOpenReview: ((String, Int) -> Void)? = nil
     var onClose: () -> Void = {}
@@ -110,24 +125,6 @@ struct NeedsYouView: View {
     // NotificationCenterView's own existing `preview` seams.
     var inboxPreview: [CommandemInbox.Item]? = nil
     var notificationsPreview: [NotifItem]? = nil
-
-    @State var tab: NeedsYouTab
-
-    init(model: CommandemModel,
-         initialTab: NeedsYouTab,
-         onOpenProject: ((String) -> Void)? = nil,
-         onOpenReview: ((String, Int) -> Void)? = nil,
-         onClose: @escaping () -> Void = {},
-         inboxPreview: [CommandemInbox.Item]? = nil,
-         notificationsPreview: [NotifItem]? = nil) {
-        self.model = model
-        self.onOpenProject = onOpenProject
-        self.onOpenReview = onOpenReview
-        self.onClose = onClose
-        self.inboxPreview = inboxPreview
-        self.notificationsPreview = notificationsPreview
-        _tab = State(initialValue: initialTab)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

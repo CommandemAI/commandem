@@ -2375,7 +2375,7 @@ struct CommandemWindowView: View {
     @ViewBuilder private var needsYouSuperPane: some View {
         NeedsYouView(
             model: model,
-            initialTab: needsYouTab,
+            tab: $needsYouTab,
             onOpenProject: { proj in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
                 model.navigateFromNotification(to: proj, currentSelection: selection)
