@@ -24569,4 +24569,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Shipped on agent/claude-jumplatest (workbench, not landed), commit 137fb003d: SIZE fix is resolved -- the pill (CommandemChatPane.swift AppKitTranscriptView overlay) now uses the identical ControlDensityPrefs.scaled(32)/scaled(14) formula as the composer send button, replacing an unscaled 12pt-icon+8pt-padding box. VISIBILITY: one hypothesis (stale pre-resize geometry in Coordinator.reportScrolledUp) tested and REFUTED via RED-first unit tests -- Coordinator.scrolledUp correctly stays true across an append-while-scrolled-up and correctly flips false on a project switch (AppKitTranscriptScrollAnchorTests, 2 new/revised cases, both GREEN). OPEN: a live-snapshot probe (LiveSnapshot.swift's new live-07c-chat-jump-pill state, after fixing two harness bugs -- the debug build's distinct bundle id never saw this machine's commandem.appkitChat=1 default, and an over-broad NSTextView match grabbed the Roadmap pane's scroll view instead of chat's) confirmed a real scroll of the live, on-screen chat transcript (older messages became visible) but the pill still did not render. The Coordinator-level mechanism is unit-verified; the live CommandemChatPane.swift onScrolledUpChanged wiring is NOT exercised by those tests (they construct AppKitTranscriptView directly) and is the prime remaining suspect, alongside a possible live-harness scroll-simulation gap. Next session: instrument chatScrolledUp directly (e.g. a debug print or a RenderWatch tick) during a live scroll to see whether the callback fires at all in the full app."
     at = "2026-10-28T14:57:11Z"
+
+[[mission]]
+  id = "m-2558c347"
+  title = "Hold a quota-exhausted Operation lane instead of crashing its stage"
+  status = "next"
+  note = "Design: ~/Library/Application Support/commandem/orchestration/evidence/succession-design-20261028/{FINDINGS.md,DESIGN.md}. Trigger: owner 2026-10-28 asked what happens when the orchestrator runs out of quota or goes offline and whether succession exists; findings: none exists. Today a lane whose Wait+Failover chain is exhausted is marked crashed and poisons its whole stage's integration. Change: classify quota_exhausted as held (visible reason, resumable), so sibling lanes in the stage can still integrate; RED/GREEN with a fake exhausted Profile."
+  issue = 0
+
+[[mission]]
+  id = "m-d0568e48"
+  title = "Coordinator lease with a declared successor for land and push"
+  status = "next"
+  note = "Design: ~/Library/Application Support/commandem/orchestration/evidence/succession-design-20261028/{FINDINGS.md,DESIGN.md}. Trigger: owner 2026-10-28 asked what happens when the orchestrator runs out of quota or goes offline and whether succession exists; findings: none exists. Replace the bare integrate.lock mkdir convention with a readable lease (holder, purpose, expected main, expiry, pre-declared successor). A successor may take over only landing/pushing already-reviewed units after the holder's provider is exhausted or the lease expires, never new authorization; every acquire/handover/expiry is posted to the project board. Wire into push_main.sh and workbench land."
+  issue = 0
+
+[[mission]]
+  id = "m-384fe6ce"
+  title = "Document auto-resume and deferred notes as notification-only, not authority transfer"
+  status = "next"
+  note = "Design: ~/Library/Application Support/commandem/orchestration/evidence/succession-design-20261028/{FINDINGS.md,DESIGN.md}. Trigger: owner 2026-10-28 asked what happens when the orchestrator runs out of quota or goes offline and whether succession exists; findings: none exists. Keep auto-resume (m-3a5841b3) and announce --when deferred notes unchanged as notification rails; state explicitly in docs that neither grants landing/pushing authority, which only the coordinator lease (sibling Mission) can transfer."
+  issue = 0
 # <<< commandem roadmap <<<
