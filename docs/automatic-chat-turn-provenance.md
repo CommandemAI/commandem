@@ -421,3 +421,32 @@ its own actual receipt. Full Swift remains **UNQUALIFIED** under the standing
 SharedWindowReuse/AppKit focused-plus-affected exception. The historical
 sender/callback remains **UNKNOWN**. No owner App action, paid provider turn,
 physical-input, whole-window or OS-containment result is claimed.
+
+
+## Disconnected EOF — current artifact qualification, 2026-10-29
+
+After the source checkpoint, the private workbench rebased cleanly to
+`414ac51316325de3f51c37b29fc005c28a670c48`. Independent source reconciliation
+retained the actual four-method matching and 172-method affected results at
+their tested `3dba8747` source. It verified 515 unchanged protected paths and
+classified all 115 changed paths. The shared renderer file changed; its
+exercised timestamp and row-helper declarations remained byte-identical. No
+new mounted-transcript or whole-file identity claim follows from that review.
+
+The fresh ordinary Debug and Release builds of the reconciled tree completed,
+and both official artifact inspections passed with Debug positive witnesses
+and Release absence checks. All four bounded phases exited naturally with
+status zero, joined their original process groups, and retained unchanged
+workbench source/index/modes and primary guide bytes/modes. The primary
+staged diff remained empty. Current executable hashes are
+recorded in `O/evidence/codex-disconnected-eof-20261029/artifacts-current-r1`.
+Its independent actual review is `96fab88c`. The prior compiled
+namespace/defined-symbol and four-seam leak negatives remain retained by exact
+instrument and guard identity; they were not rerun.
+
+This records current artifact qualification only. App installation and the
+ordinary full-Go push remain pending their own actual receipts. The native
+cohorts were not rerun after rebase; full Swift remains **UNQUALIFIED** under
+the standing SharedWindowReuse/AppKit exception. The historical sender/callback
+remains **UNKNOWN**. No live provider, owner App action or whole-window result
+is claimed.
