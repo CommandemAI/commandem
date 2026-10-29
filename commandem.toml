@@ -1839,6 +1839,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "OWNER DECISION 2026-10-29: the public OSS release is deferred until AFTER the presentation, which moved to Thursday 2026-11-05; do not rush it before then. Readiness re-check at decision time:\n- Open owner items: rotate GOOGLE_AI_STUDIO_API_KEY; pick the version/tag (docs/release-proposal-2026-10-12.md).\n- History approach: either rewrite the 2 commits carrying the personal email (rewrites all ~5,308 SHAs, invalidates workbenches, force-push), or publish a NEW public repo with fresh history (coordinator's recommendation; also avoids the 6.4 GB .git).\n- 1,310 commits have landed since the 2026-10-12 sweep, so the secrets/PII sweep must be re-run.\n- 8 tracked files contain the owner's surname (commandem.toml, website-media docs, research-paper gallery pages) and need an owner keep/strip decision.\n- Freeze landings, then re-run the release dry run and the smoke matrix on the final tree.\nThe repo stays PRIVATE until explicit owner approval of the exact moment."
     at = "2026-10-29T22:45:24Z"
 
+  [[mission.task]]
+    id = "t-168dd7c4"
+    title = "Refresh the 2026-10-29 pre-public privacy assessment: redacted tree/history scan, owner decisions and private history rehearsal"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-10-29 assessment t-168dd7c4: docs/prepublic-sweep-2026-10-29.md pins ab2d65ee; 6235 tracked/archive files,5309 HEAD-reachable commits and1351 in5e9e0b6b..HEAD (prior4933 --all baseline not directly comparable). Eight opposed scanner/staging controls passed. Raw checks retained17 redact/28 export/35 history findings, statically classified fixture/prose/hash provenance; credential validity and rotation unverified. Unchanged canonical gate RED identity9/secret_pattern1; nine file treatments proposed only. Known3 email refs are two content introductions plus one removal, not personal author/committer metadata. Synthetic fresh-history and three-commit rewrite mechanics passed privately with no remotes/tags; no actual strip/rewrite/stage/publication/native/provider/push. Owner decisions and fresh gate required; release stays after2026-11-05 presentation. Evidence codex-oss-sweep-20261029."
+    at = "2026-10-29T23:19:50Z"
+
+
 [[mission]]
   id = "m-fb34894d"
   title = "Post-release intelligence"
