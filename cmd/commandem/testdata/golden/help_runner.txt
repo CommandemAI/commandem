@@ -4,17 +4,17 @@ Usage:
   commandem runner [flags]
 
 Flags:
-      --account string                   Fallback named Profile for legacy queued runs without an account; stored run selection wins.
-      --auto-execute                     Also EXECUTE awaiting-approval runs (opt-in).
-      --budget-runs string               Stop after this many successful runs (0 = unlimited). (default "0")
-      --detach commandem queue --watch   Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with `commandem kill`. Meaningless with --install (a launchd job already survives independently).
-      --from-launchd                     Honor a commandem kill stop sentinel by exiting (used by launchd).
-  -h, --help                             help for runner
-      --install                          Install + load the launchd agent so the runner survives logout.
-      --interval string                  Tick interval between queue scans. (default "15s")
-      --uninstall                        Unload + remove the launchd agent, then exit.
-      --verify string                    Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. "go test ./..."). Per-task --verify set at enqueue time takes precedence.
-      --wait-quota duration              Park a run for a known quota reset, up to this duration. (default 6h0m0s)
-      --workers int                      Max queued projects processed concurrently (ceiling 6). (default 3)
-      --worktree                         Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).
-      --yes                              Required alongside --detach (a backgrounded run can't show a confirmation prompt).
+      --account string        Fallback named Profile for legacy queued runs without an account; stored run selection wins.
+      --auto-execute          Also EXECUTE awaiting-approval runs (opt-in).
+      --budget-runs string    Stop after this many successful runs (0 = unlimited). (default "0")
+      --detach                Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. Meaningless with --install (a launchd job already survives independently).
+      --from-launchd          Honor a commandem kill stop sentinel by exiting (used by launchd).
+  -h, --help                  help for runner
+      --install               Install + load the launchd agent so the runner survives logout.
+      --interval string       Tick interval between queue scans. (default "15s")
+      --uninstall             Unload + remove the launchd agent, then exit.
+      --verify string         Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. "go test ./..."). Per-task --verify set at enqueue time takes precedence.
+      --wait-quota duration   Park a run for a known quota reset, up to this duration. (default 6h0m0s)
+      --workers int           Max queued projects processed concurrently (ceiling 6). (default 3)
+      --worktree              Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).
+      --yes                   Required alongside --detach (a backgrounded run can't show a confirmation prompt).
