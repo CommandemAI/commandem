@@ -448,6 +448,17 @@ final class NotificationCenterTests: XCTestCase {
                           "directive sync must sort below every actionable kind")
     }
 
+    // Demo-readiness audit 2026-10-29 (FINDINGS.md #5): the noun pluralized
+    // ("project"/"projects") but the verb was hardcoded to "need", so the
+    // singular case read as "1 project need the latest directives". The
+    // plural case was already correct and must stay that way.
+    func testDirectiveSyncItemTitleAgreesInNumberForSingularAndPlural() {
+        let one = NotificationCenterView.directiveSyncItem(outOfDateCount: 1)
+        XCTAssertEqual(one?.title, "1 project needs the latest directives")
+        let many = NotificationCenterView.directiveSyncItem(outOfDateCount: 3)
+        XCTAssertEqual(many?.title, "3 projects need the latest directives")
+    }
+
     @MainActor
     func testBoardReadIDsPublishThroughTheSharedStore() {
         let (store, defaults, suite) = isolatedStore()
