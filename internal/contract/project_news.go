@@ -32,15 +32,25 @@ type ProjectNewsEvent struct {
 	// metadata OFF Event on purpose, because Event is the shared, FROZEN
 	// wire type the general cross-project `activity --json` also emits
 	// byte-identical, and these two fields have no shape that is correct
-	// for both surfaces at once -- the hand-rolled Swift generator
-	// (internal/contract/swift.go) refuses an optional Int or any custom
-	// JSON marshaler on a Swift-generated payload type (Project News needs
-	// a REQUIRED int/string sentinel here), while Event needs them
-	// genuinely omittable so an ungrouped event's wire shape never changes
-	// for the frozen general feed. Keeping them off Event and only on this
-	// projection resolves the conflict with zero coupling.
-	GroupCount    int    `json:"group_count"`
-	GroupOldestTS string `json:"group_oldest_ts"`
+	// for both surfaces at once. Keeping them off Event and only on this
+	// projection resolves that conflict with zero coupling.
+	//
+	// `,omitempty` + `wire:"default"` (CLAUDE.md "Contract resilience":
+	// additive-only, decoders degrade rather than blank -- coordinator
+	// review, Mission m-6719091c follow-up): an OLDER Go producer never
+	// emits these keys at all, so a NEWER app decoding its response must
+	// default to the zero value instead of throwing/blanking the whole
+	// response. The Swift generator (internal/contract/swift.go) honors
+	// `wire:"default"` with a `values.contains(...) ? decode(...) : 0`-
+	// shaped decode that keeps the Swift PROPERTY non-optional (callers
+	// read a plain Int64/String, never an Optional) while tolerating
+	// absence on the wire -- see swiftDefaultLiteral. TypeScript/C# already
+	// tolerate a missing key by their own runtime defaults; Kotlin's
+	// generator already emits every property optional
+	// (--all-properties-optional, see the Makefile's generate-contract-
+	// kotlin target), so all four clients degrade consistently.
+	GroupCount    int    `json:"group_count,omitempty" wire:"default"`
+	GroupOldestTS string `json:"group_oldest_ts,omitempty" wire:"default"`
 }
 
 // ProjectNewsResponse is a recent retained snapshot, not a history page or an
@@ -63,10 +73,11 @@ type ProjectNewsResponse struct {
 	// project-news staleness window (7 days) were excluded from Events before
 	// Count/grouping -- the "useful and smaller" default (committee audit,
 	// Mission: m-6719091c): a long-idle project's news used to repeat the
-	// same stale run completion indefinitely. REQUIRED, not omitempty (the
-	// Swift generator does not support an optional Int here either); 0 means
-	// either no run was dropped or none existed to drop.
-	StaleRunsDropped int `json:"stale_runs_dropped"`
+	// same stale run completion indefinitely. `,omitempty` + `wire:"default"`
+	// for the same forward/backward-compatibility reason as GroupCount
+	// above: an older producer never sends this key, so it must decode as
+	// 0 ("nothing dropped," the honest default) rather than erroring.
+	StaleRunsDropped int `json:"stale_runs_dropped,omitempty" wire:"default"`
 }
 
 // ProjectNewsUnavailable is distinct from an empty successful snapshot. All

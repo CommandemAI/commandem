@@ -3968,19 +3968,26 @@ enum Snapshot {
         // this wire type has no `significance` field yet, so this exercises
         // the title/kind/ok fallback heuristic specifically.
         func newsRegionSignificanceFixture(executable: String) -> ProjectNewsViewConfiguration {
+            // group_count/group_oldest_ts (per event) and stale_runs_dropped
+            // (top level) are REQUIRED fields on the generated contract
+            // (Mission: m-6719091c); 0/"" is the "ungrouped"/"nothing
+            // dropped" sentinel a real response sends.
             let events: [[String: Any]] = [
                 ["id": "1", "kind": "commit", "project": "Commandem", "ts": "2026-10-20T16:00:00Z",
-                 "title": "feat: ship the new retry policy", "ok": true],
+                 "title": "feat: ship the new retry policy", "ok": true,
+                 "group_count": 0, "group_oldest_ts": ""],
                 ["id": "2", "kind": "commit", "project": "Commandem", "ts": "2026-10-20T15:00:00Z",
-                 "title": "docs: refresh the README install steps"],
+                 "title": "docs: refresh the README install steps",
+                 "group_count": 0, "group_oldest_ts": ""],
                 ["id": "3", "kind": "check", "project": "Commandem", "ts": "2026-10-20T14:00:00Z",
-                 "title": "build failed"],
+                 "title": "build failed",
+                 "group_count": 0, "group_oldest_ts": ""],
             ]
             let value: [String: Any] = [
                 "project": "Commandem", "snapshot_id": "snap-significance",
                 "observed_from": "2026-10-20T13:00:00Z", "observed_at": "2026-10-20T16:00:01Z",
                 "refresh_ms": 15000, "coverage": "recent_retained_snapshot", "older": "not_supported",
-                "limit": 5, "git_commit_limit": 10, "count": events.count, "events": events,
+                "limit": 5, "git_commit_limit": 10, "count": events.count, "stale_runs_dropped": 0, "events": events,
             ]
             let bytes = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data()
             let sessions = ProjectNewsSessions { executable, _ in
@@ -4009,17 +4016,22 @@ enum Snapshot {
                 "docs: document the new allocation formula", "fix: handle a nil executable path gracefully",
                 "feat: add a dismiss affordance to the banner", "check passed",
             ]
+            // group_count/group_oldest_ts (per event) and stale_runs_dropped
+            // (top level) are REQUIRED fields on the generated contract
+            // (Mission: m-6719091c); 0/"" is the "ungrouped"/"nothing
+            // dropped" sentinel a real response sends.
             let events: [[String: Any]] = titles.enumerated().map { index, title in
                 ["id": "\(index + 1)", "kind": title == "check passed" || title == "build failed" ? "check" : "commit",
                  "project": "Commandem", "ts": "2026-10-20T\(String(format: "%02d", 16 - index)):00:00Z",
-                 "title": title, "ok": title != "build failed"]
+                 "title": title, "ok": title != "build failed",
+                 "group_count": 0, "group_oldest_ts": ""]
             }
             let value: [String: Any] = [
                 "project": "Commandem", "snapshot_id": "snap-many-rows",
                 "observed_from": "2026-10-20T04:00:00Z", "observed_at": "2026-10-20T16:00:01Z",
                 "refresh_ms": 15000, "coverage": "recent_retained_snapshot", "older": "not_supported",
                 "limit": ProjectNewsSessions.newsRowLimit, "git_commit_limit": 10,
-                "count": events.count, "events": events,
+                "count": events.count, "stale_runs_dropped": 0, "events": events,
             ]
             let bytes = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data()
             let sessions = ProjectNewsSessions { executable, _ in

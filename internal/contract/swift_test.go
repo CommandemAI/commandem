@@ -52,6 +52,37 @@ type SwiftMarshal struct {
 
 func (SwiftMarshal) MarshalJSON() ([]byte, error) { return []byte(`{}`), nil }
 
+// SwiftWireDefaultGood exercises wire:"default" -- the tolerant-decode
+// escape hatch for a field an OLDER producer never sends (CLAUDE.md
+// "Contract resilience": additive-only, decoders degrade rather than
+// blank; Mission: m-6719091c). Covers both Swift types that legitimately
+// need it (Int64, String); Bool is covered by swiftDefaultLiteral's own
+// switch but has no real-world user yet.
+type SwiftWireDefaultGood struct {
+	Count  int    `json:"count,omitempty" wire:"default"`
+	Oldest string `json:"oldest,omitempty" wire:"default"`
+}
+
+// SwiftWireDefaultMissingOmitempty: wire:"default" without the json tag's
+// own ",omitempty" is refused -- a field claiming to tolerate absence on
+// the wire must also be genuinely absentable by its own tag.
+type SwiftWireDefaultMissingOmitempty struct {
+	Count int `json:"count" wire:"default"`
+}
+
+// SwiftWireDefaultBadValue: any wire tag value other than "default" is
+// refused outright (unrecognized, not silently ignored).
+type SwiftWireDefaultBadValue struct {
+	Count int `json:"count,omitempty" wire:"maybe"`
+}
+
+// SwiftWireDefaultUnsupportedType: wire:"default" is refused for a kind
+// with no honest zero-value default (a nested struct) -- it must not
+// guess a default for a type where that would risk hiding real data loss.
+type SwiftWireDefaultUnsupportedType struct {
+	Value SwiftGood `json:"value,omitempty" wire:"default"`
+}
+
 func TestSwiftSelectedGraph(t *testing.T) {
 	ids := []string{"project_news", "project_news_unavailable"}
 	a, err := GenerateSwiftFiles(ids)
@@ -66,7 +97,18 @@ func TestSwiftSelectedGraph(t *testing.T) {
 		t.Fatal(len(a))
 	}
 	news := string(a["ProjectNews.g.swift"])
-	for _, s := range []string{"public struct ProjectNewsResponse: Decodable, Equatable", "public struct ProjectNewsEvent: Decodable, Equatable", "public let refreshMs: Int64", "public let events: [ProjectNewsEvent]?", "events = try values.decode([ProjectNewsEvent]?.self, forKey: .events)", "values.contains(.ok) ? try values.decode(Bool.self, forKey: .ok) : nil", "values.contains(.url) ? try values.decode(String.self, forKey: .url) : nil", `case snapshotId = "snapshot_id"`, "public let observedAt: String"} {
+	for _, s := range []string{"public struct ProjectNewsResponse: Decodable, Equatable", "public struct ProjectNewsEvent: Decodable, Equatable", "public let refreshMs: Int64", "public let events: [ProjectNewsEvent]?", "events = try values.decode([ProjectNewsEvent]?.self, forKey: .events)", "values.contains(.ok) ? try values.decode(Bool.self, forKey: .ok) : nil", "values.contains(.url) ? try values.decode(String.self, forKey: .url) : nil", `case snapshotId = "snapshot_id"`, "public let observedAt: String",
+		// wire:"default" (Mission: m-6719091c, coordinator follow-up): an
+		// OLDER Go producer never sends group_count/group_oldest_ts/
+		// stale_runs_dropped at all, so the PROPERTY stays non-optional
+		// (callers never see Int64?/String?) while the DECODE tolerates
+		// absence, defaulting to each type's honest "nothing to report"
+		// zero value -- never throwing/blanking the whole response.
+		"public let groupCount: Int64", "public let groupOldestTs: String", "public let staleRunsDropped: Int64",
+		"values.contains(.groupCount) ? try values.decode(Int64.self, forKey: .groupCount) : 0",
+		`values.contains(.groupOldestTs) ? try values.decode(String.self, forKey: .groupOldestTs) : ""`,
+		"values.contains(.staleRunsDropped) ? try values.decode(Int64.self, forKey: .staleRunsDropped) : 0",
+	} {
 		if !strings.Contains(news, s) {
 			t.Errorf("missing %q", s)
 		}
@@ -95,7 +137,7 @@ func TestSwiftUnsupportedGraphsRefuseWithoutOutput(t *testing.T) {
 	if err != nil || len(out) != 1 {
 		t.Fatalf("healthy: %v", err)
 	}
-	for _, v := range []any{SwiftMap{}, SwiftFloat{}, SwiftUnsigned{}, SwiftInterface{}, SwiftBadTag{}, SwiftMissingTag{}, SwiftCollision{}, SwiftEmbedded{}, SwiftRecursive{}, SwiftRequiredPointer{}, SwiftNestedSlice{}, SwiftMarshal{}} {
+	for _, v := range []any{SwiftMap{}, SwiftFloat{}, SwiftUnsigned{}, SwiftInterface{}, SwiftBadTag{}, SwiftMissingTag{}, SwiftCollision{}, SwiftEmbedded{}, SwiftRecursive{}, SwiftRequiredPointer{}, SwiftNestedSlice{}, SwiftMarshal{}, SwiftWireDefaultMissingOmitempty{}, SwiftWireDefaultBadValue{}, SwiftWireDefaultUnsupportedType{}} {
 		typ := reflect.TypeOf(v)
 		t.Run(typ.Name(), func(t *testing.T) {
 			out, err := generateSwiftSpecs([]PayloadSpec{healthy, {ID: "unsupported", Type: typ}})

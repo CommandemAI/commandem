@@ -6,16 +6,21 @@ import XCTest
 @MainActor
 final class ProjectNewsDocumentTests: XCTestCase {
     private func snapshot(_ id: String, title: String, count: Int = 5) throws -> ProjectNewsSnapshot {
-        let events = (0..<count).map { index in
+        // group_count/group_oldest_ts (per event) and stale_runs_dropped
+        // (top level) are REQUIRED fields on the generated contract
+        // (Mission: m-6719091c); 0/"" is the "ungrouped"/"nothing dropped"
+        // sentinel a real response sends.
+        let events: [[String: Any]] = (0..<count).map { index in
             ["id": "duplicate-legacy-id", "project": "synthetic-news", "kind": "unknown-future-kind",
              "ts": "2026-10-20T12:34:56Z", "title": title + String(index),
-             "url": "file:///private/never-open-this"]
+             "url": "file:///private/never-open-this",
+             "group_count": 0, "group_oldest_ts": ""]
         }
         let data = try JSONSerialization.data(withJSONObject: [
             "project": "synthetic-news", "snapshot_id": id,
             "observed_from": "2026-10-20T12:34:56Z", "observed_at": "2026-10-20T12:34:57Z",
             "refresh_ms": 15_000, "coverage": "recent_retained_snapshot", "older": "not_supported",
-            "limit": 5, "git_commit_limit": 10, "count": events.count, "events": events,
+            "limit": 5, "git_commit_limit": 10, "count": events.count, "stale_runs_dropped": 0, "events": events,
         ])
         return ProjectNewsSnapshot(response: try JSONDecoder().decode(ProjectNewsResponse.self, from: data))
     }

@@ -45,8 +45,6 @@
           }
         },
         "required": [
-          "group_count",
-          "group_oldest_ts",
           "id",
           "kind",
           "project",
@@ -101,8 +99,7 @@
     "older",
     "project",
     "refresh_ms",
-    "snapshot_id",
-    "stale_runs_dropped"
+    "snapshot_id"
   ],
   "title": "commandem /api/project/news v1",
   "type": "object"

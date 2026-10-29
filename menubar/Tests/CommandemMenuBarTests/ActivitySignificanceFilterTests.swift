@@ -99,13 +99,19 @@ final class ActivitySignificanceFilterTests: XCTestCase {
     // -- ActivitySignificanceFilter.filterProjectNewsRows (Roadmap region) --
 
     func testFilterProjectNewsRowsUsesTheSameAdmissionRule() throws {
+        // group_count/group_oldest_ts (per event) and stale_runs_dropped
+        // (top level) are REQUIRED fields on the generated contract
+        // (Mission: m-6719091c); 0/"" is the "ungrouped"/"nothing dropped"
+        // sentinel a real response sends.
         let data = try JSONSerialization.data(withJSONObject: [
             "project": "p", "snapshot_id": "s1", "observed_from": "2026-10-20T00:00:00Z",
             "observed_at": "2026-10-20T00:00:01Z", "refresh_ms": 15_000,
             "coverage": "recent_retained_snapshot", "older": "not_supported",
-            "limit": 5, "git_commit_limit": 10, "count": 2, "events": [
-                ["id": "1", "kind": "commit", "project": "p", "ts": "2026-10-20T00:00:00Z", "title": "docs: a"],
-                ["id": "2", "kind": "commit", "project": "p", "ts": "2026-10-20T00:00:00Z", "title": "feat: b"],
+            "limit": 5, "git_commit_limit": 10, "count": 2, "stale_runs_dropped": 0, "events": [
+                ["id": "1", "kind": "commit", "project": "p", "ts": "2026-10-20T00:00:00Z", "title": "docs: a",
+                 "group_count": 0, "group_oldest_ts": ""],
+                ["id": "2", "kind": "commit", "project": "p", "ts": "2026-10-20T00:00:00Z", "title": "feat: b",
+                 "group_count": 0, "group_oldest_ts": ""],
             ],
         ])
         let response = try JSONDecoder().decode(ProjectNewsResponse.self, from: data)
