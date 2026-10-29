@@ -49,6 +49,26 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(got.sourceErrors["inbox"], "offline")
     }
 
+    /// Trigger: a live-snapshots run against the real registry's `roadmap
+    /// --board --json` (2.86MB, 1481 missions) failed to decode ANY mission,
+    /// because Go's `omitempty` drops `depends_on`/`dependency_issues` for
+    /// the 1424/1481 missions with no dependencies -- and Mission relied on
+    /// the compiler-synthesized Decodable init, which (empirically, in this
+    /// toolchain) treats a defaulted non-Optional property covered by an
+    /// explicit CodingKeys case as REQUIRED, not decodeIfPresent-with-
+    /// default. This fixture reproduces the real shape: the first mission
+    /// omits both keys entirely, exactly like production output.
+    func testMissionDecodesWhenDependsOnAndDependencyIssuesAreOmitted() throws {
+        let json = #"""
+        {"missions": [{"project":"Commandem","working_dir":"/tmp/c","index":1,"title":"No deps","status":"now","note":"n","gate_readiness":"missing"}], "campaigns": []}
+        """#.data(using: .utf8)!
+        let got = try XCTUnwrap(CommandemRoadmapBoard.decodeSnapshotForTest(json))
+        let mission = try XCTUnwrap(got.missions.first)
+        XCTAssertEqual(mission.dependsOn, [])
+        XCTAssertEqual(mission.dependencyIssues, [])
+        XCTAssertEqual(mission.title, "No deps")
+    }
+
     func testCommentTargetsRouteProjectCampaignAndMissionToStableLocalThreads() throws {
         let mission = CommandemRoadmapBoard.Mission(
             project: "Commandem", workingDir: "/tmp/c", missionID: "m-12abcdef",
