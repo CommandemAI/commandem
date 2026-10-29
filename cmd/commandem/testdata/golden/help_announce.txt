@@ -76,6 +76,7 @@ Flags:
       --options string    Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
       --projects string   Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
       --tag string        Announce to every project with this tag.
+      --theater string    Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
       --threshold float   With --when: release only once every reported usage window for that agent is strictly below this percent. (default 95)
       --to string         Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).
       --when string       With --to @name: hold the note until this agent's own usage frees up, e.g. "codex-available" (claude|codex). Never delivered until then.
