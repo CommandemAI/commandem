@@ -8,8 +8,8 @@ export interface CommandemApiProjectNewsV1 {
   coverage: string;
   events:
     | {
-        group_count: number;
-        group_oldest_ts: string;
+        group_count?: number;
+        group_oldest_ts?: string;
         id: string;
         kind: string;
         ok?: boolean;
@@ -29,6 +29,6 @@ export interface CommandemApiProjectNewsV1 {
   project: string;
   refresh_ms: number;
   snapshot_id: string;
-  stale_runs_dropped: number;
+  stale_runs_dropped?: number;
   [k: string]: unknown;
 }

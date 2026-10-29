@@ -36,8 +36,8 @@ public struct ProjectNewsEvent: Decodable, Equatable {
         ok = values.contains(.ok) ? try values.decode(Bool.self, forKey: .ok) : nil
         url = values.contains(.url) ? try values.decode(String.self, forKey: .url) : nil
         significance = values.contains(.significance) ? try values.decode(String.self, forKey: .significance) : nil
-        groupCount = try values.decode(Int64.self, forKey: .groupCount)
-        groupOldestTs = try values.decode(String.self, forKey: .groupOldestTs)
+        groupCount = values.contains(.groupCount) ? try values.decode(Int64.self, forKey: .groupCount) : 0
+        groupOldestTs = values.contains(.groupOldestTs) ? try values.decode(String.self, forKey: .groupOldestTs) : ""
     }
 }
 
@@ -83,6 +83,6 @@ public struct ProjectNewsResponse: Decodable, Equatable {
         gitCommitLimit = try values.decode(Int64.self, forKey: .gitCommitLimit)
         count = try values.decode(Int64.self, forKey: .count)
         events = try values.decode([ProjectNewsEvent]?.self, forKey: .events)
-        staleRunsDropped = try values.decode(Int64.self, forKey: .staleRunsDropped)
+        staleRunsDropped = values.contains(.staleRunsDropped) ? try values.decode(Int64.self, forKey: .staleRunsDropped) : 0
     }
 }

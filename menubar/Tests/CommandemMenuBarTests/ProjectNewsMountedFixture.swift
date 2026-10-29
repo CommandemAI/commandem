@@ -129,16 +129,22 @@ final class ProjectNewsMountedFixture {
 
     func answer(_ call: Receiver.Call, snapshot: String, titles: [String],
                 kind: String = "run", urls: [String?] = []) async throws {
+        // group_count/group_oldest_ts (per event) and stale_runs_dropped (top
+        // level) are REQUIRED fields on the generated contract (Mission:
+        // m-6719091c); 0/"" is the "ungrouped"/"nothing dropped" sentinel a
+        // real response sends.
         let events: [[String: Any]] = titles.enumerated().map { index, title in
             var row: [String: Any] = ["id": "repeated-source-label", "kind": kind,
-                "project": call.project, "ts": "2026-10-20T12:00:00Z", "title": title, "ok": true]
+                "project": call.project, "ts": "2026-10-20T12:00:00Z", "title": title, "ok": true,
+                "group_count": 0, "group_oldest_ts": ""]
             if urls.indices.contains(index), let url = urls[index] { row["url"] = url }
             return row
         }
         let value: [String: Any] = ["project": call.project, "snapshot_id": snapshot,
             "observed_from": "2026-10-20T12:00:00Z", "observed_at": "2026-10-20T12:00:01Z",
             "refresh_ms": 15000, "coverage": "recent_retained_snapshot", "older": "not_supported",
-            "limit": call.limit, "git_commit_limit": 10, "count": events.count, "events": events]
+            "limit": call.limit, "git_commit_limit": 10, "count": events.count,
+            "stale_runs_dropped": 0, "events": events]
         let bytes = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
         try await complete(call, result: ProjectNewsTransport.Result(output: bytes, exitCode: 0,
             failure: nil, launched: false, childTerminated: false, descriptorsClosed: true))
