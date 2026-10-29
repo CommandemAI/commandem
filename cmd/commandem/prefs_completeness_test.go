@@ -32,6 +32,14 @@ func TestKnownPrefsCoversEveryScalarField(t *testing.T) {
 		"roadmap_push_binding": true, // per-hook override (hooks table / health)
 		"memory_capture_hook":  true,
 		"ticket_stamp_hook":    true,
+		// The [roles.theater.<name>] tables (theater synergy #5, own
+		// surface): `roles set <role> <binding> --theater <name>` writes
+		// it, `roles [<pattern>] --theater <name>` reads it. A nested
+		// map-of-maps keyed by theater name has no single `prefs set`
+		// scalar shape, mirroring why the flat "roles" field itself is
+		// handled by the per-role loop just below rather than a single
+		// knownPrefs entry.
+		"roles_by_theater": true,
 	}
 
 	rt := reflect.TypeOf(support.Preferences{})

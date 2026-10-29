@@ -209,10 +209,13 @@ func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, 
 				missions = m.Missions
 			}
 		}
-		var byCampaignTitle map[string]string
-		if theater != "" {
-			byCampaignTitle = opCampaignTheaters(opProjectCampaigns(p))
-		}
+		// Computed unconditionally (not only when --theater scopes the
+		// plan): a Mission's own theater membership feeds Candidate.Theater
+		// below regardless of filtering, so an UNSCOPED plan still routes a
+		// themed Mission through its theater's role binding (theater
+		// synergy #5). Cheap -- a small in-memory map over this project's
+		// own Campaigns, no new I/O.
+		byCampaignTitle := opCampaignTheaters(opProjectCampaigns(p))
 		catalog, err := opLoadGateCatalog(p)
 		if err != nil {
 			return nil, err
@@ -254,6 +257,7 @@ func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, 
 				Provider:      provider,
 				Agent:         p.Agent,
 				ResourceClass: resourceClass,
+				Theater:       byCampaignTitle[mission.Campaign],
 				EstCostUSD:    avgCost,
 				GateContract:  contract,
 			})

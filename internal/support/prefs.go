@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -44,7 +45,21 @@ type Preferences struct {
 	RolesDemotionCountdownSeconds int               `json:"roles_demotion_countdown_seconds,omitempty" toml:"roles_demotion_countdown_seconds,omitzero"`
 	RolesTasks                    map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
 	Roles                         map[string]string `json:"roles,omitempty" toml:"roles,omitempty"`
-	RoadmapDesign                 string            `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
+	// RolesByTheater is the THIRD role-binding layer (theater synergy #5,
+	// owner-approved 2026-10-29), stored as one `[roles.theater.<name>]`
+	// table per theater: a GLOBAL binding a theater's op lanes route
+	// through when their own project declares no manifest override.
+	// Precedence sits between manifest and global (roles.ResolveForTheater).
+	// A theater is purely derived from Campaign.Theater strings scattered
+	// across every project's commandem.toml -- there is no first-class
+	// Theater identity anywhere else -- so this table cannot live on
+	// registry.ProjectConfig (a per-project manifest has no notion of "my
+	// theater"; a project can belong to several). Decoded out of nested
+	// TOML tables by UnmarshalTOML/tomledit.DecodeRoleTables, the same way
+	// RolesTasks already is; the toml tag below is otherwise inert (see
+	// RolesTasks's own tag for the precedent).
+	RolesByTheater map[string]map[string]string `json:"roles_by_theater,omitempty" toml:"roles_by_theater,omitempty"`
+	RoadmapDesign  string                       `json:"roadmap_design,omitempty" toml:"roadmap_design,omitempty"`
 	// OpAutoIntegrate is the GLOBAL default for a NEW operation's
 	// AutoIntegrate field (Mission 850 P3, owner decision: "auto-merge when
 	// the gate passes, with a per-op and global-default manual override").
@@ -890,6 +905,26 @@ func savePreferencesLocked(path string, p Preferences) error {
 	}
 	lines = tomledit.SetStringMapInSection(lines, "roles", p.Roles, cur.Roles, "")
 	lines = tomledit.SetStringMapInSection(lines, "roles.tasks", p.RolesTasks, cur.RolesTasks, "")
+	// One [roles.theater.<name>] table per theater, each diffed
+	// independently so an edit to one theater's bindings never touches
+	// another's lines. A theater present in only one of want/have still
+	// gets a pass (with a nil map on the other side), so SetStringMapInSection
+	// removes every key -- and, once empty, the section header too.
+	theaterNames := make(map[string]bool, len(p.RolesByTheater)+len(cur.RolesByTheater))
+	for name := range p.RolesByTheater {
+		theaterNames[name] = true
+	}
+	for name := range cur.RolesByTheater {
+		theaterNames[name] = true
+	}
+	sortedTheaters := make([]string, 0, len(theaterNames))
+	for name := range theaterNames {
+		sortedTheaters = append(sortedTheaters, name)
+	}
+	sort.Strings(sortedTheaters)
+	for _, name := range sortedTheaters {
+		lines = tomledit.SetStringMapInSection(lines, "roles.theater."+name, p.RolesByTheater[name], cur.RolesByTheater[name], "")
+	}
 
 	limitString := func(key, want, have string) {
 		if want == have {
@@ -1098,12 +1133,16 @@ func ValidateHomeWidgets(raw string) error {
 	return nil
 }
 
-// UnmarshalTOML separates nested task preferences from the binding string map.
+// UnmarshalTOML separates nested task/theater preferences from the flat
+// binding string map.
 func (p *Preferences) UnmarshalTOML(value interface{}) error {
 	type plain Preferences
-	tasks, err := tomledit.DecodeRoleTables(value, (*plain)(p))
+	tasks, theaters, err := tomledit.DecodeRoleTables(value, (*plain)(p))
 	if tasks != nil {
 		p.RolesTasks = tasks
+	}
+	if theaters != nil {
+		p.RolesByTheater = theaters
 	}
 	return err
 }

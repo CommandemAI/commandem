@@ -227,6 +227,7 @@ func TestRouteSelectionRevisionExcludesOnlyProjectionAndOutcomes(t *testing.T) {
 		{"agent", func(l *Lane) { l.Agent = "codex" }},
 		{"model", func(l *Lane) { l.Model = "opus" }},
 		{"profile", func(l *Lane) { l.Account = "backup" }},
+		{"theater", func(l *Lane) { l.Theater = "web-presence" }},
 		{"gate-revision", func(l *Lane) {
 			l.GateContract = &gatecontract.GateContract{Revision: routeDigest([]byte("different-gate"))}
 		}},

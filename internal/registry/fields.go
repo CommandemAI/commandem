@@ -392,7 +392,13 @@ func equalBoolPtr(a, b *bool) bool {
 
 func (p *tomlProject) UnmarshalTOML(value interface{}) error {
 	type plain tomlProject
-	tasks, err := tomledit.DecodeRoleTables(value, (*plain)(p))
+	// A project manifest has no theater-roles table of its own (theater
+	// bindings are a GLOBAL-only layer, internal/support.Preferences.
+	// RolesByTheater -- see roles.ResolveForTheater's doc comment); an
+	// errant [roles.theater.*] in a commandem.toml is parsed out here same
+	// as [roles.tasks] and simply discarded rather than erroring or
+	// leaking into the flat Roles map.
+	tasks, _, err := tomledit.DecodeRoleTables(value, (*plain)(p))
 	if tasks != nil {
 		p.RolesTasks = tasks
 	}

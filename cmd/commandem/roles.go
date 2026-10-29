@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -11,6 +12,44 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
+
+// rolesEffectiveTheater resolves which theater (if any) a `roles` read
+// should apply, for both the display columns below AND the JSON "theater"
+// field. An EXPLICIT --theater flag always wins (and may name a theater no
+// project has declared yet -- a pure preview input, never validated against
+// the registry, mirroring ResolveForTheater's own "unknown theater falls
+// through to global" contract rather than erroring).
+//
+// With no explicit flag and a project pattern, the theater is DERIVED from
+// the project's own Campaigns (registry.TheaterOfProject) -- but only when
+// that is unambiguous. A project can genuinely belong to more than one
+// theater (its Campaigns can each declare a different one); TheaterOfProject's
+// own doc comment is explicit that this must never be silently collapsed to
+// one. So 0 theaters behaves exactly as before theaters existed (no layer
+// applied), exactly 1 auto-applies (disclosing itself via the "theater:<name>"
+// source on each resolved row), and 2+ REFUSES clearly rather than guessing --
+// the same fail-closed-on-ambiguity posture
+// orchestration/evidence/theater-synergies-20261029/DESIGN.md's workspace
+// synergy already cites (MemberNamesReadOnly) for a different name-based
+// resolution. Returns (theater, refusalMessage, exitCode); exitCode != 0
+// means refuse with the message.
+func rolesEffectiveTheater(cfg registry.ProjectConfig, explicit string, explicitGiven bool, pattern string) (string, string, int) {
+	if explicitGiven {
+		return explicit, "", 0
+	}
+	if pattern == "" {
+		return "", "", 0
+	}
+	switch theaters := registry.TheaterOfProject(cfg); len(theaters) {
+	case 0:
+		return "", "", 0
+	case 1:
+		return theaters[0], "", 0
+	default:
+		return "", fmt.Sprintf("project %q belongs to multiple theaters (%s); pass --theater <name> to pick one for role-binding resolution",
+			cfg.Name, strings.Join(theaters, ", ")), 2
+	}
+}
 
 type roleRow struct {
 	Effort  string     `json:"effort,omitempty"`
@@ -46,6 +85,9 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	account, _ := cmd.Flags().GetString("account")
 	fallbackAccount, _ := cmd.Flags().GetString("fallback-account")
+	theaterRaw, _ := cmd.Flags().GetString("theater")
+	theaterFlag := strings.TrimSpace(theaterRaw)
+	theaterChanged := cmd.Flags().Changed("theater")
 	task := len(args) > 0 && args[0] == "set-task"
 	set := len(args) > 0 && (args[0] == "set" || task)
 	pattern := ""
@@ -70,6 +112,13 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: --account and --fallback-account apply to roles set, not set-task")
 			return 2
 		}
+		// Theater bindings have no task-kind-routing counterpart in the
+		// design (Preferences.RolesByTheater maps role -> binding, never
+		// task kind -> role) -- refuse rather than silently ignore.
+		if task && theaterChanged {
+			fmt.Fprintln(os.Stderr, "commandem: --theater applies to roles set, not set-task")
+			return 2
+		}
 		if !task {
 			binding, parseErr := roles.Parse(value)
 			if parseErr != nil {
@@ -90,6 +139,16 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		}
 		if len(args) == 4 {
 			pattern = args[3]
+		}
+		// Theater bindings are a GLOBAL table (there is no single place
+		// "theater" can live in a per-project manifest -- a project's own
+		// Campaigns can span more than one), so --theater and a project
+		// pattern are mutually exclusive write paths. Refusing rather than
+		// picking one keeps this consistent with the guard below, which a
+		// second write path must never bypass.
+		if theaterChanged && pattern != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --theater writes a global theater binding; drop the project pattern (theater bindings are not per-project)")
+			return 2
 		}
 	} else {
 		if len(args) > 1 {
@@ -145,20 +204,40 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			cfg.RolesTasks = fields.RolesTasks
 		}
 	} else if set {
-		key := "roles." + string(role)
-		if task {
-			key = "roles.tasks." + string(role)
-		}
-		// Routed through MutatePreferences (load fresh, mutate, save, all
-		// under one lock) rather than this command's own earlier `prefs`
-		// snapshot -- see MutatePreferences's doc comment: a stale outer
-		// snapshot would otherwise re-clobber a concurrent writer's
-		// unrelated change the instant this command saves.
-		if err := support.MutatePreferences(func(p *support.Preferences) error {
-			return prefsSet(p, key, value)
-		}); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-			return 1
+		if theaterChanged {
+			// Global-only write: prefsSet has no "roles.theater.*" case
+			// (that key shape is deliberately reserved for a project-scoped
+			// future, which this verb explicitly refuses above), so the
+			// mutation is written directly rather than routed through it.
+			if err := support.MutatePreferences(func(p *support.Preferences) error {
+				if p.RolesByTheater == nil {
+					p.RolesByTheater = make(map[string]map[string]string)
+				}
+				if p.RolesByTheater[theaterFlag] == nil {
+					p.RolesByTheater[theaterFlag] = make(map[string]string)
+				}
+				p.RolesByTheater[theaterFlag][string(role)] = value
+				return nil
+			}); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+				return 1
+			}
+		} else {
+			key := "roles." + string(role)
+			if task {
+				key = "roles.tasks." + string(role)
+			}
+			// Routed through MutatePreferences (load fresh, mutate, save, all
+			// under one lock) rather than this command's own earlier `prefs`
+			// snapshot -- see MutatePreferences's doc comment: a stale outer
+			// snapshot would otherwise re-clobber a concurrent writer's
+			// unrelated change the instant this command saves.
+			if err := support.MutatePreferences(func(p *support.Preferences) error {
+				return prefsSet(p, key, value)
+			}); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+				return 1
+			}
 		}
 		// Refresh the in-memory copy used below for role resolution/display --
 		// the mutation above landed on a private, freshly-loaded copy inside
@@ -167,9 +246,14 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			prefs = fresh
 		}
 	}
+	effectiveTheater, theaterNote, code := rolesEffectiveTheater(cfg, theaterFlag, theaterChanged, pattern)
+	if code != 0 {
+		fmt.Fprintln(os.Stderr, "commandem:", theaterNote)
+		return code
+	}
 	rows := make([]roleRow, 0, len(roles.All()))
 	for _, role := range roles.All() {
-		binding, source := roles.Resolve(cfg, prefs, role)
+		binding, source := roles.ResolveForTheater(cfg, prefs, effectiveTheater, role)
 		rows = append(rows, roleRow{Role: role, Agent: binding.Agent, Model: binding.Model, Effort: binding.Effort,
 			Account: binding.Account, FallbackAccount: binding.FallbackAccount, Source: source})
 	}
@@ -194,18 +278,25 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		demotions, escalations := agents.RoleRoutingCounts(now, cfg.Name)
 		demotionMode, demotionSeconds := roles.DemotionPolicy(prefs)
 		return emitJSON(struct {
-			ByRole                []roleSpend   `json:"by_role"`
-			DelegatedEdits        int           `json:"delegated_edits"`
-			Demotions             int           `json:"demotions"`
-			Escalations           int           `json:"escalations"`
-			SuperFloor            string        `json:"super_floor"`
-			EnforceEdits          string        `json:"enforce_edits"`
-			ReadCapLines          int           `json:"read_cap_lines"`
-			DemotionMode          string        `json:"demotion_mode"`
-			DemotionCountdownSecs int           `json:"demotion_countdown_seconds"`
-			Roles                 []roleRow     `json:"roles"`
-			Tasks                 []taskRoleRow `json:"tasks"`
-		}{foldRoleSpend(receipts, now), agents.ProjectDelegatedEdits(now, cfg.Name), demotions, escalations, roles.SuperFloor(cfg, prefs), mode, cap, demotionMode, demotionSeconds, rows, tasks})
+			ByRole                []roleSpend `json:"by_role"`
+			DelegatedEdits        int         `json:"delegated_edits"`
+			Demotions             int         `json:"demotions"`
+			Escalations           int         `json:"escalations"`
+			SuperFloor            string      `json:"super_floor"`
+			EnforceEdits          string      `json:"enforce_edits"`
+			ReadCapLines          int         `json:"read_cap_lines"`
+			DemotionMode          string      `json:"demotion_mode"`
+			DemotionCountdownSecs int         `json:"demotion_countdown_seconds"`
+			// Theater is the theater layer actually applied to Roles below
+			// (explicit --theater, or auto-derived from an unambiguous
+			// single-theater project); empty when no theater layer applies.
+			Theater string        `json:"theater,omitempty"`
+			Roles   []roleRow     `json:"roles"`
+			Tasks   []taskRoleRow `json:"tasks"`
+		}{foldRoleSpend(receipts, now), agents.ProjectDelegatedEdits(now, cfg.Name), demotions, escalations, roles.SuperFloor(cfg, prefs), mode, cap, demotionMode, demotionSeconds, effectiveTheater, rows, tasks})
+	}
+	if effectiveTheater != "" {
+		fmt.Printf("Theater: %s\n", effectiveTheater)
 	}
 	fmt.Printf("%-10s %-30s %s\n", "ROLE", "AGENT/MODEL", "SOURCE")
 	for _, row := range rows {

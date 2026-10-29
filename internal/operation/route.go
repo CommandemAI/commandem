@@ -332,13 +332,19 @@ func validRouteDigest(s string) bool {
 
 // RouteSelectionRevision binds authored lane selection and work identity.
 // Projection fields, authorization snapshots and dispatch outcomes are omitted.
+//
+// Theater is included (theater synergy #5): it changes which binding
+// opRouteResolveRole picks (manifest > theater > global > default) exactly
+// as much as Agent/Model/Account already do, so a Theater edit after
+// authorization must stale the frozen route the same way an Agent edit
+// already does.
 func RouteSelectionRevision(lane Lane) string {
 	gate := ""
 	if lane.GateContract != nil {
 		gate = lane.GateContract.Revision
 	}
-	data, _ := json.Marshal(struct{ ID, Project, MissionRef, Task, Agent, Model, Account, GateRevision string }{
-		lane.ID, lane.Project, lane.MissionRef, lane.Task, lane.Agent, lane.Model, lane.Account, gate,
+	data, _ := json.Marshal(struct{ ID, Project, MissionRef, Task, Agent, Model, Account, Theater, GateRevision string }{
+		lane.ID, lane.Project, lane.MissionRef, lane.Task, lane.Agent, lane.Model, lane.Account, lane.Theater, gate,
 	})
 	return routeDigest(data)
 }

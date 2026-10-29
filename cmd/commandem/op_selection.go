@@ -58,6 +58,12 @@ func opSelectedCandidates(raw []string, tag, theater string, avgCost float64) ([
 		project registry.ProjectConfig
 		mission registry.Mission
 		tier    operation.Tier
+		// theater is the mission's own Campaign.Theater -- computed
+		// unconditionally below (not only when --theater scopes the
+		// selection), same as opCandidates's unscoped threading, so a
+		// --mission-selected plan still routes a themed Mission through
+		// its theater's role binding.
+		theater string
 	}
 	var selected []selectedMission
 	fresh := map[string]registry.ProjectConfig{}
@@ -100,10 +106,11 @@ func opSelectedCandidates(raw []string, tag, theater string, avgCost float64) ([
 		if !ok {
 			return nil, fmt.Errorf("op --mission %s: status %q is not now or next", ref.String(), mission.Status)
 		}
-		if strings.TrimSpace(theater) != "" && !opMissionInTheater(mission, opCampaignTheaters(m.Campaigns), strings.TrimSpace(theater)) {
+		byCampaignTitle := opCampaignTheaters(m.Campaigns)
+		if strings.TrimSpace(theater) != "" && !opMissionInTheater(mission, byCampaignTitle, strings.TrimSpace(theater)) {
 			return nil, fmt.Errorf("op --mission %s: excluded by --theater %q", ref.String(), theater)
 		}
-		selected = append(selected, selectedMission{p, mission, tier})
+		selected = append(selected, selectedMission{p, mission, tier, byCampaignTitle[mission.Campaign]})
 	}
 	out := make([]operation.Candidate, 0, len(selected))
 	now := time.Now()
@@ -136,7 +143,7 @@ func opSelectedCandidates(raw []string, tag, theater string, avgCost float64) ([
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, operation.Candidate{Project: p.Name, MissionRef: ref, Title: s.mission.Title, Tier: s.tier, Priority: s.mission.Priority, DependsOn: append([]string(nil), s.mission.DependsOn...), Provider: opDefaultProvider(p.Agent), Agent: p.Agent, ResourceClass: resourceClass, EstCostUSD: avgCost, GateContract: gate})
+			out = append(out, operation.Candidate{Project: p.Name, MissionRef: ref, Title: s.mission.Title, Tier: s.tier, Priority: s.mission.Priority, DependsOn: append([]string(nil), s.mission.DependsOn...), Provider: opDefaultProvider(p.Agent), Agent: p.Agent, ResourceClass: resourceClass, Theater: s.theater, EstCostUSD: avgCost, GateContract: gate})
 		}
 	}
 	return out, nil
