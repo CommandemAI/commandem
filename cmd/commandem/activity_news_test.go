@@ -85,8 +85,8 @@ func activityNewsRealBinary(t *testing.T) string {
 // envelope, not with an unknown-flag startup failure.
 func TestActivityNewsEnvelopeRealCLI(t *testing.T) {
 	s := newsFixture(t, "news-target", "news-target-extra", "empty-target")
-	raw := []byte("{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T01:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n" +
-		"{\"project\":\"news-target-extra\",\"finished_at\":\"2026-10-18T02:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n")
+	raw := []byte(fmt.Sprintf("{\"project\":\"news-target\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n"+
+		"{\"project\":\"news-target-extra\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n", recentTS(1), recentTS(2)))
 	path := support.Path("receipts.jsonl")
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func activityNewsCommand(t *testing.T, args ...string) (*cobra.Command, *bytes.B
 
 func TestActivityNewsStrictArgsAndDefaults(t *testing.T) {
 	newsFixture(t, "news-target", "empty-target")
-	raw := []byte("{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T01:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n")
+	raw := []byte(fmt.Sprintf("{\"project\":\"news-target\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n", recentTS(1)))
 	if err := os.WriteFile(support.Path("receipts.jsonl"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}

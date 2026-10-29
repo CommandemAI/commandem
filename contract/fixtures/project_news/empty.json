@@ -9,5 +9,6 @@
   "limit": 5,
   "git_commit_limit": 10,
   "count": 0,
-  "events": []
+  "events": [],
+  "stale_runs_dropped": 0
 }

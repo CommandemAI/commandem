@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,8 +46,8 @@ func TestWebProjectNewsBaselineRealRoute(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	raw := []byte("{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T01:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n" +
-		"{\"project\":\"news-target-extra\",\"finished_at\":\"2026-10-18T02:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n")
+	raw := []byte(fmt.Sprintf("{\"project\":\"news-target\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n"+
+		"{\"project\":\"news-target-extra\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n", recentTS(1), recentTS(2)))
 	path := support.Path("receipts.jsonl")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -120,6 +121,15 @@ func TestWebProjectNewsUnavailableBodyCeiling(t *testing.T) {
 	}
 }
 
+// recentTS formats a timestamp hoursAgo in the past, well within Project
+// News' 7-day staleness window (activity.StaleRunWindow). News fixtures use
+// this instead of a fixed past date: a fixed date eventually ages past the
+// window and DropStaleRuns would silently empty the fixture out from under
+// an unrelated test.
+func recentTS(hoursAgo int) string {
+	return time.Now().UTC().Add(-time.Duration(hoursAgo) * time.Hour).Format(time.RFC3339)
+}
+
 func newsFixture(t *testing.T, names ...string) *webServer {
 	t.Helper()
 	home := t.TempDir()
@@ -155,8 +165,8 @@ func decodeNews(t *testing.T, w *httptest.ResponseRecorder) contract.ProjectNews
 
 func TestWebProjectNewsFiniteSourceSample(t *testing.T) {
 	s := newsFixture(t, "news-target", "news-target-extra")
-	raw := []byte("{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T01:00:00Z\",\"kind\":\"build\",\"reason\":\"done\",\"task\":\"DETAIL-CANARY\"}\n" +
-		"{\"project\":\"news-target-extra\",\"finished_at\":\"2026-10-18T02:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n")
+	raw := []byte(fmt.Sprintf("{\"project\":\"news-target\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\",\"task\":\"DETAIL-CANARY\"}\n"+
+		"{\"project\":\"news-target-extra\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n", recentTS(1), recentTS(2)))
 	if err := os.WriteFile(support.Path("receipts.jsonl"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -234,8 +244,8 @@ func TestWebProjectNewsQueryAndReadScope(t *testing.T) {
 // an unrelated unknown param is still rejected).
 func TestWebProjectNewsSignificanceAndKindQueryParams(t *testing.T) {
 	s := newsFixture(t, "news-target")
-	raw := []byte("{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T01:00:00Z\",\"kind\":\"build\",\"reason\":\"done\"}\n" +
-		"{\"project\":\"news-target\",\"finished_at\":\"2026-10-18T02:00:00Z\",\"kind\":\"build\",\"reason\":\"killed\"}\n")
+	raw := []byte(fmt.Sprintf("{\"project\":\"news-target\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"done\"}\n"+
+		"{\"project\":\"news-target\",\"finished_at\":%q,\"kind\":\"build\",\"reason\":\"killed\"}\n", recentTS(1), recentTS(2)))
 	if err := os.WriteFile(support.Path("receipts.jsonl"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -270,19 +280,26 @@ func TestWebProjectNewsSignificanceAndKindQueryParams(t *testing.T) {
 func TestWebProjectNewsSnapshotDuplicatesAndIdentity(t *testing.T) {
 	ts := time.Date(2026, 10, 18, 1, 0, 0, 0, time.UTC)
 	source := []activity.Event{{ID: "duplicate", Project: "news-target", Kind: activity.KindRun, TS: ts, Title: "first", Detail: "secret-detail", Comments: []activity.Comment{{Text: "secret-comment"}}}, {ID: "duplicate", Project: "news-target", Kind: activity.KindRun, TS: ts, Title: "second"}}
-	a := projectNewsProjection("news-target", 5, source, ts, ts)
-	b := projectNewsProjection("news-target", 5, source, ts.Add(time.Second), ts.Add(2*time.Second))
+	a := projectNewsProjection("news-target", 5, source, ts, ts, 0)
+	b := projectNewsProjection("news-target", 5, source, ts.Add(time.Second), ts.Add(2*time.Second), 0)
 	if a.SnapshotID != b.SnapshotID || len(a.Events) != 2 || a.Events[0].ID != a.Events[1].ID || a.Events[0].Title != "first" || a.Events[1].Title != "second" {
 		t.Fatal("observation time changed identity or duplicate rows lost")
 	}
 	source[0], source[1] = source[1], source[0]
-	c := projectNewsProjection("news-target", 5, source, ts, ts)
+	c := projectNewsProjection("news-target", 5, source, ts, ts, 0)
 	if c.SnapshotID == a.SnapshotID {
 		t.Fatal("ordered projection change did not change snapshot")
 	}
-	d := projectNewsProjection("news-target", 6, source, ts, ts)
+	d := projectNewsProjection("news-target", 6, source, ts, ts, 0)
 	if d.SnapshotID == c.SnapshotID {
 		t.Fatal("coverage limit change not represented")
+	}
+	e := projectNewsProjection("news-target", 5, source, ts, ts, 3)
+	if e.SnapshotID == a.SnapshotID {
+		t.Fatal("StaleRunsDropped change did not change snapshot")
+	}
+	if e.StaleRunsDropped != 3 {
+		t.Fatalf("StaleRunsDropped = %d, want 3", e.StaleRunsDropped)
 	}
 	raw, _ := json.Marshal(a)
 	if bytes.Contains(raw, []byte("secret-")) {

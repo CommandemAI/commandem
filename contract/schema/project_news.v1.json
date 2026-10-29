@@ -12,6 +12,12 @@
     "events": {
       "items": {
         "properties": {
+          "group_count": {
+            "type": "integer"
+          },
+          "group_oldest_ts": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -39,6 +45,8 @@
           }
         },
         "required": [
+          "group_count",
+          "group_oldest_ts",
           "id",
           "kind",
           "project",
@@ -77,6 +85,9 @@
     },
     "snapshot_id": {
       "type": "string"
+    },
+    "stale_runs_dropped": {
+      "type": "integer"
     }
   },
   "required": [
@@ -90,7 +101,8 @@
     "older",
     "project",
     "refresh_ms",
-    "snapshot_id"
+    "snapshot_id",
+    "stale_runs_dropped"
   ],
   "title": "commandem /api/project/news v1",
   "type": "object"
