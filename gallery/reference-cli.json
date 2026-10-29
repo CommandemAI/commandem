@@ -857,7 +857,7 @@
     },
     {
       "name": "roles",
-      "short": "Show or set role bindings and task preferences (manifest \u003e global \u003e default).",
+      "short": "Show or set role bindings and task preferences (manifest \u003e theater \u003e global \u003e default).",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true

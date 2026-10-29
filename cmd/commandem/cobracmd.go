@@ -1192,12 +1192,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("show", "", "Print the named file's contents instead of listing.")
 			}, cmdConfig)),
-		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]", "Show or set role bindings and task preferences (manifest > global > default).",
+		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]", "Show or set role bindings and task preferences (manifest > theater > global > default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
 				fs.String("account", "", "With roles set: bind this provider Profile (non-secret name; empty clears).")
 				fs.String("fallback-account", "", "With roles set: declared quota fallback Profile (empty clears; never used silently).")
 				fs.Bool("primary", false, "With roles set [<pattern>]: proceed even though cwd is a different git worktree of the same repository than the resolved project.")
+				fs.String("theater", "", "Preview or write the named theater's GLOBAL role-binding layer (settings.toml [roles.theater.<name>]; precedence sits between manifest and global). With roles [<pattern>] and no --theater, a project that belongs to exactly one known theater auto-applies it; 2+ theaters refuses and names them. With roles set, --theater writes the global table and must not be combined with a project pattern or roles set-task.")
 			}, cmdRoles),
 		leafCobra("hooks [flags]", "Install, inspect, or remove Commandem token tiering for raw Claude sessions.",
 			func(fs *pflag.FlagSet) {

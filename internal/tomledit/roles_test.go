@@ -48,7 +48,7 @@ docs = "writer"
 review = "fable"
 `)
 	var target rolePrefs
-	tasks, err := DecodeRoleTables(raw, &target)
+	tasks, theaters, err := DecodeRoleTables(raw, &target)
 	if err != nil {
 		t.Fatalf("DecodeRoleTables: %v", err)
 	}
@@ -77,6 +77,105 @@ review = "fable"
 			t.Fatalf("tasks[%q] = %q, want %q", k, tasks[k], v)
 		}
 	}
+	if theaters != nil {
+		t.Fatalf("theaters = %v, want nil when no [roles.theater.*] exists", theaters)
+	}
+}
+
+// The theater synergy's own round trip: a [roles.theater.<name>] table per
+// theater, each a flat role->binding map, pulled out separately -- same
+// treatment as [roles.tasks] -- and never leaking into the flat Roles map
+// nor requiring a theater key to also appear in Roles/RolesTasks.
+func TestDecodeRoleTablesRoundTripTheater(t *testing.T) {
+	raw := decodeRaw(t, `name = "proj"
+
+[roles]
+build = "sonnet"
+
+[roles.tasks]
+docs = "writer"
+
+[roles.theater.web-presence]
+worker = "codex/gpt-5"
+super = "claude/opus"
+
+[roles.theater.data-platform]
+worker = "local/vendor-model"
+`)
+	var target rolePrefs
+	tasks, theaters, err := DecodeRoleTables(raw, &target)
+	if err != nil {
+		t.Fatalf("DecodeRoleTables: %v", err)
+	}
+	if len(target.Roles) != 1 || target.Roles["build"] != "sonnet" {
+		t.Fatalf("Roles should contain only the plain binding: %+v", target.Roles)
+	}
+	if target.Roles["theater"] != "" {
+		t.Fatalf("the theater table leaked into the flat Roles map: %+v", target.Roles)
+	}
+	if len(tasks) != 1 || tasks["docs"] != "writer" {
+		t.Fatalf("tasks = %v", tasks)
+	}
+	want := map[string]map[string]string{
+		"web-presence":  {"worker": "codex/gpt-5", "super": "claude/opus"},
+		"data-platform": {"worker": "local/vendor-model"},
+	}
+	if len(theaters) != len(want) {
+		t.Fatalf("theaters = %v, want %v", theaters, want)
+	}
+	for name, wantBindings := range want {
+		got := theaters[name]
+		if len(got) != len(wantBindings) {
+			t.Fatalf("theaters[%q] = %v, want %v", name, got, wantBindings)
+		}
+		for role, binding := range wantBindings {
+			if got[role] != binding {
+				t.Fatalf("theaters[%q][%q] = %q, want %q", name, role, got[role], binding)
+			}
+		}
+	}
+}
+
+func TestDecodeRoleTablesRejectsTheaterNotATable(t *testing.T) {
+	raw := map[string]interface{}{
+		"roles": map[string]interface{}{
+			"theater": "oops",
+		},
+	}
+	_, _, err := DecodeRoleTables(raw, &rolePrefs{})
+	if err == nil {
+		t.Fatal("expected an error when roles.theater is not a table, got nil")
+	}
+}
+
+func TestDecodeRoleTablesRejectsTheaterEntryNotATable(t *testing.T) {
+	raw := map[string]interface{}{
+		"roles": map[string]interface{}{
+			"theater": map[string]interface{}{
+				"web-presence": "oops",
+			},
+		},
+	}
+	_, _, err := DecodeRoleTables(raw, &rolePrefs{})
+	if err == nil {
+		t.Fatal("expected an error when roles.theater.<name> is not a table, got nil")
+	}
+}
+
+func TestDecodeRoleTablesRejectsNonStringTheaterBindingValue(t *testing.T) {
+	raw := map[string]interface{}{
+		"roles": map[string]interface{}{
+			"theater": map[string]interface{}{
+				"web-presence": map[string]interface{}{
+					"worker": 5,
+				},
+			},
+		},
+	}
+	_, _, err := DecodeRoleTables(raw, &rolePrefs{})
+	if err == nil {
+		t.Fatal("expected an error when a theater role binding is not a string, got nil")
+	}
 }
 
 // With no [roles] table at all, decoding must succeed with zero values and
@@ -85,12 +184,15 @@ func TestDecodeRoleTablesNoRolesTable(t *testing.T) {
 	raw := decodeRaw(t, `name = "proj"
 `)
 	var target rolePrefs
-	tasks, err := DecodeRoleTables(raw, &target)
+	tasks, theaters, err := DecodeRoleTables(raw, &target)
 	if err != nil {
 		t.Fatalf("DecodeRoleTables: %v", err)
 	}
 	if tasks != nil {
 		t.Fatalf("tasks = %v, want nil when no [roles.tasks] exists", tasks)
+	}
+	if theaters != nil {
+		t.Fatalf("theaters = %v, want nil when no [roles.theater] exists", theaters)
 	}
 	if target.Name != "proj" {
 		t.Fatalf("Name = %q, want proj", target.Name)
@@ -100,7 +202,7 @@ func TestDecodeRoleTablesNoRolesTable(t *testing.T) {
 // --- malformed input: sane errors, never a panic -------------------------
 
 func TestDecodeRoleTablesRejectsNonMapValue(t *testing.T) {
-	_, err := DecodeRoleTables("not a map", &rolePrefs{})
+	_, _, err := DecodeRoleTables("not a map", &rolePrefs{})
 	if err == nil {
 		t.Fatal("expected an error for a non-map value, got nil")
 	}
@@ -112,7 +214,7 @@ func TestDecodeRoleTablesRejectsTasksNotATable(t *testing.T) {
 			"tasks": "oops",
 		},
 	}
-	_, err := DecodeRoleTables(raw, &rolePrefs{})
+	_, _, err := DecodeRoleTables(raw, &rolePrefs{})
 	if err == nil {
 		t.Fatal("expected an error when roles.tasks is not a table, got nil")
 	}
@@ -126,7 +228,7 @@ func TestDecodeRoleTablesRejectsNonStringTaskValue(t *testing.T) {
 			},
 		},
 	}
-	_, err := DecodeRoleTables(raw, &rolePrefs{})
+	_, _, err := DecodeRoleTables(raw, &rolePrefs{})
 	if err == nil {
 		t.Fatal("expected an error when a task value is not a string, got nil")
 	}

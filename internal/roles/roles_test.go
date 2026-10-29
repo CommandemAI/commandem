@@ -133,3 +133,110 @@ func TestRolesResolveTask(t *testing.T) {
 		t.Fatalf("unknown: %q", got)
 	}
 }
+
+// TestResolveForTheaterPrecedence is theater synergy #5's own precedence
+// test (docs/design-operation-runner.md's extracted theater primitive +
+// orchestration/evidence/theater-synergies-20261029/DESIGN.md section 5):
+// manifest > theater > global > default, with the theater layer only ever
+// consulted when an EXPLICIT theater name is passed in (never derived or
+// guessed by this function).
+func TestResolveForTheaterPrecedence(t *testing.T) {
+	prefs := support.Preferences{
+		Roles: map[string]string{"worker": "claude/sonnet"},
+		RolesByTheater: map[string]map[string]string{
+			"web-presence": {"worker": "codex/gpt-5"},
+		},
+	}
+	cfg := registry.ProjectConfig{}
+
+	// No theater named: identical to Resolve (global wins, since manifest
+	// is empty) -- zero behavior change for every caller that predates
+	// theaters.
+	if got, source := ResolveForTheater(cfg, prefs, "", Worker); got != (Binding{Agent: "claude", Model: "sonnet"}) || source != "global" {
+		t.Fatalf("no theater: %+v %s", got, source)
+	}
+	if got, source := Resolve(cfg, prefs, Worker); got != (Binding{Agent: "claude", Model: "sonnet"}) || source != "global" {
+		t.Fatalf("Resolve must equal ResolveForTheater(\"\", ...): %+v %s", got, source)
+	}
+
+	// A declared theater with a binding wins over global, and the source
+	// names it explicitly -- "theater:<name>" -- so a caller can disclose
+	// WHICH layer actually won.
+	got, source := ResolveForTheater(cfg, prefs, "web-presence", Worker)
+	if got != (Binding{Agent: "codex", Model: "gpt-5"}) || source != "theater:web-presence" {
+		t.Fatalf("theater: %+v %s", got, source)
+	}
+
+	// An unknown/undeclared theater name falls through to global, same as
+	// no theater at all -- an op lane in a theater with no declared
+	// binding must not refuse or error, just inherit the global default.
+	got, source = ResolveForTheater(cfg, prefs, "undeclared-theater", Worker)
+	if got != (Binding{Agent: "claude", Model: "sonnet"}) || source != "global" {
+		t.Fatalf("undeclared theater: %+v %s", got, source)
+	}
+
+	// The project's own manifest override still wins over the theater
+	// layer -- "manifest > theater", never the reverse.
+	cfg.Roles = map[string]string{"worker": "gemini/flash"}
+	got, source = ResolveForTheater(cfg, prefs, "web-presence", Worker)
+	if got != (Binding{Agent: "gemini", Model: "flash"}) || source != "manifest" {
+		t.Fatalf("manifest over theater: %+v %s", got, source)
+	}
+
+	// An invalid (unparseable) manifest override is skipped in favor of
+	// the theater, same as the existing manifest/global fallthrough.
+	cfg.Roles["worker"] = "invalid/model"
+	got, source = ResolveForTheater(cfg, prefs, "web-presence", Worker)
+	if got != (Binding{Agent: "codex", Model: "gpt-5"}) || source != "theater:web-presence" {
+		t.Fatalf("invalid manifest falls through to theater: %+v %s", got, source)
+	}
+
+	// An invalid theater binding is skipped in favor of global, mirroring
+	// the existing invalid-manifest-falls-through-to-global behavior.
+	cfg.Roles = nil
+	prefs.RolesByTheater["web-presence"] = map[string]string{"worker": "invalid/model"}
+	got, source = ResolveForTheater(cfg, prefs, "web-presence", Worker)
+	if got != (Binding{Agent: "claude", Model: "sonnet"}) || source != "global" {
+		t.Fatalf("invalid theater falls through to global: %+v %s", got, source)
+	}
+
+	// Theater name matching is case-insensitive (trimmed), mirroring every
+	// other fleet-wide theater/tag/group comparison.
+	prefs.RolesByTheater["web-presence"] = map[string]string{"worker": "codex/gpt-5"}
+	got, source = ResolveForTheater(cfg, prefs, "  Web-Presence  ", Worker)
+	if got != (Binding{Agent: "codex", Model: "gpt-5"}) || source != "theater:Web-Presence" {
+		t.Fatalf("case-insensitive theater lookup: %+v %s", got, source)
+	}
+}
+
+// TestResolveForTheaterMultipleTheatersStayIndependent proves the
+// multi-theater behavior this synergy must get right: two different
+// theaters' role tables never bleed into each other, and a lane routed
+// under one theater is unaffected by what another theater declares for
+// the SAME role name.
+func TestResolveForTheaterMultipleTheatersStayIndependent(t *testing.T) {
+	prefs := support.Preferences{
+		RolesByTheater: map[string]map[string]string{
+			"web-presence":  {"worker": "codex/gpt-5"},
+			"data-platform": {"worker": "local/vendor-model", "super": "claude/opus"},
+		},
+	}
+	cfg := registry.ProjectConfig{}
+
+	if got, source := ResolveForTheater(cfg, prefs, "web-presence", Worker); got != (Binding{Agent: "codex", Model: "gpt-5"}) || source != "theater:web-presence" {
+		t.Fatalf("web-presence worker: %+v %s", got, source)
+	}
+	if got, source := ResolveForTheater(cfg, prefs, "data-platform", Worker); got != (Binding{Agent: "local", Model: "vendor-model"}) || source != "theater:data-platform" {
+		t.Fatalf("data-platform worker: %+v %s", got, source)
+	}
+	// data-platform declares a super binding; web-presence does not --
+	// resolving super under web-presence must fall through to default,
+	// never leak data-platform's binding across theater names.
+	defaultSuper := Binding{Agent: "claude", Model: "opus"}
+	if got, source := ResolveForTheater(cfg, prefs, "web-presence", Super); got != defaultSuper || source != "default" {
+		t.Fatalf("web-presence super must not inherit data-platform's binding: %+v %s", got, source)
+	}
+	if got, source := ResolveForTheater(cfg, prefs, "data-platform", Super); got != (Binding{Agent: "claude", Model: "opus"}) || source != "theater:data-platform" {
+		t.Fatalf("data-platform super: %+v %s", got, source)
+	}
+}

@@ -54,6 +54,13 @@ func opRouteDigest(value any) (string, error) {
 // opRouteResolveRole mirrors the existing initial task-role resolution, using
 // the already loaded preferences and manifest rather than rereading them or
 // calling a provider. All demotion inputs are still the authored task.
+//
+// lane.Theater (theater synergy #5, frozen at plan time -- see Lane.Theater's
+// doc comment) inserts a THIRD resolution layer, manifest > theater > global
+// > default, so a lane whose own Mission belongs to a theater with a
+// declared binding routes through it without the project needing its own
+// override. lane.Theater == "" (no theater, or the lane's Agent/Model were
+// explicit before this synergy existed) resolves exactly as before.
 func opRouteResolveRole(cfg registry.ProjectConfig, prefs support.Preferences, lane operation.Lane) roleRow {
 	agent, model := strings.ToLower(strings.TrimSpace(lane.Agent)), strings.TrimSpace(lane.Model)
 	role := roles.ResolveTask(cfg, prefs, "implement")
@@ -65,7 +72,7 @@ func opRouteResolveRole(cfg registry.ProjectConfig, prefs support.Preferences, l
 			role, demotedEffort = next, effort
 		}
 	}
-	b, source := roles.Resolve(cfg, prefs, role)
+	b, source := roles.ResolveForTheater(cfg, prefs, lane.Theater, role)
 	if agent != "" {
 		if agent != b.Agent {
 			b.Model, b.Effort, b.Account, b.FallbackAccount = "", "", "", ""

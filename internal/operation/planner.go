@@ -68,11 +68,20 @@ type Candidate struct {
 	Agent         string
 	Model         string
 	ResourceClass string
-	EstCostUSD    float64
-	MaxTurns      int
-	MaxBudgetUSD  float64
-	Verify        string
-	GateContract  *gatecontract.GateContract `json:"gate_contract,omitempty"`
+	// Theater is the Mission's own Campaign.Theater (registry.Campaign.
+	// Theater), if any -- set regardless of whether the plan itself was
+	// scoped with --theater, since a Mission's theater membership is a
+	// property of its own Campaign, never ambiguous (a Campaign names
+	// exactly one theater). Threaded onto the resulting Lane unchanged
+	// (theater synergy #5) so op start's role resolution
+	// (roles.ResolveForTheater) can route a lane through its theater's
+	// declared binding without the project needing its own override.
+	Theater      string
+	EstCostUSD   float64
+	MaxTurns     int
+	MaxBudgetUSD float64
+	Verify       string
+	GateContract *gatecontract.GateContract `json:"gate_contract,omitempty"`
 	// Task overrides the planner's default synthesized prompt when set.
 	Task string
 
@@ -456,6 +465,7 @@ func buildStages(order []Candidate, admitted map[string]bool, stageOf map[string
 			Account:       c.Account,
 			Agent:         c.Agent,
 			Model:         c.Model,
+			Theater:       c.Theater,
 			MaxTurns:      c.MaxTurns,
 			MaxBudgetUSD:  c.MaxBudgetUSD,
 			EstCostUSD:    c.EstCostUSD,
