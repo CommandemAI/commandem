@@ -250,7 +250,7 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 	// Self-describing output (CLAUDE.md): state which scope applied and why,
 	// even on a result-free query -- a silently narrowed/widened recall is
 	// exactly the surprise this rule exists to prevent.
-	fmt.Fprintf(os.Stderr, "commandem: recall scope: %s (%s)\n", scopeRes.Scope, scopeRes.Reason)
+	fmt.Fprintf(os.Stderr, "commandem: recall scope: %s\n", recallScopeStderrLine(scopeRes))
 	if retrievalTrace.FallbackReason != "" {
 		fmt.Fprintf(os.Stderr, "commandem: embedding fallback: %s\n", retrievalTrace.FallbackReason)
 		if retrievalTrace.RebuildCommand != "" {
