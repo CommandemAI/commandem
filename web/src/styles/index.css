@@ -95,8 +95,9 @@ button { font: inherit; color: inherit; }
   background: var(--cmd-surface); border-top: 1px solid var(--cmd-border); z-index: 100;
 }
 /* flex-basis 0 lets 6 tabs share the bar evenly without a minimum
- * content width forcing overflow -- the "Needs You" two-word label is
- * the widest and was the one that pushed the 6th tab (Settings) off a
+ * content width forcing overflow -- the longest label (historically a
+ * two-word one, renamed to the shorter "Inbox" 2026-10-29 to match the
+ * Mac menubar app) was the one that pushed the 6th tab (Settings) off a
  * 390px phone screen before this. min-width:0 lets a long label WRAP
  * (line-height below gives it room) instead of forcing its flex item wider
  * than its 1/6 share. */

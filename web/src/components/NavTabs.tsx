@@ -4,7 +4,7 @@ import { navigate } from "../state/router";
 
 const TABS: Array<{ screen: Route["screen"]; label: string }> = [
   { screen: "status", label: "Status" },
-  { screen: "inbox", label: "Needs You" },
+  { screen: "inbox", label: "Inbox" },
   { screen: "chat", label: "Chat" },
   { screen: "queue", label: "Fleet" },
   { screen: "roadmap", label: "Roadmap" },
