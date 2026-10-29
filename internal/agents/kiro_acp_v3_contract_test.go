@@ -221,7 +221,12 @@ type kiroV3R1Observation struct {
 
 func kiroV3R1Run(t *testing.T, arm, decision string) kiroV3R1Observation {
 	t.Helper()
-	root := t.TempDir()
+	// Child Getwd reports the physical directory; keep this owned fixture
+	// root consistent before deriving even not-yet-created effect paths.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve owned fixture root: %v", err)
+	}
 	home, cwd := filepath.Join(root, "home"), filepath.Join(root, "project")
 	supportDir, tmp, emptyBin := filepath.Join(root, "support"), filepath.Join(root, "tmp"), filepath.Join(root, "empty-bin")
 	for _, dir := range []string{home, cwd, supportDir, tmp, emptyBin, filepath.Join(home, "config"), filepath.Join(home, "cache"), filepath.Join(home, "data")} {
