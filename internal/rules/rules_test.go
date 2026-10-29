@@ -700,6 +700,72 @@ func TestBucketRuntimePhases(t *testing.T) {
 	}
 }
 
+// TestKilledRunAgesOutOfAttention pins the 2026-10-29 demo-readiness audit's
+// Finding 2: a killed run stayed in the attention bucket (and so status/
+// the sidebar/Home/Notification Center) FOREVER, with no time-based decay,
+// while `commandem inbox` already aged the identical run out after 48h
+// (cmd/commandem/inbox.go's reviewQueueDefaultCutoff / inboxRuns' own
+// agents.Killed case). Reuses that SAME 48h window via KilledAttentionMaxAge
+// rather than a new number.
+func TestKilledRunAgesOutOfAttention(t *testing.T) {
+	mkAt := func(age time.Duration) project.Project {
+		return project.Project{
+			Name: "P",
+			Agent: &project.AgentStatus{
+				Phase: "killed", Task: "t",
+				UpdatedAt: time.Now().Add(-age),
+			},
+		}
+	}
+
+	// RECENT: well inside the window -- still needs a look.
+	recent := mkAt(1 * time.Hour)
+	if got := Bucket(recent); got != BucketAttention {
+		t.Errorf("Bucket(killed, 1h old) = %q, want %q", got, BucketAttention)
+	}
+	if s := Suggest(recent); s == "" {
+		t.Error("Suggest(killed, 1h old) = \"\", want the review suggestion")
+	}
+	if got := Urgency(recent); got != 65 {
+		t.Errorf("Urgency(killed, 1h old) = %d, want 65", got)
+	}
+	if got := SuggestAction(recent).Kind; got != SuggestActionReview {
+		t.Errorf("SuggestAction(killed, 1h old).Kind = %q, want %q", got, SuggestActionReview)
+	}
+
+	// STALE: 18 days old, same shape as the audit's real finding -- must no
+	// longer headline attention, and every sibling surface that shares the
+	// same phaseIs(agents.Killed) check must agree (or this regresses into
+	// the exact Suggest/Urgency/SuggestAction-vs-Bucket drift the fix also
+	// closes for projectToWebJSON's unconditional Suggest call).
+	stale := mkAt(18 * 24 * time.Hour)
+	if got := Bucket(stale); got != BucketQuiet {
+		t.Errorf("Bucket(killed, 18d old) = %q, want %q (aged out)", got, BucketQuiet)
+	}
+	if s := Suggest(stale); strings.Contains(s, "killed") {
+		t.Errorf("Suggest(killed, 18d old) = %q, want no mention of the stale kill", s)
+	}
+	if got := Urgency(stale); got != 10 {
+		t.Errorf("Urgency(killed, 18d old) = %d, want 10 (falls through to the no-reason default)", got)
+	}
+	if got := SuggestAction(stale).Kind; got != SuggestActionNone {
+		t.Errorf("SuggestAction(killed, 18d old).Kind = %q, want %q", got, SuggestActionNone)
+	}
+
+	// EXACTLY AT THE BOUNDARY: just past the cutoff is stale.
+	justPast := mkAt(KilledAttentionMaxAge + time.Minute)
+	if got := Bucket(justPast); got != BucketQuiet {
+		t.Errorf("Bucket(killed, just past %s) = %q, want %q", KilledAttentionMaxAge, got, BucketQuiet)
+	}
+
+	// UNKNOWN timestamp (older state predating the field) stays visible --
+	// unknown must never read as "silently resolved".
+	unknown := project.Project{Name: "P", Agent: &project.AgentStatus{Phase: "killed", Task: "t"}}
+	if got := Bucket(unknown); got != BucketAttention {
+		t.Errorf("Bucket(killed, no UpdatedAt) = %q, want %q (unknown stays visible)", got, BucketAttention)
+	}
+}
+
 // --- Custom attention rules tests ---
 
 func TestCustomAttention_StaleBranchDays(t *testing.T) {

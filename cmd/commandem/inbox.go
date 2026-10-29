@@ -48,6 +48,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/notifications"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
+	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
 )
@@ -431,8 +432,12 @@ func inboxByKind(items []inboxItem) map[string]int {
 }
 
 // reviewQueueDefaultCutoff is the lookback window reviewQueueTotal shares
-// with cmdInbox's own default (--since unset): 48h.
-const reviewQueueDefaultCutoff = 48 * time.Hour
+// with cmdInbox's own default (--since unset). Reuses rules.
+// KilledAttentionMaxAge rather than re-declaring its own 48h literal: that
+// const's own doc comment is the record of why the two must never drift
+// again (a demo-readiness audit found status/the sidebar/Home never aged a
+// killed run out at all, while this cutoff already did for inbox).
+const reviewQueueDefaultCutoff = rules.KilledAttentionMaxAge
 
 // reviewQueueTotal is the ONE canonical Go-computed "review queue" count:
 // exactly what `commandem inbox --no-prs --json`'s top-level "total" would
