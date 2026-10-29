@@ -242,10 +242,11 @@ final class RoadmapBoardCardTests: XCTestCase {
 
 
     private func card(_ project: String, _ index: Int, _ title: String,
-                      status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Mission {
+                      status: String = "done", note: String? = nil,
+                      theater: String? = nil) -> CommandemRoadmapBoard.Mission {
         .init(project: project, workingDir: "/tmp/\(project)", index: index,
               title: title, status: status, note: note, issue: nil,
-              tasksDone: nil, tasksTotal: nil, due: nil)
+              tasksDone: nil, tasksTotal: nil, due: nil, theater: theater)
     }
 
     private func campaign(_ project: String, _ index: Int, _ title: String,
@@ -350,5 +351,67 @@ final class RoadmapBoardCardTests: XCTestCase {
         for bad in ["", "soon", "2026-08", "2026-13-01", "2026-08-xx", "a-b-c"] {
             XCTAssertEqual(shortDue(bad), bad, "\(bad.isEmpty ? "<empty>" : bad) round-trips")
         }
+    }
+
+    // MARK: - Theater (owner decision 5, docs/design-operation-runner.md;
+    // shipped `op plan --theater`, commit 020821481). The Plan board had no
+    // theater information at all before this change; these pin the decode +
+    // grouping half of bringing it into the app.
+
+    /// Mirrors testMissionDecodesWhenDependsOnAndDependencyIssuesAreOmitted's
+    /// trigger: `theater` is additive/omitempty on the wire, so a mission
+    /// with no Campaign (or a themeless one) must decode fine without the
+    /// key present at all, not just with an explicit empty string.
+    func testMissionDecodesTheaterWhenPresentAndToleratesItsAbsence() throws {
+        let json = #"""
+        {"missions": [
+          {"project":"ClientsCo","working_dir":"/tmp/c","index":1,"title":"Ship login","status":"now","theater":"clients"},
+          {"project":"ClientsCo","working_dir":"/tmp/c","index":2,"title":"No theater key","status":"now"}
+        ], "campaigns": [
+          {"project":"ClientsCo","working_dir":"/tmp/c","index":1,"title":"iOS App","status":"now","theater":"clients"}
+        ]}
+        """#.data(using: .utf8)!
+        let got = try XCTUnwrap(CommandemRoadmapBoard.decodeSnapshotForTest(json))
+        XCTAssertEqual(got.missions.first(where: { $0.title == "Ship login" })?.theater, "clients")
+        XCTAssertNil(got.missions.first(where: { $0.title == "No theater key" })?.theater)
+        XCTAssertEqual(got.campaigns.first?.theater, "clients")
+    }
+
+    func testKnownTheatersIsSortedAndExcludesUnthemedCards() {
+        let cards = [
+            card("App", 1, "Zebra", theater: "zzz"),
+            card("App", 2, "Unthemed"),
+            card("App", 3, "Alpha", theater: "aaa"),
+            card("App", 4, "Dup alpha", theater: "aaa"),
+        ]
+        XCTAssertEqual(CommandemRoadmapBoard.knownTheaters(cards), ["aaa", "zzz"])
+    }
+
+    func testGroupedByTheaterSortsThemedAlphabeticallyWithNoTheaterLast() {
+        let cards = [
+            card("App", 1, "Zebra work", theater: "zzz"),
+            card("App", 2, "Unthemed work"),
+            card("App", 3, "Alpha work", theater: "aaa"),
+            card("App", 4, "Also alpha", theater: "aaa"),
+        ]
+        let groups = CommandemRoadmapBoard.groupedByTheater(cards)
+        XCTAssertEqual(groups.map(\.label), ["aaa", "zzz", CommandemRoadmapBoard.noTheaterLabel])
+        XCTAssertEqual(groups.first(where: { $0.label == "aaa" })?.cards.count, 2)
+        XCTAssertEqual(groups.first(where: { $0.label == CommandemRoadmapBoard.noTheaterLabel })?.cards.map(\.title),
+                       ["Unthemed work"])
+    }
+
+    func testGroupedByTheaterNeverDropsACard() {
+        let cards = [card("App", 1, "No theater"), card("App", 2, "Themed", theater: "x")]
+        let groups = CommandemRoadmapBoard.groupedByTheater(cards)
+        let total = groups.reduce(0) { $0 + $1.cards.count }
+        XCTAssertEqual(total, cards.count, "every card must land in exactly one group")
+    }
+
+    func testGroupedByTheaterOmitsAnEmptyGroup() {
+        // Every card themed -- "No theater" must not appear as a trailing
+        // empty group just because the label exists in the enum's vocabulary.
+        let groups = CommandemRoadmapBoard.groupedByTheater([card("App", 1, "Themed", theater: "x")])
+        XCTAssertFalse(groups.map(\.label).contains(CommandemRoadmapBoard.noTheaterLabel))
     }
 }

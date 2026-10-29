@@ -16,8 +16,9 @@ final class OperationPlanControllerTests: XCTestCase {
         .init(project: "Tide", root: "/synthetic/tide", missionID: "m-9876abcd", title: "Bound preview output")
     }
     private func context(_ items: [OperationPlanSelection.Item]? = nil,
-                         path: String = "/synthetic/bin/commandem", scope: String = "all") -> Controller.Context {
-        .init(items: items ?? [alpha], commandemPath: path, scope: scope)
+                         path: String = "/synthetic/bin/commandem", scope: String = "all",
+                         theater: String = "") -> Controller.Context {
+        .init(items: items ?? [alpha], commandemPath: path, scope: scope, theater: theater)
     }
 
     @MainActor
@@ -185,7 +186,8 @@ final class OperationPlanControllerTests: XCTestCase {
     func testEveryRetainedContextIdentityChangeInvalidatesSuccessfulPreview() async throws {
         let changedTitle = OperationPlanSelection.Item(project: alpha.project, root: alpha.root,
             missionID: alpha.missionID, title: "New exact title")
-        let changes = [context([beta]), context([changedTitle]), context(path: "/synthetic/new/commandem"), context(scope: "active")]
+        let changes = [context([beta]), context([changedTitle]), context(path: "/synthetic/new/commandem"),
+                       context(scope: "active"), context(theater: "clients")]
         for change in changes {
             let fake = FakeRunner([try success()])
             let subject = controller(fake)
@@ -209,6 +211,25 @@ final class OperationPlanControllerTests: XCTestCase {
         XCTAssertTrue(subject.canSave)
         XCTAssertEqual(subject.response?.operationID, previewID)
         XCTAssertEqual(fake.calls.count, 1)
+    }
+
+    /// Theater is threaded into Context for staleness-tracking parity with
+    /// `scope` (see Context.theater's doc comment in CommandemOperationPlan.swift):
+    /// a change invalidates a stale preview (asserted above), but it is
+    /// deliberately NEVER spent as a CLI argument -- the explicit Mission
+    /// selection stays this preview's one source of request authority. Pin
+    /// that directly: the SAME items under two different theater values must
+    /// produce byte-identical argv.
+    func testTheaterNeverReachesThePreviewArgumentsRegardlessOfItsContextValue() async throws {
+        let fake = FakeRunner([try success(), try success()])
+        let subject = controller(fake)
+        subject.configure(context(theater: "clients"))
+        await subject.preview()
+        subject.configure(context(theater: "internal-tools"))
+        await subject.preview()
+        XCTAssertEqual(fake.calls.count, 2)
+        XCTAssertEqual(fake.calls[0].arguments, fake.calls[1].arguments)
+        XCTAssertTrue(fake.calls.allSatisfy { !$0.arguments.contains("--theater") })
     }
 
     func testDismissalClearsContextAndCannotRefreshOldSelection() async throws {
@@ -237,7 +258,7 @@ final class OperationPlanControllerTests: XCTestCase {
             missionID: alpha.missionID, title: alpha.title)
         let values = [context([], path: "/synthetic/bin/commandem"), context(path: "commandem"),
                       context(path: "/synthetic/bin/commandem\n"), context([badID]), context([alpha, alpha]),
-                      context([alpha, movedSameRef]), context(scope: "all\n")]
+                      context([alpha, movedSameRef]), context(scope: "all\n"), context(theater: "clients\n")]
         let fake = FakeRunner()
         let subject = controller(fake)
         for value in values {

@@ -1185,6 +1185,7 @@ struct SettingsWindowView: View {
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
         "commandem.planSort",                     // Plan board sort mode (view state)
         "commandem.plan.view", "commandem.plan.scope", // Plan workspace state
+        "commandem.plan.theater", "commandem.plan.groupByTheater", // Plan theater filter/grouping (view state)
 		"commandem.experimentsSuite",              // one-shot deep-link navigation state
         NotificationCenterStore.seenDefaultsKey,       // notification state, not a preference
     ]
