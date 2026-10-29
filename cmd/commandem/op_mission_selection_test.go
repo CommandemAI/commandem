@@ -502,7 +502,7 @@ func TestOpMissionSelectionReadsChangedCanonicalManifestWithoutReregister(t *tes
 		t.Run(fmt.Sprintf("request_old_%v", requestedOld), func(t *testing.T) {
 			marker := opSelectionFixture(t)
 			root := opSelectionProject(t, "alpha", nil, []string{"m-0000000a"}, opSelectionMission("m-0000000a", "now", ""))
-			beforeCandidates, err := opCandidates("", "", 0.5)
+			beforeCandidates, _, err := opCandidates("", "", 0.5)
 			if err != nil || len(beforeCandidates) != 1 || beforeCandidates[0].MissionRef != "alpha@m-0000000a" {
 				t.Fatalf("SETUP_INVALID: original actual candidate snapshot not delivered: %+v %v", beforeCandidates, err)
 			}

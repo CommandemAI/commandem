@@ -9,6 +9,7 @@ package main
 // (I/O) and the pure sizing math.
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 // opManifestEligibility is the decode target for the project-level [op]
@@ -162,6 +164,30 @@ func opMissionInTheater(mission registry.Mission, byCampaignTitle map[string]str
 	return strings.EqualFold(byCampaignTitle[mission.Campaign], theater)
 }
 
+// opGateExclusion is one eligible Mission opCandidates' fleet sweep found
+// but could not admit, because its OWN gate attachment is broken or stale
+// (ambiguous, wrong project, mismatched MissionRef, an unsupported schema,
+// or unpreflighted/stale evidence -- see opMissionGate). Before 2026-10-29
+// any ONE such Mission, anywhere in the registry, made opMissionGate's
+// error abort opCandidates entirely -- so a single stale gate on one lane
+// in one project failed a BARE `op plan` for the whole fleet. Explicit
+// `--mission Project@m-id` selection (op_selection.go's opSelectedCandidates)
+// is UNCHANGED and still refuses outright on the same problem: the user
+// asked for that exact Mission, and CLAUDE.md's op section documents
+// "unknown, stale or ineligible refs refuse the preview" for that path.
+// The unscoped/tag/theater sweep behind bare `op plan` has no such
+// per-Mission intent to honor, and operation.Plan() already has an
+// established, non-fatal vocabulary for "this one candidate couldn't be
+// admitted" (PlanResult.Excluded + a matching PlanWarning, e.g. its own
+// "invalid_candidate" kind) -- opGateExclusion feeds that SAME vocabulary
+// instead of inventing a second one. Authorization (`op start`) and every
+// later dispatch/resume/integration recheck still hard-refuse a stale gate
+// exactly as before (opCheckGateBindings, unaffected by this type).
+type opGateExclusion struct {
+	Candidate operation.Candidate
+	Warning   operation.PlanWarning
+}
+
 // opCandidates gathers every ELIGIBLE, now/next-status Mission across the
 // registry (optionally filtered to one tag, and -- composing with that
 // filter as an INTERSECTION, never a replacement -- to one named cross-
@@ -178,27 +204,46 @@ func opMissionInTheater(mission registry.Mission, byCampaignTitle map[string]str
 // unknown theater name (one that matches no Campaign anywhere in the
 // registry) is an error, not a silently empty plan, so a typo is caught
 // immediately rather than producing a confusing "0 candidates."
-func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, error) {
+//
+// A Mission whose own gate attachment is broken or stale is EXCLUDED (see
+// opGateExclusion's doc comment), not a hard failure of the whole sweep --
+// the caller (opPlan) merges the returned exclusions into the same
+// PlanResult.Excluded/Warnings a dependency cycle or quota cap already use.
+func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, []opGateExclusion, error) {
 	theater = strings.TrimSpace(theater)
 	if theater != "" {
 		known, err := opKnownTheaters()
 		if err != nil {
-			return nil, fmt.Errorf("op: load registry: %w", err)
+			return nil, nil, fmt.Errorf("op: load registry: %w", err)
 		}
 		if !containsFold(known, theater) {
 			if len(known) == 0 {
-				return nil, fmt.Errorf("op: unknown theater %q (no project's commandem.toml declares a `theater = \"...\"` on any [[campaign]] yet)", theater)
+				return nil, nil, fmt.Errorf("op: unknown theater %q (no project's commandem.toml declares a `theater = \"...\"` on any [[campaign]] yet)", theater)
 			}
-			return nil, fmt.Errorf("op: unknown theater %q (known theaters: %s)", theater, strings.Join(known, ", "))
+			return nil, nil, fmt.Errorf("op: unknown theater %q (known theaters: %s)", theater, strings.Join(known, ", "))
 		}
 	}
 	projects, err := candidateProjects("", tag)
 	if err != nil {
-		return nil, fmt.Errorf("op: load registry: %w", err)
+		return nil, nil, fmt.Errorf("op: load registry: %w", err)
 	}
 	var out []operation.Candidate
+	var excluded []opGateExclusion
 	now := time.Now()
 	for _, p := range projects {
+		// An agent-workbench lane is a COPY of its base project's manifest
+		// (Campaigns/Missions included), never a distinct source of
+		// roadmap work -- excluded here the same way registry's theater
+		// primitives now exclude it (internal/workbenchlane.IsLaneProject,
+		// the SAME check status/stream/projects/roadmap already apply via
+		// internal/workbench.IsLaneProject). Found 2026-10-29: without
+		// this, a workbench lane doubled its base project's Missions as a
+		// second op candidate source, and a theater's lane copy inflated
+		// `op plan --theater`'s lane count past roadmap's own, correctly
+		// excluded, count.
+		if workbench.IsLaneProject(p.Tags, p.WorkingDir) {
+			continue
+		}
 		eligible := opEligibleMissionRefs(p.WorkingDir)
 		if len(eligible) == 0 {
 			continue // not opted in; additive/opt-in by design
@@ -218,7 +263,11 @@ func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, 
 		byCampaignTitle := opCampaignTheaters(opProjectCampaigns(p))
 		catalog, err := opLoadGateCatalog(p)
 		if err != nil {
-			return nil, err
+			// A malformed catalog (an unreadable file, an unsafe symlink)
+			// is project-level corruption, not a routine per-Mission stale
+			// gate -- out of scope for the 2026-10-29 exclusion fix above;
+			// it stays a hard failure of the whole sweep.
+			return nil, nil, err
 		}
 		provider := opDefaultProvider(p.Agent)
 		var resourceClass string
@@ -245,7 +294,26 @@ func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, 
 			ref := roadmap.MissionRef{Project: p.Name, ID: mission.Id}
 			contract, err := opMissionGate(catalog, p.Name, ref.String(), now)
 			if err != nil {
-				return nil, err
+				// ONLY a stale-evidence readiness problem (opGateStaleError
+				// -- see its doc comment) is excluded: this ONE Mission's
+				// gate was fine, reviewed and once preflighted, just no
+				// longer current, so it is excluded (opGateExclusion) rather
+				// than failing the whole fleet sweep over a routine re-
+				// preflight need. Every OTHER gate error here (ambiguous,
+				// wrong project/Mission, unsupported schema, invalid
+				// content, never reviewed, never preflighted) is an
+				// UNUSABLE attachment -- an authoring mistake, not routine
+				// drift -- and keeps refusing the whole sweep exactly as
+				// before (TestOpMissionGatePlanRefusesUnusableAttachments).
+				var staleErr *opGateStaleError
+				if !errors.As(err, &staleErr) {
+					return nil, nil, err
+				}
+				excluded = append(excluded, opGateExclusion{
+					Candidate: operation.Candidate{Project: p.Name, MissionRef: ref.String(), Title: mission.Title},
+					Warning:   operation.PlanWarning{MissionRef: ref.String(), Kind: "gate_excluded", Detail: err.Error()},
+				})
+				continue
 			}
 			out = append(out, operation.Candidate{
 				Project:       p.Name,
@@ -263,7 +331,7 @@ func opCandidates(tag, theater string, avgCost float64) ([]operation.Candidate, 
 			})
 		}
 	}
-	return out, nil
+	return out, excluded, nil
 }
 
 // opBudgets resolves the quota data Plan() sizes against. v1 (P2) carries

@@ -335,6 +335,59 @@ func TestOpPlanTheaterScopesCandidates(t *testing.T) {
 	}
 }
 
+// TestOpPlanTheaterExcludesWorkbenchLane is the pre-demo audit fix
+// (2026-10-29): `op plan --theater web-presence` counted an
+// agent-workbench lane (e.g. "tester-project-codex-card-baselines") as a
+// SECOND candidate project, because a workbench is a COPY of its base
+// project's manifest -- Campaign/theater and all -- and opCandidates had
+// no lane exclusion. `roadmap --json`'s theater_progress already excluded
+// the lane via a different path (internal/roadmap's workbench-hiding
+// Options), so the two surfaces disagreed on the same registry state.
+// This pins the fix at the op candidate source (opsource.go's opCandidates
+// loop, via internal/workbench.IsLaneProject).
+func TestOpPlanTheaterExcludesWorkbenchLane(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	campaignAndMission := "[[campaign]]\ntitle = \"Web Presence\"\ntheater = \"web-presence\"\n\n" +
+		"[[mission]]\nid = \"m-0000000e\"\ntitle = \"Ship the site\"\nstatus = \"now\"\ncampaign = \"Web Presence\"\n"
+	opWriteProject(t, "tester-project", nil, []string{"m-0000000e"}, campaignAndMission)
+	// Same op-eligible Mission id, same Campaign/theater, tagged as a
+	// workbench lane -- exactly what `commandem workbench new` produces
+	// (a registered project whose commandem.toml is a copy of its base's).
+	opWriteProject(t, "tester-project-codex-card-baselines", []string{"agent-worktree"}, []string{"m-0000000e"}, campaignAndMission)
+
+	code, out := execVerb(t, "op", "plan", "--theater", "web-presence", "--json")
+	if code != 0 {
+		t.Fatalf("op plan --theater web-presence: exit %d: %s", code, out)
+	}
+	var env struct {
+		Plan struct {
+			Operation struct {
+				Stages []struct {
+					Lanes []struct {
+						Project string `json:"project"`
+					} `json:"lanes"`
+				} `json:"stages"`
+			} `json:"operation"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	var projects []string
+	for _, s := range env.Plan.Operation.Stages {
+		for _, l := range s.Lanes {
+			projects = append(projects, l.Project)
+		}
+	}
+	sort.Strings(projects)
+	want := []string{"tester-project"}
+	if !reflect.DeepEqual(projects, want) {
+		t.Fatalf("--theater web-presence candidates = %v, want %v (the workbench lane must be excluded)", projects, want)
+	}
+}
+
 // TestOpPlanUnknownTheaterIsRefused proves the actionable-error requirement:
 // a typo'd or nonexistent --theater name must fail loudly (naming the
 // theaters that DO exist), never silently produce an empty plan a user

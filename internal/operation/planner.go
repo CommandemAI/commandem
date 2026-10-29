@@ -141,7 +141,7 @@ func budgetKey(account, provider string) string {
 // candidate has exactly one of these.
 type PlanWarning struct {
 	MissionRef string
-	Kind       string // "cycle" | "invalid_candidate" | "out_of_batch_dependency" | "quota_deferred" | "blocked_by_dependency" | "vacuous_gate"
+	Kind       string // "cycle" | "invalid_candidate" | "out_of_batch_dependency" | "quota_deferred" | "blocked_by_dependency" | "vacuous_gate" | "gate_excluded"
 	Detail     string
 }
 
