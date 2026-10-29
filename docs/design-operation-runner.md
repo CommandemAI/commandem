@@ -93,8 +93,9 @@ questions:
    view shows; theaters scope what an op runs. Staging: an optional layer
    built after P3; existing Campaigns and Missions are unchanged, and a
    roadmap with no theaters behaves exactly as today. Where a theater's
-   definition lives (global support-dir file vs a manifest table) is a P4
-   design question, not yet decided.
+   definition lives (global support-dir file vs a manifest table) was a
+   P4 design question at the time this decision was recorded; resolved
+   and shipped per the "Honest, recorded scope reductions" section below.
 
 ## P3 implementation record (2026-10-15, task t-b7732e5f)
 
@@ -143,8 +144,25 @@ lane/stage.
   per-turn quota layer (section 5.2) every `conduct`/`orchestrate` worker
   already has still applies unchanged -- it is the actual overspend backstop
   either way, per this document's own section 5.4.
-- Cross-project "theater" grouping (owner decision 5) is unbuilt; `op plan`
-  has no `--theater` flag yet.
+
+**Cross-project "theater" grouping (owner decision 5) SHIPPED as the P4
+layer item 5 called optional** (commit `020821481`, task t-34453b15,
+Mission m-1d558e10, 2026-10-21). The "where a theater's definition lives"
+question item 5 left open resolved to the minimal option: a plain,
+additive, omitempty `theater` string field on the existing
+`registry.Campaign` -- no new global registry or manifest table.
+`op plan --theater <name>` (`cmd/commandem/opsource.go`'s `opCandidates`)
+scopes candidates to Missions whose Campaign declares that theater,
+composing as an INTERSECTION with the `[op]` eligibility table and `--tag`
+(never replacing either); an unknown theater name is a refused, actionable
+error naming the theaters that do exist (`opKnownTheaters`), never a
+silent empty plan. The chosen theater freezes into the staged draft
+`Operation` (`PlanInput.Theater` -> `Plan()` -> `Operation.Theater`) the
+same additive way `Name`/`Week` already do, surfaced in `op plan --json`'s
+top-level `theater` key and the dry-run render header. Scope held
+deliberately narrow per the task: dry-run only, informational/display
+metadata on the record (not re-applied as a filter on resume/adjust/
+dispatch, matching how `Week` already behaves) -- no UI surfaces it yet.
 
 **Audit findings against the first P3 landing (commit a1806aca, 2026-10-15)
 and their resolution.** The named controls drive the production paths. Later
