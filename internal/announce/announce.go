@@ -71,6 +71,12 @@ type Record struct {
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`
+	// IdempotencyKey, when set, is forwarded by StageNamed (named-mailbox
+	// path only; Mission m-9ed06925) so a caller that retries the SAME
+	// logical send after an ambiguous or busy-lock failure cannot create a
+	// second note for it. Empty means "no idempotency check", the
+	// unchanged legacy behavior.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }
 
 // Dir is the store directory: ~/Library/Application Support/commandem/announce/.

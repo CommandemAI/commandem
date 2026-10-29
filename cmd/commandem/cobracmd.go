@@ -527,6 +527,7 @@ func subcommands() []*cobra.Command {
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
 				fs.Float64("threshold", 95, "With --when: release only once every reported usage window for that agent is strictly below this percent.")
+				fs.String("idempotency-key", "", "With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.")
 			}, cmdAnnounce),
 			"Broadcast an operator note into LIVE chat sessions -- the missing third\n"+
 				"broadcast: `exec --all` acts across repos, `orchestrate --all` spawns a\n"+

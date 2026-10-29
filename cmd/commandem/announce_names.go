@@ -202,7 +202,7 @@ func cmdAnnounceNameSet(cmd *cobra.Command, args []string) int {
 // broadcasts that an older app can skip or route to a preferred provider tab.
 func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject string) int {
 	invalid := false
-	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true}
+	allowed := map[string]bool{"to": true, "from": true, "options": true, "yes": true, "json": true, "dry-run": true, "when": true, "threshold": true, "idempotency-key": true}
 	for current := cmd; current != nil; current = current.Parent() {
 		for _, flags := range []*pflag.FlagSet{current.Flags(), current.InheritedFlags(), current.PersistentFlags()} {
 			flags.Visit(func(flag *pflag.Flag) {
@@ -214,7 +214,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 	}
 	name := strings.TrimPrefix(to, "@")
 	if invalid || !announce.ValidName(name) || (strings.Contains(from, "@") && !announce.ValidLaneAddress(from)) {
-		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
+		fmt.Fprintln(os.Stderr, "commandem: named announce requires @name, a valid sender, and only --to/--from/--options/--when/--threshold/--idempotency-key/--yes/--json/--dry-run; broadcasts and --draft are incompatible. No note was stored.")
 		return 2
 	}
 	// --when defers delivery until the named agent's OWN usage frees up
@@ -276,8 +276,9 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 	}
 	optionsRaw, _ := cmd.Flags().GetString("options")
 	options := announceOptions(optionsRaw)
+	idempotencyKey, _ := cmd.Flags().GetString("idempotency-key")
 	now := time.Now().UTC()
-	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, To: to, From: from, FromProject: fromProject, Options: options}
+	record := announce.Record{ID: newAnnounceID(), Project: binding.Project, Message: message, To: to, From: from, FromProject: fromProject, Options: options, IdempotencyKey: idempotencyKey}
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
@@ -285,7 +286,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 		return cmdAnnounceNamedDeferred(cmd, binding, record, deferAgent, threshold, now, dryRun, jsonOut)
 	}
 
-	prospective := announce.NamedRecord{SchemaVersion: announce.NamedSchemaVersion, ID: record.ID, Name: binding.Name, Project: binding.Project, PreferenceKey: binding.PreferenceKey, Message: message, From: from, FromProject: fromProject, Options: options, CreatedAt: now, ExpiresAt: now.Add(announce.NamedTTL), Outcome: announce.OutcomeStored}
+	prospective := announce.NamedRecord{SchemaVersion: announce.NamedSchemaVersion, ID: record.ID, Name: binding.Name, Project: binding.Project, PreferenceKey: binding.PreferenceKey, Message: message, From: from, FromProject: fromProject, Options: options, CreatedAt: now, ExpiresAt: now.Add(announce.NamedTTL), Outcome: announce.OutcomeStored, IdempotencyKey: idempotencyKey}
 	if err := announce.ValidateNamedRecord(prospective); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid named note: %v\n", err)
 		return 2
@@ -310,10 +311,19 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 		fmt.Fprintf(os.Stderr, "commandem: store named note: %v\n", err)
 		return 1
 	}
+	// A retry with the SAME --idempotency-key as an earlier send resolves to
+	// that EXISTING note (a different id than the one this invocation
+	// minted) instead of writing a second one; say so explicitly rather
+	// than reporting it indistinguishably from a fresh store.
+	deduped := idempotencyKey != "" && stored.ID != record.ID
 	if jsonOut {
-		return emitJSON(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt})
+		return emitJSON(map[string]any{"message": message, "projects": []string{stored.Project}, "draft": false, "staged": 1, "ids": []string{stored.ID}, "to": to, "from": from, "from_project": fromProject, "options": options, "name": stored.Name, "outcome": stored.Outcome, "expires_at": stored.ExpiresAt, "idempotent_replay": deduped})
 	}
-	fmt.Printf("Stored note %s for @%s, project %q.\n", stored.ID, stored.Name, stored.Project)
+	if deduped {
+		fmt.Printf("Note %s for @%s, project %q was already staged under idempotency key %q; not creating a second one.\n", stored.ID, stored.Name, stored.Project, idempotencyKey)
+	} else {
+		fmt.Printf("Stored note %s for @%s, project %q.\n", stored.ID, stored.Name, stored.Project)
+	}
 	fmt.Printf("It waits locally for that tab's live session, expires at %s, and spends one turn if delivered.\n", stored.ExpiresAt.Format(time.RFC3339))
 	fmt.Println("Storage is not delivery. Inspect the content-free outcome with `commandem announce --history`.")
 	return 0
