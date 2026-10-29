@@ -32,6 +32,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/workbenchlane"
 )
 
 // BranchPrefix namespaces agent branches so `git branch --list agent/*`
@@ -40,13 +42,16 @@ const BranchPrefix = "agent/"
 
 // Tag marks a registered workbench project so surfaces can tell it from a real
 // project (the sidebar hides it; snapshot attributes its unlanded state to the
-// base project; brief skips it). One source of truth for the string.
-const Tag = "agent-worktree"
+// base project; brief skips it). One source of truth for the string lives in
+// internal/workbenchlane (extracted 2026-10-29 so internal/registry can
+// reuse it without an import cycle); this is that same constant.
+const Tag = workbenchlane.Tag
 
 // DirName is the parent directory (a sibling of the repo) that holds agent
 // worktrees. A sibling, not a subdirectory: a worktree nested inside the repo
-// shows up in the repo's own file walks, health checks and `scan`.
-const DirName = "worktrees"
+// shows up in the repo's own file walks, health checks and `scan`. Source of
+// truth in internal/workbenchlane; see Tag's comment.
+const DirName = workbenchlane.DirName
 
 // State is a workbench as git reports it. Pure decision functions take this
 // rather than shelling out, so every safety rule is unit-testable.

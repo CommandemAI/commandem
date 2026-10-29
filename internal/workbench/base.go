@@ -1,30 +1,23 @@
 package workbench
 
-import (
-	"path/filepath"
-	"strings"
-)
+import "github.com/Scarcrux/commandem/internal/workbenchlane"
+
+// This file re-exports internal/workbenchlane's pure lane-detection
+// primitive under the workbench package's existing names, so every
+// pre-existing external call site (snapshot.go, roadmap.go, the
+// cmd/commandem verb files, ...) keeps compiling unchanged. The actual
+// logic lives in internal/workbenchlane now, extracted 2026-10-29 so
+// internal/registry (which internal/workbench's guard.go already imports,
+// so the reverse import would cycle) can reuse the exact same detection --
+// see workbenchlane's package doc comment for the full trigger/mechanism.
 
 // Tagged is the minimal shape BaseOf/NormalizeProject need from a registered
-// project: its name and tags. Kept decoupled from registry.ProjectConfig (and
-// from project.Project) on purpose -- this package already avoids importing
-// either, and a caller on either side of that boundary can satisfy this with
-// a one-line conversion rather than this package importing up into either.
-type Tagged struct {
-	Name string
-	Tags []string
-}
+// project: its name and tags.
+type Tagged = workbenchlane.Tagged
 
 // IsTagged reports whether tags carries the workbench marker (Tag,
 // "agent-worktree").
-func IsTagged(tags []string) bool {
-	for _, t := range tags {
-		if t == Tag {
-			return true
-		}
-	}
-	return false
-}
+func IsTagged(tags []string) bool { return workbenchlane.IsTagged(tags) }
 
 // BaseOf returns the base project name a workbench project belongs under:
 // the LONGEST entry in baseNames that is a strict dash-prefix of name (i.e.
@@ -39,19 +32,7 @@ func IsTagged(tags []string) bool {
 // project's name (workbench or not); a workbench can never be its own base,
 // so a baseNames entry equal to name is ignored even if present.
 func BaseOf(name string, tags []string, baseNames []string) string {
-	if !IsTagged(tags) {
-		return ""
-	}
-	best := ""
-	for _, b := range baseNames {
-		if b == "" || b == name {
-			continue
-		}
-		if strings.HasPrefix(name, b+"-") && len(b) > len(best) {
-			best = b
-		}
-	}
-	return best
+	return workbenchlane.BaseOf(name, tags, baseNames)
 }
 
 // NormalizeProject resolves name to its base project among all (the full
@@ -64,22 +45,7 @@ func BaseOf(name string, tags []string, baseNames []string) string {
 // "Base-codex-sub" never normalizes to the workbench "Base-codex" (the
 // longest dash-prefix match) instead of the real base "Base".
 func NormalizeProject(name string, all []Tagged) string {
-	var tags []string
-	baseNames := make([]string, 0, len(all))
-	for _, p := range all {
-		if p.Name == name {
-			tags = p.Tags
-			continue
-		}
-		if IsTagged(p.Tags) {
-			continue // a workbench is never another workbench's base
-		}
-		baseNames = append(baseNames, p.Name)
-	}
-	if base := BaseOf(name, tags, baseNames); base != "" {
-		return base
-	}
-	return name
+	return workbenchlane.NormalizeProject(name, all)
 }
 
 // IsLaneProject reports whether a registered project is an agent-workbench
@@ -97,18 +63,5 @@ func NormalizeProject(name string, all []Tagged) string {
 // only), so default-exclusion and any doctor backfill agree on the same
 // answer.
 func IsLaneProject(tags []string, workingDir string) bool {
-	if IsTagged(tags) {
-		return true
-	}
-	return isLaneDirPath(workingDir)
-}
-
-// isLaneDirPath reports whether dir's PARENT directory is named DirName
-// ("worktrees"), matching DirFor's layout exactly: a sibling of the base
-// repo, never a subdirectory of it.
-func isLaneDirPath(dir string) bool {
-	if dir == "" {
-		return false
-	}
-	return filepath.Base(filepath.Dir(filepath.Clean(dir))) == DirName
+	return workbenchlane.IsLaneProject(tags, workingDir)
 }

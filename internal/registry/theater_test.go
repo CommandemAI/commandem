@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/workbenchlane"
 )
 
 // theaterWriteProject registers name in the (per-test, COMMANDEM_HOME-
@@ -253,5 +255,74 @@ func TestProjectCampaignsPrefersCachedOverManifest(t *testing.T) {
 	got := ProjectCampaigns(cfg)
 	if len(got) != 1 || got[0].Title != "Cached Campaign" {
 		t.Fatalf("ProjectCampaigns = %+v, want the cached campaign returned unchanged", got)
+	}
+}
+
+// theaterWriteLaneProject registers a workbench-tagged lane project (the
+// shape `commandem workbench new` produces) sharing baseManifestTOML's
+// theater-bearing Campaigns -- a workbench is a COPY of its base
+// project's manifest, so its own commandem.toml declares the SAME
+// Campaign/theater the base does.
+func theaterWriteLaneProject(t *testing.T, name string, manifestTOML string) string {
+	t.Helper()
+	dir := t.TempDir()
+	body := "name = \"" + name + "\"\nworking_dir = \"" + dir + "\"\n\n" + manifestTOML
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Register(ProjectConfig{Name: name, WorkingDir: dir, Tags: []string{workbenchlane.Tag}}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// TestTheaterPrimitivesExcludeWorkbenchLane: found 2026-10-29 (pre-demo
+// audit) -- `op plan --theater web-presence` and `recall --scope
+// theater:web-presence` counted 6 projects for a theater that
+// `roadmap --json`'s theater_progress (which already excludes workbench
+// lanes via a different path) correctly counted as 5, because
+// ProjectsInTheater/KnownTheaters/TheaterOfProject had no lane exclusion
+// at all. A workbench is a COPY of its base project's manifest --
+// Campaigns included -- so left unfiltered it always double-counts
+// whatever theater its base belongs to. This pins the fix: all three
+// primitives must agree with roadmap's existing lane-hiding behavior.
+func TestTheaterPrimitivesExcludeWorkbenchLane(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("POLARIS_HOME", "")
+
+	campaignTOML := "[[campaign]]\ntitle = \"Web Presence\"\ntheater = \"web-presence\"\n"
+	baseDir := theaterWriteProject(t, "tester-project", campaignTOML)
+	laneDir := theaterWriteLaneProject(t, "tester-project-codex-card-baselines", campaignTOML)
+
+	members, err := ProjectsInTheater("web-presence")
+	if err != nil {
+		t.Fatalf("ProjectsInTheater: %v", err)
+	}
+	if !reflect.DeepEqual(members, []string{"tester-project"}) {
+		t.Fatalf("ProjectsInTheater(web-presence) = %v, want [tester-project] (the workbench lane must be excluded)", members)
+	}
+
+	known, err := KnownTheaters()
+	if err != nil {
+		t.Fatalf("KnownTheaters: %v", err)
+	}
+	if !reflect.DeepEqual(known, []string{"web-presence"}) {
+		t.Fatalf("KnownTheaters = %v, want [web-presence] (still discoverable via the base project alone)", known)
+	}
+
+	// TheaterOfProject called directly on the lane's own ProjectConfig
+	// (Tags set, Campaigns falling back to its own copied manifest at
+	// laneDir) must report no membership at all.
+	laneCfg := ProjectConfig{Name: "tester-project-codex-card-baselines", WorkingDir: laneDir, Tags: []string{workbenchlane.Tag}}
+	if got := TheaterOfProject(laneCfg); len(got) != 0 {
+		t.Fatalf("TheaterOfProject(lane) = %v, want empty (a workbench lane is never a theater member)", got)
+	}
+
+	// The base project's own membership is unaffected by the lane's
+	// existence.
+	baseCfg := ProjectConfig{Name: "tester-project", WorkingDir: baseDir}
+	if got := TheaterOfProject(baseCfg); !reflect.DeepEqual(got, []string{"web-presence"}) {
+		t.Fatalf("TheaterOfProject(base) = %v, want [web-presence]", got)
 	}
 }

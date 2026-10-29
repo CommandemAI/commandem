@@ -27,6 +27,8 @@ package registry
 import (
 	"sort"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/workbenchlane"
 )
 
 // ProjectCampaigns returns p's Campaigns, falling back to a fresh
@@ -45,12 +47,24 @@ func ProjectCampaigns(p ProjectConfig) []Campaign {
 }
 
 // KnownTheaters returns every distinct, non-empty Campaign.Theater value
-// declared anywhere in the registry (every project, every Campaign
-// regardless of status -- a theater is a property of Campaigns, not of
-// any particular filter or Mission state), sorted. Matching for
+// declared anywhere in the registry (every NON-WORKBENCH project, every
+// Campaign regardless of status -- a theater is a property of Campaigns,
+// not of any particular filter or Mission state), sorted. Matching for
 // deduplication is case-insensitive (the first-seen casing is kept, the
 // same convention every other fleet-wide name filter -- tag, group --
 // already uses via containsFold).
+//
+// An agent-workbench lane (workbenchlane.IsLaneProject) is excluded here
+// and from ProjectsInTheater/TheaterOfProject below, the same default
+// hidden-by-construction treatment status/stream/projects/roadmap already
+// give lanes (internal/roadmap's Options.IncludeWorkbenches, backed by the
+// SAME primitive via internal/workbench.IsLaneProject). Found 2026-10-29:
+// a workbench is a COPY of its base project's manifest, Campaigns
+// included, so without this exclusion a lane counted as a second,
+// duplicate theater member -- `op plan --theater`/`recall --scope
+// theater:<name>` disagreed with `roadmap --json`'s theater_progress
+// (which already excluded lanes via that other path) on the very same
+// registry state.
 func KnownTheaters() ([]string, error) {
 	all, err := Load()
 	if err != nil {
@@ -59,6 +73,9 @@ func KnownTheaters() ([]string, error) {
 	seen := make(map[string]bool)
 	var out []string
 	for _, p := range all {
+		if workbenchlane.IsLaneProject(p.Tags, p.WorkingDir) {
+			continue
+		}
 		for _, c := range ProjectCampaigns(p) {
 			t := strings.TrimSpace(c.Theater)
 			if t == "" {
@@ -77,12 +94,14 @@ func KnownTheaters() ([]string, error) {
 }
 
 // ProjectsInTheater returns the sorted, deduplicated Names of every
-// registered project with at least one Campaign (of any status) whose
-// Theater matches theater (case-insensitive, trimmed on both sides).
-// An empty or all-whitespace theater matches nothing (returns an empty
-// slice, not every project) -- callers that want "no filter" should not
-// call this at all, mirroring op plan --theater's own existing
-// unscoped/scoped split. A theater name that matches no Campaign
+// registered, NON-WORKBENCH project with at least one Campaign (of any
+// status) whose Theater matches theater (case-insensitive, trimmed on
+// both sides). An agent-workbench lane is never a theater member (see
+// KnownTheaters' doc comment) regardless of what its own copied
+// Campaigns declare. An empty or all-whitespace theater matches nothing
+// (returns an empty slice, not every project) -- callers that want "no
+// filter" should not call this at all, mirroring op plan --theater's own
+// existing unscoped/scoped split. A theater name that matches no Campaign
 // anywhere returns an empty slice rather than an error; callers that need
 // to distinguish "exists but empty" from "never declared" use
 // KnownTheaters themselves (op plan --theater already does this, at the
@@ -99,6 +118,9 @@ func ProjectsInTheater(theater string) ([]string, error) {
 	seen := make(map[string]bool)
 	var out []string
 	for _, p := range all {
+		if workbenchlane.IsLaneProject(p.Tags, p.WorkingDir) {
+			continue
+		}
 		for _, c := range ProjectCampaigns(p) {
 			if !strings.EqualFold(strings.TrimSpace(c.Theater), theater) {
 				continue
@@ -120,8 +142,13 @@ func ProjectsInTheater(theater string) ([]string, error) {
 // when its own Campaigns span theaters -- disclosed as a slice, never
 // collapsed to one, since partial membership is real information
 // (consumers like a future theater-progress rollup must not silently
-// pick one).
+// pick one). An agent-workbench lane is never a theater member (see
+// KnownTheaters' doc comment) and always returns nil here, even though
+// its own copied manifest may carry the same Campaigns as its base.
 func TheaterOfProject(p ProjectConfig) []string {
+	if workbenchlane.IsLaneProject(p.Tags, p.WorkingDir) {
+		return nil
+	}
 	seen := make(map[string]bool)
 	var out []string
 	for _, c := range ProjectCampaigns(p) {
