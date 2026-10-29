@@ -166,6 +166,75 @@ func TestActivityExactProjectScopeRealCLI(t *testing.T) {
 	}
 }
 
+// TestActivityVerifiedRunNotMislabeledRealCLI is the e2e proof for the
+// committee-audit fix (Mission: m-6719091c): `activity --json`'s `ok`/
+// `significance` for a finished run must follow agents.ReceiptCompleted
+// (done/verified/until/goal met), not an exact `reason == "done"` match --
+// a "verified" receipt (the --verify-gated completion, and the majority of
+// real finished runs per the committee's receipts.jsonl sample) must read
+// back as a successful, feature-significant event through the REAL CLI
+// binary, both unscoped (`activity --json`) and exact-project
+// (`activity <project> --json`, the project-news path).
+func TestActivityVerifiedRunNotMislabeledRealCLI(t *testing.T) {
+	t.Parallel()
+	f := newProjectActivityFixture(t)
+	var receipts bytes.Buffer
+	ts := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := json.NewEncoder(&receipts).Encode(map[string]any{
+		"project": "scope-target", "kind": "autopilot", "reason": "verified",
+		"task": "verified run canary", "finished_at": ts,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, filepath.Join(f.support, "receipts.jsonl"), receipts.Bytes())
+
+	type verifiedEvent struct {
+		Project      string `json:"project"`
+		Kind         string `json:"kind"`
+		OK           *bool  `json:"ok"`
+		Significance string `json:"significance"`
+	}
+	parse := func(out, stderr string, code int) []verifiedEvent {
+		if code != 0 {
+			t.Fatalf("INVALID fixture: activity failed: exit=%d stderr=%q stdout=%q", code, stderr, out)
+		}
+		var response struct {
+			Events []verifiedEvent `json:"events"`
+		}
+		if err := json.Unmarshal([]byte(out), &response); err != nil {
+			t.Fatalf("INVALID fixture response: error=%v body=%q", err, out)
+		}
+		return response.Events
+	}
+	assertOKFeature := func(t *testing.T, events []verifiedEvent) {
+		t.Helper()
+		var found bool
+		for _, e := range events {
+			if e.Kind != "run" {
+				continue
+			}
+			found = true
+			if e.OK == nil || !*e.OK {
+				t.Errorf("verified run event: ok=%v, want true", e.OK)
+			}
+			if e.Significance != "feature" {
+				t.Errorf("verified run event: significance=%q, want %q", e.Significance, "feature")
+			}
+		}
+		if !found {
+			t.Fatal("no run event found in response")
+		}
+	}
+	t.Run("unscoped", func(t *testing.T) {
+		out, stderr, code := f.run(t, "activity", "--json", "--limit", "20")
+		assertOKFeature(t, parse(out, stderr, code))
+	})
+	t.Run("exact_project", func(t *testing.T) {
+		out, stderr, code := f.run(t, "activity", "scope-target", "--json", "--limit", "20")
+		assertOKFeature(t, parse(out, stderr, code))
+	})
+}
+
 func TestActivityProjectScopeHealthyOppositesRealCLI(t *testing.T) {
 	t.Parallel()
 	t.Run("unscoped_keeps_both_projects", func(t *testing.T) {

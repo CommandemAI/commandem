@@ -183,7 +183,7 @@ func gatherProject(ctx context.Context, config registry.ProjectConfig, limit int
 			if r.FinishedAt.IsZero() {
 				return projectFailure("receipts.jsonl", "invalid_timestamp")
 			}
-			ok := r.Reason == "done"
+			ok := agents.ReceiptCompleted(r.Reason)
 			add(Event{ID: "run:" + r.Project + ":" + r.FinishedAt.UTC().Format(time.RFC3339Nano),
 				Kind: KindRun, Project: r.Project, TS: r.FinishedAt,
 				Title: strings.TrimSpace(r.Kind + " " + r.Reason), Detail: truncate(r.Task, 100), OK: &ok})

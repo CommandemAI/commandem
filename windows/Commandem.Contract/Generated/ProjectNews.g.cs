@@ -51,6 +51,9 @@ public sealed record ProjectNewsResponse
 
     [JsonPropertyName("events")]
     public List<ProjectNewsEvent>? Events { get; init; }
+
+    [JsonPropertyName("stale_runs_dropped")]
+    public int StaleRunsDropped { get; init; }
 }
 
 public sealed record ProjectNewsEvent
@@ -78,4 +81,10 @@ public sealed record ProjectNewsEvent
 
     [JsonPropertyName("significance")]
     public string? Significance { get; init; }
+
+    [JsonPropertyName("group_count")]
+    public int GroupCount { get; init; }
+
+    [JsonPropertyName("group_oldest_ts")]
+    public string GroupOldestTs { get; init; } = "";
 }
