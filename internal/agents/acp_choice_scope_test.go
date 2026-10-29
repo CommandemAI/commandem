@@ -189,7 +189,12 @@ type choiceScopeObservation struct {
 
 func choiceScopeRun(t *testing.T, arm, decision string) choiceScopeObservation {
 	t.Helper()
-	root := t.TempDir()
+	// Child Getwd reports the physical directory; keep this owned fixture
+	// root consistent before deriving even not-yet-created effect paths.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve owned fixture root: %v", err)
+	}
 	home, support, cwd, tmp := filepath.Join(root, "home"), filepath.Join(root, "support"), filepath.Join(root, "project"), filepath.Join(root, "tmp")
 	for _, d := range []string{home, support, cwd, tmp, filepath.Join(root, "empty-bin"), filepath.Join(home, "config"), filepath.Join(home, "cache"), filepath.Join(home, "data")} {
 		if err := os.MkdirAll(d, 0700); err != nil {
