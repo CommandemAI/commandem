@@ -277,24 +277,35 @@ func TestWebProjectNewsSignificanceAndKindQueryParams(t *testing.T) {
 	}
 }
 
+// ungroupedRows wraps plain events as GroupedRow with no fold applied
+// (Count 0), the shape projectNewsProjection now takes -- this test exercises
+// the projection/identity-hash logic directly, independent of GroupEvents.
+func ungroupedRows(events []activity.Event) []activity.GroupedRow {
+	rows := make([]activity.GroupedRow, len(events))
+	for i, e := range events {
+		rows[i] = activity.GroupedRow{Event: e}
+	}
+	return rows
+}
+
 func TestWebProjectNewsSnapshotDuplicatesAndIdentity(t *testing.T) {
 	ts := time.Date(2026, 10, 18, 1, 0, 0, 0, time.UTC)
 	source := []activity.Event{{ID: "duplicate", Project: "news-target", Kind: activity.KindRun, TS: ts, Title: "first", Detail: "secret-detail", Comments: []activity.Comment{{Text: "secret-comment"}}}, {ID: "duplicate", Project: "news-target", Kind: activity.KindRun, TS: ts, Title: "second"}}
-	a := projectNewsProjection("news-target", 5, source, ts, ts, 0)
-	b := projectNewsProjection("news-target", 5, source, ts.Add(time.Second), ts.Add(2*time.Second), 0)
+	a := projectNewsProjection("news-target", 5, ungroupedRows(source), ts, ts, 0)
+	b := projectNewsProjection("news-target", 5, ungroupedRows(source), ts.Add(time.Second), ts.Add(2*time.Second), 0)
 	if a.SnapshotID != b.SnapshotID || len(a.Events) != 2 || a.Events[0].ID != a.Events[1].ID || a.Events[0].Title != "first" || a.Events[1].Title != "second" {
 		t.Fatal("observation time changed identity or duplicate rows lost")
 	}
 	source[0], source[1] = source[1], source[0]
-	c := projectNewsProjection("news-target", 5, source, ts, ts, 0)
+	c := projectNewsProjection("news-target", 5, ungroupedRows(source), ts, ts, 0)
 	if c.SnapshotID == a.SnapshotID {
 		t.Fatal("ordered projection change did not change snapshot")
 	}
-	d := projectNewsProjection("news-target", 6, source, ts, ts, 0)
+	d := projectNewsProjection("news-target", 6, ungroupedRows(source), ts, ts, 0)
 	if d.SnapshotID == c.SnapshotID {
 		t.Fatal("coverage limit change not represented")
 	}
-	e := projectNewsProjection("news-target", 5, source, ts, ts, 3)
+	e := projectNewsProjection("news-target", 5, ungroupedRows(source), ts, ts, 3)
 	if e.SnapshotID == a.SnapshotID {
 		t.Fatal("StaleRunsDropped change did not change snapshot")
 	}
