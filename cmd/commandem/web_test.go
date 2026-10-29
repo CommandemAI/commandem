@@ -1403,7 +1403,8 @@ func TestWebConductExecuteHTTP(t *testing.T) {
 func TestWebGroupsEndpoint(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := home + "/Library/Application Support/commandem/groups"
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "state"))
+	dir := filepath.Join(home, "state", "groups")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

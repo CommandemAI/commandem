@@ -101,6 +101,8 @@ func newRepo(t *testing.T) string {
 		t.Fatal(err)
 	}
 	run(t, repo, "init", "-q", "-b", "main")
+	run(t, repo, "config", "user.name", "fixture")
+	run(t, repo, "config", "user.email", "fixture@users.noreply.github.com")
 	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("base\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

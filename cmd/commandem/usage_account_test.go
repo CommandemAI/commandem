@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -182,6 +183,9 @@ func TestUsageProbeShellQuote(t *testing.T) {
 }
 
 func TestNamedClaudePTYFallbackInjectsStatuslineAndPollsNamedCache(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("usage PTY fallback currently invokes the macOS/BSD script interface")
+	}
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
 	t.Setenv("HOME", home)

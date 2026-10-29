@@ -63,7 +63,7 @@ func TestGitHubCampaignBindingPrepareAndSharedSave(t *testing.T) {
 	if envelope.SchemaVersion != 1 || envelope.CampaignBinding.Setup.Binding.RemoteObject.Source.ID != request.Mapping.CampaignID {
 		t.Fatal("CLI lost exact Campaign identity")
 	}
-	store := collabsync.NewOperationsStore(filepath.Join(c.home, "Library", "Application Support", "Commandem", "collaboration-operations.json"), nil)
+	store := collabsync.NewOperationsStore(supportPath(c.home, "collaboration-operations.json"), nil)
 	before, _, err := collabsync.InspectOperationsState(store)
 	if err != nil || len(before.CapabilityBindings) != 0 {
 		t.Fatalf("prepare wrote binding state: %+v / %v", before, err)

@@ -79,7 +79,7 @@ func savedAdmissionTree615(t *testing.T, root string) map[string]savedAdmissionE
 func savedAdmissionFixtureBuild615(t *testing.T, raw string) *savedAdmissionFixture615 {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
-		t.Fatal("INVALID_PLATFORM_ADMISSION_615: actual legacy migration proof requires darwin; root must not run this sample elsewhere")
+		t.Skip("actual legacy Application Support migration proof requires darwin")
 	}
 	root := t.TempDir()
 	f := &savedAdmissionFixture615{root: root, home: filepath.Join(root, "home"), construction: filepath.Join(root, "construction"), tools: filepath.Join(root, "outside", "tools"), request: filepath.Join(root, "outside", "request.json")}
