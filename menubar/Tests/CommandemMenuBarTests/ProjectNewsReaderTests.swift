@@ -52,6 +52,46 @@ final class ProjectNewsReaderTests: XCTestCase {
         }
     }
 
+    // RED/GREEN proof (coordinator follow-up, Mission: m-6719091c): before
+    // the contract generator gained wire:"default" tolerant decoding,
+    // group_count/group_oldest_ts/stale_runs_dropped were REQUIRED fields
+    // with no fallback, so ANY response missing them (an older ~/go/bin
+    // binary, a not-yet-upgraded fleet node, or the window where the app
+    // and CLI are installed separately) decoded as .incompatibleResponse --
+    // blanking Project News entirely instead of degrading, violating
+    // CLAUDE.md's "Contract resilience" (additive-only; decoders degrade,
+    // they don't blank). This test simulates exactly that older producer by
+    // stripping all three keys from the envelope, and asserts a healthy,
+    // non-empty, defaulted decode -- it is RED against the pre-fix
+    // generated ProjectNews.g.swift (confirmed by hand: that decoder calls
+    // `try values.decode(...)` unconditionally for these keys, which throws
+    // DecodingError.keyNotFound and is caught by ProjectNewsReader's
+    // `try?`, producing `.incompatibleResponse` and a nil `displayed`) and
+    // GREEN against the fixed one.
+    func testOlderProducerMissingGroupAndStaleFieldsDecodesWithDefaults() async throws {
+        let fixture = NewsReaderFixture()
+        addTeardownBlock { await fixture.stop() }
+        fixture.reader.activate("A"); fixture.reader.setVisible(true)
+        let request = try await call(fixture, number: 1)
+        var body = newsTestEnvelope(project: "A", snapshot: "pre-upgrade", titles: ["legacy run"])
+        body.removeValue(forKey: "stale_runs_dropped")
+        if var events = body["events"] as? [[String: Any]] {
+            for i in events.indices {
+                events[i].removeValue(forKey: "group_count")
+                events[i].removeValue(forKey: "group_oldest_ts")
+            }
+            body["events"] = events
+        }
+        await answer(fixture, request, .closed(body: try JSONSerialization.data(withJSONObject: body)))
+        XCTAssertNil(fixture.reader.unavailable, "an older producer's response must degrade, not blank")
+        let displayed = try XCTUnwrap(fixture.reader.displayed, "missing keys must not nil-out the snapshot")
+        XCTAssertEqual(displayed.response.staleRunsDropped, 0)
+        XCTAssertEqual(displayed.rows.count, 1)
+        XCTAssertEqual(displayed.rows.first?.event.title, "legacy run")
+        XCTAssertEqual(displayed.rows.first?.event.groupCount, 0)
+        XCTAssertEqual(displayed.rows.first?.event.groupOldestTs, "")
+    }
+
     func testProjectGenerationRejectsLateSuccessAndFailureWithoutReleasingDemandEarly() async throws {
         for oldFailure in [false, true] {
             let fixture = NewsReaderFixture()
@@ -350,13 +390,18 @@ private extension ProjectNewsTransport.Result {
 
 private func newsTestEnvelope(project: String, snapshot: String, titles: [String], duplicateID: Bool = false,
                               refresh: Int64 = 15_000) -> [String: Any] {
+    // group_count/group_oldest_ts (per event) and stale_runs_dropped (top
+    // level) are REQUIRED fields on the generated contract (Mission:
+    // m-6719091c) -- the fixture's own "ungrouped"/"nothing dropped"
+    // sentinel, matching what a real, ungrouped server response sends.
     ["project": project, "snapshot_id": snapshot, "observed_from": "2026-10-20T00:00:00.0000001Z",
      "observed_at": "2026-10-20T00:00:01Z", "refresh_ms": refresh,
      "coverage": "recent_retained_snapshot", "older": "not_supported", "limit": 5,
-     "git_commit_limit": 10, "count": titles.count,
-     "events": titles.enumerated().map { index, title in
+     "git_commit_limit": 10, "count": titles.count, "stale_runs_dropped": 0,
+     "events": titles.enumerated().map { index, title -> [String: Any] in
          ["id": duplicateID ? "same-id" : "id-\(index)", "kind": "run", "project": project,
-          "ts": "2026-10-20T00:00:00.0000001Z", "title": title]
+          "ts": "2026-10-20T00:00:00.0000001Z", "title": title,
+          "group_count": 0, "group_oldest_ts": ""]
      }]
 }
 

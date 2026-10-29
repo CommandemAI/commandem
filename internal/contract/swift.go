@@ -44,6 +44,18 @@ func GenerateSwiftFiles(ids []string) (map[string][]byte, error) {
 type swiftField struct {
 	name, wire, base   string
 	optional, nullable bool
+	// defaultLiteral is set only for a "wire:\"default\"" field (see visit's
+	// tag handling below): the Swift PROPERTY stays non-optional, but the
+	// decoder falls back to this literal when the key is absent, instead of
+	// throwing. This is the additive/backward-compatible counterpart to a
+	// true optional field (which decodes absence as nil): it exists for a
+	// field whose Go zero value IS its honest "nothing to report" meaning
+	// (a fold count of 0, an empty oldest timestamp), so an OLDER producer
+	// that predates the field, or any producer that omits it via its own
+	// `omitempty` tag, must decode identically to a producer that sent the
+	// zero value explicitly -- never a decode error (CLAUDE.md "Contract
+	// resilience": decoders degrade, they don't blank; Mission: m-6719091c).
+	defaultLiteral string
 }
 type swiftStruct struct {
 	name   string
@@ -101,6 +113,25 @@ func swiftFile(id string) string {
 		}
 	}
 	return strings.Join(p, "") + ".g.swift"
+}
+
+// swiftDefaultLiteral returns the Swift literal a wire:"default" field falls
+// back to when absent -- the type's own zero value, matching Go's own
+// json.Unmarshal behavior for a missing field into that Go type. Scoped to
+// the scalar kinds a defaulted field can actually need; anything else is
+// refused rather than guessing a default that might not be the honest
+// "nothing to report" value for that type.
+func swiftDefaultLiteral(base string) (string, error) {
+	switch base {
+	case "Int64":
+		return "0", nil
+	case "String":
+		return "\"\"", nil
+	case "Bool":
+		return "false", nil
+	default:
+		return "", fmt.Errorf("wire:\"default\" unsupported for Swift type %s", base)
+	}
 }
 
 func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
@@ -222,11 +253,38 @@ func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
 				}
 				used[name] = true
 				optional := len(p) == 2
-				base, nullable, err := fieldType(f.Type, optional)
+				// A SEPARATE "wire" tag (never read by encoding/json, so Go's
+				// own marshal/unmarshal is untouched) opts a field into
+				// tolerant-default decoding instead of the usual optional/
+				// required split. Only "default" is recognized, and only
+				// paired with the json tag's own `,omitempty` -- the field
+				// must already be allowed to be ABSENT on the wire for a
+				// defaulted decode to make sense.
+				wireTag := f.Tag.Get("wire")
+				wireDefault := wireTag == "default"
+				if wireTag != "" && !wireDefault {
+					return fmt.Errorf("unsupported wire tag %q on %s.%s", wireTag, t, f.Name)
+				}
+				if wireDefault && !optional {
+					return fmt.Errorf("wire:\"default\" requires json \",omitempty\" on %s.%s", t, f.Name)
+				}
+				// Validate the TYPE as if required (wireDefault=false): the
+				// Swift property itself stays non-optional, so the usual
+				// optional-kind restrictions (no optional Int, no optional
+				// struct, ...) do not apply here -- only the DECODE differs.
+				base, nullable, err := fieldType(f.Type, optional && !wireDefault)
 				if err != nil {
 					return fmt.Errorf("%s.%s: %w", t, f.Name, err)
 				}
-				st.fields = append(st.fields, swiftField{identifier, p[0], base, optional, nullable})
+				field := swiftField{name: identifier, wire: p[0], base: base, optional: optional && !wireDefault, nullable: nullable}
+				if wireDefault {
+					literal, err := swiftDefaultLiteral(base)
+					if err != nil {
+						return fmt.Errorf("%s.%s: %w", t, f.Name, err)
+					}
+					field.defaultLiteral = literal
+				}
+				st.fields = append(st.fields, field)
 			}
 			active[t] = false
 			done[t] = true
@@ -258,9 +316,12 @@ func generateSwiftSpecs(specs []PayloadSpec) (map[string][]byte, error) {
 			}
 			b.WriteString("    }\n\n    public init(from decoder: Decoder) throws {\n        let values = try decoder.container(keyedBy: CodingKeys.self)\n")
 			for _, f := range s.fields {
-				if f.optional {
+				switch {
+				case f.defaultLiteral != "":
+					fmt.Fprintf(&b, "        %s = values.contains(.%s) ? try values.decode(%s.self, forKey: .%s) : %s\n", f.name, f.name, f.base, f.name, f.defaultLiteral)
+				case f.optional:
 					fmt.Fprintf(&b, "        %s = values.contains(.%s) ? try values.decode(%s.self, forKey: .%s) : nil\n", f.name, f.name, f.base, f.name)
-				} else {
+				default:
 					typ := f.base
 					if f.nullable {
 						typ += "?"
