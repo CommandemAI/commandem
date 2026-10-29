@@ -1425,6 +1425,101 @@ enum RenderWatch {
         }
     }
 
+    /// Last time a chat send was observed, for the BLANK detector's "did a
+    /// send just happen" context field. Written from `ChatPaneView.submit()`
+    /// (a user-initiated action, not a hot per-frame path -- one Date() +
+    /// lock, the same cost class as `mark`).
+    private static var lastSendAt: Date?
+
+    static func noteSend() {
+        lock.lock(); lastSendAt = Date(); lock.unlock()
+    }
+
+    private static func sentSince(now: Date, seconds: TimeInterval) -> Bool {
+        lock.lock(); let at = lastSendAt; lock.unlock()
+        return sentWithin(lastSendAt: at, now: now, seconds: seconds)
+    }
+
+    /// Pure: was the last observed send within `seconds` of `now`? Split out
+    /// of `sentSince` the same way `shouldReportHang`/`shouldRecover` above
+    /// are split from their call sites, so the "within 2s" policy is
+    /// testable without touching the lock.
+    static func sentWithin(lastSendAt: Date?, now: Date, seconds: TimeInterval) -> Bool {
+        guard let lastSendAt else { return false }
+        return now.timeIntervalSince(lastSendAt) <= seconds
+    }
+
+    /// Rate limit for `noteBlankTranscript`, guarded by `lock` like every
+    /// other RenderWatch timestamp. A sustained blank window (the body still
+    /// re-evaluating every stream tick while it stays empty) must fire this
+    /// once, not once per re-evaluation -- the exact spam the HOST-reassign
+    /// log already had to guard `tally` against growing unbounded for.
+    private static var lastBlankFire: Date?
+    static let blankFireMinInterval: TimeInterval = 5
+
+    /// Pure decision: should the BLANK-transcript detector fire for this
+    /// frame? Extracted the same way `shouldReportHang`/`shouldRecover`
+    /// above are, so the policy (the data shape that counts as "blank", plus
+    /// the rate limit) is directly testable with no lock/dispatch/file-
+    /// system machinery -- `ComposerBlankDetectorTests` drives this, not the
+    /// live watcher.
+    static func shouldFireBlank(sessionHasMessages: Bool, renderedCount: Int,
+                                lastFireAt: Date?, now: Date,
+                                minInterval: TimeInterval = blankFireMinInterval) -> Bool {
+        guard sessionHasMessages, renderedCount == 0 else { return false }
+        guard let lastFireAt else { return true }
+        return now.timeIntervalSince(lastFireAt) >= minInterval
+    }
+
+    /// The log line's content, also pure: a test can pin the exact text
+    /// without starting RenderWatch or touching the filesystem.
+    static func blankTranscriptLine(pane: String, recentHosts: [String], sentRecently: Bool) -> String {
+        let hostsDesc = recentHosts.isEmpty ? "none" : recentHosts.joined(separator: ",")
+        return "BLANK pane=\(pane) recentHosts=\(hostsDesc) sentRecently=\(sentRecently ? "yes" : "no")"
+    }
+
+    /// BLANK TRANSCRIPT DETECTOR (owner report 2026-10-29: "the chat pane
+    /// sometimes goes blank briefly and then comes back", intermittent, not
+    /// on every send). The mechanism was never named because nothing
+    /// recorded WHICH frame went blank or what was happening around it --
+    /// this instrument exists per the causal-design directive ("if you
+    /// cannot name the mechanism, ship the instrument that will name it
+    /// instead of a guess").
+    ///
+    /// Call from a transcript pane's `body` (a hot render path) with a cheap
+    /// precomputed `sessionHasMessages`/`renderedCount` pair -- see
+    /// `ChatTranscriptView.body`'s call site, which already computes both
+    /// (`chat.messages.isEmpty` and `displayed.count`) for other reasons, so
+    /// this adds no new traversal. The function itself does only a lock
+    /// probe + the pure `shouldFireBlank` compare on the caller's thread (the
+    /// same cost class as `tick`/`mark`); the actual log line is built and
+    /// persisted off the render thread, rate-limited to once per
+    /// `blankFireMinInterval` so a stuck-blank window cannot spam the
+    /// size-capped log.
+    ///
+    /// Fires when the session backing this pane HAS messages but the frame
+    /// about to be committed renders none -- the data-level shape of "blank
+    /// flash" (as opposed to a pure paint/compositing stall, which this
+    /// cannot see and does not claim to).
+    static func noteBlankTranscript(pane: String, sessionHasMessages: Bool, renderedCount: Int) {
+        guard enabled else { return }
+        lock.lock()
+        let now = Date()
+        let fire = shouldFireBlank(sessionHasMessages: sessionHasMessages, renderedCount: renderedCount,
+                                   lastFireAt: lastBlankFire, now: now)
+        if fire { lastBlankFire = now }
+        let armed = started
+        lock.unlock()
+        guard fire, armed else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let hosts = HostReassignLog.recentWithin(seconds: 0.5)
+            let sent = sentSince(now: Date(), seconds: 2)
+            let line = blankTranscriptLine(pane: pane, recentHosts: hosts, sentRecently: sent)
+            log(line)
+            persist(line + loadNote())
+        }
+    }
+
     /// "+N/s(total M)" -- the accessibility request rate for a wedge line.
     ///
     /// `+0/s` on a wedge is as informative as a high number: it says NOTHING was

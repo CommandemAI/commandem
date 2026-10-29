@@ -1632,6 +1632,21 @@ struct ChatTranscriptView: View, Equatable {
             saved: browsing ? history?.displayedMessages : nil,
             latest: Self.displayedMessages(messages: chat.messages, showAll: showAllHistory, extra: historyExtra),
             fastFirstPaint: fastFirstPaint, firstPaintCount: Self.firstPaintCount)
+        // BLANK TRANSCRIPT DETECTOR (owner report 2026-10-29: the chat pane
+        // sometimes goes blank briefly then recovers). `chat.messages` is
+        // the session's own live @Observable source of truth; `displayed`
+        // is what this exact frame is about to paint. Both are already
+        // computed above for other reasons, so this adds only a stat/compare
+        // -- not a new traversal -- on a render path, exactly like the
+        // `RenderWatch.tick` call one line up. Skipped while browsing SAVED
+        // history: that view legitimately shows a different set than
+        // `chat.messages`, so comparing the two there would be a false
+        // positive, not a blank.
+        if !browsing {
+            let _ = RenderWatch.noteBlankTranscript(pane: "ChatTranscript[\(project)]",
+                                                    sessionHasMessages: !chat.messages.isEmpty,
+                                                    renderedCount: displayed.count)
+        }
         let hiddenCount = browsing ? 0 : Self.hiddenHistoryCount(messages: chat.messages,
                                                   showAll: showAllHistory,
                                                   extra: historyExtra)

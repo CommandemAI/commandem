@@ -225,14 +225,33 @@ enum HostReassignLog {
     /// separates a coincidental neighbour from a driver. Read by the soak
     /// summary, where an A/B over a knob can put a number on it.
     private static var tally: [String: Int] = [:]
+    /// Short rolling window of recent reassigns (newest last), bounded so
+    /// this stays the same O(1)-ish cost class as `last`/`tally` on the
+    /// render path. Feeds the BLANK-transcript detector's "which hosts
+    /// reassigned in the preceding ~500ms" context field -- `last` alone
+    /// only names the SINGLE most recent one, which cannot say "none" vs
+    /// "one, a while ago" vs "several, right now".
+    private static var recent: [(date: Date, desc: String)] = []
+    private static let recentCap = 20
 
     static func note(label: String, changed: [String]) {
         let desc = "\(label)[\(changed.joined(separator: ","))]"
+        let now = Date()
         lock.lock()
-        last = (Date(), desc)
+        last = (now, desc)
         tally[desc, default: 0] += 1
+        recent.append((now, desc))
+        if recent.count > recentCap { recent.removeFirst(recent.count - recentCap) }
         lock.unlock()
         RenderWatch.noteHostReassign(desc)
+    }
+
+    /// Descriptions of every reassign within `seconds` of now, oldest first.
+    /// Safe from any thread.
+    static func recentWithin(seconds: TimeInterval, now: Date = Date()) -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        let cutoff = now.addingTimeInterval(-seconds)
+        return recent.filter { $0.date >= cutoff }.map { $0.desc }
     }
 
     /// "second[content,fields] x14, primary[selection,fields] x4" (busiest
@@ -255,7 +274,9 @@ enum HostReassignLog {
     }
 
     #if DEBUG
-    static func resetForTesting() { lock.lock(); last = nil; lock.unlock() }
+    static func resetForTesting() {
+        lock.lock(); last = nil; recent.removeAll(); lock.unlock()
+    }
     static var lastForTesting: String? {
         lock.lock(); defer { lock.unlock() }
         return last?.desc
