@@ -11,8 +11,10 @@
 // COMMANDEM_ALL_WORKSPACES=1 (set by the --all-workspaces escape hatch) bypasses
 // scoping entirely, so you are never walled in.
 //
-// Membership is an EXPLICIT project-name set plus an OPTIONAL smartgroup
-// expression (evaluated where attention facts exist). The struct also carries
+// Membership is an EXPLICIT project-name set, an OPTIONAL smartgroup
+// expression (evaluated where attention facts exist), or an OPTIONAL named
+// registry THEATER (registry.Campaign.Theater; see Theater below) -- all
+// three OR together when more than one is set. The struct also carries
 // opt-in per-workspace ISOLATION fields (ScopeMemory now; PolicyOverlay/EnvFile
 // reserved) so a workspace can tighten beyond a view filter toward true
 // separation without the heavier COMMANDEM_HOME instance split.
@@ -21,11 +23,13 @@ package workspace
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -36,6 +40,23 @@ type Workspace struct {
 	Desc       string   `json:"desc,omitempty"`
 	Projects   []string `json:"projects,omitempty"`   // explicit member project names
 	Smartgroup string   `json:"smartgroup,omitempty"` // optional expression membership
+	// Theater names a registry theater (registry.Campaign.Theater) whose live
+	// member projects (registry.ProjectsInTheater) ARE this workspace's
+	// theater-sourced membership -- resolved FRESH on every read via the
+	// registry, never snapshotted at Create time, so a project added to (or
+	// dropped from) a Campaign in this theater is reflected immediately with
+	// no re-save (synergy #1 of the 2026-10-29 theater-synergies survey:
+	// "theater as a workspace"). Mutually exclusive with Smartgroup
+	// (validated at Create) -- the design's two DYNAMIC membership sources
+	// would otherwise silently shadow each other; an explicit Projects list
+	// may still combine with a theater (union, same OR precedent Smartgroup+
+	// Projects already established). A Theater value must name a theater at
+	// least one project's commandem.toml currently declares (checked against
+	// registry.KnownTheaters at Create time); it is never validated again
+	// after that (a theater that later loses every member is disclosed as
+	// empty by the caller, not refused retroactively -- see
+	// cmd/commandem/workspace.go).
+	Theater string `json:"theater,omitempty"`
 	// ScopeMemory (opt-in) scopes recall/memory reads to this workspace's
 	// members -- the first rung of per-workspace isolation beyond a view filter.
 	ScopeMemory bool `json:"scope_memory,omitempty"`
@@ -162,8 +183,43 @@ func SetActive(name string) error {
 	return save(f)
 }
 
-// Create adds a workspace (error if the name is taken).
+// validate checks the membership-source invariants that must hold BEFORE a
+// Workspace is persisted: Theater and Smartgroup are mutually exclusive
+// (both are dynamic membership sources with no obvious precedence between
+// them, so allowing both would mean one silently wins), and a non-empty
+// Theater must name a theater at least one registered project's
+// commandem.toml currently declares via [[campaign]] -- a typo'd theater
+// name is refused immediately (naming the real theaters), the same
+// discipline `op plan --theater` already applies.
+func validate(w Workspace) error {
+	theater := strings.TrimSpace(w.Theater)
+	if theater != "" && w.Smartgroup != "" {
+		return errors.New("workspace: theater and smartgroup are mutually exclusive membership sources (pick one)")
+	}
+	if theater == "" {
+		return nil
+	}
+	known, err := registry.KnownTheaters()
+	if err != nil {
+		return fmt.Errorf("workspace: resolve known theaters: %w", err)
+	}
+	for _, k := range known {
+		if strings.EqualFold(k, theater) {
+			return nil
+		}
+	}
+	if len(known) == 0 {
+		return fmt.Errorf("workspace: unknown theater %q (no project's commandem.toml declares a theater yet)", theater)
+	}
+	return fmt.Errorf("workspace: unknown theater %q (known theaters: %s)", theater, strings.Join(known, ", "))
+}
+
+// Create adds a workspace (error if the name is taken, or validate rejects
+// an invalid Theater/Smartgroup combination).
 func Create(w Workspace) error {
+	if err := validate(w); err != nil {
+		return err
+	}
 	f, err := load()
 	if err != nil {
 		return err
@@ -242,10 +298,51 @@ func RemoveProject(name, proj string) error {
 	})
 }
 
+// theaterMemberSet resolves theater (empty = no theater, returns nil) to its
+// live member-project set via registry.ProjectsInTheater, recomputed on every
+// call -- never cached/snapshotted, so membership tracks the registry in real
+// time (a project's Campaign gaining or losing this theater takes effect on
+// the very next read, with no workspace re-save). A registry read error
+// degrades to "no theater members" rather than failing the whole filter --
+// consistent with the existing swallow-on-error precedent FilterProjects
+// already applies to the smartgroup branch.
+func theaterMemberSet(theater string) map[string]bool {
+	theater = strings.TrimSpace(theater)
+	if theater == "" {
+		return nil
+	}
+	names, err := registry.ProjectsInTheater(theater)
+	if err != nil {
+		return nil
+	}
+	m := make(map[string]bool, len(names))
+	for _, n := range names {
+		m[n] = true
+	}
+	return m
+}
+
+// TheaterMembers returns theater's current live member project names (sorted,
+// via registry.ProjectsInTheater) -- the disclosure primitive callers use to
+// show a theater-scoped workspace's resolved membership (e.g. `workspace
+// ls --json`, `workspace new`/`use`'s confirmation), so an empty result is
+// visible rather than indistinguishable from "nothing happened." Returns nil,
+// nil for an empty theater name.
+func TheaterMembers(theater string) ([]string, error) {
+	theater = strings.TrimSpace(theater)
+	if theater == "" {
+		return nil, nil
+	}
+	return registry.ProjectsInTheater(theater)
+}
+
 // FilterProjects returns the projects visible under the ACTIVE workspace. With
 // no active workspace (or the bypass env) it returns all projects unchanged.
 // exprMatch evaluates the workspace's optional smartgroup expression against a
-// project; pass nil to skip expression membership (explicit names only).
+// project; pass nil to skip expression membership (explicit names only). A
+// Theater-sourced workspace resolves its live member set once per call (see
+// theaterMemberSet) and ORs it in alongside the explicit Projects set, same as
+// the Smartgroup branch.
 func FilterProjects(projects []project.Project, exprMatch func(expr string, p project.Project) bool) []project.Project {
 	w := Active()
 	if w == nil {
@@ -255,17 +352,22 @@ func FilterProjects(projects []project.Project, exprMatch func(expr string, p pr
 	for _, n := range w.Projects {
 		members[n] = true
 	}
+	theaterMembers := theaterMemberSet(w.Theater)
 	out := make([]project.Project, 0, len(projects))
 	for _, p := range projects {
-		if members[p.Name] || (w.Smartgroup != "" && exprMatch != nil && exprMatch(w.Smartgroup, p)) {
+		if members[p.Name] || theaterMembers[p.Name] || (w.Smartgroup != "" && exprMatch != nil && exprMatch(w.Smartgroup, p)) {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// MemberNames returns the explicit member names of the active workspace (nil if
-// none active) -- the cheap, facts-free scope for name-based fleet verbs.
+// MemberNames returns the member names of the active workspace (nil if none
+// active) -- the cheap, facts-free scope for name-based fleet verbs. Includes
+// a Theater's live resolved members (a registry read, not an attention fact,
+// so it is as cheap as the explicit-names case) alongside any explicit
+// Projects; Smartgroup membership is NOT included here (it needs attention
+// facts this function doesn't have -- unchanged from before Theater existed).
 func MemberNames() map[string]bool {
 	w := Active()
 	if w == nil {
@@ -275,14 +377,20 @@ func MemberNames() map[string]bool {
 	for _, n := range w.Projects {
 		m[n] = true
 	}
+	for n := range theaterMemberSet(w.Theater) {
+		m[n] = true
+	}
 	return m
 }
 
-// MemberNamesReadOnly resolves explicit workspace membership without repair.
-// Nil members mean no active scope (or an explicit bypass); an empty non-nil
-// map means an active workspace with no explicit members. Errors must never be
-// interpreted as unscoped success. Smartgroup expressions require facts and
-// are not evaluated here, just as in MemberNames.
+// MemberNamesReadOnly resolves explicit + theater workspace membership
+// without repair. Nil members mean no active scope (or an explicit bypass);
+// an empty non-nil map means an active workspace with no (currently
+// resolvable) members. Errors must never be interpreted as unscoped success
+// -- unlike MemberNames, a theater resolution failure here is a real error
+// (this function's whole contract is "never silently wrong"), not a
+// swallowed empty set. Smartgroup expressions require facts and are not
+// evaluated here, just as in MemberNames.
 func MemberNamesReadOnly() (map[string]bool, error) {
 	if os.Getenv("COMMANDEM_ALL_WORKSPACES") == "1" {
 		return nil, nil
@@ -313,6 +421,15 @@ func MemberNamesReadOnly() (map[string]bool, error) {
 	members := make(map[string]bool, len(selected.Projects))
 	for _, member := range selected.Projects {
 		members[member] = true
+	}
+	if theater := strings.TrimSpace(selected.Theater); theater != "" {
+		names, err := registry.ProjectsInTheater(theater)
+		if err != nil {
+			return nil, fmt.Errorf("workspace: resolve theater %q: %w", theater, err)
+		}
+		for _, n := range names {
+			members[n] = true
+		}
 	}
 	return members, nil
 }
