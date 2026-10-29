@@ -88,22 +88,93 @@ enum CommandemMonitor {
         let observedAt: String
     }
 
+    // Severity rank is a fixed, tiny lookup -- compute it ONCE per signal
+    // instead of twice per pairwise comparison inside the sort (orchestration
+    // evidence doc roadmap-stall-20261029/FINDINGS.md Mechanism 3: a sample
+    // caught a two-dictionary-lookup comparator running inside a full resort
+    // on every single stream line). Cheap, zero-risk per the finding's own
+    // recommendation.
+    private static let severityRank: [String: Int] = ["critical": 0, "warning": 1, "info": 2, "healthy": 3]
+
+#if DEBUG
+    // Test-only counting seam (NOT timing -- see CLAUDE.md's "a soak rate
+    // measured on a busy machine is not evidence" lesson; this dispatch's
+    // own machine is loaded by parallel lanes too). `sortInvocations` is how
+    // many times a full resort actually ran; `dictionaryRebuilds` is how
+    // many times the whole signal map was rebuilt from a Snapshot's array.
+    // Both are exactly 1 per `applying(_:to:)` BATCH call (any batch size)
+    // and exactly N for N sequential single-delta calls -- the number the
+    // regression probe below pins. Reset with resetApplyProbe().
+    static var sortInvocations = 0
+    static var dictionaryRebuilds = 0
+    static func resetApplyProbe() {
+        sortInvocations = 0
+        dictionaryRebuilds = 0
+    }
+#endif
+
+    /// Sort signals into the exact severity/observedAt/id order `applying`
+    /// has always produced, but rank each signal once up front rather than
+    /// re-looking it up from the dictionary inside every pairwise compare.
+    private static func sortedSignals<C: Collection>(_ values: C) -> [Signal] where C.Element == Signal {
+#if DEBUG
+        sortInvocations += 1
+#endif
+        return values.map { ($0, severityRank[$0.severity] ?? 4) }
+            .sorted {
+                if $0.1 != $1.1 { return $0.1 < $1.1 }
+                if $0.0.observedAt != $1.0.observedAt { return $0.0.observedAt > $1.0.observedAt }
+                return $0.0.id < $1.0.id
+            }
+            .map(\.0)
+    }
+
     static func applying(_ delta: Delta, to snapshot: Snapshot) -> Snapshot? {
-        guard delta.schemaVersion == snapshot.schemaVersion,
-              let generation = snapshot.generation,
-              generation == delta.baseGeneration else { return nil }
+        applying([delta], to: snapshot)
+    }
+
+    /// Apply a BATCH of deltas, in order, in one pass: one dictionary
+    /// mutation sweep and one final sort for the whole batch, instead of a
+    /// full dictionary rebuild + full stable sort per delta. The result is
+    /// exactly what a caller gets by folding each delta through the
+    /// single-delta `applying` in sequence -- the base_generation chain is
+    /// still validated delta-by-delta (deltas[1] must chain off
+    /// deltas[0].generation, and so on); only the dictionary rebuild and the
+    /// sort are deferred to the end, since neither depends on an
+    /// intermediate Snapshot actually existing.
+    //
+    // Fixes Mechanism 3 (orchestration evidence doc
+    // roadmap-stall-20261029/FINDINGS.md): CommandemStream used to call the
+    // single-delta form once per queued `monitor_delta` LINE as each line
+    // arrived, paying a full dictionary rebuild + full stable sort per line
+    // with no coalescing. Under a backlog (main thread starved while lines
+    // queued in the pipe) that cost grew ~linearly with backlog depth --
+    // sampled at ~87-90% of main-thread time in two hang samples. The stream
+    // now coalesces consecutive monitor_delta lines and calls this once per
+    // batch; see CommandemStream.flushMonitorDeltas.
+    static func applying<S: Sequence>(_ deltas: S, to snapshot: Snapshot) -> Snapshot? where S.Element == Delta {
+        guard let startGeneration = snapshot.generation else { return nil }
+#if DEBUG
+        dictionaryRebuilds += 1
+#endif
         var byID = Dictionary(uniqueKeysWithValues: snapshot.signals.map { ($0.id, $0) })
-        for id in delta.remove { byID.removeValue(forKey: id) }
-        for signal in delta.upsert { byID[signal.id] = signal }
-        let rank = ["critical": 0, "warning": 1, "info": 2, "healthy": 3]
-        let signals = byID.values.sorted {
-            let left = rank[$0.severity] ?? 4, right = rank[$1.severity] ?? 4
-            if left != right { return left < right }
-            if $0.observedAt != $1.observedAt { return $0.observedAt > $1.observedAt }
-            return $0.id < $1.id
+        var expectedBase = startGeneration
+        var last: Delta?
+        for delta in deltas {
+            guard delta.schemaVersion == snapshot.schemaVersion,
+                  delta.baseGeneration == expectedBase else { return nil }
+            for id in delta.remove { byID.removeValue(forKey: id) }
+            for signal in delta.upsert { byID[signal.id] = signal }
+            expectedBase = delta.generation
+            last = delta
         }
-        return Snapshot(schemaVersion: snapshot.schemaVersion, generation: delta.generation,
-                        generatedAt: delta.generatedAt, signals: signals, sources: delta.sources)
+        // An empty batch is a no-op (never produced by the stream's own
+        // flush, which only fires when pendingMonitorDeltas is non-empty;
+        // kept total for callers/tests that fold over an empty sequence).
+        guard let last else { return snapshot }
+        return Snapshot(schemaVersion: snapshot.schemaVersion, generation: last.generation,
+                        generatedAt: last.generatedAt, signals: sortedSignals(byID.values),
+                        sources: last.sources)
     }
 
     static func transitions(for delta: Delta) -> [Transition] {

@@ -69,6 +69,22 @@ final class CommandemStream {
     private var rearmTasks: [String: Task<Void, Never>] = [:]
     private var notifiedApprovalIDs: Set<String> = []
 
+    // Coalescing buffer for `monitor_delta` lines (Mechanism 3,
+    // $HOME/Library/Application Support/commandem/orchestration/evidence/
+    // roadmap-stall-20261029/FINDINGS.md): CommandemMonitor.applying rebuilds
+    // the whole signal dictionary and runs a full stable sort EVERY time it's
+    // called. The old code called it once per monitor_delta LINE as the line
+    // arrived, with no backlog coalescing; under main-thread starvation a
+    // backlog of queued deltas paid that cost once PER DELTA instead of once
+    // per BATCH -- sampled at ~87-90% of main-thread time. A run of
+    // consecutive monitor_delta lines now accumulates here instead of
+    // applying immediately; flushMonitorDeltas() applies the whole run in
+    // one CommandemMonitor.applying(batch:) call (one dictionary sweep, one
+    // sort) the moment a non-monitor_delta line needs it flushed to keep
+    // strict ordering -- the same liveBuf -> flushRender coalescing idiom
+    // CommandemChat already uses for live tool/message events.
+    private var pendingMonitorDeltas: [CommandemMonitor.Delta] = []
+
     // Whether the CURRENT child emitted at least one stdout line. This is
     // what "connected" means for backoff purposes: a child that spawns and
     // dies before saying anything is a failed connect (see robustness #4),
@@ -294,6 +310,10 @@ final class CommandemStream {
             }
         }
         await readTask.value
+        // EOF may land mid-run of monitor_delta lines with no trailing
+        // non-monitor_delta line to trigger the flush above; apply whatever
+        // is still pending rather than silently dropping it.
+        flushMonitorDeltas()
 
         process.terminate()
         process.waitUntilExit()
@@ -326,12 +346,46 @@ final class CommandemStream {
         "approvals", "monitor_snapshot", "monitor_delta", "error",
     ]
 
+    /// Apply the whole pendingMonitorDeltas run in ONE
+    /// `CommandemMonitor.applying(_:to:)` batch call (one dictionary sweep,
+    /// one final sort) instead of one call per delta. See
+    /// pendingMonitorDeltas's doc comment for the trigger/evidence.
+    /// Internal (not private), like `handle(line:)`, so the coalescing
+    /// regression probe (CommandemMonitorDeltaCoalescingTests) can flush a
+    /// trailing pending batch without needing a following line.
+    func flushMonitorDeltas() {
+        guard !pendingMonitorDeltas.isEmpty else { return }
+        let batch = pendingMonitorDeltas
+        pendingMonitorDeltas.removeAll(keepingCapacity: true)
+        guard let current = model.monitorSnapshot,
+              let next = CommandemMonitor.applying(batch, to: current) else {
+            model.lastError = "monitor delta base mismatch; retaining the last snapshot until polling or stream recovery replaces it"
+            return
+        }
+        model.monitorSnapshot = next
+        var transitions: [CommandemMonitor.Transition] = []
+        for delta in batch { transitions.append(contentsOf: CommandemMonitor.transitions(for: delta)) }
+        let appended = model.monitorTransitions + transitions
+        model.monitorTransitions = Array(appended.suffix(300))
+        if model.lastError?.hasPrefix("monitor delta ") == true { model.lastError = nil }
+    }
+
     func handle(line data: Data) {
         // Envelope failing to decode == a genuinely unknown transport
         // line: skip for forward-compat. A KNOWN event whose typed
         // payload then fails is a real problem, handled per-case.
         guard let env = try? JSONDecoder().decode(StreamEnvelope.self, from: data) else {
             return
+        }
+        // Flush any accumulated monitor_delta batch BEFORE handling any
+        // OTHER event, so cross-event ordering is exactly as it was before
+        // batching: a run of consecutive monitor_delta lines coalesces, but
+        // the moment a different event needs model.monitorSnapshot (or just
+        // needs to run in the original received order), pending deltas are
+        // applied first. "monitor_delta" itself skips this -- see that case,
+        // which enqueues instead of applying.
+        if env.event != "monitor_delta" {
+            flushMonitorDeltas()
         }
         switch env.event {
         case "hello":
@@ -441,15 +495,14 @@ final class CommandemStream {
         case "monitor_delta":
             do {
                 let payload = try JSONDecoder().decode(MonitorDeltaPayload.self, from: data)
-                guard let current = model.monitorSnapshot,
-                      let next = CommandemMonitor.applying(payload.delta, to: current) else {
-                    model.lastError = "monitor delta base mismatch; retaining the last snapshot until polling or stream recovery replaces it"
-                    break
-                }
-                model.monitorSnapshot = next
-                let appended = model.monitorTransitions + CommandemMonitor.transitions(for: payload.delta)
-                model.monitorTransitions = Array(appended.suffix(300))
-                if model.lastError?.hasPrefix("monitor delta ") == true { model.lastError = nil }
+                // Enqueue only -- do NOT apply here. A consecutive run of
+                // monitor_delta lines accumulates in pendingMonitorDeltas and
+                // is applied together by flushMonitorDeltas(), called either
+                // above (the next non-monitor_delta line) or at the end of
+                // this read loop's current drain. See pendingMonitorDeltas's
+                // doc comment and CommandemMonitor.applying(_:to:) (batch
+                // overload) for the full mechanism.
+                pendingMonitorDeltas.append(payload.delta)
             } catch {
                 model.lastError = "monitor delta decode failed: \(error)"
             }
