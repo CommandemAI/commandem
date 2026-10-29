@@ -450,3 +450,63 @@ cohorts were not rerun after rebase; full Swift remains **UNQUALIFIED** under
 the standing SharedWindowReuse/AppKit exception. The historical sender/callback
 remains **UNKNOWN**. No live provider, owner App action or whole-window result
 is claimed.
+
+## Delivery closure for the accepted automatic-turn and disconnected-EOF units
+
+The preceding sections retain their original checkpoint scope and pending
+statements. Later actual receipts close delivery for those units: the automatic-
+turn unit was installed and pushed at `262568938fb7df91d123e1b6b24b4298d2345a14`,
+and the disconnected-EOF follow-up at
+`33dcae2193ce127d7c252c1f05974991455950ea`. Each has a separately accepted
+standard PRIMARY App install, ordinary full-Go push and point-in-time
+main/origin/live equality. Evidence is retained in the respective
+`O/evidence/codex-automatic-turn-audit-20261028/FINAL_DELIVERY.json` and
+`O/evidence/codex-disconnected-eof-20261029/FINAL_DELIVERY.json`; their referenced
+actual receipts were checked without rerunning product or delivery operations.
+
+Those later delivery receipts do not regrade any earlier failed or invalid run,
+change the tested source attribution of the 50+413 or 4+172 native cohorts, or
+qualify a later runtime composition. The full Swift suite remains **UNQUALIFIED**
+under the standing SharedWindowReuse/AppKit focused-plus-affected exception.
+The historical sender/callback remains **UNKNOWN**. Neither unit restarted the
+owner App or used a live provider turn. The existing CLI was preserved; the EOF
+receipt expressly leaves historical modified-tree CLI provenance unqualified
+and makes no aggregate `make verify-install` claim. The broad Mission remains
+active; old-owner automatic-intent recovery remains a separate explicit decision.
+
+
+## Specific-session fallback lifetime — matched source qualification, 2026-10-29
+
+Follow-up `t-5c71da7c` qualified the delayed retry named in the original sender
+inventory. The actual untreated receiver sample reproduced both stale edges:
+the outer callback stopped an already ready replacement and launched captured
+old arguments; the inner callback restarted the old session after an explicit
+owner Stop. Only the two target methods failed, with eight named assertions.
+Both same-generation healthy opposites passed: a transient retry recovered
+the requested session, and repeated empty resume degraded without a third
+launch or a manufactured prompt. Independent raw review verified all ten
+receivers rather than inferring delivery from source or telemetry alone.
+
+Each callback now checks its owning generation before acting. The outer
+callback captures the failed hello's generation before its delay; after its
+own Stop, the inner callback captures that new generation and also passes it
+to the existing guarded start API. This preserves normal once-only retry and
+degradation while respecting a later owner Stop or replacement. Delays, start
+arguments, privacy ordering, held input and composer eligibility are unchanged.
+
+The unchanged four-method sample passed, with seven actual receivers and no
+assertions or invalid cases. The 65 disjoint existing affected methods also
+passed, including prior EOF delivery, lifecycle, continuity, privacy and named
+delivery assertions. These source results use candidate runtime `04967a0c`
+and test bytes `09ddcb2c` over base `e1707160`; full source and modes were frozen
+through the runs. Wrapper processes exited naturally and their original groups
+were absent afterward. Individual receiver receipts distinguish production
+Stop/pipe closure from finite natural completion; they are not all signal-free.
+
+Evidence is retained in `O/evidence/codex-resume-fallback-20261029`. Independent
+actual baseline, matching and affected reviews are `5094966d`, `c8a242cb` and
+`b14df25c`. Original source-only fixture/grader refusals and all earlier negative
+runs remain preserved. This checkpoint precedes fresh-main reconciliation,
+Release checks and delivery. Full Swift remains **UNQUALIFIED** under the standing
+WindowReuse exception; the historical incident callback remains **UNKNOWN**.
+No live provider, owner App, physical input or whole-window result is claimed.

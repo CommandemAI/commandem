@@ -24528,6 +24528,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Qualify ordinary disconnected send after EOF retains an exited Process; reproduce before a separate runtime fix."
     done = true
 
+  [[mission.task]]
+    id = "t-5c71da7c"
+    title = "Qualify specific-session resume fallback callbacks against intervening owner stop or replacement; require opposed receiver controls before any fix."
+    done = true
+
   [[mission.comment]]
     text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
     at = "2026-10-28T08:01:33Z"
@@ -24631,6 +24636,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "t-cdfb1039 artifact qualification on clean rebased 414ac513: fresh ordinary Debug and Release builds plus canonical and four-seam absence inspections PASS; four natural exit 0, joined original groups and ESRCH phases, independent actual review 96fab88c. Native 4 matching + 172 affected retain tested 3dba attribution under independent source reconciliation with 515 protected and 115 changed paths, including separately unchanged helpers in shared renderer file. Prior compiled negative controls retained by exact instrument identity, not rerun. Source task remains done, broad Mission now; App install and ordinary full-Go push pending. Full Swift UNQUALIFIED standing WindowReuse exception; no provider or owner App action."
     at = "2026-10-29T17:47:54Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 continued original automatic-turn sender audit after independently delivered EOF33d. Source still has two delayed specific-resume fallback callbacks without generation guards; disruption remains unproven. Canonically owned claude-slot1 codex-resume-fallback prepares four opposed real fake-receiver cases with private preferences and prewritten criteria before any runtime change. No mailbox changes, old-owner intent recovery, provider/App action or integration hold. Evidence codex-resume-fallback-20261029/PREREGISTRATION.md; historical callback UNKNOWN and full Swift UNQUALIFIED."
+    at = "2026-10-29T20:20:56Z"
+
+  [[mission.comment]]
+    text = "t-5c71da7c source qualification: actual untreated sample convicted both delayed specific-resume callbacks (2targetRED/2healthyPASS,8namedassertions,10rawreceivers). Narrow generation ownership guards now pass unchanged4matching/7receivers plus65disjoint existing assertions, independent reviews5094966d/c8a242cb/b14df25c. No old expectations changed. Root private runtime04967/test09dd over e170; Release/fresh-main reconciliation/normal source checkpoint/delivery pending. Full Swift UNQUALIFIED standing WindowReuse exception; historical callback UNKNOWN, old-owner intent recovery separate, broad Mission remains now. Evidence codex-resume-fallback-20261029/NATIVE_ACCEPTANCE.json."
+    at = "2026-10-29T20:59:15Z"
 
 [[mission]]
   id = "m-2e510977"

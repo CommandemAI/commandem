@@ -5365,16 +5365,21 @@ final class CommandemChat {
                 resumeRetriedFor = req
                 NSLog("commandem-chat: resume of %@ fell back; retrying once", String(req.prefix(8)))
                 ChatTrace.note("RESUME-RETRY \(startedProject) id=\(req.prefix(8))")
+                // Only the failed hello's generation owns this retry. An owner
+                // stop or replacement supersedes either delayed callback.
+                let retryGeneration = generation
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                    guard let self else { return }
+                    guard let self, self.generation == retryGeneration else { return }
                     self.stop()
+                    let restartGeneration = self.generation
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                        guard let self else { return }
+                        guard let self, self.generation == restartGeneration else { return }
                         self.start(commandemPath: args.commandemPath, project: args.project,
                                    mode: args.mode, resume: req, model: args.model,
                                    effort: args.effort, agent: args.agent, account: args.account,
                                    workbench: args.workbench, noSeed: args.noSeed,
-                                   privacyMode: args.privacyMode)
+                                   privacyMode: args.privacyMode,
+                                   expectedGeneration: restartGeneration)
                     }
                 }
                 return
