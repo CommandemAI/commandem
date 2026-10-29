@@ -8,25 +8,28 @@ import SwiftUI
 // which routes the decision to the owning proxy.
 struct ApprovalsInboxView: View {
     let model: CommandemModel
+    // embedded: true when hosted as NeedsYouView's Approvals tab (owner
+    // decision 2026-10-28, Option C -- see this workbench's
+    // docs/design-needs-you-view.md). Embedded mode drops this view's OWN
+    // title header + "Done" button + fixed frame -- NeedsYouView already
+    // supplies one shared header/close and sizes the pane -- but keeps the
+    // Allow all/Deny all action row and every row's rich ApprovalCard +
+    // keyboard flow untouched. Default false preserves the standalone
+    // behavior for Snapshot.swift's existing isolated case.
+    var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Label("Approval inbox", systemImage: "hand.raised")
-                    .font(.headline)
-                Spacer()
+            if embedded {
                 if !model.pendingApprovals.isEmpty {
-                    Button("Deny all") { decideAll(allow: false) }
+                    embeddedActionBar
+                    Divider()
                 }
-                if model.pendingApprovals.contains(where: { $0.kind != "cap" }) {
-                    Button("Allow all") { decideAll(allow: true) }
-                }
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+            } else {
+                header
+                Divider()
             }
-            .padding()
-            Divider()
 
             if model.pendingApprovals.isEmpty {
                 VStack(spacing: Space.sm) {
@@ -52,7 +55,36 @@ struct ApprovalsInboxView: View {
                 }
             }
         }
-        .frame(width: 480, height: 380)
+        .frame(width: embedded ? nil : 480, height: embedded ? nil : 380)
+        .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
+    }
+
+    private var header: some View {
+        HStack {
+            Label("Approval inbox", systemImage: "hand.raised")
+                .font(.headline)
+            Spacer()
+            if !model.pendingApprovals.isEmpty {
+                Button("Deny all") { decideAll(allow: false) }
+            }
+            if model.pendingApprovals.contains(where: { $0.kind != "cap" }) {
+                Button("Allow all") { decideAll(allow: true) }
+            }
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding()
+    }
+
+    private var embeddedActionBar: some View {
+        HStack {
+            Spacer()
+            Button("Deny all") { decideAll(allow: false) }
+            if model.pendingApprovals.contains(where: { $0.kind != "cap" }) {
+                Button("Allow all") { decideAll(allow: true) }
+            }
+        }
+        .padding(.horizontal).padding(.vertical, Space.sm)
     }
 
     // decideAll answers every pending approval at once. Optimistic clear;

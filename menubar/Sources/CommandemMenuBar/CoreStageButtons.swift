@@ -4,22 +4,30 @@ import SwiftUI
 // the other first-class workspaces) next to the Home button. Owner chose
 // the "full" option from the mock in Snapshot.swift's
 // renderCoreStageButtonsMock: Home, Plan, Monitor, Week, Inbox, Notifications.
-// This file supplies the four NEW destinations; Home and Notifications are
-// unchanged (see CommandemWindow.swift's titlebarCenterGroup).
+// This file originally supplied FOUR new destinations (Plan/Monitor/Week/
+// Inbox); Inbox was REMOVED from this set 2026-10-28 (owner decision,
+// Option C from the menu-redundancy audit -- see
+// ~/Library/Application Support/commandem/orchestration/evidence/
+// menu-redundancy-20261028/{INVENTORY,PROPOSAL}.md and this workbench's
+// docs/design-needs-you-view.md): Inbox's own tray.full icon duplicated
+// the adjacent Notifications bell and the Approvals hand.raised icon, so
+// all three collapsed into the single "Needs You" button that now sits
+// where Notifications used to (see CommandemWindow.swift's
+// titlebarCenterGroup). This file now supplies the THREE remaining new
+// destinations; Home and Needs You are unchanged by this file.
 
 /// The core-stage destinations surfaced as one-tap chrome buttons. Each
 /// case's `command` is the EXACT string `CommandemWindow`'s
 /// `pendingWindowCommand` switch already handles
 /// (CommandemWindow.swift: "roadmapBoard" -> showRoadmapBoard = true,
-/// "monitor" -> openMonitor(nil), "week" -> openWeek(),
-/// "inbox" -> showInbox = true) -- this type invents no new dispatch path,
-/// it only NAMES the existing one, so a button and the matching
-/// ellipsis-overflow-menu item (CommandemWindow.swift:3039-3069,3077) can
-/// never drift apart silently. Same role as `ProductWorkspace`/
-/// `KBCommandAction`: a single source of truth for a destination's
-/// identity, reused by the test suite.
+/// "monitor" -> openMonitor(nil), "week" -> openWeek()) -- this type
+/// invents no new dispatch path, it only NAMES the existing one, so a
+/// button and the matching ellipsis-overflow-menu item can never drift
+/// apart silently. Same role as `ProductWorkspace`/`KBCommandAction`: a
+/// single source of truth for a destination's identity, reused by the
+/// test suite.
 enum CoreStageDestination: String, CaseIterable, Identifiable {
-    case plan, monitor, week, inbox
+    case plan, monitor, week
 
     var id: String { rawValue }
 
@@ -30,7 +38,6 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
         case .plan: "roadmapBoard"
         case .monitor: "monitor"
         case .week: "week"
-        case .inbox: "inbox"
         }
     }
 
@@ -48,9 +55,6 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
         // RoadmapView.swift), so "a due date" and "the weekly review
         // workspace" don't read as the same thing.
         case .week: "calendar.day.timeline.leading"
-        // Reuses InboxView.swift's own icon for "Review inbox" -- no new
-        // icon vocabulary.
-        case .inbox: "tray.full"
         }
     }
 
@@ -59,15 +63,14 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
         case .plan: "Plan: the cross-project roadmap board"
         case .monitor: "Monitor: health, activity, and recovery across every project"
         case .week: "Week: your weekly review"
-        case .inbox: "Inbox: everything that needs you, ranked"
         }
     }
 
     var accessibilityIdentifier: String { "commandcenter.toolbar.\(rawValue)" }
 }
 
-/// One-tap row of the four core-stage buttons, inserted between Home and
-/// Notifications in `CommandemWindow`'s `titlebarCenterGroup`. Deliberately
+/// One-tap row of the core-stage buttons, inserted between Home and
+/// Needs You in `CommandemWindow`'s `titlebarCenterGroup`. Deliberately
 /// a separate, stateless file/type (not inlined into `CommandemWindow.body`
 /// the way the original Home/Notifications buttons were): `CommandemWindow`
 /// is at the documented Swift release type-check ceiling (see its own
@@ -79,13 +82,13 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
 /// expression to host the new buttons' logic.
 ///
 /// Narrow-width behavior: below `narrowWidthThreshold` this renders
-/// nothing. The four destinations stay reachable through the existing
-/// `ellipsis.circle` overflow menu (CommandemWindow.swift:3039-3069,3077),
-/// which already lists every one of them -- "collapsing" needs no NEW menu
-/// entry, only hiding this shortcut row. See the core-stage-buttons
-/// proposal (~/Library/Application Support/commandem/orchestration/
-/// evidence/core-stage-buttons-20261027/PROPOSAL.md) for the narrow-width
-/// math this threshold is based on.
+/// nothing. The three destinations stay reachable through the existing
+/// `ellipsis.circle` overflow menu, which already lists every one of
+/// them -- "collapsing" needs no NEW menu entry, only hiding this
+/// shortcut row. See the core-stage-buttons proposal
+/// (~/Library/Application Support/commandem/orchestration/evidence/
+/// core-stage-buttons-20261027/PROPOSAL.md) for the narrow-width math
+/// this threshold is based on.
 ///
 /// `windowWidth` is a caller-supplied value, not a `GeometryReader` or new
 /// `@State`/modifier on `CommandemWindow.body` -- a plain, cheap read

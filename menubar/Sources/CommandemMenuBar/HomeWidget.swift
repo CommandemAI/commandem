@@ -17,14 +17,24 @@ enum HomeWidgetRegistry {
     static let all: [HomeWidget] = [
         HomeWidget(id: "fleet", title: "Fleet", minHeight: 120),
         HomeWidget(id: "committee", title: "Committee audit", minHeight: 120),
-        HomeWidget(id: "approvals", title: "Approvals", minHeight: 120),
+        // "approvals" (a standalone widget duplicating the rich Allow/
+        // Deny/Always approval rows already shown, Allow/Deny only, by
+        // the "inbox" widget's own InboxWidgetDocument rendering) was
+        // REMOVED 2026-10-28 (owner decision, Option C from the
+        // menu-redundancy audit -- see docs/design-needs-you-view.md).
+        // A saved layout naming "approvals" simply drops out via
+        // HomeLayout.normalized()'s known-id filter; nothing crashes.
         HomeWidget(id: "chats", title: "Live chats", minHeight: 120),
         HomeWidget(id: "messages", title: "Messages", minHeight: 120),
         HomeWidget(id: "memory", title: "Recent lessons", minHeight: 120),
         HomeWidget(id: "flow", title: "Live flow", minHeight: 120),
         HomeWidget(id: "branches", title: "Branches", minHeight: 120),
         HomeWidget(id: "usage", title: "Usage", minHeight: 120),
-        HomeWidget(id: "inbox", title: "Inbox", minHeight: 120),
+        // "inbox" is now the single consolidated "Needs You" card: its
+        // document rendering already included approval-kind rows with
+        // inline Allow/Deny (InboxWidgetDocument), so renaming its title
+        // (not its id, to preserve saved layouts) completes the merge.
+        HomeWidget(id: "inbox", title: "Needs You", minHeight: 120),
         HomeWidget(id: "nextaction", title: "Next action", minHeight: 120),
         HomeWidget(id: "stalled", title: "Stalled", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "repos", title: "Repositories", minHeight: 120, defaultVisible: false),
