@@ -52,6 +52,24 @@ Opt-in output is synchronous and best-effort: it can delay the caller after the
 operation releases its locks. Output failures do not change the operation result.
 This is a diagnostic, not an exhaustive journal or automatic contention repair.
 
+
+## Private scope-attribution sample
+
+A two-arm sample used the actual deferred-release body and real flock in a
+private synthetic store. In the sequential opposite, the second release took
+one attempt with 2,375 ns of wait. In the contended arm, the holder's fake usage
+reader remained blocked until the contender witnessed an actual failed flock;
+only then did a 150 ms timer begin. The holder measurement was 182,399,375 ns
+and contender wait was 226,355,875 ns across seven attempts (six failed probes).
+Both operations joined, staged exactly one named note, cleared the deferred
+body, and a repeat release left persisted record bytes unchanged.
+
+This validates that a deliberately delayed usage reader within this lock scope
+can be distinguished from acquisition wait. It neither identifies the owner
+incident's holder nor establishes a production latency distribution. The sample
+uses the landed jitter policy without changing its budget. Evidence is in
+orchestration `evidence/codex-mailbox-lock-timing-20261029/private-contention-run-r1`.
+
 ## Qualification and limits
 
 The original Go candidate at `27e344755` passed 14 focused checks: both baseline arms, opposed timing
@@ -75,3 +93,21 @@ expected subprocess-helper skip, and vet passed. This is separate from the
 original 126-test result. Native one-shot policy,
 lock order, receipts and delivery rules are not changed by this instrument. No reliability improvement is claimed without actual
 contention measurements and a separately convicted fix.
+
+### Real stderr failure boundary
+
+A separate same-binary control used a private store and a pipe whose reader was
+closed before child startup. Trace disabled returned normally after persisting
+the exact binding. Trace enabled persisted that same binding but terminated
+with SIGPIPE13 before returning from SetName. Ignoring generic writer errors
+had not covered `os.File.Write`'s special fd2 EPIPE handling; this negative result
+is retained under `broken-stderr-baseline-r1`.
+
+On Darwin and Linux the optional production sink uses one raw descriptor write,
+without changing process-global signal handling. Write errors remain
+best-effort diagnostic loss after all locks release. Other platforms drop these
+diagnostic lines; named stores there already lack the required nofollow and
+owner checks. The unchanged Darwin closed-pipe control now returns normally in both trace
+arms with exact persisted bindings, and enabled/disabled healthy-output controls
+pass. Final announce normal/race maps match at 143 PASS with two subprocess-helper
+skips; vet and Linux cross-compilation pass. No Linux runtime test was run.

@@ -24747,6 +24747,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-29 rebase followthrough: main64a0 retry/idempotency policy preserved. Mechanical trace merge first convicted by deterministic policy RED (80ms fixed sleeps vs20ms scripted jitter, both3attempts; immediate-acquire healthy). Trace now consumes same namedPollForLock engine without extra polling clock reads. Post-rebase announce normal/race identical137PASS+1 subprocess-helperSKIP, vet0; no native qualification or delivery claim. One named coordination send still failed117attempts/5.02s with no state changed; actual holder remains unknown. Native baseline and private contention sample remain preregistered/unrun."
     at = "2026-10-29T20:27:17Z"
 
+  [[mission.comment]]
+    text = "2026-10-29 Go instrument final local acceptance: actual private holder182.399ms/waiter226.356ms (7attempts/6failed realflocks) versus unblocked2.375us wait/1attempt; no historical ownercause claim. Real closed-stderr control then convicted optional trace SIGPIPE13 after durable SetName while trace0 healthy. Narrow one-write platform sink fixed it without global signal changes; exact oldcontrol now botharms return normally. Final announce normal/race identical143PASS+2 helperSKIP, vet0, Linuxcompile-only0; independent reviews. Old27e READY explicitly superseded/not-for-land; native baseline still unrun, slot3 acquired for unchanged baseline only; no delivery or main/push/install hold."
+    at = "2026-10-29T20:49:13Z"
+
 [[mission]]
   id = "m-ed49b27a"
   title = "Preview themes live in the current workspace with reversible Keep and Cancel"

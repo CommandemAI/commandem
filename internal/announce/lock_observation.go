@@ -118,7 +118,7 @@ func mailboxLockRuntimeForTrace() *mailboxLockRuntime {
 		now: time.Now, sleep: time.Sleep, tryLock: filelock.TryLock,
 		unlock: filelock.Unlock, close: (*os.File).Close,
 		observe: func(o mailboxLockObservation) error {
-			return writeMailboxLockObservation(os.Stderr, &mailboxLockObservationsEmitted, o)
+			return writeMailboxLockObservation(mailboxLockStderrWriter{}, &mailboxLockObservationsEmitted, o)
 		},
 	}
 }
