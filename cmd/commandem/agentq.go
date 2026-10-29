@@ -1600,13 +1600,14 @@ func printReceiptGroups(receipts []agents.Receipt, fields []string, spec string,
 	return 0
 }
 
-// receiptCompleted reports whether a run's stop reason means it FINISHED its
-// goal (the AUTOPILOT_DONE sentinel / a passed --verify / an --until check) vs.
-// hit a cap or was killed. Best-effort over the free-text reason.
+// receiptCompleted delegates to agents.ReceiptCompleted, the ONE success
+// definition every Receipt.Reason consumer now shares (internal/activity's
+// feed OK/significance and the remote fleet-receipt fold-in included --
+// see agents.ReceiptCompleted's doc comment for the committee-audit trigger).
+// Kept as a thin wrapper so this file's existing call site and its test
+// don't need to spell out the package name.
 func receiptCompleted(reason string) bool {
-	r := strings.ToLower(reason)
-	return strings.Contains(r, "done") || strings.Contains(r, "verified") ||
-		strings.Contains(r, "until") || strings.Contains(r, "goal met")
+	return agents.ReceiptCompleted(reason)
 }
 
 func humanizeDur(s int) string {

@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -301,7 +302,7 @@ func remoteReceiptEvents(ctx context.Context) ([]activity.Event, []string) {
 	receipts, unreachable := execsurface.MergeReceipts(ctx, allFleetSurfaces(nodes))
 	out := make([]activity.Event, 0, len(receipts))
 	for _, rc := range receipts {
-		ok := rc.Reason == "done" // the AUTOPILOT_DONE sentinel; other reasons = incomplete
+		ok := agents.ReceiptCompleted(rc.Reason)
 		nsProj := rc.Node + ":" + stripControl(rc.Project)
 		title := strings.TrimSpace(stripControl(rc.Kind) + " " + stripControl(rc.Reason))
 		out = append(out, activity.Event{

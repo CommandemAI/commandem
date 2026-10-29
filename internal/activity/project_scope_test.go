@@ -252,3 +252,40 @@ func TestProjectSourceIdentityFiniteSample(t *testing.T) {
 		t.Fatalf("Invalid source must refuse all partial rows: %v %v", rows, err)
 	}
 }
+
+// TestGatherProjectVerifiedRunNotMislabeled is GatherProject's half of the
+// committee-audit fix (Mission: m-6719091c): a "verified" receipt (reads as
+// OK by agents.ReceiptCompleted) must come back OK=true/significance=feature
+// through the exact-project path too, not just Gather's. Before the fix
+// (gatherProject's `r.Reason == "done"` exact match) this failed with
+// OK=false/significance=attention.
+func TestGatherProjectVerifiedRunNotMislabeled(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", state)
+	now := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	var data bytes.Buffer
+	enc := json.NewEncoder(&data)
+	for _, line := range []map[string]any{
+		{"project": "target", "kind": "autopilot", "reason": "verified", "finished_at": now},
+		{"project": "other", "kind": "autopilot", "reason": "verified", "finished_at": now},
+	} {
+		if err := enc.Encode(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(state, "receipts.jsonl"), data.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := GatherProject(t.Context(), registry.ProjectConfig{Name: "target", WorkingDir: t.TempDir()}, 20)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("expected exactly 1 own-project run row: count=%d error=%v", len(rows), err)
+	}
+	row := rows[0]
+	if row.OK == nil || !*row.OK {
+		t.Fatalf("verified receipt: OK=%v, want true", row.OK)
+	}
+	if row.Significance != SignificanceFeature {
+		t.Errorf("verified receipt: significance=%q, want %q", row.Significance, SignificanceFeature)
+	}
+}

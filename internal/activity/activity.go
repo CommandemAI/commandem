@@ -25,6 +25,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
 // Event kinds (the wire vocabulary the app filters/glyphs on).
@@ -64,6 +65,32 @@ type Event struct {
 	// silently dropping the duplicate rows. Empty/omitted for an event with
 	// no folded duplicates.
 	AlsoIn []string `json:"also_in,omitempty"`
+	// GroupCount is the number of underlying events GroupEvents folded into
+	// this one row (committee audit, Mission: m-6719091c: 10 of the last 20
+	// real news rows were stale duplicate "autopilot verified/blocked" run
+	// rows with no dedup at all). Omitted/0/1 means this row is ungrouped --
+	// a lone event never "collapses" into a one-member group. When >1 this
+	// row IS the newest folded member (its own ID/Title/Kind/OK/Significance
+	// are the newest member's; TS is therefore already the group's newest
+	// timestamp) and GroupOldestTS names the oldest member's.
+	GroupCount int `json:"group_count,omitempty"`
+	// GroupOldestTS is the oldest folded member's timestamp. Set only when
+	// GroupCount > 1; the newest timestamp is this row's own TS.
+	GroupOldestTS time.Time `json:"group_oldest_ts,omitempty"`
+}
+
+// MarshalJSON omits GroupOldestTS when zero (an ungrouped row), via the
+// package's standard omitempty-for-time.Time idiom (internal/wiretime; see
+// the NOTE on TS above for why TS itself is never given this treatment).
+func (e Event) MarshalJSON() ([]byte, error) {
+	type wire Event
+	return json.Marshal(struct {
+		wire
+		GroupOldestTS *time.Time `json:"group_oldest_ts,omitempty"`
+	}{
+		wire:          wire(e),
+		GroupOldestTS: wiretime.Ptr(e.GroupOldestTS),
+	})
 }
 
 // NOTE: deliberately NOT given a MarshalJSON that omits TS when zero, unlike
@@ -256,7 +283,7 @@ func runEvents(n int) []Event {
 	receipts, _ := agents.RecentReceipts(n)
 	out := make([]Event, 0, len(receipts))
 	for _, r := range receipts {
-		ok := r.Reason == "done" // the AUTOPILOT_DONE sentinel; other reasons = incomplete
+		ok := agents.ReceiptCompleted(r.Reason)
 		out = append(out, Event{
 			ID:      "run:" + r.Project + ":" + r.FinishedAt.UTC().Format(time.RFC3339Nano),
 			Kind:    KindRun,

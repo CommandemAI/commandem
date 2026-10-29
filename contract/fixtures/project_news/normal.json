@@ -16,7 +16,10 @@
       "project": "news-target",
       "ts": "2026-10-18T01:00:00Z",
       "title": "build done",
-      "ok": true
+      "ok": true,
+      "group_count": 0,
+      "group_oldest_ts": ""
     }
-  ]
+  ],
+  "stale_runs_dropped": 0
 }

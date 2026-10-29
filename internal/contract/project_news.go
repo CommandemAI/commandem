@@ -17,6 +17,18 @@ type ProjectNewsEvent struct {
 	// (internal/activity.ClassifySignificance), additive and omitempty; left
 	// unset when the classifier can't place the event with confidence.
 	Significance string `json:"significance,omitempty"`
+	// GroupCount/GroupOldestTS mirror activity.Event's own grouping fields
+	// (internal/activity.GroupEvents, Mission: m-6719091c): 0/"" means this
+	// row is ungrouped; when GroupCount>1 this row is the newest folded
+	// member and GroupOldestTS (RFC3339) names the oldest member's
+	// timestamp. Project News applies GroupEvents by default (see
+	// ProjectNewsResponse.StaleRunsDropped). REQUIRED, not omitempty: the
+	// hand-rolled Swift generator (internal/contract/swift.go) does not
+	// support an optional Int or a custom JSON marshaler on a
+	// Swift-generated payload type, so the zero value is the sentinel
+	// instead -- the same shape StaleRunsDropped below already uses.
+	GroupCount    int    `json:"group_count"`
+	GroupOldestTS string `json:"group_oldest_ts"`
 }
 
 // ProjectNewsResponse is a recent retained snapshot, not a history page or an
@@ -35,6 +47,14 @@ type ProjectNewsResponse struct {
 	GitCommitLimit int                `json:"git_commit_limit"`
 	Count          int                `json:"count"`
 	Events         []ProjectNewsEvent `json:"events"`
+	// StaleRunsDropped discloses how many finished-run events older than the
+	// project-news staleness window (7 days) were excluded from Events before
+	// Count/grouping -- the "useful and smaller" default (committee audit,
+	// Mission: m-6719091c): a long-idle project's news used to repeat the
+	// same stale run completion indefinitely. REQUIRED, not omitempty (the
+	// Swift generator does not support an optional Int here either); 0 means
+	// either no run was dropped or none existed to drop.
+	StaleRunsDropped int `json:"stale_runs_dropped"`
 }
 
 // ProjectNewsUnavailable is distinct from an empty successful snapshot. All

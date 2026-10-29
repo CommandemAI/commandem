@@ -1,7 +1,10 @@
 package activity
 
 import (
+	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -86,4 +89,69 @@ func TestGatherSortsNewestFirst(t *testing.T) {
 		t.Errorf("limit=1 should cap to 1 event, got %d", len(capped))
 	}
 	_ = time.Now
+}
+
+// TestRunEventsVerifiedReceiptMarkedOK is the RED-before/GREEN-after proof
+// for the committee-audit finding (Mission: m-6719091c): runEvents used to
+// classify a receipt's OK strictly by `Reason == "done"`, so a "verified"
+// receipt -- the AUTOPILOT_DONE sentinel's --verify-gated sibling, and the
+// overwhelming majority of real finished runs (44.4% of receipts.jsonl vs
+// 2.6% literal "done") -- was marked OK=false and therefore classified
+// SignificanceAttention by ClassifySignificance, landing a successful run in
+// the feed as something that needs the owner's attention. Before the fix
+// (agents.ReceiptCompleted replacing the exact "done" match) this test
+// failed with ok=false for the "verified" receipt.
+func TestRunEventsVerifiedReceiptMarkedOK(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", state)
+	now := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	writeReceipts(t, state, []map[string]any{
+		{"project": "a", "kind": "autopilot", "reason": "verified", "finished_at": now},
+		{"project": "a", "kind": "autopilot", "reason": "goal met", "finished_at": now.Add(time.Minute)},
+		{"project": "a", "kind": "autopilot", "reason": "killed", "finished_at": now.Add(2 * time.Minute)},
+	})
+	events := runEvents(10)
+	if len(events) != 3 {
+		t.Fatalf("expected 3 run events, got %d: %+v", len(events), events)
+	}
+	want := map[string]bool{"autopilot verified": true, "autopilot goal met": true, "autopilot killed": false}
+	for _, e := range events {
+		if e.OK == nil {
+			t.Fatalf("event %q missing OK", e.Title)
+		}
+		wantOK, known := want[e.Title]
+		if !known {
+			t.Fatalf("unexpected event title %q", e.Title)
+		}
+		if *e.OK != wantOK {
+			t.Errorf("event %q: OK=%v, want %v", e.Title, *e.OK, wantOK)
+		}
+		sig := ClassifySignificance(e.Kind, e.Title, e.OK)
+		wantSig := SignificanceFeature
+		if !wantOK {
+			wantSig = SignificanceAttention
+		}
+		if sig != wantSig {
+			t.Errorf("event %q: significance=%q, want %q", e.Title, sig, wantSig)
+		}
+	}
+}
+
+// writeReceipts writes a synthetic receipts.jsonl under state (the
+// COMMANDEM_HOME support dir), one JSON object per line, matching the shape
+// agents.Receipt decodes.
+func writeReceipts(t *testing.T, state string, lines []map[string]any) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(state, "receipts.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	enc := json.NewEncoder(f)
+	for _, line := range lines {
+		if err := enc.Encode(line); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

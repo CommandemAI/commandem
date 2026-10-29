@@ -10,6 +10,8 @@ public struct ProjectNewsEvent: Decodable, Equatable {
     public let ok: Bool?
     public let url: String?
     public let significance: String?
+    public let groupCount: Int64
+    public let groupOldestTs: String
 
     private enum CodingKeys: String, CodingKey {
         case id = "id"
@@ -20,6 +22,8 @@ public struct ProjectNewsEvent: Decodable, Equatable {
         case ok = "ok"
         case url = "url"
         case significance = "significance"
+        case groupCount = "group_count"
+        case groupOldestTs = "group_oldest_ts"
     }
 
     public init(from decoder: Decoder) throws {
@@ -32,6 +36,8 @@ public struct ProjectNewsEvent: Decodable, Equatable {
         ok = values.contains(.ok) ? try values.decode(Bool.self, forKey: .ok) : nil
         url = values.contains(.url) ? try values.decode(String.self, forKey: .url) : nil
         significance = values.contains(.significance) ? try values.decode(String.self, forKey: .significance) : nil
+        groupCount = try values.decode(Int64.self, forKey: .groupCount)
+        groupOldestTs = try values.decode(String.self, forKey: .groupOldestTs)
     }
 }
 
@@ -47,6 +53,7 @@ public struct ProjectNewsResponse: Decodable, Equatable {
     public let gitCommitLimit: Int64
     public let count: Int64
     public let events: [ProjectNewsEvent]?
+    public let staleRunsDropped: Int64
 
     private enum CodingKeys: String, CodingKey {
         case project = "project"
@@ -60,6 +67,7 @@ public struct ProjectNewsResponse: Decodable, Equatable {
         case gitCommitLimit = "git_commit_limit"
         case count = "count"
         case events = "events"
+        case staleRunsDropped = "stale_runs_dropped"
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,5 +83,6 @@ public struct ProjectNewsResponse: Decodable, Equatable {
         gitCommitLimit = try values.decode(Int64.self, forKey: .gitCommitLimit)
         count = try values.decode(Int64.self, forKey: .count)
         events = try values.decode([ProjectNewsEvent]?.self, forKey: .events)
+        staleRunsDropped = try values.decode(Int64.self, forKey: .staleRunsDropped)
     }
 }

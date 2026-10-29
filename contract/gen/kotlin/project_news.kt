@@ -38,11 +38,20 @@ data class ProjectNews (
     val refreshMS: Long? = null,
 
     @SerialName("snapshot_id")
-    val snapshotID: String? = null
+    val snapshotID: String? = null,
+
+    @SerialName("stale_runs_dropped")
+    val staleRunsDropped: Long? = null
 )
 
 @Serializable
 data class Event (
+    @SerialName("group_count")
+    val groupCount: Long? = null,
+
+    @SerialName("group_oldest_ts")
+    val groupOldestTs: String? = null,
+
     val id: String? = null,
     val kind: String? = null,
     val ok: Boolean? = null,

@@ -85,20 +85,25 @@ func projectNewsFailureTo(emit projectNewsOutput, status int, project, code stri
 	emit(status, "application/json", append(encoded, '\n'))
 }
 
-func projectNewsProjection(project string, limit int, source []activity.Event, from, at time.Time) contract.ProjectNewsResponse {
+func projectNewsProjection(project string, limit int, source []activity.Event, from, at time.Time, staleRunsDropped int) contract.ProjectNewsResponse {
 	rows := make([]contract.ProjectNewsEvent, 0, len(source))
 	for _, row := range source {
-		rows = append(rows, contract.ProjectNewsEvent{ID: row.ID, Kind: row.Kind, Project: row.Project, TS: row.TS, Title: row.Title, OK: row.OK, URL: row.URL, Significance: row.Significance})
+		groupOldestTS := ""
+		if row.GroupCount > 0 {
+			groupOldestTS = row.GroupOldestTS.UTC().Format(time.RFC3339)
+		}
+		rows = append(rows, contract.ProjectNewsEvent{ID: row.ID, Kind: row.Kind, Project: row.Project, TS: row.TS, Title: row.Title, OK: row.OK, URL: row.URL, Significance: row.Significance, GroupCount: row.GroupCount, GroupOldestTS: groupOldestTS})
 	}
 	// Observation timestamps are excluded. The token expresses snapshot equality,
 	// not source identity, history completeness, a cursor or authorization.
 	identity, _ := json.Marshal(struct {
 		Project, Coverage, Older string
 		Limit, GitCommitLimit    int
+		StaleRunsDropped         int
 		Events                   []contract.ProjectNewsEvent
-	}{project, projectNewsCoverage, projectNewsOlder, limit, 10, rows})
+	}{project, projectNewsCoverage, projectNewsOlder, limit, 10, staleRunsDropped, rows})
 	digest := sha256.Sum256(identity)
-	return contract.ProjectNewsResponse{Project: project, SnapshotID: hex.EncodeToString(digest[:]), ObservedFrom: from, ObservedAt: at, RefreshMS: 15000, Coverage: projectNewsCoverage, Older: projectNewsOlder, Limit: limit, GitCommitLimit: 10, Count: len(rows), Events: rows}
+	return contract.ProjectNewsResponse{Project: project, SnapshotID: hex.EncodeToString(digest[:]), ObservedFrom: from, ObservedAt: at, RefreshMS: 15000, Coverage: projectNewsCoverage, Older: projectNewsOlder, Limit: limit, GitCommitLimit: 10, Count: len(rows), Events: rows, StaleRunsDropped: staleRunsDropped}
 }
 
 // projectNewsOutput runs synchronously while the read lease is still held.
@@ -182,13 +187,27 @@ func serveProjectNews(ctx context.Context, name string, limit int, filter projec
 			return
 		}
 	}
-	// Filter AFTER validating source shape, so a bad event from the source
-	// still fails loudly rather than being silently dropped by a filter.
-	// Snapshot identity (SnapshotID) is hashed from the events actually
-	// returned below, so a filtered response has its own stable identity.
+	// Project News DEFAULTS applied after validating source shape (so a bad
+	// event from the source still fails loudly, never silently dropped) and
+	// before the user's own kind/significance filter, so a stale run can
+	// never masquerade as "nothing to drop" under a narrowing filter and a
+	// grouped row carries the filter's own kind/significance (the newest
+	// member's) rather than a pre-group one (committee audit,
+	// Mission: m-6719091c -- see activity.DropStaleRuns/GroupEvents):
+	//  1. Drop finished-run events older than the 7-day staleness window,
+	//     disclosed via StaleRunsDropped rather than silently shrinking the
+	//     count.
+	//  2. Fold the noise classes GroupEvents targets (repeated same-title
+	//     runs; routine same-day maintenance commits) into fewer rows.
+	events, staleRunsDropped := activity.DropStaleRuns(events, started.Add(-activity.StaleRunWindow))
+	events = activity.GroupEvents(events)
+	// Filter AFTER the defaults above, so a bad event from the source still
+	// fails loudly rather than being silently dropped by a filter, and a
+	// filtered response's SnapshotID is hashed from the events actually
+	// returned below (its own stable identity, same as before).
 	events = activity.FilterByKind(events, filter.Kind)
 	events = activity.FilterBySignificance(events, filter.Significance)
-	response := projectNewsProjection(selected.Name, limit, events, started, time.Now().UTC())
+	response := projectNewsProjection(selected.Name, limit, events, started, time.Now().UTC(), staleRunsDropped)
 	encoded, err := json.Marshal(response)
 	if err != nil || len(encoded)+1 > projectNewsResponseCap {
 		projectNewsFailureTo(emit, http.StatusServiceUnavailable, selected.Name, "response_refused")

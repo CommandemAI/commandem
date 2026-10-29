@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -226,10 +227,15 @@ func TestActivityNewsJSONSignificanceAndKindFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	var receipts strings.Builder
+	// Recent (well within Project News' 7-day staleness window), not a fixed
+	// past date: a fixed timestamp eventually ages past the window and the
+	// fixture would silently stop exercising the significance/kind filters
+	// this test actually targets (it would exercise DropStaleRuns instead).
+	recent := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
 	for _, row := range []struct{ reason string }{{"done"}, {"killed"}} {
 		line, err := json.Marshal(map[string]any{
 			"project": proj, "kind": "synthetic", "reason": row.reason,
-			"task": proj + " " + row.reason, "finished_at": "2026-10-20T01:00:00Z",
+			"task": proj + " " + row.reason, "finished_at": recent,
 		})
 		if err != nil {
 			t.Fatal(err)
