@@ -193,6 +193,17 @@ func resolveTheaterScope(res recallScopeResolution, explicitTheater string, loud
 	if strings.TrimSpace(res.Project) == "" {
 		return degradeTheater(res, "theater scope requested but no project could be determined from the current directory; fell back to fleet"), nil
 	}
+	// KNOWN COST, not fixed here: `commandem recall --scope theater` (bare,
+	// no explicit name) now pays a SECOND registry.Load() on top of
+	// resolveRecallCallerContext's own -- the exact double-parse class
+	// recallCallerContext's doc comment says was measured and fixed for the
+	// caller-project + share-exclusion join. Threading the already-loaded
+	// configs through resolveRecallScope's signature would fix it but
+	// touches every call site (including buildMemorySeedTrace and the
+	// tests above), so it is deferred rather than done under this unit's
+	// time budget; theater scope is not yet the common case fleet/project
+	// are. A future second consumer of a theater-aware recall path hitting
+	// this cost for real is the trigger to thread it through properly.
 	configs, err := registry.Load()
 	if err != nil {
 		return degradeTheater(res, fmt.Sprintf("theater scope requested but the registry could not be read (%v); fell back to fleet", err)), nil
