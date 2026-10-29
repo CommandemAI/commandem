@@ -10,7 +10,6 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -114,49 +113,26 @@ func opDefaultProvider(agent string) string {
 	return agent
 }
 
-// opProjectCampaigns returns p's Campaigns, falling back to a fresh
-// registry.LoadManifest read when the registry's cached copy is empty --
-// the same staleness fallback opCandidates already applies to Missions
-// (the registry cache and the in-repo manifest can disagree; the manifest
-// is authoritative).
+// opProjectCampaigns is a thin wrapper over registry.ProjectCampaigns (the
+// extracted, package-level primitive -- see opKnownTheaters's doc comment
+// and orchestration/evidence/theater-synergies-20261029/DESIGN.md's
+// "cross-cutting dependency" section). Kept as a cmd-layer alias so every
+// existing call site below is untouched; behavior is unchanged (same
+// registry-cache-then-manifest-fallback resolution as before the
+// extraction).
 func opProjectCampaigns(p registry.ProjectConfig) []registry.Campaign {
-	if len(p.Campaigns) > 0 || p.WorkingDir == "" {
-		return p.Campaigns
-	}
-	if m, err := registry.LoadManifest(p.WorkingDir); err == nil {
-		return m.Campaigns
-	}
-	return nil
+	return registry.ProjectCampaigns(p)
 }
 
-// opKnownTheaters returns every distinct, non-empty Campaign.Theater value
-// declared anywhere in the registry (every project, regardless of --tag or
-// [op] eligibility -- a theater is a property of Campaigns, not of the
-// current filter), sorted. Used only to build an actionable error message
-// for `op plan --theater <name>` when <name> matches nothing.
+// opKnownTheaters is a thin wrapper over registry.KnownTheaters, extracted
+// 2026-10-29 so synergies that are not Mission-scoped (theater-as-
+// workspace, theater-wide messaging, theater-scoped role routing and
+// memory recall -- see the design survey referenced above) can read
+// "which theaters exist" without depending on this op-specific file.
+// Behavior is unchanged: `op plan --theater <name>`'s actionable
+// unknown-theater error still reads this.
 func opKnownTheaters() ([]string, error) {
-	all, err := registry.Load()
-	if err != nil {
-		return nil, err
-	}
-	seen := make(map[string]bool)
-	var out []string
-	for _, p := range all {
-		for _, c := range opProjectCampaigns(p) {
-			t := strings.TrimSpace(c.Theater)
-			if t == "" {
-				continue
-			}
-			key := strings.ToLower(t)
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			out = append(out, t)
-		}
-	}
-	sort.Strings(out)
-	return out, nil
+	return registry.KnownTheaters()
 }
 
 // opCampaignTheaters indexes a project's Campaigns by Title -> Theater, for
