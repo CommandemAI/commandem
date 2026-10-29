@@ -266,6 +266,34 @@ final class CommandemWindowTests: XCTestCase {
         XCTAssertEqual(a, b)
     }
 
+    // MARK: - cappedBadgeCount (demo-readiness audit 2026-10-29, FINDINGS.md #3)
+
+    func testCappedBadgeCountShowsExactValueUnderTheCap() {
+        XCTAssertEqual(cappedBadgeCount(0), "0")
+        XCTAssertEqual(cappedBadgeCount(1), "1")
+        XCTAssertEqual(cappedBadgeCount(9), "9")
+    }
+
+    func testCappedBadgeCountCapsAnyValueOverNineAtNinePlus() {
+        // A real-world count (447 unread board messages on Commandem, 83 on
+        // Pathem) must never render as the raw number in a sidebar badge --
+        // that read as an urgent alert count rather than coordination
+        // chatter. One shared formatter closes the gap: ProjectRow's
+        // boardUnread badge used to render the raw Int with no cap at all
+        // while CompactProjectRow's sibling badge already capped at "9+".
+        XCTAssertEqual(cappedBadgeCount(10), "9+")
+        XCTAssertEqual(cappedBadgeCount(83), "9+")
+        XCTAssertEqual(cappedBadgeCount(447), "9+")
+    }
+
+    func testCappedBadgeCountRespectsACustomCeiling() {
+        // The cap itself is a parameter, not a hardcoded "9" -- a future
+        // call site that wants a two-digit cap (e.g. "99+") can opt in
+        // without a second formatter.
+        XCTAssertEqual(cappedBadgeCount(42, max: 99), "42")
+        XCTAssertEqual(cappedBadgeCount(100, max: 99), "99+")
+    }
+
     // MARK: - Helpers
 
     private func makeProject(_ name: String, tags: [String]? = nil, group: String? = nil) -> CommandemProject {
