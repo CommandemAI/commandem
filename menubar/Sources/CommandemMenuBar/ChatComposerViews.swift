@@ -578,6 +578,45 @@ extension ChatPaneView {
     /// ChatHeaderTelemetry leaf / the usage popover) -- nothing in
     /// `bottomBar`'s current body reads any of the three, so there was no
     /// freshness need being served, only the unnecessary remount cost.
+    /// `canSend` INVESTIGATED and KEPT (owner report 2026-10-29 continued:
+    /// "the chat flashed blank temporarily" was fixed above by removing the
+    /// three token fields, but `render_storms.log` still shows
+    /// "HOST reassign composerBar[canSend]" 2-3 times per send -- every send
+    /// still remounts this host). Unlike the removed token fields, `canSend`
+    /// is NOT dead weight: `composerActionButton(canSend:)` (below) reads it
+    /// for both `.disabled(!canSend)` and the glyph/fill color, so a stale
+    /// cached value would show the Send button in the WRONG enabled state --
+    /// exactly the failure this boundary's own contract exists to prevent
+    /// ("What a stale rootView WOULD freeze is exactly the by-value
+    /// captures", IsolatedHost.swift).
+    ///
+    /// The reason it cannot simply move inside the host the way the token
+    /// reads could: three of `canSend`'s four inputs
+    /// (`chat.pendingImages`, `chat.connected`, `chat.canSendWhileDisconnected`,
+    /// `chat.pendingConfirm`) ARE live `@Observable` reads on `chat` and could
+    /// be inlined into `composerActionButton`'s own body for free. But the
+    /// remaining input is `draft.trimmingCharacters(...).isEmpty` --
+    /// `draft` is a plain `@State var draft` on `ChatPaneView`
+    /// (CommandemChatPane.swift), not an `@Observable` property and not
+    /// state declared inside this host's own content. A plain `@State`
+    /// captured by value (or via a `Binding` built from it) has no
+    /// dependency-tracking mechanism that reaches across an `IsolatedHost`
+    /// boundary once mounted -- only a reassignment of `host.rootView` can
+    /// deliver a new value, which is exactly what the `canSend` key
+    /// component exists to trigger. This file already made the identical
+    /// call for the OUTER composer-isolation key one level up (see
+    /// `draft` in `composerIsolationKey`'s own doc comment,
+    /// CommandemChatPane.swift): keying on draft was kept and the
+    /// alternative -- "moving draft ownership into the composer" (i.e. onto
+    /// `chat`, so it reads live here too) -- was explicitly deferred as "a
+    /// real refactor of this file," not attempted piecemeal. Doing that
+    /// refactor just for this inner key, without the soak/live-send
+    /// verification such a Send-button behavior change deserves, would risk
+    /// trading a measured remount cost for an unverified correctness bug.
+    /// So `canSend` STAYS in the key; the per-send remount cost it causes is
+    /// real but bounded (this one ~32pt button row's AppKit controls, not
+    /// the transcript), and is the accepted price of the Send button never
+    /// showing a stale enabled/color state.
     static func makeBottomBarKey(project: String, agent: String, account: String, model: String,
                                  effort: String, mode: String, pick: SessionPick,
                                  sessionLabel: String, canSend: Bool,
@@ -961,6 +1000,13 @@ extension ChatPaneView {
             imageCount: chat.pendingImages.count,
             tierRoutingPending: chat.tierRoutingPending
         ) else { return }
+        // Context for the BLANK-transcript detector's "did a send just
+        // happen" field (RenderWatch.swift). A discrete user action, not a
+        // hot per-frame path -- one Date() + lock, same cost class as
+        // RenderWatch.mark. Slightly over-inclusive (a few early-return
+        // branches below this guard still count as "a send happened"); that
+        // is fine for a diagnostic context field that gates nothing.
+        RenderWatch.noteSend()
         if let preview = heldBurstPreview {
             guard chat.consumeHeldBurst(preview) else {
                 heldBurstPreview = nil

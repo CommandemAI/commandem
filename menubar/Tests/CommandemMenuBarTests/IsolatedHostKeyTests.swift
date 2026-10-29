@@ -133,6 +133,20 @@ final class IsolatedHostKeyTests: XCTestCase {
                        "the reassign record must name exactly the flipped component")
     }
 
+    /// `recentWithin` feeds the BLANK-transcript detector's "which hosts
+    /// reassigned in the preceding ~500ms" field -- pinned directly (no
+    /// NSHostingView needed, `note` is the whole surface under test).
+    func testRecentWithinWindowsByAge() {
+        HostReassignLog.resetForTesting()
+        let base = Date()
+        HostReassignLog.note(label: "composerBar", changed: ["canSend"])
+        XCTAssertEqual(HostReassignLog.recentWithin(seconds: 0.5, now: base),
+                       ["composerBar[canSend]"],
+                       "a reassign that just happened must be inside a 0.5s window measured from now")
+        XCTAssertEqual(HostReassignLog.recentWithin(seconds: 0.5, now: base.addingTimeInterval(1)),
+                       [], "the same reassign must fall OUT of the window once it is old enough")
+    }
+
     func testChangedComponentsPure() {
         typealias H = IsolatedHost<Text>
         XCTAssertEqual(H.changedComponents(old: [AnyHashable("a"), AnyHashable(1)],
