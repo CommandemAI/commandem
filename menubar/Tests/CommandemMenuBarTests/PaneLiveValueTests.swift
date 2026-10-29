@@ -180,4 +180,27 @@ final class PaneLiveValueTests: XCTestCase {
                     "retention cleared by a nil selection must not resurrect on the next call")
     }
 
+    // CompanionResolutionDiagnostics: the content-free instrument the
+    // coordinator asked for (2026-10-29) to convict or refute the
+    // lossy-decode hypothesis above with real counts rather than resting on
+    // a plausible-but-unreproduced mechanism.
+    func testCompanionDiagnosticsCountsFreshAndRetainedFallbackSeparately() {
+        CompanionResolutionDiagnostics.resetForTesting()
+        let memo = CompanionResolutionMemo()
+        let alpha = project("alpha")
+        _ = memo.project(selection: "alpha", projects: [alpha])
+        XCTAssertEqual(CompanionResolutionDiagnostics.countsForTesting.fresh, 1)
+        XCTAssertEqual(CompanionResolutionDiagnostics.countsForTesting.retainedFallback, 0)
+        // The exact transient-miss tick the memo exists to paper over.
+        _ = memo.project(selection: "alpha", projects: [])
+        XCTAssertEqual(CompanionResolutionDiagnostics.countsForTesting.fresh, 1,
+                       "a miss must not also count as a fresh resolution")
+        XCTAssertEqual(CompanionResolutionDiagnostics.countsForTesting.retainedFallback, 1)
+        // A genuine absence (no selection, or no retained match) must count
+        // as neither -- it is not a fallback delivering a value.
+        _ = memo.project(selection: nil, projects: [alpha])
+        XCTAssertEqual(CompanionResolutionDiagnostics.countsForTesting.fresh, 1)
+        XCTAssertEqual(CompanionResolutionDiagnostics.countsForTesting.retainedFallback, 1)
+    }
+
 }

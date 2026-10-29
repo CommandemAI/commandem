@@ -224,6 +224,39 @@ final class ResizableSectionsDragReleaseTests: XCTestCase {
             "Reopening the pane must restore the dragged size, not the built-in 50/50 default")
     }
 
+    /// ResizableSectionsFreshMountDiagnostics: the second half of the
+    /// content-free instrument the coordinator asked for (2026-10-29). It
+    /// must fire exactly once per genuinely NEW native-view instance (a
+    /// fresh mount), never on an ordinary re-render of an EXISTING one
+    /// (rootView reassignment, a drag, a settle tick) -- otherwise the
+    /// counter would be noise, not evidence.
+    func testFreshMountDiagnosticFiresOncePerNewInstanceNeverOnOrdinaryChurn() throws {
+        ResizableSectionsFreshMountDiagnostics.resetForTesting()
+        let host = mount()
+        try ready(host) { self.native(in: host)?.isLoading == false }
+        XCTAssertEqual(ResizableSectionsFreshMountDiagnostics.countForTesting, 1,
+                       "the first mount of a brand-new instance must count once")
+
+        // Ordinary churn against the SAME instance: a rootView reassignment
+        // (what IsolatedHost performs on an unrelated key change), a settle
+        // tick, and a real drag -- none of these create a new NSView.
+        host.rootView = makeGlanceView()
+        settle(host)
+        let split = try XCTUnwrap(native(in: host))
+        let handle = try XCTUnwrap(split.dividerHandle(at: 0))
+        handle.mouseDown(with: try mouse(.leftMouseDown, in: handle, y: handle.bounds.midY))
+        handle.mouseDragged(with: try mouse(.leftMouseDragged, in: handle, y: handle.bounds.midY + 40))
+        handle.mouseUp(with: try mouse(.leftMouseUp, in: handle, y: handle.bounds.midY))
+        settle(host)
+        XCTAssertEqual(ResizableSectionsFreshMountDiagnostics.countForTesting, 1,
+                       "ordinary re-renders and a real drag against the SAME instance must not recount")
+
+        // A genuinely new mount (simulating a real remount, e.g. the
+        // companion-flicker hypothesis) must count again.
+        _ = mount()
+        try ready(host) { ResizableSectionsFreshMountDiagnostics.countForTesting == 2 }
+    }
+
     /// EXPLORATORY (not a doctrine claim): dragging the news section SMALLER
     /// by a modest amount, released just above its 101pt minHeight, must
     /// settle near the cursor -- not jump straight to the 48pt collapsed

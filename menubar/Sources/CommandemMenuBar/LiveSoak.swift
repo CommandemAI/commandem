@@ -1314,6 +1314,13 @@ enum LiveSoak {
             // separates "a remount happened to precede the wedge" from "this
             // pane is remounting constantly".
             log("host reassigns over \(Int(seconds))s: \(HostReassignLog.tallyReport())")
+            // The companion-flicker hypothesis (owner report 2026-10-29,
+            // coordinator follow-up same day): a nonzero retainedFallback
+            // together with a correlated freshMounts count is the convicting
+            // signal; both staying flat/zero is the refuting one. Content-free
+            // (counts only -- no project/scope identity).
+            log("companion resolution over \(Int(seconds))s: \(CompanionResolutionDiagnostics.describe())")
+            log("resizable fresh mounts over \(Int(seconds))s: \(ResizableSectionsFreshMountDiagnostics.describe())")
 
             if failures.isEmpty {
                 // The rate census: every soak doubles as a measurement of which

@@ -156,6 +156,19 @@ final class PaneResolutionMemo {
 // selection, and keep using it when a single tick's lookup misses. A
 // selection change (a different name) clears the retention outright, so a
 // stale snapshot never survives a genuine project switch.
+//
+// HONESTY NOTE (coordinator, 2026-10-29): the lossy-decode remount above is
+// a PLAUSIBLE, EVIDENCE-BACKED mechanism -- the lossy decode itself is real
+// and documented, and roadmapCompanionProject's unprotected
+// `model.projects.first(where:)` is a genuine, matching instance of the
+// resolution-presence class this project has hit before -- but it is NOT a
+// reproduced one. Nobody has caught the owner's exact session mid-flicker.
+// The memo is a safe improvement regardless (it can only ever make the
+// companion STICKIER, never stricter, and PaneResolutionMemo already
+// established the same tradeoff is acceptable). CompanionResolutionDiagnostics
+// below is the cheap, content-free instrument that turns "plausible" into
+// "convicted" or "refuted": if `retainedFallback` never increments in real
+// use, this mechanism did not fire and the search moves elsewhere.
 final class CompanionResolutionMemo {
     private var retained: CommandemProject?
 
@@ -171,12 +184,52 @@ final class CompanionResolutionMemo {
 
     /// Stateful wrapper for the render path: untracked storage, safe to
     /// mutate during body evaluation (same discipline as ChatIdentityMemo).
+    /// Also the instrumentation seam: exactly one of the two diagnostics
+    /// counters below fires per non-nil result, by construction (either the
+    /// fresh lookup resolved, or the retained fallback did).
     func project(selection: String?, projects: [CommandemProject]) -> CommandemProject? {
         guard let selection else { retained = nil; return nil }
         let result = Self.resolve(selection: selection, projects: projects, retained: retained)
+        if result != nil {
+            if projects.contains(where: { $0.name == selection }) {
+                CompanionResolutionDiagnostics.noteFreshResolution()
+            } else {
+                CompanionResolutionDiagnostics.noteRetainedFallback()
+            }
+        }
         retained = result
         return result
     }
+}
+
+/// Content-free counters for the hypothesis above: no project name, path, or
+/// other identifying value is ever recorded, only counts. `retainedFallback`
+/// incrementing at all in real use is the convicting signal; it staying at
+/// zero across a real session is the refuting one. Lock-guarded like
+/// HostReassignLog (same file's sibling pattern); safe from any thread,
+/// cheap enough to run unconditionally (not gated behind #if DEBUG).
+enum CompanionResolutionDiagnostics {
+    private static let lock = NSLock()
+    private static var freshResolutions = 0
+    private static var retainedFallbacks = 0
+
+    static func noteFreshResolution() { lock.lock(); freshResolutions += 1; lock.unlock() }
+    static func noteRetainedFallback() { lock.lock(); retainedFallbacks += 1; lock.unlock() }
+
+    /// "fresh=N retainedFallback=M" -- read by the soak summary (LiveSoak.swift)
+    /// so a run's log states both counts without exposing any project identity.
+    static func describe() -> String {
+        lock.lock(); defer { lock.unlock() }
+        return "fresh=\(freshResolutions) retainedFallback=\(retainedFallbacks)"
+    }
+
+    #if DEBUG
+    static func resetForTesting() { lock.lock(); freshResolutions = 0; retainedFallbacks = 0; lock.unlock() }
+    static var countsForTesting: (fresh: Int, retainedFallback: Int) {
+        lock.lock(); defer { lock.unlock() }
+        return (freshResolutions, retainedFallbacks)
+    }
+    #endif
 }
 
 struct PaneRoot<Content: View>: View {
