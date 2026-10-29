@@ -68,6 +68,86 @@ enum CommandemRoadmapBoard {
             case step
             case pinned
         }
+
+        // Explicit memberwise init: adding a custom init(from decoder:)
+        // below suppresses Swift's automatic memberwise init, so every
+        // existing call site constructing a Mission by hand needs this one.
+        // Parameter order/defaults are byte-identical to the properties
+        // above (the signature the compiler would have synthesized), so no
+        // call site changes.
+        init(project: String, workingDir: String, missionID: String? = nil, index: Int,
+             title: String, status: String, note: String?, issue: Int?,
+             tasksDone: Int?, tasksTotal: Int?, due: String?,
+             priority: Int? = nil, estimate: String? = nil,
+             plannedStart: String? = nil, plannedEnd: String? = nil,
+             dependsOn: [String] = [], dependencyIssues: [String] = [],
+             gateID: String? = nil, gateReadiness: String? = nil,
+             lastComment: String? = nil, lastCommentAt: String? = nil,
+             localCommentCount: Int? = nil, step: MissionStepJSON? = nil,
+             pinned: Bool? = nil) {
+            self.project = project
+            self.workingDir = workingDir
+            self.missionID = missionID
+            self.index = index
+            self.title = title
+            self.status = status
+            self.note = note
+            self.issue = issue
+            self.tasksDone = tasksDone
+            self.tasksTotal = tasksTotal
+            self.due = due
+            self.priority = priority
+            self.estimate = estimate
+            self.plannedStart = plannedStart
+            self.plannedEnd = plannedEnd
+            self.dependsOn = dependsOn
+            self.dependencyIssues = dependencyIssues
+            self.gateID = gateID
+            self.gateReadiness = gateReadiness
+            self.lastComment = lastComment
+            self.lastCommentAt = lastCommentAt
+            self.localCommentCount = localCommentCount
+            self.step = step
+            self.pinned = pinned
+        }
+
+        // Explicit decoder: the compiler-synthesized Decodable init (the
+        // prior implementation) decodes a defaulted-but-non-Optional
+        // property (dependsOn/dependencyIssues: [String] = []) as a
+        // REQUIRED key, not decodeIfPresent-with-default, in this
+        // toolchain. Go's `omitempty` drops both keys for any mission with
+        // no dependencies -- 1424 of 1481 missions on the real registry --
+        // so the synthesized init threw on literally the first real
+        // mission decoded, which `try?` callers then observed only as a
+        // silent nil. Every property here now explicitly tolerates a
+        // missing key, matching Campaign's existing custom decoder below.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            project = try c.decode(String.self, forKey: .project)
+            workingDir = try c.decode(String.self, forKey: .workingDir)
+            missionID = try c.decodeIfPresent(String.self, forKey: .missionID)
+            index = try c.decode(Int.self, forKey: .index)
+            title = try c.decode(String.self, forKey: .title)
+            status = try c.decode(String.self, forKey: .status)
+            note = try c.decodeIfPresent(String.self, forKey: .note)
+            issue = try c.decodeIfPresent(Int.self, forKey: .issue)
+            tasksDone = try c.decodeIfPresent(Int.self, forKey: .tasksDone)
+            tasksTotal = try c.decodeIfPresent(Int.self, forKey: .tasksTotal)
+            due = try c.decodeIfPresent(String.self, forKey: .due)
+            priority = try c.decodeIfPresent(Int.self, forKey: .priority)
+            estimate = try c.decodeIfPresent(String.self, forKey: .estimate)
+            plannedStart = try c.decodeIfPresent(String.self, forKey: .plannedStart)
+            plannedEnd = try c.decodeIfPresent(String.self, forKey: .plannedEnd)
+            dependsOn = try c.decodeIfPresent([String].self, forKey: .dependsOn) ?? []
+            dependencyIssues = try c.decodeIfPresent([String].self, forKey: .dependencyIssues) ?? []
+            gateID = try c.decodeIfPresent(String.self, forKey: .gateID)
+            gateReadiness = try c.decodeIfPresent(String.self, forKey: .gateReadiness)
+            lastComment = try c.decodeIfPresent(String.self, forKey: .lastComment)
+            lastCommentAt = try c.decodeIfPresent(String.self, forKey: .lastCommentAt)
+            localCommentCount = try c.decodeIfPresent(Int.self, forKey: .localCommentCount)
+            step = try c.decodeIfPresent(MissionStepJSON.self, forKey: .step)
+            pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
+        }
     }
 
     struct Campaign: Decodable, Identifiable, Hashable {
@@ -578,9 +658,16 @@ enum CommandemRoadmapBoard {
 
     static func loadSnapshotIfAvailable(commandemPath: String?) async -> Snapshot? {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let env = try? JSONDecoder().decode(Envelope.self, from: data)
-        else { return nil }
+        guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
+        return decodeSnapshotForTest(data)
+    }
+
+    // Exposed for tests: decode the same Envelope loadSnapshotIfAvailable
+    // feeds, without a live CLI call. Named "ForTest" because production
+    // code reaches it only through loadSnapshotIfAvailable above (mirrors
+    // decodePlanSnapshot's split below).
+    static func decodeSnapshotForTest(_ data: Data) -> Snapshot? {
+        guard let env = try? JSONDecoder().decode(Envelope.self, from: data) else { return nil }
         return Snapshot(missions: env.missions, campaigns: env.campaigns ?? [])
     }
 
