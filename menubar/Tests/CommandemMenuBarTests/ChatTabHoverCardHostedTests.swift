@@ -38,6 +38,18 @@ final class ChatTabHoverCardHostedTests: XCTestCase {
                               eventNumber: 0, trackingNumber: 0, userData: nil)!
     }
 
+    // A right-click (or any ordinary mouse-button event) is NOT one of the
+    // enter/exit event types `event(_:type:)` above constructs -- that
+    // constructor is specifically for mouseEntered/mouseExited/cursorUpdate.
+    // `menu(for:)` doesn't inspect the event's contents today, but a
+    // `.rightMouseDown`-typed event is the faithful stand-in for what
+    // actually triggers AppKit's context-menu request.
+    private func mouseButtonEvent(_ window: NSWindow, type: NSEvent.EventType) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0,
+                           windowNumber: window.windowNumber, context: nil,
+                           eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
     func testNativeHoverIsLazyAndPublishesReadOnlyCardAfterDwell() async throws {
         var calls = 0
         var selected: [Int] = []
@@ -155,5 +167,80 @@ final class ChatTabHoverCardHostedTests: XCTestCase {
         XCTAssertEqual(controller.debugSnapshot?.project, "Second")
         controller.hide(owner: current)
         XCTAssertFalse(try XCTUnwrap(controller.debugPanel).isVisible)
+    }
+
+    // MARK: - Context menu vs. hover card (owner report, 2026-10-28:
+    // "there's another issue with tabs which is that the context menu is
+    // obscured by the tooltip so it cannot be viewed and accessed"). The
+    // hover card's panel sits at the same `.popUpMenu` window level the
+    // context menu itself uses; the mechanism was a delayed dwell `show()`
+    // landing AFTER the menu had already opened.
+
+    /// Gives the mounted bar a real Move Left action so `menu(for:)`
+    /// actually vends a non-nil NSMenu (and so `menuOpen` stays set until
+    /// `menuDidClose`, rather than being reset in the "no menu" branch).
+    private func giveChipAMoveAction(_ bar: ChatTabBarView, hoverScope: String = "fixture-project",
+                                     provider: @escaping (Int) async -> ChatTabHoverSnapshot?) {
+        // SAME hoverScope as mount()'s default -- this must rebind the
+        // EXISTING chip's callbacks, not mint a new hover-owner identity
+        // (testChangedHoverScopeRejectsInflightCardWithoutCancellingUnrelatedRender
+        // pins that distinction for hoverScope specifically).
+        bar.apply(items: bar.items, selected: bar.selectedID, paneKey: bar.paneKey,
+                  accent: .controlAccentColor, style: .glass, dark: false,
+                  canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
+                  onAdd: {}, closable: { _ in true }, onMove: { _, _, _ in }, onMoveToOtherPane: nil,
+                  moveAction: { _, offset in offset == -1 ? {} : nil }, hoverSnapshot: provider,
+                  hoverScope: hoverScope)
+    }
+
+    func testOpeningContextMenuHidesAnAlreadyVisibleHoverCard() async throws {
+        let (window, bar) = mount(provider: { _ in self.snapshot() })
+        defer { window.close(); ChatTabHoverCardController.shared.hideAll() }
+        giveChipAMoveAction(bar, provider: { _ in self.snapshot() })
+        let chip = try XCTUnwrap(bar.chipView(for: 0))
+        chip.mouseEntered(with: event(window, type: .mouseEntered))
+        try await Task.sleep(nanoseconds: 850_000_000)
+        let panel = try XCTUnwrap(ChatTabHoverCardController.shared.debugPanel)
+        XCTAssertTrue(panel.isVisible, "precondition: the card must be showing before the right-click")
+
+        let menu = chip.menu(for: mouseButtonEvent(window, type: .rightMouseDown))
+        XCTAssertNotNil(menu, "a real move action must produce a real menu for this to be a faithful repro")
+        XCTAssertFalse(panel.isVisible,
+                       "opening the tab's context menu must dismiss an already-visible hover card")
+    }
+
+    func testOpeningContextMenuCancelsAPendingDwellBeforeItCanShow() async throws {
+        var pending: CheckedContinuation<ChatTabHoverSnapshot?, Never>?
+        let (window, bar) = mount(provider: { _ in
+            await withCheckedContinuation { pending = $0 }
+        })
+        defer { window.close(); ChatTabHoverCardController.shared.hideAll() }
+        giveChipAMoveAction(bar, provider: { _ in await withCheckedContinuation { pending = $0 } })
+        let chip = try XCTUnwrap(bar.chipView(for: 0))
+        chip.mouseEntered(with: event(window, type: .mouseEntered))
+        try await Task.sleep(nanoseconds: 800_000_000)
+        let continuation = try XCTUnwrap(pending, "the dwell must reach the real async provider before the right-click")
+
+        // The right-click happens WHILE that dwell's provider call is still
+        // in flight -- the exact race the owner's report traced to.
+        let menu = chip.menu(for: mouseButtonEvent(window, type: .rightMouseDown))
+        XCTAssertNotNil(menu, "a real move action must produce a real menu for this to be a faithful repro")
+
+        continuation.resume(returning: snapshot("Should never show while the menu is open"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false,
+                       "a dwell scheduled before the right-click must not show its card once the menu has opened")
+
+        // Closing the menu (NSMenuDelegate) lifts the suppression; a fresh
+        // dwell can show a card again.
+        if let menu { chip.menuDidClose(menu) }
+        chip.mouseExited(with: event(window, type: .mouseExited))
+        chip.mouseEntered(with: event(window, type: .mouseEntered))
+        try await Task.sleep(nanoseconds: 800_000_000)
+        let secondContinuation = try XCTUnwrap(pending, "the fresh dwell must reach the provider again")
+        secondContinuation.resume(returning: snapshot("Normal hover after close"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(ChatTabHoverCardController.shared.debugPanel?.isVisible ?? false,
+                     "hover must resume normally once the menu has closed")
     }
 }

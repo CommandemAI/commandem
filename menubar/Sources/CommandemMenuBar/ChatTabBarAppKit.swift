@@ -459,7 +459,7 @@ private final class ChatTabDropIndicatorView: NSView {
 /// the chip's OWN cached pixels as the drag image -- the direct fix for the
 /// owner's "opaque accent-blue capsule, not the tab" screenshot: the drag
 /// image IS the tab, not a decorative substitute.
-final class ChatTabChipView: NSView, NSDraggingSource {
+final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     weak var bar: ChatTabBarView?
     let item: ChatTabStrip.Item
     private let isClosable: Bool
@@ -492,6 +492,16 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     private var hoverGeneration: UInt64 = 0
     private var hoverTask: Task<Void, Never>?
     private var hoverTrackingArea: NSTrackingArea?
+    /// True from `menu(for:)` opening a REAL context menu until that menu's
+    /// `menuDidClose` fires. Checked by `admitsHover` so a dwell Task that
+    /// was already past its sleep (scheduled before the right-click, not
+    /// yet resumed) cannot show the card while the menu is up -- the
+    /// mechanism behind the owner's 2026-10-28 report ("the context menu is
+    /// obscured by the tooltip") was exactly this: a delayed dwell `show()`
+    /// firing AFTER the menu had already opened, re-ordering the
+    /// click-through hover panel to the front at the SAME `.popUpMenu`
+    /// window level the menu itself uses.
+    private var menuOpen = false
 
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
          canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle) {
@@ -668,7 +678,7 @@ final class ChatTabChipView: NSView, NSDraggingSource {
 
     private func admitsHover(generation: UInt64, mount: UInt64, bar: ChatTabBarView, window: NSWindow) -> Bool {
         hoverGeneration == generation && bar.mountGeneration == mount && self.window === window
-            && self.bar === bar && bar.chipView(for: item.id) === self && hasHoverCard
+            && self.bar === bar && bar.chipView(for: item.id) === self && hasHoverCard && !menuOpen
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -767,7 +777,15 @@ final class ChatTabChipView: NSView, NSDraggingSource {
     // unchanged availability rule, `ChatTabStrip.moveAction`)
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let bar else { return nil }
+        // cancelHover() both hides an already-visible card for THIS chip and
+        // bumps hoverGeneration, invalidating admitsHover's check for any
+        // dwell Task already past its sleep but not yet resumed -- so a
+        // show() that was about to fire cannot land after this point either.
+        // menuOpen then suppresses a FRESH hover for as long as the menu
+        // stays open (see its doc comment, and menuDidClose below).
+        cancelHover()
+        menuOpen = true
+        guard let bar else { menuOpen = false; return nil }
         pendingMoveLeft = bar.moveAction(for: item.id, offset: -1)
         pendingMoveRight = bar.moveAction(for: item.id, offset: 1)
         if bar.hasMoveToOtherPane {
@@ -776,8 +794,12 @@ final class ChatTabChipView: NSView, NSDraggingSource {
         } else {
             pendingMoveOther = nil
         }
-        guard pendingMoveLeft != nil || pendingMoveRight != nil || pendingMoveOther != nil else { return nil }
+        guard pendingMoveLeft != nil || pendingMoveRight != nil || pendingMoveOther != nil else {
+            menuOpen = false
+            return nil
+        }
         let menu = NSMenu()
+        menu.delegate = self
         if pendingMoveLeft != nil {
             menu.addItem(withTitle: "Move Left", action: #selector(moveLeftTapped), keyEquivalent: "")
                 .target = self
@@ -791,6 +813,13 @@ final class ChatTabChipView: NSView, NSDraggingSource {
                 .target = self
         }
         return menu
+    }
+
+    // NSMenuDelegate: the menu this chip vended is actually closing (dismissed,
+    // an item chosen, or clicked away) -- only now is a fresh hover dwell
+    // allowed to begin again.
+    func menuDidClose(_ menu: NSMenu) {
+        menuOpen = false
     }
 
     @objc private func moveLeftTapped() { pendingMoveLeft?() }
