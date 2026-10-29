@@ -142,12 +142,17 @@ func opPlan(cmd *cobra.Command, args []string) int {
 
 	selected := cmd.Flags().Changed("mission")
 	var candidates []operation.Candidate
+	var gateExcluded []opGateExclusion
 	var err error
 	if selected {
 		refs, _ := cmd.Flags().GetStringArray("mission")
+		// Explicit selection stays a hard refuse on a broken/stale gate
+		// (CLAUDE.md: "unknown, stale or ineligible refs refuse the
+		// preview") -- the exclude-instead-of-fail fix below is for the
+		// unscoped/tag/theater sweep only.
 		candidates, err = opSelectedCandidates(refs, tag, theater, avgCost)
 	} else {
-		candidates, err = opCandidates(tag, theater, avgCost)
+		candidates, gateExcluded, err = opCandidates(tag, theater, avgCost)
 	}
 	if err != nil {
 		return opError(cmd, err)
@@ -165,6 +170,14 @@ func opPlan(cmd *cobra.Command, args []string) int {
 	}
 	pr := operation.Plan(in)
 	pr.Warnings = append(pr.Warnings, experimentWarnings...)
+	// Merge opCandidates' own gate exclusions (2026-10-29 fix) into the
+	// SAME Excluded/Warnings vocabulary a dependency cycle or a quota cap
+	// already use, so `op plan`'s preview discloses a stale/broken-gated
+	// Mission instead of failing the whole fleet sweep over it.
+	for _, excl := range gateExcluded {
+		pr.Excluded = append(pr.Excluded, excl.Candidate)
+		pr.Warnings = append(pr.Warnings, excl.Warning)
+	}
 	if budget > 0 {
 		pr.Operation.TotalBudgetUSD = budget
 	}
