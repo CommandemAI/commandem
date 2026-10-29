@@ -1096,6 +1096,7 @@ func roadmapMissionToContract(m roadmap.MissionCard) contract.RoadmapMission {
 		GateID: m.GateID, GateReadiness: m.GateReadiness,
 		LastComment: m.LastComment, LastCommentAt: m.LastCommentAt,
 		LocalCommentCount: m.LocalCommentCount, Pinned: m.Pinned,
+		Theater: m.Theater,
 	}
 }
 
@@ -1129,6 +1130,7 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, r *http.Request) {
 			Title: campaign.Title, Status: campaign.Status, Why: campaign.Why, Due: campaign.Due,
 			MissionsDone: campaign.MissionsDone, MissionsTotal: campaign.MissionsTotal,
 			LocalCommentCount: campaign.LocalCommentCount, Pinned: campaign.Pinned,
+			Theater: campaign.Theater,
 		})
 	}
 	writeJSON(w, roadmapResponseWithSteps{
