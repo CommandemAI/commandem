@@ -137,6 +137,17 @@ enum NamedAnnounceStore {
 
     enum Refusal: Error { case unsafeDirectory, unsafeFile, invalidRecord, changed, busy, io }
 
+    // Per-call immutable dependencies keep fault controls local. Production
+    // retains the exact existing one-shot flock and close system calls.
+    struct LockSystemCalls: Sendable {
+        let flockCall: @Sendable (Int32, Int32) -> Int32
+        let close: @Sendable (Int32) -> Int32
+
+        static var system: Self {
+            Self(flockCall: { flock($0, $1) }, close: { Darwin.close($0) })
+        }
+    }
+
     // Only an existing private store is observed. The app never scaffolds a
     // store just to check whether a CLI note arrived.
     static func pending(directory: URL = dir, now: Date = Date()) throws -> [NamedAnnounceRecord] {
@@ -156,11 +167,14 @@ enum NamedAnnounceStore {
     // enqueue into a permanent capacity refusal. Stored records, including
     // those past TTL, are never deleted here: drain must clear their body and
     // record the actual expiry outcome first. No lock spans chat dispatch.
-    static func pruneHistory(directory: URL = dir) throws {
+    static func pruneHistory(directory: URL = dir,
+                             lockObservations: MailboxLockObservation.Recorder = .process,
+                       lockSystemCalls: LockSystemCalls = .system) throws {
         let descriptor = try openDirectory(directory)
         defer { Darwin.close(descriptor) }
-        let lock = try exclusiveLock(directory: descriptor)
-        defer { flock(lock, LOCK_UN); Darwin.close(lock) }
+        let lock = try exclusiveLock(directory: descriptor, operation: .pruneHistory, recorder: lockObservations,
+                                     systemCalls: lockSystemCalls)
+        defer { lock.release() }
         let terminal = try readRecords(in: descriptor).filter { $0.outcome != .stored }.sorted {
             let left = $0.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
             let right = $1.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
@@ -217,16 +231,21 @@ enum NamedAnnounceStore {
     // caller retains the original body in memory. A crash or a missing pipe
     // acknowledgment leaves a content-free uncertain terminal, never a retry.
     static func claim(_ expected: NamedAnnounceRecord, recipient: String,
-                      now: Date, directory: URL = dir) throws -> NamedAnnounceRecord {
+                      now: Date, directory: URL = dir,
+                      lockObservations: MailboxLockObservation.Recorder = .process,
+                      lockSystemCalls: LockSystemCalls = .system) throws -> NamedAnnounceRecord {
         guard expected.outcome == .stored,
               let created = expected.createdDate, let expiry = expected.expiryDate,
               created <= now, now < expiry else { throw Refusal.invalidRecord }
         return try transition(expected, outcome: .uncertain, recipient: recipient,
-                              now: now, directory: directory)
+                              now: now, directory: directory, operation: .claimNamed,
+                              lockObservations: lockObservations, lockSystemCalls: lockSystemCalls)
     }
 
     static func finish(_ expected: NamedAnnounceRecord, outcome: NamedAnnounceRecord.Outcome,
-                       recipient: String? = nil, now: Date, directory: URL = dir) throws {
+                       recipient: String? = nil, now: Date, directory: URL = dir,
+                       lockObservations: MailboxLockObservation.Recorder = .process,
+                       lockSystemCalls: LockSystemCalls = .system) throws {
         switch (expected.outcome, outcome) {
         case (.stored, .expired):
             guard let expiry = expected.expiryDate, now >= expiry,
@@ -237,17 +256,22 @@ enum NamedAnnounceStore {
             throw Refusal.invalidRecord
         }
         _ = try transition(expected, outcome: outcome, recipient: recipient,
-                           now: now, directory: directory)
+                           now: now, directory: directory,
+                           operation: outcome == .expired ? .finishExpired : .finishDelivered,
+                           lockObservations: lockObservations, lockSystemCalls: lockSystemCalls)
     }
 
     private static func transition(_ expected: NamedAnnounceRecord,
                                    outcome: NamedAnnounceRecord.Outcome,
                                    recipient: String?, now: Date,
-                                   directory: URL) throws -> NamedAnnounceRecord {
+                                   directory: URL, operation: MailboxLockObservation.Operation,
+                                   lockObservations: MailboxLockObservation.Recorder,
+                                   lockSystemCalls: LockSystemCalls) throws -> NamedAnnounceRecord {
         let descriptor = try openDirectory(directory)
         defer { Darwin.close(descriptor) }
-        let lock = try exclusiveLock(directory: descriptor)
-        defer { flock(lock, LOCK_UN); Darwin.close(lock) }
+        let lock = try exclusiveLock(directory: descriptor, operation: operation, recorder: lockObservations,
+                                     systemCalls: lockSystemCalls)
+        defer { lock.release() }
         guard try read(name: expected.id + ".json", directory: descriptor) == expected else { throw Refusal.changed }
         var record = expected
         record.outcome = outcome
@@ -322,19 +346,76 @@ enum NamedAnnounceStore {
             && attributes.st_uid == geteuid() && attributes.st_nlink == 1 && attributes.st_size >= 0
     }
 
-    private static func exclusiveLock(directory: Int32) throws -> Int32 {
+    // Internal solely for @testable real-descriptor release controls.
+    // Production obtains this value only from the guarded acquisition path.
+    struct HeldMailboxLock {
+        let descriptor: Int32
+        let observation: MailboxLockObservation.Attempt?
+        let waitStarted: UInt64
+        let acquired: MailboxLockObservation.Acquisition?
+        let systemCalls: LockSystemCalls
+
+        func release() {
+            let beforeUnlock = observation?.now() ?? 0
+            let unlocked = systemCalls.flockCall(descriptor, LOCK_UN) == 0
+            let afterUnlock = observation?.now() ?? 0
+            let releasedAt = unlocked ? observation?.wallNow() : nil
+            let closed = systemCalls.close(descriptor) == 0
+            let finishedAt = unlocked ? afterUnlock : beforeUnlock
+            let release: MailboxLockObservation.Release
+            switch (unlocked, closed) {
+            case (true, true): release = .released
+            case (false, true): release = .unlockError
+            case (true, false): release = .closeError
+            case (false, false): release = .unlockAndCloseError
+            }
+            // Attempt unlock and close before any diagnostic write. Release
+            // failures remain explicit; diagnostics cannot certify a release.
+            if let acquired {
+                observation?.released(waitStarted: waitStarted, acquired: acquired,
+                                      holdEnded: finishedAt, releasedAt: releasedAt,
+                                      release: release, lowerBound: !unlocked)
+            }
+        }
+    }
+
+    private static func exclusiveLock(directory: Int32, operation: MailboxLockObservation.Operation,
+                                      recorder: MailboxLockObservation.Recorder,
+                                      systemCalls: LockSystemCalls) throws -> HeldMailboxLock {
+        let observation = recorder.begin(operation)
         let lock = openat(directory, ".mailbox.lck", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
-        guard lock >= 0 else { throw Refusal.unsafeFile }
+        guard lock >= 0 else {
+            observation?.refused(.error, attempts: 0)
+            throw Refusal.unsafeFile
+        }
         var attributes = stat()
-        guard fstat(lock, &attributes) == 0,
-              attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              attributes.st_uid == geteuid(), attributes.st_nlink == 1, attributes.st_size == 0,
-              [mode_t(0o600), mode_t(0o644)].contains(attributes.st_mode & mode_t(0o7777)),
-              flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-            Darwin.close(lock)
+        // Keep exactly the existing safety predicates and thrown refusal.
+        guard fstat(lock, &attributes) == 0 else {
+            _ = systemCalls.close(lock)
+            observation?.refused(.error, attempts: 0)
             throw Refusal.busy
         }
-        return lock
+        guard attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              attributes.st_uid == geteuid(), attributes.st_nlink == 1, attributes.st_size == 0,
+              [mode_t(0o600), mode_t(0o644)].contains(attributes.st_mode & mode_t(0o7777)) else {
+            _ = systemCalls.close(lock)
+            observation?.refused(.refused, attempts: 0)
+            throw Refusal.busy
+        }
+        // Native admission deliberately remains one non-blocking attempt.
+        let waitStarted = observation?.now() ?? 0
+        guard systemCalls.flockCall(lock, LOCK_EX | LOCK_NB) == 0 else {
+            let failure = errno
+            let waitEnded = observation?.now() ?? 0
+            let contention = failure == EWOULDBLOCK || failure == EAGAIN
+            _ = systemCalls.close(lock)
+            observation?.refused(contention ? .busy : .error, attempts: 1,
+                                 waitStarted: waitStarted, waitEnded: waitEnded)
+            throw Refusal.busy
+        }
+        return HeldMailboxLock(descriptor: lock, observation: observation,
+                               waitStarted: waitStarted, acquired: observation?.acquired(),
+                               systemCalls: systemCalls)
     }
 
     private static func openDirectory(_ url: URL) throws -> Int32 {
