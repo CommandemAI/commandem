@@ -35,6 +35,101 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(snapshot.review?.first?.receipt?.run_id, "run-week-1")
         XCTAssertEqual(snapshot.usage.rows.first?.amount_usd, 2.5)
         XCTAssertEqual(snapshot.digest.total_commits, 21)
+        // This fixture has no "theater_progress" key at all -- the same
+        // absent-field case testSnapshotTheaterProgressAbsentWhenKeyOmitted
+        // exercises directly, asserted here too since this is the fixture
+        // every other Week field is already proven against.
+        XCTAssertEqual(snapshot.theaterProgress, [])
+    }
+
+    // Theater synergy #2's Swift half (task claude-th-progress-ui): three
+    // decode cases per the design -- present, absent, and a malformed row
+    // dropped rather than failing the whole Week decode.
+
+    func testSnapshotTheaterProgressPresent() throws {
+        let data = Data(#"""
+        {
+          "schema_version":1,"week":"2026-W44","generated_at":"2026-10-29T12:00:00Z",
+          "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
+          "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},
+          "theater_progress":[
+            {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5},
+            {"theater":"public-launches","projects":["Pathem","scarcrux-landscape-and-design"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"web-presence","projects":["scarcrux-landscape-and-design"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
+          ]
+        }
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
+        XCTAssertEqual(snapshot.theaterProgress.count, 3)
+        XCTAssertEqual(snapshot.theaterProgress.map(\.theater), ["products", "public-launches", "web-presence"])
+        XCTAssertEqual(snapshot.theaterProgress.first?.projects, ["Commandem", "Pathem"])
+        XCTAssertEqual(snapshot.theaterProgress.last?.missions_done, 15)
+        XCTAssertEqual(snapshot.theaterProgress.last?.missions_total, 15)
+        XCTAssertEqual(snapshot.theaterProgress.last?.campaigns_done, 2)
+    }
+
+    func testSnapshotTheaterProgressAbsentWhenKeyOmitted() throws {
+        let data = Data(#"""
+        {
+          "schema_version":1,"week":"2026-W44","generated_at":"2026-10-29T12:00:00Z",
+          "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
+          "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{}
+        }
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
+        XCTAssertEqual(snapshot.theaterProgress, [])
+    }
+
+    // A malformed row (missions_done sent as a string, not a number) must
+    // drop ONE theater row, not fail the whole Week decode -- the same
+    // decodeLossyArray discipline CommandemProject's stream array proves
+    // elsewhere (CommandemStreamTests).
+    func testSnapshotTheaterProgressDropsMalformedEntry() throws {
+        let data = Data(#"""
+        {
+          "schema_version":1,"week":"2026-W44","generated_at":"2026-10-29T12:00:00Z",
+          "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
+          "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},
+          "theater_progress":[
+            {"theater":"products","projects":["Commandem"],"missions_done":10,"missions_total":20,"campaigns_done":1,"campaigns_total":2},
+            {"theater":"broken","projects":["X"],"missions_done":"not-a-number","missions_total":5,"campaigns_done":0,"campaigns_total":1}
+          ]
+        }
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
+        XCTAssertEqual(snapshot.theaterProgress.count, 1)
+        XCTAssertEqual(snapshot.theaterProgress.first?.theater, "products")
+    }
+
+    // Model test: TheaterProgressRow.fraction guards the zero-total case
+    // (no divide-by-zero NaN reaching ProgressView), and its hand-rolled
+    // `==` ignores the `onOpen` closure per the render-performance
+    // doctrine's equatable-child-struct rule (ChatMessageRow/
+    // MissionStageRow/AgentRunRow/ReceiptRow pattern).
+    func testTheaterProgressRowFractionGuardsZeroTotal() {
+        let zero = CommandemWeek.TheaterProgress(theater: "empty", projects: [],
+                                                   missions_done: 0, missions_total: 0,
+                                                   campaigns_done: 0, campaigns_total: 0)
+        XCTAssertEqual(TheaterProgressRow(theater: zero, onOpen: { _ in }).fraction, 0)
+
+        let partial = CommandemWeek.TheaterProgress(theater: "products", projects: ["A"],
+                                                      missions_done: 3, missions_total: 4,
+                                                      campaigns_done: 1, campaigns_total: 2)
+        XCTAssertEqual(TheaterProgressRow(theater: partial, onOpen: { _ in }).fraction, 0.75, accuracy: 0.0001)
+    }
+
+    func testTheaterProgressRowEqualityIgnoresClosure() {
+        let row = CommandemWeek.TheaterProgress(theater: "products", projects: ["A"],
+                                                  missions_done: 1, missions_total: 2,
+                                                  campaigns_done: 0, campaigns_total: 1)
+        let a = TheaterProgressRow(theater: row, onOpen: { _ in })
+        let b = TheaterProgressRow(theater: row, onOpen: { tapped in _ = tapped })
+        XCTAssertEqual(a, b)
+
+        let different = CommandemWeek.TheaterProgress(theater: "other", projects: ["A"],
+                                                        missions_done: 1, missions_total: 2,
+                                                        campaigns_done: 0, campaigns_total: 1)
+        XCTAssertNotEqual(a, TheaterProgressRow(theater: different, onOpen: { _ in }))
     }
 
     func testMutationArgsToggleFromCurrentState() {

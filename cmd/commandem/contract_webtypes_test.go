@@ -63,6 +63,11 @@ func TestRoadmapTypesMirrorRoadmapPackage(t *testing.T) {
 			"roadmap.MissionCard", reflect.TypeOf(roadmap.MissionCard{}),
 			"contract.RoadmapMission", reflect.TypeOf(contract.RoadmapMission{}))
 	})
+	t.Run("RoadmapTheaterProgress/TheaterRollupRow", func(t *testing.T) {
+		assertBidirectionalJSONParity(t,
+			"roadmap.TheaterRollupRow", reflect.TypeOf(roadmap.TheaterRollupRow{}),
+			"contract.RoadmapTheaterProgress", reflect.TypeOf(contract.RoadmapTheaterProgress{}))
+	})
 }
 
 // TestReceiptSummaryFieldsExistOnRealReceipt is ONE-DIRECTIONAL by design

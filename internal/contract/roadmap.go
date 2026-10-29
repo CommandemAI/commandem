@@ -81,6 +81,22 @@ type RoadmapCampaign struct {
 	Theater string `json:"theater,omitempty"`
 }
 
+// RoadmapTheaterProgress is one cross-project theater's Mission/Campaign
+// rollup across its member projects. Mirrors
+// internal/roadmap.TheaterRollupRow (theater synergy #2,
+// orchestration/evidence/theater-synergies-20261029/DESIGN.md section 2).
+// A project whose own Campaigns span more than one theater contributes its
+// full Mission rollup to every theater row it belongs to -- disclosed,
+// never deduped (see TheaterRollupRow's own doc comment on the Go side).
+type RoadmapTheaterProgress struct {
+	Theater        string   `json:"theater"`
+	Projects       []string `json:"projects"`
+	MissionsDone   int      `json:"missions_done"`
+	MissionsTotal  int      `json:"missions_total"`
+	CampaignsDone  int      `json:"campaigns_done"`
+	CampaignsTotal int      `json:"campaigns_total"`
+}
+
 // RoadmapResponse is the body of GET /api/roadmap.
 type RoadmapResponse struct {
 	Projects      []RoadmapProject  `json:"projects"`
@@ -89,4 +105,10 @@ type RoadmapResponse struct {
 	MissionsTotal int               `json:"missions_total"`
 	Missions      []RoadmapMission  `json:"missions"`
 	Campaigns     []RoadmapCampaign `json:"campaigns"`
+	// TheaterProgress is additive: absent entirely when no project
+	// declares a theater anywhere, mirroring
+	// internal/roadmap.TheaterRollupWithOptions' own omit-when-empty
+	// contract (the same shape `commandem roadmap --json`'s bare,
+	// no-project-pattern rollup already emits under this same key).
+	TheaterProgress []RoadmapTheaterProgress `json:"theater_progress,omitempty"`
 }

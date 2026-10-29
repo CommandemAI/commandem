@@ -36,6 +36,9 @@ public sealed record RoadmapResponse
 
     [JsonPropertyName("campaigns")]
     public List<RoadmapCampaign>? Campaigns { get; init; }
+
+    [JsonPropertyName("theater_progress")]
+    public List<RoadmapTheaterProgress>? TheaterProgress { get; init; }
 }
 
 public sealed record RoadmapProject
@@ -168,4 +171,25 @@ public sealed record RoadmapCampaign
 
     [JsonPropertyName("theater")]
     public string? Theater { get; init; }
+}
+
+public sealed record RoadmapTheaterProgress
+{
+    [JsonPropertyName("theater")]
+    public string Theater { get; init; } = "";
+
+    [JsonPropertyName("projects")]
+    public List<string>? Projects { get; init; }
+
+    [JsonPropertyName("missions_done")]
+    public int MissionsDone { get; init; }
+
+    [JsonPropertyName("missions_total")]
+    public int MissionsTotal { get; init; }
+
+    [JsonPropertyName("campaigns_done")]
+    public int CampaignsDone { get; init; }
+
+    [JsonPropertyName("campaigns_total")]
+    public int CampaignsTotal { get; init; }
 }
