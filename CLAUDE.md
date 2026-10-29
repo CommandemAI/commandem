@@ -2191,12 +2191,13 @@ funnels through.
 
 1. An explicit **per-call override** — `recall --scope fleet|project|
    project+general|theater|theater:<name>` on the CLI. An invalid value
-   here is a real error (a typo in a flag you just typed should be loud) —
-   EXCEPT an explicit `theater:<name>` naming a theater the registry has
-   never heard of is likewise a loud error (the same "typo should be loud"
-   rule), while the SAME unresolvable name reached via the `recall_scope`
-   PREFERENCE instead degrades to fleet (a stale config value must never
-   hard-fail recall).
+   here is a real error (a typo in a flag you just typed should be loud),
+   and that holds for `theater:<name>` too: naming a theater the registry
+   has never heard of errors the same way. The ONE asymmetry: the SAME
+   unresolvable theater name reached via the `recall_scope` PREFERENCE
+   (layer 3 below) degrades to fleet instead of erroring — a stale config
+   value must never hard-fail recall, the same leniency every other
+   invalid preference value already gets.
 2. An **agent definition's own declared project scope** — on the MCP
    surface, a `commandem mcp --projects <names>` restriction (compiled from
    a `commandem.agent`'s `[[mcp_servers]].projects`, see
