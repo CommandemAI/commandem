@@ -73,6 +73,64 @@ type recallScopeResolution struct {
 	allowedProjects map[string]bool
 }
 
+// recallScopeStderrLine renders res as the one human-readable line printed
+// after a non-JSON `commandem recall` ("commandem: recall scope: <this>").
+// The JSON path (emitJSON's "scope" key) marshals res directly and is
+// UNTOUCHED by this function -- its reason/theaters/scope fields and their
+// values stay byte-for-byte frozen; this only changes what gets PRINTED.
+//
+// Found 2026-10-29 (pre-demo audit): a theater resolution's Reason is
+// already a parenthesized clause appended onto a parenthesized-looking
+// prefix (resolveTheaterScope builds `"--scope=theater:X (theater \"X\", N
+// project(s))"`), and the plain `"%s (%s)"` wrapper below then nests a
+// THIRD layer of parens around the whole thing + repeats "theater" a
+// second time: `recall scope: theater (--scope=theater:web-presence
+// (theater "web-presence", 6 project(s)))`. Every OTHER scope's Reason is
+// a flat sentence (e.g. "recall_scope preference unset; built-in default
+// is fleet"), so only ScopeTheater needs its own, flatter rendering here;
+// every other scope keeps the exact prior format unchanged.
+func recallScopeStderrLine(res recallScopeResolution) string {
+	if res.Scope != memory.ScopeTheater || len(res.Theaters) == 0 {
+		return fmt.Sprintf("%s (%s)", res.Scope, res.Reason)
+	}
+	quoted := make([]string, len(res.Theaters))
+	for i, t := range res.Theaters {
+		quoted[i] = fmt.Sprintf("%q", t)
+	}
+	label := "theater"
+	if len(quoted) > 1 {
+		label = "theaters"
+	}
+	count := len(res.allowedProjects)
+	plural := "s"
+	if count == 1 {
+		plural = ""
+	}
+	detail := fmt.Sprintf("%d project%s", count, plural)
+	if source := recallScopeSourcePhrase(res.Reason); source != "" {
+		detail += "; " + source
+	}
+	return fmt.Sprintf("%s %s (%s)", label, strings.Join(quoted, ", "), detail)
+}
+
+// recallScopeSourcePhrase names WHAT decided the scope (the --scope flag vs
+// the recall_scope preference), read off Reason's own stable, already-
+// tested prefix convention (resolveRecallScope always starts an explicit
+// resolution's Reason with "--scope=" and a preference-driven one with
+// "recall_scope preference"). An unrecognized prefix (a future scope-
+// resolution path this hasn't been taught about yet) omits the clause
+// rather than guessing.
+func recallScopeSourcePhrase(reason string) string {
+	switch {
+	case strings.HasPrefix(reason, "--scope="):
+		return "set by --scope"
+	case strings.Contains(reason, "recall_scope preference"):
+		return "set by the recall_scope preference"
+	default:
+		return ""
+	}
+}
+
 // resolveRecallScope implements precedence layers 1 and 3 above (layer 2,
 // the MCP agent-definition clamp, lives in mcp.go/mcp_allowlist.go and is
 // not routed through this function). explicit is the `--scope` flag value

@@ -538,3 +538,58 @@ func TestCmdRecallScopeTheaterEndToEnd(t *testing.T) {
 		t.Fatalf("recall --scope theater from gamma should degrade to fleet-wide (see alpha too):\n%s", out)
 	}
 }
+
+// TestRecallScopeStderrLineTheaterIsFlat is the pre-demo audit fix
+// (2026-10-29): the stderr disclosure for a theater resolution used to
+// nest THREE layers of parens and repeat the word "theater" ("recall
+// scope: theater (--scope=theater:web-presence (theater "web-presence",
+// 6 project(s)))"), because resolveTheaterScope's own Reason is already a
+// parenthesized clause and the print site wrapped it in a second,
+// identical-shaped layer. This pins the flat, single-paren rendering.
+func TestRecallScopeStderrLineTheaterIsFlat(t *testing.T) {
+	res := recallScopeResolution{
+		Scope:           memory.ScopeTheater,
+		Theaters:        []string{"web-presence"},
+		allowedProjects: map[string]bool{"tester-project": true},
+		Reason:          `--scope=theater:web-presence (theater "web-presence", 1 project(s))`,
+	}
+	got := recallScopeStderrLine(res)
+	want := `theater "web-presence" (1 project; set by --scope)`
+	if got != want {
+		t.Fatalf("recallScopeStderrLine = %q, want %q", got, want)
+	}
+	if strings.Count(got, "(") != 1 || strings.Count(got, ")") != 1 {
+		t.Fatalf("recallScopeStderrLine must never nest parens: %q", got)
+	}
+}
+
+// TestRecallScopeStderrLineTheaterPluralAndMultiple covers the plural
+// project count and the multi-theater union case (a caller belonging to
+// more than one theater), and that a preference-driven (not --scope-flag)
+// resolution names the preference instead.
+func TestRecallScopeStderrLineTheaterPluralAndMultiple(t *testing.T) {
+	res := recallScopeResolution{
+		Scope:           memory.ScopeTheater,
+		Theaters:        []string{"clients", "internal-only"},
+		allowedProjects: map[string]bool{"a": true, "b": true},
+		Reason:          `recall_scope preference = theater (demo belongs to theater(s) clients, internal-only, 2 project(s))`,
+	}
+	got := recallScopeStderrLine(res)
+	want := `theaters "clients", "internal-only" (2 projects; set by the recall_scope preference)`
+	if got != want {
+		t.Fatalf("recallScopeStderrLine = %q, want %q", got, want)
+	}
+}
+
+// TestRecallScopeStderrLineNonTheaterUnchanged: every non-theater scope
+// (and a theater resolution that degraded to fleet, which clears Theaters)
+// keeps the exact prior "scope (reason)" format -- this fix is scoped to
+// the one shape that was actually broken.
+func TestRecallScopeStderrLineNonTheaterUnchanged(t *testing.T) {
+	res := recallScopeResolution{Scope: memory.ScopeFleet, Reason: "recall_scope preference unset; built-in default is fleet"}
+	got := recallScopeStderrLine(res)
+	want := `fleet (recall_scope preference unset; built-in default is fleet)`
+	if got != want {
+		t.Fatalf("recallScopeStderrLine = %q, want %q", got, want)
+	}
+}
