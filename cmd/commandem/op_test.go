@@ -55,7 +55,7 @@ func TestOpVerbRegistersAllFlags(t *testing.T) {
 		t.Fatalf("op category: %q", cmd.GroupID)
 	}
 	for _, name := range []string{"mission", "tag", "theater", "avg-cost", "runs-per-week", "fanout", "budget", "window", "name", "stage", "yes", "json", "md", "n", "all",
-		"execute", "auto-integrate", "manual", "drop-lane", "add-lane", "stage-index", "lane", "agent", "model", "account", "if-route-revision"} {
+		"execute", "auto-integrate", "manual", "drop-lane", "add-lane", "stage-index", "lane", "agent", "model", "account", "if-route-revision", "node", "detach"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("op missing flag %q", name)
 		}
