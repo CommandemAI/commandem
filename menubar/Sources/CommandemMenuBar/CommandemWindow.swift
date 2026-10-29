@@ -5284,6 +5284,21 @@ struct CommandemWindowView: View {
     }
 }
 
+// Caps a count badge's DISPLAY text so a large raw count (447 unread board
+// messages observed live on Commandem's own sidebar, demo-readiness audit
+// 2026-10-29, FINDINGS.md #3) never renders as the literal number in a
+// small accent badge, where it reads as an urgent alert count rather than
+// routine coordination chatter. Display-only: callers still gate the
+// badge's visibility and build accessibility labels/tooltips off the
+// UNCAPPED count (e.g. "447 unread board messages"), so nothing here
+// changes what VoiceOver or a hover card reports -- only the glyph.
+// CompactProjectRow's badge already capped at "9+"; ProjectRow's sibling
+// badge had drifted to rendering the raw Int. Both now call this one
+// formatter instead of each carrying its own ternary.
+func cappedBadgeCount(_ n: Int, max: Int = 9) -> String {
+    n > max ? "\(max)+" : "\(n)"
+}
+
 // ProjectRow is one sidebar row - extracted so it has a single
 // definition and the snapshot harness can render the sidebar
 // accurately (the live NavigationSplitView sidebar renders white in
@@ -5347,7 +5362,7 @@ struct CompactProjectRow: View, Equatable {
         }
         .overlay(alignment: .topTrailing) {
             if boardUnread > 0 {
-                Text(boardUnread > 9 ? "9+" : "\(boardUnread)")
+                Text(cappedBadgeCount(boardUnread))
                     .font(.system(size: 7, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 3).padding(.vertical, 1)
@@ -5679,7 +5694,7 @@ struct ProjectRow: View, Equatable {
                     // VoiceOver (accessibilityLabel below) and the project
                     // card, or legacy help on a reused row without a card.
                     if boardUnread > 0 {
-                        Text("\(boardUnread)")
+                        Text(cappedBadgeCount(boardUnread))
                             .font(.caption2).fontWeight(.semibold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 0.5)
