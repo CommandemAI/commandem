@@ -1202,3 +1202,396 @@ extension ChatIdleRestartProductionBaselineTests {
         try await observeOwnerSendAfterNaturalEOF(explicitStop: true)
     }
 }
+
+import Observation
+
+extension ChatIdleRestartProductionBaselineTests {
+    private enum ResumeFallbackArm: String {
+        case replacementBeforeStop = "replacement_before_stop"
+        case ownerStopBeforeStart = "owner_stop_before_start"
+        case successfulRetry = "successful_retry"
+        case repeatedEmptyDegrades = "repeated_empty_degrades"
+    }
+
+    private func observeSpecificResumeFallback(_ arm: ResumeFallbackArm) async throws {
+        let originalSession = session
+        let replacementSession = session + "-replacement"
+        let escapedRoot = root.path.replacingOccurrences(of: "'", with: "'\\''")
+        script = root.appendingPathComponent("fake-resume-commandem")
+        // First receiver emits HELLO ONLY. Synchronously replacing it from the
+        // hello observer must not leave old session/ready rows in the same batch.
+        let body = """
+        #!/bin/bash
+        umask 077
+        root='\(escapedRoot)'
+        [ "$1" = chat ] || { printf '%s\\n' "$@" >> "$root/unexpected-argv"; exit 25; }
+        attempt=1
+        while ! mkdir "$root/launch-$attempt" 2>/dev/null; do
+          attempt=$((attempt + 1))
+          [ "$attempt" -le 8 ] || exit 26
+        done
+        dir="$root/launch-$attempt"
+        printf '%s\\n' "$@" > "$dir/argv"
+        printf '%s\\n' "$$" > "$dir/pid"
+        : > "$dir/frames.jsonl"
+        count=0
+        SECONDS=0
+        trap 'printf "%s\\n" "stopped:$SECONDS:$count" > "$dir/termination"; exit 0' TERM INT
+        requested=''
+        previous=''
+        for value in "$@"; do
+          [ "$previous" != --resume ] || requested="$value"
+          previous="$value"
+        done
+        [ "$requested" = '\(originalSession)' ] || [ "$requested" = '\(replacementSession)' ] || exit 27
+        resumed=''
+        actual="synthetic-fresh-$attempt"
+        if [ "$requested" = '\(replacementSession)' ]; then
+          resumed="$requested"
+          actual="$requested"
+        elif [ "$attempt" -gt 1 ] && [ '\(arm.rawValue)' = successful_retry ]; then
+          resumed="$requested"
+          actual="$requested"
+        fi
+        printf '%s\\n' "$resumed" > "$dir/resumed"
+        emit() {
+          printf '%s\\n' "$1" >> "$dir/stdout.jsonl"
+          printf '%s\\n' "$1"
+        }
+        hello=$(printf '{"event":"hello","provider":"claude","account":"default","resumed":"%s","capabilities":["steer"]}' "$resumed")
+        emit "$hello"
+        if [ "$attempt" -gt 1 ]; then
+          session_row=$(printf '{"event":"session","session_id":"%s"}' "$actual")
+          emit "$session_row"
+          emit '{"event":"ready"}'
+        fi
+        while [ "$SECONDS" -lt 7 ]; do
+          remaining=$((7 - SECONDS))
+          line=''
+          if IFS= read -r -t "$remaining" line; then
+            printf '%s\\n' "$line" >> "$dir/frames.jsonl"
+            count=$((count + 1))
+          else
+            [ -z "$line" ] || { printf '%s\\n' partial > "$dir/termination"; exit 21; }
+            if [ "$SECONDS" -lt 7 ]; then
+              printf '%s\\n' "closed:$SECONDS:$count" > "$dir/termination"
+              exit 0
+            fi
+            break
+          fi
+        done
+        printf '%s\\n' "timeout:$SECONDS:$count" > "$dir/termination"
+        exit 0
+        """
+        try body.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        ChatPickPrefs.setPick(.resume(originalSession), for: project, agent: "claude")
+        chat.controlKey = "\(project!)|\(originalSession)|synthetic-fallback"
+        let originalKey = chat.controlKey
+        let replacementKey = "\(project!)|\(replacementSession)|synthetic-fallback"
+        let firstHello = XCTestExpectation(description: "actual empty-resumed first hello")
+        let intervention = XCTestExpectation(description: "observed callback edge intervention")
+        let ready = XCTestExpectation(description: "actual successor ready")
+        var firstPID: Int32?
+        var firstGeneration: Int?
+        var firstHelloAt: TimeInterval?
+        var interventionAt: TimeInterval?
+        var interventionGeneration: Int?
+        var replacementPID: Int32?
+        var replacementReadyAt: TimeInterval?
+        var replacementReadyPID: Int32?
+        var replacementReadyGeneration: Int?
+        var callbackFailure: String?
+        var readyCount = 0
+        var helloCount = 0
+        var observerActive = true
+        defer { observerActive = false; chat.mentionEvent = nil }
+        let began = ProcessInfo.processInfo.systemUptime
+        chat.mentionEvent = { event in
+            if event == "ready" {
+                readyCount += 1
+                if readyCount == 1 { ready.fulfill() }
+                if arm == .replacementBeforeStop, replacementReadyAt == nil,
+                   self.chat.sessionID == replacementSession {
+                    replacementReadyAt = ProcessInfo.processInfo.systemUptime
+                    replacementReadyPID = self.chat.processIdentifierForTesting
+                    replacementReadyGeneration = self.chat.generation
+                }
+            }
+            guard event == "hello" else { return }
+            helloCount += 1
+            guard helloCount == 1 else { return }
+            firstPID = self.chat.processIdentifierForTesting
+            firstGeneration = self.chat.generation
+            firstHelloAt = ProcessInfo.processInfo.systemUptime
+            firstHello.fulfill()
+            guard self.chat.connected, self.chat.loading, self.chat.isRunning,
+                  firstPID != nil, self.chat.sessionID == nil,
+                  self.chat.heldCount == 0, self.chat.pendingResend == nil else {
+                callbackFailure = "first actual empty hello state was not delivered"
+                intervention.fulfill()
+                return
+            }
+            switch arm {
+            case .replacementBeforeStop:
+                // This is an explicit owner replacement, synchronously after
+                // the real hello branch schedules its first delayed callback.
+                self.chat.stop()
+                self.chat.controlKey = replacementKey
+                self.chat.start(commandemPath: self.script.path, project: self.project,
+                                mode: "default", resume: replacementSession, agent: "claude")
+                replacementPID = self.chat.processIdentifierForTesting
+                interventionGeneration = self.chat.generation
+                interventionAt = ProcessInfo.processInfo.systemUptime
+                if replacementPID == nil || replacementPID == firstPID
+                    || interventionGeneration != firstGeneration! + 2
+                    || interventionAt! - firstHelloAt! >= 1.2 {
+                    callbackFailure = "replacement was not installed before outer callback"
+                }
+                intervention.fulfill()
+            case .ownerStopBeforeStart:
+                // Observe the existing connected true -> false write in the
+                // OUTER fallback stop. Observation fires before mutation; a
+                // queued main callback runs only after that synchronous stop.
+                // No guessed 1.3-second sleep or new product seam is used.
+                let observedChat = self.chat!
+                withObservationTracking {
+                    _ = observedChat.connected
+                } onChange: {
+                    DispatchQueue.main.async {
+                        guard observerActive else { return }
+                        guard observedChat.processIdentifierForTesting == nil,
+                              !observedChat.connected, !observedChat.loading,
+                              observedChat.generation == firstGeneration! + 1,
+                              !FileManager.default.fileExists(atPath:
+                                self.root.appendingPathComponent("launch-2").path) else {
+                            callbackFailure = "first fallback stop edge was not observed before inner start"
+                            intervention.fulfill()
+                            return
+                        }
+                        observedChat.stop() // explicit owner cancellation in the real 300ms window
+                        interventionGeneration = observedChat.generation
+                        interventionAt = ProcessInfo.processInfo.systemUptime
+                        intervention.fulfill()
+                    }
+                }
+            case .successfulRetry, .repeatedEmptyDegrades:
+                break
+            }
+        }
+        joined = false
+        chat.start(commandemPath: script.path, project: project, mode: "default",
+                   resume: originalSession, agent: "claude")
+        let helloResult = await XCTWaiter.fulfillment(of: [firstHello], timeout: 2)
+        try require(helloResult == .completed && firstHelloAt != nil
+                    && firstHelloAt! - began <= 2 && firstPID != nil && firstGeneration != nil,
+                    "first actual failed-specific-resume hello observed")
+        if arm == .replacementBeforeStop || arm == .ownerStopBeforeStart {
+            let interventionResult = await XCTWaiter.fulfillment(of: [intervention], timeout: 2)
+            try require(interventionResult == .completed && callbackFailure == nil
+                        && interventionAt != nil && interventionGeneration != nil,
+                        "exact callback-edge intervention admitted: \(callbackFailure ?? "none")")
+            if arm == .replacementBeforeStop {
+                let replacementReadyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 2)
+                try require(replacementReadyResult == .completed && replacementReadyAt != nil
+                            && replacementReadyPID == replacementPID
+                            && replacementReadyGeneration == interventionGeneration
+                            && replacementReadyAt! - firstHelloAt! < 1.2,
+                            "actual replacement hello/session/ready precedes outer callback with exact PID/generation")
+            }
+            if arm == .ownerStopBeforeStart {
+                try require(interventionGeneration == firstGeneration! + 2
+                            && interventionAt! - firstHelloAt! >= 1.2,
+                            "explicit Stop follows actual outer-stop generation")
+            }
+        } else {
+            let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 3)
+            try require(readyResult == .completed && callbackFailure == nil,
+                        "healthy real retry reached hello/session/ready")
+        }
+        // Same four-second checkpoint and 4.5-second observer deadline as the
+        // retained baseline helper. Its horizon follows the actual first hello.
+        let checkpoint = XCTestExpectation(description: "past both existing delayed fallback edges")
+        let remaining = max(0, 4 - (ProcessInfo.processInfo.systemUptime - firstHelloAt!))
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { checkpoint.fulfill() }
+        let checkpointResult = await XCTWaiter.fulfillment(of: [checkpoint], timeout: 4.5)
+        let checkpointAt = ProcessInfo.processInfo.systemUptime
+        try require(checkpointResult == .completed && checkpointAt - firstHelloAt! >= 4
+                    && checkpointAt - firstHelloAt! <= 4.75, "bounded actual delayed-callback checkpoint")
+        func directories() -> [URL] {
+            (1...8).map { root.appendingPathComponent("launch-\($0)") }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        func lines(_ url: URL) throws -> [String] {
+            try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
+        }
+        let checkpointLaunches = directories().count
+        let checkpointPID = chat.processIdentifierForTesting
+        let checkpointGeneration = chat.generation
+        let checkpointSession = chat.sessionID
+        let checkpointRunning = chat.isRunning
+        let checkpointKey = chat.controlKey
+        let checkpointPick = ChatPickPrefs.pick(for: project, agent: "claude")
+        switch arm {
+        case .replacementBeforeStop:
+            XCTAssertEqual(checkpointLaunches, 2, "STALE_RESUME_OUTER_CALLBACK_MUST_NOT_LAUNCH_OLD_SESSION")
+            XCTAssertEqual(checkpointPID, replacementPID, "STALE_RESUME_OUTER_CALLBACK_MUST_NOT_STOP_REPLACEMENT")
+            XCTAssertEqual(checkpointGeneration, interventionGeneration,
+                           "STALE_RESUME_OUTER_CALLBACK_MUST_NOT_ADVANCE_REPLACEMENT_GENERATION")
+            XCTAssertTrue(checkpointRunning && checkpointSession == replacementSession && checkpointKey == replacementKey,
+                          "STALE_RESUME_OUTER_CALLBACK_MUST_PRESERVE_LIVE_REPLACEMENT")
+        case .ownerStopBeforeStart:
+            XCTAssertEqual(checkpointLaunches, 1, "STALE_RESUME_INNER_CALLBACK_MUST_NOT_RESURRECT_AFTER_OWNER_STOP")
+            XCTAssertNil(checkpointPID, "STALE_RESUME_INNER_CALLBACK_MUST_KEEP_OWNER_STOPPED")
+            XCTAssertFalse(checkpointRunning, "STALE_RESUME_INNER_CALLBACK_MUST_KEEP_OWNER_STOPPED")
+            XCTAssertEqual(checkpointGeneration, interventionGeneration,
+                           "STALE_RESUME_INNER_CALLBACK_MUST_NOT_ADVANCE_CANCELLED_GENERATION")
+        case .successfulRetry:
+            XCTAssertEqual(checkpointLaunches, 2, "CURRENT_RESUME_FALLBACK_MUST_RETRY_EXACTLY_ONCE")
+            XCTAssertTrue(checkpointRunning && checkpointSession == originalSession,
+                          "CURRENT_RESUME_FALLBACK_MUST_RECOVER_THE_SAME_SESSION")
+            XCTAssertEqual(checkpointGeneration, firstGeneration! + 2,
+                           "CURRENT_RESUME_FALLBACK_MUST_HAVE_ONE_STOP_START")
+            XCTAssertEqual(checkpointKey, originalKey, "SUCCESSFUL_RESUME_MUST_KEEP_ITS_CONTROL_IDENTITY")
+        case .repeatedEmptyDegrades:
+            XCTAssertEqual(checkpointLaunches, 2, "REPEATED_EMPTY_RESUME_MUST_DEGRADE_WITHOUT_THIRD_LAUNCH")
+            XCTAssertTrue(checkpointRunning && checkpointSession == "synthetic-fresh-2",
+                          "REPEATED_EMPTY_RESUME_MUST_EXPOSE_ITS_ACTUAL_FRESH_SESSION")
+            XCTAssertEqual(checkpointPick, .auto, "REPEATED_EMPTY_RESUME_MUST_DEGRADE_OWNED_PICK")
+            XCTAssertEqual(checkpointKey, "\(project!)|@latest|synthetic-fallback",
+                           "REPEATED_EMPTY_RESUME_MUST_REPAIR_CONTROL_IDENTITY")
+        }
+        let facts: [String: Any] = [
+            "schema": 1, "phase": "checkpoint", "arm": arm.rawValue, "first_pid": firstPID!, "first_generation": firstGeneration!,
+            "requested_session": originalSession, "checkpoint_launches": checkpointLaunches,
+            "checkpoint_pid": checkpointPID.map { $0 as Any } ?? NSNull(),
+            "checkpoint_generation": checkpointGeneration, "checkpoint_session": checkpointSession ?? "",
+            "replacement_pid": replacementPID.map { $0 as Any } ?? NSNull(),
+            "replacement_ready_after_hello_s": replacementReadyAt.map { ($0 - firstHelloAt!) as Any } ?? NSNull(),
+            "replacement_ready_pid": replacementReadyPID.map { $0 as Any } ?? NSNull(),
+            "replacement_ready_generation": replacementReadyGeneration.map { $0 as Any } ?? NSNull(),
+            "intervention_generation": interventionGeneration.map { $0 as Any } ?? NSNull(),
+            "intervention_after_hello_s": interventionAt.map { $0 - firstHelloAt! } as Any,
+            "checkpoint_after_hello_s": checkpointAt - firstHelloAt!, "ready_count": readyCount,
+            "callback_failure": callbackFailure ?? ""]
+        // Optional values must be explicit JSON null rather than Swift Optional.
+        var serializable = facts
+        serializable["intervention_after_hello_s"] = interventionAt.map { ($0 - firstHelloAt!) as Any } ?? NSNull()
+        print("SPECIFIC_RESUME_FALLBACK_FACTS " + String(decoding:
+            try JSONSerialization.data(withJSONObject: serializable, options: [.sortedKeys]), as: UTF8.self))
+        // Preserve every actual child artifact, including semantic RED extra
+        // launches. The shell has a finite seven-SECOND receiver lifetime; a
+        // stopped child instead has an explicit controlled-closure receipt.
+        let allExited = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let dirs = directories()
+            return !dirs.isEmpty && dirs.allSatisfy { directory in
+                guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("termination").path),
+                      let text = try? String(contentsOf: directory.appendingPathComponent("pid"), encoding: .utf8),
+                      let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+                errno = 0
+                return Darwin.kill(pid, 0) == -1 && errno == ESRCH
+            }
+        }, object: nil)
+        let terminalResult = await XCTWaiter.fulfillment(of: [allExited], timeout: 9)
+        try require(terminalResult == .completed, "all actual finite receivers reached terminal receipt and ESRCH")
+        joined = true
+        let finalDirectories = directories()
+        try require(!FileManager.default.fileExists(atPath: root.appendingPathComponent("unexpected-argv").path),
+                    "no unsupported fake command was invoked")
+        var originalArgv: [String]?
+        var finalFrameCount = 0
+        var receiverFacts: [[String: Any]] = []
+        for (offset, directory) in finalDirectories.enumerated() {
+            let argv = try lines(directory.appendingPathComponent("argv"))
+            let original = argv.contains(originalSession)
+            let requested = original ? originalSession : replacementSession
+            let exactArguments = ["chat", "--agent", "claude", "--mode", "default", "--resume", requested, project!]
+            try require(argv == exactArguments,
+                        "each actual receiver has exact owned start argv and parameters")
+            if original {
+                if let originalArgv { try require(argv == originalArgv, "all original retry argv preserved exactly") }
+                else { originalArgv = argv }
+            }
+            let stdoutData = try Data(contentsOf: directory.appendingPathComponent("stdout.jsonl"))
+            try require(!stdoutData.isEmpty && stdoutData.last == 10, "complete actual stdout receipts")
+            let stdoutRows = try stdoutData.split(separator: 10).map {
+                try JSONSerialization.jsonObject(with: Data($0)) as? [String: Any] ?? [:]
+            }
+            let events = stdoutRows.compactMap { $0["event"] as? String }
+            try require(events == (offset == 0 ? ["hello"] : ["hello", "session", "ready"]),
+                        "initial hello-only or successor actual hello/session/ready stdout order")
+            try require(stdoutRows[0]["provider"] as? String == "claude"
+                        && stdoutRows[0]["account"] as? String == "default",
+                        "actual receiver hello provider/account identity")
+            let frames = try Data(contentsOf: directory.appendingPathComponent("frames.jsonl"))
+            try require(frames.isEmpty || frames.last == 10, "complete actual receiver frames")
+            finalFrameCount += frames.split(separator: 10).count
+            let terminal = try lines(directory.appendingPathComponent("termination")).joined().split(separator: ":")
+            try require(terminal.count == 3 && ["timeout", "stopped", "closed"].contains(String(terminal[0]))
+                        && Int(terminal[2]) == frames.split(separator: 10).count,
+                        "actual receiver terminal framing and exact frame count")
+            let pidText = try lines(directory.appendingPathComponent("pid")).joined()
+            let actualPID = try XCTUnwrap(Int32(pidText), "INSTRUMENT_INVALID: actual terminal receiver PID")
+            if offset == 0 {
+                try require(actualPID == firstPID && original,
+                            "launch1 raw PID and requested session match actual first hello observer")
+            }
+            if offset == 1, arm == .successfulRetry || arm == .repeatedEmptyDegrades {
+                try require(actualPID != firstPID && actualPID == checkpointPID
+                            && terminal[0] == "timeout" && (Int(terminal[1]) ?? 0) >= 6,
+                            "healthy successor exact distinct PID naturally survives calibrated finite horizon")
+            }
+            if offset == 1, arm == .replacementBeforeStop {
+                try require(actualPID == replacementPID && argv.contains(replacementSession)
+                            && !original, "launch2 raw PID/request match actual ready replacement")
+            }
+            errno = 0
+            let absent = Darwin.kill(actualPID, 0) == -1 && errno == ESRCH
+            try require(absent, "each actual original receiver PID remains ESRCH")
+            let resumed = try lines(directory.appendingPathComponent("resumed")).joined()
+            try require(stdoutRows[0]["resumed"] as? String == resumed,
+                        "actual hello resumed field matches per-launch receipt")
+            if offset == 0 {
+                try require(resumed.isEmpty && ["stopped", "closed"].contains(String(terminal[0])),
+                            "failed first hello had no resume and was explicitly stopped/closed")
+            } else {
+                let expectedSession = resumed.isEmpty ? "synthetic-fresh-\(offset + 1)" : resumed
+                try require(stdoutRows[1]["session_id"] as? String == expectedSession,
+                            "actual successor session row matches its hello result")
+            }
+            receiverFacts.append(["ordinal": offset + 1, "pid": actualPID,
+                                  "resumed": resumed, "argv_preserved": true, "stdout_events": events,
+                                  "terminal": terminal.joined(separator: ":"),
+                                  "frame_count": frames.split(separator: 10).count,
+                                  "joined_esrch": absent])
+        }
+        XCTAssertEqual(finalDirectories.count, checkpointLaunches, "RESUME_FALLBACK_MUST_NOT_ADD_LATE_LAUNCHES")
+        XCTAssertEqual(finalFrameCount, 0, "RESUME_FALLBACK_MUST_NOT_MANUFACTURE_A_USER_FRAME")
+        XCTAssertEqual(chat.heldCount, 0, "RESUME_FALLBACK_MUST_NOT_MANUFACTURE_HELD_WORK")
+        XCTAssertNil(chat.pendingResend, "RESUME_FALLBACK_MUST_NOT_MANUFACTURE_RESEND_WORK")
+        var terminalFacts = serializable
+        terminalFacts["phase"] = "terminal"
+        terminalFacts["receivers"] = receiverFacts
+        terminalFacts["final_launches"] = finalDirectories.count
+        terminalFacts["final_frame_count"] = finalFrameCount
+        terminalFacts["held_count"] = chat.heldCount
+        terminalFacts["pending_resend"] = chat.pendingResend != nil
+        terminalFacts["all_receivers_joined_esrch"] = true
+        terminalFacts["elapsed_s"] = ProcessInfo.processInfo.systemUptime - began
+        print("SPECIFIC_RESUME_FALLBACK_FACTS " + String(decoding:
+            try JSONSerialization.data(withJSONObject: terminalFacts, options: [.sortedKeys]), as: UTF8.self))
+    }
+
+    func testSpecificResumeFallbackCannotStopInterveningReplacement() async throws {
+        try await observeSpecificResumeFallback(.replacementBeforeStop)
+    }
+    func testSpecificResumeFallbackCannotRestartAfterInterveningOwnerStop() async throws {
+        try await observeSpecificResumeFallback(.ownerStopBeforeStart)
+    }
+    func testSpecificResumeFallbackRetriesOnceAndRecoversSameSession() async throws {
+        try await observeSpecificResumeFallback(.successfulRetry)
+    }
+    func testSpecificResumeFallbackRepeatedEmptyDegradesWithoutPhantomTurn() async throws {
+        try await observeSpecificResumeFallback(.repeatedEmptyDegrades)
+    }
+}
