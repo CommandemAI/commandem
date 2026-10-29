@@ -191,6 +191,46 @@
         "array",
         "null"
       ]
+    },
+    "theater_progress": {
+      "items": {
+        "properties": {
+          "campaigns_done": {
+            "type": "integer"
+          },
+          "campaigns_total": {
+            "type": "integer"
+          },
+          "missions_done": {
+            "type": "integer"
+          },
+          "missions_total": {
+            "type": "integer"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "theater": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaigns_done",
+          "campaigns_total",
+          "missions_done",
+          "missions_total",
+          "projects",
+          "theater"
+        ],
+        "type": "object"
+      },
+      "type": "array"
     }
   },
   "required": [

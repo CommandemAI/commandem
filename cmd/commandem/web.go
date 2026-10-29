@@ -1086,6 +1086,14 @@ func roadmapProjectToContract(r roadmap.RollupRow) contract.RoadmapProject {
 	return contract.RoadmapProject{Project: r.Project, Now: r.Now, NowRef: r.NowRef, Done: r.Done, Total: r.Total}
 }
 
+func roadmapTheaterProgressToContract(t roadmap.TheaterRollupRow) contract.RoadmapTheaterProgress {
+	return contract.RoadmapTheaterProgress{
+		Theater: t.Theater, Projects: t.Projects,
+		MissionsDone: t.MissionsDone, MissionsTotal: t.MissionsTotal,
+		CampaignsDone: t.CampaignsDone, CampaignsTotal: t.CampaignsTotal,
+	}
+}
+
 func roadmapMissionToContract(m roadmap.MissionCard) contract.RoadmapMission {
 	return contract.RoadmapMission{
 		Project: m.Project, WorkingDir: m.WorkingDir, ID: m.ID, Index: m.Index,
@@ -1134,11 +1142,20 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, r *http.Request) {
 			Theater: campaign.Theater,
 		})
 	}
+	// theaterProgress is additive (theater synergy #2's web/mobile half):
+	// an error or an empty fleet both produce a nil/empty slice, which
+	// `omitempty` drops from the response -- the same "absent, never an
+	// empty array" contract the CLI's `roadmap --json` already honors.
+	theaterRows, _ := roadmap.TheaterRollupWithOptions(opts)
+	theaterProgress := make([]contract.RoadmapTheaterProgress, 0, len(theaterRows))
+	for _, t := range theaterRows {
+		theaterProgress = append(theaterProgress, roadmapTheaterProgressToContract(t))
+	}
 	writeJSON(w, roadmapResponseWithSteps{
 		HiddenWorkbenches: hidden,
 		RoadmapResponse: contract.RoadmapResponse{
 			Projects: projects, Active: active, MissionsDone: done, MissionsTotal: total,
-			Missions: missions, Campaigns: mobileCampaigns,
+			Missions: missions, Campaigns: mobileCampaigns, TheaterProgress: theaterProgress,
 		},
 		// Mission m-fed79cd3 Slice 3: additive `mission_steps` map (keyed by
 		// Mission ID) alongside the unchanged contract.RoadmapResponse --

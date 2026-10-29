@@ -2452,6 +2452,15 @@ struct CommandemWindowView: View {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 replayRunID = runID
                 replayCompareRunID = nil
+            }, onOpenTheater: { theater in
+                // Reuse the EXACT filter key RoadmapBoardView's own theater
+                // rail already writes on tap ("commandem.plan.theater",
+                // @AppStorage) rather than inventing a second seam -- the
+                // Plan board reads it at init, so opening it right after
+                // setting it shows that theater's cards pre-filtered.
+                UserDefaults.standard.set(theater, forKey: "commandem.plan.theater")
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                showRoadmapBoard = true
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

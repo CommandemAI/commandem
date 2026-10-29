@@ -2615,6 +2615,31 @@ enum Snapshot {
                      onOpenReceipt: { _ in },
                      preview: weekReviewFixture)
         }
+        // Theater synergy #2's Swift half (task claude-th-progress-ui):
+        // realistic fixture using three of the owner's actual theaters
+        // (products, public-launches, web-presence) across real project
+        // names, so the eyeballed PNG matches what a real fleet would show
+        // rather than a placeholder.
+        let weekTheaterFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
+        {
+          "schema_version":1,"week":"2026-W44","generated_at":"2026-10-29T12:00:00Z",
+          "needs_you":[],"committed":[],"carryover":[],"review":[],"candidates":[],"finished":[],
+          "reminders":[],"usage":{"rows":[]},
+          "digest":{"projects":[],"total_commits":9,"active_count":3},"source_ms":{},
+          "theater_progress":[
+            {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5},
+            {"theater":"public-launches","projects":["Pathem","scarcrux-landscape-and-design"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"web-presence","projects":["scarcrux-landscape-and-design"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
+          ]
+        }
+        """#.utf8))
+        trace("06d3-week-theaters")
+        shot("06d3-week-theaters", into: dir, size: CGSize(width: 980, height: 760)) {
+            WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
+                     onWorkMission: { _, _, _ in }, onOpenSession: { _, _, _, _ in },
+                     onOpenReceipt: { _ in }, onOpenTheater: { _ in },
+                     preview: weekTheaterFixture)
+        }
         // Awaiting-approval plan card: a long brief-style task becomes a short
         // title, and the plan (not the task) is what the card shows.
         let planTask = "Mission 542: extend scripts/git-hooks/roadmap-guard.sh to also refuse a staged commandem.toml that DROPS any mission id present at HEAD (independent of the existing mission-count shrink check). Separately, fix internal/registry.WriteRoadmap to round-trip unknown top-level TOML keys instead of silently dropping them on rewrite."
