@@ -85,7 +85,7 @@ final class OperationPlanSnapshotTests: XCTestCase {
         }
         let fake = FakeRunner(replies)
         let controller = CommandemOperationPlan(runner: { path, args, timeout in await fake.run(path, args, timeout) })
-        controller.configure(.init(items: [alpha, beta], commandemPath: "/synthetic/bin/commandem", scope: "all"))
+        controller.configure(.init(items: [alpha, beta], commandemPath: "/synthetic/bin/commandem", scope: "all", theater: ""))
         var finished = false
         let task = Task { @MainActor in
             await controller.preview()

@@ -1511,7 +1511,7 @@ enum Snapshot {
             }
             return .init(ok: true, output: String(decoding: data, as: UTF8.self), stderr: "", exitCode: 0)
         })
-        controller.configure(.init(items: items, commandemPath: "/synthetic/bin/commandem", scope: "all"))
+        controller.configure(.init(items: items, commandemPath: "/synthetic/bin/commandem", scope: "all", theater: ""))
         var finished = false
         let task = Task { @MainActor in
             await controller.preview()
@@ -4122,13 +4122,15 @@ enum Snapshot {
                   priority: 1, estimate: "M", plannedStart: "2026-09-25",
                   plannedEnd: "2026-10-02", dependsOn: ["api@m-87654321"],
                   dependencyIssues: ["missing dependency: api@m-87654321"],
-                  gateID: "release", gateReadiness: "preflighted"),
+                  gateID: "release", gateReadiness: "preflighted",
+                  theater: "clients"),
             .init(project: "web", workingDir: "", index: 2, title: "Fuzzy search", status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "api", workingDir: "", missionID: "m-23456789", index: 4,
                   title: "Retry race", status: "next", note: "backoff + jitter",
                   issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
                   estimate: "S", plannedStart: "2026-09-29", plannedEnd: "2026-10-05",
-                  dependsOn: ["commandem@m-12345678"]),
+                  dependsOn: ["commandem@m-12345678"],
+                  theater: "clients"),
             .init(project: "web", workingDir: "", index: 5, title: "i18n pass", status: "next", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "api", workingDir: "", index: 6, title: "Response caching", status: "later", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil, priority: 3, estimate: "L"),
             .init(project: "commandem", workingDir: "", index: 1, title: "Peer review", status: "done", note: "PR inbox + AI", issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
@@ -4390,6 +4392,22 @@ enum Snapshot {
         }
         if let priorPlanSort { UserDefaults.standard.set(priorPlanSort, forKey: "commandem.planSort") }
         else { UserDefaults.standard.removeObject(forKey: "commandem.planSort") }
+
+        // Owner decision 5 (docs/design-operation-runner.md; shipped
+        // `op plan --theater`, commit 020821481): the Table view's "Group by
+        // theater" mode, with two of boardCards sharing a "clients" theater
+        // and the rest unthemed -- the eyeball check that a themed header
+        // appears above the cards it owns and "No theater" still shows the
+        // rest, rather than silently dropping them.
+        trace("23k-plan-grouped-by-theater")
+        let priorGroupByTheater = UserDefaults.standard.object(forKey: "commandem.plan.groupByTheater") as? Bool
+        UserDefaults.standard.set(true, forKey: "commandem.plan.groupByTheater")
+        shot("23k-plan-grouped-by-theater", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewCampaigns: [], previewTasks: boardTasks)
+        }
+        if let priorGroupByTheater { UserDefaults.standard.set(priorGroupByTheater, forKey: "commandem.plan.groupByTheater") }
+        else { UserDefaults.standard.removeObject(forKey: "commandem.plan.groupByTheater") }
 
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [

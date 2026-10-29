@@ -82,6 +82,19 @@ struct RoadmapBoardView: View {
     @State private var working = false
     @AppStorage("commandem.plan.view") private var modeRaw = Mode.table.rawValue
     @AppStorage("commandem.plan.scope") private var scopeKey = "active"
+    // Theater filter (owner decision 5, docs/design-operation-runner.md;
+    // shipped `op plan --theater`, commit 020821481): an ADDITIONAL, narrower
+    // dimension orthogonal to scopeKey's status/project selection, not folded
+    // into it -- a theater spans projects, so forcing it through the same
+    // mutually-exclusive scopeKey would make "Active" and "a theater" an
+    // either/or choice, which is not what the task asked for. Empty = "All
+    // theaters" (no narrowing). Written only when a rail button is tapped,
+    // never per keystroke.
+    @AppStorage("commandem.plan.theater") private var theaterFilter = ""
+    // Groups Table rows under a theater header instead of one flat list (no
+    // theater = "No theater"). A display mode, like modeRaw; written only on
+    // tap.
+    @AppStorage("commandem.plan.groupByTheater") private var groupByTheater = false
     // Sort menu (docs/design-roadmap-pin-sort.md). A single global key: the
     // Plan board has no one project to scope it to (unlike the per-project
     // Roadmap pane's RoadmapSortPrefs).
@@ -140,7 +153,7 @@ struct RoadmapBoardView: View {
     }
 
     private var scopedCards: [CommandemRoadmapBoard.Mission] {
-        let scoped: [CommandemRoadmapBoard.Mission]
+        var scoped: [CommandemRoadmapBoard.Mission]
         switch scopeKey {
         case "active": scoped = cards.filter { $0.status == "now" || $0.status == "next" }
         case "week":
@@ -154,6 +167,13 @@ struct RoadmapBoardView: View {
             } else {
                 scoped = cards
             }
+        }
+        // Theater is an ADDITIONAL narrowing on top of the scopeKey filter
+        // above, not an alternative to it -- "Active missions in theater X"
+        // is a real combination the scope rail's single-select scopeKey
+        // cannot express on its own.
+        if !theaterFilter.isEmpty {
+            scoped = scoped.filter { $0.theater == theaterFilter }
         }
         // Sort menu (docs/design-roadmap-pin-sort.md): pinned-first, then
         // planSort. `.workflow` reproduces the scope filter's own order
@@ -760,23 +780,52 @@ struct RoadmapBoardView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 planTableHeader
-                ForEach(scopedCards) { c in
-                    HStack(spacing: 0) {
-                        OperationMissionToggle(card: c, selected: isOperationSelected(c)) {
-                            setOperationSelection(c, selected: $0)
-                        }
-                        .frame(width: 28)
-                        PlanTableRow(card: c, selected: selectedCardID == c.id,
-                                     commentCount: commentCount(c),
-                                     onSelect: { selectedCardID = c.id },
-                                     onComment: { localCommentTarget = commentTarget(c) },
-                                     onTogglePin: { Task { await togglePin(c) } })
+                if groupByTheater {
+                    ForEach(theaterGroupedCards) { group in
+                        theaterGroupHeader(group.label, count: group.cards.count)
+                        ForEach(group.cards) { c in tableRow(c) }
                     }
-                    Divider().padding(.leading, Space.sm)
+                } else {
+                    ForEach(scopedCards) { c in tableRow(c) }
                 }
             }
         }
         .onMoveCommand { direction in moveTableSelection(direction) }
+    }
+
+    private func tableRow(_ c: CommandemRoadmapBoard.Mission) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                OperationMissionToggle(card: c, selected: isOperationSelected(c)) {
+                    setOperationSelection(c, selected: $0)
+                }
+                .frame(width: 28)
+                PlanTableRow(card: c, selected: selectedCardID == c.id,
+                             commentCount: commentCount(c),
+                             onSelect: { selectedCardID = c.id },
+                             onComment: { localCommentTarget = commentTarget(c) },
+                             onTogglePin: { Task { await togglePin(c) } })
+            }
+            Divider().padding(.leading, Space.sm)
+        }
+    }
+
+    // Grouping/ordering itself lives in CommandemRoadmapBoard.groupedByTheater
+    // (pure, unit-tested); this just applies it to the view's own
+    // scope-filtered cards.
+    private var theaterGroupedCards: [CommandemRoadmapBoard.TheaterGroup] {
+        CommandemRoadmapBoard.groupedByTheater(scopedCards)
+    }
+
+    private func theaterGroupHeader(_ label: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "theatermasks").foregroundStyle(.secondary)
+            Text(label).font(.caption).fontWeight(.semibold)
+            Text("(\(count))").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, Space.sm).padding(.vertical, 5)
+        .background(Color.secondary.opacity(0.07))
     }
 
     private func isOperationSelected(_ card: CommandemRoadmapBoard.Mission) -> Bool {
@@ -841,7 +890,7 @@ struct RoadmapBoardView: View {
                 guard let path = model.commandemPath,
                       let items = try? OperationPlanSelection.sorted(operationSelection),
                       !items.isEmpty else { return }
-                operationPlan.configure(.init(items: items, commandemPath: path, scope: scopeKey))
+                operationPlan.configure(.init(items: items, commandemPath: path, scope: scopeKey, theater: theaterFilter))
                 showOperationPlan = true
                 // Opening this review surface is inert. Its Preview button
                 // requests the read-only plan explicitly, before any Save.
@@ -1152,6 +1201,15 @@ struct RoadmapBoardView: View {
         Array(Set(cards.filter { $0.status != "done" }.map(\.project))).sorted()
     }
 
+    // Every distinct theater any card on the WHOLE board declares (unfiltered
+    // by scopeKey/status, unlike planProjects' "active work" scoping above --
+    // a theater is a cross-cutting label, not tied to what's currently in
+    // flight, so a themed-but-all-done campaign's theater should still be
+    // choosable in the rail). Pure logic lives in CommandemRoadmapBoard.
+    private var knownTheaters: [String] {
+        CommandemRoadmapBoard.knownTheaters(cards)
+    }
+
     private var scopeRail: some View {
         ScrollView {
             // bounded-scroller: the rail is a finite index of scopes/projects,
@@ -1179,6 +1237,22 @@ struct RoadmapBoardView: View {
                 ForEach(planProjects, id: \.self) { project in
                     scopeButton(project, key: "project:\(project)", icon: "folder",
                                 count: cards.filter { $0.project == project && $0.status != "done" }.count)
+                }
+                // THEATERS (owner decision 5, docs/design-operation-runner.md;
+                // shipped `op plan --theater`): hidden entirely when no
+                // project's roadmap declares one, the same "no section when
+                // nothing to show" convention PROJECTS/source-issues already
+                // follow in this rail.
+                if !knownTheaters.isEmpty {
+                    Divider().padding(.vertical, Space.xs)
+                    Text("THEATERS").font(.caption2).fontWeight(.semibold)
+                        .foregroundStyle(.tertiary).padding(.horizontal, Space.sm)
+                    theaterButton("All theaters", theater: "", icon: "theatermasks")
+                    ForEach(knownTheaters, id: \.self) { theater in
+                        theaterButton(theater, theater: theater, icon: "theatermasks",
+                                      count: cards.filter { $0.theater == theater }.count)
+                    }
+                    groupByTheaterToggle
                 }
                 if planContextState == .available && !sourceErrors.isEmpty {
                     Divider().padding(.vertical, Space.xs)
@@ -1212,6 +1286,48 @@ struct RoadmapBoardView: View {
             .cornerRadius(Radius.sm)
         }
         .buttonStyle(.plain).padding(.horizontal, 3)
+    }
+
+    // theater == "" is "All theaters" (clears the filter); any other value
+    // selects exactly that theater. Unlike scopeButton's mutually exclusive
+    // set, this is its own independent state (theaterFilter), so selecting
+    // one here never disturbs the current scopeKey selection above it.
+    private func theaterButton(_ title: String, theater: String, icon: String, count: Int? = nil) -> some View {
+        Button {
+            theaterFilter = theater
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).frame(width: 14)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 2)
+                if let count { Text(String(count)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+            .font(.caption)
+            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(theaterFilter == theater ? Color.accentColor.opacity(0.14) : Color.clear)
+            .cornerRadius(Radius.sm)
+        }
+        .buttonStyle(.plain).padding(.horizontal, 3)
+    }
+
+    // A single persisted toggle, following scenarioEnabled's existing
+    // text-flips-with-state Button idiom in this file (never a Toggle()
+    // control here -- that idiom is reserved for per-card selection rows).
+    private var groupByTheaterToggle: some View {
+        Button {
+            groupByTheater.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "square.grid.2x2").frame(width: 14)
+                Text(groupByTheater ? "✓ Group by theater" : "Group by theater").lineLimit(1)
+            }
+            .font(.caption)
+            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).padding(.horizontal, 3)
+        .help("Group the Table view's rows under a theater header (only affects the Table view)")
     }
 
     private func inspector(_ card: CommandemRoadmapBoard.Mission) -> some View {
@@ -1295,7 +1411,11 @@ struct RoadmapBoardView: View {
     }
 
     private func moveTableSelection(_ direction: MoveCommandDirection) {
-        let rows = scopedCards
+        // Grouped mode reorders rows under theater headers, so up/down must
+        // walk that SAME flattened order -- otherwise an arrow key would
+        // jump to whatever scopedCards' own (ungrouped) order considers
+        // "next", which is no longer what's visually below the selection.
+        let rows = groupByTheater ? theaterGroupedCards.flatMap(\.cards) : scopedCards
         guard !rows.isEmpty else { selectedCardID = nil; return }
         let current = selectedCardID.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
         let next: Int

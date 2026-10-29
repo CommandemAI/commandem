@@ -9,6 +9,21 @@ final class CommandemOperationPlan: ObservableObject {
         let items: [OperationPlanSelection.Item]
         let commandemPath: String
         let scope: String
+        // Threaded in exactly like `scope` above: the Plan board's active
+        // theater filter (owner decision 5, docs/design-operation-runner.md;
+        // shipped `op plan --theater`, commit 020821481) at the moment the
+        // caller configured this preview. It participates in equality the
+        // same way `scope` does -- so switching the board's theater filter
+        // invalidates an already-fetched preview the same way switching
+        // scope already does -- but, like `scope`, it is deliberately NOT
+        // added to OperationPlanContract.arguments' CLI argv. The Mission
+        // selection (explicit --mission refs) is this preview's one source
+        // of authority; adding --theater there would additionally require
+        // every explicitly selected Mission to belong to this one theater,
+        // which could spuriously refuse a valid cross-theater selection the
+        // user deliberately made while browsing an unfiltered board. Empty =
+        // "All theaters" (no filter was active).
+        let theater: String
     }
 
     enum Phase: Equatable { case idle, previewing, preview, saving, saved, failure, unknown }
@@ -152,11 +167,13 @@ final class CommandemOperationPlan: ObservableObject {
               value.commandemPath.hasPrefix("/"), value.commandemPath.utf8.count <= 4096,
               !value.commandemPath.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               value.scope.utf8.count <= 4096,
-              !value.scope.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+              !value.scope.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              value.theater.utf8.count <= 4096,
+              !value.theater.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
             throw ContextFailure.invalid
         }
         let items = try OperationPlanSelection.sorted(Set(value.items))
-        return Context(items: items, commandemPath: value.commandemPath, scope: value.scope)
+        return Context(items: items, commandemPath: value.commandemPath, scope: value.scope, theater: value.theater)
     }
 
     private func retireContext() {
