@@ -171,7 +171,7 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         let lines = received.split(separator: 0x0A)
         XCTAssertEqual(lines.count, 1)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: received) as? [String: Any])
-        XCTAssertEqual(payload["text"] as? String, expected)
+        XCTAssertEqual(payload["text"] as? String, "⟳ commandem automatic v1: operator_note\n\n" + expected)
         XCTAssertNil(payload["type"])
         let terminalBytes = try Data(contentsOf: recordURL)
         let terminal = try JSONDecoder().decode(NamedAnnounceRecord.self, from: terminalBytes)
