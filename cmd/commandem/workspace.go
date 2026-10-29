@@ -19,14 +19,24 @@ import (
 //
 //	commandem workspace                 list workspaces (* = active)
 //	commandem workspace use <name>      activate (no name / --clear = deactivate)
-//	commandem workspace new <name> [project...]   create (--smartgroup, --scope-memory)
+//	commandem workspace new <name> [project...]   create (--smartgroup, --theater, --scope-memory)
 //	commandem workspace add <name> <project...>   add projects
 //	commandem workspace drop <name> <project...>  remove projects
 //	commandem workspace rm <name>       delete the workspace
+//
+// `--theater <name>` (synergy #1 of the 2026-10-29 theater-synergies survey)
+// defines a workspace by a registry THEATER (registry.Campaign.Theater)
+// instead of (or alongside) an explicit project list: membership is derived
+// LIVE from registry.ProjectsInTheater on every read, so a project joining or
+// leaving a Campaign in that theater is reflected immediately, with no
+// workspace re-save. Mutually exclusive with --smartgroup; an unknown theater
+// is refused up front, naming the theaters that actually exist.
 func cmdWorkspace(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	clear, _ := cmd.Flags().GetBool("clear")
 	smart, _ := cmd.Flags().GetString("smartgroup")
+	theater, _ := cmd.Flags().GetString("theater")
+	theater = strings.TrimSpace(theater)
 	scopeMem, _ := cmd.Flags().GetBool("scope-memory")
 
 	action := ""
@@ -52,8 +62,11 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 		}
 		if name == "" {
 			fmt.Println("Workspace cleared -- all projects visible.")
-		} else {
-			fmt.Printf("Active workspace: %s\n", name)
+			return 0
+		}
+		fmt.Printf("Active workspace: %s\n", name)
+		if w, ok := workspace.Get(name); ok && w.Theater != "" {
+			printTheaterDisclosure(w.Theater)
 		}
 		return 0
 
@@ -62,17 +75,20 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: workspace new <name> [project...]")
 			return 2
 		}
-		w := workspace.Workspace{Name: args[1], Projects: dedupeArgs(args[2:]), Smartgroup: strings.TrimSpace(smart), ScopeMemory: scopeMem}
-		if len(w.Projects) == 0 && w.Smartgroup == "" {
-			fmt.Fprintln(os.Stderr, "commandem: a workspace needs at least one project or a --smartgroup expression.")
+		w := workspace.Workspace{Name: args[1], Projects: dedupeArgs(args[2:]), Smartgroup: strings.TrimSpace(smart), Theater: theater, ScopeMemory: scopeMem}
+		if len(w.Projects) == 0 && w.Smartgroup == "" && w.Theater == "" {
+			fmt.Fprintln(os.Stderr, "commandem: a workspace needs at least one project, a --smartgroup expression, or a --theater.")
 			return 2
 		}
 		if err := workspace.Create(w); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
-		fmt.Printf("Created workspace %q (%d project(s)%s). `commandem workspace use %s` to activate.\n",
-			w.Name, len(w.Projects), smartNote(w.Smartgroup), w.Name)
+		fmt.Printf("Created workspace %q (%d project(s)%s%s). `commandem workspace use %s` to activate.\n",
+			w.Name, len(w.Projects), smartNote(w.Smartgroup), theaterNote(w.Theater), w.Name)
+		if w.Theater != "" {
+			printTheaterDisclosure(w.Theater)
+		}
 		return 0
 
 	case "rm", "delete":
@@ -137,6 +153,17 @@ func cmdWorkspace(cmd *cobra.Command, args []string) int {
 	}
 }
 
+// workspaceListEntry is the JSON shape for `workspace ls --json`: the
+// persisted Workspace plus, for a Theater-sourced one, its CURRENT live
+// resolved members (never persisted, never stale) -- so an empty theater is
+// disclosed in the listing itself rather than looking identical to "nothing
+// happened" (DESIGN.md synergy #1: "an empty theater is disclosed, not
+// silently empty"). Omitted (nil) for a non-theater workspace.
+type workspaceListEntry struct {
+	workspace.Workspace
+	TheaterProjects []string `json:"theater_projects,omitempty"`
+}
+
 func workspaceList(jsonOut bool) int {
 	ws, active, err := workspace.List()
 	if err != nil {
@@ -144,7 +171,21 @@ func workspaceList(jsonOut bool) int {
 		return 1
 	}
 	if jsonOut {
-		return emitJSON(map[string]any{"workspaces": ws, "active": active})
+		entries := make([]workspaceListEntry, len(ws))
+		for i, w := range ws {
+			entries[i] = workspaceListEntry{Workspace: w}
+			if w.Theater != "" {
+				// Best-effort disclosure: a registry read error leaves
+				// TheaterProjects nil (omitted), never fabricated.
+				if members, err := workspace.TheaterMembers(w.Theater); err == nil {
+					entries[i].TheaterProjects = members
+					if entries[i].TheaterProjects == nil {
+						entries[i].TheaterProjects = []string{}
+					}
+				}
+			}
+		}
+		return emitJSON(map[string]any{"workspaces": entries, "active": active})
 	}
 	if len(ws) == 0 {
 		fmt.Println("No workspaces yet. `commandem workspace new <name> <project...>` to create one.")
@@ -158,6 +199,9 @@ func workspaceList(jsonOut bool) int {
 		detail := fmt.Sprintf("%d project(s)", len(w.Projects))
 		if w.Smartgroup != "" {
 			detail += ", smartgroup: " + w.Smartgroup
+		}
+		if w.Theater != "" {
+			detail += ", theater: " + w.Theater + theaterLiveCountSuffix(w.Theater)
 		}
 		if w.ScopeMemory {
 			detail += ", scoped-memory"
@@ -177,17 +221,60 @@ func smartNote(expr string) string {
 	return ", smartgroup " + expr
 }
 
+func theaterNote(theater string) string {
+	if theater == "" {
+		return ""
+	}
+	return ", theater " + theater
+}
+
+// theaterLiveCountSuffix renders a theater's current live member count for
+// `workspace ls`'s plain-text detail line, e.g. " (2 live)" or
+// " (0 live -- empty)". A registry read error omits the suffix rather than
+// guessing.
+func theaterLiveCountSuffix(theater string) string {
+	members, err := workspace.TheaterMembers(theater)
+	if err != nil {
+		return ""
+	}
+	if len(members) == 0 {
+		return " (0 live -- empty)"
+	}
+	return fmt.Sprintf(" (%d live)", len(members))
+}
+
+// printTheaterDisclosure prints theater's current live member projects (or
+// an explicit "no projects currently" note for an empty theater) to stdout --
+// the disclosure half of "an empty theater is disclosed, not silently
+// empty": a theater-scoped workspace that resolves to zero projects right
+// now must say so, not render as a mysteriously empty view with no
+// explanation. A registry read error is surfaced too, never swallowed.
+func printTheaterDisclosure(theater string) {
+	members, err := workspace.TheaterMembers(theater)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not resolve theater %q: %v\n", theater, err)
+		return
+	}
+	if len(members) == 0 {
+		fmt.Printf("Theater %q currently has no projects -- this workspace will show nothing until a project's campaign joins it (membership is live, not an error).\n", theater)
+		return
+	}
+	fmt.Printf("Theater %q currently resolves to %d project(s): %s\n", theater, len(members), strings.Join(members, ", "))
+}
+
 // workspaceScopeConfigs narrows a fleet-BROADCAST target set to the ACTIVE
-// workspace's explicit members (respecting --all-workspaces / COMMANDEM_WORKSPACE
-// via workspace.MemberNames). Returns configs unchanged when no workspace is
+// workspace's members (respecting --all-workspaces / COMMANDEM_WORKSPACE via
+// workspace.MemberNames). Returns configs unchanged when no workspace is
 // active. So `search`, `exec --all`, `orchestrate --all`, and `repos` default to
 // the active workspace instead of the whole registry -- the "only related
 // projects, everywhere" guarantee for the broadcast verbs too, with
-// --all-workspaces to break out. HONEST SCOPE: explicit members only -- a
-// smartgroup-DEFINED workspace can't be resolved here (the config layer has no
-// attention facts); such a workspace scopes the VIEW surfaces but not these
-// broadcast verbs. Deliberate selectors (an explicit --projects list, a single
-// <pattern>) are never scoped -- naming a project IS the intent.
+// --all-workspaces to break out. HONEST SCOPE: explicit names + a Theater's
+// live resolved members ONLY -- both are facts-free (a workspace field / a
+// registry read), unlike a smartgroup-DEFINED workspace, which can't be
+// resolved here (the config layer has no attention facts); such a workspace
+// scopes the VIEW surfaces but not these broadcast verbs. Deliberate
+// selectors (an explicit --projects list, a single <pattern>) are never
+// scoped -- naming a project IS the intent.
 func workspaceScopeConfigs(configs []registry.ProjectConfig) []registry.ProjectConfig {
 	members := workspace.MemberNames()
 	if members == nil {

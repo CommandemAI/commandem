@@ -1687,6 +1687,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
 				fs.Bool("clear", false, "With use: deactivate (show all projects).")
 				fs.String("smartgroup", "", "With new: an expression defining dynamic membership (e.g. \"tag:client and dirty\").")
+				fs.String("theater", "", "With new: define membership by a registry theater (live, via registry.ProjectsInTheater; mutually exclusive with --smartgroup).")
 				fs.Bool("scope-memory", false, "With new: scope recall/memory reads to this workspace's members (opt-in isolation).")
 				fs.String("output", "", "With export: write the workspace bundle to this file (else stdout).")
 				fs.Bool("no-memory", false, "With export: omit the scoped memory lessons from the bundle.")
