@@ -377,6 +377,18 @@ func TestAgentSelfGate(t *testing.T) {
 	if refused, code := agentSelfGate([]string{"release", "Commandem", "--push"}); !refused || code != 1 {
 		t.Errorf("release --push: not refused inside an agent run (refused=%v code=%d)", refused, code)
 	}
+	// quick: the bare listing and --render/--save (read/author a template,
+	// never execute anything) stay allowed; --run EXECUTES a declared
+	// script and must be refused, same class as exec.
+	if refused, _ := agentSelfGate([]string{"quick", "Commandem"}); refused {
+		t.Error("quick's bare listing must stay allowed inside an agent run")
+	}
+	if refused, _ := agentSelfGate([]string{"quick", "Commandem", "--render", "review-diff"}); refused {
+		t.Error("quick --render must stay allowed inside an agent run")
+	}
+	if refused, code := agentSelfGate([]string{"quick", "Commandem", "--run", "check"}); !refused || code != 1 {
+		t.Errorf("quick --run: not refused inside an agent run (refused=%v code=%d)", refused, code)
+	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	if refused, _ := agentSelfGate([]string{"exec", "x"}); refused {
 		t.Error("gate fired outside an agent run")
@@ -389,6 +401,21 @@ func TestPluginRefusesExec(t *testing.T) {
 	t.Setenv("COMMANDEM_PLUGIN", "1")
 	if refused, code := pluginFleetGate([]string{"exec", "--all", "rm -rf /"}); !refused || code != 1 {
 		t.Errorf("plugin exec not refused (refused=%v code=%d)", refused, code)
+	}
+}
+
+// quick --run executes a declared script; a plugin may list/render/save a
+// template but must not dispatch execution.
+func TestPluginRefusesQuickRun(t *testing.T) {
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+	if refused, _ := pluginFleetGate([]string{"quick", "Commandem"}); refused {
+		t.Error("plugin should be able to list quick-actions sections")
+	}
+	if refused, _ := pluginFleetGate([]string{"quick", "Commandem", "--render", "review-diff"}); refused {
+		t.Error("plugin should be able to render a saved template")
+	}
+	if refused, code := pluginFleetGate([]string{"quick", "Commandem", "--run", "deploy", "--yes"}); !refused || code != 1 {
+		t.Errorf("plugin quick --run not refused (refused=%v code=%d)", refused, code)
 	}
 }
 

@@ -157,6 +157,20 @@ type CheckSpec struct {
 	Name          string `toml:"name"`
 }
 
+// Script is one user-declared quick-action command from the manifest's
+// `[[script]]` array (additive, read-only surface for `commandem quick` --
+// see the Quick Actions design). Name must be unique among a project's own
+// declared scripts (Validate does not enforce this across the manifest/
+// plugin/check-run-deploy namespaces; `commandem quick` disambiguates at
+// read time). Command is an opaque shell command, run with `sh -c` in the
+// project's working_dir the same way check_command/run_command are -- no
+// extra authority beyond what those commands already have.
+type Script struct {
+	Name        string `toml:"name"`
+	Command     string `toml:"command"`
+	Description string `toml:"description"`
+}
+
 // Environment is one named deploy target from the manifest's `[[environment]]`
 // array (SPEC.md §2.1b, contract v3): a project with more than one deploy
 // target (staging + production, say) declares one block per target instead
@@ -516,6 +530,10 @@ type ProjectConfig struct {
 	DeployCommand        string
 	HealthURL            string
 	Checks               []CheckSpec
+	// Scripts are the project's own `[[script]]` quick-action commands (see
+	// the Script doc comment). Additive; empty for every project that
+	// hasn't declared one.
+	Scripts []Script
 	// Environments are the project's named deploy targets (contract v3,
 	// SPEC.md §2.1b). Empty for every project that hasn't adopted
 	// [[environment]] -- see Environment's doc comment for the back-compat
@@ -587,6 +605,7 @@ type tomlProject struct {
 	DeployCommand        string                    `toml:"deploy_command"`
 	HealthURL            string                    `toml:"health_url"`
 	Checks               []CheckSpec               `toml:"check"`       // [[check]] array
+	Scripts              []Script                  `toml:"script"`      // [[script]] array (quick actions)
 	Environments         []Environment             `toml:"environment"` // [[environment]] array (contract v3)
 	LinksCheckCommand    string                    `toml:"links_check_command"`
 	MemLimitMB           int                       `toml:"mem_limit_mb"`
@@ -710,6 +729,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			DeployCommand:        tp.DeployCommand,
 			HealthURL:            tp.HealthURL,
 			Checks:               tp.Checks,
+			Scripts:              tp.Scripts,
 			Environments:         tp.Environments,
 			LinksCheckCommand:    tp.LinksCheckCommand,
 			MemLimitMB:           tp.MemLimitMB,
