@@ -12,8 +12,7 @@ final class ComposerBarKeyTests: XCTestCase {
                      sessionLabel: String = "Auto", canSend: Bool = false,
                      switchOnFlag: Bool = false, flagFallback: String = "sonnet",
                      models: [String] = ["opus"], efforts: [String] = ["high"],
-                     sessionsIdentity: String = "s1", promptTokens: Int = 0,
-                     outputTokens: Int = 0, tokensReported: Bool = false,
+                     sessionsIdentity: String = "s1",
                      appearanceMode: String = "system", accentName: String = "system",
                      themeGeneration: Int = 0, controlDensityName: String = "regular",
                      loadoutIdentity: String = "loadout-a|Focused") -> [AnyHashable] {
@@ -22,8 +21,7 @@ final class ComposerBarKeyTests: XCTestCase {
             mode: mode, pick: pick, sessionLabel: sessionLabel, canSend: canSend,
             switchOnFlag: switchOnFlag, flagFallback: flagFallback,
             models: models, efforts: efforts, sessionsIdentity: sessionsIdentity,
-            promptTokens: promptTokens, outputTokens: outputTokens,
-            tokensReported: tokensReported, appearanceMode: appearanceMode,
+            appearanceMode: appearanceMode,
             accentName: accentName, themeGeneration: themeGeneration,
             controlDensityName: controlDensityName, loadoutIdentity: loadoutIdentity)
     }
@@ -44,8 +42,6 @@ final class ComposerBarKeyTests: XCTestCase {
             ("switchOnFlag", key(switchOnFlag: true)), ("flagFallback", key(flagFallback: "y")),
             ("models", key(models: ["a", "b"])), ("efforts", key(efforts: ["z"])),
             ("sessionsIdentity", key(sessionsIdentity: "s2")),
-            ("promptTokens", key(promptTokens: 9)), ("outputTokens", key(outputTokens: 9)),
-            ("tokensReported", key(tokensReported: true)),
             ("appearanceMode", key(appearanceMode: "light")),
             ("accentName", key(accentName: "purple")),
             ("themeGeneration", key(themeGeneration: 1)),
@@ -56,5 +52,28 @@ final class ComposerBarKeyTests: XCTestCase {
         for (name, v) in variants {
             XCTAssertNotEqual(v, base, "\(name) must move the key or its display freezes stale")
         }
+    }
+
+    /// Regression guard for the 2026-10-29 fix (owner report: "the chat
+    /// flashed blank temporarily"; render_storms.log showed repeated "HOST
+    /// reassign composerBar[canSend]" / "[promptTokens,outputTokens]" lines
+    /// every few seconds during a streaming turn). `makeBottomBarKey` used to
+    /// take 22 by-value components including `promptTokens`/`outputTokens`/
+    /// `tokensReported` -- by-value SNAPSHOTS of live @Observable properties
+    /// on `chat` that this file's own doc comment already says "stay live
+    /// inside the host without re-keying." Every `usage`/`result` stream
+    /// event therefore flipped the key and forced a full `IsolatedHost`
+    /// reassign (rebuilding the bar's eager AppKit menus/pickers) on every
+    /// turn, even though nothing in `bottomBar`'s body reads any of the
+    /// three post-redesign. This pins the key at its NEW, correct width so a
+    /// future re-add of a live-observable value by mistake is caught the
+    /// same way `testKeyCountMatchesNames` already catches a shape drift.
+    func testKeyNoLongerCarriesLiveObservableTokenCounters() {
+        XCTAssertEqual(key().count, 19,
+                       "promptTokens/outputTokens/tokensReported must stay OUT of the key -- " +
+                       "they are live @Observable reads, not by-value captures")
+        XCTAssertFalse(ChatPaneView.bottomBarKeyNames.contains("promptTokens"))
+        XCTAssertFalse(ChatPaneView.bottomBarKeyNames.contains("outputTokens"))
+        XCTAssertFalse(ChatPaneView.bottomBarKeyNames.contains("tokensReported"))
     }
 }
