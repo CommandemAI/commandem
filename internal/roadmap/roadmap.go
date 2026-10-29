@@ -161,6 +161,110 @@ func RollupWithOptions(opts Options) (rows []RollupRow, done, total, active, hid
 	return rows, done, total, active, hidden
 }
 
+// TheaterRollupRow is one theater's roadmap progress across every member
+// project -- the cross-project answer to "how is theater X doing", backing
+// `commandem roadmap --json`'s `theater_progress` and `commandem week
+// --json`'s `theater_progress` (theater synergy #2,
+// orchestration/evidence/theater-synergies-20261029/DESIGN.md section 2).
+// A project whose own Campaigns span more than one theater contributes its
+// FULL Mission rollup to every theater row it belongs to -- disclosed, not
+// deduped or split proportionally, since partial theater membership is
+// real information a consumer must not have silently hidden from it (the
+// same "disclosed, not deduped" choice registry.TheaterOfProject already
+// makes for the per-project membership set this groups by).
+type TheaterRollupRow struct {
+	Theater        string   `json:"theater"`
+	Projects       []string `json:"projects"`
+	MissionsDone   int      `json:"missions_done"`
+	MissionsTotal  int      `json:"missions_total"`
+	CampaignsDone  int      `json:"campaigns_done"`
+	CampaignsTotal int      `json:"campaigns_total"`
+}
+
+// TheaterRollup is TheaterRollupWithOptions with default visibility
+// (workbench lanes hidden, every registered project in scope) -- the
+// unscoped form `week.go`'s collectors and the existing Rollup()/BoardData()
+// precedent both use.
+func TheaterRollup() ([]TheaterRollupRow, error) {
+	return TheaterRollupWithOptions(Options{})
+}
+
+// TheaterRollupWithOptions groups RollupWithOptions' per-project Mission
+// counts, plus each project's own Campaigns, by theater
+// (registry.TheaterOfProject). Mission counts come from the SAME rollup
+// row `commandem roadmap`'s plain rollup already shows (a project's whole
+// roadmap, not re-scoped to only the Missions whose own Campaign happens to
+// carry this theater) -- deliberately coarse, matching the design's
+// "groups Rollup()'s existing per-project rows" directive, so a theater row
+// never disagrees with the per-project row a consumer can already see
+// beside it. Campaign counts ARE scoped to the theater (a Campaign belongs
+// to exactly the theater(s) its own `theater` field names), counting a
+// Campaign as done when its Status is "done" and open otherwise. A project
+// scoped out by opts.ProjectNames, or hidden as a workbench lane, never
+// contributes to any theater row. Theaters are sorted; each row's Projects
+// are sorted. No theaters anywhere returns (nil, nil), never an error.
+func TheaterRollupWithOptions(opts Options) ([]TheaterRollupRow, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	configs, _ = SelectProjects(configs, opts)
+
+	rows, _, _, _, _ := RollupWithOptions(opts)
+	rowByProject := make(map[string]RollupRow, len(rows))
+	for _, r := range rows {
+		rowByProject[r.Project] = r
+	}
+
+	byTheater := make(map[string]*TheaterRollupRow)
+	for _, c := range configs {
+		theaters := registry.TheaterOfProject(c)
+		if len(theaters) == 0 {
+			continue
+		}
+		row, hasRow := rowByProject[c.Name]
+		campaigns := registry.ProjectCampaigns(c)
+		for _, t := range theaters {
+			// Group case-insensitively (a theater named "Web" in one
+			// project's Campaign and "web" in another's names the same
+			// theater -- the same convention registry.KnownTheaters
+			// already uses). The first-seen casing is kept as the
+			// display name.
+			key := strings.ToLower(t)
+			tr, ok := byTheater[key]
+			if !ok {
+				tr = &TheaterRollupRow{Theater: t}
+				byTheater[key] = tr
+			}
+			tr.Projects = append(tr.Projects, c.Name)
+			if hasRow {
+				tr.MissionsDone += row.Done
+				tr.MissionsTotal += row.Total
+			}
+			for _, camp := range campaigns {
+				if !strings.EqualFold(strings.TrimSpace(camp.Theater), t) {
+					continue
+				}
+				tr.CampaignsTotal++
+				if camp.Status == "done" {
+					tr.CampaignsDone++
+				}
+			}
+		}
+	}
+	if len(byTheater) == 0 {
+		return nil, nil
+	}
+
+	out := make([]TheaterRollupRow, 0, len(byTheater))
+	for _, tr := range byTheater {
+		sort.Strings(tr.Projects)
+		out = append(out, *tr)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Theater < out[j].Theater })
+	return out, nil
+}
+
 // MissionCard is one mission of one project as a kanban card. The 1-based Index lets a
 // drag write back straight through `commandem roadmap <project> --set N`.
 type MissionCard struct {
