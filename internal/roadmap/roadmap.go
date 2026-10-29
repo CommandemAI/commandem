@@ -304,6 +304,16 @@ type MissionCard struct {
 	// annotated once per BoardData call -- never written to commandem.toml,
 	// never present on an older client's expectations until true.
 	Pinned bool `json:"pinned,omitempty"`
+	// Theater is the cross-project Campaign group (owner decision 5,
+	// docs/design-operation-runner.md; shipped `op plan --theater`, commit
+	// 020821481, task t-34453b15, Mission m-1d558e10) this card's own
+	// Campaign declares, resolved by BoardDataWithOptions the same way
+	// cmd/commandem/opsource.go's opMissionInTheater does -- a lookup by
+	// Campaign TITLE within the mission's own project, never a cross-
+	// project join. Empty when the mission has no Campaign, or its Campaign
+	// declares no theater (the default; an existing manifest is unaffected).
+	// Additive/omitempty: an older client simply never sees the key.
+	Theater string `json:"theater,omitempty"`
 }
 
 // CampaignCard is the searchable cross-project identity of one campaign.
@@ -323,6 +333,10 @@ type CampaignCard struct {
 	LocalCommentCount int    `json:"local_comment_count,omitempty"`
 	// Pinned mirrors MissionCard.Pinned; see that field's comment.
 	Pinned bool `json:"pinned,omitempty"`
+	// Theater mirrors the Campaign's own registry.Campaign.Theater field
+	// verbatim (see MissionCard.Theater for the shipped reference). Empty =
+	// not grouped into any theater.
+	Theater string `json:"theater,omitempty"`
 }
 
 // BoardData returns missions and campaigns across default-visible registered
@@ -363,6 +377,19 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 			continue
 		}
 		scannedProjects[c.Name] = true
+		// byCampaignTitle resolves a mission's own Campaign (a title string,
+		// registry.Mission.Campaign) to that Campaign's Theater -- the same
+		// lookup cmd/commandem/opsource.go's opMissionInTheater performs for
+		// `op plan --theater`, kept local here since internal/roadmap does
+		// not import cmd/commandem. Scoped to THIS project only: a Campaign
+		// title is unique within one project's own roadmap, never across
+		// projects.
+		byCampaignTitle := make(map[string]string, len(cfg.Campaigns))
+		for _, m := range cfg.Campaigns {
+			if m.Theater != "" {
+				byCampaignTitle[m.Title] = m.Theater
+			}
+		}
 		for i, m := range cfg.Campaigns {
 			done, total := 0, 0
 			for _, mission := range cfg.Missions {
@@ -377,7 +404,7 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 			campaigns = append(campaigns, CampaignCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
 				ID: m.Id, Index: i + 1, Title: m.Title, Status: m.Status, Why: m.Why, Due: m.Due,
-				MissionsDone: done, MissionsTotal: total,
+				MissionsDone: done, MissionsTotal: total, Theater: m.Theater,
 			})
 		}
 		projectGates := gateCatalog(c.WorkingDir, c.Name)
@@ -395,6 +422,7 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 				Priority: mission.Priority, Estimate: mission.Estimate,
 				PlannedStart: mission.PlannedStart, PlannedEnd: mission.PlannedEnd,
 				DependsOn: append([]string(nil), mission.DependsOn...),
+				Theater:   byCampaignTitle[mission.Campaign],
 			}
 			missionRef := c.Name + "#" + fmt.Sprint(i+1)
 			if mission.Id != "" {

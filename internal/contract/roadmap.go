@@ -54,6 +54,11 @@ type RoadmapMission struct {
 	// Pinned is owner view state from the support-dir pin store
 	// (internal/roadmap/pins.go); see docs/design-roadmap-pin-sort.md.
 	Pinned bool `json:"pinned,omitempty"`
+	// Theater mirrors internal/roadmap.MissionCard.Theater -- the
+	// cross-project Campaign group this card's own Campaign declares
+	// (owner decision 5, `op plan --theater`, commit 020821481). Empty =
+	// no Campaign, or a Campaign with no Theater.
+	Theater string `json:"theater,omitempty"`
 }
 
 // RoadmapCampaign is the mobile-safe projection of one campaign (no host
@@ -72,6 +77,8 @@ type RoadmapCampaign struct {
 	LocalCommentCount int    `json:"local_comment_count,omitempty"`
 	// Pinned mirrors RoadmapMission.Pinned; see that field's comment.
 	Pinned bool `json:"pinned,omitempty"`
+	// Theater mirrors RoadmapMission.Theater; see that field's comment.
+	Theater string `json:"theater,omitempty"`
 }
 
 // RoadmapResponse is the body of GET /api/roadmap.

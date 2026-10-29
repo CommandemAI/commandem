@@ -126,6 +126,9 @@ public sealed record RoadmapMission
 
     [JsonPropertyName("pinned")]
     public bool? Pinned { get; init; }
+
+    [JsonPropertyName("theater")]
+    public string? Theater { get; init; }
 }
 
 public sealed record RoadmapCampaign
@@ -162,4 +165,7 @@ public sealed record RoadmapCampaign
 
     [JsonPropertyName("pinned")]
     public bool? Pinned { get; init; }
+
+    [JsonPropertyName("theater")]
+    public string? Theater { get; init; }
 }

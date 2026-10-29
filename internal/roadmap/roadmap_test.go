@@ -168,3 +168,50 @@ func TestAnnotateDependencyIssuesLegacyRefSurvivesUnrelatedReorder(t *testing.T)
 		t.Fatalf("durable ref broke after reorder: %+v", got[0].DependencyIssues)
 	}
 }
+
+// TestBoardDataResolvesMissionTheaterFromCampaign is the companion to
+// internal/registry's TestCampaignTheaterRoundTrips: Theater lives on
+// registry.Campaign, but the Plan board renders MISSION cards, which carry
+// no Campaign link of their own prior to this fix (the board showed nothing
+// about theaters, the gap the coordinator's task named). BoardDataWithOptions
+// must resolve each mission's own Campaign (a title string) to that
+// Campaign's Theater and attach it to the card, matching the lookup
+// cmd/commandem/opsource.go's opMissionInTheater performs for
+// `op plan --theater`. A mission with no Campaign, or whose Campaign
+// declares no Theater, must get an empty Theater rather than erroring or
+// inheriting an unrelated one.
+func TestBoardDataResolvesMissionTheaterFromCampaign(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	mkProject(t, "ClientsCo",
+		"[[campaign]]\ntitle=\"iOS App\"\nstatus=\"now\"\ntheater=\"clients\"\n"+
+			"[[campaign]]\ntitle=\"Internal Tools\"\nstatus=\"now\"\n"+
+			"[[mission]]\ntitle=\"Ship login\"\nstatus=\"now\"\ncampaign=\"iOS App\"\n"+
+			"[[mission]]\ntitle=\"Fix CI\"\nstatus=\"now\"\ncampaign=\"Internal Tools\"\n"+
+			"[[mission]]\ntitle=\"Unaligned\"\nstatus=\"now\"\n")
+
+	cards, campaigns := BoardData()
+	byTitle := map[string]MissionCard{}
+	for _, c := range cards {
+		byTitle[c.Title] = c
+	}
+	if got := byTitle["Ship login"].Theater; got != "clients" {
+		t.Errorf("mission in a themed campaign: Theater = %q, want %q", got, "clients")
+	}
+	if got := byTitle["Fix CI"].Theater; got != "" {
+		t.Errorf("mission in an untheme campaign: Theater = %q, want empty", got)
+	}
+	if got := byTitle["Unaligned"].Theater; got != "" {
+		t.Errorf("mission with no campaign: Theater = %q, want empty", got)
+	}
+
+	byCampaignTitle := map[string]CampaignCard{}
+	for _, c := range campaigns {
+		byCampaignTitle[c.Title] = c
+	}
+	if got := byCampaignTitle["iOS App"].Theater; got != "clients" {
+		t.Errorf("CampaignCard Theater = %q, want %q", got, "clients")
+	}
+	if got := byCampaignTitle["Internal Tools"].Theater; got != "" {
+		t.Errorf("CampaignCard Theater = %q, want empty", got)
+	}
+}

@@ -16,6 +16,7 @@ export interface CommandemApiRoadmapV1 {
         pinned?: boolean;
         project: string;
         status: string;
+        theater?: string;
         title: string;
         why?: string;
         [k: string]: unknown;
@@ -44,6 +45,7 @@ export interface CommandemApiRoadmapV1 {
         status: string;
         tasks_done?: number;
         tasks_total?: number;
+        theater?: string;
         title: string;
         working_dir: string;
         [k: string]: unknown;

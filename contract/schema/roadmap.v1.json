@@ -36,6 +36,9 @@
           "status": {
             "type": "string"
           },
+          "theater": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -127,6 +130,9 @@
           },
           "tasks_total": {
             "type": "integer"
+          },
+          "theater": {
+            "type": "string"
           },
           "title": {
             "type": "string"
