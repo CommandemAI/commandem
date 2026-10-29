@@ -25,6 +25,12 @@ type opPlanRouteProjection struct {
 	ConfiguredAccount string `json:"configured_account"`
 	Resolution        string `json:"resolution"`
 	Editable          bool   `json:"editable"`
+	// Theater is a PASSTHROUGH of Candidate.Theater (theater synergy #5) --
+	// never resolved here, same WithoutResolution doctrine as every other
+	// field on this projection. It discloses which theater's role-binding
+	// layer WILL apply at dispatch when the agent/model above are empty
+	// (role-resolved); it is not itself a resolved agent/model.
+	Theater string `json:"theater,omitempty"`
 }
 
 func opPlanSizing(budgets []operation.AccountBudget, runsPerWeek int, avgCost, operationBudget float64) opPlanSizingProjection {
@@ -37,7 +43,7 @@ func opPlanSizing(budgets []operation.AccountBudget, runsPerWeek int, avgCost, o
 func opPlanRoutes(candidates []operation.Candidate) []opPlanRouteProjection {
 	out := make([]opPlanRouteProjection, 0, len(candidates))
 	for _, c := range candidates {
-		out = append(out, opPlanRouteProjection{MissionRef: c.MissionRef, ConfiguredAgent: c.Agent, ConfiguredModel: c.Model, ConfiguredAccount: c.Account, Resolution: "resolved_at_dispatch", Editable: opRouteEditable(c.Agent)})
+		out = append(out, opPlanRouteProjection{MissionRef: c.MissionRef, ConfiguredAgent: c.Agent, ConfiguredModel: c.Model, ConfiguredAccount: c.Account, Resolution: "resolved_at_dispatch", Editable: opRouteEditable(c.Agent), Theater: c.Theater})
 	}
 	return out
 }

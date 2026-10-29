@@ -262,16 +262,25 @@ type Integration struct {
 // docs/design-operation-runner.md section 3.5 -- an operation never re-walks
 // the live roadmap graph to re-derive its own stage order).
 type Lane struct {
-	ID                      string                     `json:"id"`          // "s<stage>-l<n>", stable, never reused
-	Project                 string                     `json:"project"`     // registry name (reference)
-	MissionRef              string                     `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
-	Title                   string                     `json:"title,omitempty"`
-	Task                    string                     `json:"task"` // the exact dispatch prompt
-	DependsOn               []string                   `json:"depends_on,omitempty"`
-	ResourceClass           string                     `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
-	Account                 string                     `json:"account,omitempty"`        // "" = role-resolved per project
-	Agent                   string                     `json:"agent,omitempty"`
-	Model                   string                     `json:"model,omitempty"`
+	ID            string   `json:"id"`          // "s<stage>-l<n>", stable, never reused
+	Project       string   `json:"project"`     // registry name (reference)
+	MissionRef    string   `json:"mission_ref"` // "<project>@m-xxxxxxxx" (roadmap.MissionRef.String())
+	Title         string   `json:"title,omitempty"`
+	Task          string   `json:"task"` // the exact dispatch prompt
+	DependsOn     []string `json:"depends_on,omitempty"`
+	ResourceClass string   `json:"resource_class,omitempty"` // "" (generic) | "native-build" | ...
+	Account       string   `json:"account,omitempty"`        // "" = role-resolved per project
+	Agent         string   `json:"agent,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	// Theater carries the Mission's own Campaign.Theater (theater synergy
+	// #5, orchestration/evidence/theater-synergies-20261029/DESIGN.md
+	// section 5) -- frozen at plan time like every other route input. At
+	// authorization (opRouteResolveRole), a non-empty Theater adds a
+	// THIRD role-resolution layer (manifest > theater > global > default,
+	// roles.ResolveForTheater) that a lane with no Agent/Model override of
+	// its own routes through automatically. Empty means no theater
+	// applies, the unchanged pre-theater behavior.
+	Theater                 string                     `json:"theater,omitempty"`
 	RouteMode               string                     `json:"route_mode,omitempty"`
 	RouteRevision           string                     `json:"route_revision,omitempty"`
 	AuthorizedRoute         *AuthorizedRoute           `json:"authorized_route,omitempty"`

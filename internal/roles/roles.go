@@ -86,10 +86,45 @@ func Parse(value string) (Binding, error) {
 // are ignored; the writing CLI rejects them. An unknown role has no default.
 // The trivial binding describes the preferred provider; availability fallback
 // (apple > local > claude/haiku) is a runtime concern, not a settings rewrite.
+//
+// A thin wrapper over ResolveForTheater with theater="" -- zero behavior
+// change for every caller that predates theaters (chat, autopilot, dispatch,
+// and any pre-theater op route).
 func Resolve(cfg registry.ProjectConfig, prefs support.Preferences, role Role) (Binding, string) {
-	for _, candidate := range []struct{ value, source string }{
-		{cfg.Roles[string(role)], "manifest"}, {prefs.Roles[string(role)], "global"},
-	} {
+	return ResolveForTheater(cfg, prefs, "", role)
+}
+
+// ResolveForTheater selects manifest > theater > global > default, inserting
+// a THIRD layer between the per-project manifest override and the global
+// default: the owner's `[roles.theater.<name>]` table (settings.toml,
+// Preferences.RolesByTheater), the binding a theater's lanes route through
+// when their own project declares no override. theater is always an
+// EXPLICIT caller input -- this function never guesses which theater a
+// project belongs to (a project can span more than one, registry.
+// TheaterOfProject's own doc comment: "disclosed as a slice, never
+// collapsed to one"); a caller that needs to derive a theater from a
+// project must decide its own deterministic/disclosed rule for 2+
+// theaters, never silently pick one.
+//
+// Matching against RolesByTheater's keys is case-insensitive (trimmed),
+// mirroring every other fleet-wide theater/tag/group name comparison
+// (containsFold's convention) -- a theater declared `theater = "Web-
+// Presence"` in one Campaign and looked up as "web-presence" here must
+// still hit.
+//
+// theater == "" skips the theater layer entirely (falls straight through
+// to global), so this is also Resolve's own implementation.
+func ResolveForTheater(cfg registry.ProjectConfig, prefs support.Preferences, theater string, role Role) (Binding, string) {
+	candidates := []struct{ value, source string }{
+		{cfg.Roles[string(role)], "manifest"},
+	}
+	if t := strings.TrimSpace(theater); t != "" {
+		if table := theaterRoleTable(prefs.RolesByTheater, t); table != nil {
+			candidates = append(candidates, struct{ value, source string }{table[string(role)], "theater:" + t})
+		}
+	}
+	candidates = append(candidates, struct{ value, source string }{prefs.Roles[string(role)], "global"})
+	for _, candidate := range candidates {
 		if binding, err := Parse(candidate.value); err == nil {
 			return binding, candidate.source
 		}
@@ -101,6 +136,24 @@ func Resolve(cfg registry.ProjectConfig, prefs support.Preferences, role Role) (
 		Trivial:  {Agent: "apple"},
 	}
 	return defaults[role], "default"
+}
+
+// theaterRoleTable finds by's entry for theater, matching case-
+// insensitively (trimmed) when no exact key hits. A hand-edited
+// settings.toml with two differently-cased tables for the same theater is
+// a degenerate case this does not attempt to deduplicate; the exact match
+// (the shape `roles set --theater` always writes) is tried first and wins
+// whenever it exists.
+func theaterRoleTable(by map[string]map[string]string, theater string) map[string]string {
+	if table, ok := by[theater]; ok {
+		return table
+	}
+	for name, table := range by {
+		if strings.EqualFold(strings.TrimSpace(name), theater) {
+			return table
+		}
+	}
+	return nil
 }
 
 func TaskKinds() []string { return []string{"plan", "review", "implement", "research", "trivial"} }
