@@ -51,7 +51,7 @@ const ATTENTION_REASON_LABELS: Record<string, string> = {
   custom: "Needs your attention",
 };
 
-/** Plain-language reason a project is in the "Needs You" bucket. Falls back
+/** Plain-language reason a project is in the "Inbox" (attention) bucket. Falls back
  * to a generic, still-human label for an unrecognized (future) reason
  * rather than echoing the raw enum string. */
 export function formatAttentionReason(reason?: string): string {

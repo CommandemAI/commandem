@@ -1598,8 +1598,10 @@ func writePNG(w http.ResponseWriter, b []byte) {
 // Android-native PWA affordances a browser only grants once the app is
 // actually installed: `shortcuts` gives the long-press-the-icon launcher
 // menu direct jumps to the three screens worth a long press (Status,
-// Needs You, Fleet -- the same labels NavTabs.tsx renders, so a shortcut
-// never names a screen the tab bar doesn't); `share_target` registers
+// Inbox, Fleet -- the same labels NavTabs.tsx renders, so a shortcut
+// never names a screen the tab bar doesn't; "Inbox" was renamed from its
+// prior two-word label 2026-10-29 to match the Mac menubar app's own
+// rename); `share_target` registers
 // Commandem as a destination in Android's native share sheet from any
 // other app. `method: "GET"` (rather than POST) is deliberate: a GET
 // share_target is just a normal top-level navigation with the shared
@@ -1623,7 +1625,7 @@ var webManifestJSON = `{
     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "shortcuts": [
-    {"name": "Needs You", "short_name": "Needs You", "url": "/#/inbox", "description": "Approvals, plans, and reviews waiting on you"},
+    {"name": "Inbox", "short_name": "Inbox", "url": "/#/inbox", "description": "Approvals, plans, and reviews waiting on you"},
     {"name": "Fleet", "short_name": "Fleet", "url": "/#/queue", "description": "Queued and running agent work"},
     {"name": "Status", "short_name": "Status", "url": "/#/status", "description": "Attention-bucketed status across every project"}
   ],

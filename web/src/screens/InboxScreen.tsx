@@ -6,7 +6,9 @@ import { StalenessLabel } from "../components/StalenessLabel";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { showToast } from "../state/toast";
 
-/** The urgency-ranked "Needs You" surface: GET /api/inbox already merges
+/** The urgency-ranked "Inbox" surface (renamed 2026-10-29 from its prior
+ * two-word label to match the Mac menubar app's NeedsYouView, which took
+ * the "Inbox" name for its outer combined destination the same day): GET /api/inbox already merges
  * plans/approvals/killed/review/run items in server-computed urgency order
  * (internal/rules' reason chain) -- this screen renders that order as-is,
  * adding no client-side re-ranking (CLAUDE.md's "route, never rebuild").
@@ -68,7 +70,7 @@ export function InboxScreen(props: {
   return (
     <div className="screen screen-inbox">
       <div className="screen-header">
-        <h1>Needs You</h1>
+        <h1>Inbox</h1>
         <StalenessLabel generatedAt={state.fetchedAt ?? undefined} stale={state.stale} />
       </div>
       {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}
