@@ -24400,6 +24400,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Require meaningful original chat input and pending reconnect work; preserve explanatory envelopes and privacy ordering"
     done = true
 
+  [[mission.task]]
+    id = "t-5922b8fd"
+    title = "Label authorized CLI automatic follow-ups and halt nudge watch on completion or an owner decision"
+    done = true
+
   [[mission.comment]]
     text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
     at = "2026-10-28T08:01:33Z"
@@ -24471,6 +24476,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Go core input/reconnect unit qualified: historical semantic RED controls preserved; current-source 91 top-level/152 total nodes each normal+race, exact-ID independent review, vet and private build PASS. Meaningful original input precedes seed consumption; disconnect pending snapshot preserves legitimate queued input. Core source only; sender/Swift follow-ups and installed delivery remain pending. Evidence: codex-automatic-turn-audit-20261028/core-go-validation-r1."
     at = "2026-10-29T00:39:37Z"
+
+  [[mission.comment]]
+    text = "Go sender/halt unit qualified on committed core: exact63 top-level/73 total nodes each normal+race, vet/private build and independent raw review PASS. Explicit owner turn unchanged; generated continuations and routed guidance labelled; watch completion/decision stops with returned-session/no-next-turn accounting. Sole old reseed-prefix expectation migrated literally with all seed/counter/opposite checks retained. Source only; Swift and installation/push remain pending. Evidence: codex-automatic-turn-audit-20261028/sender-go-validation-r1."
+    at = "2026-10-29T02:09:47Z"
 
 [[mission]]
   id = "m-2e510977"

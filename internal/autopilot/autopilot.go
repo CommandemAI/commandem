@@ -18,6 +18,7 @@
 package autopilot
 
 import (
+	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/quarantine"
 
 	"context"
@@ -241,6 +242,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 	// When a Verify gate rejects a premature "done", the failure detail
 	// becomes the next turn's prompt (overriding the normal continuation).
 	verifyFailPrompt := ""
+	verifyFailReason := continuationpkg.AutomaticIdleContinue
 	// applyCaps refreshes the effective caps from the per-run override. It
 	// runs at the loop top AND immediately before the post-turn budget check:
 	// an owner who raises the budget while the turn that crosses the old cap
@@ -322,6 +324,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		}
 
 		task := cont
+		taskReason := continuationpkg.AutomaticIdleContinue
 		if out.Turns == 0 {
 			task = strings.TrimSpace(cfg.Goal) + "\n\n" + SentinelInstruction()
 		} else if h.Reseed != nil {
@@ -339,7 +342,9 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		// failed so it fixes the real cause rather than re-declaring done.
 		if verifyFailPrompt != "" {
 			task = verifyFailPrompt
+			taskReason = verifyFailReason
 			verifyFailPrompt = ""
+			verifyFailReason = continuationpkg.AutomaticIdleContinue
 		}
 
 		// A2A battery probe (phase 388 design validation; env-gated, default
@@ -389,6 +394,10 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		activeTurn, resume := turn, session
 		if isEscalation {
 			activeTurn, resume = h.Escalate, ""
+			taskReason = continuationpkg.AutomaticRoutedMessage
+		}
+		if out.Turns > 0 {
+			task = continuationpkg.AutomaticEnvelope(taskReason, task)
 		}
 		result, sid, cost, err := activeTurn(ctx, task, resume)
 		out.Turns++
@@ -416,6 +425,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			// A super answer is advice for the worker, never a completion
 			// claim for a different provider's implementation session.
 			verifyFailPrompt = "Continue the original goal using this super-agent guidance:\n" + result
+			verifyFailReason = continuationpkg.AutomaticRoutedMessage
 			continue
 		}
 		if question := EscalationQuestion(result); question != "" && h.Escalate != nil && !escalated {
