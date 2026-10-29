@@ -715,3 +715,83 @@ func EnqueueRemote(ctx context.Context, n Node, project, task string) error {
 	}
 	return nil
 }
+
+// DispatchOpStart triggers authorize+dispatch of an ALREADY-STAGED operation
+// on a node, over its own gated dispatch surface:
+// POST {node}/api/dispatch {"action":"op-start","flags":{"op":"<opID>"}}.
+//
+// This is the Mac-triggered remote op-start synergy (theater synergy #6,
+// "Operations on the Outpost", option B in
+// orchestration/evidence/theater-synergies-20261029/DESIGN.md section 6;
+// owner decision 2026-10-29). It deliberately moves the line this package's
+// own header comment used to draw unqualified ("Enqueueing work to a remote
+// node is a bigger surface, deliberately left out of v1" was about work in
+// general; this is immediate remote EXECUTION, which CLAUDE.md's fleet-
+// aggregation section separately and explicitly held out of scope until
+// now). See CLAUDE.md's scope-evolution entry for the full record.
+//
+// Unlike EnqueueRemote (which stages a brand-new task from text the Mac
+// supplies), this triggers dispatch of an operation that must ALREADY exist
+// in the NODE's own operation store -- planned and staged there (e.g. via
+// `op plan --theater X --stage` run directly on the node, per
+// docs/node-deploy.md's runbook, or a node operator's own prior `op start`).
+// The Mac never creates, edits, or resolves the operation record itself:
+// opID travels opaque, and it is the node's own `op start <id> --execute
+// --yes --detach` (forced server-side by the dispatch handler) that does the
+// real resolution, authorization, and dispatch. This is what keeps the
+// surface plan-bound like conduct/execute: there is no "goal" or "task"
+// field on this request at all, so a bare goal has nothing to be refused
+// FOR -- the only payload is a reference to a plan that was already
+// reviewed and staged.
+//
+// Same readiness pre-check as EnqueueRemote (a node whose provider evidence
+// shows it can't actually run anything refuses before the dispatch call,
+// rather than triggering a dispatch doomed to fail on arrival), and the same
+// --allow-dispatch + bearer-token gate the node already enforces for every
+// dispatch action. The node's own RiskyToolDenylist floor, quota-gating, and
+// `commandem kill` stop sentinel apply to the resulting dispatch exactly as
+// they would to a locally-triggered `op start --execute` -- this call only
+// reaches the SAME handler a node operator could already run by hand.
+func DispatchOpStart(ctx context.Context, n Node, opID string) error {
+	cctx, cancel := context.WithTimeout(ctx, nodeTimeout)
+	defer cancel()
+	q, err := fetchQueue(cctx, n)
+	if err != nil {
+		return fmt.Errorf("check node readiness: %w", err)
+	}
+	if q.Readiness.Status == ReadinessBlocked {
+		provider := q.Readiness.Provider
+		if provider == "" {
+			provider = "provider"
+		}
+		return fmt.Errorf("node is reachable but %s is not runnable: %s; repair the node credential and complete one successful run to clear this evidence", provider, q.Readiness.Reason)
+	}
+	body, _ := json.Marshal(map[string]any{
+		"action": "op-start",
+		"flags":  map[string]string{"op": opID},
+	})
+	req, err := http.NewRequestWithContext(cctx, http.MethodPost, n.BaseURL+"/api/dispatch", strings.NewReader(string(body)))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+n.Token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return errors.New("unauthorized (check the node token)")
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return errors.New("node refused dispatch (start it with --allow-dispatch)")
+	}
+	if resp.StatusCode == http.StatusBadRequest {
+		return errors.New("node rejected the op-start (invalid or unknown operation id on the node)")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("node returned %s", resp.Status)
+	}
+	return nil
+}
