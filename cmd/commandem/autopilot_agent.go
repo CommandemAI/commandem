@@ -14,6 +14,17 @@ func resolveAutopilotAgent(name string) (agents.TurnAgent, error) {
 	if n == "" || n == "claude" {
 		return nil, nil
 	}
+	if n == "grok" {
+		// EXPERIMENTAL (Mission m-0dbd288f): Grok Build has NO unattended
+		// binding, by design, not merely by omission -- grokACPAdmission
+		// refuses an unattended caller unconditionally (unlike codex/
+		// gemini/local/goose, it has no native sandbox this project has
+		// verified strongly enough to stand in for a live human). Refuse
+		// here, before the misleading "will run grok unattended, AUTO-
+		// APPROVING every tool" confirmation text below would otherwise be
+		// shown for a run that is guaranteed to fail on its first turn.
+		return nil, fmt.Errorf("--agent grok: Grok Build is experimental and interactive-only; it has no unattended/autopilot binding (every tool call requires a live watching human over ACP). Use `commandem chat <project> --agent grok --approve` instead")
+	}
 	a, ok := agents.LookupTurnAgent(n)
 	if !ok {
 		return nil, fmt.Errorf("--agent %q: no unattended adapter (claude|codex|gemini|antigravity|goose|local)", name)

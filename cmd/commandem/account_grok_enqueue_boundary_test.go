@@ -2,9 +2,13 @@
 
 package main
 
-// Acceptance-only boundary controls. The hypothesis was refuted before any new
-// production guard: roles.Parse rejects Grok while agentcli remains inactive.
-// No vendor executable, native status or Terminal is invoked by these tests.
+// Acceptance-only boundary controls. UPDATED for Mission m-0dbd288f
+// (2026-10-29): agentcli/LookupTurnAgent/roles.Parse are now ACTIVE for
+// "grok" (chat/open dispatch; see internal/agents/grokacp.go). The real
+// guardrail these tests pin is that unattended/queued dispatch
+// (enqueue/retry/resolveAutopilotAgent) still refuses it unconditionally,
+// not that the name is unknown to config. No vendor executable, native
+// status or Terminal is invoked by these tests.
 import (
 	"encoding/json"
 	"os"
@@ -58,7 +62,13 @@ func TestGrokPreparationExplicitEnqueueRefusesBeforeQueue(t *testing.T) {
 		{"enqueue", "Owned fixture task", "--group", "synthetic-group", "--agent", "grok", "--account", "Destination"},
 	} {
 		code, out := execVerb(t, args...)
-		if code != 2 || !strings.Contains(out, "grok") || !strings.Contains(out, "no unattended adapter") {
+		// Mission m-0dbd288f activated agentcli/LookupTurnAgent for "grok"
+		// (chat/open dispatch only), so resolveAutopilotAgent's refusal
+		// message changed from the generic "no unattended adapter" (an
+		// unknown-agent message, no longer true now that grok IS known) to
+		// Grok's own explicit, named exclusion -- still a refusal, still
+		// exit 2, still zero new runs.
+		if code != 2 || !strings.Contains(out, "grok") || !strings.Contains(out, "unattended/autopilot binding") {
 			t.Fatalf("GROK_EXPLICIT_ENQUEUE_REFUSES_AT_ADAPTER_GATE: code=%d out=%q", code, out)
 		}
 		reloaded, err := agents.LoadStore()
@@ -71,24 +81,46 @@ func TestGrokPreparationExplicitEnqueueRefusesBeforeQueue(t *testing.T) {
 	}
 }
 
-func TestGrokPreparationInvalidRoleFallsBackToKnownProvider(t *testing.T) {
-	// Pure existing APIs prove the earlier gate that refuted a hypothesized
-	// bindDispatchAccount -> enqueueMany exposure. No queue operation occurs.
-	if _, err := roles.Parse("grok;account=Destination"); err == nil {
-		t.Fatal("GROK_ROLE_REQUIRES_INACTIVE_AGENTCLI_LOOKUP")
+// TestGrokPreparationRoleDeclarationActiveDispatchStillRefuses. Renamed and
+// flipped (Mission m-0dbd288f, 2026-10-29): roles.Parse validates an agent
+// name against agentcli.Lookup (internal/roles/roles.go), which now knows
+// "grok" (the activation this Mission makes), so a role CAN declare it --
+// the same declarative-acceptance-now/dispatch-gated-later split
+// `commandem acp add`/`roles set` already use for codex/gemini/goose
+// (config accepts a known agent name; whether a run actually executes
+// unattended is decided downstream). The safety property that actually
+// matters is NOT "roles.Parse rejects grok" (that was never where the
+// guardrail belonged) but "resolveAutopilotAgent still refuses it at
+// dispatch" -- proven directly here, the same seam role_runtime.go's
+// resolveRunRole hands off to.
+func TestGrokPreparationRoleDeclarationActiveDispatchStillRefuses(t *testing.T) {
+	binding, err := roles.Parse("grok;account=Destination")
+	if err != nil || binding.Agent != "grok" || binding.Account != "Destination" {
+		t.Fatalf("GROK_ROLE_DECLARATION_NOW_ACCEPTED: binding=%+v err=%v", binding, err)
 	}
 	known, err := roles.Parse("codex;account=Destination")
 	if err != nil || known.Agent != "codex" || known.Account != "Destination" {
 		t.Fatalf("KNOWN_PROVIDER_ROLE_HEALTHY_OPPOSITE: %v", err)
 	}
 	cfg := registry.ProjectConfig{Roles: map[string]string{"worker": "grok;account=Destination"}}
-	binding, source := roles.Resolve(cfg, support.Preferences{}, roles.Worker)
-	if binding.Agent != "claude" || binding.Account != "" || source != "default" {
-		t.Fatalf("INVALID_GROK_ROLE_RETAINS_KNOWN_DEFAULT: agent=%q account=%q source=%q", binding.Agent, binding.Account, source)
+	resolved, source := roles.Resolve(cfg, support.Preferences{}, roles.Worker)
+	if resolved.Agent != "grok" || resolved.Account != "Destination" || source != "manifest" {
+		t.Fatalf("GROK_ROLE_RESOLUTION_NOW_HONORS_MANIFEST: agent=%q account=%q source=%q", resolved.Agent, resolved.Account, source)
+	}
+	// The actual safety net: resolveAutopilotAgent (what role_runtime.go's
+	// resolveRunRole hands this resolved binding to before any dispatch)
+	// still refuses "grok" unconditionally.
+	if _, err := resolveAutopilotAgent(resolved.Agent); err == nil {
+		t.Fatal("GROK_ROLE_RESOLVED_AGENT_MUST_STILL_REFUSE_AT_DISPATCH")
 	}
 	prefs := support.Preferences{Roles: map[string]string{"worker": "codex;account=Known"}}
 	binding, source = roles.Resolve(cfg, prefs, roles.Worker)
+	if binding.Agent != "grok" || binding.Account != "Destination" || source != "manifest" {
+		t.Fatalf("MANIFEST_ROLE_OUTRANKS_GLOBAL_OPPOSITE: agent=%q account=%q source=%q", binding.Agent, binding.Account, source)
+	}
+	cfgNoOverride := registry.ProjectConfig{}
+	binding, source = roles.Resolve(cfgNoOverride, prefs, roles.Worker)
 	if binding.Agent != "codex" || binding.Account != "Known" || source != "global" {
-		t.Fatalf("INVALID_GROK_ROLE_RETAINS_KNOWN_CONFIGURED_FALLBACK: agent=%q account=%q source=%q", binding.Agent, binding.Account, source)
+		t.Fatalf("INVALID_KNOWN_PROVIDER_GLOBAL_FALLBACK: agent=%q account=%q source=%q", binding.Agent, binding.Account, source)
 	}
 }

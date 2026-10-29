@@ -19,6 +19,25 @@ func TestResolveAutopilotAgent(t *testing.T) {
 	}
 }
 
+// TestResolveAutopilotAgentRefusesGrok pins the EXPERIMENTAL Grok Build
+// adapter's deliberate exclusion from autopilot (Mission m-0dbd288f):
+// unlike codex/gemini/antigravity/goose/local, grokACPAdmission refuses
+// EVERY unattended caller unconditionally, so autopilot must refuse before
+// even confirming (which would otherwise show the misleading "AUTO-
+// APPROVING every tool" text for a run guaranteed to fail its first turn).
+func TestResolveAutopilotAgentRefusesGrok(t *testing.T) {
+	a, err := resolveAutopilotAgent("Grok")
+	if a != nil {
+		t.Errorf("--agent grok must never return a usable TurnAgent for autopilot, got %v", a)
+	}
+	if err == nil {
+		t.Fatal("--agent grok must be refused for autopilot")
+	}
+	if !strings.Contains(err.Error(), "chat") || !strings.Contains(err.Error(), "--approve") {
+		t.Errorf("refusal should direct the user to `chat --agent grok --approve`: %v", err)
+	}
+}
+
 func TestA2ADeliveryFollowsMeasuredRoutesOnly(t *testing.T) {
 	for _, agent := range []string{"", "claude", " Claude "} {
 		if !a2aDeliveryAllowed(agent, "any-model", "any-effort") {
