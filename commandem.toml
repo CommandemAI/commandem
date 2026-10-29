@@ -24983,6 +24983,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Coalesce monitor_delta stream lines to fix CommandemMonitor.applying full-resort main-thread cost"
   status = "done"
   note = "Trigger: roadmap-stall-20261029/FINDINGS.md Mechanism 3 (CONVICTED) -- two hang samples caught CommandemMonitor.applying(_:to:) at ~87-90% of main-thread time, doing a full signal-dictionary rebuild + full stable sort on EVERY monitor_delta stream line with no backlog coalescing. Evidence: menubar/Tests/CommandemMenuBarTests/CommandemMonitorDeltaCoalescingTests.swift -- a counting probe (not timing, machine is loaded) measured 20 sequential single-delta applies costing 20 sorts/20 dict rebuilds vs 1 batched call costing 1/1. A RED check (temporarily reverting CommandemStream's coalescing) confirmed the new regression probe fails exactly as expected against the pre-fix shape, then was reverted back to the fix. Mechanism: CommandemStream.handle(line:) applied each monitor_delta line immediately and synchronously; under main-thread starvation a queued backlog paid the cost once per delta instead of once per batch. Change: CommandemMonitor.applying gained a batch overload (one dict rebuild + one sort for N deltas, chain-validated delta-by-delta, identical output to sequential single-delta folding) plus a precomputed-severity-rank sort comparator; CommandemStream now accumulates consecutive monitor_delta lines in pendingMonitorDeltas and flushes them as one batch the moment a non-monitor_delta line needs strict ordering, or at read-loop EOF (liveBuf -> flushRender idiom, mirrored from CommandemChat). Property-style test (200 random delta sequences, seeded RNG) proves byte-identical output against an independent oracle reproducing the exact pre-fix per-delta algorithm. Confidence: high for correctness (property test + oracle) and for the batching mechanism closing Mechanism 3 as measured; not independently re-measured against a live field backlog (machine-loaded dev environment, counts only)."
+
+[[mission]]
+  id = "m-ae3489bd"
+  title = "Composer quick actions"
+  status = "now"
+  note = "Owner request 2026-10-29: composer ⚡ Quick Actions menu (frequent/saved/scripts/context) via new Go verb commandem quick + Swift QuickActionsMenu.swift. Build now, soak before landing."
+  campaign = "Prove the cross-project moat"
   issue = 0
 
 [[mission]]
