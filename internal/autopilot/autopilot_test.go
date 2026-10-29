@@ -307,7 +307,7 @@ func TestRunReseedsContinuationTurns(t *testing.T) {
 	if strings.Contains(tasks[0], "[SEED]") {
 		t.Error("turn 0 (the goal) must not be re-seeded")
 	}
-	if !strings.HasPrefix(tasks[1], "[SEED]") {
+	if !strings.HasPrefix(tasks[1], "⟳ commandem automatic v1: idle_continue\n\n[SEED]") {
 		t.Errorf("turn 1 (continuation) should be re-seeded, got %q", tasks[1])
 	}
 	if strings.Contains(tasks[2], "[SEED]") {
