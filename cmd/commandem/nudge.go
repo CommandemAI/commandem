@@ -239,6 +239,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	var totalCost float64
 	sent := 0
 	runFailed := false
+	runReason := "done"
 	var runStore *agents.Store
 	var runRecord *agents.AgentRun
 	limitRule := limitpolicy.Resolved{}
@@ -427,10 +428,28 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 			fmt.Println("commandem: agent signaled done.")
 			break
 		}
-		task = "Please continue." // keep subsequent --watch turns moving
+		if watch {
+			// Only the result just returned may authorize another generated
+			// watch turn; the first requested invocation remains explicit.
+			if reason := continuationpkg.HaltReason(continuationpkg.Tail(result)); reason != "" {
+				halt := outcome
+				halt.SessionID = session
+				halt.HaltReason = reason
+				halt.Decision = "halt_waiting"
+				if reason == continuationpkg.HaltDonePhrase {
+					halt.Decision = "halt_done"
+				}
+				halt.NextTurn = nil // no further provider turn was dispatched
+				appendAutoContinueOutcome(halt)
+				runReason = reason
+				fmt.Printf("commandem: watch stopped (%s); no further automatic turn.\n", reason)
+				break
+			}
+		}
+		task = continuationpkg.AutomaticEnvelope(continuationpkg.AutomaticIdleContinue, "Please continue.") // keep subsequent --watch turns moving
 	}
 	if runRecord != nil && !runHalted(runRecord.RunID) && !runFailed {
-		runRecord.Phase, runRecord.Reason, runRecord.EndedAt = agents.Done, "done", time.Now().UTC()
+		runRecord.Phase, runRecord.Reason, runRecord.EndedAt = agents.Done, runReason, time.Now().UTC()
 		_ = runStore.PutRun(runRecord)
 	}
 	fmt.Printf("commandem: nudged %s %d turn(s), cost ~$%.4f.\n", cfg.Name, sent, totalCost)
