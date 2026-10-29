@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -165,5 +166,37 @@ func TestTopLevelVerbsAreGrouped(t *testing.T) {
 	if len(ungrouped) > 0 {
 		t.Errorf("%d top-level verb(s) not in a help group (add to verbGroupID): %s",
 			len(ungrouped), strings.Join(ungrouped, ", "))
+	}
+}
+
+// TestFlagPlaceholderIsSane guards against a pflag.UnquoteUsage footgun: it
+// treats the FIRST backtick-quoted span anywhere in a flag's usage text as
+// an intentional value placeholder (the convention `op --theater <name>`
+// relies on), and otherwise falls back to the flag's type name. A usage
+// string that happens to backtick-quote an EXAMPLE INVOCATION before any
+// deliberate placeholder (e.g. "...the mode: `tell --theater <name>
+// \"<message>\"`...") gets that whole example rendered as the placeholder
+// instead -- `-h` then shows `--theater tell --theater <name> "<message>"`,
+// a garbled, self-referential mess rather than a type or a short name.
+//
+// Found 2026-10-29 (pre-demo audit): `tell --theater` and `op --node` both
+// had this shape. The fix is either removing the backticks (falls back to
+// the type name) or moving a deliberate short placeholder like `<name>` to
+// the FRONT of the usage text, as `op --theater` already does. This test
+// pins the fix and catches any future usage string with the same mistake,
+// walking the real cobra tree so it covers every flag-registration site.
+func TestFlagPlaceholderIsSane(t *testing.T) {
+	var bad []string
+	walkCommands(newRootCmd(), func(c *cobra.Command) {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			name, _ := pflag.UnquoteUsage(f)
+			if strings.ContainsAny(name, " \t\n") {
+				bad = append(bad, fmt.Sprintf("%s --%s renders placeholder %q", c.CommandPath(), f.Name, name))
+			}
+		})
+	})
+	if len(bad) > 0 {
+		t.Errorf("%d flag(s) render a garbled (space-containing) usage placeholder -- move a deliberate `<name>`-style backtick span to the front of the usage text, or remove the backticks entirely:\n  %s",
+			len(bad), strings.Join(bad, "\n  "))
 	}
 }
