@@ -10,6 +10,15 @@ import XCTest
 // Inbox button could not exist, because the type that would back it did
 // not exist; these tests assert the GREEN state this commit establishes.
 //
+// UPDATED 2026-10-28 (owner decision, Option C from the menu-redundancy
+// audit): `.inbox` was REMOVED from `CoreStageDestination` -- its
+// tray.full icon duplicated the adjacent Notifications bell and the
+// Approvals hand.raised icon, so all three collapsed into one "Needs
+// You" destination (see NeedsYouViewTests.swift and this workbench's
+// docs/design-needs-you-view.md). The three remaining cases
+// (plan/monitor/week) and their assertions below are unchanged from the
+// original Phase-2 baseline.
+//
 // Testing doctrine followed here (coordinator instruction: "assert state/
 // controller, not AX discovery inside scrolled content"): `CoreStageButtonsBar`
 // deliberately exposes its dispatch and layout DECISIONS as plain,
@@ -26,13 +35,12 @@ final class CoreStageButtonsBarTests: XCTestCase {
         // CommandemWindow.swift's pendingWindowCommand switch
         // (CommandemWindow.swift:4050-4230) already has a case for each of
         // these strings ("roadmapBoard" -> showRoadmapBoard = true,
-        // "monitor" -> openMonitor(nil), "week" -> openWeek(), "inbox" ->
-        // showInbox = true). This pins CoreStageDestination to that
-        // existing vocabulary so the two can't silently drift.
+        // "monitor" -> openMonitor(nil), "week" -> openWeek()). This pins
+        // CoreStageDestination to that existing vocabulary so the two
+        // can't silently drift.
         XCTAssertEqual(CoreStageDestination.plan.command, "roadmapBoard")
         XCTAssertEqual(CoreStageDestination.monitor.command, "monitor")
         XCTAssertEqual(CoreStageDestination.week.command, "week")
-        XCTAssertEqual(CoreStageDestination.inbox.command, "inbox")
     }
 
     func testEveryDestinationHasAStableAccessibilityIdentifier() {
@@ -41,14 +49,16 @@ final class CoreStageButtonsBarTests: XCTestCase {
         XCTAssertEqual(CoreStageDestination.plan.accessibilityIdentifier, "commandcenter.toolbar.plan")
         XCTAssertEqual(CoreStageDestination.monitor.accessibilityIdentifier, "commandcenter.toolbar.monitor")
         XCTAssertEqual(CoreStageDestination.week.accessibilityIdentifier, "commandcenter.toolbar.week")
-        XCTAssertEqual(CoreStageDestination.inbox.accessibilityIdentifier, "commandcenter.toolbar.inbox")
     }
 
-    func testEveryDestinationIsDistinctAndCaseCountMatchesTheOwnersFourNamedStages() {
-        // Owner's "full" option named exactly these four new buttons
-        // (Plan, Monitor, Week, Inbox) beside the existing Home.
-        XCTAssertEqual(CoreStageDestination.allCases.count, 4)
-        XCTAssertEqual(Set(CoreStageDestination.allCases.map(\.command)).count, 4)
+    func testEveryDestinationIsDistinctAndCaseCountMatchesTheRemainingThreeNamedStages() {
+        // Owner's "full" option originally named FOUR new buttons (Plan,
+        // Monitor, Week, Inbox) beside the existing Home. Inbox was
+        // removed 2026-10-28 (Option C, menu-redundancy audit): it is now
+        // part of the combined "Needs You" destination, not a fourth
+        // core-stage icon. Three remain.
+        XCTAssertEqual(CoreStageDestination.allCases.count, 3)
+        XCTAssertEqual(Set(CoreStageDestination.allCases.map(\.command)).count, 3)
     }
 
     // Pressing a button in CoreStageButtonsBar.body runs `{ onSelect(destination) }`

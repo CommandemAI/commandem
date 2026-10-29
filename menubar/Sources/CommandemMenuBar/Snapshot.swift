@@ -1335,6 +1335,15 @@ enum Snapshot {
     // here are plain HStacks pushed to the ends by Spacers, not centered on
     // the real traffic-light/sidebar geometry. `make live-snapshots`
     // separately proves the real, assembled window.
+    //
+    // UPDATED 2026-10-28 (owner decision, Option C from the menu-redundancy
+    // audit): the mock now reflects the SHIPPED five-icon row (Home, the
+    // three remaining CoreStageButtonsBar destinations, "Needs You") --
+    // Inbox (tray.full) was folded into CoreStageButtonsBar's removal, the
+    // bell is now the single "Needs You" badge (approvals + inbox +
+    // notifications combined -- NeedsYouCount.badge), and the trailing
+    // group's standalone Approvals hand.raised icon is gone (its function
+    // moved into the Needs You button's Approvals tab).
     private struct CoreStageButtonsChromeMock: View {
         let windowWidth: CGFloat
         let activeID: String?
@@ -1356,9 +1365,10 @@ enum Snapshot {
 
                 Spacer(minLength: 8)
 
-                // Center group: Home, then the REAL CoreStageButtonsBar,
-                // then Notifications and the search pill -- the shipped
-                // order in CommandemWindow.titlebarCenterGroup.
+                // Center group: Home, then the REAL CoreStageButtonsBar
+                // (plan/monitor/week only, post-consolidation), then the
+                // combined Needs You icon and the search pill -- the
+                // shipped order in CommandemWindow.titlebarCenterGroup.
                 HStack(spacing: 10) {
                     Image(systemName: isActive("home") ? "house.fill" : "house")
                         .foregroundStyle(isActive("home") ? Color.accentColor : .secondary)
@@ -1368,18 +1378,19 @@ enum Snapshot {
                         windowWidth: windowWidth,
                         isActive: { isActive($0.rawValue) },
                         onSelect: { _ in }) // inert for the render; CommandemWindow wires model.pendingWindowCommand
-                    NotificationBadgeIcon(count: 3, active: isActive("notifications"))
-                        .foregroundStyle(isActive("notifications") ? Color.accentColor : .secondary)
-                        .help("Notifications: everything that needs you in one ranked stream")
+                    NotificationBadgeIcon(count: 3, active: isActive("needsyou"))
+                        .foregroundStyle(isActive("needsyou") ? Color.accentColor : .secondary)
+                        .help("Needs You: approvals, the review inbox, and notification history in one ranked stream")
                     TitlebarPalettePill(action: {})
                 }
 
                 Spacer(minLength: 8)
 
-                // Trailing group mock (approvals / usage / settings gear /
-                // overflow ellipsis -- CommandemWindow.swift:2986-3096).
+                // Trailing group mock (usage / settings gear / overflow
+                // ellipsis -- CommandemWindow.swift:2986-3096). The
+                // standalone Approvals hand.raised icon that used to lead
+                // this group is gone (Option C).
                 HStack(spacing: 14) {
-                    Image(systemName: "hand.raised")
                     Image(systemName: "chart.bar")
                     Image(systemName: "gearshape")
                     Image(systemName: "ellipsis.circle")
@@ -4411,6 +4422,17 @@ enum Snapshot {
         ]
         shot("27-approvals-diff", into: dir, size: CGSize(width: 480, height: 380)) {
             ApprovalsInboxView(model: m)
+        }
+
+        // Needs You combined view (owner decision 2026-10-28, Option C --
+        // see docs/design-needs-you-view.md): the ONE destination
+        // replacing the former separate Inbox/Notifications/Approvals
+        // titlebar entries. Reuses the SAME pendingApprovals fixture set
+        // above the Approvals tab opens to by default when approvals are
+        // pending (NeedsYouTab.defaultTab).
+        trace("27b-needsyou-combined")
+        shot("27b-needsyou-combined", into: dir, size: CGSize(width: 640, height: 520)) {
+            NeedsYouView(model: m, initialTab: .approvals)
         }
 
         // Review & Merge cockpit with one branch auto-expanded -- the shape

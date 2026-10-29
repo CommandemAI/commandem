@@ -523,14 +523,24 @@ struct CommandemWindowView: View {
     @State private var replayCompareRunID: String?
     @State private var contextOwner: String?
     @State private var contextTurn: Int?
-    // The unified notification center (phase 138) is hosted as a SUPER-PANE
-    // over the panes (like Home/Settings), not a modal sheet.
-    @State private var notifCenterActive = false
+    // NeedsYouView (owner decision 2026-10-28, Option C) replaces the
+    // former three independent surfaces -- the Notifications super-pane
+    // (the old `notifCenterActive`), the Approvals sheet (the old
+    // `showApprovals`), and the Inbox sheet (the old `showInbox`) -- with
+    // ONE super-pane over the panes (like Home/Settings), hosting all
+    // three as tabs. See docs/design-needs-you-view.md in this workbench
+    // for the affordance ledger (what each old surface offered and where
+    // it lives now).
+    @State private var needsYouActive = false
+    @State private var needsYouTab: NeedsYouTab = .approvals
     private var notificationCount: Int {
         model.notificationCount
     }
-    @State private var showApprovals = false
-    @State private var showInbox = false
+    // needsYouBadgeCount: the ONE titlebar/overflow-menu/Home badge number
+    // (NeedsYouCount.badge's doc comment has the full trigger/mechanism).
+    private var needsYouBadgeCount: Int {
+        NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.reviewTotal)
+    }
     @State private var showReviews = false
     @State private var initialReviewID: String?
     @State private var showRoadmapBoard = false
@@ -1036,9 +1046,11 @@ struct CommandemWindowView: View {
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
             Button("") { moveSelection(-1) }.keyboardShortcut(prevB.keyEquivalent, modifiers: prevB.modifiers)
             Button("") { moveSelection(1) }.keyboardShortcut(nextB.keyEquivalent, modifiers: nextB.modifiers)
-            // Notification center (phase 138), rebindable via the keybindings
-            // registry (default ⌘⇧B). Read from prefs like the other bindings.
-            Button("") { openNotificationCenter() }
+            // Needs You (formerly "Notification center", phase 138),
+            // rebindable via the keybindings registry (default ⌘⇧B). Opens
+            // to the Notifications tab, matching the shortcut's prior
+            // behavior exactly. Read from prefs like the other bindings.
+            Button("") { openNeedsYou(.notifications) }
                 .keyboardShortcut(notifB.keyEquivalent, modifiers: notifB.modifiers)
             // Every static palette command and detail tab is independently
             // assignable. Unassigned commands emit no hidden Button, so they
@@ -1083,7 +1095,7 @@ struct CommandemWindowView: View {
     private var paletteCommands: [PaletteCommand] {
         [
             PaletteCommand(title: "Overview") { selectProjectFromUser(nil) },
-            PaletteCommand(title: "Notifications (everything that needs you)") { openNotificationCenter() },
+            PaletteCommand(title: "Notifications (everything that needs you)") { openNeedsYou(.notifications) },
             PaletteCommand(title: "Week (weekly review)") { openWeek() },
             PaletteCommand(title: "Peer review workspace") {
                 initialReviewID = nil
@@ -1126,8 +1138,8 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "All Settings") { showSettingsPane() },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
-            PaletteCommand(title: "Tool approvals") { showApprovals = true },
-            PaletteCommand(title: "Review inbox") { showInbox = true },
+            PaletteCommand(title: "Tool approvals") { openNeedsYou(.approvals) },
+            PaletteCommand(title: "Review inbox") { openNeedsYou(.inbox) },
             PaletteCommand(title: "Run receipts") { openReceipts() },
             PaletteCommand(title: "Add project…") { showingAdd = true },
             PaletteCommand(title: "Save current view…") {
@@ -1761,11 +1773,12 @@ struct CommandemWindowView: View {
                    AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
                    AnyHashable(homeActive), AnyHashable(selectMode)]
         key.append(contentsOf: Self.titlebarNotificationKey(
-            count: notificationCount, active: notifCenterActive))
+            count: needsYouBadgeCount, active: needsYouActive))
         key.append(contentsOf: [
             AnyHashable(sidebarActivity.rawValue),
             AnyHashable(roadmapCompanionProject != nil),
             AnyHashable(model.pendingApprovals.count),
+            AnyHashable(model.reviewTotal ?? -1),
             AnyHashable(hostAccentName), AnyHashable(hostThemeGen),
             AnyHashable(savedViews.revision),
             AnyHashable(showSavedViews),
@@ -2273,7 +2286,7 @@ struct CommandemWindowView: View {
                      onHealth: { openMonitor(.projects) },
                      onMonitor: { openMonitor(nil) },
                      onBoard: { showRoadmapBoard = true },
-                     onReviewQueue: { showInbox = true })
+                     onReviewQueue: { openNeedsYou(.inbox) })
     }
 
     // homeSuperPane is the command center as an elevated SUPER-PANE over the
@@ -2350,43 +2363,31 @@ struct CommandemWindowView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    // notificationCenterSuperPane presents the unified notification center
-    // (phase 138) as an elevated pane over the detail, the SAME host pattern as
-    // Home/Settings -- one ranked, inline-actionable stream of everything that
-    // needs you (approvals, plans, runs, PRs, attention, fleet, update-ready,
-    // blocked actions). Opening a project from a row closes the pane. Esc / the ×
-    // / the bell dismiss.
-    @ViewBuilder private var notificationCenterSuperPane: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                NotificationBadgeIcon(count: notificationCount, active: true)
-                    .foregroundStyle(Color.accentColor)
-                Text("Notifications").font(.headline)
-                Spacer()
-                Button {
-                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
-                .help("Close notifications (Esc)")
-            }
-            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-            Divider()
-            NotificationCenterView(
-                model: model,
-                onOpenProject: { proj in
-                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
-                    model.navigateFromNotification(to: proj, currentSelection: selection)
-                },
-                onOpenReview: { project, number in
-                    initialReviewID = "\(project)#\(number)"
-                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
-                    showReviews = true
-                })
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    // needsYouSuperPane presents the unified "Needs You" destination (owner
+    // decision 2026-10-28, Option C -- see docs/design-needs-you-view.md)
+    // as an elevated pane over the detail, the SAME host pattern as
+    // Home/Settings -- replacing the former dedicated Notifications
+    // super-pane plus the standalone Approvals/Inbox sheets with ONE
+    // tabbed pane: Approvals (rich ApprovalCard + keyboard flow), Inbox
+    // (the keyboard-driven work queue), Notifications (history + dismiss/
+    // preference machinery, unchanged). Opening a project from a row
+    // closes the pane. Esc / the xmark dismiss.
+    @ViewBuilder private var needsYouSuperPane: some View {
+        NeedsYouView(
+            model: model,
+            initialTab: needsYouTab,
+            onOpenProject: { proj in
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
+                model.navigateFromNotification(to: proj, currentSelection: selection)
+            },
+            onOpenReview: { project, number in
+                initialReviewID = "\(project)#\(number)"
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
+                showReviews = true
+            },
+            onClose: {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
+            })
         .themedSurface(.surface, fallback: .regularMaterial)
         .overlay(alignment: .leading) {
             Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
@@ -2505,7 +2506,7 @@ struct CommandemWindowView: View {
             selected: GuidedAppTestDriverSlice.identity(name: selection),
             resolved: GuidedAppTestDriverSlice.identity(name: resolved?.name, directory: resolved?.workingDir),
             home: homeActive, week: weekActive, settings: settingsActive,
-            notifications: notifCenterActive,
+            notifications: needsYouActive,
             projectsSidebar: sidebarActivity == .projects,
             sidebarExpanded: !sidebarCollapsed, primaryTab: state?.tab.rawValue,
             addSheet: showingAdd, guidedSheet: showGuidedNew,
@@ -2561,7 +2562,7 @@ struct CommandemWindowView: View {
         homeActive = false
         weekActive = false
         settingsActive = false
-        notifCenterActive = false
+        needsYouActive = false
         openSidebarActivity(.projects)
         guard let delivery, let completionRequest else { return }
         // Cache miss resolves existing primary-tab precedence; cached state
@@ -2594,7 +2595,7 @@ struct CommandemWindowView: View {
         model.cancelCreatedProjectOpen()
         weekActive = false
         settingsActive = false
-        notifCenterActive = false
+        needsYouActive = false
         if let inlet { model.pendingInletMode = inlet }
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
     }
@@ -2603,7 +2604,7 @@ struct CommandemWindowView: View {
         model.cancelCreatedProjectOpen()
         weekActive = false
         homeActive = false
-        notifCenterActive = false
+        needsYouActive = false
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
     }
 
@@ -2611,18 +2612,27 @@ struct CommandemWindowView: View {
         model.cancelCreatedProjectOpen()
         homeActive = false
         settingsActive = false
-        notifCenterActive = false
+        needsYouActive = false
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = true }
     }
 
-    // openNotificationCenter shows the center super-pane, closing the sibling
-    // super-panes first so only one is up at a time.
-    private func openNotificationCenter() {
+    // openNeedsYou shows the unified "Needs You" super-pane (owner decision
+    // 2026-10-28, Option C -- replaces the former separate
+    // openNotificationCenter/showApprovals/showInbox entry points), closing
+    // the sibling super-panes first so only one is up at a time. A nil tab
+    // resolves via NeedsYouTab.defaultTab (approvals first, per the design
+    // brief), matching every caller that used to just flip one of the three
+    // old booleans without choosing a tab explicitly.
+    private func openNeedsYou(_ tab: NeedsYouTab? = nil) {
         model.cancelCreatedProjectOpen()
         weekActive = false
         homeActive = false
         settingsActive = false
-        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = true }
+        needsYouTab = tab ?? NeedsYouTab.defaultTab(
+            pendingApprovals: model.pendingApprovals.count,
+            reviewTotal: model.reviewTotal,
+            notificationCount: model.notificationCount)
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = true }
     }
 
     private func openReceipts(filter: String = "") {
@@ -2988,20 +2998,12 @@ struct CommandemWindowView: View {
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
         HStack(spacing: 14) {
-            Button { showApprovals = true } label: {
-                Image(systemName: "hand.raised")
-                    .overlay(alignment: .topTrailing) {
-                        if model.pendingApprovals.count > 0 {
-                            Text("\(model.pendingApprovals.count)")
-                                .font(.system(.caption2, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 3).padding(.vertical, 1)
-                                .background(StatusPalette.bad, in: Capsule())
-                                .offset(x: 8, y: -7)
-                        }
-                    }
-            }
-            .help("Pending tool approvals across all chats")
+            // The standalone hand.raised Approvals button that used to live
+            // here was removed (owner decision 2026-10-28, Option C):
+            // approvals are reachable via the "Needs You" icon's Approvals
+            // tab (center group), which is where its badge count now lives
+            // too (NeedsYouCount.badge folds pendingApprovals in). See
+            // docs/design-needs-you-view.md's affordance ledger.
             Button { showUsage = true } label: {
                 Image(systemName: "chart.bar")
             }
@@ -3036,8 +3038,8 @@ struct CommandemWindowView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .help("Configure profiles, Loadouts, Security, and app settings")
             Menu {
-                Button { openNotificationCenter() } label: {
-                    Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
+                Button { openNeedsYou() } label: {
+                    Label("Needs You (approvals, inbox, notifications)", systemImage: "bell.badge")
                 }
                 Button { openWeek() } label: { Text("Week (weekly review)") }
                 Button { showRoadmapBoard = true } label: { Label("Plan", systemImage: "rectangle.3.group") }
@@ -3076,8 +3078,11 @@ struct CommandemWindowView: View {
                 Button { showAllGraph = true } label: {
                     Text(ProductWorkspace.matrix.title)
                 }
-                Button { showApprovals = true } label: { Label("Tool approvals", systemImage: "checkmark.shield") }
-                Button { showInbox = true } label: { Text("Review inbox") }
+                // "Tool approvals" (checkmark.shield) was a duplicate of
+                // the "Needs You" row above -- removed (owner decision
+                // 2026-10-28, Option C). "Review inbox" stays as a direct
+                // one-tap route to the Inbox tab.
+                Button { openNeedsYou(.inbox) } label: { Text("Review inbox") }
                 Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
@@ -3152,7 +3157,7 @@ struct CommandemWindowView: View {
             // panes (sidebar stays). Right beside the search pill; tinted
             // when it's up. Cmd-Shift-H.
             Button {
-                notifCenterActive = false
+                needsYouActive = false
                 model.cancelCreatedProjectOpen()
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
             } label: {
@@ -3163,14 +3168,17 @@ struct CommandemWindowView: View {
             .accessibilityIdentifier("commandcenter.toolbar.home")
             .keyboardShortcut("h", modifiers: [.command, .shift])
             .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
-            // Core-stage buttons (Plan/Monitor/Week/Inbox): one tap to the
-            // four destinations the owner named, beside Home. Active-tint
-            // mirrors each destination's own backing @State -- showRoadmapBoard/
-            // showMonitor/showInbox are plain sheet-presentation bools that
-            // stay true for the sheet's whole lifetime, and weekActive is
-            // the super-pane bool Home/Settings/Notifications already use,
-            // so the SAME color-tint convention works for all four with no
-            // new state. windowWidth is a plain, cheap NSApp.keyWindow read
+            // Core-stage buttons (Plan/Monitor/Week): one tap to the three
+            // remaining named stages beside Home -- Inbox was removed from
+            // this set (owner decision 2026-10-28, Option C): it is now
+            // the "Needs You" button immediately to the right, not a
+            // fourth core-stage icon. Active-tint mirrors each
+            // destination's own backing @State -- showRoadmapBoard/
+            // showMonitor are plain sheet-presentation bools that stay
+            // true for the sheet's whole lifetime, and weekActive is the
+            // super-pane bool Home/Settings/Needs-You already use, so the
+            // SAME color-tint convention works for all three with no new
+            // state. windowWidth is a plain, cheap NSApp.keyWindow read
             // (see CoreStageButtonsBar's own doc comment for the narrow-
             // width/multi-window/resize-staleness caveats this implies).
             CoreStageButtonsBar(
@@ -3180,29 +3188,37 @@ struct CommandemWindowView: View {
                     case .plan: showRoadmapBoard
                     case .monitor: showMonitor
                     case .week: weekActive
-                    case .inbox: showInbox
                     }
                 },
                 onSelect: { destination in model.pendingWindowCommand = destination.command })
-            // Notification center (phase 138): one ranked stream of
-            // everything that needs you. Tinted when up; the rebindable
-            // shortcut lives in the hidden accelerator group.
+            // Needs You (owner decision 2026-10-28, Option C): ONE icon +
+            // ONE badge replacing the former separate Inbox (tray.full),
+            // Notifications (bell), and Approvals (hand.raised) titlebar
+            // icons -- see docs/design-needs-you-view.md. Tinted when up;
+            // the rebindable Cmd-Shift-B shortcut lives in the hidden
+            // accelerator group and opens straight to the Notifications tab
+            // (its prior exact behavior).
             Button {
-                if notifCenterActive {
-                    withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { notifCenterActive = false }
+                if needsYouActive {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { needsYouActive = false }
                 } else {
-                    openNotificationCenter()
+                    openNeedsYou()
                 }
             } label: {
                 NotificationBadgeIcon(
-                    count: notificationCount,
-                    active: notifCenterActive)
+                    count: needsYouBadgeCount,
+                    active: needsYouActive)
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(notifCenterActive ? Color.accentColor : .secondary)
-            .help("Notifications: everything that needs you in one ranked, inline-actionable stream. Cmd-Shift-B")
+            .foregroundStyle(needsYouActive ? Color.accentColor : .secondary)
+            .accessibilityIdentifier("commandcenter.toolbar.needsyou")
+            .help("Needs You: approvals, the review inbox, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
             .contextMenu {
-                Button("Open Notifications") { openNotificationCenter() }
+                Button("Open Needs You") { openNeedsYou() }
+                Button("Approvals") { openNeedsYou(.approvals) }
+                Button("Inbox") { openNeedsYou(.inbox) }
+                Button("Notifications") { openNeedsYou(.notifications) }
+                Divider()
                 Button("Clear Board Notifications") {
                     Task { await model.clearAllBoardMessages(surface: "menu") }
                 }
@@ -3596,7 +3612,7 @@ struct CommandemWindowView: View {
                     },
                     onOpenApprovals: {
                         showMonitor = false
-                        showApprovals = true
+                        openNeedsYou(.approvals)
                     },
                     onOpenReceipt: { runID in
                         showMonitor = false
@@ -3613,12 +3629,6 @@ struct CommandemWindowView: View {
 			.sheet(isPresented: $showAutomations) {
 				AutomationsView(model: model)
 			}
-            .sheet(isPresented: $showApprovals) {
-                ApprovalsInboxView(model: model)
-            }
-            .sheet(isPresented: $showInbox) {
-                InboxView(model: model, onOpenProject: { selectProjectFromUser($0) })
-            }
             .sheet(isPresented: $showReviews) {
                 ReviewsDialog(model: model, initialReviewID: initialReviewID)
             }
@@ -3713,7 +3723,7 @@ struct CommandemWindowView: View {
                 available: { project, secondary, delta in gestureProjectAvailable(project, secondary: secondary, delta: delta) },
                 step: { project, secondary, delta in gestureStepProject(project, secondary: secondary, delta: delta) }))
             .background(DesktopMiddleGestureWindowGate(
-                blocked: homeActive || settingsActive || notifCenterActive || weekActive))
+                blocked: homeActive || settingsActive || needsYouActive || weekActive))
             .alert("Remove \(removeTarget ?? "") from commandem?",
                    isPresented: Binding(get: { removeTarget != nil },
                                         set: { if !$0 { removeTarget = nil } })) {
@@ -3849,10 +3859,12 @@ struct CommandemWindowView: View {
                 }
                 .overlay {
                     if settingsActive { settingsSuperPane }
-                    // Notification center super-pane (phase 138). Folded into this
-                    // EXISTING overlay closure (NOT a new .overlay modifier) so
-                    // CommandemWindow.body does not grow past the type-check ceiling.
-                    if notifCenterActive { notificationCenterSuperPane }
+                    // Needs You super-pane (owner decision 2026-10-28,
+                    // Option C; formerly the Notifications-only super-pane,
+                    // phase 138). Folded into this EXISTING overlay closure
+                    // (NOT a new .overlay modifier) so CommandemWindow.body
+                    // does not grow past the type-check ceiling.
+                    if needsYouActive { needsYouSuperPane }
                     if weekActive { weekSuperPane }
                     // Recent-project switcher HUD (phase 165). Folded into this
                     // EXISTING overlay closure rather than added as a new
@@ -4203,8 +4215,17 @@ struct CommandemWindowView: View {
                 model.pendingContextOwner = nil
                 model.pendingContextTurn = nil
             case "activity": showActivity = true
-            case "approvals": showApprovals = true
-            case "inbox": showInbox = true
+            // "approvals" / "inbox" / "notifications" are the STABLE,
+            // pre-existing pendingWindowCommand strings every call site
+            // across the app (CommandemApp.swift's native-notification
+            // click-through and app menu, DockMenu.swift, HomeCommandCenter
+            // widget taps, KeyBindings.swift's user-assignable palette
+            // commands) already dispatches -- unchanged by this
+            // consolidation. Only the HANDLING changed: all three now open
+            // the ONE "Needs You" super-pane at the matching tab instead of
+            // three separate surfaces (owner decision 2026-10-28, Option C).
+            case "approvals": openNeedsYou(.approvals)
+            case "inbox": openNeedsYou(.inbox)
             case "reviews": initialReviewID = nil; showReviews = true
             case "reviewMerge": showBranchReview = true
             case "gitRollup": showGitRollup = true
@@ -4241,7 +4262,7 @@ struct CommandemWindowView: View {
                 showSettingsPane()
             case ConfigurationDestination.allSettings.windowCommand, "settings":
                 showSettingsPane()
-            case "notifications": openNotificationCenter()
+            case "notifications": openNeedsYou(.notifications)
             case "week": openWeek()
             case "missionControl": openHome()
             case "home": openHome()

@@ -6,8 +6,12 @@ final class HomeWidgetLayoutTests: XCTestCase {
         let legacy = HomeLayout(items: HomeWidgetRegistry.all.prefix(9).map { .init(id: $0.id) })
         let migrated = legacy.normalized()
         XCTAssertTrue(HomeWidgetRegistry.all.prefix(9).allSatisfy(\.defaultVisible))
+        // "approvals" was removed from the registry 2026-10-28 (Option C,
+        // menu-redundancy audit), so the first 9 registry entries now
+        // include "inbox" itself (previously the 10th) -- it is no longer
+        // part of the appended tail below.
         XCTAssertEqual(Array(migrated.items.dropFirst(9)), [
-            .init(id: "inbox"), .init(id: "nextaction"), .init(id: "stalled", visible: false),
+            .init(id: "nextaction"), .init(id: "stalled", visible: false),
             .init(id: "repos", visible: false), .init(id: "reminders", visible: false),
             // machine/monitors/spend default on since 2026-10-20 (owner decision).
             .init(id: "machine"), .init(id: "monitors"), .init(id: "spend")
@@ -83,7 +87,11 @@ final class HomeWidgetLayoutTests: XCTestCase {
     func testRoundTripAndMountedOrder() {
         var layout = HomeLayout().normalized()
         layout.toggle("committee")
-        layout.move("flow", by: -6)
+        // "flow" sits at registry index 5 (fleet, committee, chats,
+        // messages, memory, flow, ...) since "approvals" was removed from
+        // the registry 2026-10-28 (Option C, menu-redundancy audit) --
+        // it was index 6 before. -5 (not -6) moves it to the front.
+        layout.move("flow", by: -5)
         layout.resize("fleet", to: .wide)
         let decoded = HomeLayout(encoded: layout.encoded).normalized()
         XCTAssertEqual(decoded, layout)
@@ -91,8 +99,10 @@ final class HomeWidgetLayoutTests: XCTestCase {
         XCTAssertEqual(decoded.items.first { $0.id == "fleet" }?.size, .wide)
         // machine/monitors/spend default ON since 2026-10-20 and sit at the
         // tail of registry order (unmoved); stalled/repos/reminders stay
-        // default-hidden.
-        XCTAssertEqual(decoded.mounted().map(\.id), ["flow", "fleet", "approvals", "chats", "messages", "memory",
+        // default-hidden. "approvals" was removed from the registry
+        // 2026-10-28 (Option C, menu-redundancy audit) -- its function
+        // merged into the "inbox" widget, renamed "Needs You".
+        XCTAssertEqual(decoded.mounted().map(\.id), ["flow", "fleet", "chats", "messages", "memory",
                                                      "branches", "usage", "inbox", "nextaction",
                                                      "machine", "monitors", "spend"])
         for item in layout.items where item.visible { layout.toggle(item.id) }
@@ -110,7 +120,8 @@ final class HomeWidgetLayoutTests: XCTestCase {
         XCTAssertEqual(Array(migrated.items.prefix(4).map(\.id)), ["inbox", "nextaction", "branches", "fleet"])
         // machine/monitors/spend default ON since 2026-10-20, appended at the
         // registry tail like the other not-explicitly-ordered widgets.
-        XCTAssertEqual(migrated.mounted().map(\.id), ["inbox", "nextaction", "fleet", "committee", "approvals",
+        // "approvals" was removed from the registry 2026-10-28 (Option C).
+        XCTAssertEqual(migrated.mounted().map(\.id), ["inbox", "nextaction", "fleet", "committee",
                                                        "chats", "messages", "flow", "usage",
                                                        "machine", "monitors", "spend"])
         XCTAssertEqual(HomeLayout.migrate(legacyOrder: "").items.prefix(2).map(\.id), ["inbox", "nextaction"])
@@ -200,9 +211,11 @@ final class HomeWidgetLayoutTests: XCTestCase {
     func testNativeMoveOffsetsAndMalformedEncoding() {
         var layout = HomeLayout().normalized()
         layout.move(from: IndexSet([0, 2]), to: layout.items.count)
-        XCTAssertEqual(layout.items.suffix(2).map(\.id), ["fleet", "approvals"])
+        // Registry index 2 is "chats" now that "approvals" was removed
+        // from the registry 2026-10-28 (Option C, menu-redundancy audit).
+        XCTAssertEqual(layout.items.suffix(2).map(\.id), ["fleet", "chats"])
         layout.move(from: IndexSet([layout.items.count - 2, layout.items.count - 1]), to: 0)
-        XCTAssertEqual(layout.items.prefix(2).map(\.id), ["fleet", "approvals"])
+        XCTAssertEqual(layout.items.prefix(2).map(\.id), ["fleet", "chats"])
         XCTAssertEqual(HomeLayout(encoded: "fleet:yes:wide,chats:true:huge,bad").normalized(), HomeLayout().normalized())
     }
 }

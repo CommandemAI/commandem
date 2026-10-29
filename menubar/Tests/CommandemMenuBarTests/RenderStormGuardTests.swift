@@ -231,11 +231,16 @@ final class RenderStormGuardTests: XCTestCase {
     // fails at one offender, and a budgeted file fails the moment its count
     // GROWS. When you fix some, lower the budget -- never raise it.
     private static let symbolInMenuDebtBudget: [String: Int] = [
-        // 34: the ellipsis OVERFLOW menu's icons (Stack-split / Guide /
-        // Keyboard-shortcuts) -- a cold, click-built menu (not a hot render
-        // path), where the icons aid scanning. Recorded as fixed debt so it
-        // can't silently regrow; the guard fires again at 37.
-        "CommandemWindow.swift": 34,
+        // 33 (was 34): the ellipsis OVERFLOW menu's icons (Stack-split /
+        // Guide / Keyboard-shortcuts) -- a cold, click-built menu (not a
+        // hot render path), where the icons aid scanning. Lowered 2026-10-28
+        // (owner decision, Option C from the menu-redundancy audit): the
+        // overflow menu's duplicate "Tool approvals" row (its own
+        // systemImage: "checkmark.shield") was removed outright rather than
+        // merely re-labeled, so the ratchet's downward half applies.
+        // Recorded as fixed debt so it can't silently regrow; the guard
+        // fires again at 36.
+        "CommandemWindow.swift": 33,
         "CommandemApp.swift": 2,
         "RoadmapBoardView.swift": 2,
     ]

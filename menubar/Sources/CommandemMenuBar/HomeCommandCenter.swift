@@ -1117,7 +1117,15 @@ struct HomeFleetFeed: View {
         )
         case "fleet": fleetSection
         case "committee": CommitteeAuditPanel(model: model)
-        case "approvals": if !approvals.isEmpty { approvalsSection }
+        // "approvals" was a standalone widget case; removed 2026-10-28
+        // (owner decision, Option C from the menu-redundancy audit --
+        // see docs/design-needs-you-view.md). Its rich Allow/Deny/Always
+        // card is still reachable (one tap further) via the "Needs You"
+        // titlebar icon's Approvals tab; the "inbox" widget's own
+        // document rendering already shows approval rows with Allow/Deny.
+        // The Cmd-Shift-A/Cmd-Return/Cmd-Delete keyboard flow below
+        // (`approvalShortcuts`) is unaffected -- it acts on the live
+        // model data, not on this now-removed card.
         case "chats": liveChatsSection
         case "messages": if !boardMessages.isEmpty { messagesSection }
         case "memory": if !lessons.isEmpty { memorySection }
@@ -1452,50 +1460,17 @@ struct HomeFleetFeed: View {
         model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
     }
 
-    private var approvalsSection: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            // Section icons are chrome, not status (review C2): spending the
-            // warn/good hues decoratively dilutes the same hues in the stat
-            // digits an inch above. The header carries the honest COUNT --
-            // seven pending used to render identically to six (S5).
-            HStack(spacing: 6) {
-                Image(systemName: "hand.raised").foregroundStyle(.secondary)
-                Text("Approvals").font(.subheadline.weight(.semibold))
-                Text("\(approvals.count)").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-            }
-            ForEach(approvals.prefix(10)) { a in
-                MissionApprovalRow(approval: a, onDecide: { allow in
-                    CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow,
-                                                  source: "home")
-                    // Optimistic hide (approvals is now stream-derived + not
-                    // directly mutable); the stream drops it within a tick and
-                    // pollFast prunes the id.
-                    answeredApprovals.insert(a.id)
-                    model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
-                }, onAlways: { scope, pattern in
-                    // The pattern arrives FROM the row: what the menu showed
-                    // is byte-for-byte what gets written (review C1). The
-                    // row derives it from the gate's registry entry.
-                    var args = ["policy", "add", "allow", pattern]
-                    if scope == "project" { args.append(a.project) }
-                    model.runCaptured(args, path: model.commandemPath,
-                                      success: "Always allowing \"\(pattern)\"",
-                                      failure: "Policy write failed")
-                    CommandemDispatch.approveTool(commandemPath: model.commandemPath,
-                                                  id: a.id, allow: true, source: "home")
-                    answeredApprovals.insert(a.id)
-                }, focused: a.id == focusedApprovalID, density: effectiveDensity).equatable()
-            }
-            if approvals.count > 6 {
-                Button("+\(approvals.count - 6) more in the approval inbox") {
-                    model.pendingWindowCommand = "approvals"
-                }
-                .buttonStyle(.plain)
-                .font(.caption).foregroundStyle(Color.accentColor)
-            }
-        }
-    }
+    // approvalsSection (the standalone "Approvals" Home card: MissionApprovalRow
+    // with Allow/Deny/Always + keyboard focus) was REMOVED 2026-10-28 (owner
+    // decision, Option C from the menu-redundancy audit -- see
+    // docs/design-needs-you-view.md's affordance ledger). It duplicated the
+    // "inbox" widget's own approval-kind rows and the standalone Approvals
+    // titlebar icon, both also removed/merged that day. Its rich row is
+    // still one tap away via the "Needs You" icon's Approvals tab
+    // (ApprovalsInboxView -> ApprovalCard), which keeps the Allow/Deny/
+    // Always actions and the keyboard flow `decideFocused`/
+    // `approvalShortcuts` above still drive (acting on live model data,
+    // not on this removed card).
 
     // The fleet-wide message board: what's flowing BETWEEN projects (the
     // cross-view the positioning thesis is built on). A short flat list (prefix

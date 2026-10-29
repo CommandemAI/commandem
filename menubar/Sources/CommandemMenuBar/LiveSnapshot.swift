@@ -1495,14 +1495,27 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "agentBuilderLiveClose"
             await settle(0.4)
 
-            // Notification center super-pane (phase 138): the unified ranked
-            // stream, driven open through the SAME production command the menu +
-            // toolbar bell fire, so the capture eyeballs the real assembled pane
-            // (rows + inline actions) over the panes -- the window-level
-            // structural verification the off-screen 43 case cannot give.
+            // Needs You super-pane (owner decision 2026-10-28, Option C --
+            // replaces the former dedicated Notifications super-pane plus
+            // the standalone Approvals/Inbox sheets): driven open through
+            // the SAME production command the menu + toolbar icon fire, so
+            // the capture eyeballs the real assembled pane (header, tab
+            // bar, rows + inline actions) over the panes -- the
+            // window-level structural verification the off-screen 27b case
+            // cannot give.
             model.pendingWindowCommand = "notifications"
             await settle(1.2) // super-pane transition + first inbox fetch
             capture("live-09-notification-center")
+
+            // The SAME pane, opened via the "approvals" entry point --
+            // proves every former separate destination (the overflow
+            // menu, the native-notification click-through in
+            // CommandemApp.swift, Home's glance tile) lands on the ONE
+            // consolidated pane, pre-selected to its Approvals tab,
+            // instead of a separate sheet.
+            model.pendingWindowCommand = "approvals"
+            await settle(1.0)
+            capture("live-09b-needsyou-approvals")
 
             // Settings super-pane + each tab. Opening settings closes the notif
             // center (the command cases are mutually exclusive). Cycling the
