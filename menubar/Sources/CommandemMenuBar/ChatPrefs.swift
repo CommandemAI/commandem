@@ -568,6 +568,24 @@ enum ChatUnsentPrefs {
         let images: [String]
         let wire: String?
         let roadmapRef: String?
+        let automaticReason: ChatAutomaticReason?
+
+        init(text: String, images: [String], wire: String?, roadmapRef: String?,
+             automaticReason: ChatAutomaticReason? = nil) {
+            self.text = text; self.images = images; self.wire = wire
+            self.roadmapRef = roadmapRef; self.automaticReason = automaticReason
+        }
+        private enum CodingKeys: String, CodingKey { case text, images, wire, roadmapRef, automaticReason }
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            text = try values.decode(String.self, forKey: .text)
+            images = try values.decode([String].self, forKey: .images)
+            wire = try values.decodeIfPresent(String.self, forKey: .wire)
+            roadmapRef = try values.decodeIfPresent(String.self, forKey: .roadmapRef)
+            // Future reasons must not discard an otherwise valid saved queue.
+            let raw = try? values.decode(String.self, forKey: .automaticReason)
+            automaticReason = raw.flatMap(ChatAutomaticReason.init(rawValue:))
+        }
     }
     struct Snapshot: Codable, Equatable {
         var pendingResend: Item?

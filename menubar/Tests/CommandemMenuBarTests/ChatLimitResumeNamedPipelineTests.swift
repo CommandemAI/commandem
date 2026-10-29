@@ -240,7 +240,7 @@ final class ChatLimitResumeNamedPipelineTests: XCTestCase {
             let bytes = try Data(contentsOf: fixture.output)
             XCTAssertEqual(bytes.split(separator: 0x0A).count, 1)
             let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-            XCTAssertEqual(payload["text"] as? String, NamedAnnounceWatch.composed(original))
+            XCTAssertEqual(payload["text"] as? String, "⟳ commandem automatic v1: quota_resume\n\n" + NamedAnnounceWatch.composed(original))
             let terminalBytes = try Data(contentsOf: recordURL)
             let terminal = try JSONDecoder().decode(NamedAnnounceRecord.self, from: terminalBytes)
             XCTAssertEqual(terminal.outcome, .delivered)

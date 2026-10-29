@@ -284,7 +284,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        let base = "\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
+        let base = "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
         let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source
         // Fold the copy-confirmation state into the key ONLY for messages that
@@ -494,6 +494,9 @@ enum TranscriptDoc {
 
         default: // user / assistant bubbles -> role-labeled document turns
             let isUser = m.role == "user"
+            let presentation = ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
+                historical: m.historical, text: m.text)
+            let displayText = presentation.body
             // A carried CONTEXT SUMMARY is injected plumbing, not a real turn:
             // on resume, claude prepends a multi-thousand-char summary as a
             // role=user message. Rendered as an ordinary user bubble it filled
@@ -534,7 +537,7 @@ enum TranscriptDoc {
                     ]))
                 break
             }
-            let name = isUser ? "You" : style.agentName
+            let name = isUser ? (presentation.caption ?? "You") : style.agentName
             let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
             // Parity with ChatMessageRow: user turns sit on the TRAILING edge
             // in a solid pref-colored bubble with white text; assistant turns
@@ -546,7 +549,7 @@ enum TranscriptDoc {
             // problem the carried-summary path above already dodges. Over a
             // threshold it gets a subtle treatment (style.longUserStyle);
             // `document` also LEFT-aligns it (a shared document, not a bubble).
-            let isLongUser = isUser && m.text.count > 500
+            let isLongUser = isUser && displayText.count > 500
             let align: NSTextAlignment =
                 (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
                 : (isUser ? .right : .natural)
@@ -567,8 +570,8 @@ enum TranscriptDoc {
             // only -- no layout-structure change.
             let headerPara = para(before: grouped ? 8 : 16, spacing: 7, align: align)
             let header = NSMutableAttributedString()
-            if !grouped {
-                if style.showSender {
+            if !grouped || (isUser && presentation.caption != nil) {
+                if style.showSender || (isUser && presentation.caption != nil) {
                     // A tinted dot as the role marker -- the avatar the old
                     // rows never had, at the cost of one glyph.
                     header.append(NSAttributedString(string: "\u{25CF} ", attributes: [
@@ -584,7 +587,7 @@ enum TranscriptDoc {
                     ]))
                 }
                 if style.showStamp, !ts.isEmpty {
-                    header.append(NSAttributedString(string: style.showSender ? "  " + ts : ts,
+                    header.append(NSAttributedString(string: header.length > 0 ? "  " + ts : ts,
                                                      attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
                         .foregroundColor: NSColor.tertiaryLabelColor,
@@ -609,8 +612,8 @@ enum TranscriptDoc {
             }
             // contentFold contract: settled content past the fold renders the
             // folded preview plus a named elision (no expand affordance here).
-            let folded = ChatMessageRow.shouldFold(m.text) && !expandedBody
-            let shown = folded ? ChatMessageRow.foldedPreview(m.text) : m.text
+            let folded = ChatMessageRow.shouldFold(displayText) && !expandedBody
+            let shown = folded ? ChatMessageRow.foldedPreview(displayText) : displayText
             // Build the body separately so the bubble + alignment can be
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
@@ -1835,7 +1838,9 @@ enum TranscriptDoc {
                                   _ m: CommandemChat.ChatMessage) -> Bool {
         let roles: Set<String> = ["user", "assistant"]
         guard roles.contains(prev.role), roles.contains(m.role),
-              prev.role == m.role, !m.steering, !prev.steering else { return false }
+              prev.role == m.role, !m.steering, !prev.steering,
+              ChatAutomaticReason.presentation(role: prev.role, known: prev.automaticReason, historical: prev.historical, text: prev.text).caption == nil,
+              ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason, historical: m.historical, text: m.text).caption == nil else { return false }
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
     }
 

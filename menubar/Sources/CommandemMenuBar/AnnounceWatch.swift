@@ -240,7 +240,7 @@ enum AnnounceWatch {
         let text = composed(rec, availableAgents: availableAgents)
         switch result.outcome {
         case .delivered:
-            for chat in running { chat.send(text) }
+            for chat in running { chat.send(text, automaticReason: .operatorNote) }
             sink?("delivered:\(rec.project)")
         case .drafted:
             // chat(for:) creates the registry-owned instance if absent; the

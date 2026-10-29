@@ -1990,7 +1990,7 @@ struct ChatPaneView: View {
             // the banner offers a manual retry. retryFlaggedOnFallback() is
             // a no-op if we're already on the fallback, so it can't loop.
             guard newValue != nil, switchOnFlag, chatAgent == "claude" else { return }
-            retryFlaggedOnFallback()
+            retryFlaggedOnFallback(automaticReason: .providerRetry)
         }
         // A model/effort change mid-session is DEFERRED to the next send
         // (no instant restart + history replay). The flagged-retry flow

@@ -740,6 +740,7 @@ final class CommandemChat {
         var seedInjected: Bool = false     // a carried summary rode along
         var resumedSession: String? = nil  // we reattached to this transcript
         var detail: String? = nil          // claude's own wording, if any
+        var automaticReason: ChatAutomaticReason? = nil
 
         /// A refusal that reproduces on every retry usually has one of these
         /// two causes; with neither, the user's own text is the suspect.
@@ -749,7 +750,10 @@ final class CommandemChat {
     // reaches `ready` -- used by the model-switch flow, which restarts the
     // proxy on the fallback model and then re-asks. Internal (not
     // @Published): only the ready handler reads it.
-    var pendingResend: String? = nil
+    var pendingResend: String? = nil {
+        didSet { pendingResendAutomaticReason = nil }
+    }
+    var pendingResendAutomaticReason: ChatAutomaticReason? = nil
     var pendingResendRoadmapRef: String? = nil
     private var pendingTierResend = false
     private var pendingTierWire: String?
@@ -765,6 +769,7 @@ final class CommandemChat {
         let text: String; let images: [String]; let wire: String?
         let roadmapRef: String?; let force: Bool
         var privacyOwnerGeneration: Int? = nil
+        var automaticReason: ChatAutomaticReason? = nil
     }
     private var tierSuperSession = false
     private var tierSessions: [String: String] = [:]
@@ -821,6 +826,7 @@ final class CommandemChat {
         let path: String
         let gen: Int
         var privacyOwnerGeneration: Int? = nil
+        var automaticReason: ChatAutomaticReason? = nil
     }
 
     // QUOTA HOLD (owner report 2026-09-14: "you've hit your session limit"
@@ -929,6 +935,7 @@ final class CommandemChat {
         let images: [String]
         let wire: String?
         let roadmapRef: String?
+        var automaticReason: ChatAutomaticReason? = nil
     }
     struct HeldBurstMerge: Equatable {
         let ids: [UUID]
@@ -1018,9 +1025,9 @@ final class CommandemChat {
     }
     /// send() entry (not the tier-routed re-entry): mint or keep the carry
     /// and emit `eligible` once per turn.
-    private func beginTurnEvidence(auto: Bool) {
+    private func beginTurnEvidence(auto: Bool, automaticReason: ChatAutomaticReason? = nil) {
         if turnEvidenceCarry == nil {
-            let source = auto ? "auto_continue" : (pendingEvidenceSource ?? "composer")
+            let source = automaticReason?.rawValue ?? (auto ? "auto_continue" : (pendingEvidenceSource ?? "composer"))
             pendingEvidenceSource = nil
             turnEvidenceCarry = TurnEvidence(id: UUID().uuidString, attempt: 1, source: source)
         }
@@ -1136,6 +1143,7 @@ final class CommandemChat {
         guard heldSends.map(\.id) == preview.ids else { return false }
         let ids = Set(preview.ids)
         heldSends.removeAll()
+        pendingHeldDispatchAutomaticReason = nil
         messages.removeAll { ids.contains($0.id) }
         return true
     }
@@ -1192,7 +1200,10 @@ final class CommandemChat {
     }
     // Set by an agent switch or a release that had to respawn the proxy:
     // dispatch the held messages once the new session reports `ready`.
-    private var pendingHeldDispatch = false
+    private var pendingHeldDispatch = false {
+        didSet { if !pendingHeldDispatch { pendingHeldDispatchAutomaticReason = nil } }
+    }
+    @ObservationIgnored private var pendingHeldDispatchAutomaticReason: ChatAutomaticReason?
 
     // A queued composer DRAFT (not a send): another surface -- the roadmap's
     // "work on this in chat" buttons, say -- tees an action up in the composer
@@ -1876,6 +1887,7 @@ final class CommandemChat {
         // or restore hidden wire/continuation text into the composer.
         var originalPlainText: String? = nil
         var hadImages = false
+        var automaticReason: ChatAutomaticReason? = nil
 
         // Neutral-vs-alarm tool-failure styling (CLAUDE.md's 2026-10-13
         // evidence note): of ~120 failed shell tool calls observed in one
@@ -3205,7 +3217,7 @@ final class CommandemChat {
                                     decisionSource: decisionSource, replyLen: replyLen,
                                     evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
-                self.send(custom, auto: true)
+                self.send(custom, auto: true, automaticReason: .idleContinue)
             } else {
                 let kind = forcedKind ?? ContinuationPrompt.compose(
                     goal: goal, lastAssistant: tail).kind
@@ -3218,7 +3230,7 @@ final class CommandemChat {
                                     decision: decision, decisionSource: decisionSource,
                                     replyLen: replyLen, evaluatedAfterIdle: true)
                 self.awaitingAutoResult = true
-                self.send(text, auto: true)
+                self.send(text, auto: true, automaticReason: .idleContinue)
             }
         }
         idleNudgeItem = item
@@ -3232,17 +3244,17 @@ final class CommandemChat {
     // asynchronous results are generation-checked so a stopped/replaced chat
     // cannot be restarted by a stale estimate.
     private func routeTierTurn(_ text: String, images: [String], wire: String?,
-                               roadmapRef: String?, force: Bool, privacyOwnerGeneration: Int?) {
+                               roadmapRef: String?, force: Bool, privacyOwnerGeneration: Int?, automaticReason: ChatAutomaticReason?) {
         guard let args = lastStartArgs, let path = args.commandemPath else {
             // No routing context: deliver on the current provider rather
             // than discarding the message (was a bare `return`).
             send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
             return
         }
         guard !tierRoutingPending else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
-                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration))
+                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason))
             return
         }
         // An "ask"-mode decision is outstanding (the countdown banner is
@@ -3255,7 +3267,7 @@ final class CommandemChat {
         // confirm/keep-super/cancel all drain this queue once they resolve.
         guard pendingDemotionContext == nil else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
-                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration))
+                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason))
             return
         }
         // A private session cannot hop to another provider/session behind the
@@ -3263,7 +3275,7 @@ final class CommandemChat {
         // Incognito stays in the one verified adapter it started with.
         guard !args.privacyMode.usesEphemeralRetention else {
             send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
             return
         }
         tierRoutingPending = true
@@ -3273,7 +3285,7 @@ final class CommandemChat {
             defer { self.finishTierRouting() }
             let settings = await CommandemExec.capture(commandemPath: path, ["roles", "--json", args.project])
             guard self.generation == gen else {
-                self.carryAcrossRestart(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                self.carryAcrossRestart(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
                 return
             }
             guard settings.ok, let data = settings.output.data(using: .utf8),
@@ -3281,7 +3293,7 @@ final class CommandemChat {
                   let superRow = roles.roles.first(where: { $0.role == "super" }),
                   let worker = roles.roles.first(where: { $0.role == "worker" }) else {
                 self.send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
                 return
             }
             let isSuper = args.agent == superRow.agent && (ChatTierRouting.sameModel(args.model, superRow.model) || ChatTierRouting.sameModel(self.sessionModel, superRow.model))
@@ -3300,7 +3312,7 @@ final class CommandemChat {
             } else if self.tierSuperSession && floor != "off" {
                 let estimate = await CommandemExec.capture(commandemPath: path, ["complexity", "--json", "--", draft])
                 guard self.generation == gen else {
-                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
                     return
                 }
                 if estimate.ok, let bytes = estimate.output.data(using: .utf8),
@@ -3315,7 +3327,7 @@ final class CommandemChat {
                     commandemPath: path, ["complexity", "--json", "--", priorUser])
                 guard self.generation == gen else {
                     self.carryAcrossRestart(draft, images: images, wire: wire,
-                                            roadmapRef: roadmapRef, force: force)
+                                            roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
                     return
                 }
                 if prior.ok, let bytes = prior.output.data(using: .utf8),
@@ -3333,7 +3345,7 @@ final class CommandemChat {
             let targetRole = ChatTierRouting.decide(model: self.tierSuperSession ? "super" : "current", tier: tier, floor: floor, draft: draft)
             guard !self.busy, targetRole == "super" || targetRole == "worker" else {
                 self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
                 return
             }
             // roles.demotion_mode handling: only relevant when the floor
@@ -3348,7 +3360,7 @@ final class CommandemChat {
                     await self.finishTierDecision(role: "super", draft: draft, images: images, wire: wire,
                                                    roadmapRef: roadmapRef, force: force, tier: tier,
                                                    superRow: superRow, worker: worker, args: args,
-                                                   path: path, gen: gen, recordEscalateOnSuper: false, privacyOwnerGeneration: privacyOwnerGeneration)
+                                                   path: path, gen: gen, recordEscalateOnSuper: false, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
                     return
                 case "ask":
                     let seconds = min(30, max(3, roles.demotion_countdown_seconds ?? 8))
@@ -3359,7 +3371,7 @@ final class CommandemChat {
                         countdownSeconds: seconds)
                     self.pendingDemotionContext = DemotionContext(
                         draft: draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
-                        tier: tier, superRow: superRow, worker: worker, args: args, path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration)
+                        tier: tier, superRow: superRow, worker: worker, args: args, path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
                     return
                 default:
                     break  // "auto" (default): immediate demoted send, unchanged below.
@@ -3369,7 +3381,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: targetRole, draft: draft, images: images, wire: wire,
                                            roadmapRef: roadmapRef, force: force, tier: tier,
                                            superRow: superRow, worker: worker, args: args, path: path,
-                                           gen: gen, recordEscalateOnSuper: recordEscalate, privacyOwnerGeneration: privacyOwnerGeneration)
+                                           gen: gen, recordEscalateOnSuper: recordEscalate, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
         }
     }
 
@@ -3386,11 +3398,12 @@ final class CommandemChat {
                                      superRow: RolesSettingsPayload.RoleBinding,
                                      worker: RolesSettingsPayload.RoleBinding,
                                      args: StartArgs, path: String, gen: Int,
-                                     recordEscalateOnSuper: Bool, privacyOwnerGeneration: Int? = nil) async {
+                                     recordEscalateOnSuper: Bool, privacyOwnerGeneration: Int? = nil,
+                                     automaticReason: ChatAutomaticReason? = nil) async {
         if recordEscalateOnSuper, role == "super" {
             _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "escalate", args.project])
             guard self.generation == gen else {
-                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
                 return
             }
         }
@@ -3398,7 +3411,7 @@ final class CommandemChat {
         if role == "worker" {
             _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "demote", args.project])
             guard self.generation == gen else {
-                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
                 return
             }
             self.tierDemotionText = "Answered by \(ChatTierRouting.modelLabel(agent: worker.agent, model: worker.model)). Re-ask on \(ChatTierRouting.modelLabel(agent: superRow.agent, model: superRow.model))."
@@ -3406,7 +3419,7 @@ final class CommandemChat {
             self.tierReaskContext = DemotionContext(draft: draft, images: images, wire: wire,
                                                      roadmapRef: roadmapRef, force: force, tier: tier,
                                                      superRow: superRow, worker: worker, args: args,
-                                                     path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration)
+                                                     path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
         } else {
             self.tierDemotionText = nil
             self.tierDemotionDraft = nil
@@ -3418,7 +3431,7 @@ final class CommandemChat {
             targetEffort: target.effort, liveModelSwitch: self.supportsLiveModelSwitch)
         if plan == .none {
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
             return
         }
         // Audit writes above suspend the main actor. Recheck immediately
@@ -3428,7 +3441,7 @@ final class CommandemChat {
             self.tierDemotionDraft = nil
             self.tierReaskContext = nil
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
             return
         }
         let fromLabel = "\(args.agent)/\(args.model.isEmpty ? "default" : args.model)@\(args.effort.isEmpty ? "default" : args.effort)"
@@ -3440,19 +3453,19 @@ final class CommandemChat {
         if case .liveModel(let liveModel) = plan {
             let switched = await self.liveSwitchModel(liveModel)
             guard self.generation == gen else {
-                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
                 return
             }
             ChatTrace.note("TIER-LIVE-SWITCH \(self.traceProject) role=\(role) from=\(fromLabel) to=\(toLabel) ok=\(switched)")
             if switched {
                 self.applyLiveModelSwitch(liveModel)
                 self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
                 return
             }
             guard !self.busy else {
                 self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
                 return
             }
         }
@@ -3478,10 +3491,11 @@ final class CommandemChat {
             self.tierDemotionDraft = nil
             self.tierReaskContext = nil
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration)
+                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
             return
         }
         self.pendingResend = draft
+        self.pendingResendAutomaticReason = automaticReason
         self.pendingResendRoadmapRef = roadmapRef
         self.pendingTierResend = true
         self.pendingTierWire = wire
@@ -3523,7 +3537,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: "worker", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
                                            roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
                                            superRow: ctx.superRow, worker: ctx.worker, args: ctx.args,
-                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: false, privacyOwnerGeneration: ctx.privacyOwnerGeneration)
+                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: false, privacyOwnerGeneration: ctx.privacyOwnerGeneration, automaticReason: ctx.automaticReason)
         }
     }
 
@@ -3539,7 +3553,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: "super", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
                                            roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
                                            superRow: ctx.superRow, worker: ctx.worker, args: ctx.args,
-                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: true, privacyOwnerGeneration: ctx.privacyOwnerGeneration)
+                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: true, privacyOwnerGeneration: ctx.privacyOwnerGeneration, automaticReason: ctx.automaticReason)
         }
     }
 
@@ -3604,7 +3618,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: "super", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
                                            roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
                                            superRow: ctx.superRow, worker: ctx.worker, args: liveArgs,
-                                           path: ctx.path, gen: gen, recordEscalateOnSuper: true)
+                                           path: ctx.path, gen: gen, recordEscalateOnSuper: true, automaticReason: ctx.automaticReason)
         }
     }
 
@@ -3636,7 +3650,7 @@ final class CommandemChat {
         while !tierRoutingPending, !tierRouteQueue.isEmpty {
             let next = tierRouteQueue.removeFirst()
             send(next.text, images: next.images, wire: next.wire, roadmapRef: next.roadmapRef, force: next.force,
-                 privacyOwnerGeneration: next.privacyOwnerGeneration)
+                 privacyOwnerGeneration: next.privacyOwnerGeneration, automaticReason: next.automaticReason)
         }
     }
 
@@ -3645,14 +3659,15 @@ final class CommandemChat {
     /// new session's `ready` drain -- the same slot a model switch uses --
     /// instead of discarding it (the old `guard ... else { return }`).
     private func carryAcrossRestart(_ text: String, images: [String], wire: String?,
-                                    roadmapRef: String?, force: Bool) {
+                                    roadmapRef: String?, force: Bool, automaticReason: ChatAutomaticReason? = nil) {
         ChatTrace.note("TIER-ROUTE-CARRIED \(traceProject) (restart during routing; delivered on ready)")
         guard pendingResend == nil else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
-                                                 roadmapRef: roadmapRef, force: force))
+                                                 roadmapRef: roadmapRef, force: force, automaticReason: automaticReason))
             return
         }
         pendingResend = text
+        pendingResendAutomaticReason = automaticReason
         pendingResendRoadmapRef = roadmapRef
         pendingTierResend = true
         pendingTierWire = wire
@@ -3683,16 +3698,16 @@ final class CommandemChat {
             && (matrixBridgeWrite?.phase != .armed || matrixBridgeDestinationMatches())
     }
 
-    func sendNamedAnnounce(_ text: String,
+    func sendNamedAnnounce(_ text: String, automaticReason: ChatAutomaticReason = .operatorNote,
                            completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         guard canAcceptNamedAnnounce else { completion(false); return }
-        beginTurnEvidence(auto: false)
-        send(text, wire: text, tierRouted: true, transportReceipt: completion)
+        beginTurnEvidence(auto: false, automaticReason: automaticReason)
+        send(text, wire: text, tierRouted: true, automaticReason: automaticReason, transportReceipt: completion)
     }
 
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false,
-              privacyOwnerGeneration: Int? = nil,
+              privacyOwnerGeneration: Int? = nil, automaticReason: ChatAutomaticReason? = nil,
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil) {
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
@@ -3705,14 +3720,14 @@ final class CommandemChat {
             limitResumeControlsAutomaticReset = false
             awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
         }
-        if !tierRouted { beginTurnEvidence(auto: auto) }  // evidence only
+        if !tierRouted { beginTurnEvidence(auto: auto, automaticReason: automaticReason) }  // evidence only
         if !tierRouted && !auto {
             let sent = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !sent.isEmpty { resolveSuggestionSeed(against: sent) }
         }
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
             routeTierTurn(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
-                          privacyOwnerGeneration: privacyOwnerGeneration)
+                          privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
             return
         }
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
@@ -3728,7 +3743,7 @@ final class CommandemChat {
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let privacyOwner = !auto && privacyOwnerClientGeneration == generation && privacyOwnerGeneration == generation
-        let originalPlainText = !auto && (privacyOwnerClientGeneration != generation || privacyOwner) ? trimmed : nil
+        let originalPlainText = !auto && automaticReason == nil && (privacyOwnerClientGeneration != generation || privacyOwner) ? trimmed : nil
         // The bytes to claude: `wire` when a summon rewrote the prompt, else the
         // displayed text. Empty-guard uses the DISPLAY (a summon's display is
         // always non-empty), so a normal send is unchanged.
@@ -3747,12 +3762,12 @@ final class CommandemChat {
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
         if quotaHold != nil && !force {
-            let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
-                                      : "\(trimmed)  🖼 \(images.count)", queued: true,
+            let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
+                                      : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
                                       originalPlainText: originalPlainText,
-                                      hadImages: !auto && !images.isEmpty)
+                                      hadImages: !auto && !images.isEmpty, automaticReason: automaticReason)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
-                                      roadmapRef: roadmapRef))
+                                      roadmapRef: roadmapRef, automaticReason: automaticReason))
             messages.append(message)
             adoptTurnEvidence(message.id)
             noteHeld(message.id)
@@ -3771,11 +3786,11 @@ final class CommandemChat {
             // The process can exit after named preflight. Never turn an
             // addressed delivery attempt into a reconnect or a held resend.
             if transportReceipt != nil { return }
-            let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
-                                      : "\(trimmed)  🖼 \(images.count)", queued: true,
-                                      originalPlainText: trimmed, hadImages: !images.isEmpty)
+            let message = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(images.isEmpty ? trimmed
+                                      : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
+                                      originalPlainText: originalPlainText, hadImages: !images.isEmpty, automaticReason: automaticReason)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
-                                      roadmapRef: roadmapRef))
+                                      roadmapRef: roadmapRef, automaticReason: automaticReason))
             messages.append(message)
             noteTurnQueued(adoptTurnEvidence(message.id), outcome: "respawn")
             ChatTrace.note("RESPAWN-ON-SEND \(traceProject) held=\(heldSends.count)")
@@ -3783,6 +3798,7 @@ final class CommandemChat {
             // in flight: a spawned-but-not-ready proxy already counts as
             // running and takes the normal stdin path below.
             pendingHeldDispatch = true
+            pendingHeldDispatchAutomaticReason = nil
             start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                   resume: sessionID, model: args.model, effort: args.effort,
                   agent: args.agent, account: args.account,
@@ -3829,10 +3845,11 @@ final class CommandemChat {
         // promotes the matching correction; unsupported/task-shaped sends
         // retain the proxy's one-next-turn-per-completion treatment.
         let wasBusy = busy
-        let bubble = ChatMessage(role: "user", text: label, queued: wasBusy,
+        let bubble = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(label, reason: automaticReason), queued: wasBusy,
                                  originalPlainText: originalPlainText,
-                                 hadImages: !auto && !images.isEmpty)
-        let providerRequestText = auto ? wireText : beginMatrixBridgeWrite(wireText, turnID: bubble.id)
+                                 hadImages: !auto && !images.isEmpty, automaticReason: automaticReason)
+        let requestText = auto ? wireText : beginMatrixBridgeWrite(wireText, turnID: bubble.id)
+        let providerRequestText = ChatAutomaticReason.envelope(requestText, reason: automaticReason)
         let writeGeneration = generation
         messages.append(bubble)
         if wasBusy { noteTurnQueued(adoptTurnEvidence(bubble.id), outcome: "busy") } else { adoptTurnEvidence(bubble.id) }
@@ -3846,7 +3863,7 @@ final class CommandemChat {
             payload["privacy_origin"] = privacyOwner ? "owner" : "automatic"
             payload["privacy_message_id"] = bubble.id.uuidString
         }
-        if providerRequestText == trimmed,
+        if requestText == trimmed,
            let control = codexSteeringControl(busy: wasBusy, auto: auto, text: trimmed,
                                               images: images, wire: wire, roadmapRef: roadmapRef,
                                               messageID: bubble.id) {
@@ -4354,12 +4371,12 @@ final class CommandemChat {
         guard let key = unsentStorageKey else { return }
         let held = heldSends.map {
             ChatUnsentPrefs.Item(text: $0.text, images: $0.images, wire: $0.wire,
-                                 roadmapRef: $0.roadmapRef)
+                                 roadmapRef: $0.roadmapRef, automaticReason: $0.automaticReason)
         }
         var resend: ChatUnsentPrefs.Item?
         if let r = pendingResend, !r.isEmpty {
             resend = ChatUnsentPrefs.Item(text: r, images: pendingImages, wire: nil,
-                                          roadmapRef: pendingResendRoadmapRef)
+                                          roadmapRef: pendingResendRoadmapRef, automaticReason: pendingResendAutomaticReason)
         }
         var snap = ChatUnsentPrefs.Snapshot(pendingResend: resend, held: held)
         if !held.isEmpty, let h = quotaHold, let at = h.resetsAt {
@@ -4402,7 +4419,8 @@ final class CommandemChat {
                                   resetsAt: at, hits: 1, startedAt: now,
                                   sendAtReset: snap.holdSendAtReset ?? ChatLifecyclePrefs.sendAtReset)
             for item in items {
-                send(item.text, images: item.images, wire: item.wire, roadmapRef: item.roadmapRef)
+                send(item.text, images: item.images, wire: item.wire, roadmapRef: item.roadmapRef,
+                     automaticReason: item.automaticReason ?? .restoredMessage)
             }
             scheduleHoldRelease()
             ChatTrace.note("UNSENT-RESTORED \(traceProject) n=\(items.count) as=hold resetsAt=\(ISO8601DateFormatter().string(from: at))")
@@ -4413,7 +4431,7 @@ final class CommandemChat {
         case .autoResend:
             for item in items {
                 send(item.text, images: item.images, wire: item.wire,
-                     roadmapRef: item.roadmapRef, force: true)
+                     roadmapRef: item.roadmapRef, force: true, automaticReason: item.automaticReason ?? .restoredMessage)
             }
         case .chip:
             restoredUnsent = items
@@ -4429,7 +4447,7 @@ final class CommandemChat {
         restoredUnsent = []
         for item in items {
             send(item.text, images: item.images, wire: item.wire,
-                 roadmapRef: item.roadmapRef, force: true)
+                 roadmapRef: item.roadmapRef, force: true, automaticReason: item.automaticReason)
         }
     }
 
@@ -4823,10 +4841,11 @@ final class CommandemChat {
     /// user message is the authoritative retry payload.
     @discardableResult
     func prepareModelCapacityRetry() -> Bool {
-        guard let prompt = messages.last(where: { $0.role == "user" && !$0.queued })?.text,
-              !prompt.isEmpty else { return false }
+        guard let message = messages.last(where: { $0.role == "user" && !$0.queued }),
+              !message.text.isEmpty else { return false }
         lastError = nil
-        pendingResend = prompt
+        pendingResend = ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+        pendingResendAutomaticReason = message.automaticReason
         pendingResendRoadmapRef = nil
         return true
     }
@@ -4836,7 +4855,9 @@ final class CommandemChat {
         if let active = activeEvidenceBubble { noteHeld(active) }
         let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
         for q in queued { noteHeld(q.id) }
-        heldSends = queued.map { HeldSend(id: $0.id, text: $0.text, images: [], wire: nil, roadmapRef: nil) } + heldSends
+        heldSends = queued.map { HeldSend(id: $0.id,
+            text: ChatAutomaticReason.payloadBody($0.text, known: $0.automaticReason),
+            images: [], wire: nil, roadmapRef: nil, automaticReason: $0.automaticReason) } + heldSends
         // Tear the proxy down so its stdin queue dies with it; the session
         // itself persists on disk and resumes by id at release.
         if process != nil {
@@ -4902,7 +4923,7 @@ final class CommandemChat {
         if limitResumeControlsAutomaticReset && heldSends.isEmpty { return }
         guard let cur = quotaHold else { return }
         if cur.sendAtReset || (cur.midTurn && heldSends.isEmpty) {
-            releaseQuotaHold(dispatch: true)
+            releaseQuotaHold(dispatch: true, automaticReason: .quotaResume)
         } else {
             quotaHold = nil
             let n = heldSends.count
@@ -4927,7 +4948,9 @@ final class CommandemChat {
     // the CLI autopilot fix (dispatch_account.go's withQuotaWait) -- the
     // task is already in the session's history, so this sends a
     // continuation, never the original prompt again.
-    func releaseQuotaHold(dispatch: Bool) {
+    func releaseQuotaHold(dispatch: Bool, automaticReason: ChatAutomaticReason? = nil) {
+        // An explicit manual release/dismiss supersedes an earlier automatic trigger.
+        pendingHeldDispatchAutomaticReason = nil
         if !limitResumeInternalLifecycle {
             cancelLimitResume()
             limitResumeControlsAutomaticReset = false
@@ -4939,9 +4962,10 @@ final class CommandemChat {
         guard dispatch else { return }
         if !heldSends.isEmpty {
             if process?.isRunning == true {
-                dispatchHeldSends()
+                dispatchHeldSends(automaticReason: automaticReason)
             } else if let args = lastStartArgs {
                 pendingHeldDispatch = true
+                pendingHeldDispatchAutomaticReason = automaticReason
                 start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                       resume: sessionID, model: args.model, effort: args.effort,
                       agent: args.agent, account: args.account,
@@ -4963,9 +4987,10 @@ final class CommandemChat {
         }
         messages.append(ChatMessage(role: "system", text: "Limit reset -- resuming the reply that was cut off."))
         if process?.isRunning == true {
-            send(CommandemChat.autoContinuePrompt)
+            send(CommandemChat.autoContinuePrompt, automaticReason: .quotaResume)
         } else {
             pendingResend = CommandemChat.autoContinuePrompt
+            pendingResendAutomaticReason = .quotaResume
             start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                   resume: sessionID, model: args.model, effort: args.effort,
                   agent: args.agent, account: args.account,
@@ -4982,10 +5007,11 @@ final class CommandemChat {
         holdReleaseItem?.cancel(); holdReleaseItem = nil
         quotaHold = nil
         notice = nil
+        pendingHeldDispatchAutomaticReason = nil
         pendingHeldDispatch = !heldSends.isEmpty
     }
 
-    private func dispatchHeldSends() {
+    private func dispatchHeldSends(automaticReason: ChatAutomaticReason? = nil) {
         commitLive()
         let batch = heldSends
         heldSends = []
@@ -4998,7 +5024,8 @@ final class CommandemChat {
         }
         for h in batch {
             carryTurnEvidenceForRetry(from: h.id)
-            send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true)
+            send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true,
+                 automaticReason: automaticReason ?? h.automaticReason)
         }
     }
 
@@ -5452,6 +5479,7 @@ final class CommandemChat {
             // ready -- carrying any images that were attached to it.
             if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation,
                let resend = pendingResend, !resend.isEmpty {
+                let automaticReason = pendingResendAutomaticReason
                 pendingResend = nil
                 let roadmapRef = pendingResendRoadmapRef
                 pendingResendRoadmapRef = nil
@@ -5462,11 +5490,12 @@ final class CommandemChat {
                 let routedWire = pendingTierWire
                 pendingTierWire = nil
                 send(resend, images: imgs, wire: routedWire, roadmapRef: roadmapRef,
-                     tierRouted: routed)
+                     tierRouted: routed, automaticReason: automaticReason)
             }
             if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation, pendingHeldDispatch {
+                let automaticReason = pendingHeldDispatchAutomaticReason
                 pendingHeldDispatch = false
-                dispatchHeldSends()
+                dispatchHeldSends(automaticReason: automaticReason)
             }
             // A prior quit may have persisted unsent/held text for this
             // exact pane+agent (mission m-1066c30f); this session is now
@@ -5763,8 +5792,12 @@ final class CommandemChat {
             // flagged prompt (the last user message) so the view can offer
             // -- or auto-trigger -- a retry on a different model.
             if ev.flagged == true {
-                let lastUser = messages.last(where: { $0.role == "user" })?.text ?? ""
-                flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal")
+                let lastUserMessage = messages.last(where: { $0.role == "user" })
+                let lastUser = lastUserMessage.map {
+                    ChatAutomaticReason.payloadBody($0.text, known: $0.automaticReason)
+                } ?? ""
+                flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal",
+                    automaticReason: messages.last(where: { $0.role == "user" })?.automaticReason)
             }
             let completedAssistant = Self.completedAssistantMessage(in: messages)
             completeAutoOutcome(toolUses: turnToolUses)
@@ -5815,14 +5848,18 @@ final class CommandemChat {
             // enrich (or create) the flag banner with it so the user gets
             // named next steps instead of a wall. Arrives alongside the
             // result/error, which handles the turn-terminal bookkeeping.
-            let lastUser = messages.last(where: { $0.role == "user" })?.text ?? ""
+            let lastUserMessage = messages.last(where: { $0.role == "user" })
+            let lastUser = lastUserMessage.map {
+                ChatAutomaticReason.payloadBody($0.text, known: $0.automaticReason)
+            } ?? ""
             flaggedTurn = FlaggedTurn(
                 text: flaggedTurn?.text.isEmpty == false ? flaggedTurn!.text : lastUser,
                 reason: ev.stopReason ?? "refusal",
                 diagnosticPath: ev.refusalPath,
                 seedInjected: ev.seedInjected ?? false,
                 resumedSession: ev.resumed,
-                detail: ev.message)
+                detail: ev.message,
+                automaticReason: flaggedTurn?.automaticReason ?? messages.last(where: { $0.role == "user" })?.automaticReason)
             // A refusal is not an ordinary error: the banner IS the surface.
             // Leaving lastError set too would show the raw API text under it.
             lastError = nil
@@ -5841,17 +5878,17 @@ final class CommandemChat {
                 break
             }
             let raw = ev.message ?? "chat error"
-            if ChatCapacityError.isContextOverflow(raw),
+            if ChatCapacityError.isContextOverflow(raw), busy,
                contextOverflowRetries < Self.maxContextOverflowRetries,
-               let args = lastStartArgs {
+               let args = lastStartArgs,
+               let retryMessage = messages.last(where: { $0.role == "user" && !$0.queued }),
+               !retryMessage.text.isEmpty {
                 // See contextOverflowRetries' doc comment above: retry ONCE via
                 // a full respawn with noSeed, so the retry is guaranteed lean
                 // rather than luckily lean (what happened live pre-fix, when a
                 // plain resend only worked because the server-side seed
                 // hand-off had already been drained by the failed attempt).
                 contextOverflowRetries += 1
-                let resendText = messages.last(where: { $0.role == "user" && !$0.queued })?.text
-                let retryText = (resendText?.isEmpty == false) ? resendText! : Self.autoContinuePrompt
                 loading = false
                 streamingBuf = ""; thinkingBuf = ""; flushRender()
                 busy = false
@@ -5859,7 +5896,8 @@ final class CommandemChat {
                 clearSteering()
                 messages.append(ChatMessage(role: "system",
                     text: "This reply's context was too large to send. Retrying once with the invisible resume context trimmed."))
-                pendingResend = retryText
+                pendingResend = ChatAutomaticReason.payloadBody(retryMessage.text, known: retryMessage.automaticReason)
+                pendingResendAutomaticReason = .contextRetry
                 if process != nil { stop() }
                 start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                       resume: sessionID, model: args.model, effort: args.effort,

@@ -298,7 +298,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
                        reset.timeIntervalSince1970, accuracy: 0.001, "the hold comes back")
         XCTAssertEqual(after.quotaHold?.sendAtReset, true, "and keeps the send-at-reset choice")
         XCTAssertEqual(after.heldCount, 2, "both messages are held again, not sent")
-        XCTAssertEqual(after.messages.filter { $0.queued }.map(\.text), ["held one", "held two"])
+        XCTAssertEqual(after.messages.filter { $0.queued }.map(\.text), ["⟳ commandem automatic v1: restored_message\n\nheld one", "⟳ commandem automatic v1: restored_message\n\nheld two"])
         XCTAssertNotNil(ChatUnsentPrefs.load(for: key)?.holdResetsAt,
                         "still held, so a second relaunch restores them again")
     }

@@ -1,7 +1,23 @@
+import AppKit
+import CryptoKit
+import SwiftUI
 import Darwin
 import Foundation
 import XCTest
 @testable import CommandemMenuBar
+
+/// Owned capture backing surface; the transparent production text view paints above it.
+@MainActor
+private final class AutomaticReasonCaptureCanvas: NSView {
+    override var isOpaque: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            dirtyRect.fill()
+        }
+    }
+}
 
 /// Untreated production start/hello/ready/stdin; no provider or pending-flag mirror.
 @MainActor
@@ -161,15 +177,15 @@ final class ChatIdleRestartProductionBaselineTests: XCTestCase {
         SECONDS=0
         printf '%s\\n' '{"event":"ready"}'
         count=0
-        while [ "$SECONDS" -lt 6 ]; do
-          remaining=$((6 - SECONDS))
+        while [ "$SECONDS" -lt 7 ]; do
+          remaining=$((7 - SECONDS))
           line=''
           if IFS= read -r -t "$remaining" line; then
             printf '%s\\n' "$line" >> "$root/frames.jsonl"
             count=$((count + 1))
           else
             [ -z "$line" ] || { printf '%s\\n' partial > "$root/termination"; exit 21; }
-            [ "$SECONDS" -ge 6 ] || { printf '%s\\n' early-eof > "$root/termination"; exit 22; }
+            [ "$SECONDS" -ge 7 ] || { printf '%s\\n' early-eof > "$root/termination"; exit 22; }
             break
           fi
         done
@@ -193,7 +209,7 @@ final class ChatIdleRestartProductionBaselineTests: XCTestCase {
         }
     }
 
-    private func observe(_ launch: () throws -> Void, completed: Bool) async throws -> [String] {
+    private func observe(_ launch: () throws -> Void, completed: Bool, expectResume: Bool = true) async throws -> [String] {
         let ready = expectation(description: "real provider ready")
         let eof = expectation(description: "finite real pipe EOF")
         var readyAt: TimeInterval?
@@ -212,8 +228,11 @@ final class ChatIdleRestartProductionBaselineTests: XCTestCase {
         try require(receiverPID.trimmingCharacters(in: .whitespacesAndNewlines) == String(pid), "receiver exact PID")
         let argv = try String(contentsOf: root.appendingPathComponent("argv"), encoding: .utf8)
             .split(separator: "\n").map(String.init)
+        let resumeMatches = expectResume
+            ? argv.contains("--resume") && argv.contains(session)
+            : !argv.contains("--resume") && !argv.contains(session)
         try require(argv.first == "chat" && argv.last == project
-            && argv.contains("--resume") && argv.contains(session) && argv.contains("claude"), "actual start argv")
+            && resumeMatches && argv.contains("claude"), "actual start argv")
         try require(chat.sessionID == session && chat.autoContinue && chat.quotaHold == nil
             && chat.heldCount == 0 && chat.pendingResend == nil, "real ready state")
         if completed {
@@ -382,5 +401,598 @@ final class ChatIdleRestartProductionBaselineTests: XCTestCase {
 
     func testLateReadyCompletedResumeDoesNotArmOrManufactureTurn() async throws {
         try await observeDelayedReadyReplay(unfinished: false)
+    }
+
+    // Separate actual-writer contract: original restart cases/helpers above
+    // retain their exact source and admission bounds.
+    private func observeContextOverflowWriter(completed: Bool, typedPayload: String?) async throws {
+        ChatAutoContinuePrefs.setArmed(false, for: project)
+        preferences.defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        chat.autoContinue = false
+        script = root.appendingPathComponent("fake-overflow-commandem")
+        let escaped = root.path.replacingOccurrences(of: "'", with: "'\\''")
+        let history = completed ? """
+        printf '%s\\n' '{"event":"message","role":"user","text":"Finish the synthetic task.","historical":true}'
+        printf '%s\\n' '{"event":"message","role":"assistant","text":"Nothing left to do.","historical":true}'
+        """ : ""
+        let body = """
+        #!/bin/bash
+        umask 077
+        [ "$1" = chat ] || { printf '%s\\n' '{}'; exit 0; }
+        root='\(escaped)'
+        launch=0
+        [ ! -f "$root/overflow-launch-count" ] || launch=$(cat "$root/overflow-launch-count")
+        launch=$((launch + 1))
+        printf '%s\\n' "$launch" > "$root/overflow-launch-count"
+        [ "$launch" -le 2 ] || { printf '%s\\n' '{"event":"error","message":"INSTRUMENT_INVALID: third overflow receiver"}'; exit 23; }
+        run="$root/overflow-run-$launch"
+        mkdir -m 700 "$run" || exit 24
+        printf '%s\\n' "$@" > "$run/argv"
+        printf '%s\\n' "$$" > "$run/pid"
+        printf '%s\\n' "${COMMANDEM_CHAT_NO_SEED-}" > "$run/no-seed-env"
+        : > "$run/frames.jsonl"
+        printf '%s\\n' '{"event":"hello","provider":"claude","account":"default","resumed":"\(session)","capabilities":["steer"]}'
+        printf '%s\\n' '{"event":"session","session_id":"\(session)"}'
+        \(history)
+        SECONDS=0
+        printf '%s\\n' '{"event":"ready"}'
+        count=0
+        while [ "$SECONDS" -lt 6 ]; do
+          remaining=$((6 - SECONDS))
+          line=''
+          if IFS= read -r -t "$remaining" line; then
+            printf '%s\\n' "$line" >> "$run/frames.jsonl"
+            count=$((count + 1))
+            if [ "$count" -eq 1 ]; then
+              printf '%s\\n' '{"event":"thinking","text":"Synthetic owned receiver acknowledged its first frame."}'
+            fi
+          else
+            [ -z "$line" ] || { printf '%s\\n' partial > "$run/termination"; exit 21; }
+            [ "$SECONDS" -ge 6 ] || { printf '%s\\n' early-eof > "$run/termination"; exit 22; }
+            break
+          fi
+        done
+        printf '%s\\n' "timeout:$SECONDS:$count" > "$run/termination"
+        exit 0
+        """
+        try body.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let firstReady = expectation(description: "overflow actual initial ready")
+        let eof = expectation(description: "overflow active finite receiver EOF")
+        let firstAck = typedPayload == nil ? nil : expectation(description: "overflow first actual frame acknowledged")
+        let retryAck = typedPayload == nil ? nil : expectation(description: "overflow retry actual frame acknowledged")
+        var readyCount = 0
+        var firstReadyAt: TimeInterval?
+        var firstAckSeen = false
+        var retryAckSeen = false
+        var eofAt: TimeInterval?
+        chat.mentionEvent = { event in
+            if event == "ready" {
+                readyCount += 1
+                if readyCount == 1 {
+                    firstReadyAt = ProcessInfo.processInfo.systemUptime
+                    firstReady.fulfill()
+                }
+            }
+            if event == "thinking", typedPayload != nil {
+                if readyCount == 1 && !firstAckSeen { firstAckSeen = true; firstAck?.fulfill() }
+                if readyCount == 2 && !retryAckSeen { retryAckSeen = true; retryAck?.fulfill() }
+            }
+            if event == "eof", eofAt == nil {
+                eofAt = ProcessInfo.processInfo.systemUptime
+                eof.fulfill()
+            }
+        }
+        let began = ProcessInfo.processInfo.systemUptime
+        chat.start(commandemPath: script.path, project: project, mode: "default",
+                   resume: session, agent: "claude")
+        await fulfillment(of: [firstReady], timeout: 2)
+        try require(readyCount == 1 && chat.connected && !chat.loading && chat.isRunning
+                    && chat.sessionID == session && !chat.autoContinue, "actual overflow receiver initial ready")
+        let firstPID = try XCTUnwrap(chat.processIdentifierForTesting, "INSTRUMENT_INVALID: overflow first PID")
+        try require(chat.heldCount == 0 && chat.pendingResend == nil && chat.quotaHold == nil
+                    && chat.pendingConfirm == nil && chat.pendingPlan == nil, "no prior pending overflow payload")
+        if completed {
+            try require(chat.messages.contains { $0.role == "assistant" && $0.historical && $0.text == "Nothing left to do." },
+                        "completed overflow history actually replayed")
+        } else {
+            try require(chat.messages.isEmpty, "empty overflow initial history")
+        }
+        if let typedPayload, let firstAck {
+            chat.sendOwnerMessage(typedPayload)
+            await fulfillment(of: [firstAck], timeout: 2)
+            try require(firstAckSeen && chat.busy, "real first frame acknowledged while turn in flight")
+        } else {
+            try require(!chat.busy, "idle overflow without an in-flight turn")
+        }
+        let error = Data(#"{"event":"error","message":"Prompt is too long"}"#.utf8)
+        chat.handle(error) // existing decoder, after actual ready / actual writer ACK
+        if typedPayload != nil, let retryAck {
+            await fulfillment(of: [retryAck], timeout: 2)
+            try require(retryAckSeen && readyCount == 2 && chat.busy, "real resumed retry frame acknowledged")
+            XCTAssertEqual(chat.contextOverflowRetries, 1, "OVERFLOW_INFLIGHT_RETRY_MUST_BE_BOUNDED_ONCE")
+            chat.handle(error) // same overflow at the retry cap must not create a third receiver
+        }
+        await fulfillment(of: [eof], timeout: 10)
+        if completed && typedPayload == nil {
+            let observedAt = ProcessInfo.processInfo.systemUptime
+            let facts: [String: Any] = [
+                "schema": 1, "phase": "after_finite_eof_wait_before_assertion",
+                "began": began, "observed_at": observedAt, "ready_count": readyCount,
+                "first_ready_at": firstReadyAt.map { $0 as Any } ?? NSNull(),
+                "eof_at": eofAt.map { $0 as Any } ?? NSNull(),
+                "eof_minus_began": eofAt.map { ($0 - began) as Any } ?? NSNull(),
+                "observed_minus_began": observedAt - began,
+                "is_running": chat.isRunning, "first_pid": Int(firstPID),
+                "current_pid": chat.processIdentifierForTesting.map { Int($0) as Any } ?? NSNull()]
+            let encoded = try JSONSerialization.data(withJSONObject: facts, options: [.sortedKeys])
+            print("OVERFLOW_EOF_FAILURE_FACTS " + String(decoding: encoded, as: UTF8.self))
+        }
+        try require(eofAt != nil && eofAt! - began <= 12 && !chat.isRunning,
+                    "overflow active receiver finite EOF observed")
+        let launchesText = try String(contentsOf: root.appendingPathComponent("overflow-launch-count"), encoding: .utf8)
+        let launches = try XCTUnwrap(Int(launchesText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        try require((1...2).contains(launches) && readyCount == launches, "bounded exact receiver generations")
+        var allFrames: [[String]] = []
+        var pids: [pid_t] = []
+        var noSeedRetry = false
+        for i in 1...launches {
+            let run = root.appendingPathComponent("overflow-run-\(i)")
+            let pidText = try String(contentsOf: run.appendingPathComponent("pid"), encoding: .utf8)
+            let pid = try XCTUnwrap(Int32(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
+            pids.append(pid)
+            if i == 1 { try require(pid == firstPID, "initial receiver exact PID") }
+            let argv = try String(contentsOf: run.appendingPathComponent("argv"), encoding: .utf8)
+                .split(separator: "\n").map(String.init)
+            try require(argv.first == "chat" && argv.last == project && argv.contains("--resume")
+                        && argv.contains(session) && argv.contains("claude"), "overflow real argv/session")
+            let noSeedEnvironment = try String(contentsOf: run.appendingPathComponent("no-seed-env"), encoding: .utf8)
+            if i == 1 { try require(noSeedEnvironment == "\n", "initial no-seed environment absent") }
+            if i == 2 { noSeedRetry = noSeedEnvironment == "1\n"; try require(noSeedRetry, "actual retry no-seed environment delivered") }
+            let bytes = try Data(contentsOf: run.appendingPathComponent("frames.jsonl"))
+            try require(bytes.isEmpty || bytes.last == 10, "overflow whole frames")
+            let texts: [String] = try bytes.split(separator: 10).map { row in
+                let object = try JSONSerialization.jsonObject(with: Data(row)) as? [String: Any]
+                guard let text = object?["text"] as? String else {
+                    XCTFail("INSTRUMENT_INVALID: overflow non-text stdin frame")
+                    throw Invalid.admission
+                }
+                return text
+            }
+            allFrames.append(texts)
+        }
+        let ownedPIDs = pids
+        let allAbsent = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            ownedPIDs.allSatisfy { pid in errno = 0; return Darwin.kill(pid, 0) == -1 && errno == ESRCH }
+        }, object: nil)
+        await fulfillment(of: [allAbsent], timeout: 2)
+        try require(pids.allSatisfy { pid in errno = 0; return Darwin.kill(pid, 0) == -1 && errno == ESRCH },
+                    "all owned overflow receiver generations joined")
+        joined = true
+        let terminal = try String(contentsOf: root.appendingPathComponent("overflow-run-\(launches)/termination"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
+        try require(terminal.count == 3 && terminal[0] == "timeout" && (Int(terminal[1]) ?? 0) >= 6
+                    && Int(terminal[2]) == allFrames.last?.count, "active receiver natural six-second receipt")
+        let kind = typedPayload != nil ? "inflight" : (completed ? "completed" : "idle")
+        print("OVERFLOW_WRITER_BASELINE admitted=true all_receivers_joined=true kind=\(kind) generations=\(launches) frame_count=\(allFrames.flatMap { $0 }.count) no_seed_retry=\(noSeedRetry)")
+        if let typedPayload {
+            XCTAssertEqual(launches, 2, "OVERFLOW_INFLIGHT_RETRY_MUST_RESTART_ONCE")
+            XCTAssertEqual(allFrames, [[typedPayload], ["⟳ commandem automatic v1: context_retry\n\n" + typedPayload]], "OVERFLOW_INFLIGHT_RETRY_MUST_PRESERVE_EXACT_PAYLOAD_ONCE_WITH_EXPLICIT_REASON")
+        } else if completed {
+            XCTAssertTrue(allFrames.flatMap { $0 }.isEmpty, "OVERFLOW_COMPLETED_NO_PENDING_MUST_NOT_REPLAY_FINISHED_PROMPT")
+        } else {
+            XCTAssertTrue(allFrames.flatMap { $0 }.isEmpty, "OVERFLOW_IDLE_NO_PENDING_MUST_NOT_GENERATE_TURN")
+        }
+    }
+
+    func testIdleContextOverflowDoesNotManufactureContinuationWithoutPendingTurn() async throws {
+        try await observeContextOverflowWriter(completed: false, typedPayload: nil)
+    }
+
+    func testCompletedContextOverflowDoesNotReplayFinishedPromptWithoutPendingTurn() async throws {
+        try await observeContextOverflowWriter(completed: true, typedPayload: nil)
+    }
+
+    func testRejectedInFlightContextOverflowRetriesExactPayloadOnceWithoutSeed() async throws {
+        try await observeContextOverflowWriter(completed: false, typedPayload: "Continue the synthetic unfinished implementation.")
+    }
+}
+
+// NEW known-origin carriage through the existing real held/start/ready writer.
+extension ChatIdleRestartProductionBaselineTests {
+    func testKnownOperatorReasonSurvivesHeldRestartAndActualReadyWrite() async throws {
+        preferences.defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        try makeReceiver(completed: false)
+        let payload = "[operator] Synthetic real queued work after the usage hold."
+        chat.setLastStartArgsForTesting(commandemPath: script.path, project: project, agent: "claude")
+        chat.setSessionIDForTesting(session)
+        chat.enterQuotaHold(kind: .limit, raw: "Synthetic usage limit.", midTurn: false)
+        chat.send(payload, automaticReason: .operatorNote)
+        try require(chat.heldCount == 1 && !chat.isRunning && chat.pendingResend == nil,
+                    "known-origin payload is really held before restart")
+        let received = try await observe({ self.chat.releaseQuotaHold(dispatch: true) }, completed: false)
+        XCTAssertEqual(received, ["⟳ commandem automatic v1: operator_note\n\n" + payload])
+        let users = chat.messages.filter { $0.role == "user" && !$0.historical }
+        XCTAssertEqual(users.count, 1)
+        XCTAssertEqual(users.first?.automaticReason, .operatorNote)
+    }
+}
+
+// NEW opt-in retained pixels, reusing this class's admitted owned root/prefs.
+extension ChatIdleRestartProductionBaselineTests {
+    func testAutomaticReasonRowAndDocumentRetainFourPrivateSenderOffPNGs() async throws {
+        _ = NSApplication.shared
+        let directory = root.appendingPathComponent("captures", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        let automatic = CommandemChat.ChatMessage(role: "user",
+            text: "⟳ commandem automatic v1: operator_note\n\n[operator] Review the synthetic queued work.",
+            automaticReason: .operatorNote)
+        let owner = CommandemChat.ChatMessage(role: "user", text: "Owner instruction remains ordinary.")
+        let assistant = CommandemChat.ChatMessage(role: "assistant",
+            text: "⟳ commandem automatic v1: operator_note\n\nAssistant literal marker body.", historical: true)
+        let messages = [automatic, owner, assistant]
+        let size = CGSize(width: 680, height: 420)
+        let actions = ChatRowActions(copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {}, toggleTool: { _ in }, openFile: { _ in })
+        var records: [[String: Any]] = []
+        for dark in [false, true] {
+            let appearance = try XCTUnwrap(NSAppearance(named: dark ? .darkAqua : .aqua))
+            for renderer in ["row", "document"] {
+                let view: NSView
+                if renderer == "row" {
+                    let content = VStack(alignment: .leading, spacing: 18) {
+                        ForEach(messages) { message in
+                            ChatMessageRow(message: message, bubbleColorName: "Blue",
+                                fontDesignName: "System", fontSizeName: "Medium", busy: false,
+                                toolExpanded: false, userIndex: nil, showSenderHeader: false, actions: actions)
+                        }
+                    }
+                    .padding(20)
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .environment(\.colorScheme, dark ? .dark : .light)
+                    .defaultAppStorage(preferences.defaults)
+                    view = NSHostingView(rootView: content)
+                } else {
+                    // Same TextKit-1 storage/layout/container/view stack as production makeNSView.
+                    let storage = NSTextStorage()
+                    let layout = BubbleLayoutManager()
+                    let container = NSTextContainer(size: NSSize(width: size.width - 40,
+                        height: CGFloat.greatestFiniteMagnitude))
+                    container.widthTracksTextView = true
+                    container.lineFragmentPadding = 0
+                    storage.addLayoutManager(layout)
+                    layout.addTextContainer(container)
+                    let text = TranscriptTextView(frame: CGRect(x: 20, y: 20,
+                        width: size.width - 40, height: size.height - 40), textContainer: container)
+                    text.isEditable = false
+                    text.isSelectable = true
+                    text.drawsBackground = false
+                    text.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+                    text.textContainerInset = .zero
+                    text.isVerticallyResizable = true
+                    text.isHorizontallyResizable = false
+                    text.autoresizingMask = []
+                    var style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+                    style.showSender = false
+                    layout.bubbleRadius = style.bubbleRadius
+                    appearance.performAsCurrentDrawingAppearance {
+                        let document = NSMutableAttributedString(string: "")
+                        for message in messages { document.append(TranscriptDoc.fragment(message, style: style)) }
+                        storage.setAttributedString(document)
+                    }
+                    layout.ensureLayout(for: container)
+                    let canvas = AutomaticReasonCaptureCanvas(frame: CGRect(origin: .zero, size: size))
+                    canvas.addSubview(text)
+                    view = canvas
+                }
+                view.appearance = appearance
+                view.frame = CGRect(origin: .zero, size: size)
+                let window = NSWindow(contentRect: CGRect(x: -10000, y: -10000,
+                    width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.isRestorable = false
+                window.appearance = appearance
+                window.contentView = view
+                defer { window.orderOut(nil); window.contentView = nil; window.close() }
+                window.initialFirstResponder = nil
+                window.setIsVisible(true)
+                window.makeFirstResponder(nil)
+                await Task.yield()
+                view.layoutSubtreeIfNeeded()
+                view.displayIfNeeded()
+                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds),
+                                           "INSTRUMENT_INVALID: private capture bitmap")
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]),
+                                        "INSTRUMENT_INVALID: private PNG encoding")
+                try require(bitmap.pixelsWide >= Int(size.width) && bitmap.pixelsHigh >= Int(size.height)
+                            && png.count > 2000, "complete nontrivial private PNG")
+                let name = "automatic-reason-\(renderer)-\(dark ? "dark" : "light").png"
+                let file = directory.appendingPathComponent(name)
+                try png.write(to: file, options: .withoutOverwriting)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                records.append(["file": name, "renderer": renderer, "dark": dark,
+                    "width": bitmap.pixelsWide, "height": bitmap.pixelsHigh, "bytes": png.count,
+                    "showSender": false, "requiresVisualReview": true])
+            }
+        }
+        try require(records.count == 4, "exact four retained current originals")
+        let receipt: [String: Any] = ["schema": 1, "kind": "owned-automatic-reason-row-and-document",
+            "state_pass": true, "capture_acceptance": false, "requiresVisualReview": true,
+            "mainAppChrome": false, "providerExecution": false, "ownerPreferencesUsed": false,
+            "captures": records]
+        let manifest = directory.appendingPathComponent("CAPTURE-automatic-reasons.json")
+        try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys, .prettyPrinted])
+            .write(to: manifest, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: manifest.path)
+    }
+}
+
+// NEW cross-language replay proof. Input bytes come only from the actual Go writer capture.
+extension ChatIdleRestartProductionBaselineTests {
+    func testActualSeededProviderWireReplayShowsReportedReasonAndOriginalInstruction() throws {
+        enum WireRefusal: Error, Equatable { case hashDeclaration, file, metadata, bytes, hash }
+        let expected = try XCTUnwrap(ProcessInfo.processInfo.environment["COMMANDEM_AUTOMATIC_REASON_SEEDED_WIRE_SHA256"],
+                                    "INSTRUMENT_INVALID: bound actual Go wire SHA missing")
+        func load(_ file: URL, expected: String) throws -> Data {
+            guard expected.utf8.count == 64,
+                  expected.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+                throw WireRefusal.hashDeclaration
+            }
+            let descriptor = Darwin.open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            guard descriptor >= 0 else { throw WireRefusal.file }
+            defer { Darwin.close(descriptor) }
+            var before = stat()
+            guard Darwin.fstat(descriptor, &before) == 0,
+                  before.st_mode & 0o170000 == 0o100000, before.st_mode & 0o777 == 0o600,
+                  before.st_uid == getuid(), before.st_nlink == 1,
+                  before.st_size > 0, before.st_size <= 65536 else { throw WireRefusal.metadata }
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+            let bytes = try handle.read(upToCount: 65537) ?? Data()
+            var after = stat()
+            guard Darwin.fstat(descriptor, &after) == 0,
+                  after.st_dev == before.st_dev, after.st_ino == before.st_ino,
+                  after.st_size == before.st_size, bytes.count == Int(before.st_size) else {
+                throw WireRefusal.bytes
+            }
+            let actual = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            guard actual == expected else { throw WireRefusal.hash }
+            return bytes
+        }
+        let file = root.deletingLastPathComponent().appendingPathComponent("seeded-replay-wire.txt")
+        let captured: Data
+        do { captured = try load(file, expected: expected) }
+        catch {
+            XCTFail("INSTRUMENT_INVALID: bound actual Go wire read/hash refused: \(error)")
+            throw error
+        }
+        let wire = try XCTUnwrap(String(data: captured, encoding: .utf8),
+                                "INSTRUMENT_INVALID: captured actual provider wire UTF8")
+        // These are source-known synthetic original instructions, never a constructed marker.
+        let instruction = "Actual cross-language synthetic instruction."
+        try require(wire.hasSuffix(instruction) && wire.contains("synthetic retained context"),
+                    "actual Go seeded genuine instruction and context delivered")
+
+        // Real captured bytes with a one-byte mutation must fail before any replay or UTF8 fallback.
+        let tamperedFile = root.appendingPathComponent("seeded-wire-tampered.txt")
+        var tampered = captured
+        tampered[tampered.startIndex] ^= 1
+        try tampered.write(to: tamperedFile, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tamperedFile.path)
+        XCTAssertThrowsError(try load(tamperedFile, expected: expected)) { error in
+            XCTAssertEqual(error as? WireRefusal, .hash, "Tampered real capture must be hash-refused")
+        }
+        XCTAssertThrowsError(try load(root.appendingPathComponent("missing-seeded-wire.txt"), expected: expected)) { error in
+            XCTAssertEqual(error as? WireRefusal, .file, "Missing real capture must be file-refused")
+        }
+
+        let event: [String: Any] = ["event": "message", "role": "user", "text": wire, "historical": true]
+        chat.handle(try JSONSerialization.data(withJSONObject: event))
+        chat.flushHistory()
+        let users = chat.messages.filter { $0.role == "user" }
+        try require(users.count == 1 && users[0].historical && users[0].text == wire,
+                    "existing production replay preserves exact captured actual wire")
+        let message = users[0]
+        var style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+        style.showSender = false
+        let policy = TranscriptDoc.ActionPolicy(canRetry: false, expanded: [message.id], expandedTools: [])
+        let document = TranscriptDoc.build([message], style: style, newMarker: nil, policy: policy).string
+        let caption = "Automatic · operator note (reported, unverified)"
+        XCTAssertEqual(document.components(separatedBy: caption).count - 1, 1,
+                       "ACTUAL_SEEDED_REPLAY_MUST_DISCLOSE_REPORTED_REASON_ONCE")
+        XCTAssertTrue(document.contains(instruction), "ACTUAL_SEEDED_REPLAY_MUST_RETAIN_ORIGINAL_INSTRUCTION")
+        XCTAssertTrue(document.contains("synthetic retained context"), "Actual carried context remains available")
+        XCTAssertFalse(document.contains("… folded"), "Expanded replay does not hide the meaningful suffix")
+        XCTAssertFalse(document.hasPrefix("● You"), "Reported automatic replay is not authenticated owner authorship")
+        print("AUTOMATIC_REASON_SEEDED_REPLAY admitted=true sha256=\(expected) bytes=\(captured.count) user_count=1 tamper_refused=true missing_refused=true")
+    }
+}
+
+// NEW quota-trigger disclosure baseline. All original private fixture helpers above are reused unchanged.
+extension ChatIdleRestartProductionBaselineTests {
+    private func prepareHeldReasonPayload(_ payload: String) throws {
+        preferences.defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        try makeReceiver(completed: false)
+        chat.setLastStartArgsForTesting(commandemPath: script.path, project: project, agent: "claude")
+        chat.setSessionIDForTesting(session)
+        chat.enterQuotaHold(kind: .limit, raw: "Synthetic reason-only usage limit.", midTurn: false)
+        chat.send(payload)
+        try require(chat.quotaHold?.midTurn == false && chat.heldCount == 1
+            && chat.pendingResend == nil && !chat.isRunning,
+                    "genuine owner payload held before reason-trigger release")
+    }
+
+    func testAutomaticQuotaResetHeldReleaseDisclosesResetReason() async throws {
+        let payload = "synthetic automatically released held owner payload"
+        try prepareHeldReasonPayload(payload)
+        chat.armSendAtReset(true)
+        try require(chat.quotaHold?.sendAtReset == true, "private reset dispatch explicitly armed")
+        let received = try await observe({ self.chat.fireLimitResetForTesting() }, completed: false)
+        print("QUOTA_HELD_REASON_BASELINE kind=automatic admitted=true receivers_joined=1 frame_count=\(received.count)")
+        XCTAssertEqual(received, ["⟳ commandem automatic v1: quota_resume\n\n" + payload],
+                       "QUOTA_AUTOMATIC_HELD_RELEASE_MUST_DISCLOSE_RESET_REASON")
+    }
+
+    func testManualQuotaHeldReleaseRemainsExactOwnerPayload() async throws {
+        let payload = "synthetic manually released held owner payload"
+        try prepareHeldReasonPayload(payload)
+        let received = try await observe({ self.chat.releaseQuotaHold(dispatch: true) }, completed: false)
+        print("QUOTA_HELD_REASON_BASELINE kind=manual admitted=true receivers_joined=1 frame_count=\(received.count)")
+        XCTAssertEqual(received, [payload], "QUOTA_MANUAL_HELD_RELEASE_MUST_REMAIN_OWNER")
+    }
+
+    func testConsumedAutomaticQuotaReleaseDoesNotLabelNextOwnerSend() async throws {
+        let firstPayload = "synthetic reset-trigger payload before an ordinary owner send"
+        try prepareHeldReasonPayload(firstPayload)
+        chat.armSendAtReset(true)
+        let first = try await observe({ self.chat.fireLimitResetForTesting() }, completed: false)
+        // Untreated baseline expectation; matching must explicitly migrate only this first-frame equality.
+        XCTAssertEqual(first, ["⟳ commandem automatic v1: quota_resume\n\n" + firstPayload], "QUOTA_MATCHING_AUTOMATIC_RELEASE_EXACT_REASON_BYTES")
+        try require(chat.heldCount == 0 && chat.quotaHold == nil && chat.pendingResend == nil && !chat.isRunning,
+                    "first reset release consumed before a distinct owner request")
+        // A joined EOF receiver leaves its Process object installed. End that fixture
+        // lifecycle explicitly before creating the independent second receiver.
+        chat.stop()
+        try require(chat.processIdentifierForTesting == nil, "joined first receiver lifecycle explicitly ended")
+        try makeReceiver(completed: false)
+        let owner = "synthetic distinct manual owner follow-up after consumed reset"
+        let second = try await observe({ self.chat.send(owner) }, completed: false)
+        print("QUOTA_HELD_REASON_BASELINE kind=consumed_then_owner admitted=true receivers_joined=2 frame_count=\(second.count)")
+        XCTAssertEqual(second, [owner], "QUOTA_RESET_REASON_MUST_NOT_BLEED_TO_NEXT_OWNER_SEND")
+    }
+}
+
+// NEW provider-fallback disclosure baseline: explicit model fixture, actual shared action and ready writer.
+extension ChatIdleRestartProductionBaselineTests {
+    private func observeFlaggedFallbackReason(automaticCaller: Bool) async throws {
+        preferences.defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        try makeReceiver(completed: false)
+        let payload = automaticCaller
+            ? "synthetic owner payload automatically retried on a fallback model"
+            : "synthetic owner payload manually retried on a fallback model"
+        // Retained owner turn is synthetic; the production result decoder creates the real flagged state.
+        chat.messages = [CommandemChat.ChatMessage(role: "user", text: payload)]
+        chat.handle(try JSONSerialization.data(withJSONObject: [
+            "event": "result", "flagged": true, "stop_reason": "refusal"
+        ]))
+        try require(chat.flaggedTurn?.text == payload && chat.flaggedTurn?.automaticReason == nil,
+                    "decoder retains exact owner flagged payload with nil automatic origin")
+        var selectedModel = "opus"
+        let fixtureModel = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: PrivateDemoMemoryPreferences()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        let pane = ChatPaneView(project: project, model: fixtureModel, chat: chat,
+            mode: .constant("default"),
+            chatModel: Binding(get: { selectedModel }, set: { selectedModel = $0 }),
+            chatEffort: .constant("default"), chatAgent: .constant("claude"),
+            chatWorkbench: .constant(false), pick: .constant(.fresh),
+            reloadNonce: .constant(0), findRequest: .constant(0))
+        // Current automatic onChange and manual Button both call this shared action without reason metadata.
+        // Only explicit fallbackModel is injected; nil-coalescing never evaluates owner AppStorage here.
+        if automaticCaller {
+            pane.retryFlaggedOnFallback(fallbackModel: "sonnet", automaticReason: .providerRetry)
+        } else {
+            pane.retryFlaggedOnFallback(fallbackModel: "sonnet")
+        }
+        try require(selectedModel == "sonnet" && chat.flaggedTurn == nil && chat.pendingResend == payload,
+                    "actual shared fallback action selects model and retains exactly one pending payload")
+        let received = try await observe({
+            self.chat.start(commandemPath: self.script.path, project: self.project, mode: "default",
+                            resume: self.session, model: selectedModel, agent: "claude")
+        }, completed: false)
+        print("FLAGGED_FALLBACK_REASON_BASELINE kind=\(automaticCaller ? "automatic" : "manual") admitted=true receiver_joined=true frame_count=\(received.count)")
+        if automaticCaller {
+            XCTAssertEqual(received, ["⟳ commandem automatic v1: provider_retry\n\n" + payload],
+                           "FLAGGED_AUTOMATIC_FALLBACK_MUST_DISCLOSE_PROVIDER_RETRY")
+        } else {
+            XCTAssertEqual(received, [payload], "FLAGGED_MANUAL_FALLBACK_MUST_REMAIN_OWNER")
+        }
+    }
+
+    func testAutomaticFlaggedFallbackDisclosesProviderRetryReason() async throws {
+        try await observeFlaggedFallbackReason(automaticCaller: true)
+    }
+
+    func testManualFlaggedFallbackRemainsExactOwnerPayload() async throws {
+        try await observeFlaggedFallbackReason(automaticCaller: false)
+    }
+}
+
+// NEW regression baseline: only the production retry method may decide the carried bytes.
+extension ChatIdleRestartProductionBaselineTests {
+    func testAutomaticIdleCompactPayloadCarriagePreservesExactOriginalMarker() throws {
+        let compact = CommandemChat.autoMarkerLabel(kind: "implementation", remaining: 3,
+                                                    sentText: "synthetic original automatic instruction")
+        try require(compact == "⟳ auto-continue: implementation (3 left)", "source-known original idle compact marker delivered")
+        let encoded = ChatAutomaticReason.envelope(compact, reason: .idleContinue)
+        chat.messages = [CommandemChat.ChatMessage(role: "user", text: encoded, automaticReason: .idleContinue)]
+        try require(chat.prepareModelCapacityRetry(), "actual production capacity-retry path accepted known pending message")
+        try require(chat.pendingResend != nil && chat.pendingResendAutomaticReason == .idleContinue,
+                    "actual pending payload and origin retained")
+        print("AUTOMATIC_PAYLOAD_CARRIAGE_BASELINE admitted=true kind=known_idle production_retry=true")
+        XCTAssertEqual(chat.pendingResend, compact,
+                       "AUTOMATIC_REASON_PAYLOAD_CARRIAGE_MUST_PRESERVE_COMPACT_BYTES")
+    }
+
+    func testOwnerLiteralMarkerCapacityRetryPreservesExactUnknownOriginBytes() throws {
+        let literal = "⟳ commandem automatic v1: idle_continue\n\n⟳ auto-continue: literal owner text (3 left)"
+        chat.messages = [CommandemChat.ChatMessage(role: "user", text: literal)]
+        try require(chat.prepareModelCapacityRetry(), "actual production capacity-retry path accepted literal owner message")
+        try require(chat.pendingResend != nil, "actual owner pending payload exists")
+        print("AUTOMATIC_PAYLOAD_CARRIAGE_BASELINE admitted=true kind=owner_literal production_retry=true")
+        XCTAssertEqual(chat.pendingResend, literal)
+        XCTAssertNil(chat.pendingResendAutomaticReason)
+    }
+}
+
+// NEW matching-only opposite: cancel the automatic reset before its first ready, then submit an owner turn.
+extension ChatIdleRestartProductionBaselineTests {
+    func testCancelledBeforeReadyQuotaTriggerDoesNotLabelNextOwnerSend() async throws {
+        let retained = "synthetic retained held payload after cancelled automatic reset"
+        try prepareHeldReasonPayload(retained)
+        let readyLine = "printf '%s\\n' '{\"event\":\"ready\"}'"
+        let original = try String(contentsOf: script, encoding: .utf8)
+        try require(original.components(separatedBy: readyLine).count == 2,
+                    "exact existing fake ready line before cancellation gate")
+        // A bounded first-read gate keeps this particular receiver before ready; Stop must close it.
+        try original.replacingOccurrences(of: readyLine,
+            with: "IFS= read -r -t 2 unused || :\n" + readyLine)
+            .write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let hello = expectation(description: "cancelled quota receiver actual hello before ready")
+        var helloSeen = false
+        var readySeen = false
+        chat.mentionEvent = { event in
+            if event == "hello", !helloSeen { helloSeen = true; hello.fulfill() }
+            if event == "ready" { readySeen = true }
+        }
+        chat.armSendAtReset(true)
+        chat.fireLimitResetForTesting()
+        await fulfillment(of: [hello], timeout: 2)
+        try require(helloSeen && !readySeen && chat.loading && chat.isRunning && chat.heldCount == 1,
+                    "automatic held restart admitted before actual first ready")
+        let cancelledPID = try XCTUnwrap(chat.processIdentifierForTesting,
+                                        "INSTRUMENT_INVALID: cancelled receiver PID")
+        let beforeCancellation = try frames()
+        try require(beforeCancellation.isEmpty, "cancelled-before-ready receiver wrote no frame")
+        chat.stop()
+        chat.releaseQuotaHold(dispatch: false) // explicit manual dismissal, held payload retained as before
+        let absent = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            errno = 0
+            return Darwin.kill(cancelledPID, 0) == -1 && errno == ESRCH
+        }, object: nil)
+        await fulfillment(of: [absent], timeout: 2)
+        errno = 0
+        try require(Darwin.kill(cancelledPID, 0) == -1 && errno == ESRCH,
+                    "only cancelled receiver joined before new owner request")
+        try require(chat.heldCount == 1 && chat.pendingResend == nil && !chat.isRunning,
+                    "cancellation retained genuine held text without a live writer")
+        try makeReceiver(completed: false)
+        let owner = "synthetic new manual owner request after cancelled reset"
+        let received = try await observe({ self.chat.send(owner) }, completed: false, expectResume: false)
+        print("QUOTA_CANCELLED_REASON_MATCHING admitted=true cancelled_receiver_joined=true ready_receiver_joined=true cancelled_frames=0 frame_count=\(received.count)")
+        XCTAssertEqual(received, [retained, owner], "QUOTA_CANCELLED_RESET_REASON_MUST_NOT_BLEED_TO_OWNER_BATCH")
     }
 }

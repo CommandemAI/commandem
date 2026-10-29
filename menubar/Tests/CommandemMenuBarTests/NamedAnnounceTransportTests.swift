@@ -98,7 +98,7 @@ final class NamedAnnounceTransportTests: XCTestCase {
         XCTAssertEqual(receipts, [true])
         XCTAssertFalse(child.isRunning)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any])
-        XCTAssertEqual(payload["text"] as? String, "[operator] synthetic named note")
+        XCTAssertEqual(payload["text"] as? String, "⟳ commandem automatic v1: operator_note\n\n[operator] synthetic named note")
         XCTAssertNil(payload["type"], "NAMED_NEXT_TURN_MUST_NOT_STEER: named mail is queued input, never a current-turn control")
         XCTAssertEqual(chat.messages.filter { $0.role == "user" }.count, 1)
         InteractionEventJournal.flushForTesting()
@@ -152,5 +152,172 @@ final class NamedAnnounceTransportTests: XCTestCase {
         if child.isRunning { child.terminate() }
         await fulfillment(of: [exited], timeout: 3)
         XCTAssertFalse(child.isRunning)
+    }
+}
+
+
+// NEW presentation contract: input is always a real captured transport
+// transaction. No future origin field or synthesized replay marker is seeded.
+extension NamedAnnounceTransportTests {
+    private struct ReasonCapture {
+        let message: CommandemChat.ChatMessage
+        let wireText: String
+        let sources: [String]
+    }
+
+    private func reasonAdmission(_ condition: Bool, _ detail: String) throws {
+        guard condition else {
+            XCTFail("INSTRUMENT_INVALID: " + detail)
+            throw NSError(domain: "AutomaticReasonAdmission", code: 1)
+        }
+    }
+
+    private func captureReasonTurn(owner: Bool, ownerText: String? = nil) async throws -> ReasonCapture {
+        let original = ownerText ?? (owner ? "[operator] Owner entered this literal text."
+            : "[operator] synthetic queued note for label audit.")
+        let input = Pipe()
+        let file = root.appendingPathComponent("reason-received.jsonl")
+        try reasonAdmission(FileManager.default.createFile(atPath: file.path, contents: nil,
+            attributes: [.posixPermissions: 0o600]), "owned receiver file")
+        let output = try FileHandle(forWritingTo: file)
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/usr/bin/head")
+        child.arguments = ["-n", "1"]
+        child.standardInput = input
+        child.standardOutput = output
+        child.standardError = FileHandle.nullDevice
+        let exited = expectation(description: "reason finite receiver exited")
+        child.terminationHandler = { _ in exited.fulfill() }
+        try child.run()
+        let chat = CommandemChat()
+        chat.testSeedLimitResumeStdioProcess(child, stdin: input.fileHandleForWriting)
+        let previousJournal = InteractionEventJournal.pathOverride
+        let journal = root.appendingPathComponent("reason-journal.jsonl")
+        InteractionEventJournal.pathOverride = journal
+        InteractionEventJournal.resetForTesting()
+        defer {
+            InteractionEventJournal.flushForTesting()
+            InteractionEventJournal.pathOverride = previousJournal
+            InteractionEventJournal.resetForTesting()
+        }
+        defer {
+            chat.stop()
+            try? input.fileHandleForWriting.close()
+            try? output.close()
+            if child.isRunning { child.terminate() }
+            child.waitUntilExit()
+        }
+        chat.handle(Data(#"{"event":"hello","provider":"codex","capabilities":["steer"]}"#.utf8))
+        chat.connected = true
+        chat.handle(Data(#"{"event":"ready"}"#.utf8))
+        try reasonAdmission(chat.canAcceptNamedAnnounce, "actual ready lane")
+        if owner {
+            chat.sendOwnerMessage(original)
+            await fulfillment(of: [exited], timeout: 3)
+        } else {
+            let acknowledged = expectation(description: "reason actual pipe write acknowledged")
+            var receipts: [Bool] = []
+            chat.sendNamedAnnounce(original) { accepted in
+                receipts.append(accepted)
+                acknowledged.fulfill()
+            }
+            await fulfillment(of: [acknowledged, exited], timeout: 3)
+            try reasonAdmission(receipts == [true], "one actual named pipe acknowledgment")
+        }
+        try reasonAdmission(!child.isRunning && child.terminationStatus == 0,
+                            "natural finite receiver exit0")
+        let data = try Data(contentsOf: file)
+        let lines = data.split(separator: 0x0A, omittingEmptySubsequences: true)
+        try reasonAdmission(data.last == 0x0A && lines.count == 1, "one complete NDJSON frame")
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(lines[0])) as? [String: Any],
+                                    "INSTRUMENT_INVALID: request object")
+        let wire = try XCTUnwrap(payload["text"] as? String, "INSTRUMENT_INVALID: actual wire text")
+        let prefix = "⟳ commandem automatic v1: operator_note\n\n"
+        try reasonAdmission(owner ? wire == original : wire == prefix + original,
+                            "NEW exact original owner body or version1 automatic prefix plus untouched suffix")
+        let messages = chat.messages.filter { $0.role == "user" }
+        try reasonAdmission(messages.count == 1, "one actual user bubble")
+        InteractionEventJournal.flushForTesting()
+        let rows = try String(contentsOf: journal, encoding: .utf8).split(separator: "\n").map {
+            try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+        }.compactMap { $0 }
+        let eligible = rows.filter { $0["stage"] as? String == "eligible" }
+        let submitted = rows.filter { $0["stage"] as? String == "submitted" }
+        try reasonAdmission(eligible.count == 1 && submitted.count == 1, "one eligible/submitted pair")
+        let eventID = try XCTUnwrap(eligible[0]["event_id"] as? String,
+                                    "INSTRUMENT_INVALID: actual event id")
+        try reasonAdmission(submitted[0]["event_id"] as? String == eventID,
+                            "actual eligible/submitted identity")
+        let sources = [eligible[0], submitted[0]].map { $0["source"] as? String ?? "" }
+        print("AUTOMATIC_REASON_BASELINE admitted=true receiver_joined=true owner=\(owner) frame_count=1")
+        return ReasonCapture(message: messages[0], wireText: wire, sources: sources)
+    }
+
+    func testAutomaticNamedTurnDisclosesReasonAndEvidenceSource() async throws {
+        let captured = try await captureReasonTurn(owner: false)
+        let reason = "Automatic · operator note"
+        var style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+        let rendered = TranscriptDoc.fragment(captured.message, style: style).string
+        XCTAssertEqual(rendered.components(separatedBy: reason).count - 1, 1,
+                       "AUTOMATIC_REASON_VISIBLE_MISSING: named origin must be visible exactly once")
+        XCTAssertFalse(rendered.hasPrefix("● You"),
+                       "AUTOMATIC_REASON_VISIBLE_MISSING: external automatic note is not owner authorship")
+        style.showSender = false
+        XCTAssertEqual(TranscriptDoc.fragment(captured.message, style: style).string
+            .components(separatedBy: reason).count - 1, 1,
+                       "AUTOMATIC_REASON_VISIBLE_MISSING: hiding sender headers must not hide reason")
+        XCTAssertEqual(captured.sources, ["operator_note", "operator_note"],
+                       "AUTOMATIC_REASON_SOURCE_MISSING: actual eligible/submitted origin is not composer")
+    }
+
+    func testAutomaticNamedReplayDisclosesReasonFromCapturedWire() async throws {
+        let captured = try await captureReasonTurn(owner: false)
+        let replay = CommandemChat()
+        let event: [String: Any] = ["event": "message", "role": "user",
+                                  "text": captured.wireText, "historical": true]
+        replay.handle(try JSONSerialization.data(withJSONObject: event))
+        replay.flushHistory()
+        let messages = replay.messages.filter { $0.role == "user" }
+        try reasonAdmission(messages.count == 1 && messages[0].historical,
+                            "captured actual wire decoded by production historical handler")
+        let reason = "Automatic · operator note"
+        var style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+        let rendered = TranscriptDoc.fragment(messages[0], style: style).string
+        XCTAssertEqual(rendered.components(separatedBy: reason).count - 1, 1,
+                       "AUTOMATIC_REASON_REPLAY_MISSING: actual replay must retain reported reason once")
+        XCTAssertFalse(rendered.hasPrefix("● You"),
+                       "AUTOMATIC_REASON_REPLAY_MISSING: replayed automatic note is not owner authorship")
+        style.showSender = false
+        XCTAssertEqual(TranscriptDoc.fragment(messages[0], style: style).string
+            .components(separatedBy: reason).count - 1, 1,
+                       "AUTOMATIC_REASON_REPLAY_MISSING: sender preference must not erase reported reason")
+    }
+
+    func testExplicitOwnerTurnKeepsYouEvenWithLiteralOperatorText() async throws {
+        let captured = try await captureReasonTurn(owner: true)
+        let style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+        let rendered = TranscriptDoc.fragment(captured.message, style: style).string
+        XCTAssertTrue(rendered.hasPrefix("● You"), "Explicit owner turn keeps ordinary sender")
+        XCTAssertFalse(rendered.contains("Automatic · operator note"),
+                       "Owner literal operator prefix is not automatic provenance")
+        XCTAssertEqual(captured.wireText, "[operator] Owner entered this literal text.")
+        XCTAssertEqual(captured.sources, ["composer", "composer"])
+    }
+}
+
+// NEW actual-writer opposite: literal valid marker is still an explicit owner turn.
+extension NamedAnnounceTransportTests {
+    func testActualOwnerKnownMarkerLookalikeRemainsOwnerAndExactLiteralWire() async throws {
+        let literal = "⟳ commandem automatic v1: operator_note\n\nLiteral owner instruction."
+        let captured = try await captureReasonTurn(owner: true, ownerText: literal)
+        XCTAssertEqual(captured.wireText, literal)
+        XCTAssertNil(captured.message.automaticReason)
+        XCTAssertEqual(captured.sources, ["composer", "composer"])
+        let rendered = TranscriptDoc.fragment(captured.message,
+            style: .init(bodySize: 13, designName: "System")).string
+        XCTAssertTrue(rendered.hasPrefix("● You"))
+        XCTAssertTrue(rendered.contains("⟳ commandem automatic v1: operator_note"))
+        XCTAssertTrue(rendered.contains("Literal owner instruction."))
+        XCTAssertFalse(rendered.contains("reported, unverified"))
     }
 }

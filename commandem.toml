@@ -24441,6 +24441,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Label authorized CLI automatic follow-ups and halt nudge watch on completion or an owner decision"
     done = true
 
+  [[mission.task]]
+    id = "t-359cc4c3"
+    title = "Audit automatic senders; require pending work and visible automatic reasons"
+
+  [[mission.task]]
+    id = "t-cdfb1039"
+    title = "Qualify ordinary disconnected send after EOF retains an exited Process; reproduce before a separate runtime fix."
+
   [[mission.comment]]
     text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
     at = "2026-10-28T08:01:33Z"
@@ -24508,6 +24516,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-28 phantom-turn follow-up locally delivered: source5b656db402ba4b4b81f5d87e88656400357372f6 installed once by the standard primary App route after scoped DRYRUN land. Actual132-entry producer/package map, persistent signature, ARM64/helpers and owner/guide preservation independently accepted (c69c3ca2). Existing CLI bytes and VCS metadata remain unchanged at fd871f494; no CLI installer, owner restart or running-process adoption. Untreated completed/empty controls produced two unwanted-continuation failures; typed-held and interrupted-turn opposites stayed healthy. Six matching cases plus affected204 and Debug/Release/compiled-leak opposites accepted. Original stderr-only checker refusal remains false with separate same-raw acceptanceff021. Historical incident callback remains unknown; no eventual450-second dispatch or full-Swift acceptance. Canonical verify-install before and after retains only the pre-existing CLI whole-tree stamp mismatch; App checks pass. Complete onlyt-14af2801; old-owner recoveryt-6509ca56 remains pending and Mission now. Ordinary full-Go push is still pending in codex-idle-reseed-turn-20261028/ordinary-final-push-r1; no remote success yet."
     at = "2026-10-28T22:04:03Z"
+
+  [[mission.comment]]
+    text = "Owner-priority widened audit, 2026-10-28: read-only source inventory at bc3e5680 classified all 22 central Swift send sites plus Go reconnect/reseed, note/deferred delivery, CLI watch and transport boundaries before implementation. Historical 15:55 callback remains unknown; full user turns contained the ordinary continuation after recovered context. Source gaps now require opposed actual-pipe fake controls before behavior fixes; valid queued notes are pending work, while saved enablement/session/context alone is not. Inventory: orchestration/evidence/codex-automatic-turn-audit-20261028/INVENTORY.md. No provider or owner App action; current restart fix remains delivered, broader task pending."
+    at = "2026-10-28T22:32:54Z"
+
+  [[mission.comment]]
+    text = "Automatic-turn audit private evidence: Go meaningful/envelope/reconnect checks normal87, actor labels9 normal/race; Swift four disclosure/payload/header negative pairs qualified. Original nine-case baseline remains false because the second receiver was never launched: EOF retains Process while start requires nil. Explicit fixture stop after natural join makes the unchanged one-control supplement pass (two raw frames); full matching and delivery remain pending. Track the general disconnected-send discrepancy separately; no product fix for it in this unit."
+    at = "2026-10-29T00:06:47Z"
+
+  [[mission.comment]]
+    text = "Automatic-turn takeover pre-rebase source qualification: accepted eleven-method sample, 37 native methods plus four independently inspected row/document light/dark originals, 350 affected methods, and six Debug/Release compiled negative/absence phases all pass with exact source/process receipts. Original failed/invalid runs retained; Bash receiver clock calibration changed only three synthetic threshold literals from6 to7, all Swift waits unchanged. Go envelope and sender units0027d2bf8/c25305183 landed separately; current normal push is pending (SSH reset observed). Swift source is still private; clean up only archived own duplicate Go files, commit/rebase over Plan and history, reconcile both cache-key dimensions, then qualify combined tree before install/delivery. Broad audit task remains pending; EOF/disconnected-send followup stays separate. Evidence: orchestration/evidence/codex-automatic-turn-audit-20261028/."
+    at = "2026-10-29T04:11:55Z"
 
   [[mission.comment]]
     text = "Go core input/reconnect unit qualified: historical semantic RED controls preserved; current-source 91 top-level/152 total nodes each normal+race, exact-ID independent review, vet and private build PASS. Meaningful original input precedes seed consumption; disconnect pending snapshot preserves legitimate queued input. Core source only; sender/Swift follow-ups and installed delivery remain pending. Evidence: codex-automatic-turn-audit-20261028/core-go-validation-r1."

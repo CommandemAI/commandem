@@ -605,7 +605,9 @@ struct ChatMessageRow: View, Equatable {
     // under each, aligned to its side.
     private var bubbleRow: some View {
         let role = message.role
-        let text = message.text
+        let presentation = ChatAutomaticReason.presentation(role: message.role, known: message.automaticReason,
+            historical: message.historical, text: message.text)
+        let text = presentation.body
         let isUser = role == "user"
         let isSystem = role == "system"
         // Prefs-driven look: solid blue by default; font design/size
@@ -623,7 +625,7 @@ struct ChatMessageRow: View, Equatable {
         return HStack {
             if isUser && !flat { Spacer(minLength: 48) }
             VStack(alignment: isUser && !flat ? .trailing : .leading, spacing: 2) {
-                if showSenderHeader {
+                if showSenderHeader || (isUser && presentation.caption != nil) {
                     // A tinted dot + name, matching the document renderer. The
                     // 2pt VStack spacing plus this padding give a little more
                     // breathing room to the bubble than the doc's cramped gap.
@@ -631,7 +633,7 @@ struct ChatMessageRow: View, Equatable {
                         Circle()
                             .fill(isUser ? (flat ? Color.accentColor : sentColor) : Color.secondary)
                             .frame(width: 6, height: 6)
-                        Text(isUser ? "You" : (isSystem ? "System" : agentName))
+                        Text(isUser ? (presentation.caption ?? "You") : (isSystem ? "System" : agentName))
                             .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
                             .foregroundStyle(isUser ? Color.accentColor : Color.primary)
                     }
@@ -692,7 +694,7 @@ struct ChatMessageRow: View, Equatable {
             // read as "not the active conversation".
             .opacity(message.historical || message.queued ? 0.55 : 1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : agentName)): \(text)")
+            .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : (isSystem ? "System" : agentName)): \(text)")
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
             if !isUser && !flat { Spacer(minLength: 48) }
         }
