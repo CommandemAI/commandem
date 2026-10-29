@@ -510,3 +510,41 @@ runs remain preserved. This checkpoint precedes fresh-main reconciliation,
 Release checks and delivery. Full Swift remains **UNQUALIFIED** under the standing
 WindowReuse exception; the historical incident callback remains **UNKNOWN**.
 No live provider, owner App, physical input or whole-window result is claimed.
+
+
+## Specific-session fallback lifetime — current artifact checkpoint, 2026-10-29
+
+The normal source checkpoint `17e4ce8a345345eedd0c86963ab232099235fc42` passed
+all applicable hooks and preserved the qualified source bytes and modes. Its
+independent actual review is `565a8a99`. The unit then rebased to
+`9536b87546632783652f5eb888d419c178b4a1b8`. Independent source reconciliation
+`92b82597fca7db7efb8b0284fa65516a8570ebe9d9a1cdad748b00bc90e30246` classified the complete intervening
+delta and retained the four matching and 65 disjoint affected results at their
+original tested source; those native methods were not rerun after rebase.
+
+Fresh ordinary Debug and Release builds of the reconciled composition passed,
+as did the canonical namespace/defined-symbol and exact four-seam artifact
+checks. All four bounded phases exited naturally with status zero, joined
+their original process groups and observed ESRCH afterward. Workbench source,
+index, modes and holder, plus primary guide bytes/modes and logical index,
+remained unchanged. Actual artifact hashes and raw receipts are retained in
+`O/evidence/codex-resume-fallback-20261029/artifacts-current-r1`; the
+independent actual review is `9defa32fd9a9edb7c26d7283f08cd21d1641f66b06d88ef21e2484d345f2a275`.
+
+The earlier compiled leak negatives remain retained by exact checker, guard
+and effective instrument identity. The Makefile's separately reviewed change
+affects only the uninvoked soak-preflight recipe; canonical declaration and
+all surrounding global bytes remain identical. This preserves those prior
+negative results without rerunning or regrading them and makes no whole-
+Makefile identity claim. Original fixture/grader refusals and all earlier
+failed or invalid runs remain preserved.
+
+This records the current artifact checkpoint. The source qualification above
+retains its original scope; standard PRIMARY App installation and the ordinary
+full-Go push remain pending as of this checkpoint. Later external delivery
+receipts must close each independently. Full Swift remains **UNQUALIFIED**
+under the standing WindowReuse/AppKit focused-plus-affected exception. The
+historical incident callback remains **UNKNOWN**. No live provider turn,
+owner App restart/adoption, physical input, whole-window or aggregate
+`make verify-install` result is claimed. The broad Mission remains active;
+old-owner automatic-intent recovery stays a separate explicit decision.
