@@ -86,10 +86,38 @@ func opMissionGate(contracts []gatecontract.GateContract, project, missionRef st
 		return nil, fmt.Errorf("op gate %q for %s: %w", contract.ID, missionRef, err)
 	}
 	if ready := resolved.Readiness(now, opGateMaxAge); ready != gatecontract.ReadinessPreflighted {
-		return nil, fmt.Errorf("op gate %q for %s is %s; review and preflight the contract, then replan", contract.ID, missionRef, ready)
+		err := fmt.Errorf("op gate %q for %s is %s; review and preflight the contract, then replan", contract.ID, missionRef, ready)
+		// gatecontract.ReadinessStale alone is marked distinctly (opGateStaleError):
+		// a PREVIOUSLY valid, reviewed, preflighted attachment whose evidence
+		// simply aged out or whose preflight predates a later, still-valid
+		// re-revision -- the routine "needs a fresh preflight" case, never an
+		// authoring mistake. Every other non-ready state (missing, needs_review,
+		// draft, failed) -- along with every earlier error in this function
+		// (ambiguous/wrong-project/wrong-Mission/unsupported-schema/invalid) --
+		// stays a plain, unmarked error: an UNUSABLE attachment, which
+		// opCandidates' bare/`--theater` sweep still refuses outright
+		// (TestOpMissionGatePlanRefusesUnusableAttachments pins that this must
+		// never silently fall back or bind). Only the caller (opCandidates)
+		// acts on the distinction; opSelectedCandidates's explicit `--mission`
+		// path never inspects it and keeps refusing on ANY of these, per
+		// CLAUDE.md's "unknown, stale or ineligible refs refuse the preview."
+		if ready == gatecontract.ReadinessStale {
+			return nil, &opGateStaleError{err: err}
+		}
+		return nil, err
 	}
 	return &resolved, nil
 }
+
+// opGateStaleError marks an opMissionGate error as SPECIFICALLY a stale-
+// evidence readiness problem (gatecontract.ReadinessStale) -- see the
+// doc comment at its construction site above for the full trigger/
+// mechanism/scope. errors.As is how a caller tests for it; Unwrap keeps
+// %w-style chains and errors.Is/errors.As working through it unchanged.
+type opGateStaleError struct{ err error }
+
+func (e *opGateStaleError) Error() string { return e.err.Error() }
+func (e *opGateStaleError) Unwrap() error { return e.err }
 
 func opResolveMissionGate(project registry.ProjectConfig, missionRef string, now time.Time) (*gatecontract.GateContract, error) {
 	contracts, err := opLoadGateCatalog(project)

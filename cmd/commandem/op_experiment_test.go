@@ -142,7 +142,7 @@ cap_usd = 0
 				}
 			}
 			// Prove selection through current production eligibility first.
-			candidates, err := opCandidates("", "", 0.5)
+			candidates, _, err := opCandidates("", "", 0.5)
 			if err != nil || len(candidates) != 1 || candidates[0].MissionRef != "study-project@m-0000000a" {
 				t.Fatalf("fixture not delivered to planner candidates: %v %+v", err, candidates)
 			}
