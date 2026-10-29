@@ -37,6 +37,7 @@ Flags:
       --role string                      Task role (super|worker|research|trivial); overrides complexity demotion.
       --tag string                       Cross-project: broadcast --goal to every project with this tag.
       --task stringArray                 A sub-task to run (repeatable; at least 2). Each runs in its own worktree.
+      --theater string                   Cross-project: broadcast --goal to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
       --verify string                    Per-sub-task gate on AUTOPILOT_DONE (e.g. "go test ./...").
       --wait-quota duration              This dispatch only: park workers for a known quota reset, up to this duration. (default 6h0m0s)
       --yes                              Skip the confirmation prompt (it is autonomous + auto-approving).
