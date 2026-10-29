@@ -45,6 +45,13 @@ enum CommandemRoadmapBoard {
         // roadmap-pin-sort.md); additive decode of the CLI's `pinned`
         // (omitempty). Never written back from here.
         var pinned: Bool? = nil
+        // The cross-project Campaign group this card's own Campaign
+        // declares (owner decision 5, docs/design-operation-runner.md;
+        // shipped `op plan --theater`, commit 020821481). Resolved
+        // server-side by internal/roadmap.BoardDataWithOptions -- this is
+        // a plain decode, never a client-side join. nil/empty = no
+        // Campaign, or a Campaign with no theater.
+        var theater: String? = nil
 
         var id: String { "\(project)\t\(missionID ?? String(index))" }
         var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
@@ -67,6 +74,7 @@ enum CommandemRoadmapBoard {
             case localCommentCount = "local_comment_count"
             case step
             case pinned
+            case theater
         }
 
         // Explicit memberwise init: adding a custom init(from decoder:)
@@ -84,7 +92,7 @@ enum CommandemRoadmapBoard {
              gateID: String? = nil, gateReadiness: String? = nil,
              lastComment: String? = nil, lastCommentAt: String? = nil,
              localCommentCount: Int? = nil, step: MissionStepJSON? = nil,
-             pinned: Bool? = nil) {
+             pinned: Bool? = nil, theater: String? = nil) {
             self.project = project
             self.workingDir = workingDir
             self.missionID = missionID
@@ -109,6 +117,7 @@ enum CommandemRoadmapBoard {
             self.localCommentCount = localCommentCount
             self.step = step
             self.pinned = pinned
+            self.theater = theater
         }
 
         // Explicit decoder: the compiler-synthesized Decodable init (the
@@ -147,6 +156,7 @@ enum CommandemRoadmapBoard {
             localCommentCount = try c.decodeIfPresent(Int.self, forKey: .localCommentCount)
             step = try c.decodeIfPresent(MissionStepJSON.self, forKey: .step)
             pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
+            theater = try c.decodeIfPresent(String.self, forKey: .theater)
         }
     }
 
@@ -164,13 +174,16 @@ enum CommandemRoadmapBoard {
         var localCommentCount: Int = 0
         // Owner view state from the support-dir pin store; see Mission.pinned.
         var pinned: Bool? = nil
+        // Mirrors registry.Campaign.Theater verbatim; see Mission.theater.
+        var theater: String? = nil
 
         var id: String { "\(project)\tcampaign\t\(campaignID ?? String(index))" }
 
         init(project: String, workingDir: String, campaignID: String? = nil,
              index: Int, title: String,
              status: String, why: String?, due: String?, missionsDone: Int?,
-             missionsTotal: Int?, localCommentCount: Int = 0, pinned: Bool? = nil) {
+             missionsTotal: Int?, localCommentCount: Int = 0, pinned: Bool? = nil,
+             theater: String? = nil) {
             self.project = project
             self.workingDir = workingDir
             self.campaignID = campaignID
@@ -183,6 +196,7 @@ enum CommandemRoadmapBoard {
             self.missionsTotal = missionsTotal
             self.localCommentCount = localCommentCount
             self.pinned = pinned
+            self.theater = theater
         }
 
         enum CodingKeys: String, CodingKey {
@@ -195,6 +209,7 @@ enum CommandemRoadmapBoard {
             case legacyMissionsTotal = "phases_total"
             case localCommentCount = "local_comment_count"
             case pinned
+            case theater
         }
 
         init(from decoder: Decoder) throws {
@@ -213,6 +228,7 @@ enum CommandemRoadmapBoard {
                 ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsTotal)
             localCommentCount = try c.decodeIfPresent(Int.self, forKey: .localCommentCount) ?? 0
             pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
+            theater = try c.decodeIfPresent(String.self, forKey: .theater)
         }
     }
 
@@ -533,6 +549,49 @@ enum CommandemRoadmapBoard {
 
     // The columns, in backlog->done reading order.
     static let columns = ["later", "next", "now", "done"]
+
+    // "No theater" label for a card whose own Campaign is unset or declares
+    // no theater (owner decision 5, docs/design-operation-runner.md; shipped
+    // `op plan --theater`, commit 020821481). A card is NEVER silently
+    // dropped from a grouped view just because it has no theater.
+    static let noTheaterLabel = "No theater"
+
+    /// One theater's slice of a grouped board, the result shape
+    /// `groupedByTheater` below returns. A named Identifiable type rather
+    /// than a bare tuple -- SwiftUI's `ForEach` needs a real KeyPath for
+    /// `id:`, which an ad-hoc tuple label does not reliably provide.
+    struct TheaterGroup: Identifiable {
+        let label: String
+        let cards: [Mission]
+        var id: String { label }
+    }
+
+    /// Every distinct, non-empty theater any of the given cards declares,
+    /// sorted case-insensitively -- the Plan board rail's "THEATERS" filter
+    /// list. Pure, like `groupedByTheater` below.
+    static func knownTheaters(_ cards: [Mission]) -> [String] {
+        let values = cards.compactMap { $0.theater }.filter { !$0.isEmpty }
+        return Array(Set(values)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Groups the given cards (already scope/search-filtered by the caller)
+    /// under their theater, themed groups sorted alphabetically with "No
+    /// theater" always last -- so turning Table's "group by theater" mode on
+    /// doesn't reorder the themed groups a user is scanning every time an
+    /// untouched card's theater changes. Pure, like `cards(_:in:matching:)`
+    /// above, so the grouping/ordering is testable without rendering a View.
+    static func groupedByTheater(_ cards: [Mission]) -> [TheaterGroup] {
+        var byTheater: [String: [Mission]] = [:]
+        for c in cards {
+            let label = (c.theater?.isEmpty == false) ? c.theater! : noTheaterLabel
+            byTheater[label, default: []].append(c)
+        }
+        let themed = byTheater.keys.filter { $0 != noTheaterLabel }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        var ordered = themed
+        if byTheater[noTheaterLabel] != nil { ordered.append(noTheaterLabel) }
+        return ordered.map { TheaterGroup(label: $0, cards: byTheater[$0] ?? []) }
+    }
 
     // A fleet board can contain thousands of missions. Keep each project's most
     // recently added work first, and make the address users cite in chat
