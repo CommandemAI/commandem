@@ -89,8 +89,14 @@ type weekSnapshot struct {
 	Reminders                   []Reminder                        `json:"reminders"`
 	Usage                       fleetUsageReport                  `json:"usage"`
 	Digest                      json.RawMessage                   `json:"digest"`
-	SourceMS                    map[string]int64                  `json:"source_ms"`
-	SourceErrors                map[string]string                 `json:"source_errors,omitempty"`
+	// TheaterProgress is the per-theater Mission/Campaign done/total rollup
+	// (theater synergy #2, orchestration/evidence/theater-synergies-20261029/
+	// DESIGN.md section 2): additive, omitempty -- a fleet with no theaters
+	// declared omits the field entirely rather than emitting an empty array,
+	// so an older client's parse is unaffected either way.
+	TheaterProgress []roadmap.TheaterRollupRow `json:"theater_progress,omitempty"`
+	SourceMS        map[string]int64           `json:"source_ms"`
+	SourceErrors    map[string]string          `json:"source_errors,omitempty"`
 }
 
 type weekCollectors struct {
@@ -98,12 +104,17 @@ type weekCollectors struct {
 	experiments func() (experimentLinksProjection, error)
 	inbox       func(context.Context, time.Time) []inboxItem
 	roadmap     func() []roadmap.MissionCard
-	reminders   func(time.Time) []Reminder
-	usage       func(time.Time) fleetUsageReport
-	digest      func() json.RawMessage
-	receipts    func() []weekReceipt
-	committed   func() ([]weekCommitment, error)
-	carryover   func() ([]weekCommitment, error)
+	// theaterProgress is optional like experiments; a nil value skips the
+	// source entirely (no SourceMS entry), matching the existing experiments
+	// optionality so pre-existing collector literals in tests keep compiling
+	// unchanged.
+	theaterProgress func() ([]roadmap.TheaterRollupRow, error)
+	reminders       func(time.Time) []Reminder
+	usage           func(time.Time) fleetUsageReport
+	digest          func() json.RawMessage
+	receipts        func() []weekReceipt
+	committed       func() ([]weekCommitment, error)
+	carryover       func() ([]weekCommitment, error)
 }
 
 func defaultWeekCollectors(now time.Time) weekCollectors {
@@ -129,8 +140,9 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			}
 			return out
 		},
-		reminders: collectReminders,
-		usage:     readFleetUsage,
+		theaterProgress: roadmap.TheaterRollup,
+		reminders:       collectReminders,
+		usage:           readFleetUsage,
 		digest: func() json.RawMessage {
 			return gatherDigestJSON("7d")
 		},
@@ -459,6 +471,17 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			if err != nil {
 				mu.Lock()
 				snapshot.SourceErrors["experiments"] = err.Error()
+				mu.Unlock()
+			}
+		})
+	}
+	if collectors.theaterProgress != nil {
+		run("theater_progress", func() {
+			progress, err := collectors.theaterProgress()
+			snapshot.TheaterProgress = progress
+			if err != nil {
+				mu.Lock()
+				snapshot.SourceErrors["theater_progress"] = err.Error()
 				mu.Unlock()
 			}
 		})
