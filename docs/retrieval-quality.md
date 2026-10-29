@@ -262,6 +262,101 @@ synthetic 2200-entry / 170-project corpus matching the real store's scale
 while `ns/op` varied with machine load — confirming the doc's own guidance:
 report wall-clock as indicative, trust the allocation counts.
 
+## Theater scope (theater synergy #4, 2026-10-29): measured, fleet vs theater
+
+Theater synergy #4 (owner-approved 2026-10-29; design survey
+`orchestration/evidence/theater-synergies-20261029/DESIGN.md` section 4,
+the owner's support-dir orchestration workspace, not committed to this
+repo) added `memory.ScopeTheater` (`recall --scope theater` /
+`theater:<name>`): restrict recall to the set of projects sharing a
+cross-project THEATER (`registry.Campaign.Theater`) with the caller,
+instead of searching the whole fleet. The design's own test-strategy
+paragraph asked for exactly this measurement — "add theater-labelled
+fixtures (same-theater relevant vs. cross-theater irrelevant entries) and
+measure precision@k / MRR for the new scope" — following the same
+discipline D10 part 2's same-project-boost section above used: a SEPARATE,
+small, hand-labelled corpus
+(`internal/ctxeval/theater_scope_experiment_test.go`, disclosed as new, not
+reused from the main corpus), never tuned after the fact to force a result.
+
+**The corpus.** Five retail-sector projects stand in for two theaters:
+`storefront`, `checkout`, `inventory` share a "retail" theater; `blog`,
+`docs` share a "content" theater; `metrics-proxy` belongs to **no** theater
+at all and exists purely as a cross-theater DISTRACTOR. Three cases are
+labelled "should HELP": a realistic near-duplicate-phrasing distractor in
+`metrics-proxy` (its alerting text plausibly echoes the product team's own
+event names — "retry the payment gateway ... call", "checkout cart ...
+session times out") shares enough query vocabulary to be genuinely
+competitive under fleet-wide term-overlap scoring. Two cases are labelled
+"should NOT HURT": no competing distractor exists, so narrowing to the
+theater must not change the top result at all.
+
+**A real confound, found and corrected before measuring, not after.** An
+early draft set `callerProject` to the project that OWNS the relevant
+entry (e.g. `checkout` asking about its own `checkout-retry` lesson). That
+accidentally invoked `internal/memory`'s existing `sameProjectBoost` (D10
+part 2, documented above): a flat `+0.75` rank boost for an entry matching
+the caller's own project, which was enough on a tied term-overlap score to
+make the true answer win fleet-wide anyway — masking the exact ambiguity
+this corpus exists to exercise, and making the "theater helps" category
+vacuous (its own distractor never competitive) rather than falsely
+negative. Every "should HELP" case now uses `inventory` as the caller — a
+retail-theater project with no stake in either candidate — isolating the
+scope question from the separate, already-measured boost. This is recorded
+here as the DESIGN decision it was: strengthening a confound-free fixture
+*before* re-measuring is "construct a genuinely discriminating corpus," not
+"tune the corpus to pass" (the directive this measurement is itself bound
+by).
+
+**Measured result** (`TestTheaterScopeAggregateRetrievalQuality`, k=3, 5
+cases, both scopes run against the IDENTICAL seeded pool so only the scope
+filter differs):
+
+| Scope | precision@3 | MRR | nDCG@3 |
+|---|---|---|---|
+| fleet (`ScopeFleet`) | 0.4000 | 0.7000 | 0.7911 |
+| theater (`ScopeTheater`) | 0.4000 | 1.0000 | 1.0000 |
+
+**Honest reading, not just the headline.** precision@3 is IDENTICAL between
+the two scopes on this corpus — not because theater scope did nothing, but
+because precision@k only counts whether a relevant item lands *within* the
+top-k cutoff, and on every case here the true answer stayed inside the
+top-3 under fleet scope too (the distractor pushed it down a rank, never
+out of the window). MRR and nDCG@3 are RANK-sensitive and show the real
+effect: fleet-wide scoring let a cross-theater distractor win the #1 slot
+on 2 of 3 "should help" cases (dragging MRR to 0.70), while theater scoping
+— which removes `metrics-proxy` from the pool entirely rather than
+re-ranking around it — put the true answer first on every case (MRR/nDCG =
+1.0, the ceiling). The two "should not hurt" cases (`inventory-lock`,
+`blog-cache`) measured byte-identical top-1 results under both scopes, as
+expected: there was never a competing distractor to remove.
+
+**Per-case gates** (`TestTheaterScopeHelpsAgainstCrossTheaterDistractors`,
+`TestTheaterScopeDoesNotHurtWithoutADistractor`) are the RED/GREEN layer:
+each "should help" case FIRST asserts the distractor is REALLY competitive
+under fleet scope (reaching or tying the true answer's own best rank) —
+a case that already passed fleet-wide would make the "help" claim untested,
+so the test fails loudly rather than silently reporting a hollow win — then
+asserts theater scope excludes every distractor and ranks the true answer
+first. Each "should not hurt" case asserts fleet and theater agree on the
+top result. `TestTheaterScopeAggregateRetrievalQuality` additionally
+asserts the aggregate is never worse under theater scope than fleet on this
+corpus (it only ever removes out-of-theater noise; it never removes an
+in-theater relevant entry, since the allowed-project set is a strict
+superset of "just the caller's own project"). If a future ranker or
+boost change ever regresses that below fleet's own numbers, this is the
+doc to update with the honest number — not to quietly re-tune the fixture.
+
+**What this does NOT show**: a theater with only one real distractor-prone
+pair, five entries total, and hand-authored near-duplicate phrasing is not
+evidence the effect generalizes at real-fleet scale (hundreds of projects,
+organically-written lessons) — the same caveat the main corpus and the
+same-project-boost corpus both carry. It demonstrates the MECHANISM works
+as designed (scoping removes out-of-theater noise without discarding
+in-theater signal) on a corpus built specifically to make that mechanism
+observable, consistent with this doc's own "measured, not stockpiled"
+standard for every other claim above.
+
 ## Embedding variants (opt-in)
 
 `TestRetrievalQualityEmbedding` runs the *same* corpus and metrics against the
