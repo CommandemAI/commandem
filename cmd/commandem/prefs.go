@@ -199,9 +199,11 @@ var knownPrefs = []struct {
 	{
 		Key: "recall_scope",
 		Desc: "global default for how far `recall`/buildMemorySeed reach: fleet (every project, default), " +
-			"project (the caller's own project only), or project+general (own project + untagged lessons). " +
-			"An agent definition's own `--projects` scope and `recall --scope` both override this per call.",
-		Valid: []string{"fleet", "project", "project+general"},
+			"project (the caller's own project only), project+general (own project + untagged lessons), " +
+			"theater (every project sharing a cross-project theater with the caller's own), or an explicit " +
+			"theater:<name>. An agent definition's own `--projects` scope and `recall --scope` both override " +
+			"this per call.",
+		Valid: []string{"fleet", "project", "project+general", "theater"},
 	},
 	{
 		Key: "directive_sync",
@@ -658,11 +660,23 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 				break
 			}
 		}
+		// recall_scope's Valid list names the bare "theater" literal (for
+		// settingsTemplate's doc comment + the generic membership check
+		// above), but an explicit NAMED theater ("theater:web-presence")
+		// can't be enumerated there -- support.ValidRecallScopeValue is the
+		// one place that pattern is recognized (see its own doc comment).
+		if !valid && key == "recall_scope" && support.ValidRecallScopeValue(value) {
+			valid = true
+		}
 		if !valid {
 			sorted := append([]string{}, kp.Valid...)
 			sort.Strings(sorted)
-			return fmt.Errorf("invalid value %q for %s (valid: %s)",
-				value, key, strings.Join(sorted, ", "))
+			hint := ""
+			if key == "recall_scope" {
+				hint = ", or theater:<name>"
+			}
+			return fmt.Errorf("invalid value %q for %s (valid: %s%s)",
+				value, key, strings.Join(sorted, ", "), hint)
 		}
 	}
 	switch key {
