@@ -110,6 +110,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	theater, _ := cmd.Flags().GetString("theater")
 	projectsCSV, _ := cmd.Flags().GetString("projects")
 	explicitProjects := splitProjectsList(projectsCSV)
 	// A standalone absolute verifier is an external dependency. Refuse a
@@ -126,9 +127,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	// launch a child. The selected mode validates again before its dry run.
 	if execute && strings.TrimSpace(missionRaw) != "" {
 		var selected []registry.ProjectConfig
-		if all || group != "" || tag != "" || goal != "" || len(explicitProjects) > 0 {
+		if all || group != "" || tag != "" || theater != "" || goal != "" || len(explicitProjects) > 0 {
 			var err error
-			selected, err = selectExecProjectsList(all, tag, group, "", explicitProjects)
+			selected, err = selectExecProjectsList(all, tag, group, theater, "", explicitProjects)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "commandem:", err)
 				return 2
@@ -157,9 +158,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return code
 		}
 	}
-	if all || group != "" || tag != "" || goal != "" || len(explicitProjects) > 0 {
+	if all || group != "" || tag != "" || theater != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
-			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw,
+			all: all, group: group, tag: tag, theater: theater, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
@@ -786,23 +787,27 @@ type orchestrateAcrossOpts struct {
 	role             string
 	all              bool
 	group, tag, goal string
-	projects         []string // explicit name list (the app's "Pinned" set)
-	fanout           int
-	execute          bool
-	maxTurns         int
-	maxBudget        float64
-	agent            string
-	account          string
-	model, effort    string
-	verifyCmd        string
-	allowWeb         bool
-	allow            []string
-	yes, force       bool
-	jsonOut          bool
-	readOnly         bool
-	onLimit          string
-	waitQuota        time.Duration
-	waitQuotaSet     bool
+	// theater composes (intersects) with all/group/tag/projects per the
+	// theater-synergies design survey section 3; a bare theater with none of
+	// those set is its own standalone selector. See selectExecProjectsList.
+	theater       string
+	projects      []string // explicit name list (the app's "Pinned" set)
+	fanout        int
+	execute       bool
+	maxTurns      int
+	maxBudget     float64
+	agent         string
+	account       string
+	model, effort string
+	verifyCmd     string
+	allowWeb      bool
+	allow         []string
+	yes, force    bool
+	jsonOut       bool
+	readOnly      bool
+	onLimit       string
+	waitQuota     time.Duration
+	waitQuotaSet  bool
 	// taskFor, when set, computes the PER-PROJECT task instead of broadcasting
 	// `goal` verbatim -- the seam that lets `recipe run --all/--group/--tag`
 	// render a recipe with each project's own context and dispatch it through
@@ -845,11 +850,11 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Fprintln(os.Stderr, "commandem: orchestrate --execute --json needs --yes (JSON mode has no interactive confirm).")
 		return 2
 	}
-	if !o.all && o.group == "" && o.tag == "" && len(o.projects) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: --goal needs a target: --all, --group <g>, --tag <t>, or --projects a,b,c.")
+	if !o.all && o.group == "" && o.tag == "" && o.theater == "" && len(o.projects) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --goal needs a target: --all, --group <g>, --tag <t>, --theater <n>, or --projects a,b,c.")
 		return 2
 	}
-	projects, err := selectExecProjectsList(o.all, o.tag, o.group, "", o.projects)
+	projects, err := selectExecProjectsList(o.all, o.tag, o.group, o.theater, "", o.projects)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -890,6 +895,9 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	if !o.jsonOut {
 		fmt.Printf("commandem: %s across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", kind, len(targets), fanout)
 		fmt.Printf("  %s\n", label)
+		if o.theater != "" {
+			fmt.Printf("  theater: %s\n", o.theater)
+		}
 		if missionRef != "" {
 			fmt.Printf("  Mission: %s\n", missionRef)
 		}
@@ -916,7 +924,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 				names[i] = p.Name
 			}
 			return emitJSON(map[string]any{
-				"goal": goal, "label": label, "kind": kind,
+				"goal": goal, "label": label, "kind": kind, "theater": o.theater,
 				"projects": names, "fanout": fanout, "dry_run": true, "read_only": o.readOnly, "mission_ref": missionRef,
 			})
 		}

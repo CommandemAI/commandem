@@ -35,20 +35,21 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	theater, _ := cmd.Flags().GetString("theater")
 	projectsCSV, _ := cmd.Flags().GetString("projects")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	yes, _ := cmd.Flags().GetBool("yes")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	explicit := splitProjectsList(projectsCSV)
-	broadcast := all || group != "" || tag != "" || len(explicit) > 0
+	broadcast := all || group != "" || tag != "" || theater != "" || len(explicit) > 0
 	var pattern string
 	var cmdArgs []string
 	if broadcast {
 		cmdArgs = args
 	} else {
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: commandem exec [--all|--group G|--tag T] \"<command>\"  (or `commandem exec <pattern> \"<command>\"`)")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem exec [--all|--group G|--tag T|--theater N] \"<command>\"  (or `commandem exec <pattern> \"<command>\"`)")
 			return 2
 		}
 		pattern = args[0]
@@ -60,7 +61,7 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	projects, err := selectExecProjectsList(all, tag, group, pattern, explicit)
+	projects, err := selectExecProjectsList(all, tag, group, theater, pattern, explicit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -160,7 +161,40 @@ type execResult struct {
 // selectExecProjects resolves the target set from the broadcast selector or a
 // name-substring pattern (all matches, since exec is a broadcast verb).
 func selectExecProjects(all bool, tag, group, pattern string) ([]registry.ProjectConfig, error) {
-	return selectExecProjectsList(all, tag, group, pattern, nil)
+	return selectExecProjectsList(all, tag, group, "", pattern, nil)
+}
+
+// theaterProjectSet resolves theater to the set of project Names belonging
+// to it (registry.ProjectsInTheater), refusing an unknown theater by naming
+// the ones that DO exist -- the same error shape `op plan --theater`
+// established (opsource.go's opCandidates), kept consistent across every
+// theater-aware selector so a typo reads the same way everywhere a
+// `--theater` flag appears. An empty/whitespace theater returns (nil, nil)
+// ("no filter"), matching registry.ProjectsInTheater's own convention.
+func theaterProjectSet(theater string) (map[string]bool, error) {
+	theater = strings.TrimSpace(theater)
+	if theater == "" {
+		return nil, nil
+	}
+	known, err := registry.KnownTheaters()
+	if err != nil {
+		return nil, err
+	}
+	if !containsFold(known, theater) {
+		if len(known) == 0 {
+			return nil, fmt.Errorf("unknown theater %q (no project's commandem.toml declares a `theater = \"...\"` on any [[campaign]] yet)", theater)
+		}
+		return nil, fmt.Errorf("unknown theater %q (known theaters: %s)", theater, strings.Join(known, ", "))
+	}
+	names, err := registry.ProjectsInTheater(theater)
+	if err != nil {
+		return nil, err
+	}
+	set := make(map[string]bool, len(names))
+	for _, n := range names {
+		set[n] = true
+	}
+	return set, nil
 }
 
 // splitProjectsList parses a --projects value (comma- or newline-separated
@@ -185,10 +219,39 @@ func splitProjectsList(s string) []string {
 // project names here (pinning is a menubar pref the CLI can't otherwise see).
 // Names are matched exact + case-insensitive; unknown names are skipped (the
 // caller's "no eligible projects" guard handles an empty result).
-func selectExecProjectsList(all bool, tag, group, pattern string, explicit []string) ([]registry.ProjectConfig, error) {
+//
+// theater (theater-synergy #3, "messages to a whole theater") is an
+// ADDITIONAL, COMPOSING filter, not a fifth mutually-exclusive selector: per
+// the design survey (orchestration/evidence/theater-synergies-20261029/
+// DESIGN.md section 3), a theater's resolved project set INTERSECTS with
+// whatever --all/--tag/--group/explicit already resolved -- the same way the
+// tag/group branch already intersects with the active workspace below -- so
+// `exec --theater clients --tag flaky "..."` means "projects in theater
+// clients that ALSO carry tag flaky", not an error. A bare `--theater`, with
+// none of the other selectors set, is its own standalone branch: every
+// project in the theater, intersected with the active workspace like every
+// other broadcast branch. An unknown theater name is refused up front (see
+// theaterProjectSet), naming the theaters that do exist.
+func selectExecProjectsList(all bool, tag, group, theater, pattern string, explicit []string) ([]registry.ProjectConfig, error) {
 	configs, err := registry.Load()
 	if err != nil {
 		return nil, err
+	}
+	theaterSet, terr := theaterProjectSet(theater)
+	if terr != nil {
+		return nil, terr
+	}
+	filterTheater := func(in []registry.ProjectConfig) []registry.ProjectConfig {
+		if theaterSet == nil {
+			return in
+		}
+		var out []registry.ProjectConfig
+		for _, c := range in {
+			if theaterSet[c.Name] {
+				out = append(out, c)
+			}
+		}
+		return out
 	}
 	if len(explicit) > 0 {
 		want := map[string]bool{}
@@ -203,12 +266,12 @@ func selectExecProjectsList(all bool, tag, group, pattern string, explicit []str
 				out = append(out, c)
 			}
 		}
-		return out, nil
+		return filterTheater(out), nil
 	}
 	if all {
 		// A broadcast to "all" means all IN THE ACTIVE WORKSPACE (--all-workspaces
 		// breaks out). Shared by exec/orchestrate-across/repos via this resolver.
-		return workspaceScopeConfigs(configs), nil
+		return filterTheater(workspaceScopeConfigs(configs)), nil
 	}
 	if tag != "" || group != "" {
 		set, serr := projectsMatchingTagGroup(tag, group)
@@ -221,7 +284,19 @@ func selectExecProjectsList(all bool, tag, group, pattern string, explicit []str
 				out = append(out, c)
 			}
 		}
-		// Intersect the tag/group set with the active workspace.
+		// Intersect the tag/group set with the active workspace, then the theater.
+		return filterTheater(workspaceScopeConfigs(out)), nil
+	}
+	if theaterSet != nil && pattern == "" {
+		// Bare theater selection (no --all/--tag/--group/explicit/pattern):
+		// every project in the theater, intersected with the active workspace --
+		// the same treatment every other standalone broadcast branch gets above.
+		var out []registry.ProjectConfig
+		for _, c := range configs {
+			if theaterSet[c.Name] {
+				out = append(out, c)
+			}
+		}
 		return workspaceScopeConfigs(out), nil
 	}
 	var out []registry.ProjectConfig
@@ -231,7 +306,7 @@ func selectExecProjectsList(all bool, tag, group, pattern string, explicit []str
 			out = append(out, c)
 		}
 	}
-	return out, nil
+	return filterTheater(out), nil
 }
 
 // runInDir runs `sh -c command` in dir, capturing stdout/stderr separately. A

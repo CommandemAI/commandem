@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,19 +30,44 @@ import (
 )
 
 func cmdTell(cmd *cobra.Command, args []string) int {
-	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, `commandem: usage: commandem tell <project|all> "<message>"`)
-		return 2
-	}
-	to := args[0]
-	body := strings.Join(args[1:], " ")
 	kind, _ := cmd.Flags().GetString("kind")
 	from, _ := cmd.Flags().GetString("from")
+	theater, _ := cmd.Flags().GetString("theater")
 
 	if !board.ValidKind(kind) {
 		fmt.Fprintln(os.Stderr, "commandem: --kind must be note|handoff|status.")
 		return 2
 	}
+
+	// --theater fans ONE message out as N individual per-project posts (see
+	// tellTheater's doc comment); it takes the message as every remaining
+	// positional, with no recipient positional at all (the recipient SET
+	// comes from the theater, not from args[0]).
+	if theater != "" {
+		replyTo, _ := cmd.Flags().GetString("reply-to")
+		ack, _ := cmd.Flags().GetBool("acknowledge")
+		if replyTo != "" || ack {
+			fmt.Fprintln(os.Stderr, "commandem: --theater fans out to several projects; --reply-to/--acknowledge name a single prior message and can't be combined with it.")
+			return 2
+		}
+		if len(args) < 1 {
+			fmt.Fprintln(os.Stderr, `commandem: usage: commandem tell --theater <name> "<message>"`)
+			return 2
+		}
+		body := strings.TrimSpace(strings.Join(args, " "))
+		if body == "" {
+			fmt.Fprintln(os.Stderr, "commandem: tell --theater needs a nonempty message.")
+			return 2
+		}
+		return tellTheater(theater, kind, from, body)
+	}
+
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, `commandem: usage: commandem tell <project|all> "<message>"  (or --theater <name> "<message>" to post to every project in a theater)`)
+		return 2
+	}
+	to := args[0]
+	body := strings.Join(args[1:], " ")
 
 	// Recipient: literal "all" or a resolved project.
 	toName := board.ToAll
@@ -107,6 +133,94 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 		who = fmt.Sprintf("%s (workbench %s)", fromName, m.FromWorkbench)
 	}
 	fmt.Printf("Posted %s from %s to %s.\n", m.Kind, who, toName)
+	return 0
+}
+
+// tellTheater fans ONE message out as N ordinary per-project board posts --
+// never a new board.Message.To value, never a theater-as-broadcast token
+// (theater-synergies-20261029/DESIGN.md section 3's explicit recommendation,
+// so board.Message's schema and every existing consumer -- the menubar board
+// tab, `board --json`, messagehistory -- need zero changes). Each post is
+// addressed to a REAL, resolved project exactly like a hand-typed
+// `tell <project> "..."`, so every existing For/Unread/UnreadCount matching
+// rule applies unchanged.
+//
+// This is deliberately NOT a second `all`: CLAUDE.md's board-scoping
+// directive ("Scope board posts to the project they're about") still holds
+// -- --theater is for a note genuinely relevant to every member of that one
+// theater, never a way to avoid picking one project, and resolving it never
+// touches board.ToAll.
+func tellTheater(theater, kind, from, body string) int {
+	members, err := theaterProjectSet(theater)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if len(members) == 0 {
+		fmt.Fprintf(os.Stderr, "commandem: theater %q has no member projects.\n", theater)
+		return 1
+	}
+	names := make([]string, 0, len(members))
+	for n := range members {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+
+	// Sender resolution: identical to the single-recipient path above.
+	fromName := ""
+	switch {
+	case from == "":
+		fromName = projectForCwdName()
+	case isOwnerAlias(from):
+		fromName = ""
+	default:
+		p, code := resolveProject(from)
+		if p == nil {
+			return code
+		}
+		fromName = p.Name
+	}
+	fromWorkbench := ""
+	if from == "" {
+		fromName, fromWorkbench = normalizeWorkbenchSender(fromName)
+	}
+
+	s, err := board.Open()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	var posted []string
+	var skippedSelf string
+	for _, toName := range names {
+		// Self-post guard (same rule the single-recipient path enforces):
+		// a theater fan-out quietly excludes the sender's own project
+		// rather than refusing the whole broadcast over one member.
+		if strings.EqualFold(toName, fromName) {
+			skippedSelf = toName
+			continue
+		}
+		if _, perr := s.Post(board.Message{From: fromName, FromWorkbench: fromWorkbench, To: toName, Kind: kind, Body: body}); perr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: post to %s: %v\n", toName, perr)
+			return 1
+		}
+		posted = append(posted, toName)
+	}
+
+	who := fromName
+	if who == "" {
+		who = "you"
+	} else if fromWorkbench != "" {
+		who = fmt.Sprintf("%s (workbench %s)", fromName, fromWorkbench)
+	}
+	fmt.Printf("Posted %s from %s to %d project(s) in theater %q:\n", kind, who, len(posted), theater)
+	for _, n := range posted {
+		fmt.Printf("  - %s\n", n)
+	}
+	if skippedSelf != "" {
+		fmt.Printf("  (skipped %s: a project can't post to itself)\n", skippedSelf)
+	}
 	return 0
 }
 
