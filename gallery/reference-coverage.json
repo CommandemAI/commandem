@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-10-28",
-  "source": "441727fc70659f993aad59d547b568aa412a53d1",
+  "reviewed": "2026-10-29",
+  "source": "47077c6eb0e7aee7c4149d82b5cc937570e344ed",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -2542,15 +2542,6 @@
       },
       "target": "reference-navigation.html#sidebar-search"
     },
-    "widget:approvals": {
-      "evidence": {
-        "kind": "widget",
-        "key": "approvals",
-        "title": "Approvals",
-        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
-      },
-      "target": "reference-workspaces.html#widget-approvals"
-    },
     "widget:branches": {
       "evidence": {
         "kind": "widget",
@@ -2600,7 +2591,7 @@
       "evidence": {
         "kind": "widget",
         "key": "inbox",
-        "title": "Inbox",
+        "title": "Needs You",
         "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
       },
       "target": "reference-workspaces.html#widget-inbox"
