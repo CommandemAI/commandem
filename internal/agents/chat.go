@@ -36,6 +36,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -2479,6 +2480,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			approvalAwareEmit(e)
 		}
 		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
+		// Freeze the accepted-work state at this disconnect. Input accepted
+		// later during backoff must not manufacture a recovery continuation.
+		hadPendingAtDisconnect := pending.Load() > 0
 		switcher.setEnabled(false, "provider process is reconnecting")
 		for _, ev := range switcher.failPending(time.Now(), "claude exited before confirming the model switch") {
 			emit(ev)
@@ -2718,19 +2722,28 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			continue
 		}
 
+		if !hadPendingAtDisconnect {
+			// Keep newly queued real input and its pending count intact; the
+			// replacement sender owns delivery, not this automatic branch.
+			emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
+				Text: "Connection restored. No unfinished turn was pending when the connection ended, so no automatic continuation was sent."})
+			continue
+		}
+
 		// Never resend the user's original message -- the resumed session's
 		// own history already has it (that's what --resume restores). Ask
 		// claude to continue instead, exactly as the Swift quota-hold resume
 		// (CommandemChat.autoContinuePrompt) and the CLI autopilot quota-wait
 		// resume (quotaResumePrompt) already do for the same reason.
+		continuationText := continuationpkg.AutomaticEnvelope(continuationpkg.AutomaticReconnect, reconnectContinuationPrompt)
 		if opts.PrivacyAuthorization != nil {
 			automatic := privacyAutomaticOpts(opts, "turn")
-			if err := privacyPreflight(automatic, "claude", reconnectContinuationPrompt, true); err != nil {
+			if err := privacyPreflight(automatic, "claude", continuationText, true); err != nil {
 				emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "turn"))
 				return err
 			}
 		}
-		if continuationMsg, cerr := claudeUserMessage(reconnectContinuationPrompt, nil); cerr == nil {
+		if continuationMsg, cerr := claudeUserMessage(continuationText, nil); cerr == nil {
 			stdinMu.Lock()
 			_, cwerr := stdin.Write(append(continuationMsg, '\n'))
 			stdinMu.Unlock()
@@ -2751,7 +2764,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			pending.Store(0)
 		}
 		emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
-			Text: "Connection restored. Resuming where the last reply left off."})
+			Text: "Connection restored. Resuming the unfinished turn automatically after the connection failed."})
 	}
 }
 
@@ -2862,11 +2875,25 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		var t userTurn
 		if json.Unmarshal([]byte(line), &t) != nil ||
-			(t.Text == "" && len(t.Images) == 0) {
+			(!continuationpkg.HasMeaningfulAutomaticInput(t.Text) && len(t.Images) == 0) {
 			continue
 		}
-		if !opts.Incognito {
-			contextTurn++
+		// Recovered context supplements real input. Keep materialization inside
+		// the checked transaction so refused context writes no attachment files,
+		// and unusable input cannot consume a pending seed or manufacture a turn.
+		noMeaningfulInput := errors.New("chat input has no meaningful text or usable attachments")
+		var paths []string
+		var perr error
+		materializeTurn := func() error {
+			imageDir := ""
+			if opts.Incognito {
+				imageDir = filepath.Join(opts.incognitoRoot, "attachments")
+			}
+			paths, perr = materializeImagesAt(imageDir, t.Images)
+			if !continuationpkg.HasMeaningfulAutomaticInput(t.Text) && len(paths) == 0 {
+				return noMeaningfulInput
+			}
+			return nil
 		}
 		// Gate the same carried context the provider will receive. Checking
 		// only t.Text let an otherwise clean turn carry restricted facts from
@@ -2874,7 +2901,29 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		var injectedSeed string
 		var privacyErr error
 		if opts.PrivacyAuthorization == nil {
-			injectedSeed, privacyErr = rs.takeAfterCheck(func(seed string) error { return privacyPreflight(opts, "claude", seed+t.Text, true) })
+			injectedSeed, privacyErr = rs.takeAfterCheck(func(seed string) error {
+				if err := privacyPreflight(opts, "claude", continuationpkg.ComposeAutomaticInput(t.Text, seed), true); err != nil {
+					return err
+				}
+				return materializeTurn()
+			})
+		} else {
+			// Authorized turns still gate meaningful input here; their existing
+			// writer performs the final privacy check and commits the seed later.
+			privacyErr = materializeTurn()
+		}
+		if perr != nil {
+			emit(ChatEvent{Event: "error",
+				Ts:      time.Now().UTC().Format(time.RFC3339),
+				Message: "attachment failed: " + perr.Error()})
+			// Retain genuine text after an image failure, but never fall back
+			// to a seed-only turn when no original input survived.
+		}
+		if errors.Is(privacyErr, noMeaningfulInput) {
+			continue
+		}
+		if !opts.Incognito {
+			contextTurn++
 		}
 		if privacyErr != nil {
 			captureDeniedContext(opts, "claude", contextOwner, opts.ResumeID, t.Text, contextTurn)
@@ -2887,21 +2936,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			emit(privacyChatEvent(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID}, privacyErr, phase))
 			continue
 		}
-		imageDir := ""
-		if opts.Incognito {
-			imageDir = filepath.Join(opts.incognitoRoot, "attachments")
-		}
-		paths, perr := materializeImagesAt(imageDir, t.Images)
-		if perr != nil {
-			emit(ChatEvent{Event: "error",
-				Ts:      time.Now().UTC().Format(time.RFC3339),
-				Message: "attachment failed: " + perr.Error()})
-			// Fall through with text only - a failed image must
-			// not silently swallow the user's message.
-		}
 		// The admitted seed is consumed once and kept separate from the user's
 		// display text. A refusal above leaves it available for a later turn.
-		turnText := injectedSeed + t.Text
+		turnText := continuationpkg.ComposeAutomaticInput(t.Text, injectedSeed)
 		// Remember what this turn actually carried, so a refusal arriving
 		// from the pump can name it (seed kept separate from the user's
 		// own text -- that separation IS the bisect).

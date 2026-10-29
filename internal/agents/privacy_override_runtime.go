@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -223,7 +224,7 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 		wire := input
 		if seed != "" {
 			var err error
-			wire, err = claudeUserMessage(seed+extractUserText(input), nil)
+			wire, err = claudeUserMessage(continuationpkg.ComposeAutomaticInput(extractUserText(input), seed), nil)
 			if err != nil {
 				return err
 			}
@@ -303,7 +304,7 @@ func privacyClaudeCapture(opts ChatOpts, origins []privacyQueuedOrigin, seed, re
 	for _, o := range origins {
 		texts = append(texts, o.Text)
 	}
-	captureClaudeContext(opts, d.owner, origins[0].Sequence, strings.Join(texts, "\n\n"), seed+requestText, seed)
+	captureClaudeContext(opts, d.owner, origins[0].Sequence, strings.Join(texts, "\n\n"), continuationpkg.ComposeAutomaticInput(requestText, seed), seed)
 }
 
 // A closed remedy for an unavailable checked channel, not a policy allow.

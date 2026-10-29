@@ -24395,6 +24395,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Prevent phantom automatic turns on completed or empty session restart"
     done = true
 
+  [[mission.task]]
+    id = "t-a26aca88"
+    title = "Require meaningful original chat input and pending reconnect work; preserve explanatory envelopes and privacy ordering"
+    done = true
+
   [[mission.comment]]
     text = "Read-only current-source and installed CLI schema audit: canonical rejected ratelimit does not park the chat; two legacy reset timers can restart without fresh usage. Starting bounded auto-only intent and lifecycle controls; no provider turns. Evidence codex-auto-resume-limit-20261028/PREREGISTRATION.md."
     at = "2026-10-28T08:01:33Z"
@@ -24462,6 +24467,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-28 phantom-turn follow-up locally delivered: source5b656db402ba4b4b81f5d87e88656400357372f6 installed once by the standard primary App route after scoped DRYRUN land. Actual132-entry producer/package map, persistent signature, ARM64/helpers and owner/guide preservation independently accepted (c69c3ca2). Existing CLI bytes and VCS metadata remain unchanged at fd871f494; no CLI installer, owner restart or running-process adoption. Untreated completed/empty controls produced two unwanted-continuation failures; typed-held and interrupted-turn opposites stayed healthy. Six matching cases plus affected204 and Debug/Release/compiled-leak opposites accepted. Original stderr-only checker refusal remains false with separate same-raw acceptanceff021. Historical incident callback remains unknown; no eventual450-second dispatch or full-Swift acceptance. Canonical verify-install before and after retains only the pre-existing CLI whole-tree stamp mismatch; App checks pass. Complete onlyt-14af2801; old-owner recoveryt-6509ca56 remains pending and Mission now. Ordinary full-Go push is still pending in codex-idle-reseed-turn-20261028/ordinary-final-push-r1; no remote success yet."
     at = "2026-10-28T22:04:03Z"
+
+  [[mission.comment]]
+    text = "Go core input/reconnect unit qualified: historical semantic RED controls preserved; current-source 91 top-level/152 total nodes each normal+race, exact-ID independent review, vet and private build PASS. Meaningful original input precedes seed consumption; disconnect pending snapshot preserves legitimate queued input. Core source only; sender/Swift follow-ups and installed delivery remain pending. Evidence: codex-automatic-turn-audit-20261028/core-go-validation-r1."
+    at = "2026-10-29T00:39:37Z"
 
 [[mission]]
   id = "m-2e510977"
