@@ -89,6 +89,40 @@ enum CommandemWeek {
         let commits: Int
     }
 
+    // TheaterProgress is one cross-project theater's Mission/Campaign
+    // rollup -- internal/roadmap.TheaterRollupRow (Go) decoded verbatim.
+    // A project whose own Campaigns span more than one theater contributes
+    // its full Mission rollup to every theater row it belongs to -- the Go
+    // side discloses that rather than deduping it, and this type mirrors
+    // it 1:1 rather than re-deriving anything client-side.
+    struct TheaterProgress: Decodable, Identifiable, Equatable {
+        let theater: String
+        let projects: [String]
+        let missions_done: Int
+        let missions_total: Int
+        let campaigns_done: Int
+        let campaigns_total: Int
+        var id: String { theater }
+    }
+
+    // TheaterProgressWire decodes the `theater_progress` array element-by-
+    // element (decodeLossyArray), so one malformed theater row -- a shape
+    // this build doesn't recognize yet -- drops only that one row instead
+    // of failing the whole Week/roadmap decode (the same discipline
+    // CommandemProject's own stream array uses). The `Decoder` handed to
+    // this type's init(from:) IS the array value living at the enclosing
+    // `theater_progress` key, so `unkeyedContainer()` reaches the elements
+    // directly -- no nested-container indirection needed, unlike a wrapper
+    // decoded from a top-level envelope.
+    struct TheaterProgressWire: Decodable, Equatable {
+        let rows: [TheaterProgress]
+        let dropped: Int
+        init(from decoder: Decoder) throws {
+            var arr = try decoder.unkeyedContainer()
+            (rows, dropped) = try decodeLossyArray(TheaterProgress.self, from: &arr)
+        }
+    }
+
     struct Snapshot: Decodable, Equatable {
         let schema_version: Int
         let week: String
@@ -104,6 +138,15 @@ enum CommandemWeek {
         let digest: Digest
         let source_ms: [String: Int]
         let source_errors: [String: String]?
+        // theater_progress is additive (theater synergy #2's Swift half):
+        // absent entirely when no project declares a theater anywhere,
+        // never an empty array (mirrors cmd/commandem/week.go's omitempty
+        // field). Wrapped in TheaterProgressWire for the lossy per-row
+        // decode above; `theaterProgress` is the flattened accessor views
+        // read.
+        let theater_progress: TheaterProgressWire?
+
+        var theaterProgress: [TheaterProgress] { theater_progress?.rows ?? [] }
     }
 
     static func fetch(commandemPath: String?) async -> LoadResult {
@@ -208,6 +251,47 @@ extension CommandemWeek.Commitment {
     }
 }
 
+// TheaterProgressRow renders one theater's Mission/Campaign progress bar
+// plus a jump into the Plan board. An equatable CHILD STRUCT per the
+// render-performance doctrine (CLAUDE.md "any pane holding live state..."):
+// `==` compares only `theater` data and excludes the `onOpen` closure by
+// design, so a sibling row's data change never invalidates this one.
+struct TheaterProgressRow: View, Equatable {
+    let theater: CommandemWeek.TheaterProgress
+    let onOpen: (String) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.theater == rhs.theater }
+
+    // Internal (not private) so WeekViewTests can assert the zero-total
+    // guard directly rather than only indirectly via a rendered body.
+    var fraction: Double {
+        theater.missions_total > 0
+            ? Double(theater.missions_done) / Double(theater.missions_total)
+            : 0
+    }
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(theater.theater).font(.callout.weight(.medium))
+                ProgressView(value: fraction)
+                    .tint(Color.accentColor)
+                    .frame(maxWidth: 180)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(theater.missions_done)/\(theater.missions_total) missions")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Text("\(theater.campaigns_done)/\(theater.campaigns_total) campaigns")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Button("Plan") { onOpen(theater.theater) }.controlSize(.small)
+                .help("Open the Plan board filtered to \(theater.theater)")
+        }
+        .padding(.vertical, 3)
+    }
+}
+
 struct WeekView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
@@ -215,6 +299,13 @@ struct WeekView: View {
     let onWorkMission: (String, Int, String) -> Void
     let onOpenSession: (String, String, String, String) -> Void
     let onOpenReceipt: (String) -> Void
+    // onOpenTheater is invoked with a theater name when the user taps
+    // "Plan" on a theater progress row; the caller (CommandemWindow) scopes
+    // the Plan board to it (RoadmapBoardView's own `commandem.plan.theater`
+    // AppStorage key -- the exact filter the Plan board's own theater rail
+    // already writes on tap, so this reuses that seam rather than inventing
+    // a second one) and opens it.
+    let onOpenTheater: (String) -> Void
     private let preview: CommandemWeek.Snapshot?
 
     @State private var snapshot: CommandemWeek.Snapshot?
@@ -228,6 +319,7 @@ struct WeekView: View {
          onWorkMission: @escaping (String, Int, String) -> Void,
          onOpenSession: @escaping (String, String, String, String) -> Void,
          onOpenReceipt: @escaping (String) -> Void,
+         onOpenTheater: @escaping (String) -> Void = { _ in },
          preview: CommandemWeek.Snapshot? = nil) {
         self.model = model
         self.onOpenProject = onOpenProject
@@ -235,6 +327,7 @@ struct WeekView: View {
         self.onWorkMission = onWorkMission
         self.onOpenSession = onOpenSession
         self.onOpenReceipt = onOpenReceipt
+        self.onOpenTheater = onOpenTheater
         self.preview = preview
         _snapshot = State(initialValue: preview)
         _loading = State(initialValue: preview == nil)
@@ -253,6 +346,9 @@ struct WeekView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.lg) {
                         summary(snapshot)
+                        if !snapshot.theaterProgress.isEmpty {
+                            theaterProgressSection(snapshot.theaterProgress)
+                        }
                         if let errors = snapshot.source_errors, !errors.isEmpty {
                             sourceErrors(errors)
                         }
@@ -337,6 +433,24 @@ struct WeekView: View {
             Text(subtitle).font(.caption).foregroundStyle(.secondary)
             Spacer()
         }
+    }
+
+    // theaterProgressSection renders one compact row per theater (a short,
+    // shallow list -- a handful of theaters at most -- so the render-
+    // performance doctrine's "scrolled region is a document" rule does not
+    // apply here; see CLAUDE.md's EXCEPTIONS paragraph). The section is
+    // never shown when snapshot.theaterProgress is empty (checked by the
+    // caller before calling this), so a fleet with no theaters declared
+    // sees no new UI at all.
+    private func theaterProgressSection(_ rows: [CommandemWeek.TheaterProgress]) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            sectionHeader("Theaters", count: rows.count, icon: "theatermasks",
+                          subtitle: "Cross-project Mission/Campaign progress by theater")
+            ForEach(rows) { row in
+                TheaterProgressRow(theater: row, onOpen: onOpenTheater)
+            }
+        }
+        .weekCard()
     }
 
     private func needsYou(_ items: [CommandemInbox.Item]) -> some View {

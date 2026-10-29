@@ -63,5 +63,14 @@ export interface CommandemApiRoadmapV1 {
         [k: string]: unknown;
       }[]
     | null;
+  theater_progress?: {
+    campaigns_done: number;
+    campaigns_total: number;
+    missions_done: number;
+    missions_total: number;
+    projects: string[] | null;
+    theater: string;
+    [k: string]: unknown;
+  }[];
   [k: string]: unknown;
 }
