@@ -4,11 +4,11 @@ Usage:
   commandem status [pattern] [flags]
 
 Flags:
-      --by-group                                      Section the output by project group.
-      --group string                                  Filter to projects in this group.
-  -h, --help                                          help for status
-      --include-workbenches commandem workbench new   Include agent-workbench lanes (commandem workbench new) in the listing; hidden by default.
-      --json                                          Emit machine-readable JSON.
-      --since duration                                Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.
-      --tag string                                    Filter to projects with this tag.
-      --top int                                       Show only the N most-urgent attention items (0 = all).
+      --by-group              Section the output by project group.
+      --group string          Filter to projects in this group.
+  -h, --help                  help for status
+      --include-workbenches   Include agent-workbench lanes (commandem workbench new) in the listing; hidden by default.
+      --json                  Emit machine-readable JSON.
+      --since duration        Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.
+      --tag string            Filter to projects with this tag.
+      --top int               Show only the N most-urgent attention items (0 = all).

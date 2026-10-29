@@ -26,30 +26,30 @@ Usage:
   commandem conduct [flags] <goal...>
 
 Flags:
-      --account string                   Named provider Profile for every dispatched worker (validated per resolved agent).
-      --agent string                     Agent override (empty = role binding).
-      --all                              Conduct across every registered project (the default candidate pool when no --group/--tag).
-      --allow string                     Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
-      --assign stringArray               Dispatch EXACTLY "<project>=<task>" (repeatable), skipping the LLM decomposition -- execute a previously previewed plan verbatim.
-      --detach commandem queue --watch   With --execute: dispatch the fleet in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with commandem queue --watch, stop with `commandem kill`.
-      --effort string                    Claude effort for every run (low|medium|high; empty = default).
-      --execute                          Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).
-      --fanout int                       Max concurrent project runs (ceiling 6). (default 3)
-      --force                            Include projects whose checks are failing (default: skipped with a note).
-      --group string                     Conduct across the projects in this group.
-  -h, --help                             help for conduct
-      --json                             Emit machine-readable JSON.
-      --max-budget-usd float             Per-project cumulative cost cap (0 = no cap). (default 10)
-      --max-turns int                    Per-project hard cap on continuation turns. (default 25)
-      --mission string                   Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.
-      --model string                     Model override for every run (empty = role binding).
-      --name string                      Name this swarm (shown by queue/kill --swarm; default derives from the goal).
-      --on-limit string                  This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.
-      --projects string                  Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).
-      --read-only                        Inspection-only contract for every worker: reject any repository divergence from its captured base.
-      --role string                      Task role (super|worker|research|trivial); overrides complexity demotion.
-      --tag string                       Conduct across the projects with this tag.
-      --verify string                    Per-project gate on AUTOPILOT_DONE (e.g. "go test ./...").
-      --verify-guard                     After a --verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior. (default true)
-      --wait-quota duration              This dispatch only: park workers for a known quota reset, up to this duration. (default 6h0m0s)
-      --yes                              Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json.
+      --account string         Named provider Profile for every dispatched worker (validated per resolved agent).
+      --agent string           Agent override (empty = role binding).
+      --all                    Conduct across every registered project (the default candidate pool when no --group/--tag).
+      --allow string           Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
+      --assign stringArray     Dispatch EXACTLY "<project>=<task>" (repeatable), skipping the LLM decomposition -- execute a previously previewed plan verbatim.
+      --detach                 With --execute: dispatch the fleet in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with commandem queue --watch, stop with commandem kill.
+      --effort string          Claude effort for every run (low|medium|high; empty = default).
+      --execute                Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).
+      --fanout int             Max concurrent project runs (ceiling 6). (default 3)
+      --force                  Include projects whose checks are failing (default: skipped with a note).
+      --group string           Conduct across the projects in this group.
+  -h, --help                   help for conduct
+      --json                   Emit machine-readable JSON.
+      --max-budget-usd float   Per-project cumulative cost cap (0 = no cap). (default 10)
+      --max-turns int          Per-project hard cap on continuation turns. (default 25)
+      --mission string         Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.
+      --model string           Model override for every run (empty = role binding).
+      --name string            Name this swarm (shown by queue/kill --swarm; default derives from the goal).
+      --on-limit string        This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.
+      --projects string        Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).
+      --read-only              Inspection-only contract for every worker: reject any repository divergence from its captured base.
+      --role string            Task role (super|worker|research|trivial); overrides complexity demotion.
+      --tag string             Conduct across the projects with this tag.
+      --verify string          Per-project gate on AUTOPILOT_DONE (e.g. "go test ./...").
+      --verify-guard           After a --verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior. (default true)
+      --wait-quota duration    This dispatch only: park workers for a known quota reset, up to this duration. (default 6h0m0s)
+      --yes                    Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json.

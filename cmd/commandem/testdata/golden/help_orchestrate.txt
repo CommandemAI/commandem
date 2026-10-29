@@ -12,32 +12,32 @@ Usage:
   commandem orchestrate [flags] <pattern> --task "..." --task "..."
 
 Flags:
-      --account string                   Named provider Profile for every dispatched worker (validated per resolved agent).
-      --agent string                     Agent override (empty = role binding).
-      --all                              Cross-project: broadcast --goal to every registered project.
-      --allow string                     Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
-      --allow-web                        Let the agents read the web (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
-      --detach commandem queue --watch   With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with commandem queue --watch, stop with `commandem kill`.
-      --effort string                    Claude effort (low|medium|high; empty = default).
-      --execute                          Actually fan out (default: dry-run shows the plan).
-      --fanout int                       Max concurrent sub-tasks/projects (ceiling 6). (default 3)
-      --force                            Run even if the project's checks are failing.
-      --goal string                      Cross-project mode: broadcast this ONE goal to each project selected by --all/--group/--tag (one isolated autopilot run per project).
-      --group string                     Cross-project: broadcast --goal to every project in this group.
-  -h, --help                             help for orchestrate
-      --json                             Emit machine-readable JSON.
-      --max-budget-usd float             Per-sub-task cumulative cost cap (0 = no cap). (default 10)
-      --max-turns int                    Per-sub-task hard cap on continuation turns. (default 25)
-      --mission string                   Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.
-      --model string                     Model override (empty = role binding).
-      --name string                      Name this swarm (shown by queue/kill --swarm; default derives from the goal).
-      --on-limit string                  This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.
-      --projects string                  Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).
-      --read-only                        Inspection-only contract for every worker: reject any repository divergence from its captured base.
-      --role string                      Task role (super|worker|research|trivial); overrides complexity demotion.
-      --tag string                       Cross-project: broadcast --goal to every project with this tag.
-      --task stringArray                 A sub-task to run (repeatable; at least 2). Each runs in its own worktree.
-      --theater string                   Cross-project: broadcast --goal to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
-      --verify string                    Per-sub-task gate on AUTOPILOT_DONE (e.g. "go test ./...").
-      --wait-quota duration              This dispatch only: park workers for a known quota reset, up to this duration. (default 6h0m0s)
-      --yes                              Skip the confirmation prompt (it is autonomous + auto-approving).
+      --account string         Named provider Profile for every dispatched worker (validated per resolved agent).
+      --agent string           Agent override (empty = role binding).
+      --all                    Cross-project: broadcast --goal to every registered project.
+      --allow string           Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
+      --allow-web              Let the agents read the web (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
+      --detach                 With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with commandem queue --watch, stop with commandem kill.
+      --effort string          Claude effort (low|medium|high; empty = default).
+      --execute                Actually fan out (default: dry-run shows the plan).
+      --fanout int             Max concurrent sub-tasks/projects (ceiling 6). (default 3)
+      --force                  Run even if the project's checks are failing.
+      --goal string            Cross-project mode: broadcast this ONE goal to each project selected by --all/--group/--tag (one isolated autopilot run per project).
+      --group string           Cross-project: broadcast --goal to every project in this group.
+  -h, --help                   help for orchestrate
+      --json                   Emit machine-readable JSON.
+      --max-budget-usd float   Per-sub-task cumulative cost cap (0 = no cap). (default 10)
+      --max-turns int          Per-sub-task hard cap on continuation turns. (default 25)
+      --mission string         Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.
+      --model string           Model override (empty = role binding).
+      --name string            Name this swarm (shown by queue/kill --swarm; default derives from the goal).
+      --on-limit string        This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.
+      --projects string        Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).
+      --read-only              Inspection-only contract for every worker: reject any repository divergence from its captured base.
+      --role string            Task role (super|worker|research|trivial); overrides complexity demotion.
+      --tag string             Cross-project: broadcast --goal to every project with this tag.
+      --task stringArray       A sub-task to run (repeatable; at least 2). Each runs in its own worktree.
+      --theater string         Cross-project: broadcast --goal to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
+      --verify string          Per-sub-task gate on AUTOPILOT_DONE (e.g. "go test ./...").
+      --wait-quota duration    This dispatch only: park workers for a known quota reset, up to this duration. (default 6h0m0s)
+      --yes                    Skip the confirmation prompt (it is autonomous + auto-approving).
