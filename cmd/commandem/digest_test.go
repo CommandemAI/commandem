@@ -1,12 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
@@ -201,6 +203,100 @@ func TestRenderDigestText(t *testing.T) {
 	// Idle project should NOT appear as a line item.
 	if strings.Contains(text, "idle-proj") {
 		t.Error("idle project should not appear in body (only in count)")
+	}
+}
+
+// --- week digest summary aggregation (gatherDigestJSON) ---
+
+// gatherDigestTestRepo creates a throwaway git repo with one commit made
+// just now (so it falls inside any "Nd" lookback window) and registers it
+// under the given project name. Mirrors initPostCommitFixtureRepo's git
+// setup (hooks_test.go) but returns the dir directly, since the caller also
+// needs it for registry.Register.
+func gatherDigestTestRepo(t *testing.T, name string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"config", "user.email", "t@example.invalid"},
+		{"config", "user.name", "t"},
+	} {
+		if _, err := runGit(dir, args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(dir, "add", "-A"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(dir, "commit", "-q", "-m", "feat: seed"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// TestGatherDigestJSONAggregatesMatchListedProjects pins the demo-readiness
+// audit's Finding 1: `commandem week --json`'s digest.total_commits /
+// digest.active_count stayed 0 while digest.projects held real per-project
+// commit counts, because gatherDigestJSON built the per-project rows and
+// never ran the aggregation step cmdDigest's own loop performs (RED before
+// accumulateDigestTotals existed: TotalCommits/ActiveCount were always 0
+// here regardless of how many projects had commits). GREEN requires the
+// report's header totals to equal the sum over the rows it actually lists --
+// never looser than that, since those are the exact numbers rendered
+// side-by-side in WeekView.swift.
+func TestGatherDigestJSONAggregatesMatchListedProjects(t *testing.T) {
+	home := t.TempDir()
+	for _, key := range []string{"HOME", "USERPROFILE", "COMMANDEM_HOME", "POLARIS_HOME"} {
+		t.Setenv(key, home)
+	}
+
+	gatherDigestTestRepo(t, "digest-agg-one")
+	gatherDigestTestRepo(t, "digest-agg-two")
+
+	raw := gatherDigestJSON("7d")
+	if raw == nil {
+		t.Fatal("gatherDigestJSON returned nil")
+	}
+	var rep digestReport
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		t.Fatalf("unmarshal digest JSON: %v", err)
+	}
+
+	if len(rep.Projects) != 2 {
+		t.Fatalf("digest.projects = %d rows, want 2 (got %+v)", len(rep.Projects), rep.Projects)
+	}
+
+	var wantCommits, wantDeploys int
+	for _, p := range rep.Projects {
+		if p.Commits == 0 {
+			t.Errorf("listed project %q has 0 commits, want >0 (it should not have been listed)", p.Name)
+		}
+		wantCommits += p.Commits
+		wantDeploys += p.Deploys
+	}
+
+	if rep.TotalCommits != wantCommits {
+		t.Errorf("digest.total_commits = %d, want %d (sum of listed projects' commits)", rep.TotalCommits, wantCommits)
+	}
+	if rep.ActiveCount != len(rep.Projects) {
+		t.Errorf("digest.active_count = %d, want %d (every listed project has commits)", rep.ActiveCount, len(rep.Projects))
+	}
+	if rep.TotalDeploys != wantDeploys {
+		t.Errorf("digest.total_deploys = %d, want %d (sum of listed projects' deploys)", rep.TotalDeploys, wantDeploys)
+	}
+	// The exact bug: both were unconditionally 0 before the fix, even though
+	// two real commits existed and were already listed under .digest.projects.
+	if rep.TotalCommits == 0 {
+		t.Error("digest.total_commits is 0 despite listed projects with real commits -- the Finding-1 regression")
+	}
+	if rep.ActiveCount == 0 {
+		t.Error("digest.active_count is 0 despite listed active projects -- the Finding-1 regression")
 	}
 }
 

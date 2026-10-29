@@ -55,6 +55,31 @@ type digestReport struct {
 	RoadmapActive int `json:"roadmap_active"`
 }
 
+// accumulateDigestTotals folds one already-built digestProject row into the
+// report's roll-up fields (total_commits/total_deploys/active_count/
+// idle_count, plus the cross-project roadmap rollup). This is the one place
+// that aggregation runs, so `commandem digest` and the week digest summary
+// (gatherDigestJSON) can no longer drift the way they did: gatherDigestJSON
+// used to build its own per-project rows and never ran an aggregation step
+// at all, so `week --json`'s digest.total_commits/active_count stayed 0
+// while digest.projects held real per-project numbers.
+func accumulateDigestTotals(rep *digestReport, dp digestProject) {
+	// Roadmap rollup accumulates across ALL rows passed in, active or not
+	// (the struct's own contract: "not just the active ones").
+	rep.RoadmapDone += dp.MissionsDone
+	rep.RoadmapTotal += dp.MissionsTotal
+	if dp.RoadmapNow != "" {
+		rep.RoadmapActive++
+	}
+	if dp.Commits == 0 && dp.Deploys == 0 {
+		rep.IdleCount++
+		return
+	}
+	rep.ActiveCount++
+	rep.TotalCommits += dp.Commits
+	rep.TotalDeploys += dp.Deploys
+}
+
 // gitDigest collects commit count, latest message, and diffstat for a
 // project's working dir within the given period.
 func gitDigest(dir string, since time.Time) (commits int, latestMsg string, filesChanged, ins, del int) {
@@ -210,13 +235,6 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 		nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
 		deploys := deploysSince(c.Name, since)
 
-		// Roadmap rollup accumulates across ALL projects with a roadmap.
-		rep.RoadmapDone += pDone
-		rep.RoadmapTotal += pTotal
-		if nowMission != "" {
-			rep.RoadmapActive++
-		}
-
 		dp := digestProject{
 			Name:          c.Name,
 			Commits:       commits,
@@ -233,24 +251,14 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 			Deploys:       deploys,
 		}
 		rep.Projects = append(rep.Projects, dp)
+		accumulateDigestTotals(&rep, dp)
 	}
 
 	// Active projects first (by commits descending), idle at the end.
+	// (Rollup totals were already accumulated per-row above, order-independent.)
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].Commits > rep.Projects[j].Commits
 	})
-
-	idle := 0
-	for _, p := range rep.Projects {
-		if p.Commits == 0 && p.Deploys == 0 {
-			idle++
-		} else {
-			rep.ActiveCount++
-			rep.TotalCommits += p.Commits
-			rep.TotalDeploys += p.Deploys
-		}
-	}
-	rep.IdleCount = idle
 
 	if jsonOut {
 		printRoadmapWorkbenchNote(os.Stderr, rep.HiddenWorkbenches)

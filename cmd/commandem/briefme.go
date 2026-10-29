@@ -173,12 +173,19 @@ func gatherDigestJSON(period string) json.RawMessage {
 	for _, c := range configs {
 		commits, latestMsg, filesChanged, ins, del := gitDigest(c.WorkingDir, since)
 		if commits == 0 {
+			// Not listed in the week widget's project rows (kept quiet by
+			// design, same as before); still counted so idle_count isn't
+			// silently zero while idle projects exist.
+			rep.IdleCount++
 			continue
 		}
 		stamps := gitCommitTimestamps(c.WorkingDir, since)
 		sessions := clusterSessions(stamps)
 		hours := totalDuration(sessions).Hours()
-		rep.Projects = append(rep.Projects, digestProject{
+		nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
+		deploys := deploysSince(c.Name, since)
+
+		dp := digestProject{
 			Name:          c.Name,
 			Commits:       commits,
 			LatestMessage: latestMsg,
@@ -186,7 +193,17 @@ func gatherDigestJSON(period string) json.RawMessage {
 			Insertions:    ins,
 			Deletions:     del,
 			EstimatedH:    hours,
-		})
+			RoadmapNow:    nowMission,
+			MissionsDone:  pDone,
+			MissionsTotal: pTotal,
+			Deploys:       deploys,
+		}
+		rep.Projects = append(rep.Projects, dp)
+		// Fold this row's rollup into the report header fields -- the step
+		// that was previously missing entirely, leaving digest.total_commits/
+		// active_count at 0 while digest.projects held real per-project data
+		// (the "0 active projects - 0 commits" demo bug).
+		accumulateDigestTotals(&rep, dp)
 	}
 
 	data, err := json.Marshal(rep)
