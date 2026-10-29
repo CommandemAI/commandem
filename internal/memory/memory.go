@@ -216,16 +216,36 @@ const (
 	// allowlist clamp (mcpClampRecallResults) that already applied this
 	// exact rule to a single agent surface before D10 named it a scope.
 	ScopeProjectGeneral Scope = "project+general"
+	// ScopeTheater restricts to an explicit cross-project THEATER
+	// (registry.Campaign.Theater; "theater synergy" #4,
+	// orchestration/evidence/theater-synergies-20261029/DESIGN.md section 4):
+	// every project with at least one Campaign in the resolved theater(s).
+	// This package has no registry access by design (see SearchScoped's doc
+	// comment), so it never computes the theater -> project set itself --
+	// the cmd layer resolves it (resolveRecallScope, which knows how to turn
+	// a bare "theater" or an explicit "theater:<name>" value into a project
+	// allowlist via internal/registry) and calls SearchScopedInSet with the
+	// resolved set.
+	ScopeTheater Scope = "theater"
 )
 
 // Scopes lists every valid Scope value, for validation and help text.
-func Scopes() []Scope { return []Scope{ScopeFleet, ScopeProject, ScopeProjectGeneral} }
+func Scopes() []Scope {
+	return []Scope{ScopeFleet, ScopeProject, ScopeProjectGeneral, ScopeTheater}
+}
 
 // ParseScope normalizes a raw scope string, defaulting empty to ScopeFleet --
 // the long-standing cross-project behavior, and still the documented default
 // after D10. An unrecognized value is an error rather than a silent
 // fallback, so a typo in settings.toml or `--scope` surfaces instead of
 // quietly narrowing or widening what an agent can recall.
+//
+// ParseScope accepts the bare "theater" literal but not "theater:<name>" --
+// a value that CARRIES a theater name has a second return value to report,
+// which ParseScope's single-Scope signature cannot express. Use
+// ParseScopeValue for input that may name a specific theater (every caller
+// in this codebase does, since a bare "theater" and a named "theater:X" are
+// both legal `--scope`/`recall_scope` values).
 func ParseScope(raw string) (Scope, error) {
 	s := Scope(strings.ToLower(strings.TrimSpace(raw)))
 	if s == "" {
@@ -236,7 +256,33 @@ func ParseScope(raw string) (Scope, error) {
 			return v, nil
 		}
 	}
-	return "", fmt.Errorf("memory: invalid recall scope %q (want fleet, project, or project+general)", raw)
+	return "", fmt.Errorf("memory: invalid recall scope %q (want fleet, project, project+general, theater, or theater:<name>)", raw)
+}
+
+// theaterScopePrefix is the "theater:<name>" syntax ParseScopeValue
+// recognizes in addition to the bare ScopeTheater literal.
+const theaterScopePrefix = string(ScopeTheater) + ":"
+
+// ParseScopeValue is ParseScope generalized to also recognize an explicit
+// named theater ("theater:<name>"), returning the resolved Scope plus the
+// named theater when one was given (empty when not -- including for every
+// non-theater scope, and for a bare "theater" with no name, which asks the
+// caller to derive the theater from its OWN project membership instead; see
+// resolveRecallScope). "theater:" with nothing after the colon is a parse
+// error (an empty name is never a valid theater), the same "a typo in a
+// value you just typed should be loud" treatment ParseScope already gives
+// an unrecognized scope word.
+func ParseScopeValue(raw string) (Scope, string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if lower := strings.ToLower(trimmed); strings.HasPrefix(lower, theaterScopePrefix) {
+		name := strings.TrimSpace(trimmed[len(theaterScopePrefix):])
+		if name == "" {
+			return "", "", fmt.Errorf("memory: invalid recall scope %q (theater: needs a name, e.g. theater:web-presence)", raw)
+		}
+		return ScopeTheater, name, nil
+	}
+	scope, err := ParseScope(trimmed)
+	return scope, "", err
 }
 
 // Search ranks entries by relevance to query, optionally scoped to one project
@@ -252,7 +298,7 @@ func Search(query, project string, limit int) ([]Scored, error) {
 
 // SearchScoped is Search generalized across a recall Scope -- the shared
 // primitive behind `commandem recall`, buildMemorySeed (autopilot --seed),
-// and the MCP recall tool, so the three documented scopes behave identically
+// and the MCP recall tool, so the documented scopes behave identically
 // everywhere recall runs (D10).
 //
 // callerProject is the CALLER's own project; it is ignored by ScopeFleet and
@@ -261,7 +307,10 @@ func Search(query, project string, limit int) ([]Scored, error) {
 // own project should degrade to ScopeFleet itself rather than call this with
 // an empty callerProject under a narrower scope (see cmd/commandem's
 // resolveRecallScope, which does exactly that and explains why in its
-// Reason).
+// Reason). ScopeTheater additionally needs an allowed-project set this
+// function can't compute itself (no registry access) -- call
+// SearchScopedInSet for that scope; this wrapper passes nil, which
+// filterPoolByProjectSet treats as "match nothing" rather than "no filter".
 //
 // excluded is the set of OTHER projects' lowercased names that opted out of
 // being recalled by anyone else (commandem.toml `[memory] share = false` --
@@ -275,8 +324,31 @@ func SearchScoped(query, callerProject string, scope Scope, excluded map[string]
 }
 
 // SearchScopedWithTrace returns SearchScoped's results together with the
-// provenance captured at its actual query-embedding and fallback branch.
+// provenance captured at its actual query-embedding and fallback branch. It
+// is SearchScopedInSetWithTrace with no allowed-project set -- the shape
+// every caller used before ScopeTheater existed, unchanged: ScopeFleet,
+// ScopeProject and ScopeProjectGeneral never consult allowedProjects, so
+// passing nil here is exactly today's behavior, zero call-site churn.
 func SearchScopedWithTrace(query, callerProject string, scope Scope, excluded map[string]bool, limit int) ([]Scored, SearchTrace, error) {
+	return SearchScopedInSetWithTrace(query, callerProject, scope, nil, excluded, limit)
+}
+
+// SearchScopedInSet generalizes SearchScoped with an explicit allowed-project
+// set, for ScopeTheater (and any future scope needing a caller-resolved
+// project allowlist rather than an exact-match-on-callerProject filter).
+// allowedProjects keys are lowercased project names (the same convention
+// excluded already uses); it is consulted ONLY when scope == ScopeTheater,
+// so every existing caller passing scope in {fleet, project, project+general}
+// is unaffected regardless of what it passes here.
+func SearchScopedInSet(query, callerProject string, scope Scope, allowedProjects, excluded map[string]bool, limit int) ([]Scored, error) {
+	results, _, err := SearchScopedInSetWithTrace(query, callerProject, scope, allowedProjects, excluded, limit)
+	return results, err
+}
+
+// SearchScopedInSetWithTrace is SearchScopedInSet with the ranking
+// provenance; the core both SearchScopedWithTrace and SearchScopedInSet
+// delegate to.
+func SearchScopedInSetWithTrace(query, callerProject string, scope Scope, allowedProjects, excluded map[string]bool, limit int) ([]Scored, SearchTrace, error) {
 	all, err := Active()
 	if err != nil {
 		return nil, newSearchTrace(), err
@@ -287,6 +359,8 @@ func SearchScopedWithTrace(query, callerProject string, scope Scope, excluded ma
 		pool = filterPoolByProject(all, callerProject)
 	case ScopeProjectGeneral:
 		pool = filterPoolByProjectOrGeneral(all, callerProject)
+	case ScopeTheater:
+		pool = filterPoolByProjectSet(all, allowedProjects)
 	default: // ScopeFleet, and any unrecognized value degrades to fleet-wide
 		pool = all
 	}
@@ -358,6 +432,27 @@ func filterPoolByProject(all []Entry, project string) []Entry {
 	var pool []Entry
 	for _, e := range all {
 		if strings.EqualFold(e.Project, project) {
+			pool = append(pool, e)
+		}
+	}
+	return pool
+}
+
+// filterPoolByProjectSet is ScopeTheater's filter: an entry whose Project is
+// in the caller-resolved allowlist (lowercased names, the registry-derived
+// "which projects belong to this theater" set -- this package has no
+// registry access, so the set is always resolved by the caller; see
+// SearchScopedInSet). A nil/empty allowlist matches nothing, same as
+// filterPoolByProjectOrGeneral's "no caller project" would if it had an
+// equivalent empty-input case -- an unresolved theater must never silently
+// widen to "every entry."
+func filterPoolByProjectSet(all []Entry, allowedProjects map[string]bool) []Entry {
+	if len(allowedProjects) == 0 {
+		return nil
+	}
+	var pool []Entry
+	for _, e := range all {
+		if e.Project != "" && allowedProjects[strings.ToLower(e.Project)] {
 			pool = append(pool, e)
 		}
 	}
