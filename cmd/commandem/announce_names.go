@@ -264,7 +264,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject s
 		fmt.Fprintln(os.Stderr, "commandem: named announce needs a nonempty message; no note was stored.")
 		return 2
 	}
-	projects, err := selectExecProjectsList(false, "", "", binding.Project, nil)
+	projects, err := selectExecProjectsList(false, "", "", "", binding.Project, nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: read registered project for named tab: %v\n", err)
 		return 1

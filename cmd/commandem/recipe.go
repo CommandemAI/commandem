@@ -266,15 +266,16 @@ func recipeRun(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	theater, _ := cmd.Flags().GetString("theater")
 	projectsCSV, _ := cmd.Flags().GetString("projects")
 	explicitProjects := splitProjectsList(projectsCSV)
-	if all || group != "" || tag != "" || len(explicitProjects) > 0 {
+	if all || group != "" || tag != "" || theater != "" || len(explicitProjects) > 0 {
 		input := strings.TrimSpace(strings.Join(args[1:], " "))
-		return recipeBroadcast(cmd, r, all, group, tag, explicitProjects, input, custom)
+		return recipeBroadcast(cmd, r, all, group, tag, theater, explicitProjects, input, custom)
 	}
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: `recipe run <name> <project> [input...]` needs a project (or --all/--group/--tag to broadcast).")
+		fmt.Fprintln(os.Stderr, "commandem: `recipe run <name> <project> [input...]` needs a project (or --all/--group/--tag/--theater to broadcast).")
 		return 2
 	}
 	pattern := args[1]
@@ -309,7 +310,7 @@ func recipeRun(cmd *cobra.Command, args []string) int {
 // kill`, per-run turn/budget caps, a receipt per project). The only difference
 // from a verbatim broadcast is `taskFor`, which renders each project's task
 // with its OWN {{project}}/{{cwd}} context.
-func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag string, explicitProjects []string, input string, custom map[string]string) int {
+func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag, theater string, explicitProjects []string, input string, custom map[string]string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
@@ -333,7 +334,7 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag s
 	}
 
 	return orchestrateAcross(orchestrateAcrossOpts{
-		all: all, group: group, tag: tag, projects: explicitProjects,
+		all: all, group: group, tag: tag, theater: theater, projects: explicitProjects,
 		fanout: fanout, execute: execute,
 		maxTurns: maxTurns, maxBudget: maxBudget,
 		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd,

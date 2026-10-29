@@ -114,7 +114,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	// broadcast). Resolved BEFORE the provider so a no-project invocation
 	// never reaches (or spends) the model.
 	selAll := all || (group == "" && tag == "" && len(explicitProjects) == 0)
-	projects, err := selectExecProjectsList(selAll, tag, group, "", explicitProjects)
+	projects, err := selectExecProjectsList(selAll, tag, group, "", "", explicitProjects)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1

@@ -67,6 +67,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	theater, _ := cmd.Flags().GetString("theater")
 	projectsCSV, _ := cmd.Flags().GetString("projects")
 	draft, _ := cmd.Flags().GetBool("draft")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
@@ -133,14 +134,14 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	options := announceOptions(optionsRaw)
 
 	explicit := splitProjectsList(projectsCSV)
-	broadcast := all || group != "" || tag != "" || len(explicit) > 0
+	broadcast := all || group != "" || tag != "" || theater != "" || len(explicit) > 0
 	var pattern string
 	var msgArgs []string
 	if broadcast {
 		msgArgs = args
 	} else {
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: commandem announce [--all|--group G|--tag T] \"<message>\"  (or `commandem announce <pattern> \"<message>\"`)")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem announce [--all|--group G|--tag T|--theater N] \"<message>\"  (or `commandem announce <pattern> \"<message>\"`)")
 			return 2
 		}
 		pattern = args[0]
@@ -152,7 +153,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	projects, err := selectExecProjectsList(all, tag, group, pattern, explicit)
+	projects, err := selectExecProjectsList(all, tag, group, theater, pattern, explicit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1

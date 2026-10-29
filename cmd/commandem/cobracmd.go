@@ -299,6 +299,7 @@ func subcommands() []*cobra.Command {
 				fs.String("from", "", "Sender project (default: the project the cwd is in, else you).")
 				fs.String("reply-to", "", "Record an explicit reply to this retained board message ID.")
 				fs.Bool("acknowledge", false, "Record a reciprocal peer acknowledgement (requires --reply-to).")
+				fs.String("theater", "", "Post to every project whose commandem.toml declares a Campaign in this theater (no recipient positional in this mode: `tell --theater <name> \"<message>\"`; each member gets its own ordinary post, never `tell all`; unknown theater is refused, naming the ones that exist).")
 			}, cmdTell)),
 		leafCobra("sync", "Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.",
 			func(fs *pflag.FlagSet) {
@@ -495,11 +496,12 @@ func subcommands() []*cobra.Command {
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
-		leafCobra("exec [--all|--group G|--tag T] \"<command>\"", "Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> \"<cmd>\"`.",
+		leafCobra("exec [--all|--group G|--tag T|--theater N] \"<command>\"", "Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> \"<cmd>\"`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Run in every registered project.")
 				fs.String("group", "", "Run in every project in this group.")
 				fs.String("tag", "", "Run in every project with this tag.")
+				fs.String("theater", "", "Run in every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).")
 				fs.String("projects", "", "Run in this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Bool("dry-run", false, "List the target projects + the command; run nothing.")
 				fs.Bool("yes", false, "Skip the multi-project confirmation.")
@@ -511,6 +513,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Announce to every registered project (in the active workspace).")
 				fs.String("group", "", "Announce to every project in this group.")
 				fs.String("tag", "", "Announce to every project with this tag.")
+				fs.String("theater", "", "Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).")
 				fs.String("projects", "", "Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).")
 				fs.Bool("draft", false, "Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.")
 				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
@@ -832,7 +835,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Reasoning effort (low|medium|high; empty = default).")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local. A provider with no readable local archive (e.g. antigravity) has no session commandem can verify it owns, and is refused.")
 			}, cmdNudge)),
-		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
+		withProjectCompletion(withLong(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
@@ -844,6 +847,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Cross-project: broadcast --goal to every registered project.")
 				fs.String("group", "", "Cross-project: broadcast --goal to every project in this group.")
 				fs.String("tag", "", "Cross-project: broadcast --goal to every project with this tag.")
+				fs.String("theater", "", "Cross-project: broadcast --goal to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).")
 				fs.String("projects", "", "Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks/projects (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
@@ -1714,6 +1718,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "With run: broadcast the recipe across every registered project (isolated worktree runs).")
 				fs.String("group", "", "With run: broadcast across the named group.")
 				fs.String("tag", "", "With run: broadcast across projects carrying the tag.")
+				fs.String("theater", "", "With run: broadcast across every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).")
 				fs.String("projects", "", "With run: broadcast across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).")
 				fs.Bool("execute", false, "With run --all/--group/--tag/--projects: actually dispatch (default dry-run).")
 				fs.String("name", "", "With run --execute across projects: name this swarm (shown by queue/kill --swarm; default derives from the goal).")
