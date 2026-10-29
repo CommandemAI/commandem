@@ -184,6 +184,12 @@ func validBinding(b NameBinding) bool {
 // SetName creates a name or returns its unchanged existing exact binding.
 // A name is create-only; accidental reassignment after an app restart refuses.
 func SetName(b NameBinding) (NameBinding, error) {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
+	return setNameWithTrace(b, trace)
+}
+
+func setNameWithTrace(b NameBinding, trace *mailboxLockTrace) (NameBinding, error) {
 	if b.CreatedAt.IsZero() {
 		b.CreatedAt = time.Now().UTC()
 	}
@@ -194,7 +200,7 @@ func SetName(b NameBinding) (NameBinding, error) {
 	if path == "" {
 		return NameBinding{}, errors.New("announce: support directory unavailable")
 	}
-	release, err := namedLock(path + ".lck")
+	release, err := namedLockScoped(path+".lck", mailboxLockScope{mailboxLockStoreNames, mailboxLockSetName}, trace)
 	if err != nil {
 		return NameBinding{}, err
 	}
@@ -365,42 +371,70 @@ func namedWriteAtomic(path string, data []byte) error {
 // lock path as Swift, but never follows or chmods an existing path. This is
 // intentionally local to named stores; legacy store.Lock stays unchanged.
 func namedLock(path string) (func(), error) {
+	trace := newMailboxLockTrace()
+	release, err := namedLockScoped(path, mailboxLockScope{}, trace)
+	if err != nil {
+		trace.flush()
+		return nil, err
+	}
+	return func() { release(); trace.flush() }, nil
+}
+
+func namedLockScoped(path string, scope mailboxLockScope, trace *mailboxLockTrace) (func(), error) {
+	return namedLockWithRuntime(path, scope, trace.lockRuntime())
+}
+
+func namedLockWithRuntime(path string, scope mailboxLockScope, rt *mailboxLockRuntime) (func(), error) {
+	attempt := newMailboxLockAttempt(scope, rt)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		attempt.emit("error")
 		return nil, err
 	}
 	before, err := os.Lstat(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		attempt.emit("error")
 		return nil, err
 	}
 	if err == nil && !namedLockFileSafe(before) {
+		attempt.emit("refused")
 		return nil, errors.New("announce: unsafe named lock file")
 	}
 	flags, supported := namedReadFlags()
 	if !supported {
+		attempt.emit("refused")
 		return nil, errors.New("announce: nofollow named locks unsupported on this platform")
 	}
 	f, err := os.OpenFile(path, flags|os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
+		attempt.emit("error")
 		return nil, err
 	}
 	opened, err := f.Stat()
 	if err != nil || !namedLockFileSafe(opened) || (before != nil && !os.SameFile(before, opened)) {
-		f.Close()
+		attempt.closeUnacquired(f, "refused")
 		return nil, errors.New("announce: unsafe or changed named lock file")
 	}
-	locked, stats, err := namedTryLockRetrying(f)
+	var locked bool
+	var stats namedLockStats
+	if attempt == nil {
+		locked, stats, err = namedTryLockRetrying(f)
+	} else {
+		locked, err = attempt.tryLockRetrying(f)
+		stats = namedLockStats{Attempts: attempt.record.Attempts, Elapsed: time.Duration(attempt.record.WaitNS)}
+	}
 	if err != nil || !locked {
-		f.Close()
 		if err != nil {
+			attempt.closeUnacquired(f, "error")
 			return nil, err
 		}
+		attempt.closeUnacquired(f, "timed_out")
 		return nil, fmt.Errorf("%w: another process (the app's periodic drain, or another commandem announce/name set) held the lock across %d attempts over %s; retry. No state was changed",
 			errNamedLockBusy, stats.Attempts, stats.Elapsed.Round(10*time.Millisecond))
 	}
-	release := func() { _ = filelock.Unlock(f); _ = f.Close() }
+	release := func() { attempt.release(f, "acquired") }
 	current, err := os.Lstat(path)
 	if err != nil || !namedLockFileSafe(current) || !os.SameFile(opened, current) {
-		release()
+		attempt.release(f, "refused")
 		return nil, errors.New("announce: named lock changed during acquisition")
 	}
 	return release, nil

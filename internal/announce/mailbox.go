@@ -61,6 +61,12 @@ func NamedDir() string { return support.Path("announce_named") }
 // consume named notes as legacy provider broadcasts. Expiry does not depend on
 // an offline process running; physical expiry/cleanup happens on a later drain.
 func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
+	return stageNamedWithTrace(name, r, now, trace)
+}
+
+func stageNamedWithTrace(name string, r Record, now time.Time, trace *mailboxLockTrace) (NamedRecord, error) {
 	b, err := LookupName(name)
 	if err != nil {
 		return NamedRecord{}, err
@@ -87,7 +93,7 @@ func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
 		return NamedRecord{}, errors.New("announce: named note exceeds record size limit")
 	}
 	dir := NamedDir()
-	unlock, err := autoMailboxLock(dir)
+	unlock, err := autoMailboxLockScoped(dir, mailboxLockScope{mailboxLockStoreNamed, mailboxLockStageNamed}, trace)
 	if err != nil {
 		return NamedRecord{}, err
 	}

@@ -151,6 +151,8 @@ func ValidateDeferredRecord(d DeferredRecord) error {
 // directory and lock file, so a `--when` note never touches the live named
 // mailbox until ReleaseDeferred decides it is ready.
 func StageDeferred(name string, r Record, agent, account string, threshold float64, now time.Time) (DeferredRecord, error) {
+	trace := newMailboxLockTrace()
+	defer trace.flush()
 	b, err := LookupName(name)
 	if err != nil {
 		return DeferredRecord{}, err
@@ -195,7 +197,7 @@ func StageDeferred(name string, r Record, agent, account string, threshold float
 	if err != nil || !namedDirectorySafe(info) {
 		return DeferredRecord{}, errors.New("announce: deferred mailbox is not a private owned directory")
 	}
-	release, err := namedLock(filepath.Join(dir, ".mailbox.lck"))
+	release, err := namedLockScoped(filepath.Join(dir, ".mailbox.lck"), mailboxLockScope{mailboxLockStoreDeferred, mailboxLockStageDeferred}, trace)
 	if err != nil {
 		return DeferredRecord{}, err
 	}
@@ -394,6 +396,11 @@ type DeferredReleaseReport struct {
 // terminal write without inserting a second time -- never a duplicate, and
 // never erroring on its own prior success.
 func ReleaseDeferred(ctx context.Context, reader GateReader, now time.Time) (DeferredReleaseReport, error) {
+	return releaseDeferredWithTrace(ctx, reader, now, newMailboxLockTrace())
+}
+
+func releaseDeferredWithTrace(ctx context.Context, reader GateReader, now time.Time, trace *mailboxLockTrace) (DeferredReleaseReport, error) {
+	defer trace.flush()
 	report := DeferredReleaseReport{SchemaVersion: DeferredSchemaVersion}
 	dir := DeferredDir()
 	if dir == "" {
@@ -402,7 +409,7 @@ func ReleaseDeferred(ctx context.Context, reader GateReader, now time.Time) (Def
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return report, err
 	}
-	release, err := namedLock(filepath.Join(dir, ".mailbox.lck"))
+	release, err := namedLockScoped(filepath.Join(dir, ".mailbox.lck"), mailboxLockScope{mailboxLockStoreDeferred, mailboxLockReleaseDeferred}, trace)
 	if err != nil {
 		return report, err
 	}
@@ -453,7 +460,7 @@ func ReleaseDeferred(ctx context.Context, reader GateReader, now time.Time) (Def
 		}
 		if !existingIDs[d.ID] {
 			rec := Record{ID: d.ID, Project: d.Project, Message: d.Message, From: d.From, FromProject: d.FromProject, Options: d.Options}
-			if _, err := StageNamed(d.Name, rec, now); err != nil {
+			if _, err := stageNamedWithTrace(d.Name, rec, now, trace); err != nil {
 				report.Failed++
 				report.Results = append(report.Results, DeferredReleaseResult{ID: d.ID, Name: d.Name, Project: d.Project, Reason: fmt.Sprintf("release failed: %v", err)})
 				continue
