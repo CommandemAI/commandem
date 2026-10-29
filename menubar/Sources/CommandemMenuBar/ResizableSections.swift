@@ -1,6 +1,38 @@
 import AppKit
 import SwiftUI
 
+/// Content-free counter for the companion-flicker hypothesis (owner report
+/// 2026-10-29, "project news ... snaps back"; coordinator request, same
+/// day: "convict or refute it" rather than rest on a plausible-but-
+/// unreproduced mechanism). Counts only -- no project/scope identity, no
+/// section id. A fresh mount with its default fraction is NORMAL on a
+/// genuine first visit or project switch; what the hypothesis predicts is
+/// this firing again for the SAME pane shortly after
+/// `CompanionResolutionDiagnostics.retainedFallback` increments in
+/// PaneLiveValue.swift -- the two together are the convicting correlation,
+/// not either count alone. Lock-guarded like HostReassignLog
+/// (IsolatedHost.swift); cheap enough to run unconditionally.
+enum ResizableSectionsFreshMountDiagnostics {
+    private static let lock = NSLock()
+    private static var freshMountsWithDefaultFraction = 0
+
+    static func noteFreshMountWithDefaultFraction() { lock.lock(); freshMountsWithDefaultFraction += 1; lock.unlock() }
+
+    /// "freshMounts=N" -- read by the soak summary (LiveSoak.swift).
+    static func describe() -> String {
+        lock.lock(); defer { lock.unlock() }
+        return "freshMounts=\(freshMountsWithDefaultFraction)"
+    }
+
+    #if DEBUG
+    static func resetForTesting() { lock.lock(); freshMountsWithDefaultFraction = 0; lock.unlock() }
+    static var countForTesting: Int {
+        lock.lock(); defer { lock.unlock() }
+        return freshMountsWithDefaultFraction
+    }
+    #endif
+}
+
 /// Finite stacked viewports. AppKit changes section frames during a drag;
 /// SwiftUI roots receive a new height budget only when that interaction ends.
 @MainActor
@@ -94,6 +126,11 @@ final class ResizableSectionsNativeView: NSSplitView {
     private var environment = EnvironmentValues()
     private var layingOut = false
     private var lastSize: NSSize = .zero
+    // Instrument, not behavior (coordinator, 2026-10-29): names the moment a
+    // BRAND NEW instance's first configure() seeds the built-in default
+    // fraction, before loadSavedState()'s async reload has a chance to
+    // replace it. See ResizableSectionsFreshMountDiagnostics for why.
+    private var everConfigured = false
     private(set) var states: [ResizableSectionState] = []
     private(set) var currentTier: ProjectNewsAllocation.Tier = .expanded
     private(set) var isLoading = false
@@ -153,8 +190,14 @@ final class ResizableSectionsNativeView: NSSplitView {
         if scopeChanged || specificationChanged || structureChanged {
             generation &+= 1
             cancelInteraction()
+            // Content-free: fires once per fresh NSView instance, never per
+            // tick or per project -- a counter only, no scope/project identity.
+            if !everConfigured, scopeChanged {
+                ResizableSectionsFreshMountDiagnostics.noteFreshMountWithDefaultFraction()
+            }
             states = ResizableSectionLayout.normalized(specs: specs, saved: scopeChanged ? [] : states)
         }
+        everConfigured = true
         if structureChanged { rebuildContainers() }
         else {
             for (index, container) in containers.enumerated() { container.title = next[index].title }
