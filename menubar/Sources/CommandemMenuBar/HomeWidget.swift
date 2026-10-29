@@ -30,11 +30,14 @@ enum HomeWidgetRegistry {
         HomeWidget(id: "flow", title: "Live flow", minHeight: 120),
         HomeWidget(id: "branches", title: "Branches", minHeight: 120),
         HomeWidget(id: "usage", title: "Usage", minHeight: 120),
-        // "inbox" is now the single consolidated "Needs You" card: its
-        // document rendering already included approval-kind rows with
-        // inline Allow/Deny (InboxWidgetDocument), so renaming its title
-        // (not its id, to preserve saved layouts) completes the merge.
-        HomeWidget(id: "inbox", title: "Needs You", minHeight: 120),
+        // "inbox" is now the single consolidated "Inbox" card (titled
+        // "Needs You" from 2026-10-28 until the 2026-10-29 rename back to
+        // "Inbox" -- the combined super-pane's own title went through the
+        // same rename): its document rendering already included
+        // approval-kind rows with inline Allow/Deny (InboxWidgetDocument),
+        // so renaming its title (not its id, to preserve saved layouts)
+        // completes the merge.
+        HomeWidget(id: "inbox", title: "Inbox", minHeight: 120),
         HomeWidget(id: "nextaction", title: "Next action", minHeight: 120),
         HomeWidget(id: "stalled", title: "Stalled", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "repos", title: "Repositories", minHeight: 120, defaultVisible: false),

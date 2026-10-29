@@ -1495,14 +1495,16 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "agentBuilderLiveClose"
             await settle(0.4)
 
-            // Needs You super-pane (owner decision 2026-10-28, Option C --
-            // replaces the former dedicated Notifications super-pane plus
-            // the standalone Approvals/Inbox sheets): driven open through
-            // the SAME production command the menu + toolbar icon fire, so
-            // the capture eyeballs the real assembled pane (header, tab
-            // bar, rows + inline actions) over the panes -- the
-            // window-level structural verification the off-screen 27b case
-            // cannot give.
+            // Inbox super-pane (titled "Needs You" from the owner's
+            // 2026-10-28 Option C merge until the 2026-10-29 rename back
+            // to "Inbox" -- replaces the former dedicated Notifications
+            // super-pane plus the standalone Approvals/Inbox sheets):
+            // driven open through the SAME production command the menu +
+            // toolbar icon fire, so the capture eyeballs the real
+            // assembled pane (header, tab bar, rows + inline actions)
+            // over the panes -- the window-level structural verification
+            // the off-screen 27b case cannot give. Capture state names
+            // (below) are kept as-is; they are not user-visible strings.
             model.pendingWindowCommand = "notifications"
             await settle(1.2) // super-pane transition + first inbox fetch
             capture("live-09-notification-center")

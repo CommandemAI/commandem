@@ -32,6 +32,15 @@ import SwiftUI
 // render-doctrine-compliant pattern (CLAUDE.md's render-performance
 // doctrine: "keep expensive AppKit-backed leaves out of any view that
 // subscribes to frequently-changing state").
+//
+// RENAMED 2026-10-29 (owner decision): the combined destination's own
+// user-facing title is now "Inbox", not "Needs You" -- and because its
+// middle tab was ALSO called "Inbox", that inner tab is now "Review" (it
+// is the work/review queue; Home already called it the "Review queue").
+// The Swift type name (`NeedsYouView`/`NeedsYouTab`/`NeedsYouCount`) and
+// every internal identifier (accessibilityIdentifier strings, the
+// `pendingWindowCommand`/`NeedsYouTab.inbox` case name, this file's own
+// name) are UNCHANGED -- only the strings a user actually reads moved.
 enum NeedsYouTab: String, CaseIterable, Identifiable, Equatable {
     case approvals, inbox, notifications
 
@@ -40,7 +49,12 @@ enum NeedsYouTab: String, CaseIterable, Identifiable, Equatable {
     var title: String {
         switch self {
         case .approvals: "Approvals"
-        case .inbox: "Inbox"
+        // Renamed from "Inbox" to "Review" 2026-10-29 (owner decision):
+        // the outer combined super-pane took the "Inbox" name this tab
+        // used to have, so this middle tab (the work/review queue -- Home
+        // already calls it the "Review queue") is now "Review" to avoid
+        // the two colliding.
+        case .inbox: "Review"
         case .notifications: "Notifications"
         }
     }
@@ -146,7 +160,7 @@ struct NeedsYouView: View {
     private var header: some View {
         HStack(spacing: 6) {
             Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
-            Text("Needs You").font(.headline)
+            Text("Inbox").font(.headline)
             Spacer()
             Button {
                 onClose()
@@ -155,7 +169,7 @@ struct NeedsYouView: View {
             }
             .buttonStyle(.borderless)
             .keyboardShortcut(.cancelAction)
-            .help("Close Needs You (Esc)")
+            .help("Close Inbox (Esc)")
         }
         .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
     }

@@ -1120,9 +1120,10 @@ struct HomeFleetFeed: View {
         // "approvals" was a standalone widget case; removed 2026-10-28
         // (owner decision, Option C from the menu-redundancy audit --
         // see docs/design-needs-you-view.md). Its rich Allow/Deny/Always
-        // card is still reachable (one tap further) via the "Needs You"
-        // titlebar icon's Approvals tab; the "inbox" widget's own
-        // document rendering already shows approval rows with Allow/Deny.
+        // card is still reachable (one tap further) via the "Inbox"
+        // titlebar icon's Approvals tab (titled "Needs You" from
+        // 2026-10-28 to 2026-10-29); the "inbox" widget's own document
+        // rendering already shows approval rows with Allow/Deny.
         // The Cmd-Shift-A/Cmd-Return/Cmd-Delete keyboard flow below
         // (`approvalShortcuts`) is unaffected -- it acts on the live
         // model data, not on this now-removed card.
@@ -1466,7 +1467,8 @@ struct HomeFleetFeed: View {
     // docs/design-needs-you-view.md's affordance ledger). It duplicated the
     // "inbox" widget's own approval-kind rows and the standalone Approvals
     // titlebar icon, both also removed/merged that day. Its rich row is
-    // still one tap away via the "Needs You" icon's Approvals tab
+    // still one tap away via the "Inbox" icon's Approvals tab (titled
+    // "Needs You" from 2026-10-28 to 2026-10-29)
     // (ApprovalsInboxView -> ApprovalCard), which keeps the Allow/Deny/
     // Always actions and the keyboard flow `decideFocused`/
     // `approvalShortcuts` above still drive (acting on live model data,

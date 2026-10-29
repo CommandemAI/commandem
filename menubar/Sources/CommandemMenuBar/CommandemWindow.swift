@@ -2373,15 +2373,18 @@ struct CommandemWindowView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    // needsYouSuperPane presents the unified "Needs You" destination (owner
-    // decision 2026-10-28, Option C -- see docs/design-needs-you-view.md)
-    // as an elevated pane over the detail, the SAME host pattern as
-    // Home/Settings -- replacing the former dedicated Notifications
-    // super-pane plus the standalone Approvals/Inbox sheets with ONE
-    // tabbed pane: Approvals (rich ApprovalCard + keyboard flow), Inbox
-    // (the keyboard-driven work queue), Notifications (history + dismiss/
-    // preference machinery, unchanged). Opening a project from a row
-    // closes the pane. Esc / the xmark dismiss.
+    // needsYouSuperPane presents the unified "Inbox" destination (titled
+    // "Needs You" from the owner's 2026-10-28 Option C merge -- see
+    // docs/design-needs-you-view.md -- until the 2026-10-29 rename back
+    // to "Inbox") as an elevated pane over the detail, the SAME host
+    // pattern as Home/Settings -- replacing the former dedicated
+    // Notifications super-pane plus the standalone Approvals/Inbox
+    // sheets with ONE tabbed pane: Approvals (rich ApprovalCard +
+    // keyboard flow), Review (the keyboard-driven work queue, renamed
+    // from "Inbox" the same day the super-pane itself took that name),
+    // Notifications (history + dismiss/preference machinery, unchanged).
+    // Opening a project from a row closes the pane. Esc / the xmark
+    // dismiss.
     @ViewBuilder private var needsYouSuperPane: some View {
         NeedsYouView(
             model: model,
@@ -2626,13 +2629,14 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = true }
     }
 
-    // openNeedsYou shows the unified "Needs You" super-pane (owner decision
-    // 2026-10-28, Option C -- replaces the former separate
-    // openNotificationCenter/showApprovals/showInbox entry points), closing
-    // the sibling super-panes first so only one is up at a time. A nil tab
-    // resolves via NeedsYouTab.defaultTab (approvals first, per the design
-    // brief), matching every caller that used to just flip one of the three
-    // old booleans without choosing a tab explicitly.
+    // openNeedsYou shows the unified "Inbox" super-pane (titled "Needs
+    // You" from the owner's 2026-10-28 Option C merge -- replaces the
+    // former separate openNotificationCenter/showApprovals/showInbox
+    // entry points -- until the 2026-10-29 rename back to "Inbox"),
+    // closing the sibling super-panes first so only one is up at a time.
+    // A nil tab resolves via NeedsYouTab.defaultTab (approvals first, per
+    // the design brief), matching every caller that used to just flip
+    // one of the three old booleans without choosing a tab explicitly.
     private func openNeedsYou(_ tab: NeedsYouTab? = nil) {
         model.cancelCreatedProjectOpen()
         weekActive = false
@@ -3010,9 +3014,10 @@ struct CommandemWindowView: View {
         HStack(spacing: 14) {
             // The standalone hand.raised Approvals button that used to live
             // here was removed (owner decision 2026-10-28, Option C):
-            // approvals are reachable via the "Needs You" icon's Approvals
-            // tab (center group), which is where its badge count now lives
-            // too (NeedsYouCount.badge folds pendingApprovals in). See
+            // approvals are reachable via the "Inbox" icon's Approvals
+            // tab (center group, renamed from "Needs You" 2026-10-29),
+            // which is where its badge count now lives too
+            // (NeedsYouCount.badge folds pendingApprovals in). See
             // docs/design-needs-you-view.md's affordance ledger.
             Button { showUsage = true } label: {
                 Image(systemName: "chart.bar")
@@ -3049,7 +3054,7 @@ struct CommandemWindowView: View {
             .help("Configure profiles, Loadouts, Security, and app settings")
             Menu {
                 Button { openNeedsYou() } label: {
-                    Label("Needs You (approvals, inbox, notifications)", systemImage: "bell.badge")
+                    Label("Inbox (approvals, review, notifications)", systemImage: "bell.badge")
                 }
                 Button { openWeek() } label: { Text("Week (weekly review)") }
                 Button { showRoadmapBoard = true } label: { Label("Plan", systemImage: "rectangle.3.group") }
@@ -3089,9 +3094,11 @@ struct CommandemWindowView: View {
                     Text(ProductWorkspace.matrix.title)
                 }
                 // "Tool approvals" (checkmark.shield) was a duplicate of
-                // the "Needs You" row above -- removed (owner decision
-                // 2026-10-28, Option C). "Review inbox" stays as a direct
-                // one-tap route to the Inbox tab.
+                // the "Inbox" row above (renamed from "Needs You"
+                // 2026-10-29) -- removed (owner decision 2026-10-28,
+                // Option C). "Review inbox" stays as a direct one-tap
+                // route to the Review tab (renamed from "Inbox" the same
+                // day the super-pane itself took that name).
                 Button { openNeedsYou(.inbox) } label: { Text("Review inbox") }
                 Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
@@ -3179,17 +3186,20 @@ struct CommandemWindowView: View {
             .keyboardShortcut("h", modifiers: [.command, .shift])
             .help("Home: the Command Center over your panes (broadcast goals/commands, message any project, watch the Fleet live). Cmd-Shift-H")
             // Core-stage buttons (Plan/Monitor/Week): one tap to the three
-            // remaining named stages beside Home -- Inbox was removed from
-            // this set (owner decision 2026-10-28, Option C): it is now
-            // the "Needs You" button immediately to the right, not a
-            // fourth core-stage icon. Active-tint mirrors each
+            // remaining named stages beside Home -- a fourth CoreStageDestination
+            // case (also called "Inbox" at the time) was removed from this set
+            // (owner decision 2026-10-28, Option C): it is now folded into the
+            // combined destination button immediately to the right (titled
+            // "Needs You" from 2026-10-28, renamed to "Inbox" 2026-10-29 -- so
+            // as of this rename the SAME word names only that one button, not a
+            // fourth core-stage icon here too). Active-tint mirrors each
             // destination's own backing @State -- showRoadmapBoard/
             // showMonitor are plain sheet-presentation bools that stay
             // true for the sheet's whole lifetime, and weekActive is the
-            // super-pane bool Home/Settings/Needs-You already use, so the
-            // SAME color-tint convention works for all three with no new
-            // state. windowWidth is a plain, cheap NSApp.keyWindow read
-            // (see CoreStageButtonsBar's own doc comment for the narrow-
+            // super-pane bool Home/Settings/the combined Inbox pane already
+            // use, so the SAME color-tint convention works for all three
+            // with no new state. windowWidth is a plain, cheap NSApp.keyWindow
+            // read (see CoreStageButtonsBar's own doc comment for the narrow-
             // width/multi-window/resize-staleness caveats this implies).
             CoreStageButtonsBar(
                 windowWidth: NSApp.keyWindow?.frame.width ?? 1080,
@@ -3201,7 +3211,8 @@ struct CommandemWindowView: View {
                     }
                 },
                 onSelect: { destination in model.pendingWindowCommand = destination.command })
-            // Needs You (owner decision 2026-10-28, Option C): ONE icon +
+            // Inbox (titled "Needs You" from the owner's 2026-10-28 Option C
+            // merge until the 2026-10-29 rename back to "Inbox"): ONE icon +
             // ONE badge replacing the former separate Inbox (tray.full),
             // Notifications (bell), and Approvals (hand.raised) titlebar
             // icons -- see docs/design-needs-you-view.md. Tinted when up;
@@ -3222,11 +3233,11 @@ struct CommandemWindowView: View {
             .buttonStyle(.borderless)
             .foregroundStyle(needsYouActive ? Color.accentColor : .secondary)
             .accessibilityIdentifier("commandcenter.toolbar.needsyou")
-            .help("Needs You: approvals, the review inbox, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
+            .help("Inbox: approvals, review, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
             .contextMenu {
-                Button("Open Needs You") { openNeedsYou() }
+                Button("Open Inbox") { openNeedsYou() }
                 Button("Approvals") { openNeedsYou(.approvals) }
-                Button("Inbox") { openNeedsYou(.inbox) }
+                Button("Review") { openNeedsYou(.inbox) }
                 Button("Notifications") { openNeedsYou(.notifications) }
                 Divider()
                 Button("Clear Board Notifications") {
@@ -4232,7 +4243,8 @@ struct CommandemWindowView: View {
             // widget taps, KeyBindings.swift's user-assignable palette
             // commands) already dispatches -- unchanged by this
             // consolidation. Only the HANDLING changed: all three now open
-            // the ONE "Needs You" super-pane at the matching tab instead of
+            // the ONE "Inbox" super-pane (titled "Needs You" from
+            // 2026-10-28 to 2026-10-29) at the matching tab instead of
             // three separate surfaces (owner decision 2026-10-28, Option C).
             case "approvals": openNeedsYou(.approvals)
             case "inbox": openNeedsYou(.inbox)

@@ -18,6 +18,52 @@ old surface offered, and exactly where that function lives now. Written
 first per the lane brief; implementation changes below are additive to
 this record as they land.
 
+## Addendum, 2026-10-28 -> 2026-10-29: the combined view is now titled "Inbox"
+
+**Trigger**: a day after Option C shipped (titling the combined
+destination "Needs You"), the owner decided the combined view's
+user-facing title should be **"Inbox"** instead -- the term the Home
+"Review queue" hero card and several existing descriptions were already
+using informally. Because the combined view's own MIDDLE tab was also
+called "Inbox" (the keyboard-driven work queue, `NeedsYouTab.inbox`), that
+tab is renamed **"Review"** so the two no longer collide -- it is the
+work/review queue, and Home already called it the "Review queue".
+
+**Effect**: the live strings a user reads changed as follows. Everything
+else in this document (the table below, the trigger history, the tests)
+describes the 2026-10-28 Option C landing accurately as of that date and
+is left as the historical record rather than rewritten -- where it says
+"Needs You" or names the middle tab "Inbox", read it as "what this was
+called the day it shipped", not as the current label.
+
+| Surface | 2026-10-28 label | 2026-10-29 label |
+|---|---|---|
+| The combined super-pane's title (`NeedsYouView`'s header `Text`) | "Needs You" | "Inbox" |
+| The combined super-pane's close-button help text | "Close Needs You (Esc)" | "Close Inbox (Esc)" |
+| The titlebar icon's tooltip (`.help` on the combined button) | "Needs You: approvals, the review inbox, and notification history..." | "Inbox: approvals, review, and notification history..." |
+| The titlebar icon's context menu "Open ..." row | "Open Needs You" | "Open Inbox" |
+| The titlebar icon's context menu middle-tab row | "Inbox" | "Review" |
+| The ellipsis overflow menu's combined-view row | "Needs You (approvals, inbox, notifications)" | "Inbox (approvals, review, notifications)" |
+| `NeedsYouTab.inbox.title` (the middle tab's own label, rendered in `NeedsYouTabBar`) | "Inbox" | "Review" |
+| Home's `"inbox"` widget title (`HomeWidgetRegistry`) | "Needs You" | "Inbox" |
+
+**Unchanged by this rename** (deliberately, per the same "don't rename
+internal plumbing" discipline the 2026-10-28 ledger already held):
+every Swift type/file name (`NeedsYouView`, `NeedsYouTab`, `NeedsYouCount`,
+`NeedsYouTabBar`, the file `NeedsYouView.swift`), every
+`accessibilityIdentifier` (`commandcenter.toolbar.needsyou`,
+`needsyou.tab.approvals`/`.inbox`/`.notifications`), every
+`pendingWindowCommand` dispatch string (`"approvals"`/`"inbox"`/
+`"notifications"`), the `NeedsYouTab.inbox` enum CASE name, the Go CLI verb
+(`commandem inbox`) and its JSON contract, and every `LiveSnapshot`/
+`Snapshot` capture-state name (e.g. `27b-needsyou-combined`,
+`live-09b-needsyou-approvals`). Only the strings a user actually reads
+moved; the overflow menu's "Review inbox" row and the matching palette
+command / `KBCommandAction` entry (which already read "Review inbox", not
+"Inbox", before this rename) are unchanged for the same reason the
+2026-10-28 ledger's own "Follow-ups not done here" section gave: they
+remain accurate descriptions of what the shortcut opens to.
+
 ## The new surface
 
 - **`NeedsYouView`** (`menubar/Sources/CommandemMenuBar/NeedsYouView.swift`,

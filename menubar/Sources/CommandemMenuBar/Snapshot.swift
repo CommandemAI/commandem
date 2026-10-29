@@ -1338,12 +1338,14 @@ enum Snapshot {
     //
     // UPDATED 2026-10-28 (owner decision, Option C from the menu-redundancy
     // audit): the mock now reflects the SHIPPED five-icon row (Home, the
-    // three remaining CoreStageButtonsBar destinations, "Needs You") --
-    // Inbox (tray.full) was folded into CoreStageButtonsBar's removal, the
-    // bell is now the single "Needs You" badge (approvals + inbox +
-    // notifications combined -- NeedsYouCount.badge), and the trailing
-    // group's standalone Approvals hand.raised icon is gone (its function
-    // moved into the Needs You button's Approvals tab).
+    // three remaining CoreStageButtonsBar destinations, "Inbox" -- titled
+    // "Needs You" at the time of this comment, renamed 2026-10-29) --
+    // the former standalone Inbox (tray.full) was folded into
+    // CoreStageButtonsBar's removal, the bell is now the single "Inbox"
+    // badge (approvals + review + notifications combined --
+    // NeedsYouCount.badge), and the trailing group's standalone Approvals
+    // hand.raised icon is gone (its function moved into the Inbox
+    // button's Approvals tab).
     private struct CoreStageButtonsChromeMock: View {
         let windowWidth: CGFloat
         let activeID: String?
@@ -1367,8 +1369,9 @@ enum Snapshot {
 
                 // Center group: Home, then the REAL CoreStageButtonsBar
                 // (plan/monitor/week only, post-consolidation), then the
-                // combined Needs You icon and the search pill -- the
-                // shipped order in CommandemWindow.titlebarCenterGroup.
+                // combined Inbox icon (titled "Needs You" 2026-10-28 to
+                // 2026-10-29) and the search pill -- the shipped order in
+                // CommandemWindow.titlebarCenterGroup.
                 HStack(spacing: 10) {
                     Image(systemName: isActive("home") ? "house.fill" : "house")
                         .foregroundStyle(isActive("home") ? Color.accentColor : .secondary)
@@ -1380,7 +1383,7 @@ enum Snapshot {
                         onSelect: { _ in }) // inert for the render; CommandemWindow wires model.pendingWindowCommand
                     NotificationBadgeIcon(count: 3, active: isActive("needsyou"))
                         .foregroundStyle(isActive("needsyou") ? Color.accentColor : .secondary)
-                        .help("Needs You: approvals, the review inbox, and notification history in one ranked stream")
+                        .help("Inbox: approvals, review, and notification history in one ranked stream")
                     TitlebarPalettePill(action: {})
                 }
 
@@ -4424,12 +4427,15 @@ enum Snapshot {
             ApprovalsInboxView(model: m)
         }
 
-        // Needs You combined view (owner decision 2026-10-28, Option C --
-        // see docs/design-needs-you-view.md): the ONE destination
-        // replacing the former separate Inbox/Notifications/Approvals
-        // titlebar entries. Reuses the SAME pendingApprovals fixture set
-        // above the Approvals tab opens to by default when approvals are
-        // pending (NeedsYouTab.defaultTab).
+        // Inbox combined view (titled "Needs You" from the owner's
+        // 2026-10-28 Option C merge -- see docs/design-needs-you-view.md
+        // -- until the 2026-10-29 rename back to "Inbox"): the ONE
+        // destination replacing the former separate Inbox/Notifications/
+        // Approvals titlebar entries. Reuses the SAME pendingApprovals
+        // fixture set above the Approvals tab opens to by default when
+        // approvals are pending (NeedsYouTab.defaultTab). The state name
+        // ("27b-needsyou-combined") is kept as-is (LiveSnapshot/Snapshot
+        // state names are not user-visible strings).
         trace("27b-needsyou-combined")
         shot("27b-needsyou-combined", into: dir, size: CGSize(width: 640, height: 520)) {
             NeedsYouView(model: m, tab: .constant(.approvals))

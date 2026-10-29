@@ -2591,7 +2591,7 @@
       "evidence": {
         "kind": "widget",
         "key": "inbox",
-        "title": "Needs You",
+        "title": "Inbox",
         "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
       },
       "target": "reference-workspaces.html#widget-inbox"
