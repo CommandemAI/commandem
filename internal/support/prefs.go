@@ -307,15 +307,18 @@ type Preferences struct {
 	// RecallScope is the GLOBAL default for how far cross-project memory
 	// recall reaches (D10, 2026-10-15 owner decision: "make fleet-wide
 	// recall a preference"): "fleet" (every project, the long-standing
-	// default and the moat), "project" (the caller's own project only), or
-	// "project+general" (the caller's own project plus untagged lessons).
-	// Empty means the built-in default, "fleet" -- so an absent key is
-	// exactly today's behavior. Precedence (highest first): an explicit
-	// per-call override (`recall --scope`) > an agent definition's own
-	// declared project scope (the `commandem mcp --projects` allowlist a
-	// compiled `[[mcp_servers]].projects` entry arms) > this preference.
-	// See internal/memory.Scope / internal/memory.ParseScope and CLAUDE.md's
-	// "How commandem recall scope works".
+	// default and the moat), "project" (the caller's own project only),
+	// "project+general" (the caller's own project plus untagged lessons),
+	// "theater" (every project sharing a cross-project THEATER with the
+	// caller's own project -- theater synergy #4, 2026-10-29), or an
+	// explicit "theater:<name>" naming one theater directly. Empty means the
+	// built-in default, "fleet" -- so an absent key is exactly today's
+	// behavior. Precedence (highest first): an explicit per-call override
+	// (`recall --scope`) > an agent definition's own declared project scope
+	// (the `commandem mcp --projects` allowlist a compiled
+	// `[[mcp_servers]].projects` entry arms) > this preference.
+	// See internal/memory.Scope / internal/memory.ParseScopeValue and
+	// CLAUDE.md's "How commandem recall scope works".
 	RecallScope string `json:"recall_scope,omitempty" toml:"recall_scope,omitempty"`
 
 	// AttentionExcludeTags is the fleet-wide list of project tags excluded
@@ -528,14 +531,38 @@ func DirectiveSyncOrDefault(raw string) string {
 // strings. internal/memory already depends on internal/store +
 // internal/support (support.Path), so support importing memory back would
 // cycle -- the same reason HooksPref above is a duplicate of
-// internal/registry.HooksConfig rather than an import. Kept small (3
+// internal/registry.HooksConfig rather than an import. Kept small (4
 // literals) and pinned in lockstep with memory.Scopes() by
 // cmd/commandem's TestRecallScopePrefsLockstep, the same discipline
 // ValidModeNames documents for its own drift history.
+//
+// "theater" is the bare Scope literal only -- an explicit NAMED theater
+// ("theater:web-presence") is not itself one of memory.Scopes()'s four
+// values (ParseScopeValue resolves it to ScopeTheater plus a separate name),
+// so it is validated by ValidRecallScopeValue below, not by membership in
+// this map.
 var ValidRecallScopes = map[string]bool{
 	"fleet":           true,
 	"project":         true,
 	"project+general": true,
+	"theater":         true,
+}
+
+// ValidRecallScopeValue reports whether raw is an acceptable recall_scope
+// preference value: one of ValidRecallScopes' bare literals, or an explicit
+// named theater ("theater:<name>", any non-empty name after the colon --
+// the name itself is resolved against the real registry at call time by
+// resolveRecallScope, which degrades an unknown/unresolvable theater to
+// fleet rather than erroring, since a PREFERENCE value must never hard-fail
+// recall; see cmd/commandem's resolveRecallScope). Case-insensitive on the
+// "theater:" prefix, matching ValidRecallScopes' own lowercased keys.
+func ValidRecallScopeValue(raw string) bool {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" || ValidRecallScopes[v] {
+		return true
+	}
+	const prefix = "theater:"
+	return strings.HasPrefix(v, prefix) && strings.TrimSpace(v[len(prefix):]) != ""
 }
 
 // AttentionExcludeTagsDefault is the tag list excluded from the attention
@@ -669,8 +696,8 @@ func validatePreferences(p Preferences) error {
 	if d := strings.ToLower(strings.TrimSpace(p.DirectiveSync)); d != "" && d != "ask" && d != "auto" && d != "off" {
 		return fmt.Errorf("invalid directive_sync %q (want \"ask\", \"auto\", or \"off\")", p.DirectiveSync)
 	}
-	if !ValidRecallScopes[strings.ToLower(strings.TrimSpace(p.RecallScope))] && strings.TrimSpace(p.RecallScope) != "" {
-		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", or \"project+general\")", p.RecallScope)
+	if !ValidRecallScopeValue(p.RecallScope) {
+		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", \"project+general\", \"theater\", or \"theater:<name>\")", p.RecallScope)
 	}
 	for _, t := range p.AttentionExcludeTags {
 		if strings.TrimSpace(t) == "" {

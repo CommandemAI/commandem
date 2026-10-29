@@ -21,6 +21,8 @@ func TestParseScope(t *testing.T) {
 		{"FLEET", ScopeFleet, false},
 		{"  project  ", ScopeProject, false},
 		{"project+general", ScopeProjectGeneral, false},
+		{"theater", ScopeTheater, false},
+		{"THEATER", ScopeTheater, false},
 		{"bogus", "", true},
 	}
 	for _, c := range cases {
@@ -36,6 +38,48 @@ func TestParseScope(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("ParseScope(%q) = %q, want %q", c.raw, got, c.want)
+		}
+	}
+}
+
+// TestParseScopeValue is the theater-synergy #4 companion to TestParseScope:
+// it must agree with ParseScope on every value ParseScope already accepts
+// (empty theater name), AND recognize the new "theater:<name>" syntax
+// ParseScope's single-return signature cannot express.
+func TestParseScopeValue(t *testing.T) {
+	cases := []struct {
+		raw       string
+		wantScope Scope
+		wantName  string
+		wantErr   bool
+	}{
+		{"", ScopeFleet, "", false},
+		{"fleet", ScopeFleet, "", false},
+		{"project", ScopeProject, "", false},
+		{"project+general", ScopeProjectGeneral, "", false},
+		{"theater", ScopeTheater, "", false},
+		{"THEATER", ScopeTheater, "", false},
+		{"theater:web-presence", ScopeTheater, "web-presence", false},
+		{"THEATER:Web-Presence", ScopeTheater, "Web-Presence", false},
+		{"  theater:  mobile  ", ScopeTheater, "mobile", false},
+		{"theater:", "", "", true},
+		{"theater:   ", "", "", true},
+		{"bogus", "", "", true},
+	}
+	for _, c := range cases {
+		scope, name, err := ParseScopeValue(c.raw)
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("ParseScopeValue(%q) = (%v, %v), want an error", c.raw, scope, name)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("ParseScopeValue(%q) unexpected error: %v", c.raw, err)
+			continue
+		}
+		if scope != c.wantScope || name != c.wantName {
+			t.Errorf("ParseScopeValue(%q) = (%q, %q), want (%q, %q)", c.raw, scope, name, c.wantScope, c.wantName)
 		}
 	}
 }
@@ -177,5 +221,103 @@ func TestSearchScopedUnknownScopeDegradesToFleet(t *testing.T) {
 	}
 	if len(results) != 4 {
 		t.Fatalf("unrecognized scope should degrade to fleet-wide: got %d, want 4", len(results))
+	}
+}
+
+// --- Theater synergy #4 (2026-10-29): ScopeTheater / SearchScopedInSet ---
+
+// TestSearchScopedTheaterRestrictsToAllowedSet is ScopeTheater's analog of
+// TestSearchScopedProjectRestrictsToCaller: alpha+beta share a theater
+// (modeled here as the allowed-project set resolveRecallScope would have
+// computed from the registry -- this package has no registry access, so
+// the set is always caller-resolved), gamma does not; gamma's lesson must
+// never surface, and alpha's own lesson (the caller) must.
+func TestSearchScopedTheaterRestrictsToAllowedSet(t *testing.T) {
+	seedScopeFixture(t)
+	allowed := map[string]bool{"alpha": true, "beta": true}
+	results, err := SearchScopedInSet("retries lesson", "alpha", ScopeTheater, allowed, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotProjects := map[string]bool{}
+	for _, r := range results {
+		gotProjects[r.Project] = true
+	}
+	if !gotProjects["alpha"] || !gotProjects["beta"] {
+		t.Errorf("theater scope: got projects %v, want alpha and beta", gotProjects)
+	}
+	if gotProjects["gamma"] || gotProjects[""] {
+		t.Errorf("theater scope leaked a project outside the allowed set: %+v", results)
+	}
+}
+
+// TestSearchScopedTheaterEmptyAllowedSetMatchesNothing pins the "an
+// unresolved theater must never silently widen to fleet" invariant at the
+// memory-package layer: a nil/empty allowedProjects set (what a caller
+// passes when it never resolved one, e.g. by mistakenly calling
+// SearchScopedWithTrace instead of SearchScopedInSetWithTrace for
+// ScopeTheater) returns zero results, never every entry.
+func TestSearchScopedTheaterEmptyAllowedSetMatchesNothing(t *testing.T) {
+	seedScopeFixture(t)
+	results, err := SearchScopedInSet("retries lesson", "alpha", ScopeTheater, nil, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 0 {
+		t.Fatalf("theater scope with no allowed-project set should match nothing, got %+v", results)
+	}
+}
+
+// TestSearchScopedTheaterExcludesOptedOutProjectFromOthers mirrors
+// TestSearchScopedExcludesOptedOutProjectFromOthers for ScopeTheater: the
+// [memory] share opt-out is orthogonal to scope and must apply even when
+// the opted-out project is INSIDE the allowed theater set.
+func TestSearchScopedTheaterExcludesOptedOutProjectFromOthers(t *testing.T) {
+	seedScopeFixture(t)
+	allowed := map[string]bool{"alpha": true, "beta": true}
+	excluded := map[string]bool{"beta": true}
+	results, err := SearchScopedInSet("retries lesson", "alpha", ScopeTheater, allowed, excluded, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range results {
+		if r.Project == "beta" {
+			t.Fatalf("theater scope from alpha leaked beta's opted-out lesson despite shared theater membership: %+v", results)
+		}
+	}
+	if len(results) != 1 || results[0].Project != "alpha" {
+		t.Fatalf("theater scope with beta opted out: got %+v, want exactly alpha's own lesson", results)
+	}
+
+	// beta recalling itself (still within the same allowed set) must still
+	// see its own lesson.
+	fromBeta, err := SearchScopedInSet("retries lesson", "beta", ScopeTheater, allowed, excluded, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawOwn := false
+	for _, r := range fromBeta {
+		if r.Project == "beta" {
+			sawOwn = true
+		}
+	}
+	if !sawOwn {
+		t.Errorf("beta recalling itself under theater scope should still see its own lesson despite its own opt-out: %+v", fromBeta)
+	}
+}
+
+// TestSearchScopedWithTraceNeverUsesTheaterAllowlist pins
+// SearchScopedWithTrace's documented contract: it always passes a nil
+// allowed-project set, so a caller that (incorrectly) requests ScopeTheater
+// through the plain, non-Set function gets zero results rather than an
+// accidental fleet-wide widen.
+func TestSearchScopedWithTraceNeverUsesTheaterAllowlist(t *testing.T) {
+	seedScopeFixture(t)
+	results, err := SearchScoped("retries lesson", "alpha", ScopeTheater, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 0 {
+		t.Fatalf("SearchScoped (no allowlist) under ScopeTheater should match nothing, got %+v", results)
 	}
 }

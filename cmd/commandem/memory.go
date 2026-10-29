@@ -212,7 +212,7 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem recall \"<query>\" [--limit N] [--scope fleet|project|project+general] [--json] [--reindex]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem recall \"<query>\" [--limit N] [--scope fleet|project|project+general|theater|theater:<name>] [--json] [--reindex]")
 		return 2
 	}
 	query := strings.Join(args, " ")
@@ -232,7 +232,11 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
-	results, retrievalTrace, err := memory.SearchScopedWithTrace(query, callerCtx.Project, scopeRes.Scope, callerCtx.Excluded, limit)
+	// SearchScopedInSet (not the plain SearchScoped) because ScopeTheater
+	// needs the allowed-project set resolveRecallScope just computed from
+	// the registry; every other scope ignores it (nil is a no-op there, see
+	// memory.SearchScopedWithTrace's doc comment).
+	results, retrievalTrace, err := memory.SearchScopedInSetWithTrace(query, callerCtx.Project, scopeRes.Scope, scopeRes.allowedProjects, callerCtx.Excluded, limit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -319,7 +323,7 @@ func buildMemorySeedTrace(callerProject, goal string, deliveredLimit, candidateL
 	// that doesn't pass an explicit scope.
 	scopeRes, _ := resolveRecallScope("", callerProject, prefs)
 	excluded := excludedSharingProjects()
-	results, trace, err := memory.SearchScopedWithTrace(goal, callerProject, scopeRes.Scope, excluded, candidateLimit)
+	results, trace, err := memory.SearchScopedInSetWithTrace(goal, callerProject, scopeRes.Scope, scopeRes.allowedProjects, excluded, candidateLimit)
 	if err != nil || len(results) == 0 {
 		return memorySeedCapture{Ranker: trace.EffectiveRanker, Trace: &trace, Scope: scopeRes.Scope, ScopeWhy: scopeRes.Reason}
 	}

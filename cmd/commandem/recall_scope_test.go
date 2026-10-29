@@ -267,3 +267,274 @@ func TestCmdRecallScopeFlagRestrictsToCallerProject(t *testing.T) {
 		t.Error("JSON scope.reason should be non-empty (self-describing output)")
 	}
 }
+
+// --- Theater synergy #4 (2026-10-29): recall --scope theater[:<name>] ---
+
+// theaterFixtureHome registers four projects under an isolated HOME: alpha
+// and beta share the "web-presence" theater; gamma has no theater at all;
+// delta belongs to BOTH "web-presence" and "mobile" (the multi-theater-
+// membership case TheaterOfProject discloses as a union, never collapsed to
+// one). Each project gets one lesson, named after it, so a test can assert
+// exactly which lessons a scope resolution let through.
+func theaterFixtureHome(t *testing.T) (home string) {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	// Campaigns/Theater live in the project's OWN in-repo commandem.toml
+	// manifest (registry.ProjectCampaigns' LoadManifest fallback), not in
+	// the lightweight registry entry Register() writes -- Register's
+	// tomlProject carries no Campaigns field at all, matching
+	// internal/registry/theater_test.go's theaterWriteProject pattern,
+	// which this mirrors.
+	register := func(name, manifestCampaigns string) string {
+		dir := filepath.Join(home, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if manifestCampaigns != "" {
+			body := "name = \"" + name + "\"\nworking_dir = \"" + dir + "\"\n\n" + manifestCampaigns
+			if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: dir}); err != nil {
+			t.Fatalf("register %s: %v", name, err)
+		}
+		if _, err := memory.Add(memory.Entry{Project: name, Text: name + " lesson about flaky retries"}); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	register("alpha", "[[campaign]]\ntitle = \"Site\"\ntheater = \"web-presence\"\n")
+	register("beta", "[[campaign]]\ntitle = \"Marketing\"\ntheater = \"web-presence\"\n")
+	register("gamma", "")
+	register("delta", "[[campaign]]\ntitle = \"App\"\ntheater = \"mobile\"\n\n"+
+		"[[campaign]]\ntitle = \"Landing\"\ntheater = \"web-presence\"\n")
+	return home
+}
+
+// TestResolveRecallScopeTheaterDerivesFromCallerProject exercises the bare
+// "theater" value (no explicit name): the caller's own theater membership
+// is derived from the registry and used as the allowed-project set.
+func TestResolveRecallScopeTheaterDerivesFromCallerProject(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("theater", "alpha", support.Preferences{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Scope != memory.ScopeTheater {
+		t.Fatalf("scope = %q, want theater", res.Scope)
+	}
+	if len(res.Theaters) != 1 || res.Theaters[0] != "web-presence" {
+		t.Errorf("Theaters = %v, want [web-presence]", res.Theaters)
+	}
+	if !res.allowedProjects["alpha"] || !res.allowedProjects["beta"] {
+		t.Errorf("allowedProjects = %v, want alpha and beta (both in web-presence)", res.allowedProjects)
+	}
+	if res.allowedProjects["gamma"] {
+		t.Errorf("allowedProjects = %v, should not include gamma (no theater)", res.allowedProjects)
+	}
+	if !strings.Contains(res.Reason, "web-presence") {
+		t.Errorf("reason should disclose the matched theater: %q", res.Reason)
+	}
+}
+
+// TestResolveRecallScopeTheaterUnionsMultipleMemberships pins the "disclosed
+// union, never collapsed to one" behavior for a project (delta) whose own
+// Campaigns span more than one theater.
+func TestResolveRecallScopeTheaterUnionsMultipleMemberships(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("theater", "delta", support.Preferences{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Theaters) != 2 {
+		t.Fatalf("Theaters = %v, want both mobile and web-presence", res.Theaters)
+	}
+	// delta's own theaters pull in alpha+beta (web-presence) too -- the
+	// union is disclosed, not silently narrowed to just one.
+	for _, want := range []string{"alpha", "beta", "delta"} {
+		if !res.allowedProjects[want] {
+			t.Errorf("allowedProjects = %v, want %s present (union of delta's theaters)", res.allowedProjects, want)
+		}
+	}
+	if res.allowedProjects["gamma"] {
+		t.Errorf("allowedProjects = %v, should not include gamma", res.allowedProjects)
+	}
+}
+
+// TestResolveRecallScopeTheaterDegradesWhenCallerInNoTheater pins the task's
+// explicit requirement: "a caller project in no theater degrades to fleet,
+// and that degradation is disclosed."
+func TestResolveRecallScopeTheaterDegradesWhenCallerInNoTheater(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("theater", "gamma", support.Preferences{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Scope != memory.ScopeFleet {
+		t.Errorf("scope = %q, want fleet (degraded)", res.Scope)
+	}
+	if !strings.Contains(res.Reason, "gamma") || !strings.Contains(res.Reason, "no theater") {
+		t.Errorf("reason should disclose why gamma degraded to fleet: %q", res.Reason)
+	}
+	if res.allowedProjects != nil {
+		t.Errorf("a degraded resolution must not carry a stale allowed-project set: %v", res.allowedProjects)
+	}
+}
+
+// TestResolveRecallScopeTheaterDegradesWithoutCallerProject covers the
+// bare "theater" value with no determinable caller project at all (e.g.
+// `commandem recall --scope theater` run outside any registered project).
+func TestResolveRecallScopeTheaterDegradesWithoutCallerProject(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("theater", "", support.Preferences{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Scope != memory.ScopeFleet {
+		t.Errorf("scope = %q, want fleet (degraded)", res.Scope)
+	}
+	if !strings.Contains(res.Reason, "no project could be determined") {
+		t.Errorf("reason should disclose the missing caller project: %q", res.Reason)
+	}
+}
+
+// TestResolveRecallScopeExplicitNamedTheaterIndependentOfCaller pins
+// "theater:<name>" as independent of the caller's own membership: gamma (in
+// no theater of its own) can still explicitly scope to "web-presence".
+func TestResolveRecallScopeExplicitNamedTheaterIndependentOfCaller(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("theater:web-presence", "gamma", support.Preferences{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Scope != memory.ScopeTheater {
+		t.Fatalf("scope = %q, want theater", res.Scope)
+	}
+	if len(res.Theaters) != 1 || res.Theaters[0] != "web-presence" {
+		t.Errorf("Theaters = %v, want [web-presence]", res.Theaters)
+	}
+	if !res.allowedProjects["alpha"] || !res.allowedProjects["beta"] || !res.allowedProjects["delta"] {
+		t.Errorf("allowedProjects = %v, want alpha, beta, delta (all in web-presence)", res.allowedProjects)
+	}
+	if !strings.Contains(res.Reason, "--scope=theater:web-presence") {
+		t.Errorf("reason should name the --scope flag as the decider: %q", res.Reason)
+	}
+}
+
+// TestResolveRecallScopeExplicitUnknownTheaterErrorsLoudly pins the
+// "a typo in a value you just typed should be loud" rule for an EXPLICIT
+// --scope theater:<name> naming a theater the registry has never heard of.
+func TestResolveRecallScopeExplicitUnknownTheaterErrorsLoudly(t *testing.T) {
+	theaterFixtureHome(t)
+
+	_, err := resolveRecallScope("theater:does-not-exist", "alpha", support.Preferences{})
+	if err == nil {
+		t.Fatal("an unknown explicit theater name should error, not silently degrade")
+	}
+	if !strings.Contains(err.Error(), "does-not-exist") {
+		t.Errorf("error should name the unknown theater: %v", err)
+	}
+}
+
+// TestResolveRecallScopePreferenceUnknownTheaterDegradesSilently mirrors the
+// existing "bad preference value degrades to fleet, discloses why" test for
+// the ordinary scopes: an unknown theater reached via the recall_scope
+// PREFERENCE (not the flag) must never hard-fail recall.
+func TestResolveRecallScopePreferenceUnknownTheaterDegradesSilently(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("", "alpha", support.Preferences{RecallScope: "theater:does-not-exist"})
+	if err != nil {
+		t.Fatalf("a bad preference value must degrade, not error: %v", err)
+	}
+	if res.Scope != memory.ScopeFleet {
+		t.Errorf("scope = %q, want fleet (degraded)", res.Scope)
+	}
+	if !strings.Contains(res.Reason, "recall_scope preference") {
+		t.Errorf("reason should name the preference as the decider: %q", res.Reason)
+	}
+}
+
+// TestResolveRecallScopePreferenceTheater exercises the recall_scope
+// PREFERENCE set to the bare "theater" value (no --scope flag given).
+func TestResolveRecallScopePreferenceTheater(t *testing.T) {
+	theaterFixtureHome(t)
+
+	res, err := resolveRecallScope("", "beta", support.Preferences{RecallScope: "theater"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Scope != memory.ScopeTheater {
+		t.Fatalf("scope = %q, want theater", res.Scope)
+	}
+	if !res.allowedProjects["alpha"] || !res.allowedProjects["beta"] {
+		t.Errorf("allowedProjects = %v, want alpha and beta", res.allowedProjects)
+	}
+}
+
+// TestCmdRecallScopeTheaterEndToEnd drives the real `commandem recall` CLI
+// (execVerb) under --scope theater: from inside alpha, it must see beta
+// (shared theater) and never gamma (no theater) or the share-opted-out
+// project, matching the SAME [memory] share opt-out every other scope
+// already honors.
+func TestCmdRecallScopeTheaterEndToEnd(t *testing.T) {
+	home := theaterFixtureHome(t)
+	alphaDir := filepath.Join(home, "alpha")
+	gammaDir := filepath.Join(home, "gamma")
+
+	t.Chdir(alphaDir)
+	code, out := execVerb(t, "recall", "flaky retries lesson", "--scope", "theater", "--json")
+	if code != 0 {
+		t.Fatalf("recall --scope theater exited %d: %s", code, out)
+	}
+	if !strings.Contains(out, "alpha lesson") {
+		t.Fatalf("recall --scope theater from alpha should see its own lesson:\n%s", out)
+	}
+	if !strings.Contains(out, "beta lesson") {
+		t.Fatalf("recall --scope theater from alpha should see beta's lesson (shared theater):\n%s", out)
+	}
+	if strings.Contains(out, "gamma lesson") {
+		t.Fatalf("recall --scope theater from alpha should NOT see gamma's lesson (no theater):\n%s", out)
+	}
+	var parsed struct {
+		Scope struct {
+			Scope    string   `json:"scope"`
+			Theaters []string `json:"theaters"`
+			Reason   string   `json:"reason"`
+		} `json:"scope"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("recall --json output did not parse: %v\n%s", err, out)
+	}
+	if parsed.Scope.Scope != "theater" {
+		t.Errorf("JSON scope.scope = %q, want theater", parsed.Scope.Scope)
+	}
+	if len(parsed.Scope.Theaters) != 1 || parsed.Scope.Theaters[0] != "web-presence" {
+		t.Errorf("JSON scope.theaters = %v, want [web-presence]", parsed.Scope.Theaters)
+	}
+	if parsed.Scope.Reason == "" {
+		t.Error("JSON scope.reason should be non-empty (self-describing output)")
+	}
+
+	t.Chdir(gammaDir)
+	code, out = execVerb(t, "recall", "flaky retries lesson", "--scope", "theater", "--json")
+	if code != 0 {
+		t.Fatalf("recall --scope theater exited %d: %s", code, out)
+	}
+	if !strings.Contains(out, "gamma lesson") {
+		t.Fatalf("recall --scope theater from gamma (no theater, degraded to fleet) should still see its own lesson:\n%s", out)
+	}
+	if !strings.Contains(out, "alpha lesson") {
+		t.Fatalf("recall --scope theater from gamma should degrade to fleet-wide (see alpha too):\n%s", out)
+	}
+}

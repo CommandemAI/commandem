@@ -1181,7 +1181,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("reindex", false, "Probe configured dimensions; rebuild missing, unbound, incompatible or invalid lesson vectors (needs COMMANDEM_EMBED_MODEL), then exit.")
 				fs.Bool("graph", false, "Render the cross-project memory GRAPH (lessons as nodes, similar/shared-tag edges) instead of searching.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render); default is a text adjacency view, or use --json.")
-				fs.String("scope", "", "Per-call override: fleet | project | project+general. Empty = the recall_scope preference (default fleet). project/project+general scope against the project inferred from cwd.")
+				fs.String("scope", "", "Per-call override: fleet | project | project+general | theater | theater:<name>. Empty = the recall_scope preference (default fleet). project/project+general/theater (bare) scope against the project inferred from cwd; theater:<name> names one theater directly, regardless of the caller's own membership.")
 			}, cmdRecall),
 		withProjectCompletion(leafCobra("post-commit [flags] [<pattern>]", "Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).",
 			func(fs *pflag.FlagSet) {
