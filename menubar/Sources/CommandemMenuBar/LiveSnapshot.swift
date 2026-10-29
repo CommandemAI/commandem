@@ -1402,6 +1402,36 @@ enum LiveSnapshot {
                 await settle(0.3)
                 log("chat-notice-row: restored interruptedNotice=false "
                     + (noticeChat.interruptedNotice == false ? "(PASS)" : "(FAIL)"))
+
+                // MISSIONS | CAMPAIGNS ROADMAP TABS (owner, 2026-10-29): new
+                // window-level structure in the per-project Roadmap pane -- a
+                // segmented Picker above its scrolled content, switching
+                // which section renders. The off-screen harness
+                // (Snapshot.swift's "21-roadmap"/"21p-roadmap-campaigns-tab",
+                // fixture data only) proves each tab's OWN content; it cannot
+                // prove the tab switch is reachable and correctly assembled
+                // inside the real split/sidebar/chrome, the gap this file
+                // exists to close. Seed the REAL per-project remembered-tab
+                // preference (RoadmapTabPrefs.perProjectKey, the exact
+                // @AppStorage key a user's own tab click writes) to
+                // .campaigns for `chatty` before switching its pane to
+                // Roadmap, so this exercises the production resolve-on-load
+                // path rather than a synthetic view-internal override.
+                // Restored afterward so the user's own preference (if any)
+                // survives the run, the same discipline chatty's other
+                // mutations above already follow.
+                let roadmapTabRawBefore = UserDefaults.standard
+                    .string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
+                UserDefaults.standard.set(
+                    RoadmapTabPrefs.updating(roadmapTabRawBefore, project: chatty, tab: .campaigns),
+                    forKey: RoadmapTabPrefs.perProjectKey)
+                model.navigate(to: chatty)
+                ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
+                await settle(1.5) // roadmap payload load + document build
+                capture("live-15-roadmap-campaigns-tab")
+                UserDefaults.standard.set(roadmapTabRawBefore, forKey: RoadmapTabPrefs.perProjectKey)
+                await settle(0.3)
+                log("roadmap-campaigns-tab: restored per-project tab prefs")
             }
 
             // PROJECT SWITCHER overlay (phase 165). The Ctrl-Tab MRU switcher

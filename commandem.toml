@@ -24855,4 +24855,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-4b993da2"
     title = "Repair convicted fixture paths, environments and platform-specific integrations; preserve assertions and verify Linux/Mac matching controls"
     done = true
+
+[[mission]]
+  id = "m-e17b0365"
+  title = "Roadmap Missions/Campaigns tabs with per-project memory"
+  status = "now"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: owner decision 2026-10-29, verbatim: tabs for Missions/Campaigns + per-project memory + a global default. Evidence: the per-project Roadmap pane (RoadmapView.swift) rendered campaigns (as one DecoratedDocInlineView document) and missions stacked in one shared scroll region; no tab concept existed. Mechanism/change: added RoadmapTab enum + RoadmapTabPrefs (one @AppStorage JSON map commandem.roadmapTabByProject, written only on an actual tab switch, HiddenProjects.parse-style memoized parse; unknown/future tab values degrade to the global commandem.roadmapDefaultTab default per the coordinator's 3rd-tab extensibility note). Missions tab = unchanged missionList+docCompanion (the existing missionView List/Board switch stays inside this tab, no separate toggle existed). Campaigns tab = NEW CampaignTabRow pure model + equatable CampaignTabRowView rows (title/status/why/theater/progress/in-flight missions) -- rows, not a document, since campaign counts are short/shallow per the render doctrine's own stated exception; theater (registry.Campaign.Theater) added to the Swift decode, previously missing. 'View in Missions' reuses the existing campaign-aware mission search filter (missionMatches already matches m.campaign) as the jump-to-filtered-missions seam. Revived-and-replaced the pre-port dead campaignRow/campaignWork functions rather than inventing a third rendering path. Moved the detailMission/detailCampaign sheets out of the old campaignsSection to an always-mounted site so a Missions-tab-triggered sheet keeps working. Settings gained a Default-roadmap-tab picker in the Layout section; both new keys classified in ResetCompletenessTests lists. Confidence: unit-tested (RoadmapTabPrefsTests, CampaignTabRowModelTests, CampaignsDocTests theater round-trip) and off-screen-snapshot-verified (21-roadmap, 21p-roadmap-campaigns-tab PNGs eyeballed) all GREEN; a LiveSnapshot scripted state (live-15-roadmap-campaigns-tab) was added but NOT run this session -- make soak-preflight refused at 134 percent load, so the assembled-window claim is unverified pending a quiet-machine re-run."
+    at = "2026-10-29T23:37:49Z"
 # <<< commandem roadmap <<<

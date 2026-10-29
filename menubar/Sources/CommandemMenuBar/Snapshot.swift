@@ -3382,11 +3382,24 @@ enum Snapshot {
                 .init(title: "Ship publicly", why: "OSS/GitHub launch — the growth channel",
                       status: "now", due: "2026-09-01", missions_done: 1, missions_total: 2),
                 .init(title: "Prove the moat", why: "cross-project fleet + guardrails no single-repo agent can copy",
-                      status: "next", due: nil, missions_done: 1, missions_total: 2),
+                      status: "next", due: nil, theater: "fleet", missions_done: 1, missions_total: 2),
             ],
             next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\").")
+        // Missions tab -- the default (previewTab omitted), unchanged from
+        // before the Missions|Campaigns split.
         shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 700)) {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
+        }
+
+        // Campaigns tab (owner, 2026-10-29): the row-based presentation --
+        // title/status/why/theater/progress per campaign, plus each
+        // campaign's own in-flight missions. "Prove the moat" carries a
+        // theater ("fleet") in the shared fixture above specifically so this
+        // shot exercises that field; "Ship publicly" has none, exercising
+        // the "theater if present" omission path in the same shot.
+        trace("21p-roadmap-campaigns-tab")
+        shot("21p-roadmap-campaigns-tab", into: dir, size: CGSize(width: 560, height: 700)) {
+            RoadmapView(project: "Commandem", model: m, preview: rmPreview, previewTab: .campaigns)
         }
 
         // docs/design-roadmap-pin-sort.md: the Roadmap pane's own Sort menu,

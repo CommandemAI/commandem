@@ -318,6 +318,10 @@ struct SettingsWindowView: View {
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
     @AppStorage("commandem.quitOnWindowClose") private var quitOnWindowClose = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    // The per-project Roadmap pane's Missions/Campaigns tab (owner,
+    // 2026-10-29): a project with no remembered choice (RoadmapTabPrefs'
+    // per-project map lives in RoadmapView, not here) falls back to this.
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.missions.rawValue
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
     // default: .env / dotfiles / ignored config visible). CommandemFiles +
     // SidebarFileBrowser read this same key.
@@ -754,6 +758,14 @@ struct SettingsWindowView: View {
                 Text("The full companion adds campaign rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Picker("Default roadmap tab", selection: $roadmapDefaultTabRaw) {
+                    ForEach(RoadmapTab.allCases) { tab in
+                        Text(tab.label).tag(tab.rawValue)
+                    }
+                }
+                Text("Which tab a project's full Roadmap pane opens to the first time -- a project you've already switched tabs in keeps its own remembered choice regardless of this default.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Project sidebar", selection: $sidebarCollapsed) {
                     Text("Current sidebar (names and status)").tag(false)
                     Text("Condensed sidebar (icons only)").tag(true)
@@ -1128,6 +1140,7 @@ struct SettingsWindowView: View {
         "commandem.feed.hiddenKinds", "commandem.feed.signalOnly",
         "commandem.files.sortMode", "commandem.longUserBubbleStyle",
         "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
+        RoadmapTabPrefs.defaultTabKey,
         ResizableSectionsStore.key, // one coalesced section-layout preference
         "commandem.sidebarStatus", "commandem.simpleLayout", "commandem.monitor.scope",
         "commandem.isolateComposer",
@@ -1183,6 +1196,7 @@ struct SettingsWindowView: View {
         WebServerPrefs.keepAvailableKey,           // explicit network-access authorization
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
+        RoadmapTabPrefs.perProjectKey,             // per-project last-used roadmap tab (view state)
         "commandem.planSort",                     // Plan board sort mode (view state)
         "commandem.plan.view", "commandem.plan.scope", // Plan workspace state
         "commandem.plan.theater", "commandem.plan.groupByTheater", // Plan theater filter/grouping (view state)

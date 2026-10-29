@@ -1193,6 +1193,12 @@ struct RoadmapView: View {
     // exercise the selected-mission live-row / document splice -- the repro for
     // the note-overlap bug the owner screenshotted.
     var previewSelect: Int? = nil
+    // Preview-only: force the initial Missions/Campaigns tab, bypassing the
+    // live per-project/global-default resolution (RoadmapTabPrefs.resolve) so
+    // a snapshot is deterministic regardless of ambient UserDefaults. nil
+    // (the live default) falls through to .missions, matching a project with
+    // no remembered choice and the stock global default.
+    var previewTab: RoadmapTab? = nil
     // The pane storage key this Roadmap answers Cmd+F for (owner request,
     // 2026-10-10: "make sure the roadmap is searchable too"). Cmd+F follows
     // the pane you last clicked (FindShortcutController), so a primary
@@ -1321,18 +1327,27 @@ struct RoadmapView: View {
         switch key {
         case "risk":
             // Prefer an overdue/at-risk PHASE (there is a row to land on);
-            // campaign-only risk scrolls to the campaigns section instead.
+            // campaign-only risk switches to the Campaigns tab instead. Both
+            // targets live under a tab now, so each branch switches to the
+            // tab that actually mounts its anchor before scrolling to it.
             if let idx = Self.firstAtRiskMission(missions) {
                 select(idx)
             } else {
-                withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
-                    scrollProxy?.scrollTo(Self.campaignsAnchor, anchor: .top)
+                selectTab(.campaigns)
+                DispatchQueue.main.async {
+                    withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                        scrollProxy?.scrollTo(Self.campaignsAnchor, anchor: .top)
+                    }
                 }
             }
         case "done":
             // The done tail is a document, not rows -- scroll to its heading.
-            withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
-                scrollProxy?.scrollTo(Self.doneAnchor, anchor: .top)
+            // It lives inside the Missions tab.
+            selectTab(.missions)
+            DispatchQueue.main.async {
+                withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                    scrollProxy?.scrollTo(Self.doneAnchor, anchor: .top)
+                }
             }
         default:
             if let idx = missions.firstIndex(where: { $0.status == key }) { select(idx) }
@@ -1354,8 +1369,11 @@ struct RoadmapView: View {
     func focus(_ ref: TranscriptDoc.RoadmapRef) {
         if let m = ref.campaign {
             guard m >= 1, m <= campaigns.count else { return }
-            withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
-                scrollProxy?.scrollTo(Self.campaignsAnchor, anchor: .top)
+            selectTab(.campaigns)
+            DispatchQueue.main.async {
+                withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                    scrollProxy?.scrollTo(Self.campaignsAnchor, anchor: .top)
+                }
             }
             detailCampaign = CampaignRef(index: m - 1)
             return
@@ -1371,6 +1389,10 @@ struct RoadmapView: View {
 
     private func select(_ idx: Int) {
         selectedOpen = idx
+        // Selecting a mission implies showing it, so switch to the Missions
+        // tab first if the Campaigns tab is active -- its anchor otherwise
+        // never mounts (same reasoning as the completed-mission case below).
+        selectTab(.missions)
         // A completed Mission's focus row is mounted because of selectedOpen.
         // Wait one main-loop turn before scrolling so that anchor exists; the
         // old synchronous scroll targeted a row that the compact done document
@@ -1424,6 +1446,16 @@ struct RoadmapView: View {
     @State private var showAllDone = false
     // Owner pref: always show the FULL done section (skip the 10-cap).
     @AppStorage("commandem.roadmapAlwaysExpandDone") private var alwaysExpandDone = false
+    // Missions | Campaigns top-level tab (owner, 2026-10-29). ONE @AppStorage
+    // entry for every project's remembered choice (RoadmapTabPrefs, mirroring
+    // HiddenProjects' one-key-not-one-per-project shape) plus the global
+    // default a project with no remembered choice falls back to. Both are
+    // read here (the view already carries one @AppStorage, alwaysExpandDone
+    // above, so this does not add a new class of render-storm exposure) and
+    // written ONLY through selectTab -- never on render.
+    @AppStorage(RoadmapTabPrefs.perProjectKey) private var roadmapTabByProjectRaw = ""
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.missions.rawValue
+    @State private var selectedTab: RoadmapTab = .missions
     // Sort menu (docs/design-roadmap-pin-sort.md): persisted per-project via
     // RoadmapSortPrefs (a dynamic key, so not @AppStorage directly -- see
     // that enum's doc comment), loaded/reset in beginProject alongside the
@@ -1575,6 +1607,7 @@ struct RoadmapView: View {
                                        failing: preview.failing)
                 if let dc = preview.docContent { doc = RoadmapDoc(path: "ROADMAP.md", content: dc) }
                 selectedOpen = previewSelect
+                selectedTab = previewTab ?? .missions
                 loadedProject = project
                 loading = false
                 return
@@ -1752,9 +1785,20 @@ struct RoadmapView: View {
             if Self.section("banner") { nextActionBanner }
             if Self.section("health"), let health { healthStrip(health) }
             if Self.section("suggest") { suggestionPanel }
-            if Self.section("campaigns") { campaignsSection.id(Self.campaignsAnchor) }
-            if Self.section("missions") { missionList }
-            if Self.section("doc") { docCompanion }
+            // Missions | Campaigns top-level tab (owner, 2026-10-29). Pulse/
+            // banner/health/suggest above stay shared across both tabs (they
+            // summarize the whole roadmap, not one half of it); everything
+            // below is tab-scoped. A plain if/else, not a switch over
+            // CaseIterable -- RoadmapTab has exactly two cases today and a
+            // third (News) is a separate lane's follow-up, landing beside the
+            // ResizableSections "news" split this pane does not own.
+            if Self.section("tabs") { roadmapTabBar }
+            if selectedTab == .campaigns {
+                if Self.section("campaigns") { campaignsSection.id(Self.campaignsAnchor) }
+            } else {
+                if Self.section("missions") { missionList }
+                if Self.section("doc") { docCompanion }
+            }
         }
         .padding(14)
         // In-content layout-pass beacon (the 08:10Z coverage gap): the
@@ -1763,6 +1807,75 @@ struct RoadmapView: View {
         // layout is iterating -- indistinguishable from pure starvation.
         // Inside the scroll content by construction (see LayoutBeaconProbe).
         .background(LayoutBeaconProbe())
+        // Both sheets are reachable from EITHER tab (a campaign row's "in
+        // flight" mission link opens MissionDetailSheet; a mission row's own
+        // "supports campaign" chip opens CampaignDetailSheet), so they are
+        // attached here -- always mounted -- rather than inside campaignsSection
+        // the way they were before the tab split (where a mission-triggered
+        // detailMission sheet would have silently stopped working while the
+        // Missions tab, not campaignsSection, was on screen).
+        .sheet(item: $detailMission) { ref in
+            MissionDetailSheet(
+                mission: missions[min(ref.index, max(0, missions.count - 1))],
+                index: ref.index,
+                campaigns: campaigns,
+                project: project,
+                commandemPath: model.commandemPath,
+                localCommentCount: missionCommentTarget(ref.index).map { localCommentCounts[$0] } ?? 0,
+                onOpenLocalComments: {
+                    let target = missionCommentTarget(ref.index)
+                    detailMission = nil
+                    DispatchQueue.main.async { localCommentTarget = target }
+                },
+                onWorkOnIt: { detailMission = nil; sendToChat(missionPrompt(ref.index)) },
+                onClose: { detailMission = nil },
+                onTasksChanged: { Task { await reload() } })
+        }
+        .sheet(item: $detailCampaign) { ref in
+            CampaignDetailSheet(
+                campaign: campaigns[min(ref.index, max(0, campaigns.count - 1))],
+                index: ref.index,
+                missions: missions,
+                localCommentCount: campaignCommentTarget(ref.index).map { localCommentCounts[$0] } ?? 0,
+                onOpenLocalComments: {
+                    let target = campaignCommentTarget(ref.index)
+                    detailCampaign = nil
+                    DispatchQueue.main.async { localCommentTarget = target }
+                },
+                onSaveWhy: { why in Task { await setCampaignWhy(ref.index, why) } },
+                onOpenMission: { i in
+                    detailCampaign = nil
+                    // A campaign's mission link used to only set selectedOpen
+                    // (the inline in-list expand toggle), which does nothing
+                    // useful once the campaign sheet that triggered it is
+                    // already gone -- it read as "clicking a mission does
+                    // nothing". Open the actual MissionDetailSheet, same as
+                    // the main roadmap document's "pdetail" links do.
+                    guard i >= 0, i < missions.count else { return }
+                    selectedOpen = i
+                    selectTab(.missions)
+                    detailMission = MissionRef(index: i, stableID: missions[i].stableID)
+                },
+                onClose: { detailCampaign = nil })
+        }
+    }
+
+    /// The Missions | Campaigns segmented switch (BoardPaneView's
+    /// Messages/History picker is the precedent for this shape: a labelsHidden
+    /// segmented Picker, bound-width so it doesn't stretch across the pane).
+    private var roadmapTabBar: some View {
+        HStack {
+            Picker("Roadmap tab", selection: Binding(get: { selectedTab }, set: { selectTab($0) })) {
+                ForEach(RoadmapTab.allCases) { tab in
+                    Text(tab.label).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 260)
+            .accessibilityLabel("Roadmap tab: Missions or Campaigns")
+            Spacer()
+        }
     }
 
     // MARK: proactive next action (with one-tap dispatch to chat)
@@ -1775,126 +1888,69 @@ struct RoadmapView: View {
     }
 
     // MARK: campaigns (the roadmap's backbone -- the goals missions roll up to)
-
+    //
+    // The Campaigns TAB, as genuine SwiftUI rows rather than campaignsDoc's
+    // single document: a project's campaigns are a handful of goals, not the
+    // hundreds of missions that justified converting the mission list and
+    // the done tail to documents (CLAUDE.md's render-performance doctrine
+    // names exactly this case -- "a SHORT, SHALLOW list does not need
+    // converting... five flat rows are fine"). campaignsDoc/campaignsSection's
+    // old combined rendering stays as campaignsDoc (CampaignsDocTests still
+    // exercise it directly); this is the tab's own, row-based presentation.
     @ViewBuilder private var campaignsSection: some View {
-        if !campaigns.isEmpty || !missions.isEmpty {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                Text("Campaigns").font(.headline)
-                if campaigns.isEmpty {
-                    Text("No campaigns yet — the outcomes your missions roll up to. Add one to give the roadmap a backbone.")
-                        .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Campaigns").font(.headline)
+            if campaigns.isEmpty {
+                Text("No campaigns yet — the outcomes your missions roll up to. Add one to give the roadmap a backbone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(CampaignTabRow.rows(campaigns, display: campaignDisplay, missions: missions)) { row in
+                    Self.maybeEquatable(CampaignTabRowView(
+                        row: row, busy: busy,
+                        onCycleStatus: {
+                            Task { await setCampaignStatus(row.index, nextStatus(after: row.status)) }
+                        },
+                        onSetStatus: { s in Task { await setCampaignStatus(row.index, s) } },
+                        onOpenMission: { i in
+                            // Opens the MissionDetailSheet directly (mirrors the
+                            // CampaignDetailSheet's own onOpenMission below) --
+                            // the per-row "in flight" links give a one-click path
+                            // to a specific mission without leaving the tab.
+                            guard i >= 0, i < missions.count else { return }
+                            selectedOpen = i
+                            selectTab(.missions)
+                            detailMission = MissionRef(index: i, stableID: missions[i].stableID)
+                        },
+                        onOpenDetail: { detailCampaign = CampaignRef(index: row.index) },
+                        onTogglePin: { Task { await togglePinCampaign(row.index) } },
+                        onRemove: { pendingDeleteCampaign = row.index },
+                        onWorkInChat: {
+                            guard row.index < campaigns.count else { return }
+                            sendToChat(campaignPrompt(campaigns[row.index]))
+                        },
+                        onViewInMissions: { jumpToMissionsFiltered(byCampaignTitle: row.title) }))
                 }
-                // ONE document instead of N cards (see campaignsDoc). The
-                // add-field below stays a view because you type into it.
-                DecoratedDocInlineView(
-                    text: DocMemo.doc(Self.memoSite(project: project,
-                                                   document: "campaigns"),
-                                      key: Self.campaignsKey(generation: dataGen,
-                                                             campaigns: campaigns,
-                                                             display: campaignDisplay)) {
-                        Self.campaignsDoc(campaigns: campaigns,
-                                           display: campaignDisplay,
-                                           missions: missions,
-                                           localCommentCounts: localCommentCounts.counts)
-                    },
-                    onLink: { url in
-                        guard url.scheme == "commandem" else { return false }
-                        let parts = url.pathComponents.filter { $0 != "/" }
-                        guard let a = Int(parts.first ?? "") else { return true }
-                        switch url.host {
-                        case "mstatus":
-                            if a < campaigns.count {
-                                Task { await setCampaignStatus(a, nextStatus(after: campaigns[a].status ?? "next")) }
-                            }
-                        case "mchat":
-                            if a < campaigns.count { sendToChat(campaignPrompt(campaigns[a])) }
-                        case "mdetail":
-                            if a < campaigns.count { detailCampaign = CampaignRef(index: a) }
-                        case "localcommentcampaign":
-                            openLocalComments(kind: .campaign, index: a)
-                        case "mrm":
-                            pendingDeleteCampaign = a
-                        case "mpin":
-                            if a < campaigns.count { Task { await togglePinCampaign(a) } }
-                        case "mission", "phase": // legacy deep-link host
-                            selectedOpen = a
-                        default:
-                            return false
-                        }
-                        return true
-                    },
-                    contextMenuAttr: DocDecor.itemIndexAttr,
-                    contextMenuItems: { value in
-                        // docs/design-roadmap-pin-sort.md (coordinator review):
-                        // the discovery path for Pin on an unpinned campaign.
-                        guard let mi = value as? Int, mi < campaigns.count else { return [] }
-                        let pinned = campaigns[mi].pinned ?? false
-                        return [(pinned ? "Unpin" : "Pin", { Task { await togglePinCampaign(mi) } })]
-                    })
-                if let del = pendingDeleteCampaign, del < campaigns.count {
-                    HStack(spacing: Space.sm) {
-                        Text("Remove Campaign C\(del + 1)? Its missions become unaligned, not deleted.")
-                            .font(.caption)
-                        Button("Remove", role: .destructive) {
-                            let i = del
-                            pendingDeleteCampaign = nil
-                            Task { await removeCampaign(i) }
-                        }
-                        .buttonStyle(.borderless).font(.caption)
-                        Button("Cancel") { pendingDeleteCampaign = nil }
-                            .buttonStyle(.borderless).font(.caption)
+            }
+            if let del = pendingDeleteCampaign, del < campaigns.count {
+                HStack(spacing: Space.sm) {
+                    Text("Remove Campaign C\(del + 1)? Its missions become unaligned, not deleted.")
+                        .font(.caption)
+                    Button("Remove", role: .destructive) {
+                        let i = del
+                        pendingDeleteCampaign = nil
+                        Task { await removeCampaign(i) }
                     }
-                    .padding(6)
-                    .background(RoundedRectangle(cornerRadius: Radius.sm)
-                        .fill(StatusPalette.bad.opacity(0.12)))
+                    .buttonStyle(.borderless).font(.caption)
+                    Button("Cancel") { pendingDeleteCampaign = nil }
+                        .buttonStyle(.borderless).font(.caption)
                 }
-                ClickToAddField(placeholder: "Add a campaign…", text: $newCampaign,
-                                disabled: busy) { Task { await addCampaign() } }
-                    .padding(.top, 2)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: Radius.sm)
+                    .fill(StatusPalette.bad.opacity(0.12)))
             }
-            .sheet(item: $detailMission) { ref in
-                MissionDetailSheet(
-                    mission: missions[min(ref.index, max(0, missions.count - 1))],
-                    index: ref.index,
-                    campaigns: campaigns,
-                    project: project,
-                    commandemPath: model.commandemPath,
-                    localCommentCount: missionCommentTarget(ref.index).map { localCommentCounts[$0] } ?? 0,
-                    onOpenLocalComments: {
-                        let target = missionCommentTarget(ref.index)
-                        detailMission = nil
-                        DispatchQueue.main.async { localCommentTarget = target }
-                    },
-                    onWorkOnIt: { detailMission = nil; sendToChat(missionPrompt(ref.index)) },
-                    onClose: { detailMission = nil },
-                    onTasksChanged: { Task { await reload() } })
-            }
-            .sheet(item: $detailCampaign) { ref in
-                CampaignDetailSheet(
-                    campaign: campaigns[min(ref.index, max(0, campaigns.count - 1))],
-                    index: ref.index,
-                    missions: missions,
-                    localCommentCount: campaignCommentTarget(ref.index).map { localCommentCounts[$0] } ?? 0,
-                    onOpenLocalComments: {
-                        let target = campaignCommentTarget(ref.index)
-                        detailCampaign = nil
-                        DispatchQueue.main.async { localCommentTarget = target }
-                    },
-                    onSaveWhy: { why in Task { await setCampaignWhy(ref.index, why) } },
-                    onOpenMission: { i in
-                        detailCampaign = nil
-                        // A campaign's mission link used to only set selectedOpen
-                        // (the inline in-list expand toggle), which does nothing
-                        // useful once the campaign sheet that triggered it is
-                        // already gone -- it read as "clicking a mission does
-                        // nothing". Open the actual MissionDetailSheet, same as
-                        // the main roadmap document's "pdetail" links do.
-                        guard i >= 0, i < missions.count else { return }
-                        selectedOpen = i
-                        detailMission = MissionRef(index: i, stableID: missions[i].stableID)
-                    },
-                    onClose: { detailCampaign = nil })
-            }
+            ClickToAddField(placeholder: "Add a campaign…", text: $newCampaign,
+                            disabled: busy) { Task { await addCampaign() } }
+                .padding(.top, 2)
         }
     }
 
@@ -2219,104 +2275,6 @@ struct RoadmapView: View {
             let ra = statuses.firstIndex(of: campaigns[$0].status ?? "") ?? statuses.count
             let rb = statuses.firstIndex(of: campaigns[$1].status ?? "") ?? statuses.count
             return ra != rb ? ra < rb : $0 < $1
-        }
-    }
-
-    private func campaignRow(_ mi: Int) -> some View {
-        let m = campaigns[mi]
-        let done = m.missions_done ?? 0
-        let total = m.missions_total ?? 0
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: Space.sm) {
-                // Cycle Button + lazy-adaptor contextMenu, NOT a Menu — same
-                // per-row eager-adaptor cost as the mission rows (see
-                // missionHeader's note; this section's menus were in the same
-                // 2026-08-09 freeze capture).
-                Button { Task { await setCampaignStatus(mi, nextStatus(after: m.status ?? "next")) } }
-                    label: { statusBadge(m.status ?? "next") }
-                    .buttonStyle(.plain)
-                    .help("Click to cycle now → next → later → done; right-click to pick directly")
-                    .contextMenu {
-                        ForEach(statuses, id: \.self) { s in
-                            Button { Task { await setCampaignStatus(mi, s) } } label: {
-                                menuCheck(s.capitalized, selected: (m.status ?? "") == s)
-                            }
-                        }
-                    }
-
-                // Stable campaign NUMBER (stored index) so missions reference it
-                // compactly as "M2" instead of repeating the full title.
-                Text("C\(mi + 1)").font(.caption.monospacedDigit().weight(.bold))
-                    .foregroundStyle(Color.accentColor)
-                Text(m.title).font(.callout.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 4)
-                if total > 0 {
-                    Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                rowActionButton("Work on this campaign in \(project)'s chat",
-                                ConversationLanguage.workInChatIcon) {
-                    sendToChat(campaignPrompt(m))
-                }
-                rowActionButton("Remove this campaign (its missions become unaligned, not deleted)",
-                                "trash", tint: .red, disabled: busy) {
-                    Task { await removeCampaign(mi) }
-                }
-            }
-            if total > 0 {
-                ProgressView(value: Double(done), total: Double(max(total, 1))).tint(StatusPalette.good)
-            }
-            if let why = m.why, !why.isEmpty {
-                Text(why).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            campaignWork(m.title)
-        }
-        .padding(Space.sm)
-        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
-                       in: RoundedRectangle(cornerRadius: Radius.sm))
-    }
-
-    /// The work actually moving under this campaign.
-    ///
-    /// The roadmap stored `mission.campaign` from the beginning and never
-    /// showed it, so goals and work sat in two disconnected lists: a campaign
-    /// said "1/2" and you had to scan the mission list to learn WHICH one. A PM
-    /// reads a roadmap as goal then supporting work, so the in-flight missions
-    /// are named right here, and the queued count follows as a number (naming
-    /// everything would just rebuild the flat list inside each card).
-    ///
-    /// Silent when a campaign has nothing open -- an empty "0 in flight" line
-    /// on every card is noise, and the progress bar already says done.
-    @ViewBuilder private func campaignWork(_ title: String) -> some View {
-        let mine = missions.enumerated().filter {
-            ($0.element.campaign ?? "") == title && $0.element.status != "done"
-        }
-        let now = mine.filter { $0.element.status == "now" }.map {
-            MissionListRef(index: $0.offset, stableID: $0.element.stableID)
-        }
-        let queued = mine.count - now.count
-        if !mine.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(now) { item in
-                    Button { selectedOpen = item.index } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(StatusPalette.info).frame(width: 5, height: 5)
-                            Text(missions[item.index].title)
-                                .font(.caption).lineLimit(1)
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("In flight — click to edit this mission")
-                }
-                if queued > 0 {
-                    Text("\(queued) queued")
-                        .font(.caption2).foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.top, 2)
         }
     }
 
@@ -4244,8 +4202,36 @@ struct RoadmapView: View {
         editDone = false
         docExpanded = false
         sortMode = RoadmapSortPrefs.get(project)
+        selectedTab = RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapTabByProjectRaw,
+                                              defaultRaw: roadmapDefaultTabRaw)
         dataGen &+= 1
         return request
+    }
+
+    /// Switches the top-level tab and persists it as `project`'s remembered
+    /// choice -- but ONLY on an actual change, so re-selecting the already-
+    /// active tab (or the resolve() call in beginProject setting the SAME
+    /// value beginProject just loaded) never writes. This is the one write
+    /// path for roadmapTabByProjectRaw; beginProject's own assignment above
+    /// goes straight to `selectedTab`, never through here.
+    private func selectTab(_ tab: RoadmapTab) {
+        guard tab != selectedTab else { return }
+        selectedTab = tab
+        roadmapTabByProjectRaw = RoadmapTabPrefs.updating(roadmapTabByProjectRaw, project: project, tab: tab)
+    }
+
+    /// Jumps to the Missions tab (switching if needed) and filters its list
+    /// to the missions aligned to one campaign, via the mission search
+    /// field's existing campaign-aware match (missionMatches already checks
+    /// `m.campaign` against the query substring, and a campaign's title is
+    /// exactly what a mission's own `campaign` field stores when linked) --
+    /// the clean seam the spec asked for, reusing search rather than adding a
+    /// second filter axis to missionList's already-memoized document cache.
+    private func jumpToMissionsFiltered(byCampaignTitle title: String) {
+        selectTab(.missions)
+        showMissionSearch = true
+        missionQuery = title
+        missionSearchPage = 0
     }
 
     /// Sets the Sort menu's mode and persists it per-project. The write
@@ -4656,6 +4642,11 @@ struct RoadmapCampaign: Codable, Hashable {
     var why: String?
     var status: String?
     var due: String?
+    /// The cross-project THEATER this campaign belongs to (registry.Campaign.
+    /// Theater; additive, empty/absent = not grouped into any theater -- see
+    /// CLAUDE.md's "How commandem recall scope works" and the theater
+    /// synergy #6 notes). Shown on the Campaigns tab row when present.
+    var theater: String?
     var missions_done: Int?
     var missions_total: Int?
     /// Per-Campaign comment thread ([[campaign.comment]]), added 2026-09-07
@@ -4673,7 +4664,7 @@ extension RoadmapCampaign {
     private enum CodingKeys: String, CodingKey {
         case stableID = "id"
         case design, design_resolved, design_status, design_body, design_truncated
-        case title, why, status, due, missions_done, missions_total
+        case title, why, status, due, theater, missions_done, missions_total
         case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total", comments, pinned
     }
 
@@ -4689,6 +4680,7 @@ extension RoadmapCampaign {
         why = try c.decodeIfPresent(String.self, forKey: .why)
         status = try c.decodeIfPresent(String.self, forKey: .status)
         due = try c.decodeIfPresent(String.self, forKey: .due)
+        theater = try c.decodeIfPresent(String.self, forKey: .theater)
         missions_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
             ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsDone)
         missions_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
@@ -4709,6 +4701,7 @@ extension RoadmapCampaign {
         try c.encodeIfPresent(why, forKey: .why)
         try c.encodeIfPresent(status, forKey: .status)
         try c.encodeIfPresent(due, forKey: .due)
+        try c.encodeIfPresent(theater, forKey: .theater)
         try c.encodeIfPresent(missions_done, forKey: .missions_done)
         try c.encodeIfPresent(missions_total, forKey: .missions_total)
         try c.encodeIfPresent(comments, forKey: .comments)

@@ -98,4 +98,38 @@ final class CampaignsDocTests: XCTestCase {
         XCTAssertLessThan(doc.string.count, 400,
                           "a document is not a render cap by itself -- titles and notes are clamped")
     }
+
+    // MARK: theater (registry.Campaign.Theater, wired through 2026-10-29 for
+    // the Campaigns tab's row model -- CampaignTabRowModelTests covers the
+    // row itself; this pins the WIRE CONTRACT the row model reads from).
+
+    func testTheaterDecodesFromJSON() throws {
+        let json = #"{"title":"Ship publicly","status":"now","theater":"clients"}"#
+        let c = try JSONDecoder().decode(RoadmapCampaign.self, from: Data(json.utf8))
+        XCTAssertEqual(c.theater, "clients")
+    }
+
+    func testAbsentTheaterDecodesToNilNotEmptyString() throws {
+        let json = #"{"title":"Internal tools","status":"now"}"#
+        let c = try JSONDecoder().decode(RoadmapCampaign.self, from: Data(json.utf8))
+        XCTAssertNil(c.theater)
+    }
+
+    func testTheaterRoundTripsThroughEncodeDecode() throws {
+        let c = ms("Ship publicly", status: "now")
+        var withTheater = c
+        withTheater.theater = "clients"
+        let data = try JSONEncoder().encode(withTheater)
+        let decoded = try JSONDecoder().decode(RoadmapCampaign.self, from: data)
+        XCTAssertEqual(decoded.theater, "clients")
+    }
+
+    func testEmptyTheaterOmittedFromEncodedOutput() throws {
+        // encodeIfPresent(nil) must omit the key entirely, matching Go's
+        // `omitempty` -- a round-tripped manifest with no theater must not
+        // gain a `"theater":null` or `"theater":""` key it never had.
+        let data = try JSONEncoder().encode(ms("No theater", status: "now"))
+        let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        XCTAssertNil(obj?["theater"])
+    }
 }
