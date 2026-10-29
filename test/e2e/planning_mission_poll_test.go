@@ -74,7 +74,7 @@ esac
 				Fields:        map[planningsync.Field]string{planningsync.FieldTitle: "title", planningsync.FieldStatus: "state"},
 				ValueMappings: map[planningsync.Field]map[string]string{planningsync.FieldStatus: {"now": "open", "next": "open", "done": "closed"}}}}}}
 	raw, _ := json.Marshal(binding)
-	store := collabsync.NewOperationsStore(filepath.Join(c.home, "Library", "Application Support", "commandem", "collaboration-operations.json"), nil)
+	store := collabsync.NewOperationsStore(supportPath(c.home, "collaboration-operations.json"), nil)
 	if err := store.SaveCapabilityBinding(collabsync.CapabilityBinding{ID: binding.ID, Capability: planningsync.RuntimeCapability, Provider: githubadapter.Provider,
 		Account: binding.Connection.Account, Profile: binding.Connection.Profile, LocalProject: binding.LocalProject, RemoteContainer: binding.RemoteContainer,
 		Direction: string(binding.Direction), Authority: string(binding.Authority), PushEnabled: true, PullEnabled: true, MappingVersion: binding.Mapping.Version,

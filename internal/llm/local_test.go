@@ -41,6 +41,7 @@ func TestListLocalModelsUnreachable(t *testing.T) {
 // promise is only true if TierForModel/BeatsOnDevice agree with the router's
 // own localLeanCovers rule -- so pin the pairing.
 func TestTierAndOnDevicePromotionAgreeWithRouter(t *testing.T) {
+	t.Setenv("COMMANDEM_SYSTEM_RAM_GB", "128") // all listed fixtures fit this explicit budget
 	cases := []struct {
 		model      string
 		wantTier   string

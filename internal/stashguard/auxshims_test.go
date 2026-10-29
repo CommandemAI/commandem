@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -180,6 +181,9 @@ func TestTimeoutShimDoesNotRecurseWhenItsOwnDirIsFirstOnPATH(t *testing.T) {
 }
 
 func TestTacShimReversesLines(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("forced tac compatibility shim executes macOS BSD tail -r; Linux uses native tac")
+	}
 	dir := setupAux(t, t.TempDir())
 	f := filepath.Join(t.TempDir(), "lines.txt")
 	if err := os.WriteFile(f, []byte("one\ntwo\nthree\n"), 0o644); err != nil {
@@ -195,6 +199,9 @@ func TestTacShimReversesLines(t *testing.T) {
 }
 
 func TestTacShimReadsStdin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("forced tac compatibility shim executes macOS BSD tail -r; Linux uses native tac")
+	}
 	dir := setupAux(t, t.TempDir())
 	cmd := exec.Command(filepath.Join(dir, "tac"))
 	cmd.Env = []string{"PATH=" + dir + string(os.PathListSeparator) + "/bin:/usr/bin"}

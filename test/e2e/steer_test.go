@@ -27,7 +27,7 @@ func TestSteerStagesANote(t *testing.T) {
 	// Exactly one record on disk, carrying the raw note (the [operator]
 	// marker is applied at DELIVERY, not by the stager -- the announce
 	// contract, shared).
-	dir := filepath.Join(c.home, "Library", "Application Support", "commandem", "steer")
+	dir := supportPath(c.home, "steer")
 	des, err := os.ReadDir(dir)
 	if err != nil || len(des) != 1 {
 		t.Fatalf("steer dir: %v entries, err %v", len(des), err)

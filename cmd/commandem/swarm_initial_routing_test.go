@@ -127,9 +127,22 @@ type initialRouteFixture struct {
 	options acrossRunOpts
 }
 
+// ownedChildFixtureRoot gives reentrant helpers the same explicit, private
+// TMPDIR containment contract on macOS and Linux (where TMPDIR may be unset).
+func ownedChildFixtureRoot(t *testing.T) string {
+	t.Helper()
+	parent := t.TempDir()
+	t.Setenv("TMPDIR", parent)
+	root := filepath.Join(parent, "fixture")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 func newInitialRouteFixture(t *testing.T) initialRouteFixture {
 	t.Helper()
-	root := t.TempDir()
+	root := ownedChildFixtureRoot(t)
 	home := filepath.Join(root, "home")
 	state := filepath.Join(root, "support", "commandem")
 	for _, dir := range []string{home, state, filepath.Join(root, "evidence")} {

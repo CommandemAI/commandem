@@ -76,6 +76,7 @@ func normalizePolarisHome(home, out string) string {
 	// support.Dir() returns filepath.Join(home, "Library", "Application Support", "commandem")
 	supportDir := filepath.Join(home, "Library", "Application Support", "commandem")
 	out = strings.ReplaceAll(out, supportDir, "$COMMANDEM_SUPPORT")
+	out = strings.ReplaceAll(out, filepath.Join(home, ".local", "share", "commandem"), "$COMMANDEM_SUPPORT")
 	// Also replace bare HOME in case any output embeds it directly.
 	out = strings.ReplaceAll(out, home, "$COMMANDEM_HOME")
 	return out

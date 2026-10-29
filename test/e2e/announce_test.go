@@ -13,7 +13,7 @@ import (
 func TestAnnounceHistoryRealBinary(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	dir := filepath.Join(c.home, "Library", "Application Support", "commandem", "announce_receipts")
+	dir := supportPath(c.home, "announce_receipts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

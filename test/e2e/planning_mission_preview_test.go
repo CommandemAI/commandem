@@ -58,7 +58,7 @@ at = "2026-10-03T21:00:00Z"
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	operationsPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "collaboration-operations.json")
+	operationsPath := supportPath(c.home, "collaboration-operations.json")
 	operationsBefore := []byte("existing invalid operations bytes must stay untouched\n")
 	if err := os.WriteFile(operationsPath, operationsBefore, 0600); err != nil {
 		t.Fatal(err)

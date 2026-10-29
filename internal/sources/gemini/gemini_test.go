@@ -3,6 +3,7 @@ package gemini
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -53,6 +54,14 @@ func TestSessionsNoMatchingProject(t *testing.T) {
 
 func TestDiscoverProjects(t *testing.T) {
 	home := t.TempDir()
+	if runtime.GOOS == "linux" {
+		var err error
+		home, err = os.MkdirTemp("/var/tmp", "commandem-discovery-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(home) })
+	}
 	t.Setenv("HOME", home)
 	wd := filepath.Join(home, "Code", "proj")
 	os.MkdirAll(wd, 0o755)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +105,9 @@ func TestGeminiACPFixture(t *testing.T) {
 
 func geminiACPFixture(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("Gemini ACP approvals require the macOS sandbox")
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))

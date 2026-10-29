@@ -101,7 +101,27 @@ type cli struct {
 
 func newCLI(t *testing.T) *cli {
 	t.Helper()
-	return &cli{t: t, home: t.TempDir()}
+	home := t.TempDir()
+	if runtime.GOOS == "linux" {
+		var err error
+		home, err = os.MkdirTemp("/var/tmp", "commandem-e2e-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(home) })
+	}
+	return &cli{t: t, home: home}
+}
+
+// supportPath describes the native state layout for a CLI with only HOME
+// supplied. It does not call the resolver in the parent test process, whose
+// HOME and override environment deliberately differ from the child.
+func supportPath(home string, parts ...string) string {
+	base := filepath.Join(home, ".local", "share", "commandem")
+	if runtime.GOOS == "darwin" {
+		base = filepath.Join(home, "Library", "Application Support", "commandem")
+	}
+	return filepath.Join(append([]string{base}, parts...)...)
 }
 
 // baseEnv is the minimal, deterministic HOME + PATH env every subprocess
@@ -825,7 +845,12 @@ func TestRouteDeterministic(t *testing.T) {
 	c := newCLI(t)
 	// Minimal env: no API keys -> only claude (on PATH) is available, so the
 	// quality-first router must choose claude. No tokens spent (no --run).
-	out, _, code := c.run("route", "--json", "review the agent runtime for races")
+	fake := filepath.Join(c.home, "claude")
+	writeF(t, fake, "#!/bin/sh\nexit 99\n")
+	if err := os.Chmod(fake, 0700); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code := c.runEnv([]string{"COMMANDEM_CLAUDE_BIN=" + fake}, "route", "--json", "review the agent runtime for races")
 	if code != 0 {
 		t.Fatalf("route --json exit %d:\n%s", code, out)
 	}
@@ -958,7 +983,7 @@ func TestTriggersLifecycle(t *testing.T) {
 	// (AgentRun.VerifyFailed) and must NOT fire for an ordinary failed run
 	// that never carried that flag -- the whole point of the new event is
 	// to be a strict subset of run_failed, not an alias for it.
-	triggersPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "triggers.toml")
+	triggersPath := supportPath(c.home, "triggers.toml")
 	rule := "\n[[rule]]\nname  = \"verify-gate-failed\"\nproject = \"alpha\"\nevent = \"verify_failed\"\ndo    = \"notify\"\n"
 	existing, err := os.ReadFile(triggersPath)
 	if err != nil {
@@ -1417,7 +1442,7 @@ func TestTagsLifecycle(t *testing.T) {
 func TestPrefsSettingsFile(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
-	settingsPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "settings.toml")
+	settingsPath := supportPath(c.home, "settings.toml")
 
 	// --json on a fresh HOME: valid object with a path + empty settings.
 	out, _, code := c.run("prefs", "--json")
@@ -1457,7 +1482,7 @@ func TestPrefsSettingsFile(t *testing.T) {
 	if _, stderr, code := c2.runEnv([]string{"EDITOR=true"}, "prefs", "--edit"); code != 0 {
 		t.Fatalf("prefs --edit (fresh) exit %d: %s", code, stderr)
 	}
-	seeded, err := os.ReadFile(filepath.Join(c2.home, "Library", "Application Support", "commandem", "settings.toml"))
+	seeded, err := os.ReadFile(supportPath(c2.home, "settings.toml"))
 	if err != nil {
 		t.Fatalf("read seeded settings.toml: %v", err)
 	}
@@ -1500,6 +1525,9 @@ func TestRegistryCLIContract(t *testing.T) {
 // installed plugin actually RUNS via dispatch -> verify passes -> a tampered
 // script refuses to run. Slow-ish but this is the security-critical surface.
 func TestPluginMarketplaceLoop(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("network=false marketplace execution requires the macOS sandbox-exec backend")
+	}
 	t.Parallel()
 	c := newCLI(t)
 
@@ -3252,7 +3280,7 @@ func TestBriefConditionalAndLessons(t *testing.T) {
 
 	// Seed the global directives with two conditional sections + one
 	// unconditional one (the support dir under the isolated HOME).
-	sup := filepath.Join(c.home, "Library", "Application Support", "commandem")
+	sup := supportPath(c.home)
 	if err := os.MkdirAll(sup, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -3414,7 +3442,7 @@ func TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration(t *testing.T) {
 	if _, err := os.Stat(legacy); err != nil {
 		t.Fatalf("legacy polaris dir must survive a flag-first recovery-inbox call: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(c.home, "Library", "Application Support", "commandem")); err == nil {
+	if _, err := os.Stat(supportPath(c.home)); err == nil {
 		t.Fatal("recovery-inbox dispatch must never trigger the legacy migration")
 	}
 }

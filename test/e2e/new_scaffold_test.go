@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -20,6 +21,24 @@ func TestNewCodingTemplatesCommitConventionallyAndRegister(t *testing.T) {
 	for _, template := range []string{"bare", "go", "python", "node", "swift", "rust"} {
 		t.Run(template, func(t *testing.T) {
 			c := newCLI(t)
+			// Exercise the real CLI -> pre-commit install integration without
+			// requiring the host's pre-commit package or fetching hook repos.
+			// The child records delivery and creates the hook health checks.
+			toolDir := filepath.Join(c.home, "tools")
+			if err := os.Mkdir(toolDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			logPath := filepath.Join(c.home, "pre-commit-invocations.log")
+			const tool = "#!/bin/sh\n" +
+				"{ printf 'cwd=%s\\n' \"$(pwd -P)\"; printf 'arg=%s\\n' \"$@\"; } >> \"$FAKE_PRECOMMIT_LOG\"\n" +
+				"if [ \"$#\" -eq 1 ] && [ \"$1\" = install ]; then\n" +
+				"  mkdir -p .git/hooks\n" +
+				"  printf '#!/bin/sh\\nexit 0\\n' > .git/hooks/pre-commit\n" +
+				"  chmod +x .git/hooks/pre-commit\n" +
+				"fi\n"
+			if err := os.WriteFile(filepath.Join(toolDir, "pre-commit"), []byte(tool), 0o700); err != nil {
+				t.Fatal(err)
+			}
 			for _, args := range [][]string{
 				{"config", "--global", "user.email", "fixture@users.noreply.github.com"},
 				{"config", "--global", "user.name", "fixture"},
@@ -33,7 +52,10 @@ func TestNewCodingTemplatesCommitConventionallyAndRegister(t *testing.T) {
 
 			name := "proj-" + template
 			dir := filepath.Join(c.home, name)
-			out, errOut, code := c.run("new", "--template="+template, dir)
+			out, errOut, code := c.runEnv([]string{
+				"PATH=" + toolDir + string(os.PathListSeparator) + os.Getenv("PATH"),
+				"FAKE_PRECOMMIT_LOG=" + logPath,
+			}, "new", "--template="+template, dir)
 			if code != 0 {
 				t.Fatalf("new --template=%s = %d:\nstdout:\n%s\nstderr:\n%s", template, code, out, errOut)
 			}
@@ -95,6 +117,18 @@ func TestNewCodingTemplatesCommitConventionallyAndRegister(t *testing.T) {
 			if len(fixable) != 0 {
 				t.Errorf("%s: %d fixable finding(s) remain via the real CLI:\n%s",
 					template, len(fixable), strings.Join(fixable, "\n"))
+			}
+			logged, logErr := os.ReadFile(logPath)
+			physicalDir, err := filepath.EvalSymlinks(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if template == "bare" {
+				if !os.IsNotExist(logErr) {
+					t.Errorf("bare: unexpected pre-commit invocation: %q, error %v", logged, logErr)
+				}
+			} else if want := "cwd=" + physicalDir + "\narg=install\n"; logErr != nil || string(logged) != want {
+				t.Errorf("%s: pre-commit delivery = %q, error %v, want %q", template, logged, logErr, want)
 			}
 		})
 	}

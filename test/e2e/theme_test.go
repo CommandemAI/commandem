@@ -74,7 +74,7 @@ func TestThemeImportActivateAndListEndToEnd(t *testing.T) {
 		t.Fatalf("picker metadata missing imported=%v builtin=%v", foundImported, foundBuiltin)
 	}
 
-	stored := filepath.Join(c.home, "Library", "Application Support", "commandem", "themes", "e2e-glacier.json")
+	stored := supportPath(c.home, "themes", "e2e-glacier.json")
 	if _, err := os.Stat(stored); err != nil {
 		t.Fatalf("normalized theme was not stored for the app: %v", err)
 	}

@@ -234,8 +234,14 @@ func publicConductArgs(execute, jsonMode bool) []string {
 
 func preparePublicConductFixture(t *testing.T, stop, reject bool) publicFixture {
 	t.Helper()
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	root := ownedChildFixtureRoot(t)
+	for _, name := range []string{"home", "support"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("COMMANDEM_HOME", filepath.Join(root, "support"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	// Numbered testing.TempDir leaves use 0777&umask in this Go toolchain.
 	// Make only these exact newly-created fixture roots explicitly private.
 	for _, dir := range []string{os.Getenv("HOME"), os.Getenv("COMMANDEM_HOME")} {

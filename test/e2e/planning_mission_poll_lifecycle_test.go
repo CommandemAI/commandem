@@ -42,7 +42,7 @@ issue = 43
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := collabsync.NewOperationsStore(filepath.Join(c.home, "Library", "Application Support", "commandem", "collaboration-operations.json"), nil)
+	store := collabsync.NewOperationsStore(supportPath(c.home, "collaboration-operations.json"), nil)
 	for _, mission := range loaded.Missions {
 		binding := planningsync.Binding{ID: fmt.Sprintf("lifecycle-%d", mission.Issue), LocalProject: loaded.Name, RemoteContainer: "fixture/private",
 			Connection: planningsync.ConnectionRef{Provider: githubadapter.Provider, Account: "fixture-login", Profile: "work"},

@@ -8,6 +8,20 @@ import (
 	"testing"
 )
 
+func nativeStateSuffix() string {
+	if runtime.GOOS == "darwin" {
+		return filepath.Join("Library", "Application Support", "commandem")
+	}
+	return filepath.Join(".local", "share", "commandem")
+}
+
+func nativeLogSuffix() string {
+	if runtime.GOOS == "darwin" {
+		return filepath.Join("Library", "Logs")
+	}
+	return filepath.Join(".local", "state", "commandem", "logs")
+}
+
 func TestHomeCollapseExpand(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -78,10 +92,12 @@ func TestExpandHomeAcceptsStoredSlashForm(t *testing.T) {
 // os.UserHomeDir() honors $HOME on darwin/unix, so the whole package
 // is testable via a temp HOME (the same override the store tests use).
 func TestDirAndPathHonorHome(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	wantBase := filepath.Join(home, "Library", "Application Support", "commandem")
+	wantBase := filepath.Join(home, nativeStateSuffix())
 	if got := Dir(); got != wantBase {
 		t.Errorf("Dir() = %q, want %q", got, wantBase)
 	}
@@ -94,7 +110,7 @@ func TestDirAndPathHonorHome(t *testing.T) {
 	if got := Path(); got != wantBase {
 		t.Errorf("Path() with no parts = %q, want %q", got, wantBase)
 	}
-	if got := LogDir(); got != filepath.Join(home, "Library", "Logs") {
+	if got := LogDir(); got != filepath.Join(home, nativeLogSuffix()) {
 		t.Errorf("LogDir() = %q", got)
 	}
 }
@@ -113,11 +129,13 @@ func TestPathDoesNotMutateCallerSlice(t *testing.T) {
 // TestDirIsUnderExpectedBase verifies the returned path ends with the
 // commandem-specific suffix regardless of the home dir value.
 func TestDirIsUnderExpectedBase(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
 	dir := Dir()
-	want := filepath.Join("Library", "Application Support", "commandem")
+	want := nativeStateSuffix()
 	// Use Rel to confirm the relative path from home to dir is exactly the suffix.
 	rel, err := filepath.Rel(home, dir)
 	if err != nil {
@@ -165,6 +183,8 @@ func TestWindowsStateDirFallsBackWithoutLocalAppData(t *testing.T) {
 
 // TestLogDirIsUnderExpectedBase verifies the log directory path.
 func TestLogDirIsUnderExpectedBase(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
@@ -173,8 +193,8 @@ func TestLogDirIsUnderExpectedBase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Rel: %v", err)
 	}
-	if rel != filepath.Join("Library", "Logs") {
-		t.Errorf("LogDir() relative to HOME = %q, want Library/Logs", rel)
+	if rel != nativeLogSuffix() {
+		t.Errorf("LogDir() relative to HOME = %q, want %q", rel, nativeLogSuffix())
 	}
 }
 
@@ -195,11 +215,12 @@ func TestPathConsistentWithDir(t *testing.T) {
 
 // TestPathNestedParts verifies that multi-part paths build correctly.
 func TestPathNestedParts(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	got := Path("projects", "proj", "commandem.toml")
-	want := filepath.Join(home, "Library", "Application Support", "commandem",
-		"projects", "proj", "commandem.toml")
+	want := filepath.Join(home, nativeStateSuffix(), "projects", "proj", "commandem.toml")
 	if got != want {
 		t.Errorf("nested Path = %q, want %q", got, want)
 	}

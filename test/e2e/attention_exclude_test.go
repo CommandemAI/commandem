@@ -77,7 +77,7 @@ func TestStatusJSONExcludesResearchFixtureFromAttention(t *testing.T) {
 			},
 		},
 	}
-	supportDir := filepath.Join(c.home, "Library", "Application Support", "commandem")
+	supportDir := supportPath(c.home)
 	data, err := json.MarshalIndent(store, "", "  ")
 	if err != nil {
 		t.Fatal(err)

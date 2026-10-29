@@ -198,6 +198,7 @@ func writeTestFile(t *testing.T, path string, data []byte) {
 }
 
 func TestPreflightEnvironmentStripsCredentials(t *testing.T) {
+	root := t.TempDir() // allocate before the intentionally synthetic TMPDIR env below
 	for _, key := range []string{"ANTHROPIC_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "CUSTOM_API_KEY", "CUSTOM_TOKEN", "ENV", "BASH_ENV", "COMMANDEM_GATE_UNKNOWN"} {
 		t.Setenv(key, "fake-test-value")
 	}
@@ -218,7 +219,7 @@ func TestPreflightEnvironmentStripsCredentials(t *testing.T) {
 		}
 	}
 	check := GateCheck{ID: "check", Command: "/usr/bin/env", TimeoutSeconds: 5}
-	result := RunControl(context.Background(), t.TempDir(), check, "/fixture", "positive")
+	result := RunControl(context.Background(), root, check, "/fixture", "positive")
 	if result.StartError != nil || result.ExitCode != 0 {
 		t.Fatalf("runner failed: %#v", result)
 	}

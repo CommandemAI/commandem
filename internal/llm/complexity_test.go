@@ -72,6 +72,7 @@ func TestRouteLocalLeanPromotesLocalOnHigh(t *testing.T) {
 // A small local model must NOT be leaned on for a high task, and the adequacy
 // note must flag it.
 func TestLocalAdequacyNoteFlagsSmallModel(t *testing.T) {
+	t.Setenv("COMMANDEM_SYSTEM_RAM_GB", "128")           // test model tiers independently of host capacity
 	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "llama3.2:3b") // low tier
 	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "")
 	if note := LocalAdequacyNote("high"); note == "" {

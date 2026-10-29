@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -418,6 +419,9 @@ func TestNativeHoldBlocksSpawnPersistsPendingThenReleaseSpawnsDryRun(t *testing.
 // guard: status must name a hold old enough to be suspicious, without
 // touching the hold file itself.
 func TestNativeHoldStatusWarnsWhenStale(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS native-build hold age uses BSD date -j -f")
+	}
 	dir, _ := nativeHoldFixture(t)
 	hookstate := filepath.Join(dir, ".git", "commandem-hook")
 	if err := os.MkdirAll(hookstate, 0o755); err != nil {

@@ -162,6 +162,9 @@ func initTestRepo(t *testing.T) string {
 func gitRun(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	c := exec.Command("git", args...)
+	c.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@users.noreply.github.com",
+		"GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@users.noreply.github.com")
 	c.Dir = dir
 	if err := c.Run(); err != nil {
 		t.Fatalf("git %v: %v", args, err)

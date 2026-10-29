@@ -81,7 +81,7 @@ func TestRecoveryRetryPreviewActualCLIBatchAndNoWriteControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", provider+":"+os.Getenv("PATH"))
-	supportDir := filepath.Join(c.home, "Library", "Application Support", "commandem")
+	supportDir := supportPath(c.home)
 	store := collabsync.NewOperationsStore(filepath.Join(supportDir, "collaboration-operations.json"), nil)
 	destination := filepath.Join(c.home, "untouched-destination")
 	first := seedRecoveryPreviewOperation(t, store, destination, "first-comment", true)

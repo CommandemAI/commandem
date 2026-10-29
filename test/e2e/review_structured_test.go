@@ -52,7 +52,7 @@ func TestReviewStructuredContract(t *testing.T) {
 
 	// (2) Seed the cache at the ADVERTISED key and re-run: cache-first must
 	// serve it with cached:true, no provider involved.
-	cacheDir := filepath.Join(c.home, "Library", "Application Support", "commandem", "structured_reviews")
+	cacheDir := supportPath(c.home, "structured_reviews")
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

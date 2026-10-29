@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -241,6 +242,9 @@ func TestRuntimeAuthProviderFixture(t *testing.T) {
 }
 
 func runtimeAuthFake(t *testing.T, protocol, scenario string) (string, string) {
+	if protocol == "gemini-acp" && runtime.GOOS != "darwin" {
+		t.Skip("Gemini ACP approvals require the macOS sandbox")
+	}
 	t.Helper()
 	root := t.TempDir()
 	home, state := filepath.Join(root, "home"), filepath.Join(root, "provider")
