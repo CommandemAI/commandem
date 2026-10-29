@@ -3,6 +3,7 @@ package announce
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -43,6 +44,15 @@ type NamedRecord struct {
 	Outcome          Outcome            `json:"outcome"`
 	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
 	RecipientAddress string             `json:"recipient_address,omitempty"`
+	// IdempotencyKey is additive (Mission m-9ed06925): an optional,
+	// caller-supplied token that makes a RETRIED StageNamed call for the
+	// SAME destination/content return the already-staged record instead of
+	// creating a second one. Empty (the default; omitted on the wire) means
+	// no idempotency check runs, byte-for-byte the prior behavior -- a
+	// field an older reader (the Swift app's NamedAnnounceRecord) simply
+	// never sees, per the contract-resilience doctrine's additive-only
+	// state-file evolution.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }
 
 func NamedDir() string { return support.Path("announce_named") }
@@ -64,7 +74,8 @@ func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
 	now = now.UTC()
 	n := NamedRecord{SchemaVersion: NamedSchemaVersion, ID: r.ID, Name: b.Name, Project: b.Project,
 		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject,
-		Options: r.Options, CreatedAt: now, ExpiresAt: now.Add(NamedTTL), Outcome: OutcomeStored}
+		Options: r.Options, CreatedAt: now, ExpiresAt: now.Add(NamedTTL), Outcome: OutcomeStored,
+		IdempotencyKey: r.IdempotencyKey}
 	if err := ValidateNamedRecord(n); err != nil {
 		return NamedRecord{}, err
 	}
@@ -85,10 +96,57 @@ func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
 	if err != nil {
 		return NamedRecord{}, err
 	}
+	// Idempotent retry: a caller-supplied key matching an existing, still
+	// valid (not expired) note for the SAME destination is the retry of a
+	// send we already staged. Return that note rather than writing a
+	// second one -- this is the "no double-staging" half of Mission
+	// m-9ed06925; a key reused for genuinely different content is a caller
+	// error and is refused loudly rather than silently overwritten or
+	// silently duplicated.
+	if n.IdempotencyKey != "" {
+		if existing, matched, err := findIdempotentNamedMatch(records, n, now); matched {
+			return existing, err
+		}
+	}
 	if err := stageNamedRecordLocked(n, records, now); err != nil {
 		return NamedRecord{}, err
 	}
 	return n, nil
+}
+
+// findIdempotentNamedMatch looks for a prior STILL-VALID (non-expired)
+// record sharing n's idempotency key and destination. matched=true always
+// means "do not fall through to an ordinary write": either err is nil and
+// existing is the note to return as-is (same key, same content -- a true
+// retry), or err names a reused key whose content differs (a caller bug,
+// surfaced rather than silently resolved either way).
+func findIdempotentNamedMatch(records []NamedRecord, n NamedRecord, now time.Time) (existing NamedRecord, matched bool, err error) {
+	for _, old := range records {
+		if old.IdempotencyKey != n.IdempotencyKey || old.Name != n.Name ||
+			old.Project != n.Project || old.PreferenceKey != n.PreferenceKey {
+			continue
+		}
+		if now.After(old.ExpiresAt) {
+			continue // the identity this key covered has fully expired; a reuse is a new send
+		}
+		if old.Message != n.Message || old.From != n.From || old.FromProject != n.FromProject || !equalNamedOptions(old.Options, n.Options) {
+			return NamedRecord{}, true, fmt.Errorf("announce: idempotency key %q was already used for a different note (id %s); choose a new key or omit it", n.IdempotencyKey, old.ID)
+		}
+		return old, true, nil
+	}
+	return NamedRecord{}, false, nil
+}
+
+func equalNamedOptions(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Shared insertion core for ordinary StageNamed and schema-2 automatic resume.
@@ -194,6 +252,9 @@ func ValidateNamedRecord(n NamedRecord) error {
 	}
 	if n.FromProject != "" && !validProject(n.FromProject) {
 		return errors.New("announce: invalid named note sender project")
+	}
+	if n.IdempotencyKey != "" && !validBoundedToken(n.IdempotencyKey, maxReceiptIDBytes) {
+		return errors.New("announce: invalid named note idempotency key")
 	}
 	switch n.Outcome {
 	case OutcomeStored:

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,28 +52,100 @@ var errNamedLockBusy = errors.New("announce: named store is busy")
 // nominally brief hold). These are vars, not consts, so a test can shrink
 // them; production keeps a bound so a genuinely wedged holder still fails
 // instead of hanging the CLI forever.
+//
+// A SECOND, independently convicted mechanism (Mission m-9ed06925,
+// 2026-10-29): the first fix's bounded wait still wasn't enough -- the
+// coordinator needed 2 and 5 manual retries of the whole CLI command in one
+// session even after b1eaf4b2 shipped. TestNamedLockFixedIntervalPolling
+// StarvesAgainstAResonantHolder (named_lock_test.go) reproduces why: a
+// FIXED poll interval against a holder whose own hold/release cadence is a
+// multiple of that same interval starves a waiter completely, even though
+// the holder is free more often than it is busy -- every poll lands on the
+// same phase of the holder's cycle, every time, by construction, not by bad
+// luck. namedLockRetryIntervalJitter desynchronizes the poll cadence from
+// any such cycle, converting a deterministic miss into a quickly-resolved
+// one. namedLockRetryBudgetEnv lets an operator raise the ceiling for an
+// especially saturated machine without a rebuild.
 var (
-	namedLockRetryBudget   = 2 * time.Second
-	namedLockRetryInterval = 20 * time.Millisecond
+	namedLockRetryBudget   = namedLockRetryBudgetDefault()
+	namedLockRetryInterval = 40 * time.Millisecond
 )
+
+// namedLockRetryBudgetDefault reads COMMANDEM_ANNOUNCE_LOCK_BUDGET (a Go
+// duration string, e.g. "10s") when set and valid, else the built-in
+// default. Raised from the original 2s (b1eaf4b2) to 5s given the
+// 2026-10-29 field evidence that 2s is not always enough under extreme
+// scheduling pressure; kept bounded (never unbounded) so a genuinely
+// wedged holder still fails the CLI call rather than hanging it.
+func namedLockRetryBudgetDefault() time.Duration {
+	const builtin = 5 * time.Second
+	raw := strings.TrimSpace(os.Getenv("COMMANDEM_ANNOUNCE_LOCK_BUDGET"))
+	if raw == "" {
+		return builtin
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return builtin
+	}
+	return d
+}
+
+// namedLockStats is content-free retry telemetry (counts and a duration; no
+// mailbox path, content, or holder identity we did not independently
+// verify) folded into the busy error so a failure names what was actually
+// observed instead of a bare "busy".
+type namedLockStats struct {
+	Attempts int
+	Elapsed  time.Duration
+}
+
+// namedLockRetryIntervalJitter returns the next poll's sleep duration,
+// randomized around namedLockRetryInterval (uniformly in
+// [interval/2, interval*1.5)) so that this waiter's own poll cadence cannot
+// stay locked in phase with a holder's periodic hold/release cycle the way
+// a perfectly fixed interval can. A var so a test can substitute a
+// deterministic sequence instead of math/rand.
+var namedLockRetryIntervalJitter = func() time.Duration {
+	base := namedLockRetryInterval
+	if base <= 0 {
+		return 0
+	}
+	return base/2 + time.Duration(rand.Int63n(int64(base)))
+}
+
+// namedPollForLock is the pure retry loop behind namedTryLockRetrying, with
+// time and the lock check both injected so a test can drive it against a
+// SIMULATED clock and a simulated holder (never real wall-clock sleep),
+// making a reproduction of a polling/resonance pathology deterministic and
+// immune to real scheduling noise on a loaded machine.
+func namedPollForLock(budget time.Duration, interval func() time.Duration, now func() time.Time,
+	sleep func(time.Duration), tryLock func() (bool, error)) (bool, namedLockStats, error) {
+	start := now()
+	deadline := start.Add(budget)
+	stats := namedLockStats{}
+	for {
+		stats.Attempts++
+		locked, err := tryLock()
+		if err != nil || locked {
+			stats.Elapsed = now().Sub(start)
+			return locked, stats, err
+		}
+		if !now().Before(deadline) {
+			stats.Elapsed = now().Sub(start)
+			return false, stats, nil
+		}
+		sleep(interval())
+	}
+}
 
 // namedTryLockRetrying polls rather than blocking indefinitely: both
 // cooperating holders of a named-store lock are supposed to hold it only
 // briefly, so a bounded wait absorbs ordinary contention (including a
 // holder's hold stretching under load) without risking an indefinite CLI
 // hang if a holder is genuinely stuck rather than merely slow.
-func namedTryLockRetrying(f *os.File) (bool, error) {
-	deadline := time.Now().Add(namedLockRetryBudget)
-	for {
-		locked, err := filelock.TryLock(f)
-		if err != nil || locked {
-			return locked, err
-		}
-		if !time.Now().Before(deadline) {
-			return false, nil
-		}
-		time.Sleep(namedLockRetryInterval)
-	}
+func namedTryLockRetrying(f *os.File) (bool, namedLockStats, error) {
+	return namedPollForLock(namedLockRetryBudget, namedLockRetryIntervalJitter, time.Now, time.Sleep,
+		func() (bool, error) { return filelock.TryLock(f) })
 }
 
 // NameBinding identifies a durable tab, never a process or provider session.
@@ -315,13 +388,14 @@ func namedLock(path string) (func(), error) {
 		f.Close()
 		return nil, errors.New("announce: unsafe or changed named lock file")
 	}
-	locked, err := namedTryLockRetrying(f)
+	locked, stats, err := namedTryLockRetrying(f)
 	if err != nil || !locked {
 		f.Close()
 		if err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("%w: another process (the app's periodic drain, or another commandem announce/name set) held the lock for over %s; retry. No state was changed", errNamedLockBusy, namedLockRetryBudget)
+		return nil, fmt.Errorf("%w: another process (the app's periodic drain, or another commandem announce/name set) held the lock across %d attempts over %s; retry. No state was changed",
+			errNamedLockBusy, stats.Attempts, stats.Elapsed.Round(10*time.Millisecond))
 	}
 	release := func() { _ = filelock.Unlock(f); _ = f.Close() }
 	current, err := os.Lstat(path)

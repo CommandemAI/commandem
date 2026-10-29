@@ -146,6 +146,27 @@ commandem sessions <pat>        # list Claude sessions; --view [--session ID] ta
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
                               #   Legacy address/session/turn metadata stays
                               #   unknown; liveness/delivery are not verified.
+commandem announce --to @name --idempotency-key K --yes "<msg>" # named-mailbox
+                              #   reliability (Mission m-9ed06925): a retry with
+                              #   the SAME key resolves to the already-staged
+                              #   note instead of creating a second one (refused
+                              #   loudly if the key is reused for different
+                              #   content); omitting it is the unchanged legacy
+                              #   behavior. The .mailbox.lck contention this
+                              #   closes is the "named store is busy" error --
+                              #   its bounded wait (b1eaf4b2) now polls with
+                              #   JITTER instead of a fixed interval (a fixed
+                              #   cadence can stay phase-locked to a periodic
+                              #   holder, such as the app's drain, and starve
+                              #   for an entire budget despite the holder being
+                              #   free more than it is busy -- reproduced
+                              #   deterministically against a simulated clock
+                              #   in internal/announce's named_lock_resonance_
+                              #   test.go) and the default budget is 5s (was
+                              #   2s), overridable via COMMANDEM_ANNOUNCE_LOCK_
+                              #   BUDGET; a busy failure now names the attempt
+                              #   count and elapsed wait instead of a bare
+                              #   "busy", and still changes no state.
 commandem config <pat>          # list/--show a project's Claude config files
 commandem policy grants [pat] --json  # human-approved exact-operation grants the
                               #   approval cards save (shared across compatible
