@@ -1,6 +1,7 @@
 package agentcli
 
 import (
+	"os"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
@@ -160,6 +161,46 @@ func TestLookupResolvesDeclaredACPProfile(t *testing.T) {
 	// already holds for every other agent name.
 	if _, err := ResolveWithDefault("acp:ghost", "", ""); err == nil {
 		t.Error("ResolveWithDefault with an undeclared acp: flag should error")
+	}
+}
+
+// TestGrokRegistrationIsExperimentalAndDelegatesPath pins Mission
+// m-0dbd288f's two open-dispatch requirements: the registry entry discloses
+// "experimental" (CLAUDE.md's "mark it EXPERIMENTAL everywhere it appears"),
+// and Path() resolves through grokbin (which honors COMMANDEM_GROK_BIN and
+// the ~/.local/bin fallback a bare exec.LookPath would miss), not a plain
+// PATH lookup.
+func TestGrokRegistrationIsExperimentalAndDelegatesPath(t *testing.T) {
+	a, ok := Lookup("grok")
+	if !ok {
+		t.Fatal("grok must be a registered agent")
+	}
+	if !contains(a.Label, "experimental") {
+		t.Errorf("grok Label %q must disclose experimental status", a.Label)
+	}
+	if a.Bin != "grok" {
+		t.Errorf("grok Bin = %q, want %q", a.Bin, "grok")
+	}
+
+	dir := t.TempDir()
+	fake := dir + "/grok"
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GROK_BIN", fake)
+	if got := a.Path(); got != fake {
+		t.Fatalf("grok Path() = %q, want %q (COMMANDEM_GROK_BIN override ignored)", got, fake)
+	}
+	// Unresolvable: no override, an empty PATH dir, and a fake HOME with no
+	// ~/.local/bin/grok -- otherwise grokbin.Path()'s real-machine fallback
+	// (this dev box has an actual `grok` at ~/.local/bin/grok) would mask
+	// the "not found" case this asserts.
+	empty := t.TempDir()
+	t.Setenv("COMMANDEM_GROK_BIN", "")
+	t.Setenv("PATH", empty)
+	t.Setenv("HOME", empty)
+	if got := a.Path(); got != "" {
+		t.Fatalf("grok Path() = %q, want empty when unresolvable", got)
 	}
 }
 

@@ -203,6 +203,13 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 		return &gooseAgent{}, true
 	case "local":
 		return localAgent{}, true
+	case "grok":
+		// EXPERIMENTAL (Mission m-0dbd288f): see grokacp.go for the admission
+		// gate this registration makes reachable. Native-agent routing id,
+		// distinct from any future model-only "Grok Code Fast" API profile
+		// (which would route via the separate "api:<name>" namespace below,
+		// never this bare name).
+		return grokTurnAgent{}, true
 	}
 	if strings.HasPrefix(strings.ToLower(trimmed), "api:") && len(trimmed) > len("api:") {
 		return newAPIProviderAgent(trimmed[len("api:"):]), true
@@ -256,6 +263,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(agent.Name() == "gemini" && GeminiApprovalEnabled(opts)) ||
 		(agent.Name() == "local" && LocalToolEnabled(opts)) ||
 		(agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts)) ||
+		(agent.Name() == "grok" && GrokApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
 	if interactive {
@@ -275,6 +283,14 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			text = spec.SessionNotices.NativeFullAccess
 		}
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
+	}
+	if agent.Name() == "grok" {
+		// Unlike Antigravity, Grok has exactly one reachable path (watched,
+		// default mode, live ACP approval) -- grokACPAdmission refuses every
+		// other combination before a process spawns, so there is no
+		// branching notice to pick here.
+		spec, _ := agentspec.Lookup("grok")
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: spec.SessionNotices.NativePermissions})
 	}
 	var decisions chan decisionLine
 	handoff := newSessionHandoffRecorder(opts, agent.Name())
@@ -804,6 +820,16 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			return "", fmt.Errorf("acp agent %q: %w", customAgent.profile, err)
 		}
 		return runCustomACPTurn(ctx, profile, opts, resumeID, text, emit)
+	}
+	if _, ok := agent.(grokTurnAgent); ok {
+		// EXPERIMENTAL (Mission m-0dbd288f): Grok, like a custom ACP agent,
+		// has no plain fallback transport -- it always speaks ACP. Unlike
+		// acpCustomAgent's fold-to-deny, grokACPAdmission REFUSES the whole
+		// turn outright (no process spawn at all) for anything it has not
+		// qualified, including an unwatched/unattended caller; this
+		// unconditional interception is what makes that refusal reachable
+		// instead of silently falling through to Command()'s stub error.
+		return runGrokApprovalTurn(ctx, opts, resumeID, text, emit)
 	}
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)

@@ -342,7 +342,7 @@ func TestGuardrailParityControls(t *testing.T) {
 // --- silent -- and must stay disclosed as the live set changes) -----------
 
 // guardparityLiveFixedAgents is every FIXED (non-prefix) agent name this
-// benchmark considers "live": the five internal/agents.LookupTurnAgent
+// benchmark considers "live": the six internal/agents.LookupTurnAgent
 // resolves to a built-in TurnAgent (internal/agents/agentproxy.go:181-197),
 // plus "claude" -- claude's own persistent proxy never goes through
 // LookupTurnAgent at all (it is gated separately, by chatperm.go's
@@ -373,7 +373,7 @@ func TestGuardrailParityControls(t *testing.T) {
 // missing OR if a new fixed-name case is added to LookupTurnAgent's switch
 // without a matching update here (the count-anchor half of that test). Add
 // a name here and its disposition in the SAME change.
-var guardparityLiveFixedAgents = []string{"claude", "codex", "antigravity", "gemini", "goose", "local"}
+var guardparityLiveFixedAgents = []string{"claude", "codex", "antigravity", "gemini", "goose", "local", "grok"}
 
 // guardparityLiveAdapterLabel maps a live agent's routing name to this
 // benchmark's column/skip label, where they differ:
@@ -387,9 +387,22 @@ var guardparityLiveFixedAgents = []string{"claude", "codex", "antigravity", "gem
 //     not uniform": "gemini's parity depends on which transport a turn
 //     uses"), deliberately out of scope for Mission 807 (which named
 //     antigravity and goose, not gemini's own second transport).
+//   - "grok" -> "gemini-acp": EXPERIMENTAL (Mission m-0dbd288f). Grok Build
+//     has no second, unwatched transport at all (grokACPAdmission refuses
+//     every unwatched call outright, unlike gemini), and its one reachable
+//     path (runGrokApprovalTurn -> runACPApprovalTurn) calls the IDENTICAL
+//     acpActions/sharedDenied call site gemini's watched ACP transport
+//     does -- acpengine.go is shared, generic code, not gemini-specific
+//     (confirmed by reading grokacp.go and geminiacp.go: both bind the same
+//     runACPApprovalTurn via an acpConfig). This is exactly the sharing this
+//     benchmark's own comment above predicted for a future ACP-speaking
+//     fixed-name agent ("it is designed to share gemini-acp's acpActions/
+//     sharedDenied call site by construction"); reusing the row is the
+//     honest choice, not a new, duplicate measurement of the same code.
 var guardparityLiveAdapterLabel = map[string]string{
 	"claude": "claude-hook", "codex": "codex", "gemini": "gemini-acp",
 	"local": "local", "antigravity": "antigravity", "goose": "goose",
+	"grok": "gemini-acp",
 }
 
 // guardparityRepoRoot walks up from the test's working directory to find

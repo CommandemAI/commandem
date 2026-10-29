@@ -1107,7 +1107,8 @@ section above or in `commandem <verb> -h`.
   agent in any repo) both learns what other repos need AND hands work off
   to them.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
-  codex|gemini|copilot|aider` or a per-project `agent =` in commandem.toml --
+  codex|gemini|copilot|aider|grok` (grok EXPERIMENTAL, Mission m-0dbd288f) or
+  a per-project `agent =` in commandem.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;
   `stop` stop it; `exec` run a shell command ACROSS projects in parallel and
@@ -3764,7 +3765,25 @@ standard `brief` was held to):
   / gemini bare `--yolo`, no sandbox), disclosed on stderr every run like
   `autopilot --allow-web`. So the denylist-floor CLAIM is now honest
   across agents (a project-audit finding, fixed: `--mode` was silently
-  dropped + the default ran full-access). The README's "Agent safety
+  dropped + the default ran full-access).
+  `chat --agent grok --approve` (Mission m-0dbd288f, docs/design-agent-
+  portability.md) is EXPERIMENTAL and interactive-only: Grok Build speaks
+  the same Agent Client Protocol gemini's watched transport does (shared
+  `acpengine.go`, so it inherits the identical `sharedDenied`/grant-store
+  guardrail path, measured under `gemini-acp` in
+  `internal/agents/guardparity_test.go`), run under Grok's own native
+  `--sandbox workspace` profile (kernel-enforced filesystem confinement on
+  macOS/Linux; network blocking under it is Linux-only per the vendor's own
+  docs). The admission gate (`grokACPAdmission`) refuses EVERYTHING else
+  outright rather than degrading silently: no resume, no incognito/strict
+  privacy, no mode other than default, no model/effort override, no
+  steering, and no unattended/unwatched caller at all -- `autopilot --agent
+  grok` is refused before it would even confirm. No native live-permission
+  round trip against a real, signed-in Grok session has been run; treat
+  every behavior claim as unverified until that separately budgeted canary
+  happens. `open --agent grok` launches the plain interactive TUI (Grok's
+  own default ask-mode, no flags) the same way `open --agent codex/gemini`
+  do. The README's "Agent safety
   model" carries the matching per-agent carve-out. See the
   multi-agent-proxy project memory for the derived contracts.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over

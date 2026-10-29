@@ -42,9 +42,14 @@ import (
 var binPath string
 
 func TestMain(m *testing.M) {
-	// The pinned local Codex fixture is this test executable, not another CLI
-	// test run. Do not recursively rebuild commandem in the fixture's empty HOME.
-	if os.Getenv("COMMANDEM_E2E_STEERING_PROVIDER") == "1" {
+	// The pinned local Codex/Grok fixture is this test executable, not another
+	// CLI test run. Do not recursively rebuild commandem in the fixture's
+	// empty/isolated HOME (Grok's own grokbin.EnvAt strips PATH down to the
+	// binary's own dir + the OS basics, so "go build" below would fail
+	// outright with "go: executable file not found in $PATH" if this guard
+	// did not also cover it -- confirmed RED before adding
+	// COMMANDEM_E2E_GROK_FIXTURE here).
+	if os.Getenv("COMMANDEM_E2E_STEERING_PROVIDER") == "1" || os.Getenv("COMMANDEM_E2E_GROK_FIXTURE") == "1" {
 		os.Exit(m.Run())
 	}
 	// Scrub GIT_* from the test process before anything runs. pre-commit

@@ -27,7 +27,7 @@ func TestGrokACPFixture(t *testing.T) {
 		os.Exit(20)
 	}
 	args := os.Getenv("COMMANDEM_GROK_QUAL_ARGS")
-	if args != "agent --no-leader stdio" {
+	if args != "--sandbox workspace agent --no-leader stdio" {
 		os.Exit(21)
 	}
 	receipt, err := os.OpenFile(filepath.Join(root, "received.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -339,6 +339,40 @@ func TestGrokACPFreshTurnContract(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestGrokApprovalEnabledHelloPrediction pins the bug this function already
+// had once (checking the always-nil, hello-time opts.approvalDecisions
+// instead of opts.InteractiveApproval): confirmed RED when the check
+// included `opts.approvalDecisions != nil` (the hello event never
+// advertised "approvals" for --approve chat, since ChatViaAgent only
+// populates that field per-turn, after this predicate already decided
+// whether to). GREEN now that the function mirrors GeminiApprovalEnabled's
+// shape.
+func TestGrokApprovalEnabledHelloPrediction(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	cases := []struct {
+		name string
+		opts ChatOpts
+		want bool
+	}{
+		{"approve flag, nothing else set", ChatOpts{InteractiveApproval: true}, true},
+		{"not approved", ChatOpts{InteractiveApproval: false}, false},
+		{"unattended overrides approval", ChatOpts{InteractiveApproval: true, Unattended: true}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := GrokApprovalEnabled(tc.opts); got != tc.want {
+				t.Fatalf("GrokApprovalEnabled(%+v) = %v, want %v", tc.opts, got, tc.want)
+			}
+		})
+	}
+	t.Run("COMMANDEM_AGENT_RUN marker overrides approval", func(t *testing.T) {
+		t.Setenv("COMMANDEM_AGENT_RUN", "1")
+		if GrokApprovalEnabled(ChatOpts{InteractiveApproval: true}) {
+			t.Fatal("the unattended-run marker must still disable the prediction")
+		}
+	})
 }
 
 func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {

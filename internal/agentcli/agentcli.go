@@ -12,6 +12,7 @@ package agentcli
 import (
 	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/grokbin"
 	"os/exec"
 	"strings"
 )
@@ -37,6 +38,12 @@ var registry = []Agent{
 	// migration tool, Homebrew formula "goose"); the install hint names the
 	// right formula on purpose, and the chat adapter refuses the wrong binary.
 	{Name: "goose", Bin: "goose", Label: "Goose (Block)", Install: "brew install block-goose-cli"},
+	// EXPERIMENTAL (Mission m-0dbd288f): interactive terminal dispatch only,
+	// launched with Grok's own plain/default-ask posture (no args) -- the
+	// same "never grant full access by default" floor the chat adapter
+	// applies, here satisfied by a live human sitting at the terminal
+	// instead of a live ACP approval card.
+	{Name: "grok", Bin: "grok", Label: "Grok Build (experimental)", Install: "curl -fsSL https://x.ai/cli/install.sh | bash"},
 }
 
 // DefaultAgent is the fallback when nothing else resolves.
@@ -140,6 +147,9 @@ func ResolveWithDefault(flagValue, projectAgent, globalDefault string) (Agent, e
 func (a Agent) Path() string {
 	if a.Name == "gemini" {
 		return geminibin.Path()
+	}
+	if a.Name == "grok" {
+		return grokbin.Path()
 	}
 	p, err := exec.LookPath(a.Bin)
 	if err != nil {

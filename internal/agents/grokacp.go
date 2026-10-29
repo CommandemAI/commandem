@@ -1,8 +1,20 @@
 package agents
 
-// This is an inactive, offline-qualified Grok Build binding. It deliberately
-// has no TurnAgent registration or CLI/UI activation. Native auth, tool policy,
-// containment and live operation remain separate qualification gates.
+// EXPERIMENTAL Grok Build (xAI) binding, Mission m-0dbd288f /
+// docs/design-agent-portability.md. This file wires the offline-qualified
+// adapter (prior comments on the Mission, plus
+// orchestration/evidence/new-agents-grok-meta-20261028/ASSESSMENT.md) into
+// LookupTurnAgent so `chat --agent grok --approve` and `open --agent grok`
+// can reach it. It is deliberately the narrowest reachable surface: default
+// permission mode only, a watching human required for every turn, no resume/
+// model/effort/steering -- grokACPAdmission below refuses everything else
+// before a process is even spawned. A real native live-permission round trip
+// (allow one tool call, deny another, confirm the filesystem effect both
+// ways against the REAL grok binary with a signed-in account) has NOT been
+// run; every claim here is bounded by the fake-ACP-peer fixture
+// (grokacp_test.go) and a credential-free `initialize`-only probe, not a
+// live session. Treat "Grok Build" as experimental until that separately
+// budgeted live canary (docs/design-agent-portability.md Mission 756) runs.
 import (
 	"context"
 	"encoding/json"
@@ -11,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/grokbin"
 )
@@ -41,6 +54,27 @@ func grokACPAdmission(opts ChatOpts, resume string) error {
 	return nil
 }
 
+// grokSandboxProfile is Grok's own, OS-kernel-enforced (Landlock/Seatbelt)
+// confinement, per the binary's bundled 18-sandbox.md (re-verified against
+// the installed 1.0.62 help output 2026-10-29: `--sandbox <PROFILE>` is a
+// TOP-LEVEL flag, confirmed to compose with `agent ... stdio`; the agent
+// options `--no-leader` are parsed only AFTER `agent`). "workspace" is the
+// vendor's own recommended everyday-development profile: read anywhere,
+// write confined to the working dir, GROK_HOME, and temp dirs. Grok's
+// default with no --sandbox at all is "off" (unrestricted), so passing
+// nothing here would be the one thing this adapter must never do: grant
+// full filesystem access by default. This is Grok's OWN mechanism (not
+// another provider's sandbox/egress proxy imported wholesale, per Mission
+// m-0dbd288f task t-e9b9e0a8) layered under the live ACP approval gate,
+// which remains the primary guardrail -- per-platform caveat the doc states
+// itself: child-process network blocking under this profile is Linux-only
+// (seccomp); on macOS it is a no-op, so the approval gate is what actually
+// stops a network-capable tool call there. A built-in profile Grok cannot
+// apply (unsupported kernel, missing entitlements) WARNS and continues
+// unconfined rather than refusing to start -- an honest limit of the
+// vendor's own fallback behavior, not something this adapter can detect.
+const grokSandboxProfile = "workspace"
+
 func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), error) {
 	bin := grokbin.Path()
 	if bin == "" {
@@ -50,7 +84,7 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	if err != nil {
 		return nil, func() {}, err
 	}
-	cmd := exec.CommandContext(ctx, bin, "agent", "--no-leader", "stdio")
+	cmd := exec.CommandContext(ctx, bin, "--sandbox", grokSandboxProfile, "agent", "--no-leader", "stdio")
 	cmd.Env = env
 	cmd.Dir = opts.WorkingDir
 	return cmd, func() {}, nil
@@ -87,6 +121,17 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if err == nil {
 		return sid, nil
 	}
+	// A missing binary never spawns a process at all -- buildCommand returns
+	// before there is any child to produce a diagnostic, so this is the
+	// static, secret-free grokbin.NotFoundMsg string, not provider output.
+	// Pass it through verbatim: the generic sanitization below exists for
+	// diagnostics a live/spawned child could have tainted, which this is
+	// not, and the earlier blanket "transport or lifecycle" wrap made the
+	// single most common failure (grok not installed) indistinguishable
+	// from an actual live ACP protocol error.
+	if err.Error() == grokbin.NotFoundMsg {
+		return sid, err
+	}
 	// The generic engine appends stderr during deferred teardown, so sanitize
 	// AFTER it has returned, including prompt and transport errors. Never echo
 	// arbitrary child diagnostics or depend on a secret-pattern heuristic.
@@ -101,4 +146,41 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		return sid, &grokACPFailure{stage: failure.stage}
 	}
 	return sid, &grokACPFailure{stage: "transport or lifecycle"}
+}
+
+// grokTurnAgent is the TurnAgent binding LookupTurnAgent returns for
+// "grok". Like acpCustomAgent (acpcustom.go), Grok has no separate plain
+// resume-per-turn transport: it always speaks ACP, so
+// runAgentTurnPreflighted intercepts it unconditionally before Command would
+// ever run (grokACPAdmission decides admissibility, not this type). Command
+// and MapEvent exist only to satisfy the TurnAgent interface; reaching them
+// is an internal wiring bug, not a user error, so they fail loudly.
+type grokTurnAgent struct{}
+
+func (grokTurnAgent) Name() string { return "grok" }
+
+func (grokTurnAgent) Command(ctx context.Context, workingDir, _, _, _, _, _ string) *exec.Cmd {
+	msg := "grok: internal error -- Grok Build has no plain transport and runAgentTurnPreflighted should have intercepted this turn before Command was called; please report this"
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo "+shellQuote(msg)+" >&2; exit 1")
+	cmd.Dir = workingDir
+	return cmd
+}
+
+func (grokTurnAgent) MapEvent([]byte, time.Time) ([]ChatEvent, string) { return nil, "" }
+
+// GrokApprovalEnabled predicts, before any turn is attempted, whether a Grok
+// turn would reach the live ACP approval channel -- used only to decide the
+// chat hello event's advertised "approvals" capability. It mirrors
+// GeminiApprovalEnabled's shape deliberately: this runs at hello time,
+// BEFORE the per-turn loop decides whether to allocate a decisions channel
+// at all (ChatViaAgent's "if interactive { decisions = make(...);
+// turnOpts.approvalDecisions = decisions }"), so checking
+// opts.approvalDecisions here would read the always-nil top-level value and
+// never predict anything (that field is turn-scoped, set only after this
+// predicate already said yes). It deliberately does not re-check
+// resume/model/effort/steering, which are per-turn and fail that turn
+// outright via grokACPAdmission rather than silently running without
+// approvals.
+func GrokApprovalEnabled(opts ChatOpts) bool {
+	return opts.InteractiveApproval && !opts.Unattended && os.Getenv("COMMANDEM_AGENT_RUN") != "1"
 }

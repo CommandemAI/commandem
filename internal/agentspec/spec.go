@@ -93,6 +93,19 @@ var builtins = []Spec{
 		Name: "local", Label: "Local",
 		Models: ModelCatalog{DiscoverCmd: []string{"model", "--agent", "local", "--json"}},
 	},
+	{
+		// EXPERIMENTAL (Mission m-0dbd288f, docs/design-agent-portability.md):
+		// native-agent routing only -- "Grok Build" is the coding-agent
+		// executable this binds, distinct from any future model-only
+		// "Grok Code Fast" API profile (which would be a separate
+		// "api:<name>" provider entry, never this bare id). No model/effort
+		// catalog: grokACPAdmission refuses any override, so there is
+		// nothing to select yet.
+		Name: "grok", Label: "Grok Build (experimental)",
+		SessionNotices: SessionNotices{
+			NativePermissions: "Grok Build is an EXPERIMENTAL Commandem binding. It only runs with a live human watching: every tool call Grok does not classify as read-only is gated by a real ACP session/request_permission round trip, with no bypass/plan mode, no model or effort override, and no resume -- an admission refusal, not a silent fallback. Filesystem access is additionally confined to this project, Grok's own state, and temp dirs via Grok's native --sandbox workspace profile. A live round trip against a real, signed-in Grok session has not yet been separately verified; treat behavior claims as unverified until that canary runs.",
+		},
+	},
 }
 
 // Registry returns independent declarations in stable order. All model slices
