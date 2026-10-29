@@ -202,6 +202,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		DeployCommand:     tp.DeployCommand,
 		HealthURL:         tp.HealthURL,
 		Checks:            tp.Checks,
+		Scripts:           tp.Scripts,
 		Environments:      tp.Environments,
 		LinksCheckCommand: tp.LinksCheckCommand,
 		MemLimitMB:        tp.MemLimitMB,
