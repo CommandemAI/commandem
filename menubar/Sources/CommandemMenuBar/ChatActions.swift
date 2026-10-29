@@ -182,12 +182,15 @@ extension ChatPaneView {
     // to a send that may never come); the chat drains pendingResend on
     // `ready`. No-op when already on the fallback, so a fallback that also
     // refuses cannot loop.
-    func retryFlaggedOnFallback() {
-        guard let flagged = chat.flaggedTurn, flagFallbackModel != chatModel else { return }
+    func retryFlaggedOnFallback(fallbackModel: String? = nil, automaticReason: ChatAutomaticReason? = nil) {
+        guard let flagged = chat.flaggedTurn else { return }
+        let fallback = fallbackModel ?? flagFallbackModel
+        guard fallback != chatModel else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
+        chat.pendingResendAutomaticReason = automaticReason ?? flagged.automaticReason
         chat.pendingResendRoadmapRef = nil
-        chatModel = flagFallbackModel
+        chatModel = fallback
     }
 
     /// Retry a provider-rejected prompt on an explicitly selected alternative.
@@ -209,6 +212,7 @@ extension ChatPaneView {
         guard let flagged = chat.flaggedTurn else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
+        chat.pendingResendAutomaticReason = flagged.automaticReason
         chat.pendingResendRoadmapRef = nil
         chat.stop()
         let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)

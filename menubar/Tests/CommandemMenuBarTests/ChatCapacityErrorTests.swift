@@ -487,8 +487,9 @@ final class ChatQuotaHoldTests: XCTestCase {
     @MainActor
     func testContextOverflowRetriesOnceWithATrimmedRespawn() {
         let chat = CommandemChat()
-        chat.messages = [.init(role: "user", text: "keep going")]
+        chat.messages = [.init(role: "user", text: "keep going", queued: false)]
         chat.setLastStartArgsForTesting()
+        chat.busy = true  // This unit fixture models a rejected in-flight turn.
         chat.handle(contextOverflowError())
         XCTAssertNil(chat.quotaHold, "an overflow is not a quota hold")
         XCTAssertNil(chat.lastError, "the retry is the recovery; nothing to show as an error yet")
@@ -506,8 +507,9 @@ final class ChatQuotaHoldTests: XCTestCase {
     @MainActor
     func testContextOverflowDuringAutoContinueRetriesTheContinuationPrompt() {
         let chat = CommandemChat()
-        chat.messages = [.init(role: "user", text: CommandemChat.autoContinuePrompt)]
+        chat.messages = [.init(role: "user", text: CommandemChat.autoContinuePrompt, queued: false)]
         chat.setLastStartArgsForTesting()
+        chat.busy = true  // This unit fixture models a rejected in-flight turn.
         chat.handle(contextOverflowError())
         XCTAssertEqual(chat.pendingResend, CommandemChat.autoContinuePrompt)
     }
@@ -515,10 +517,12 @@ final class ChatQuotaHoldTests: XCTestCase {
     @MainActor
     func testContextOverflowGivesUpAfterTheRetryCapAndSurfacesAnError() {
         let chat = CommandemChat()
-        chat.messages = [.init(role: "user", text: "keep going")]
+        chat.messages = [.init(role: "user", text: "keep going", queued: false)]
         chat.setLastStartArgsForTesting()
+        chat.busy = true  // This unit fixture models a rejected in-flight turn.
         chat.handle(contextOverflowError())
         XCTAssertEqual(chat.contextOverflowRetries, CommandemChat.maxContextOverflowRetries)
+        chat.busy = true  // The retry was rejected; the cap must prevent another respawn.
         chat.handle(contextOverflowError())
         XCTAssertEqual(chat.contextOverflowRetries, CommandemChat.maxContextOverflowRetries,
                        "must not retry past the cap")

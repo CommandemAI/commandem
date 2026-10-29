@@ -106,7 +106,7 @@ final class AnnounceProfileRoutingTests: XCTestCase {
         try persist("bare", lanes: lanes, results: [result])
         XCTAssertEqual(result.matchingLanes, 1)
         XCTAssertEqual(lanes.map { $0.lines().count }, [1, 0, 0], "Actual per-lane received stdin is the routing oracle.")
-        XCTAssertEqual(try text(lanes[0].lines()[0]), "[operator] bare witness")
+        XCTAssertEqual(try text(lanes[0].lines()[0]), "⟳ commandem automatic v1: operator_note\n\n[operator] bare witness")
         print("ANNOUNCE_RECEIVE bare upper=\(lanes[0].lines().count) lower=\(lanes[1].lines().count) ordinary=\(lanes[2].lines().count)")
     }
 
@@ -209,6 +209,6 @@ final class AnnounceProfileRoutingTests: XCTestCase {
         XCTAssertEqual(addressed.outcome, .delivered)
         XCTAssertEqual(legacy.outcome, .delivered)
         XCTAssertTrue(try text(lane.lines()[0]).contains("ordinary control"))
-        XCTAssertEqual(try text(lane.lines()[1]), "[operator] legacy control")
+        XCTAssertEqual(try text(lane.lines()[1]), "⟳ commandem automatic v1: operator_note\n\n[operator] legacy control")
     }
 }
