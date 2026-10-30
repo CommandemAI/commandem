@@ -34,11 +34,18 @@ import (
 // "commandem rewind" in both reference-cli.html and this index). 2026-10-28
 // (settings autosave S3, 680c79858/7295dd251): the raw settings editor's
 // "Save" control row became "Retry" and one row was added for "Reload saved
-// (discard edits)" (Static controls 162 -> 163). This is a
+// (discard edits)" (Static controls 162 -> 163). 2026-10-30 (coordinator-
+// directed Missions|Campaigns-tabs reference fix): three more reviewed rows
+// -- the "Default roadmap tab" Settings Picker (control) and its
+// roadmapDefaultTabRaw preference (both added alongside the per-project
+// Roadmap-tab memory feature), and "commandem quick" (the quick-actions
+// lane's CLI verb, inserted between "commandem pull" and "commandem
+// release" in both reference-cli.html and this index) -- rows 555 -> 558.
+// This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "555"
-const siteReferenceReviewedIdentitySHA256 = "d9cab4f4239104e6569bbe1861e876f24a871c9c397ebcd85c009cdd04c782b6"
+const siteReferenceReviewedRowCount = "558"
+const siteReferenceReviewedIdentitySHA256 = "5eacb5b1a3ce8933e2bcf5214d88c9c038d062555e75c66c7c1161d7a20448b4"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

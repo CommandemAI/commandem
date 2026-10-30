@@ -744,6 +744,13 @@
       "takes_project": false
     },
     {
+      "name": "quick",
+      "short": "Quick-actions data for the chat composer: frequent prompts, saved templates, runnable scripts, and insertable context (--render/--run/--save for the write/execute paths).",
+      "group": "dispatch",
+      "group_title": "Dispatch",
+      "takes_project": true
+    },
+    {
       "name": "recall",
       "short": "Search memory across every project (the cross-project moat).",
       "group": "agent",

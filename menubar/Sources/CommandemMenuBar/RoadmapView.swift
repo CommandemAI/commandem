@@ -1983,48 +1983,104 @@ struct RoadmapView: View {
 
     // MARK: campaigns (the roadmap's backbone -- the goals missions roll up to)
     //
-    // The Campaigns TAB, as genuine SwiftUI rows rather than campaignsDoc's
-    // single document: a project's campaigns are a handful of goals, not the
-    // hundreds of missions that justified converting the mission list and
-    // the done tail to documents (CLAUDE.md's render-performance doctrine
-    // names exactly this case -- "a SHORT, SHALLOW list does not need
-    // converting... five flat rows are fine"). campaignsDoc/campaignsSection's
-    // old combined rendering stays as campaignsDoc (CampaignsDocTests still
-    // exercise it directly); this is the tab's own, row-based presentation.
+    // AFFORDANCE LEDGER (coordinator fix, written before the code below, per
+    // CLAUDE.md's render doctrine: "write the affordance ledger before the
+    // code -- what stays per row, what moves to link runs -- and what is
+    // lost"). This reverts the regression from the Missions|Campaigns tabs
+    // landing (2cb56b57a), which swapped the memoized campaigns DOCUMENT
+    // (DocMemo site "campaigns": DecoratedDocInlineView + campaignsDoc +
+    // campaignsKey + onLink) for per-row CampaignTabRowView SwiftUI rows --
+    // the exact "composed rows over a scrolled region" shape CLAUDE.md's
+    // doctrine forbids, and the shape that froze THIS pane before (the
+    // reason it became a document in the first place). DocMemoCallSiteGuardTests
+    // caught the dropped call site (expected 4, found 3).
+    //
+    //   | affordance              | document (restored)         | rows (regression) | after this fix |
+    //   |-------------------------|------------------------------|--------------------|-----------------|
+    //   | cycle status (click)    | link "mstatus"               | Button             | RESTORED (link) |
+    //   | status set (right-click)| contextMenuItems (Pin only)  | contextMenu (full) | RESTORED (doc's original Pin-only menu; the row-era's direct-status-pick menu is dropped -- it was never in the document and isn't part of the instructed restoration) |
+    //   | open detail (title)     | link "mdetail"                | Button             | RESTORED (link) |
+    //   | comments thread         | link "localcommentcampaign"  | DROPPED entirely   | RESTORED (link) -- the rows never had a comment affordance at all |
+    //   | work in chat            | link "mchat"                  | Button             | RESTORED (link) |
+    //   | pin glyph + discovery   | link "mpin" + contextMenuItems| Button (always on) | RESTORED (link + context menu) |
+    //   | remove (x)              | link "mrm"                    | Button             | RESTORED (link) |
+    //   | in-flight "now" link    | link commandem://mission/N    | Button->sheet      | RESTORED (link), PLUS now calls selectTab(.missions) via select(_:) -- tabs did not exist when this link was first written, so clicking it while on the Campaigns tab silently did nothing until this fix |
+    //   | theater (NEW)           | n/a (field didn't exist)      | plain Text row     | NEW: a plain (non-link) text run under "why", DiffDoc-precedent style -- informational, shown only when present |
+    //   | View in Missions (NEW)  | n/a                            | Button             | NEW: a link run ("mviewmissions") -> jumpToMissionsFiltered, DiffDoc precedent for turning a per-row button into a document link run |
+    //   | add a campaign          | ClickToAddField (view)        | ClickToAddField    | UNCHANGED (stays a view -- you type into it) |
+    //   | delete confirm banner   | HStack (view)                 | HStack             | UNCHANGED (stays a view -- it has its own Buttons) |
+    //
+    // CampaignTabRow/CampaignTabRowView (the regression's row model + view)
+    // are deleted outright, not left as dead code beside the restored
+    // document -- see RoadmapTabs.swift. RoadmapTab/RoadmapTabPrefs (the
+    // actual tabs + per-project memory feature) are UNCHANGED; only the
+    // Campaigns tab's CONTENT reverts to the document.
     @ViewBuilder private var campaignsSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Campaigns").font(.headline)
             if campaigns.isEmpty {
                 Text("No campaigns yet — the outcomes your missions roll up to. Add one to give the roadmap a backbone.")
                     .font(.caption).foregroundStyle(.secondary)
-            } else {
-                ForEach(CampaignTabRow.rows(campaigns, display: campaignDisplay, missions: missions)) { row in
-                    Self.maybeEquatable(CampaignTabRowView(
-                        row: row, busy: busy,
-                        onCycleStatus: {
-                            Task { await setCampaignStatus(row.index, nextStatus(after: row.status)) }
-                        },
-                        onSetStatus: { s in Task { await setCampaignStatus(row.index, s) } },
-                        onOpenMission: { i in
-                            // Opens the MissionDetailSheet directly (mirrors the
-                            // CampaignDetailSheet's own onOpenMission below) --
-                            // the per-row "in flight" links give a one-click path
-                            // to a specific mission without leaving the tab.
-                            guard i >= 0, i < missions.count else { return }
-                            selectedOpen = i
-                            selectTab(.missions)
-                            detailMission = MissionRef(index: i, stableID: missions[i].stableID)
-                        },
-                        onOpenDetail: { detailCampaign = CampaignRef(index: row.index) },
-                        onTogglePin: { Task { await togglePinCampaign(row.index) } },
-                        onRemove: { pendingDeleteCampaign = row.index },
-                        onWorkInChat: {
-                            guard row.index < campaigns.count else { return }
-                            sendToChat(campaignPrompt(campaigns[row.index]))
-                        },
-                        onViewInMissions: { jumpToMissionsFiltered(byCampaignTitle: row.title) }))
-                }
             }
+            // ONE document instead of N cards (see campaignsDoc). The
+            // add-field below stays a view because you type into it.
+            DecoratedDocInlineView(
+                text: DocMemo.doc(Self.memoSite(project: project,
+                                               document: "campaigns"),
+                                  key: Self.campaignsKey(generation: dataGen,
+                                                         campaigns: campaigns,
+                                                         display: campaignDisplay)) {
+                    Self.campaignsDoc(campaigns: campaigns,
+                                       display: campaignDisplay,
+                                       missions: missions,
+                                       localCommentCounts: localCommentCounts.counts)
+                },
+                onLink: { url in
+                    guard url.scheme == "commandem" else { return false }
+                    let parts = url.pathComponents.filter { $0 != "/" }
+                    guard let a = Int(parts.first ?? "") else { return true }
+                    switch url.host {
+                    case "mstatus":
+                        if a < campaigns.count {
+                            Task { await setCampaignStatus(a, nextStatus(after: campaigns[a].status ?? "next")) }
+                        }
+                    case "mchat":
+                        if a < campaigns.count { sendToChat(campaignPrompt(campaigns[a])) }
+                    case "mdetail":
+                        if a < campaigns.count { detailCampaign = CampaignRef(index: a) }
+                    case "localcommentcampaign":
+                        openLocalComments(kind: .campaign, index: a)
+                    case "mrm":
+                        pendingDeleteCampaign = a
+                    case "mpin":
+                        if a < campaigns.count { Task { await togglePinCampaign(a) } }
+                    case "mviewmissions":
+                        // NEW link run (the spec's "jump to Missions filtered to
+                        // this campaign"), reusing the same clean seam the
+                        // row-era's onViewInMissions used.
+                        if a < campaigns.count { jumpToMissionsFiltered(byCampaignTitle: campaigns[a].title) }
+                    case "mission", "phase": // legacy deep-link host
+                        // Tabs did not exist when this link was written, so it
+                        // only ever set selectedOpen (visible because missions
+                        // rendered in the SAME scroll region). Now that
+                        // Missions is a separate tab, route through select(_:)
+                        // so it also switches tabs and scrolls into view --
+                        // otherwise clicking an in-flight mission while on the
+                        // Campaigns tab would silently do nothing.
+                        select(a)
+                    default:
+                        return false
+                    }
+                    return true
+                },
+                contextMenuAttr: DocDecor.itemIndexAttr,
+                contextMenuItems: { value in
+                    // docs/design-roadmap-pin-sort.md (coordinator review):
+                    // the discovery path for Pin on an unpinned campaign.
+                    guard let mi = value as? Int, mi < campaigns.count else { return [] }
+                    let pinned = campaigns[mi].pinned ?? false
+                    return [(pinned ? "Unpin" : "Pin", { Task { await togglePinCampaign(mi) } })]
+                })
             if let del = pendingDeleteCampaign, del < campaigns.count {
                 HStack(spacing: Space.sm) {
                     Text("Remove Campaign C\(del + 1)? Its missions become unaligned, not deleted.")
@@ -2316,6 +2372,14 @@ struct RoadmapView: View {
                                small, .secondaryLabelColor))
                 out.append(NSAttributedString(string: "\n"))
             }
+            // Theater (registry.Campaign.Theater), when present -- informational,
+            // not a link run: there is nowhere useful to jump to from a theater
+            // name on this card (the theater rollup lives on the Plan board, not
+            // here), so this is plain text like `why`, not a clickable affordance.
+            if let theater = m.theater, !theater.isEmpty {
+                out.append(run("Theater: " + theater, small, .tertiaryLabelColor))
+                out.append(NSAttributedString(string: "\n"))
+            }
             let mine = missions.enumerated().filter {
                 ($0.element.campaign ?? "") == m.title && $0.element.status != "done"
             }
@@ -2331,6 +2395,16 @@ struct RoadmapView: View {
                 out.append(run("   \(mine.count - now.count) queued", small, .tertiaryLabelColor))
                 out.append(NSAttributedString(string: "\n"))
             }
+            // "View in Missions" (NEW, DiffDoc precedent: a per-row button
+            // becomes a link run): switches to the Missions tab filtered to
+            // this campaign's own missions, via jumpToMissionsFiltered's
+            // existing search-based seam (RoadmapView.missionMatches already
+            // matches a query against `m.campaign`). Always offered, even
+            // with nothing in flight -- an empty filtered list is itself a
+            // real answer ("nothing is aligned to this campaign yet").
+            out.append(run("   View in Missions", small, .controlAccentColor,
+                           link: glanceLink("mviewmissions", mi)))
+            out.append(NSAttributedString(string: "\n"))
 
             // Indent the card's CONTENT clear of its leading stripe, applied
             // across the whole card range because a paragraph takes its style
