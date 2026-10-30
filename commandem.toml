@@ -25216,7 +25216,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-83bde91e"
   title = "Review recovered Codex units and retire archived workbenches"
-  status = "next"
+  status = "done"
   note = "Owner finish-up queue 2026-10-28: compare each Sonnet recovery with original intent/evidence after it lands; fix forward small gaps. Preserve recovery ownership. Browser harness was clean0ahead and normally retired after110ignored outputs archived/verified and no active cwd process. Replay archive/source audit and bounded prerequisite observation are retained; no generic replay safety claim. Side owns settings/media/capabilities/archive-host."
   issue = 0
 
@@ -25228,25 +25228,39 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2c8d5f78"
     title = "Review recovered chat history paging after actual land"
+    done = true
 
   [[mission.task]]
     id = "t-455891ce"
     title = "Review recovered Plan-board Operation screen after actual land"
+    done = true
 
   [[mission.task]]
     id = "t-e4a116ca"
     title = "Review recovered one-notice banner after actual land"
+    done = true
 
   [[mission.task]]
     id = "t-f8e3ca29"
     title = "Review recovered live theme picker after actual land"
+    done = true
 
   [[mission.task]]
     id = "t-c35a0014"
     title = "Retire the archived replay workbench without importing duplicate or unaccepted source"
     done = true
 
+  [[mission.task]]
+    id = "t-ebe0ab81"
+    title = "Retire the clean fully landed quick-scroll guard workbench through normal removal"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-28 cleanup completed: codex-browser-harness removed normally clean0ahead/no cwd process after110ignored outputs archived+verified; codex-chat-adoption tracked diff+two untracked tests byte-match archived bundle, archive ref retains3d4 and14non-roadmap blobs already delivered18d02bb09. Two cached binaries preserved separately; fresh guard then restore only owned archived delta, clean reset --keep exactmain, normal workbenchrm0, no force/stash/primary edit/install. All six transferred recovery workbenches and side archive-host left untouched. Original replay broadMission remainsOPEN; only bounded prerequisite observation complete."
     at = "2026-10-28T07:31:58Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 read-only recovery reviews complete on main069749f39; review completion is not feature or native acceptance. History m-2c4badaa has no additional source-supported defect; new step-condensing remains a3c7c071-owned. Operation native routing editing remains pending t-ed715462; theme visual/repaint qualification remains under its three existing tasks. Notices have landed lifecycle, live single-row and fixture evidence; parent t-0b81e5d7 reconciliation and hook t-6595a816 remain separate and unchanged. No duplicate feature tasks or foreign Mission changes. Quickscrollguard normally removed after fresh clean-including-ignored, zero-unique-commit, ancestor and no-cwd-holder checks; no force/cache deletion. Original report9dbc full-Go gate natural0/710.657s, docs/freshness/normal hooks and independent raw/source review PASS; this metadata successor requires its own final qualification. Broad replay m-5acdfaac remains OPEN and no native/menu/input/replay action was performed. Evidence codex-finishup-reconcile-20261030."
+    at = "2026-10-30T14:45:33Z"
+
 # <<< commandem roadmap <<<
