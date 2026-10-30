@@ -396,7 +396,12 @@ exec "$real_git" "$@"
 `
 
 // gitBuiltinSubcommands lists git's own built-in subcommand names (`git
-// --list-cmds=builtins`, captured against git 2.51). It exists ONLY to let
+// --list-cmds=builtins`, limited to the oldest supported Git: 2.43). Newer names
+// backfill, diff-pairs, refs and replay deliberately retain alias lookup so
+// Git 2.43 cannot execute same-named stash aliases past the guard. On newer
+// Git, no-alias calls cost one lookup; same-named stash aliases are
+// conservatively refused even when builtin precedence would ignore them.
+// It exists ONLY to let
 // the generated shim skip its alias-resolution config lookup for a name
 // git would never treat as a configurable alias in the first place: git
 // always prefers a builtin over a same-named alias, so "alias.status =
@@ -414,14 +419,14 @@ exec "$real_git" "$@"
 // subcommand -- exactly today's pre-fix behavior for everything -- never a
 // false "this must be a builtin" that bypasses a real alias check.
 var gitBuiltinSubcommands = []string{
-	"add", "am", "annotate", "apply", "archive", "backfill", "bisect",
+	"add", "am", "annotate", "apply", "archive", "bisect",
 	"blame", "branch", "bugreport", "bundle", "cat-file", "check-attr",
 	"check-ignore", "check-mailmap", "check-ref-format", "checkout",
 	"checkout--worker", "checkout-index", "cherry", "cherry-pick", "clean",
 	"clone", "column", "commit", "commit-graph", "commit-tree", "config",
 	"count-objects", "credential", "credential-cache",
 	"credential-cache--daemon", "credential-store", "describe", "diagnose",
-	"diff", "diff-files", "diff-index", "diff-pairs", "diff-tree",
+	"diff", "diff-files", "diff-index", "diff-tree",
 	"difftool", "fast-export", "fast-import", "fetch", "fetch-pack",
 	"fmt-merge-msg", "for-each-ref", "for-each-repo", "format-patch",
 	"fsck", "fsck-objects", "fsmonitor--daemon", "gc", "get-tar-commit-id",
@@ -433,8 +438,8 @@ var gitBuiltinSubcommands = []string{
 	"merge-tree", "mktag", "mktree", "multi-pack-index", "mv", "name-rev",
 	"notes", "pack-objects", "pack-redundant", "pack-refs", "patch-id",
 	"pickaxe", "prune", "prune-packed", "pull", "push", "range-diff",
-	"read-tree", "rebase", "receive-pack", "reflog", "refs", "remote",
-	"remote-ext", "remote-fd", "repack", "replace", "replay", "rerere",
+	"read-tree", "rebase", "receive-pack", "reflog", "remote",
+	"remote-ext", "remote-fd", "repack", "replace", "rerere",
 	"reset", "restore", "rev-list", "rev-parse", "revert", "rm",
 	"send-pack", "shortlog", "show", "show-branch", "show-index",
 	"show-ref", "sparse-checkout", "stage", "stash", "status",

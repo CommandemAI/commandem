@@ -24857,13 +24857,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-e7bc2173"
   title = "Make the Go test suite portable on Linux without weakening platform assertions"
-  status = "now"
-  note = "Coordinator unit2, 2026-10-29. Actual Ubuntu24.04 arm64 Go1.27.2 baseline:87 failed top-level methods across16 packages. Test-only repairs select owned state/TMPDIR and native XDG expectations, pin hardware inputs, supply private Git/tool prerequisites, and skip only actual unsupported macOS integrations. R1 full Linux runtime:189 packages PASS,3 FAIL,12 no-test; all CMD tests passed. Remaining failures were unchanged Git2.43 builtin invariant, missing container file utility, and scaffold E2E ambient pre-commit dependency. File was added only to isolated image; final focused Linux and Mac scaffold/tool/identity controls PASS, as do10 portable Mac packages and Linux all-package vet/test compilation (compile-only). Preserve pre-Go entrypoint refusal and Mac logical-PWD receipt mismatch; final receipt records pwd-P with exact resolved cwd. Original guard test stays exact for separately approved follow-up; no final full-Linux-green, full-Mac-suite, CI-trigger or product-behavior claim. Evidence: orchestration/evidence/codex-linux-tests-20261029/CHANGED_EXPECTATIONS_R4.md. Root integrates; no land/push by lane."
+  status = "done"
+  note = "Coordinator unit2, 2026-10-29. Actual Ubuntu24.04 arm64 Go1.27.2 baseline:87 failed top-level methods across16 packages. Fixture unit selects owned state/TMPDIR/native XDG paths, pins hardware inputs, supplies private Git/tool prerequisites, and skips only unsupported macOS integrations while preserving assertions. Historical R1 full runtime reached189 passing packages but3 failures: unchanged Git2.43 builtin invariant, missing runner file utility, and scaffold pre-commit prerequisite; preserve that failure, the pre-Go entrypoint refusal and Mac logical-PWD receipt failure. File/make/zsh exist only in isolated task image; fake pre-commit proves CLI-to-tool integration, not package semantics. Separate approved security unit convicted four repo-local non-shell aliases bypassing guard on Git2.43 because static names came from newer Git; remove only backfill/diff-pairs/refs/replay. Exact oldGit RED then GREEN, original invariant unchanged; Mac Git2.51 no-alias output/exit parity and raw1-to-shim2 process counts, status still1; configured same-named stash aliases intentionally conservatively refused. Sole final frozen actual Linux go test ./... PASS:192 packages,21617 passing test/subtest events,191 disclosed skips,12 no-test packages,0 failures; natural344.349s, readonly source/networknone/cpu2/nice15/p2. Focused Mac controls and normal fixture hooks pass; no full-Mac-suite, Linux App/native/provider or CI-trigger-change claim. Evidence: orchestration/evidence/codex-linux-tests-20261029/linux-final-r1/VERDICT.json plus prior raw negatives. Root integrates; no land/push by lane."
   issue = 0
 
   [[mission.task]]
     id = "t-4b993da2"
     title = "Repair convicted fixture paths, environments and platform-specific integrations; preserve assertions and verify Linux/Mac matching controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-435b87b9"
+    title = "Keep the stash guard conservative on Git 2.43: convict removed-name alias bypass, retain builtin invariant, verify no-alias parity and process costs"
     done = true
 
 [[mission]]
