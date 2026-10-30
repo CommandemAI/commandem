@@ -16815,6 +16815,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-048933b4"
     title = "Implement bounded nine-tile fallback for the fixed-sentinel website-media guard; prove planted recovery, healthy/plain controls and request caps"
+    done = true
 
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
@@ -16999,6 +17000,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 owner approved permanent fixed-sentinel TEST-guard repair after same-bitmap tiled experiment: full-frame first, then at most nine position-independent 768x512 crops with 400px overlap for the certified1160x730 fixture, max10 Vision calls/image. Fresh unchanged-source original3 baseline must qualify planted semantic RED with healthy and matcher PASS before treatment. Preserve original planted/healthy assertions and800ms capture waits; per-observation full-frame matching, per-observation or within-one-tile joining only, fail-closed OCR/crop errors. NEW aggregate admissions4096 raw observations and1000000 normalized characters per image include overlap duplicates and validate entire batches before accepting hits. Fake request/error/cap/boundary controls and actual planted/plain/healthy matching required; no other OCR consumer or general-PII/runtime guarantee. External prereg and independent design under evidence/codex-canary-tiled-guard-20261030. CLI-update unit parked behind this. Recovery integration lease remains foreign; no main/install action until actual release."
     at = "2026-10-30T07:32:31Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 approved tiled TEST-guard implementation verified locally. Unchanged original3 baseline: detector/healthy PASS, planted exact OCR-exposure RED plus known idle -> failed(deinit) secondary retained; native1/257.661s and runner0 distinct, independent c7a28edf. Reviewed candidate789fd987 then exact15/15 PASS, 0 FAIL/SKIP, native+outer0/15.824s, original group ESRCH, source1607/support2807 stable, independent3879f55a. Preserved original planted/healthy assertions and800ms wait; full-frame per-observation first, fixed nine768x512 crops/400px overlap only on miss, max10calls/image, within-one-tile joining only. New aggregate4096raw observations/1Mnormalized characters count overlap duplicates and validate whole batch before hit; exact-limit healthy and over-limit/opposed/error controls pass. Two pre-existing nil-CLI-path gate JSON warnings recorded, no unrelated fix. Fixed-sentinel calibrated test path only, not general PII/runtime protection. Coordinator accepted exact15+ordinary commit hooks (whole test-target compile), no fullSwift rerun; explicitly approved land-only COMMANDEM_HOOK_DRYRUN=1 to avoid needless App/CLI install, ordinary commit/push gates intact. Normal commit/land/push remain pending at this comment; source verification is not delivery. Evidence codex-canary-tiled-guard-20261030. Broader website publication Mission remains open."
+    at = "2026-10-30T08:05:20Z"
 
 [[mission]]
   id = "m-20f68cc5"
