@@ -6,8 +6,8 @@ import XCTest
 
 /// Host-only acceptance criteria, written before the owner-start treatment:
 /// - the existing generic mounted start launches only the private fake CLI;
-/// - a delivered privacy banner exposes the explicit owner action (its absence
-///   is semantic RED, not a wait for an implementation-only method);
+/// - the current collapsed privacy notice opens its original detail through
+///   the real Review action, then exposes the explicit owner action;
 /// - that real AX action launches once with both versioned authorization flags;
 /// - a later ordinary reconnect never copies that one-shot authority;
 /// - neither start writes a queued request; every owned fake child is closed.
@@ -228,31 +228,66 @@ final class ChatPrivacyOwnerStartHostTests: XCTestCase {
         return (target as AnyObject).accessibilityPerformPress?() == true
     }
 
-    private func sendButtons(in root: NSView) -> [NSObject] {
+    private func buttons(named title: String, in root: NSView,
+                         requiredHeadline: String? = nil) -> [NSObject] {
         var queue: [Any] = [root]
         var seen = Set<ObjectIdentifier>()
         var result: [NSObject] = []
+        var foundHeadline = requiredHeadline == nil
         while !queue.isEmpty {
             guard let object = queue.removeFirst() as? NSObject,
                   seen.insert(ObjectIdentifier(object)).inserted else { continue }
             if let accessible = object as? any NSAccessibilityProtocol {
-                if accessible.accessibilityRole() == .button,
-                   [accessible.accessibilityLabel(), accessible.accessibilityTitle()].contains("Send message") {
+                let labels = [accessible.accessibilityLabel(), accessible.accessibilityTitle()]
+                // The owned-host failure diagnostic found this headline only
+                // in AX value. Review/Send button matching below stays unchanged.
+                if let requiredHeadline,
+                   labels.contains(requiredHeadline) || (accessible.accessibilityValue() as? String) == requiredHeadline {
+                    foundHeadline = true
+                }
+                if accessible.accessibilityRole() == .button, labels.contains(title) {
                     result.append(object)
                 }
                 queue += accessible.accessibilityChildren() ?? []
                 queue += accessible.accessibilityChildrenInNavigationOrder() ?? []
             } else if (object as AnyObject).accessibilityRole != nil {
                 let dynamic: AnyObject = object
-                if dynamic.accessibilityRole?() == .button,
-                   [dynamic.accessibilityLabel?(), dynamic.accessibilityTitle?()].contains("Send message") {
+                let labels = [dynamic.accessibilityLabel?(), dynamic.accessibilityTitle?()]
+                if let requiredHeadline {
+                    // Use the same modern value getter as the mounted banner fixture.
+                    let selector = NSSelectorFromString("accessibilityValue")
+                    let value = object.responds(to: selector)
+                        ? object.perform(selector)?.takeUnretainedValue() as? String : nil
+                    if labels.contains(requiredHeadline) || value == requiredHeadline { foundHeadline = true }
+                }
+                if dynamic.accessibilityRole?() == .button, labels.contains(title) {
                     result.append(object)
                 }
                 queue += dynamic.accessibilityChildren?() ?? []
             }
             if let view = object as? NSView { queue += view.subviews }
         }
-        return result
+        return foundHeadline ? result : []
+    }
+
+    private func sendButtons(in root: NSView) -> [NSObject] {
+        buttons(named: "Send message", in: root)
+    }
+
+    /// SwiftUI presents the original privacy detail in a popover. Search only
+    /// this fixture's window and its explicit child windows, never NSApp.windows
+    /// or an unrelated owner window, when the detail is outside the host tree.
+    private func noticeControl(_ identifier: String, in fixture: Fixture) -> NSObject? {
+        var windows = [fixture.window]
+        var seen = Set<ObjectIdentifier>()
+        while !windows.isEmpty {
+            let window = windows.removeFirst()
+            guard seen.insert(ObjectIdentifier(window)).inserted else { continue }
+            if let content = window.contentView,
+               let target = control(identifier, in: content) { return target }
+            windows += window.childWindows ?? []
+        }
+        return nil
     }
 
     private func enabled(_ target: NSObject) -> Bool {
@@ -319,12 +354,33 @@ final class ChatPrivacyOwnerStartHostTests: XCTestCase {
             fixture.chat.pendingResend = "synthetic retained pending resend"
             fixture.chat.pendingImages = ["synthetic retained pending image"]
             fixture.chat.handle(Data(#"{"event":"error","privacy":{"kind":"review_required","phase":"startup","audit_failed":false}}"#.utf8))
-            try await self.waitFor("existing privacy Settings control rendered") {
-                self.control("chat.privacy.settings", in: fixture.host) != nil
+            // Notices are now collapsed by default; the original Settings and
+            // owner-start controls are lazy details, not children of the row.
+            // Deliver the same explicit Review action the owner sees before
+            // inspecting those original controls. Waiting longer cannot reveal
+            // detail that has never been opened.
+            var reviewAttempts = 0
+            var reviewDelivered = false
+            // Review admission, its one actual press, and detail visibility
+            // share the ORIGINAL single wait budget (500 x 20ms).
+            try await self.waitFor("existing privacy Settings control rendered through Review") {
+                if reviewAttempts == 0 {
+                    let reviews = self.buttons(named: "Review", in: fixture.host,
+                                               requiredHeadline: "Privacy needs your attention")
+                    guard fixture.chat.privacyIssue != nil, reviews.count == 1,
+                          self.enabled(reviews[0]) else { return false }
+                    reviewAttempts += 1
+                    reviewDelivered = self.press(reviews[0])
+                }
+                return reviewDelivered && self.noticeControl("chat.privacy.settings", in: fixture) != nil
             }
-            // The existing banner proves treatment delivery. The NEW action is
-            // inspected once now, so baseline absence is the intended RED.
-            let button = try XCTUnwrap(self.control("chat.privacy.startOwnerSession", in: fixture.host),
+            XCTAssertEqual(reviewAttempts, 1, "INSTRUMENT_INVALID: privacy Review must be pressed exactly once")
+            XCTAssertTrue(reviewDelivered, "INSTRUMENT_INVALID: mounted notice Review press was not delivered")
+            XCTAssertNotNil(self.noticeControl("chat.privacy.banner", in: fixture),
+                            "Review must expose the original privacy detail")
+            // Review must expose the SAME privacy detail and explicit owner
+            // action; no direct callback or implementation-only API replaces it.
+            let button = try XCTUnwrap(self.noticeControl("chat.privacy.startOwnerSession", in: fixture),
                                       "OWNER_START_BUTTON_MISSING: the delivered privacy banner has no explicit owner-start action")
             XCTAssertTrue(self.press(button), "INSTRUMENT_INVALID: mounted owner press was not delivered")
             try await self.waitFor("owner action launches one compatible stdio proxy") {
