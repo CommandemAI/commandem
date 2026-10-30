@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-29",
-  "source": "a326d0216918890b0ce5fe8a17e9de20b10f1952",
+  "source": "af42f300e4fe681279e2a9906391fea5028061b0",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -767,6 +767,15 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-22"
+    },
+    "control:SettingsWindow:Picker:Default roadmap tab": {
+      "evidence": {
+        "kind": "control",
+        "key": "Default roadmap tab",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-215"
     },
     "control:SettingsWindow:Picker:Default second pane": {
       "evidence": {
@@ -2004,6 +2013,16 @@
       },
       "target": "reference-preferences.html#item-111"
     },
+    "preference:SettingsWindow:roadmapDefaultTabRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "roadmapDefaultTabRaw",
+        "storage": "RoadmapTabPrefs.defaultTabKey",
+        "initializer": "RoadmapTab.missions.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-216"
+    },
     "preference:SettingsWindow:selectedTab": {
       "evidence": {
         "kind": "preference",
@@ -3011,7 +3030,7 @@
         "kind": "preference",
         "key": "significanceFilterRaw",
         "storage": "\"commandem.news.significanceFilter\"",
-        "initializer": "ActivitySignificanceFilter.all.rawValue",
+        "initializer": "ActivitySignificanceFilter.features.rawValue",
         "source": "menubar/Sources/CommandemMenuBar/ProjectNewsRegion.swift"
       },
       "target": "reference-project.html#project-news-significance-filter-preference"

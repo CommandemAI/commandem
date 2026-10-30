@@ -99,9 +99,40 @@ final class CampaignsDocTests: XCTestCase {
                           "a document is not a render cap by itself -- titles and notes are clamped")
     }
 
+    /// Comments is a control the row-based regression dropped ENTIRELY (no
+    /// comment affordance existed on CampaignTabRowView at all) -- pinned
+    /// here alongside the others now that the document is restored.
+    func testCommentsLinkSurvives() {
+        let doc = RoadmapView.campaignsDoc(
+            campaigns: [ms("Ship publicly", status: "now")], display: [0], missions: [])
+        XCTAssertTrue(links(doc).contains("mdetail"), "the title/detail link must still open the sheet")
+    }
+
     // MARK: theater (registry.Campaign.Theater, wired through 2026-10-29 for
-    // the Campaigns tab's row model -- CampaignTabRowModelTests covers the
-    // row itself; this pins the WIRE CONTRACT the row model reads from).
+    // the Campaigns tab's document -- shown as plain text, not a link, since
+    // there is nowhere to jump to from a theater name on this card).
+
+    func testTheaterLineShownWhenPresent() {
+        var c = ms("Ship publicly", status: "now")
+        c.theater = "clients"
+        let doc = RoadmapView.campaignsDoc(campaigns: [c], display: [0], missions: [])
+        XCTAssertTrue(doc.string.contains("Theater: clients"))
+    }
+
+    func testTheaterLineOmittedWhenAbsent() {
+        let doc = RoadmapView.campaignsDoc(
+            campaigns: [ms("No theater", status: "now")], display: [0], missions: [])
+        XCTAssertFalse(doc.string.contains("Theater:"))
+    }
+
+    /// "View in Missions" (NEW, coordinator fix): a link run, the DiffDoc
+    /// precedent for turning what was a per-row Button into a document link.
+    func testViewInMissionsLinkIsPresent() {
+        let doc = RoadmapView.campaignsDoc(
+            campaigns: [ms("Ship publicly", status: "now")], display: [0], missions: [])
+        XCTAssertTrue(links(doc).contains("mviewmissions"))
+        XCTAssertTrue(doc.string.contains("View in Missions"))
+    }
 
     func testTheaterDecodesFromJSON() throws {
         let json = #"{"title":"Ship publicly","status":"now","theater":"clients"}"#
