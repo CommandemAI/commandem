@@ -25169,4 +25169,38 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 local fixforward delivery verified at4399 after original R1 full-Go failure (23 roots/4 packages, literal git1; retained). Two ordinary normal-hook native CLI replacements total; no App build/install/restart. App131 entries/producer/owner endpoints/foreign guides preserved. Final command201+libraries196 exact normal/race PASS; privacy113 and unchanged docs controls8 PASS. TestMain full affected1430PASS+six existing opt-in SKIPs per mode preceded the cold-create amendment; final focused controls and upcoming fullGo R2 validate that amendment. Auto-update remains default OFF; no real vendor update, sign-in, paid turn, timer install or consent activation. Original Sign in site-reference residual remains coordinator-accepted and separately owned; not site-all-green. Ordinary push R2 and actual fresh remote/lease closure are recorded in evidence/codex-cli-updates-20261030/push-r2 and integration-r2/FINAL.json when qualified; pending at this metadata commit."
     at = "2026-10-30T11:40:07Z"
+
+[[mission]]
+  id = "m-d259551f"
+  title = "Separate immutable pushes from short integration lands"
+  status = "done"
+  note = "Delivered 2026-10-30 in orchestration scripts only. The old push detached at A but pushed moving main B. Separate push.lock now snapshots, tests and pushes one literal SHA; integrate.lock covers only rebase, fast-forward land and triggered installer closure. Qualification stays private before the lease; per-commit overlap and shared-harness checks govern reuse. A local-bare opposed sample and fixed 20-case cohort passed (19.648 seconds), including concurrent land, rejection without retry, hook boundaries and scheduling controls; independent review 33e4a5b. The announced helpers-first, rules-last cutover preserved repository, guides, index and installed artifacts; review 1fc6be7 passed and migration barriers were removed. Evidence: orchestration/evidence/codex-integration-speedup-20261030/adoption-r1/FINAL.json, SHA 0f6e33ff5968abb8e7ff67bc2946a91bcaf126ba73ff235f352ef2fb240d627a. These controls prove local orchestration behavior, not a new production full-Go run. This roadmap record awaits its own normal qualification, land and push. Metal hold remains unchanged."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-df55d5d7"
+    title = "Prove immutable tested-pushed SHA and a land during active push with local bare controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-a4f0b3f1"
+    title = "Prove rejection is one reported attempt and hook/configuration boundaries remain effective"
+    done = true
+
+  [[mission.task]]
+    id = "t-d8000908"
+    title = "Prove per-commit overlap, shared-harness and dirty-primary refusal versus disjoint reuse"
+    done = true
+
+  [[mission.task]]
+    id = "t-7351ed1e"
+    title = "Adopt reviewed scripts and lane rules through an announced coordinated cutover"
+    done = true
+
+[[mission]]
+  id = "m-74ba2663"
+  title = "Disclose scheduling demotion refusals"
+  status = "later"
+  note = "Recorded-only follow-up requested by the coordinator on 2026-10-30; do not implement in this unit. The original push stacked nice 15 twice, yielding Darwin nice 20. Setpriority(19) then failed with EACCES, and lowpri.Demote omitted the refusal from stderr. Opposed syscall and unchanged TestBatchVerbsSelfDemote controls reproduced double-nice RED and single-nice GREEN. A submission-only correction passed full-Go R2. A later product change should disclose refused demotion while preserving scheduling assertions. Evidence: codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/signin-reference-push-r1/priority-real-test-r1."
+  issue = 0
 # <<< commandem roadmap <<<
