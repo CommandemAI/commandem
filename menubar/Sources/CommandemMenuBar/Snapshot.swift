@@ -5089,6 +5089,44 @@ enum Snapshot {
             }
         }
 
+        // Cross-agent condensing parity (owner report 2026-10-30: "why is
+        // codex not condensing steps similarly to claude?"). A Codex-shaped
+        // turn -- reasoning AND short narration interleaved between tool
+        // calls in the SAME task, matching the redacted event-type sequence
+        // measured against a real session (see TranscriptDoc.
+        // toolRunNarrationCap's doc comment) -- must now fold into ONE
+        // "N steps" summary, with the narration/thinking still visible
+        // inline and the final answer never hidden. TranscriptToolRunTests'
+        // testCodexShapedReasoningAndNarrationBothContinueOneRun pins the
+        // same shape numerically; this is the pixels, looked at.
+        trace("34e-codex-condensed-turn")
+        shot("34e-codex-condensed-turn", into: dir, size: CGSize(width: 560, height: 520)) {
+            let preamble = CommandemChat.ChatMessage(role: "assistant",
+                text: "I'll start by looking at the failing test.")
+            let think1 = CommandemChat.ChatMessage(role: "thinking", text: "the fixture seeds a stale cache")
+            var toolA = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "codex-t1", toolName: "Read")
+            toolA.toolInput = "test/fixture_test.go"
+            var toolB = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "codex-t2", toolName: "Bash")
+            toolB.toolInput = "go test ./internal/fixture/..."
+            toolB.toolResult = "FAIL: stale cache"
+            let narration = CommandemChat.ChatMessage(role: "assistant",
+                text: "That confirms it; updating the seed now.")
+            var toolC = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "codex-t3", toolName: "Edit")
+            toolC.toolInput = "fixture.go"
+            var toolD = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "codex-t4", toolName: "Bash")
+            toolD.toolInput = "go test ./internal/fixture/..."
+            toolD.toolResult = "ok"
+            let finalAnswer = CommandemChat.ChatMessage(role: "assistant",
+                text: "Fixed: the seed now matches the fixture.")
+            return ScrollView {
+                TranscriptDocView(
+                    messages: [CommandemChat.ChatMessage(role: "user", text: "fix the failing fixture test"),
+                               preamble, toolA, think1, toolB, narration, toolC, toolD, finalAnswer],
+                    fontSizeName: "100", fontDesignName: "System", newMarker: nil)
+                    .padding(Space.md)
+            }
+        }
+
         // SELECTION, not just paint (owner report 2026-10-15: "when i select
         // text it doesn't 'normally' select text the way that would be
         // expected" -- a screenshot showing a multi-paragraph drag selection

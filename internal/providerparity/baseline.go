@@ -166,5 +166,33 @@ func Baseline() Contract {
 		}
 		claims = append(claims, claim(AccountCheck, provider, d, n))
 	}
+	// TranscriptCondensing (Mission m-7dd24ca7, 2026-10-30): the fold
+	// predicate (TranscriptDoc.toolRunHeads) is agent-neutral by
+	// construction -- it keys only on the normalized ChatMessage role/
+	// text/steering/toolImages fields every adapter already produces,
+	// never on which provider is live. Profile identity is irrelevant to
+	// this surface (it is pure presentation over whatever messages a
+	// session already has), so Default and Named claims are identical for
+	// every provider -- unlike every surface above, there is no
+	// named-Profile archive-namespace gap here to disclose.
+	for _, provider := range Providers {
+		var detail, evidence string
+		switch provider {
+		case "claude":
+			detail = "Extended-thinking blocks (role \"thinking\") and short inter-tool narration both continue a tool-call run without breaking its fold; unaffected by the 2026-10-30 fix, already measured."
+			evidence = "internal/agents/chat.go (thinking_delta/tool_use mapping); menubar/Tests/CommandemMenuBarTests/TranscriptToolRunTests.swift; menubar/Tests/CommandemMenuBarTests/ChatTranscriptCondensingParityTests.swift"
+		case "codex":
+			detail = "Reasoning items (role \"thinking\") and short inter-tool-call narration (role \"assistant\", observed sandwiched between two tool calls in a real session) no longer break the fold; before the 2026-10-30 fix every narrated step read as its own 1-call run, below the fold threshold."
+			evidence = "internal/agents/agentproxy.go (codexAgent.MapEvent, item.completed reasoning/agent_message mapping); menubar/Tests/CommandemMenuBarTests/ChatTranscriptCondensingParityTests.swift"
+		case "gemini":
+			detail = "ACP's agent_thought_chunk (role \"thinking\") and short inter-tool narration fold identically through the same provider-neutral predicate; the unwatched headless adapter emits no reasoning events at all, so nothing there can break a fold either."
+			evidence = "internal/agents/acpengine.go (agent_thought_chunk/tool_call mapping); internal/agents/agentproxy.go (geminiAgent.MapEvent, headless); menubar/Tests/CommandemMenuBarTests/ChatTranscriptCondensingParityTests.swift"
+		default:
+			detail = "Tool proposals confirmed through the shared grant flow render through the same normalized ChatMessage pipeline as every other provider and fold identically; no provider-specific interleaving exists in this adapter."
+			evidence = "internal/agents/providertools.go (thinking/tool emit); menubar/Tests/CommandemMenuBarTests/ChatTranscriptCondensingParityTests.swift"
+		}
+		d, n := same(Supported, detail, evidence)
+		claims = append(claims, claim(TranscriptCondensing, provider, d, n))
+	}
 	return Contract{SchemaVersion: SchemaVersion, Claims: sortedClaims(claims)}
 }

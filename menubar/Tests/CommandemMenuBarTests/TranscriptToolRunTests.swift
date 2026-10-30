@@ -185,23 +185,33 @@ final class TranscriptToolRunTests: XCTestCase {
 
 /// Design round-trip RESOLVED (owner, 2026-09-13, second calibration):
 /// thinking is MEANINGFUL and displays separately; only tool noise folds.
+///
+/// REFINED 2026-10-30 (owner: "why is codex not condensing steps similarly
+/// to claude?"): thinking's own RENDERING is UNCHANGED by this refinement --
+/// it still always shows its own visible row, never absorbed into a
+/// summary -- but it no longer fragments the surrounding tool run into two
+/// partial folds. See toolRunHeads'/toolRunNarrationCap's doc comments for
+/// the full trigger/evidence/mechanism.
 extension TranscriptToolRunTests {
-    func testThinkingSeparatesRunsAndDisplaysBetweenFolds() {
+    func testThinkingDoesNotBreakTheRunButStillDisplaysBetweenFolds() {
         let block = (0..<3).map { _ in tool() } + [msg("thinking", "the pivotal idea")]
             + (0..<2).map { _ in tool() }
         let messages = [msg("user", "go")] + block + [msg("assistant", "ok")]
         let heads = TranscriptDoc.toolRunHeads(messages)
-        XCTAssertEqual(Set(heads.values).count, 2,
-                       "the thought splits the tools into two folds")
-        XCTAssertEqual(heads.count, 5, "only the five tool rows fold")
+        XCTAssertEqual(Set(heads.values).count, 1,
+                       "the thought no longer splits the run into two folds (parity fix)")
+        XCTAssertEqual(heads.count, 6,
+                       "the five tool rows AND the thinking row between them share one run")
         let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                          policy: .init(canRetry: false, expanded: [], expandedTools: []))
         XCTAssertTrue(folded.string.contains("the pivotal idea"),
-                      "the thought is DISPLAYED between the folds, not absorbed")
-        XCTAssertTrue(folded.string.contains("3 steps") && folded.string.contains("2 steps"),
-                      "fold - thought - fold reads as narrative")
+                      "the thought still DISPLAYS inline, never absorbed into the summary")
+        XCTAssertTrue(folded.string.contains("5 steps"),
+                      "one combined summary spans the thought")
+        XCTAssertFalse(folded.string.contains("3 steps"), "no longer splits into a partial summary")
+        XCTAssertFalse(folded.string.contains("2 steps"), "no longer splits into a partial summary")
         XCTAssertFalse(folded.string.contains("1 thought"),
-                       "summaries no longer count thoughts")
+                       "summaries never counted thoughts, before or after this fix")
     }
 
     func testThinkingRowsNeverFoldAndDontLowerTheBar() {
@@ -212,6 +222,131 @@ extension TranscriptToolRunTests {
         let one = [msg("user", "go"), msg("thinking", "a"), tool(), msg("assistant", "ok")]
         XCTAssertTrue(TranscriptDoc.toolRunHeads(one).isEmpty,
                       "a thought must not push a single tool call over the fold threshold")
+    }
+}
+
+/// Cross-agent condensing parity (owner report 2026-10-30: "why is codex not
+/// condensing steps similarly to claude? does our uniformity check include
+/// this?"). CONVICTED mechanism: Codex (`internal/agents/agentproxy.go`'s
+/// `codexAgent.MapEvent`, `item.completed`/`agent_message` -> `Event:
+/// "message", Role: "assistant"`) narrates in short bursts between tool
+/// calls within one turn far more than Claude does; the old `toolRunHeads`
+/// broke a run on ANY non-tool row, so every narrated step read as its own
+/// 1-tool run -- always below `toolRunFoldThreshold` -- and nothing
+/// condensed. These fixtures use the SAME normalized `ChatMessage` shape
+/// every provider's event mapping already produces (`role == "tool"` /
+/// `"thinking"` / `"assistant"`), so the fix is agent-neutral by
+/// construction: there is no provider check anywhere in `toolRunHeads`.
+extension TranscriptToolRunTests {
+    // RED before the fix: the old `toolRunHeads` broke on ANY assistant
+    // row, so this read as two 2-tool runs (one shy of the old "5 steps"
+    // read Claude would get for the same shape without the narration).
+    // GREEN after: the short, sandwiched narration continues the run, so
+    // it folds exactly as if the narration were never there -- the actual
+    // parity fix.
+    func testShortSandwichedNarrationContinuesTheRunLikeClaude() {
+        let narration = msg("assistant", "Now I'll check the other file.") // 31 chars, well under the cap
+        let messages = [msg("user", "go")]
+            + (0..<2).map { _ in tool() } + [narration] + (0..<3).map { _ in tool() }
+            + [msg("assistant", "Done.")]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1,
+                       "the narration no longer splits the run into two folds")
+        XCTAssertEqual(heads.count, 6, "five tool rows plus the narration row between them")
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("5 steps"), "one combined summary across the narration")
+        XCTAssertTrue(folded.string.contains("Now I'll check the other file."),
+                      "the narration still displays inline, never hidden")
+        XCTAssertFalse(folded.string.contains("2 steps") || folded.string.contains("3 steps"),
+                       "no longer splits into two partial summaries")
+    }
+
+    // A real multi-task Codex-shaped transcript: reasoning AND short
+    // narration both interleaved between tool calls in the SAME task,
+    // matching the redacted event-type sequence measured against a real
+    // session (see toolRunNarrationCap's doc comment). All five tool
+    // calls across the whole task must fold into one run.
+    func testCodexShapedReasoningAndNarrationBothContinueOneRun() {
+        let messages = [msg("user", "fix the bug")]
+            + [msg("assistant", "I'll start by looking at the failing test.")] // preamble, no tool before it
+            + [tool(), msg("thinking", "the fixture seeds a stale cache"), tool()]
+            + [msg("assistant", "That confirms it; updating the seed now.")] // sandwiched narration
+            + [tool(), msg("thinking", ""), tool(), tool()]
+            + [msg("assistant", "Fixed: the seed now matches the fixture.")] // trailing final answer
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1, "one run spans the whole task")
+        let toolHeadCount = heads.filter { messages[$0.key].role == "tool" }.count
+        XCTAssertEqual(toolHeadCount, 5, "all five tool calls belong to the one run")
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("5 steps"), "the whole task folds into one summary")
+        XCTAssertTrue(folded.string.contains("I'll start by looking at the failing test."),
+                      "the preamble (before any tool call) still displays on its own")
+        XCTAssertTrue(folded.string.contains("That confirms it; updating the seed now."),
+                      "the sandwiched narration still displays inline")
+        XCTAssertTrue(folded.string.contains("Fixed: the seed now matches the fixture."),
+                      "the final answer is NEVER hidden")
+    }
+
+    // A LONG assistant message (over the cap) breaks the run even when it
+    // sits between two tool calls -- never hide content long enough to
+    // plausibly BE the answer, matching the real session's measured
+    // trailing-answer range (348-2303 chars) rather than the sandwiched
+    // range (174-581 chars).
+    func testLongNarrationStillBreaksTheRunEvenWhenSandwiched() {
+        let long = msg("assistant", String(repeating: "x", count: TranscriptDoc.toolRunNarrationCap + 1))
+        let messages = [msg("user", "go")] + (0..<2).map { _ in tool() } + [long]
+            + (0..<2).map { _ in tool() } + [msg("assistant", "ok")]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 2,
+                       "a narration over the cap still splits the run in two")
+    }
+
+    // A trailing final answer (after the LAST tool call, nothing tool-shaped
+    // follows) must never fold even if it happens to be short -- position
+    // excludes it independently of length, by construction.
+    func testShortTrailingFinalAnswerNeverFoldsRegardlessOfLength() {
+        let shortFinal = msg("assistant", "Done.")
+        let messages = [msg("user", "go")] + (0..<3).map { _ in tool() } + [shortFinal]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(heads.count, 3, "only the three tool rows fold; the final answer is excluded")
+        XCTAssertNil(heads[messages.count - 1], "the trailing final answer is never a run member")
+        let folded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                         policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(folded.string.contains("Done."), "the final answer always renders, never folded")
+    }
+
+    // A real user message between tool calls still breaks the run --
+    // unaffected by this fix, same as before.
+    func testUserMessageStillBreaksTheRun() {
+        let messages = [msg("user", "go")] + (0..<2).map { _ in tool() }
+            + [msg("user", "wait, check this too")] + (0..<2).map { _ in tool() } + [msg("assistant", "ok")]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 2, "a user message still splits the run")
+    }
+
+    // A tool result carrying an image still breaks the run -- unaffected,
+    // same guard the original design already had.
+    func testImageBearingToolStillBreaksTheRun() {
+        var withImage = tool()
+        withImage.toolImages = [ChatImageReference(id: "img1", path: "/tmp/shot.png",
+                                                    mediaType: "image/png", sizeBytes: 1024)]
+        let messages = [msg("user", "go")] + (0..<2).map { _ in tool() } + [withImage]
+            + (0..<2).map { _ in tool() } + [msg("assistant", "ok")]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 2, "an image-bearing tool row still splits the run")
+    }
+
+    // An error becomes role == "system" (internal/agents/chat.go's error
+    // path; see toolRunHeads' doc comment) -- it was never a run member or
+    // a pass-through candidate, so it still breaks the run unaffected.
+    func testSystemErrorMessageStillBreaksTheRun() {
+        let messages = [msg("user", "go")] + (0..<2).map { _ in tool() }
+            + [msg("system", "This reply's context was too large to send.")]
+            + (0..<2).map { _ in tool() } + [msg("assistant", "ok")]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 2, "a system error row still splits the run")
     }
 }
 

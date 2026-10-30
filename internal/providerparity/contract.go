@@ -51,6 +51,15 @@ const (
 	// place.
 	SignIn       Surface = "sign_in"
 	AccountCheck Surface = "account_check"
+	// TranscriptCondensing is the menubar's chat-step condensing (a run of
+	// consecutive tool-call rows folds to one "N steps" summary;
+	// menubar/Sources/CommandemMenuBar/ChatTranscriptDoc.swift's
+	// toolRunHeads). It was previously untested across providers (owner
+	// report 2026-10-30, "does our uniformity check include this?" --
+	// answer at the time was no), which let Codex regress silently: its
+	// own short, frequent inter-tool-call narration broke the fold on
+	// every step, where Claude's quieter narration style did not.
+	TranscriptCondensing Surface = "transcript_condensing"
 )
 
 var Providers = []string{"claude", "codex", "gemini", "local"}
@@ -59,6 +68,7 @@ var Surfaces = []Surface{
 	HistoryList, HistoryView, HistoryResume, Trace, Replay, Stats, Memory,
 	Images, Compact, ForkRewind, QuickAnswer, Incognito, Continuity, Usage,
 	SignIn, AccountCheck,
+	TranscriptCondensing,
 }
 
 type Identity struct {

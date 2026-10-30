@@ -1871,30 +1871,106 @@ enum TranscriptDoc {
     /// nothing).
     static let toolRunFoldThreshold = 2
 
+    /// An assistant narration row this short, SANDWICHED between two tool
+    /// calls in the same run, does not break the fold either (see
+    /// `toolRunHeads`'s doc comment for the full trigger/evidence).
+    ///
+    /// Trigger: owner report 2026-10-30, "why is codex not condensing steps
+    /// similarly to claude?" Mechanism, CONVICTED against real transcripts
+    /// (redacted event-type sequences only, never raw text, extracted from
+    /// `~/.codex/sessions/2026/10/18/rollout-...-4647-7601-...jsonl` via the
+    /// existing codex history reader shape, `internal/sources/codex/
+    /// history_page.go`'s `agent_message`/`custom_tool_call` mapping):
+    /// Codex narrates in short bursts BETWEEN tool calls within one turn far
+    /// more than Claude does, and the old `toolRunHeads` broke the run on
+    /// ANY non-tool row, so every narrated step read as its own 1-tool run
+    /// -- always below `toolRunFoldThreshold` -- and nothing ever condensed.
+    /// Measured over that session's 12 real multi-tool-call tasks: 41
+    /// genuinely SANDWICHED narration rows (a tool call immediately before
+    /// AND, skipping only reasoning, another tool call after) measured
+    /// 174-581 chars; the 10 TRAILING rows (after a task's LAST tool call --
+    /// i.e. the actual answer) measured 348-2303 chars. 600 covers every
+    /// measured sandwiched row with headroom and leaves anything longer
+    /// breaking the run, so a message long enough to plausibly BE the
+    /// answer is never at risk from the cap alone -- and separately, the
+    /// POSITION requirement in `toolRunHeads` (another tool call must
+    /// actually follow) already excludes a trailing final answer by
+    /// construction, regardless of its length.
+    static let toolRunNarrationCap = 600
+
+    /// A genuine member of a foldable tool run: the tool itself (unchanged
+    /// from the original design -- a tool result carrying an image stays
+    /// its own row, never folds).
+    private static func isToolRunMember(_ m: CommandemChat.ChatMessage) -> Bool {
+        m.role == "tool" && m.toolImages.isEmpty
+    }
+
+    /// A row that does not itself belong to the run (never hidden, never
+    /// counted -- it keeps rendering its own line exactly as it always has)
+    /// but does not BREAK the run either: the scan looking for the run's
+    /// next tool call treats it as transparent. Reasoning/thinking
+    /// continues UNCONDITIONALLY (length is irrelevant -- the owner's own
+    /// thinking-stays-visible decision below is unaffected either way,
+    /// since this only changes run-COUNTING, never thinking's own
+    /// rendering). A short assistant narration is only a CANDIDATE here --
+    /// `toolRunHeads` commits it to the run only when a tool call is
+    /// actually found afterward (the "sandwiched" requirement), so this
+    /// predicate alone never decides position, only shape.
+    private static func isRunPassThrough(_ m: CommandemChat.ChatMessage) -> Bool {
+        if m.role == "thinking" { return true }
+        if m.role == "assistant", !m.steering, m.toolImages.isEmpty,
+           m.text.count <= toolRunNarrationCap { return true }
+        return false
+    }
+
     /// Maps each index of a collapsible tool run to the run head's message
-    /// id. TOOL rows only, deliberately, after a same-day design round-trip
-    /// (recorded so it is not re-litigated): the first cut chained thinking
-    /// INTO the blocks ("chain successive tool calls into a single collapsed
-    /// element"), and the owner then drew the real line -- "i want to see the
-    /// thinking messages displayed in chat histories and separated from the
-    /// other steps that are less meaningful." So thinking rows break a run
-    /// and render their own VISIBLE preview between the folds; only the
-    /// less-meaningful tool noise condenses. Runs break at the New-marker
-    /// boundary so the divider still renders.
+    /// id.
+    ///
+    /// HISTORY, recorded so it is not re-litigated: the first cut (2026-09-13)
+    /// chained thinking INTO the blocks ("chain successive tool calls into a
+    /// single collapsed element"); the owner then drew a different line the
+    /// same day -- "i want to see the thinking messages displayed in chat
+    /// histories and separated from the other steps that are less
+    /// meaningful" -- so thinking broke a run and rendered its own VISIBLE
+    /// preview between the folds, and only tool noise condensed.
+    ///
+    /// REFINEMENT (2026-10-30, owner: "why is codex not condensing steps
+    /// similarly to claude?" -- see `toolRunNarrationCap`'s doc comment for
+    /// the full mechanism). The 2026-09-13 decision stands for thinking's
+    /// own RENDERING (it still always displays its own visible row, never
+    /// absorbed into a summary) but is refined for run-COUNTING: a run of
+    /// tool calls now continues ACROSS an intervening reasoning/thinking
+    /// row and across a SHORT assistant narration row that turns out to sit
+    /// between two tool calls, agent-neutral (no provider check anywhere in
+    /// this function) -- it breaks only on a real user/assistant message
+    /// (long, or not followed by another tool call), an image-bearing tool
+    /// result, or the New-marker boundary. Approval prompts and plan cards
+    /// never reach this function at all (they are separate overlay state,
+    /// `pendingConfirm`/`pendingPlan`, never a `ChatMessage` row), and an
+    /// error becomes `role == "system"`, which already is not a run member
+    /// and not a pass-through candidate -- both already break by
+    /// construction, unchanged.
     static func toolRunHeads(_ messages: [CommandemChat.ChatMessage],
                              boundary: Int = -1) -> [Int: UUID] {
         var out: [Int: UUID] = [:]
         var i = 0
         while i < messages.count {
-            guard messages[i].role == "tool", messages[i].toolImages.isEmpty else { i += 1; continue }
+            guard isToolRunMember(messages[i]) else { i += 1; continue }
             var j = i + 1
-            while j < messages.count, messages[j].role == "tool",
-                  messages[j].toolImages.isEmpty, j != boundary { j += 1 }
-            if j - i >= toolRunFoldThreshold {
-                let head = messages[i].id
-                for k in i..<j { out[k] = head }
+            var lastTool = i
+            var toolCount = 1
+            while j < messages.count, j != boundary {
+                if isToolRunMember(messages[j]) {
+                    lastTool = j; toolCount += 1; j += 1; continue
+                }
+                guard isRunPassThrough(messages[j]) else { break }
+                j += 1
             }
-            i = j
+            if toolCount >= toolRunFoldThreshold {
+                let head = messages[i].id
+                for k in i...lastTool { out[k] = head }
+            }
+            i = lastTool + 1
         }
         return out
     }
@@ -2029,17 +2105,26 @@ enum TranscriptDoc {
                 }
                 continue // every member of an empty-thinking run renders nothing of its own
             }
-            if let head = headOf[i] {
+            // `headOf[i]` is also set on a PASS-THROUGH row (thinking, or a
+            // short sandwiched narration -- see toolRunHeads) that sits
+            // inside an otherwise-folded run: `m.role == "tool"` excludes
+            // those here, so they fall through to ordinary rendering below,
+            // exactly as if they were never part of a run at all. Only an
+            // actual tool row is ever hidden or counted.
+            if let head = headOf[i], m.role == "tool" {
                 if !(policy?.expandedRuns.contains(head) ?? false) {
                     if m.id == head {
                         var run: [CommandemChat.ChatMessage] = []
                         var k = i
-                        while k < messages.count, headOf[k] == head { run.append(messages[k]); k += 1 }
+                        while k < messages.count, headOf[k] == head {
+                            if messages[k].role == "tool" { run.append(messages[k]) }
+                            k += 1
+                        }
                         let start = out.length
                         out.append(toolRunSummary(run, head: head, style: style))
                         for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
                     }
-                    continue // non-head rows of a folded run render nothing
+                    continue // non-head TOOL rows of a folded run render nothing
                 }
                 if m.id == head {
                     // Expanded: a fold-back line above the rows.
