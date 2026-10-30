@@ -1,0 +1,31 @@
+Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).
+
+Usage:
+  commandem chat [flags] <pattern>
+
+Flags:
+      --account string                   Named account profile for Claude, Codex, or Gemini (empty = default).
+      --agent string                     Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local. (default "claude")
+      --allow-elevated                   With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked.
+      --allow-override                   With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated.
+      --approve                          Enable interactive Allow/Deny PreToolUse approval prompts.
+      --authorize-project-privacy        Explicit owner session start: freeze the exact project's configured Privacy overrides (local stdio only; never unattended or remote).
+      --autonomy string                  Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.
+      --effort string                    Claude effort (low|medium|high; empty = default).
+      --fork                             With --resume: branch into a NEW session (leaves the original).
+  -h, --help                             help for chat
+      --incognito                        Start a fresh no-retention chat and purge Commandem-owned conversational artifacts on exit (supported providers only).
+      --mode string                      Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "default")
+      --model string                     Claude model (empty = default).
+      --no-seed                          Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal.
+      --privacy-ack                      Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs).
+      --privacy-override-client string   Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1.
+      --resume string                    Resume a session ID owned by the selected agent.
+      --transport string                 Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled). (default "stdio")
+      --transport-attach                 With --transport unix-v1: attach as a CLIENT to an existing host's socket instead of hosting one (bridges stdio over chattransport RPCs).
+      --transport-consumer string        With --transport-attach: checkpoint-v1 uses explicit durable-consumer frames and acknowledgments; empty preserves the legacy bridge.
+      --transport-dir string             With --transport unix-v1: private session directory for the socket and descriptor.json (the transport writes no disk transcript).
+      --transport-generation uint        With --transport-attach: the ExpectedGeneration to attach with (0 for a session's first-ever owner).
+      --transport-offset uint            With --transport-attach: the journal offset to resume replay from (0 to replay everything still retained).
+      --transport-tab string             With --transport unix-v1: stable opaque tab identity, required for authenticated session scope.
+      --workbench                        Run this chat in the selected agent's isolated workbench.

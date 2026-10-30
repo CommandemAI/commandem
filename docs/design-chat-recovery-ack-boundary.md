@@ -8,8 +8,11 @@ The next recovery work starts from a reproduced protocol mismatch, rather than
 from enabling the existing transport preference. Both open tasks remain open:
 `t-5158b9d9` (live-turn adoption across restart) and `t-cd0c1c50` (Swift
 detach/adoption and real forced-recovery qualification). The feature remains
-default off. This unit contains a discriminating Go sample and a design;
-it does not change the product transport, preferences or checkpoint wiring.
+default off. The original instrument/design unit (`d1b423419`) changed no
+product transport, preference or checkpoint wiring. Its follow-up adds an
+explicit Go checkpoint-consumer prerequisite; see
+[the versioned protocol](chat-transport-checkpoint-v1.md) for its contract,
+actual controls, retained failures and remaining application requirements.
 
 ## Trigger and actual evidence
 
@@ -74,11 +77,13 @@ queued/held sends and session state; replaying raw events through it can trigger
 external sends. Neither a messages array nor side-effectful raw replay supplies
 a complete restored reducer/outbox.
 
-## Next dependency: an additive Go durable-consumer protocol
+## Additive Go durable-consumer prerequisite
 
-This is a proposed next unit under `t-5158b9d9`, not implemented here. Add an
-explicit versioned attach mode for a durable consumer; leave legacy attach and
-ordinary stdio unchanged. A new consumer must positively negotiate this mode,
+The follow-up implements `checkpoint-v1` under `t-5158b9d9`, with its narrow
+qualification tracked separately as `t-e9e061b6`. The original proposed scope
+below explains the dependency; the linked protocol records the current source
+and confidence. The explicit versioned mode leaves legacy attach and ordinary
+stdio unchanged. A new consumer must positively negotiate this mode,
 scope/epoch and limits. Older binaries or unknown versions fail visibly rather
 than interpreting an ACK frame as a user prompt or silently downgrading.
 
@@ -102,9 +107,10 @@ on recovery. Automatic-intent recovery remains a separate owner decision.
 
 Required Go scope: `chat_transport_attach.go`, its flag registration in
 `chat_transport.go`, their unit tests and the real-process cursor fixture.
-Any future consumer flag must also update the CLI reference, help goldens and
-flag inventories required by `CLAUDE.md`.
-No kernel weakening or provider-adapter change is proposed. Go-only controls
+The consumer flag accompanies a scoped CLI reference entry, generated flag
+row, actual man-JSON equality check, full chat-help golden and capability
+controls required by `CLAUDE.md`.
+No kernel weakening or provider-adapter change is included. Go-only controls
 can prove legacy parity, no ACK before explicit commit receipt, batch/sequence
 validation, backpressure, exact durable-ACK ingress, duplicate/conflict command
 receipts, killed consumer before/after ACK, and original fake-provider identity.
@@ -160,5 +166,6 @@ nice 15, two jobs and explicit bounds. Existing failures remain preserved;
 the standing full-Swift WindowReuse exception is not converted into a pass.
 
 The complete repair is therefore a dependency sequence, not a one-line cursor
-substitution. This instrument/design unit completes neither open parent task,
-does not flip the preference and makes no delivered recovery claim.
+substitution. Neither the original instrument/design unit nor the additive Go prerequisite
+completes either open parent task. The preference stays off, with no delivered
+App-recovery claim.
