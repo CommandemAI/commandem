@@ -16801,6 +16801,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-72df82ca"
     title = "Discriminate full-observation canary exposure with same-path plain-marker and unplanted controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-1758017e"
+    title = "Measure Vision configuration contrasts on shared synthetic bitmaps without changing product requests"
 
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
@@ -16965,6 +16970,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "R2 remains INSTRUMENT_INVALID: native natural 1 in 28.397s, original planted FAIL and cohort/healthy PASS, exact original source restored. Raw stdout byte35169 contains an exact XCTest cohort PASS header inserted after the healthy JSON key and before its colon; no record reconstruction performed. Intact plain/planted/mask records suggest recognition loses the rendered marker, but the complete healthy record failed framing and no whole-cohort acceptance is claimed. Coordinator approved ONLY diagnostic framing repair plus exactly one R3 phase: same three methods, five captures, original assertions/matcher/800ms waits, all-observation and two opposed controls. Move unchanged fixed numeric JSON to a precreated private owned0600 regular/nlink1 channel, no stdout fallback/raw OCR/pixels/PNG. Keep unchanged grader; prove well-formed synthetic records accepted and deliberately malformed/interleaved records refused before execution. One 1800s nice15/jobs2/FIFO normal-build phase, no automatic retry; classify the category or UNKNOWN then STOP before any test/product fix. Task t-72df82ca remains pending. Evidence: codex-mailbox-lock-timing-20261029/canary-all-observations-run-r2/{framing-audit-r1/BOUNDARY_REVIEW.json,ACTUAL_FRAMING_PARTIAL_CLAIM_REVIEW.json} and separate canary-output-framing-design-r3/canary-output-framing-run-r3."
     at = "2026-10-30T03:37:35Z"
+
+  [[mission.comment]]
+    text = "R3 complete facts accepted by coordinator: fixed calibrated marker renders in the dense fixture, but Vision output loses or garbles it. Plain 1 observation has full41; planted 185 observations and their join have no full marker (maxindividual9/41, joined11/41); healthy181 also clear. Exact875-dark-pixel pattern matches once only in planted bitmap, precision/recall1.0; original planted test still FAIL and cohort/healthy PASS. Native natural1/32.518s and outer0 are distinct; four intact numeric channel records45985bytes, source1606 restored. R2 remains INSTRUMENT_INVALID. This guard recognizes two fixed synthetic sentinels, not arbitrary secrets; specific Vision subcause stays UNKNOWN. Evidence canary-output-framing-run-r3/R3_FACTS_REPORT.md and independent claim8c22dee6. Mark only diagnostic t-72df82ca done, no test/product repair. Coordinator-approved R4 prereg: capture the same three synthetic images once, then vary ONLY request configuration across baseline accurate/correction-on/unset minimum/full ROI; fast only; correction-off only; explicit minimumTextHeight0 only (record duplicate/no-contrast if already zero); and calibrated-marker ROI upper bound only. Record per-configuration full-match and healthy false-match counts plus actual request getter witnesses, no raw OCR/pixels. Plain ROI positive checks orientation; ROI recovery is not a general production fix. Original product requests/assertions/800ms waits unchanged; temporary harness only, one bounded1800s nice15/jobs2/FIFO phase, opposed schema controls before run, no retry. Report category or UNKNOWN then STOP for owner product-fix decision."
+    at = "2026-10-30T03:57:17Z"
 
 [[mission]]
   id = "m-20f68cc5"
