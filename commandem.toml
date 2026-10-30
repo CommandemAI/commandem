@@ -16793,6 +16793,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Repair pre-existing ProjectNewsRegion initializer-index coverage for two preferences sharing a target"
     done = true
 
+  [[mission.task]]
+    id = "t-3f9b03eb"
+    title = "Diagnose injected website-canary OCR coverage and pixel presence without changing assertions or product behavior"
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16940,6 +16944,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Follow-up to 15326391b per Codex source review (codex-agy-approval-fixes-20261028/privacy-canary-review/SOURCE_REVIEW.json, verdict FOLLOWUP_REQUIRED_TEST_ISOLATION_AND_SCOPE_CLAIMS): (1) withPrivatePreferences now saves/restores TranscriptDoc.knownProjectNames alongside TestPrefsOverride, matching WebsiteShowcaseFixtureTests's existing pattern -- mounting websiteShowcaseFixture() was overwriting the process-wide global via CommandemModel.projects.didSet with no restore. (2) Narrowed the file header + per-test doc comments: the detector matches exactly two fixed sentinel strings per OCR observation, not a general secret/PII scanner; a differently-shaped private string or a sentinel split across two OCR observations passes undetected. 3/3 tests green after both fixes (swift test --filter WebsiteMediaPrivacyCanaryTests, 2.4s)."
     at = "2026-10-28T13:50:15Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 diagnostic preregistration: coordinator approved one bounded facts-only canary phase after the unchanged unfiltered full run and a separate isolated run both failed the required injected sentinel-exposure witness. Run only the existing injected-canary method through a normal selected-test build, 1800-second active bound, nice15/jobs2 and canonical Swift FIFO. Record numeric OCR observation count, normalized per-observation fixed-sentinel coverage and bounded pixel counts only; retain the original fixture, wait, assertions, matcher and cleanup unchanged. No raw OCR text, pixel data or export. Report measured facts and a candidate mechanism, then STOP for coordinator decision before any fix. This is diagnostic-only: no privacy correctness, complete-sentinel absence, full-suite green or repaired-canary claim. Mailbox final release is a prerequisite; no native phase is launched by this roadmap-only commit."
+    at = "2026-10-30T02:47:48Z"
 
 [[mission]]
   id = "m-20f68cc5"
