@@ -649,6 +649,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | `--resume` | Resume a session ID owned by the selected agent. |
 | `--transport` | Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled). |
 | `--transport-attach` | With --transport unix-v1: attach as a CLIENT to an existing host's socket instead of hosting one (bridges stdio over chattransport RPCs). |
+| `--transport-consumer` | With --transport-attach: checkpoint-v1 uses explicit durable-consumer frames and acknowledgments; empty preserves the legacy bridge. |
 | `--transport-dir` | With --transport unix-v1: private session directory for the socket and descriptor.json (the transport writes no disk transcript). |
 | `--transport-generation` | With --transport-attach: the ExpectedGeneration to attach with (0 for a session's first-ever owner). |
 | `--transport-offset` | With --transport-attach: the journal offset to resume replay from (0 to replay everything still retained). |

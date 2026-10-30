@@ -47,6 +47,7 @@ func registerChatTransportFlags(fs *pflag.FlagSet) {
 	fs.Bool("transport-attach", false, "With --transport unix-v1: attach as a CLIENT to an existing host's socket instead of hosting one (bridges stdio over chattransport RPCs).")
 	fs.Uint64("transport-generation", 0, "With --transport-attach: the ExpectedGeneration to attach with (0 for a session's first-ever owner).")
 	fs.Uint64("transport-offset", 0, "With --transport-attach: the journal offset to resume replay from (0 to replay everything still retained).")
+	fs.String("transport-consumer", "", "With --transport-attach: checkpoint-v1 uses explicit durable-consumer frames and acknowledgments; empty preserves the legacy bridge.")
 }
 
 // A relaunched app can lose its stdout/stderr pipe readers while the proxy
@@ -98,6 +99,12 @@ type chatTransportDescriptor struct {
 
 func readChatTransportOptions(cmd *cobra.Command) (chatTransportOptions, error) {
 	options := chatTransportOptions{Mode: "stdio"}
+	if cmd.Flags().Lookup("transport-consumer") != nil {
+		consumer, _ := cmd.Flags().GetString("transport-consumer")
+		if consumer != "" {
+			return options, errors.New("--transport-consumer requires --transport unix-v1 --transport-attach")
+		}
+	}
 	values := []struct {
 		name  string
 		value *string

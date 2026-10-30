@@ -32,14 +32,32 @@ type chatTransportAttachOptions struct {
 	Directory  string
 	Generation uint64
 	Offset     uint64
+	Consumer   string
 }
 
 func readChatTransportAttachOptions(cmd *cobra.Command) (bool, chatTransportAttachOptions, error) {
+	consumer := ""
+	if cmd.Flags().Lookup("transport-consumer") != nil {
+		var err error
+		consumer, err = cmd.Flags().GetString("transport-consumer")
+		if err != nil {
+			return false, chatTransportAttachOptions{}, err
+		}
+		if consumer != "" && consumer != chatTransportConsumerVersion {
+			return false, chatTransportAttachOptions{}, errors.New("--transport-consumer must be checkpoint-v1 or empty")
+		}
+	}
 	if cmd.Flags().Lookup("transport-attach") == nil {
+		if consumer != "" {
+			return false, chatTransportAttachOptions{}, errors.New("--transport-consumer requires --transport unix-v1 --transport-attach")
+		}
 		return false, chatTransportAttachOptions{}, nil
 	}
 	attach, err := cmd.Flags().GetBool("transport-attach")
 	if err != nil || !attach {
+		if err == nil && consumer != "" {
+			return false, chatTransportAttachOptions{}, errors.New("--transport-consumer requires --transport unix-v1 --transport-attach")
+		}
 		return false, chatTransportAttachOptions{}, err
 	}
 	mode, err := cmd.Flags().GetString("transport")
@@ -64,7 +82,7 @@ func readChatTransportAttachOptions(cmd *cobra.Command) (bool, chatTransportAtta
 	if err != nil {
 		return false, chatTransportAttachOptions{}, err
 	}
-	return true, chatTransportAttachOptions{Directory: filepath.Clean(directory), Generation: generation, Offset: offset}, nil
+	return true, chatTransportAttachOptions{Directory: filepath.Clean(directory), Generation: generation, Offset: offset, Consumer: consumer}, nil
 }
 
 // readChatTransportAttachDescriptor loads the SAME descriptor.json
@@ -148,6 +166,12 @@ func awaitChatTransportAttachDescriptor(ctx context.Context, directory string) (
 }
 
 func runChatTransportAttach(ctx context.Context, options chatTransportAttachOptions, stdin io.Reader, stdout io.Writer) error {
+	if options.Consumer == chatTransportConsumerVersion {
+		return runChatTransportConsumer(ctx, options, stdin, stdout)
+	}
+	if options.Consumer != "" {
+		return consumerError("version")
+	}
 	descriptor, err := awaitChatTransportAttachDescriptor(ctx, options.Directory)
 	if err != nil {
 		return err
