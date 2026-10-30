@@ -36,6 +36,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/egressproxy"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/policy"
@@ -1423,6 +1424,12 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 }
 
 func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string, account, agentHome string) (result, session string, costUSD float64, err error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("claude")
+	if maintenanceErr != nil {
+		return "", "", 0, maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	if err := privacyPreflight(ChatOpts{
 		Project: workingDir, WorkingDir: workingDir, Account: account, Unattended: true,
 	}, "claude", task, true); err != nil {

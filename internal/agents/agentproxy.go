@@ -18,6 +18,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/agentspec"
 	"github.com/CommandemAI/commandem/internal/chathistorywire"
+	"github.com/CommandemAI/commandem/internal/cliupdate"
 	"github.com/CommandemAI/commandem/internal/codexbin"
 	"github.com/CommandemAI/commandem/internal/contextmanifest"
 	"github.com/CommandemAI/commandem/internal/geminibin"
@@ -775,6 +776,12 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 }
 
 func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse(agent.Name())
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	release, err := acquireAgentTurnSlot(ctx, agent.Name(), opts, emit)
 	if err != nil {
 		return "", err
