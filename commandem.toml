@@ -25130,7 +25130,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-097a56ef"
   title = "Track agent CLI updates and safely verify opt-in upgrades"
-  status = "now"
+  status = "done"
   note = "Owner request 2026-10-30: existing clis tracks only four tools; installed agent CLIs drift, and current health/update paths can spend model quota. First add official-channel tracking with explicit unknowns and no-quota probes; then default-off opt-in updates with fail-closed live-use admission, serialization, rollback receipts and post-update checks. Fake managers and binaries only in tests; no sign-in, paid calls or real upgrades."
   issue = 0
 
@@ -25145,4 +25145,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 named independent residual accepted by coordinator: make site-verify failed on undocumented app surface control:SettingsWindow:Button:Sign in… (recovery lane c91 owns repair, blocked behind Metal batch). All25 inventory source files are byte-identical to main e352 and coverage surfaces unchanged in this unit; CLI reference E2E46 and docs freshness pass. Preserve original site failure and secondary Python3.14 reporting exception; this is not site-all-green. Proceed Go-only as explicitly approved, no menubar source change or App build/install."
     at = "2026-10-30T10:44:11Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 local delivery verified: ordinary canonical land source eab29566 plus reviewed docs51b52f29 completed0; one normal-hook ARM64 install-native reports fullVCS51b, App131 entries/producer/owner process and foreign managed guides preserved. Auto-update remains default OFF; no vendor update, sign-in, paid turn, timer install or setting activation. Combined command200+library194 normal/race PASS; affected397PASS with one existing Windows-only SKIP per mode, E2E46PASS, docs freshnessPASS. Named independent site residual control:SettingsWindow:Button:Sign in… remains accepted and owned by recovery c91; original site failure retained, not site-all-green. Delivery metadata only; ordinary full-Go push and fresh remote verification remain pending in the integration receipt."
+    at = "2026-10-30T11:00:30Z"
 # <<< commandem roadmap <<<
