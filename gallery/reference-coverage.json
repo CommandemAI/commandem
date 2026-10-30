@@ -696,6 +696,15 @@
       },
       "target": "reference-preferences.html#item-16a"
     },
+    "control:SettingsWindow:Button:Sign in\u2026": {
+      "evidence": {
+        "kind": "control",
+        "key": "Sign in\u2026",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#grok-sign-in-declaration"
+    },
     "control:SettingsWindow:Button:Unhide": {
       "evidence": {
         "kind": "control",
