@@ -4107,10 +4107,19 @@ enum Snapshot {
             .preferredColorScheme(.dark)
         }
 
-        // Actual resizable adopters, not standalone news compositions. A
-        // private store guarantees default 0.5 layout; the only executable is
-        // consumed by the injected in-memory news runner. Preview skips the
-        // Roadmap's ordinary manifest/CLI load, and all data is synthetic.
+        // Historical names ("resizable-roadmap-full-*"/"resizable-roadmap-
+        // glance-*"), kept to avoid an unrelated rename of SnapshotTests.
+        // swift's expected-file list: RoadmapView/RoadmapGlanceView no
+        // longer have a resizable news/roadmap split at all (Mission:
+        // m-6719091c, Phase B) -- these two now just render the default
+        // Missions tab at two heights (still a useful tall-pane check), and
+        // the glance renders without news entirely. "resizable-runner-520"
+        // is the one adopter that still genuinely has a native resizable
+        // split. The private store guarantees default 0.5 layout for it;
+        // the executable is consumed by the injected in-memory news runner
+        // for the (now unused by the roadmap views, but still-accepted)
+        // newsConfiguration parameter. Preview skips the Roadmap's ordinary
+        // manifest/CLI load, and all data is synthetic.
         do {
             let suite = "snapshot-resizable-" + UUID().uuidString
             if let defaults = UserDefaults(suiteName: suite) {
@@ -4139,6 +4148,18 @@ enum Snapshot {
                 runnerModel.commandemPath = nil
                 shot("resizable-runner-520", into: dir, size: CGSize(width: 680, height: 520)) {
                     RunnerPanelView(model: runnerModel, sectionsStore: store).defaultAppStorage(defaults)
+                }
+                // The News tab (Mission: m-6719091c, Phase B): the former
+                // ResizableSections "news" split above (resizable-roadmap-
+                // full-*) is gone from the real app -- News is now the third
+                // top-level RoadmapTab and gets the FULL pane. previewTab
+                // forces it directly; previewNewsUnreadCount exercises the
+                // tab bar's "News N" badge deterministically.
+                shot("21q-roadmap-news-tab", into: dir, size: CGSize(width: 560, height: 700)) {
+                    RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
+                        previewTab: .news, previewNewsUnreadCount: 3,
+                        newsConfiguration: newsRegionManyRowsFixture(executable: executable))
+                        .defaultAppStorage(defaults)
                 }
             }
         }

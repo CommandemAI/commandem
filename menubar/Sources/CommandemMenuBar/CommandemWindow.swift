@@ -5980,6 +5980,10 @@ struct ProjectDetailView: View {
     var previewRoadmap: RoadmapPreview? = nil
     var previewRoadmapSelect: Int? = nil
     var previewNews: ProjectNewsViewConfiguration? = nil
+    /// Forces the embedded Roadmap's starting tab (Mission: m-6719091c,
+    /// Phase B) -- a fixture-only seam: real builds never pass this, so a
+    /// live project still resolves its tab from RoadmapTabPrefs as before.
+    var previewRoadmapTab: RoadmapTab? = nil
     // Optional right-aligned accessory rendered in the title row (the second
     // pane passes its project-picker icon + close button here, so they share
     // the title's row instead of a separate header strip above the detail).
@@ -6701,6 +6705,7 @@ struct ProjectDetailView: View {
             case .roadmap:
                 RoadmapView(project: project.name, model: model,
                              preview: previewRoadmap, previewSelect: previewRoadmapSelect,
+                             previewTab: previewRoadmapTab,
                              findPaneKey: ChatRegistry.storageKey(for: project.name,
                                                                   secondary: secondaryChat),
                              newsConfiguration: previewNews)

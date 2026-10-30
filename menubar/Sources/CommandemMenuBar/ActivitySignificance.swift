@@ -88,13 +88,19 @@ enum ActivitySignificanceFilter: String, CaseIterable, Equatable {
 
     /// Filters a project-news row list by this selection -- shared by
     /// `ProjectNewsCard` so the Roadmap news region's compact filter uses
-    /// the exact same admission rule as the Home feed, just over the
-    /// generated `ProjectNewsEvent` shape (no `significance` wire field yet,
-    /// so it always classifies via the title/kind/ok heuristic).
+    /// the exact same admission rule as the Home feed. Reads the generated
+    /// `ProjectNewsEvent.significance` field directly (Mission: m-6719091c;
+    /// the field has carried Go's real classification since the committee
+    /// audit shipped it -- this used to pass `nil` here, duplicating the
+    /// title/kind/ok heuristic as a SECOND classifier that could silently
+    /// drift from Go's own `internal/activity.ClassifySignificance`). The
+    /// heuristic fallback inside `classify` still applies when `significance`
+    /// is empty/unrecognized (an older CLI, or a kind the Go classifier left
+    /// unclassified on purpose).
     func filterProjectNewsRows(_ rows: [ProjectNewsRow], showMaintenance: Bool) -> [ProjectNewsRow] {
         rows.filter { row in
             let c = ActivitySignificance.classify(kind: row.event.kind, title: row.event.title,
-                                                  ok: row.event.ok, significance: nil)
+                                                  ok: row.event.ok, significance: row.event.significance)
             return admits(c, showMaintenance: showMaintenance)
         }
     }

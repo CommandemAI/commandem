@@ -98,12 +98,18 @@ struct ProjectNewsTaskFieldOpener {
         try await Self().perform(fixture, opening: opening, captureDir: captureDir)
     }
     private struct Anchors: Equatable {
-        let news: ReadingState
+        // Optional for the same reason `Demand.reader` is (Mission:
+        // m-6719091c, Phase B follow-up): a task-field-only scenario with
+        // no News tab ever selected has no news NSTextView to anchor at
+        // all. `fixture.newsText()` throws for that case; `anchors(_:)`
+        // below catches exactly that one Failure and treats it as "no
+        // news anchor", never silently swallowing any other error.
+        let news: ReadingState?
         let missions: [ReadingState]
         let hosts: Set<ObjectIdentifier>
     }
     private struct Demand: Equatable {
-        let reader: ObjectIdentifier
+        let reader: ObjectIdentifier?
         let calls: Int
         let polls: Int
         let displayed: String?
@@ -114,6 +120,22 @@ struct ProjectNewsTaskFieldOpener {
         .init(description: "INVALID task-field opener: " + reason)
     }
     private func demand(_ fixture: ProjectNewsMountedFixture) throws -> Demand {
+        // Mission: m-6719091c, Phase B follow-up -- News and Missions/
+        // Campaigns are mutually exclusive tabs now, so a task-field-only
+        // scenario (no news interaction at all, e.g.
+        // ProjectNewsDraftContinuityTests.testMissionTaskDraftSurvivesSelectionRoundTripIndependentOfNews)
+        // has NO reader at all. Tolerate that as a trivially-quiescent
+        // "no news" demand instead of requiring exactly one -- the
+        // original `fixture.readers.count == 1` requirement below is
+        // still correct and unchanged for every caller that DOES have an
+        // active reader (every pre-existing use of this opener).
+        if fixture.readers.isEmpty {
+            guard fixture.script.pendingCount == 0, fixture.clock.pendingCount == 0,
+                  fixture.sessions.visibleSubscriptionCount == 0 else {
+                throw invalid("no reader but news demand is not quiescent")
+            }
+            return Demand(reader: nil, calls: 0, polls: 0, displayed: nil, staged: nil, unavailable: nil)
+        }
         guard fixture.readers.count == 1, let reader = fixture.readers.first,
               reader.visible, reader.currentTask == nil, fixture.script.pendingCount == 0,
               fixture.sessions.visibleSubscriptionCount == 1, fixture.sessions.storedSessionCount == 1,
@@ -124,7 +146,8 @@ struct ProjectNewsTaskFieldOpener {
             displayed: reader.displayed?.response.snapshotId, staged: reader.staged?.response.snapshotId, unavailable: reader.unavailable)
     }
     private func anchors(_ fixture: ProjectNewsMountedFixture) throws -> Anchors {
-        Anchors(news: state(try fixture.newsText()), missions: fixture.missionTexts.map(state), hosts: hosts(in: fixture.window))
+        Anchors(news: try fixture.newsTextIfPresent().map(state), missions: fixture.missionTexts.map(state),
+                hosts: hosts(in: fixture.window))
     }
     private func editor(_ fixture: ProjectNewsMountedFixture) throws -> NSScrollView {
         var links = Set<Int>(), scrolls: [ObjectIdentifier: NSScrollView] = [:]
@@ -150,7 +173,21 @@ struct ProjectNewsTaskFieldOpener {
     }
     private func perform(_ fixture: ProjectNewsMountedFixture, opening: Opening, captureDir: URL?) async throws -> NSTextField {
         guard fixture.placement == .primary || fixture.placement == .companionFull else { throw invalid("task opening requires full editor") }
-        try await fixture.settleUntil { fixture.readers.first?.currentTask == nil && fixture.clock.pendingCount == 1 }
+        // Mission: m-6719091c, Phase B follow-up -- mirrors demand(_:)'s
+        // zero-reader tolerance below. A task-field-only scenario (no News
+        // tab ever selected, e.g.
+        // testMissionTaskDraftSurvivesSelectionRoundTripIndependentOfNews)
+        // never schedules the news reader's clock work at all, so the
+        // original unconditional `clock.pendingCount == 1` wait for that
+        // case would spin until settleUntil's own timeout -- this was
+        // missed when demand(_:) was made tolerant, and is fixed here to
+        // match it exactly. Every caller WITH an active reader keeps the
+        // original, unchanged wait.
+        try await fixture.settleUntil {
+            fixture.readers.isEmpty
+                ? fixture.clock.pendingCount == 0
+                : fixture.readers.first?.currentTask == nil && fixture.clock.pendingCount == 1
+        }
         await settle(fixture)
         let before = try anchors(fixture), expectedDemand = try demand(fixture), window = fixture.window
         let initialFrame = window.frame, root = try XCTUnwrap(window.contentView)

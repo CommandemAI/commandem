@@ -1174,6 +1174,7 @@ struct SettingsWindowView: View {
         "auto_resume_after_limit.tab.", // explicit per-tab opt-outs from automatic provider spend
         "commandem.kb.",            // keybindings (explicitly kept)
         "commandem.chatLastRead.",  // per-chat read bookmarks (state)
+        "commandem.newsLastRead.",  // per-project "since you last looked" news bookmarks (state)
         "commandem.chatLiveSession.", // live-session pins (state)
         "commandem.chatLiveSessionByProvider.", // provider-specific live-session pins
         "commandem.chatLiveSessionByPane.", // secondary-pane live-session pins

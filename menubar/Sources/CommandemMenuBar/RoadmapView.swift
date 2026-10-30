@@ -1,4 +1,5 @@
 import AppKit
+import ProjectNewsContract
 import SwiftUI
 
 /// Rejects roadmap reads that no longer belong to the selected project.
@@ -915,6 +916,12 @@ struct RoadmapGlanceView: View {
     var newsConfiguration: ProjectNewsViewConfiguration? = nil
     /// Hermetic layout persistence injection; live callers use the shared store.
     var sectionsStore: ResizableSectionsStore? = nil
+    /// A fixed, non-resizable height for the glance's compact news strip
+    /// (Mission: m-6719091c, Phase B) -- about the old split's small-pane
+    /// `defaultFraction: 0.5` result for a typical companion width, well
+    /// above `ProjectNewsAllocation.expandedFloor` so `ProjectNewsCard`
+    /// renders the real scrollable document, not the one-line summary.
+    static let compactNewsHeight: CGFloat = 160
 
     @State private var missions: [RoadmapMission] = []
     @State private var campaigns: [RoadmapCampaign] = []
@@ -1129,21 +1136,23 @@ struct RoadmapGlanceView: View {
                     .buttonStyle(.borderless)
                     .help("Hide the roadmap panel")
             }
+            // The news/roadmap ResizableSections DRAG-RESIZE split that
+            // used to live here is gone (Mission: m-6719091c, Phase B) --
+            // the drag handle and its native NSSplitView host are the thing
+            // the directive asked to remove, not Project News itself. The
+            // glance still shows a compact, FIXED-height news strip (no
+            // GeometryReader, no AppKit-hosted split -- a plain frame, so
+            // the "zero resting text machinery" cost this view's doc
+            // comment protects stays paid only when news is actually
+            // configured): the real document view with the badge/marker
+            // machinery lives exclusively in the full Roadmap tab's News
+            // tab (RoadmapView.newsPage), which has the room for it.
             if preview == nil || newsConfiguration != nil {
-                ResizableSections(id: "roadmap.glance", project: project, sections: [
-                    .init(id: "news", title: "Project news", minHeight: 101,
-                          collapsedHeight: ProjectNewsAllocation.compactHeight,
-                          defaultFraction: 0.5, collapsible: true, content: { allocation in
-                        AnyView(ProjectNewsRegion(project: project, executable: model.commandemPath,
-                            height: allocation.height, configuration: newsConfiguration, fillsViewport: true))
-                    }),
-                    .init(id: "roadmap", title: "Roadmap", minHeight: 80,
-                          defaultFraction: 0.5, collapsible: false, content: { _ in AnyView(glanceContent) })
-                ], store: sectionsStore ?? .shared, policy: .projectNews)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                glanceContent
+                ProjectNewsRegion(project: project, executable: model.commandemPath,
+                    height: Self.compactNewsHeight, configuration: newsConfiguration, fillsViewport: false)
+                    .frame(height: Self.compactNewsHeight)
             }
+            glanceContent
         }
         .padding(Space.md)
         // The manifest watcher (see RoadmapManifestWatch). Keyed on project so
@@ -1199,6 +1208,10 @@ struct RoadmapView: View {
     // (the live default) falls through to .missions, matching a project with
     // no remembered choice and the stock global default.
     var previewTab: RoadmapTab? = nil
+    // Preview-only: a fixed News-tab badge count, bypassing the live CLI
+    // refresh (refreshNewsBadge) so a snapshot is deterministic. nil (the
+    // live default) shows no badge until the first real refresh completes.
+    var previewNewsUnreadCount: Int? = nil
     // The pane storage key this Roadmap answers Cmd+F for (owner request,
     // 2026-10-10: "make sure the roadmap is searchable too"). Cmd+F follows
     // the pane you last clicked (FindShortcutController), so a primary
@@ -1219,6 +1232,14 @@ struct RoadmapView: View {
     @State private var showAllMissions = false
     @State private var showingPlanningSync = false
 
+    // The News tab's "unread" badge count (Mission: m-6719091c). Populated
+    // by refreshNewsBadge() -- a lightweight, STANDALONE `activity --news-
+    // json` fetch, deliberately independent of ProjectNewsRegion's own
+    // mount/visibility-scoped reader -- so the count stays current while
+    // Missions or Campaigns is the active tab, not only after News has
+    // already been opened once. See refreshNewsBadge's own doc comment for
+    // why a second, separate fetch was the pragmatic choice here.
+    @State private var newsUnreadCount = 0
     @State private var missions: [RoadmapMission] = []
     /// Runtime switch for the equatable-sections A/B.
     ///
@@ -1532,23 +1553,17 @@ struct RoadmapView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            if preview == nil || newsConfiguration != nil {
-                ResizableSections(id: "roadmap.full", project: project, sections: [
-                    .init(id: "news", title: "Project news", minHeight: 101 + 2 * Space.xs,
-                          collapsedHeight: ProjectNewsAllocation.compactHeight,
-                          defaultFraction: 0.5, collapsible: true, content: { allocation in
-                        AnyView(ProjectNewsRegion(project: project, executable: model.commandemPath,
-                            height: max(0, allocation.height - 2 * Space.xs),
-                            configuration: newsConfiguration, fillsViewport: true)
-                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs))
-                    }),
-                    .init(id: "roadmap", title: "Roadmap", minHeight: 80,
-                          defaultFraction: 0.5, collapsible: false, content: { _ in AnyView(content) })
-                ], store: sectionsStore ?? .shared, policy: .projectNews)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                content
-            }
+            // The news/roadmap ResizableSections split that used to live
+            // here is GONE (Mission: m-6719091c, Phase B): News is now the
+            // third top-level tab (see `content`'s switch over
+            // `selectedTab`), so the roadmap gets the FULL pane regardless
+            // of which tab is active, rather than being squeezed into half
+            // the height by a draggable news divider. The divider's own
+            // continuity tests (ResizableSectionsAdoptionTests.swift,
+            // ResizableSectionsDragReleaseTests.swift) were retired for the
+            // same reason -- there is no longer a "roadmap.full"/
+            // "roadmap.glance" native split to drag.
+            content
         }
         // The manifest watcher (see RoadmapManifestWatch), and the chat
         // reference mailbox.
@@ -1579,6 +1594,9 @@ struct RoadmapView: View {
                     vs.roadmapFocus = nil       // consume: fire once, not per tick
                     focus(ref)
                 }
+                // News badge refresh (Mission: m-6719091c) piggybacks on
+                // this existing tick rather than adding a second timer.
+                await refreshNewsBadge()
                 let now = RoadmapManifestWatch.modified(project: project, model: model)
                 guard let now, now != manifestStamp else { continue }
                 manifestStamp = now
@@ -1596,6 +1614,16 @@ struct RoadmapView: View {
                 localCommentCounts.counts[target.countKey] = count
                 dataGen &+= 1
             }
+        }
+        // Fixture-only reactivity (Mission: m-6719091c, Phase B): a real
+        // call site never mutates `previewTab` after construction (it's a
+        // one-shot snapshot seam), so this never fires outside tests. A
+        // mounted-lifecycle test fixture simulating a tab switch has no
+        // other seam to reach `selectedTab` -- SwiftUI gives external
+        // callers no Binding into a view's own @State.
+        .onChange(of: previewTab) { _, newValue in
+            guard preview != nil else { return }
+            selectTab(newValue ?? .missions)
         }
         .task(id: project) {
             let request = beginProject(project)
@@ -1619,6 +1647,11 @@ struct RoadmapView: View {
             // carry over from the previous project (what .id gave for free).
             await reload(useCache: true, request: request)
             await reloadLocalCommentCounts()
+            // An initial badge fetch on project load, so it reflects reality
+            // immediately rather than waiting for the manifest-watch loop's
+            // first tick (RoadmapManifestWatch.interval, which can be tens
+            // of seconds).
+            await refreshNewsBadge()
         }
     }
 
@@ -1713,7 +1746,9 @@ struct RoadmapView: View {
             // branches of this same `content` already carried it; the one
             // branch with something expensive to measure was the one branch
             // missing it.
-            if Self.expandScrollForTesting {
+            if selectedTab == .news {
+                newsPage
+            } else if Self.expandScrollForTesting {
                 ScrollViewReader { proxy in
                 ScrollView { body_ }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1723,6 +1758,89 @@ struct RoadmapView: View {
                 ScrollView { body_ }
             }
         }
+    }
+
+    /// The shared header every tab renders: a load-error banner, the pulse
+    /// strip, the next-action banner, the health strip, the suggestion
+    /// panel, and the Missions | Campaigns | News tab bar itself. Extracted
+    /// out of `body_` (Mission: m-6719091c) so `newsPage` below can share it
+    /// byte-for-byte without duplicating -- and without pulling News through
+    /// `body_`'s ScrollView, which is the one thing that must NOT happen
+    /// (see `newsPage`'s own doc comment).
+    @ViewBuilder private var summaryAndTabBar: some View {
+        if let loadError {
+            Label(loadError, systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .padding(.horizontal, Space.sm)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
+        }
+        // The PM read of the page, above everything: in flight / queued /
+        // at risk / shipped, and one sentence when something needs saying.
+        // It sits ABOVE the suggested next action on purpose -- "what
+        // should I do next" is only answerable once you know what is
+        // already open.
+        // Also memoized: compute() walks every mission and campaign, and it
+        // ran on every body evaluation for a number that changes only when
+        // the roadmap does.
+        if Self.section("pulse") {
+            // CLICKABLE STATS (owner: "why can't each stat be clicked and
+            // jump to the associated section"). The strip was already
+            // built with an onFilter hook and nothing ever passed one, so
+            // four obvious affordances sat inert. Each stat now scrolls to
+            // the first mission of that status, or to the section that holds
+            // it. NOTE the strip is Equatable on `pulse` alone, which is
+            // what makes passing a fresh closure here safe -- the closure
+            // is excluded from == by design (a capturing closure would
+            // make equality always false and the conformance decorative).
+            Self.maybeEquatable(
+                RoadmapPulseStrip(pulse: Self.memoPulse(missions: missions,
+                                                        campaigns: campaigns),
+                                  onFilter: { key in jump(to: key) }))
+        }
+        if Self.section("banner") { nextActionBanner }
+        if Self.section("health"), let health { healthStrip(health) }
+        if Self.section("suggest") { suggestionPanel }
+        if Self.section("tabs") { roadmapTabBar }
+    }
+
+    /// The News tab's page (Mission: m-6719091c, Phase B). Deliberately NOT
+    /// routed through `body_`/its ScrollView: ProjectNewsRegion's document
+    /// is backed by a REAL AppKit NSScrollView with its own internal
+    /// scroller (ProjectNewsDocumentView), and it wants a FLEXIBLE last-
+    /// child height (`fillsViewport: true`) to fill whatever the tab gets.
+    /// A SwiftUI ScrollView's content must report an INTRINSIC height to be
+    /// scrollable at all -- `.frame(maxHeight: .infinity)` inside one is an
+    /// ill-posed layout question, exactly the class of ambiguous-height
+    /// recursion this file's render-doctrine comments already catalog at
+    /// length for the Missions/Campaigns path. A plain, non-scrolling
+    /// VStack with one flexible last child is the correct shape instead;
+    /// News owns the whole remaining pane height, with its own independent
+    /// AppKit scroller underneath (the "a scrolled region renders as a
+    /// document, never a stack of composed rows" doctrine, applied to the
+    /// CONTAINER this time, not just the content).
+    @ViewBuilder private var newsPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Space.sm) { summaryAndTabBar }
+                .padding(14)
+            if Self.section("news") {
+                ProjectNewsRegion(project: project, executable: model.commandemPath,
+                    // A generous fixed hint, not a live measurement: this
+                    // comfortably exceeds ProjectNewsCard.chromeHeight (66)
+                    // + ProjectNewsSessions.newsRowLimit (20) *
+                    // ProjectNewsCard.rowHeight (32) = 706, so `maxRows`
+                    // always saturates to the real cap regardless of the
+                    // tab's actual on-screen height -- `fillsViewport: true`
+                    // below is what actually sizes the FRAME; this value
+                    // only sizes the row BUDGET requested from the reader.
+                    height: 900, configuration: newsConfiguration, fillsViewport: true)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var noManifestView: some View {
@@ -1750,49 +1868,15 @@ struct RoadmapView: View {
         // container is not a bound unless the whole chain above it is lazy
         // too. Check the ancestors, not just the list.
         Self.bodyStack {
-            if let loadError {
-                Label(loadError, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, Space.sm)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
-            }
-            // The PM read of the page, above everything: in flight / queued /
-            // at risk / shipped, and one sentence when something needs saying.
-            // It sits ABOVE the suggested next action on purpose -- "what
-            // should I do next" is only answerable once you know what is
-            // already open.
-            // Also memoized: compute() walks every mission and campaign, and it
-            // ran on every body evaluation for a number that changes only when
-            // the roadmap does.
-            if Self.section("pulse") {
-                // CLICKABLE STATS (owner: "why can't each stat be clicked and
-                // jump to the associated section"). The strip was already
-                // built with an onFilter hook and nothing ever passed one, so
-                // four obvious affordances sat inert. Each stat now scrolls to
-                // the first mission of that status, or to the section that holds
-                // it. NOTE the strip is Equatable on `pulse` alone, which is
-                // what makes passing a fresh closure here safe -- the closure
-                // is excluded from == by design (a capturing closure would
-                // make equality always false and the conformance decorative).
-                Self.maybeEquatable(
-                    RoadmapPulseStrip(pulse: Self.memoPulse(missions: missions,
-                                                            campaigns: campaigns),
-                                      onFilter: { key in jump(to: key) }))
-            }
-            if Self.section("banner") { nextActionBanner }
-            if Self.section("health"), let health { healthStrip(health) }
-            if Self.section("suggest") { suggestionPanel }
-            // Missions | Campaigns top-level tab (owner, 2026-10-29). Pulse/
-            // banner/health/suggest above stay shared across both tabs (they
-            // summarize the whole roadmap, not one half of it); everything
-            // below is tab-scoped. A plain if/else, not a switch over
-            // CaseIterable -- RoadmapTab has exactly two cases today and a
-            // third (News) is a separate lane's follow-up, landing beside the
-            // ResizableSections "news" split this pane does not own.
-            if Self.section("tabs") { roadmapTabBar }
+            summaryAndTabBar
+            // Missions | Campaigns tab-scoped content. A plain if/else, not a
+            // switch over CaseIterable: News (Mission: m-6719091c) bypasses
+            // body_ entirely -- see `newsPage` and `content`'s own dispatch
+            // -- because its document wants a flexible-height last child,
+            // which is structurally wrong inside THIS function's ScrollView
+            // (a ScrollView's content must report an intrinsic height; see
+            // newsPage's doc comment). body_ therefore only ever renders
+            // for .missions/.campaigns, so two branches remain correct here.
             if selectedTab == .campaigns {
                 if Self.section("campaigns") { campaignsSection.id(Self.campaignsAnchor) }
             } else {
@@ -1860,20 +1944,30 @@ struct RoadmapView: View {
         }
     }
 
-    /// The Missions | Campaigns segmented switch (BoardPaneView's
+    /// The badge count for one tab's label -- only News ever carries one
+    /// today (Mission: m-6719091c). previewNewsUnreadCount overrides the
+    /// live-refreshed newsUnreadCount when set, so a snapshot is
+    /// deterministic regardless of ambient CLI/UserDefaults state.
+    private func badgeCount(for tab: RoadmapTab) -> Int {
+        guard tab == .news else { return 0 }
+        return previewNewsUnreadCount ?? newsUnreadCount
+    }
+
+    /// The Missions | Campaigns | News segmented switch (BoardPaneView's
     /// Messages/History picker is the precedent for this shape: a labelsHidden
     /// segmented Picker, bound-width so it doesn't stretch across the pane).
     private var roadmapTabBar: some View {
         HStack {
             Picker("Roadmap tab", selection: Binding(get: { selectedTab }, set: { selectTab($0) })) {
                 ForEach(RoadmapTab.allCases) { tab in
-                    Text(tab.label).tag(tab)
+                    let badge = badgeCount(for: tab)
+                    Text(badge > 0 ? "\(tab.label) \(badge)" : tab.label).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 260)
-            .accessibilityLabel("Roadmap tab: Missions or Campaigns")
+            .frame(maxWidth: 320)
+            .accessibilityLabel("Roadmap tab: Missions, Campaigns, or News")
             Spacer()
         }
     }
@@ -4058,6 +4152,32 @@ struct RoadmapView: View {
         await CommandemExec.capture(commandemPath: model.commandemPath, args)
     }
 
+    /// Refreshes the News tab's badge count (Mission: m-6719091c). A
+    /// SEPARATE, standalone `activity --news-json` fetch -- deliberately
+    /// NOT reusing ProjectNewsRegion's own ProjectNewsReader/
+    /// ProjectNewsSessions pipeline, whose mount is scoped to the News tab
+    /// actually being visible (ProjectNewsVisibilityProbe) and whose
+    /// session pool is small and reclaimed when nothing holds it
+    /// (ProjectNewsSessions.maximumSessions). The badge's whole point is to
+    /// stay current while Missions or Campaigns is the active tab, i.e.
+    /// precisely when that reader would be unmounted/evicted -- so it needs
+    /// its own lightweight poll rather than depending on a reader this view
+    /// doesn't keep alive. Piggybacks on the EXISTING manifest-watch tick
+    /// cadence (RoadmapManifestWatch.interval) rather than adding a second
+    /// timer loop.
+    private func refreshNewsBadge() async {
+        guard preview == nil else { return }
+        let r = await run(["activity", project, "--news-json", "--limit", "\(ProjectNewsSessions.newsRowLimit)"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(ProjectNewsResponse.self, from: data)
+        else { return }
+        let rows = (decoded.events ?? []).enumerated().map {
+            ProjectNewsRow(id: .init(snapshot: decoded.snapshotId, index: $0.offset), event: $0.element)
+        }
+        let count = ProjectNewsBadge.unreadCount(rows, since: ProjectNewsLastRead.get(project))
+        if count != newsUnreadCount { newsUnreadCount = count }
+    }
+
     private func reload(useCache: Bool = false,
                         request initialRequest: RoadmapLoadFence.Request? = nil) async {
         let request: RoadmapLoadFence.Request
@@ -4204,6 +4324,11 @@ struct RoadmapView: View {
         sortMode = RoadmapSortPrefs.get(project)
         selectedTab = RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapTabByProjectRaw,
                                               defaultRaw: roadmapDefaultTabRaw)
+        // Landing directly on News (a remembered per-project/global choice)
+        // counts as viewing it, same as an explicit tap -- see selectTab's
+        // own doc comment for why THIS assignment is the one exception to
+        // "only selectTab writes the marker."
+        if selectedTab == .news { ProjectNewsLastRead.markViewed(project) }
         dataGen &+= 1
         return request
     }
@@ -4214,10 +4339,22 @@ struct RoadmapView: View {
     /// value beginProject just loaded) never writes. This is the one write
     /// path for roadmapTabByProjectRaw; beginProject's own assignment above
     /// goes straight to `selectedTab`, never through here.
+    ///
+    /// Switching TO News also marks it viewed (Mission: m-6719091c) --
+    /// written only on this explicit action or beginProject's own initial
+    /// resolution, never on render (CLAUDE.md: a per-message/per-render
+    /// preference write is the exact chatLastRead incident this pattern
+    /// exists to avoid). The optimistic `newsUnreadCount = 0` keeps the tab
+    /// label's badge from flashing a stale count for one frame while the
+    /// next background refresh catches up.
     private func selectTab(_ tab: RoadmapTab) {
         guard tab != selectedTab else { return }
         selectedTab = tab
         roadmapTabByProjectRaw = RoadmapTabPrefs.updating(roadmapTabByProjectRaw, project: project, tab: tab)
+        if tab == .news {
+            ProjectNewsLastRead.markViewed(project)
+            newsUnreadCount = 0
+        }
     }
 
     /// Jumps to the Missions tab (switching if needed) and filters its list
