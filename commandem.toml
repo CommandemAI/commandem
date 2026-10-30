@@ -24726,6 +24726,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-f346ba34"
     title = "Instrument content-free mailbox lock acquisition wait and hold duration before changing contention policy"
+    done = true
 
   [[mission.task]]
     id = "t-93a79b01"
@@ -24736,6 +24737,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-e21fc2ab"
     title = "Preregister and qualify native mailbox lock observation baseline on unchanged production (trace disabled/enabled, private store)"
     done = true
+
+  [[mission.task]]
+    id = "t-90e77483"
+    title = "Attribute real mailbox long holds from deliberately enabled content-free observations before further policy changes"
 
   [[mission.comment]]
     text = "2026-10-29: repeated named-mailbox busy reports require measurement first. Isolated timing unit records closed operation/store categories, self PID and wait/hold observations only. Source shows deferred release encloses usage I/O and nested locks; actual incident holder and cause remain unknown. Retry, receipt and delivery behavior remain unchanged."
@@ -24772,6 +24777,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 mailbox instrumentation checkpoint on clean fd90e5bb: unchanged-production native baseline, focused/direct observation controls and existing affected methods qualified. Current full completed5367=5231PASS134SKIP2failedmethods; all65 required methods, including repaired9, PASS. Actual134 skips independently matched unchanged source/reason anchors and remain SKIP. Separate genuine Swift-building discriminator1RUN1PASS; coordinator explicitly accepted only the mailbox component with exact coordinator-convicted DocMemo product regression (2cb removed the memoized Campaigns document, leaving three rather than the intended four sites) and injected-canary-exposure residuals retained, not a full-suite waiver. Current ordinary Release/control/artifact gate accepted via evidence/codex-mailbox-lock-timing-20261029/native-current-release-run-r5/RELEASE_RESULT.json SHA513cfe729fed5a8ad9371019a77c603b835b950b8640e22a67828d9c987acbb6 and independent evidence/codex-mailbox-lock-timing-20261029/native-current-release-run-r5/INDEPENDENT_ACTUAL_GRADE.json SHA398f9210dac8af500ebde72ba9659d56c8515ebaa0f2c7ea74f2c8318b8d291c. Baseline and native qualification child tasks are done; integration/installed delivery and t-f346ba34 remain pending. Historical owner longholder/cause remains UNKNOWN; no owner mailbox sampled or reliability improvement claimed. All prior negatives remain recorded."
     at = "2026-10-30T01:40:09Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 local delivery: one ordinary combined canonical land reached 9386056de; its standard hook installed one native ARM64 CLI and one automatic App worker finished exit 0 in 368s. Independent actual artifact review 414b81ec verifies exact 132-entry installed/producer bundle maps and modes, persistent App requirement, ARM64/helpers, native CLI full revision 9386056de, installed DEBUG namespace absence, preserved guides/index and observed owner ps birth/path endpoints. Canonical verify-install remains FAIL2 against the old primary packaged cache; no cache repair, universal install or owner relaunch. Current full remains failed with the exact coordinator-owned DocMemo Campaigns document regression and unchanged injected-canary residual; component-only acceptance and actual current Release remain distinct. Instrumentation/baseline/native children are complete. Real historical longholder and reliability improvement remain UNKNOWN; no owner mailbox sampled. Ordinary full-Go push and final remote/resource closure are still pending. Evidence: codex-mailbox-lock-timing-20261029/delivery-verification-r2."
+    at = "2026-10-30T02:12:08Z"
 
 [[mission]]
   id = "m-ed49b27a"
