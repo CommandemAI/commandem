@@ -25273,4 +25273,23 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-30 read-only recovery reviews complete on main069749f39; review completion is not feature or native acceptance. History m-2c4badaa has no additional source-supported defect; new step-condensing remains a3c7c071-owned. Operation native routing editing remains pending t-ed715462; theme visual/repaint qualification remains under its three existing tasks. Notices have landed lifecycle, live single-row and fixture evidence; parent t-0b81e5d7 reconciliation and hook t-6595a816 remain separate and unchanged. No duplicate feature tasks or foreign Mission changes. Quickscrollguard normally removed after fresh clean-including-ignored, zero-unique-commit, ancestor and no-cwd-holder checks; no force/cache deletion. Original report9dbc full-Go gate natural0/710.657s, docs/freshness/normal hooks and independent raw/source review PASS; this metadata successor requires its own final qualification. Broad replay m-5acdfaac remains OPEN and no native/menu/input/replay action was performed. Evidence codex-finishup-reconcile-20261030."
     at = "2026-10-30T14:45:33Z"
 
+[[mission]]
+  id = "m-af48ab73"
+  title = "Repair the retired Approvals widget link in the feature reference index"
+  status = "done"
+  note = "Trigger: site checker reports a missing widget-approvals fragment after the standalone Home widget was removed. Untouched-source baseline names exactly that missing target while Inbox and current16-widget registry/coverage remain healthy. Remove only the stale index row and count, prove exact identity delta, refresh its reviewed hash and run existing bounded site/E2E gates; no product source or delivery claim. Evidence codex-site-widget-link-20261030/PREREGISTRATION.md and baseline-result.json."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-a25aaefd"
+    title = "Qualify the exact retired widget identity removal and existing source/dist reference gates"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-10-30 SOURCE_READY only on base52764486b: preregistered untouched-source check produced exactly the retired Approvals fragment RED, with Inbox and current16-widget registry/coverage healthy. Removed only that stale index row and17-to16 label. Existing Go extractor/digest proves559-to558 identities, exactly Approvals removed and all remaining tuples/order identical; only its two expected constants changed. Authored and fresh dist local references pass,16 widgets and Inbox retained; opposed missing-target control still rejects. make site-verify natural0/85.864s (74+16+8 Python controls, package/freshness gates); focused normal TestSiteReference natural0/27.077s,7PASS0FAIL1explicit OfflineBrowserSKIP, including unchanged CLI and four identity rejection controls. Only reference.html own docs SHA refreshed; no app/coverage/parser changes. Evidence codex-site-widget-link-20261030. No browser/native/paid/full-Go/commit/land/push; root independent review, lowpri-first rebase and integration remain pending; Mission stays now."
+    at = "2026-10-30T15:22:55Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 bounded source unit complete after root independent source review: exact retired Approvals row removal matches current16-widget registry; only own reference hash and reviewed identity count/digest changed. Baseline fragmentRED/Inboxhealthy, exact tuple-retention proof, authored/fresh-dist checks, site74+16+8/package/freshness and focused7PASS0FAIL1explicit browserSKIP remain accepted. Root authorizes normal commit of exactly four paths; no installer, browser/native/paid/full-Go, rebase/land/push by this lane. This closes source repair only; root fresh rebase after lowpri, final site/full-Go qualification and land remain pending. Original SOURCE_READY evidence retained."
+    at = "2026-10-30T15:25:17Z"
 # <<< commandem roadmap <<<
