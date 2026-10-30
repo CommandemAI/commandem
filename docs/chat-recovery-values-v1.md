@@ -1,6 +1,6 @@
 ---
 mission_id: m-60289f3a
-source_commit: 4353bc6cc8a0beb154e76497fe66b811f51f7a17
+source_commit: d498bdf91969e3333f2a7a7583ac1c21e4b1a4ee
 ---
 
 # Inactive recovery value schema
@@ -33,3 +33,5 @@ Local receipts are under the Commandem orchestration evidence root, `codex-chat-
 The implementing commit rebased onto corrected base `c6b9e3000` as `e8c1b9ba`; all nine Swift source/test files retained their exact reviewed bytes. The later metadata-only union `a7e780f0` retained those same nine files and produced implementing commit `516d2012`. A subsequent private rebase onto `557c9a196`, with the separate quick-actions guard correction first in the branch, produced implementing commit `4353bc6c`. The current-base full suite, Release build and canonical delivery are still pending. Live capture effects and runtime-effect counters were not measured by these pure value controls.
 
 These value controls do not measure live capture effects, durable CAS or lease fencing. Complete capture/reducer mapping, same-offset/zero checkpoint commits, all six command writers, restore-before-adoption and a discriminating private Swift-to-Go continuity sample remain required. The parent recovery tasks stay open and adoption stays off. No owner application restart or paid provider canary is part of this unit.
+
+The final dependency union adopts condensing base `e3529c042` on top of the canary guard. The inactive implementation is now `d498bdf9`; all nine reviewed Swift source/test files retain their exact bytes. This source adoption does not accept a new full run, Release artifact or installed application.
