@@ -18983,6 +18983,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-80247506"
     title = "Validate and deliver inactive recovery value schema without enabling capture or adoption"
 
+  [[mission.task]]
+    id = "t-32ca8987"
+    title = "Resolve the eight full-suite animation failures with quiet-machine and suite-state evidence; keep assertions intact"
+
+  [[mission.task]]
+    id = "t-c5dec893"
+    title = "Repair seedOwnedSession fixture path encoding and qualify nudge tests under adjacent-punctuation TMP"
+
   [[mission.comment]]
     text = "Owner decision (2026-10-13): keep chats alive across a forced restart -- adopt on relaunch is the goal. Landing in two pieces per the owner's own scoping: (1) this mission's original ask -- an exact-current-owner selector in recoverFromFreeze, replacing the blind pkill -f 'commandem chat' with ChatProcessLedger.reapOwnChatProxies() (owner PID+start match, re-verified alive, signalled individually by pid, never by command-name) -- landing now; (2) the actual reconnect/adoption protocol (proxy survives its owner's death reachable over a new durable socket, buffers/replays since last offset, a revised launch reconciler hands a live proxy to the new instance instead of killing it) is NOT built in this pass -- see docs/design-chat-proxy-adoption.md for the full requirements list, written from source (CommandemChat.swift's Pipe()-based stdio transport, internal/agents/chatperm.go's one-shot approval-only socket precedent). Real-subprocess tests (ChatProcessLedgerTests, mirroring testForceQuitSimulationMarksTheExactTabInterrupted) prove the owner-scoped reap kills only this instance's own proxies, never a foreign app/CLI session's. Coordinated with codex@967f89cf before touching RenderWatch.swift; landing after/rebased onto claude-relaunch's sampling-budget patch per the file-overlap note."
     at = "2026-10-13T04:20:28Z"
@@ -19109,6 +19117,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 source adoption only: normal private rebases through069749f39 onto fixed52764486b preserve all10 owned Swift bytes/modes, the first fixed-height QuickActions guard and all new-main foreign Mission fields; implementation a53ff9c654d7b003f15e2a5e18b1bc3684c66e3f. Owner Metal repair lifted native hold. The approved fixed9 interleaved A557c/B e352/C75a8 discriminator completed all72 selected method terminals PASS, native processes natural0; independent1f17ac2c retains original outer wait UNKNOWN. Preregistered INCONCLUSIVE: no flake/environment/timing cause or batch verdict; earlier full19assertions/8methods/134skips remains FAILED. No quarantine or source fix inferred. Fresh fullSwift/Release/fullGo on finalcleanQ and canonical delivery pending. Values inactive, adoption defaultOFF, parent recovery/consumer tasks OPEN; no install/push/restart or paid canary."
     at = "2026-10-30T14:59:31Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 OPEN animation investigation. Corrected Qca56 full Swift native exit1:5437 methods,134 skips,19 assertions in the same eight methods as unmodified main527 full exit1:5399 methods,134 skips,20 assertions (baseline additionally fails NestedScrollGuard; candidate guard passes). Exact assertions, numeric values, source lines and multiplicities match for all19 candidate failures. Nine interleaved isolated A/B/C trials passed72/72 selected methods but remain INCONCLUSIVE. Baseline load70.167 to14.475 on16 cores; canonical quiet preflight refused at17.49/16=109%; no causal pre-existing/flake conviction and NO quarantine. Candidate suite-state mechanism: full run includes global TestWindowAnimationGuard and NSApp.finishLaunching primer, exact-eight runs exclude both; cause UNKNOWN. Coordinator97 accepted explicit no-new-failures comparison admission only, raw full exits stay1. Quiet-machine confirmation remains opportunistic below35% load/core. Evidence: codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/{final-recovery-full-runner-r2,unmodified-main527-full-baseline-r1,scroll-anchor-discriminator-r2,coordinator-no-new-failures-acceptance-r1}. Default recovery OFF; no paid provider or owner restart."
+    at = "2026-10-30T16:25:27Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 deferred fixture repair only; owner transferred implementation to peer codex24. Original fullGo failed12 roots because two separately convicted runner conflicts: global COMMANDEM_CLAUDE_BIN=false overrides path fixtures, and adjacent punctuation in TMP exposes seedOwnedSession helper encoding. Opposed24 controls: Path2 RED->2 GREEN changing only Claude override; Nudge10 RED->10 GREEN changing only TMP aliases. Helper nudge_outcome_test.go regex [^A-Za-z0-9]+ collapses punctuation runs; production claude.EncodePath uses [^A-Za-z0-9] per character. Corrected runner fullGo on unchanged Qca56 passed196 packages,53 cached, natural0/682.816s. Evidence: codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/final-recovery-go-context-controls-r1/ROOT_INDEPENDENT_ACTUAL_REVIEW.json sha130e82a9c327dbc0ae050826e45f6520f77aebb8c9add7063c5eadab3c543e81. Future fixture fix preserves ownership assertions and validates both path classes; no fixture edit in recovery unit."
+    at = "2026-10-30T16:25:28Z"
 
 [[mission]]
   id = "m-ad8c4e8e"
