@@ -75,6 +75,8 @@ func init() {
 		result = bridgeRoleHost(ctx, root)
 	case "owner-a", "owner-b":
 		result = bridgeRoleOwner(ctx, root, role)
+	case "consumer-attach-a", "consumer-attach-b", "consumer-attach-invalid":
+		result = bridgeRoleConsumerAttach(ctx, root, role)
 	case "cursor-attach-a", "cursor-attach-b":
 		result = bridgeRoleCursorAttach(ctx, root, role)
 	case "stdio-owner", "pipe-owner":
