@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -101,6 +102,78 @@ func GeminiStatus(profileHome string) StatusEvidence {
 		configured = true
 		status.Method = method
 	}
+	return status
+}
+
+// grokAuthFileName is the credential cache Grok stores at the resolved home,
+// per its own user guide ("Credential storage",
+// ~/.grok/docs/user-guide/02-authentication.md): "Grok stores credentials
+// in ~/.grok/auth.json and reuses them across sessions... Tokens in
+// ~/.grok/auth.json ... are written with owner-only permissions (0600 on
+// Unix)." GrokStatus below checks only this path's EXISTENCE and MTIME --
+// it never opens or reads the file's contents, so a cached-but-expired
+// token still reads as "signed in" (an honest, disclosed limit: existence
+// proves a credential was minted at some point, not that it is still
+// valid).
+const grokAuthFileName = "auth.json"
+
+// GrokStatus reports whether grok's own documented credential-cache file
+// exists at the resolved home. The installed CLI (verified against 1.0.62's
+// --help, `doctor --json`, and `inspect --json`) exposes no status/whoami
+// subcommand: `doctor` reports terminal/clipboard/color/input support and
+// `inspect` reports project/permission/MCP configuration -- neither names a
+// logged-in/out field, and `usage`/`sessions` need a session id or started
+// session rather than reporting account state. So a stat of the documented
+// credential path is the most reliable non-secret signal available without
+// starting one. profileHome is the resolved GROK_HOME (see
+// Profile.RuntimeHome); an empty value falls back to the ambient GROK_HOME
+// environment variable, then grok's own documented default (~/.grok,
+// user-guide/05-configuration.md) -- the same resolution grok itself
+// performs, so the check matches whatever `grok login` would actually
+// touch. No CLI is run and no network call is made.
+func GrokStatus(profileHome string) StatusEvidence {
+	status := StatusEvidence{BillingKind: "unknown", Evidence: "no_status_command"}
+	home := strings.TrimSpace(profileHome)
+	if home == "" {
+		if env := strings.TrimSpace(os.Getenv("GROK_HOME")); env != "" {
+			home = env
+		} else {
+			h, err := os.UserHomeDir()
+			if err != nil {
+				return status
+			}
+			home = filepath.Join(h, ".grok")
+		}
+	}
+	if !filepath.IsAbs(home) {
+		return status
+	}
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		if os.IsNotExist(err) {
+			loggedOut := false
+			status.LoggedIn, status.Evidence = &loggedOut, "home_directory_absent"
+		}
+		return status
+	}
+	defer root.Close()
+	info, err := root.Lstat(grokAuthFileName)
+	if err != nil {
+		if os.IsNotExist(err) {
+			loggedOut := false
+			status.LoggedIn, status.Evidence = &loggedOut, "auth_json_absent"
+		}
+		return status
+	}
+	if !info.Mode().IsRegular() {
+		// A symlink or other non-regular entry at the documented path is
+		// ambiguous, never guessed as signed in.
+		return status
+	}
+	loggedIn := true
+	status.LoggedIn = &loggedIn
+	status.Method = "credential_file"
+	status.Evidence = "auth_json_mtime:" + info.ModTime().UTC().Format(time.RFC3339)
 	return status
 }
 

@@ -40,6 +40,7 @@ func TestProviderSignInNativeCommands(t *testing.T) {
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("GEMINI_CLI_HOME", "")
+	t.Setenv("GROK_HOME", "")
 	bin := filepath.Join(t.TempDir(), "provider ' cli")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -49,6 +50,11 @@ func TestProviderSignInNativeCommands(t *testing.T) {
 		{"codex", "COMMANDEM_CODEX_BIN", " 'login'"},
 		{"gemini", "COMMANDEM_GEMINI_BIN", ""},
 		{"antigravity", "COMMANDEM_ANTIGRAVITY_BIN", ""},
+		// EXPERIMENTAL: grok has no inherited default root, so with GROK_HOME
+		// unset (and no profileHome passed -- ProviderSignInCommand, not
+		// -At), the "env GROK_HOME=..." prefix is correctly absent -- grok
+		// uses its own native ~/.grok state untouched.
+		{"grok", "COMMANDEM_GROK_BIN", " 'login'"},
 	} {
 		t.Setenv(tc.env, bin)
 		got, err := ProviderSignInCommand(tc.provider)
@@ -70,6 +76,36 @@ func TestProviderSignInPreservesProfile(t *testing.T) {
 	t.Setenv("CODEX_HOME", "/tmp/profile with ' quote")
 	got, err := ProviderSignInCommand("codex")
 	want := "env " + shellQuote("CODEX_HOME=/tmp/profile with ' quote") + " " + shellQuote(bin) + " 'login'"
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+}
+
+// EXPERIMENTAL: grok's sign-in profile key (GROK_HOME) is preserved the same
+// way codex's (CODEX_HOME) is above -- an explicit profileHome (the -At
+// variant) always wins, an ambient GROK_HOME is used only when no explicit
+// one is passed, and with neither set the "env ..." prefix is correctly
+// absent (grok's own native ~/.grok default, untouched).
+func TestGrokSignInPreservesProfile(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "grok")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GROK_BIN", bin)
+	t.Setenv("GROK_HOME", "/tmp/profile with ' quote")
+	got, err := ProviderSignInCommand("grok")
+	want := "env " + shellQuote("GROK_HOME=/tmp/profile with ' quote") + " " + shellQuote(bin) + " 'login'"
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	got, err = ProviderSignInCommandAt("grok", "/explicit-owned-root")
+	want = "env " + shellQuote("GROK_HOME=/explicit-owned-root") + " " + shellQuote(bin) + " 'login'"
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	t.Setenv("GROK_HOME", "")
+	got, err = ProviderSignInCommand("grok")
+	want = shellQuote(bin) + " 'login'"
 	if err != nil || got != want {
 		t.Fatal(got, err)
 	}
