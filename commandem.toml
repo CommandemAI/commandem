@@ -18982,6 +18982,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-80247506"
     title = "Validate and deliver inactive recovery value schema without enabling capture or adoption"
+    done = true
 
   [[mission.task]]
     id = "t-32ca8987"
@@ -19126,6 +19127,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 fixture-first private source adoption after actual peer land4b3bd979f0e07ef0f9e40a2b0744ca4196ae3563 and normal CLI-only install closure. Normal own rebase preserves all10 Swift bytes/modes, separate Quick guard first, and implementation8f234d4fa. Reconciled exact delegated t-c5dec893 DONE once (removed only duplicate own pending row); t-32ca8987 animation OPEN/noquarantine and t-80247506 delivery pending. Newmain nudge fixture and all foreign Missions preserved. Earlier Qaea2 Go natural0/606.661s196packages(52cached), site74+16+8/reference/freshnessPASS, Debugbuild0/145.202s and00krender0/250.530s with actual4section visualPASS remain earlier-Q facts only. Old527 ancestor native-input reuse refused because complete runtime-input closure unproven. Coordinator97 orders fresh actual fixture-base/candidate full native arms back-to-back with load; fresh unionGo/docs/Release beforeland. No nativepair/install/push/relaunch ran in this metadata step. Values inactive/defaultOFF, parentrecoverytasks OPEN."
     at = "2026-10-30T17:04:29Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 delivered inactive values at 0c269d56c25d273ba9f0b0a660e3838a2741bd4d. Ordinary candidate full native exit0:5437 tests,134 skips,0 failures; exact eight animation methods all PASS. Back-to-back unmodified B4b full native exit1:5399 tests,134 skips,20 assertions incl same8 plus NestedScrollGuard. Loads B24.8628->9.9868 and Q12.27->10.52 on16cores; pair raw evidence orchestration/evidence/codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/final-fixture-recovery-full-cohort-r1. Earlier isolated72/72PASS retained. t-32ca8987 remains OPEN: cause UNKNOWN/load or order, no quarantine/no extra run; quiet confirmation opportunistic only below35pct/core. Full Go0/658.5945s,docs0,current Release0/319.71s,00k render0 and exact guard11PASS. ONE normal Appworker exit0 footer/429s installed fullQ0c,132bundle entries match clean producer,persistent codesign+architecture+DEBUGabsence+owner/guides/index independentlyPASS9298757a. API kqueue TypeError1 and compatibility watcher missed-exit1 retained verbatim; no NOTE_EXIT claim. Coordinator approved endpoint recovery; ONLY exact18fd lease released after artifact proof. No reinstall/relaunch. make verify-install retains OLD primary package mismatch exit2, no repair. Adoption/capture remain OFF and parent live-turn tasks OPEN; only t-80247506 completed."
+    at = "2026-10-30T18:41:11Z"
 
 [[mission]]
   id = "m-ad8c4e8e"
@@ -25076,6 +25081,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 guard repair: the full-run assertion identified QuickActionsMenu.swift:465 maxHeight 160 as lacking a fixed nested-scroll height. The separate one-line height 160 patch passed a fresh Debug build and all 11 NestedScrollGuard/QuickActions tests. Existing offscreen 00k browsing PNG rendered at 760x840 and passed decode and visual review; the complete render cohort exited 0. Result-phase pixels and live wedge latency are unmeasured. Separate guard-first land and final App delivery remain pending; recovery stays a distinct unit."
     at = "2026-10-30T07:33:05Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 fixed-height guard delivered in distinct first commit576eafd21, followed by inactive recovery values at0c269d56. Baseline NestedScrollGuard RED; candidate full5437native0 and guard/Quick11PASS. CurrentDebug00k browsing offscreen760x840 render0, visually accepted without clipping. ONE standard persistent-signed App install fullQ0c verified132entries/architecture/DEBUGabsence; no owner restart. Existing result-phase pixels and live wedge latency remain unmeasured; this comment closes only the fixed-height repair and does not claim the whole Quick Actions Mission complete."
+    at = "2026-10-30T18:41:12Z"
 
 [[mission]]
   id = "m-e7bc2173"
