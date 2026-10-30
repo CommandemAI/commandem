@@ -1,5 +1,6 @@
 ---
 mission_id: m-60289f3a
+source_commit: 3de427fc389338718b9c19cf4276a96a78690749
 ---
 
 # Explicit checkpoint consumer protocol
@@ -87,6 +88,14 @@ if a newer batch is waiting, this does not release it, change its checkpoint,
 or issue another RPC. Changed tuples refuse. Submit may be processed after
 initial ready while a later event batch waits; the application must serialize
 event/outbox checkpoint writes to avoid overwriting newer state.
+
+Keep an ACK's original checkpoint digest with its exact batch tuple, separately
+from the latest local checkpoint receipt. Intent or admission-receipt writes
+can change durable bytes without advancing the event offset. In the observed
+zero-offset sample, ACK0 attests the earlier empty bootstrap checkpoint; the
+later loss-time checkpoint at offset0 also contains the prepared intent and
+admission receipt and has a different digest. That local write neither updates
+the cached ACK tuple nor implicitly acknowledges another batch.
 
 Local prepare and invalid-identity handlers cause no Synced, Ack, Submit or
 Stop. Autonomous idle Events polling and client keepalive are independent and
@@ -185,9 +194,17 @@ Cobra-child/socket/kernel/adapter arms with only the explicit private fake-SDK
 substitution. A private complete prefix plus one prepared outbox item is synced
 and reopened before ACK/Submit; this instrument is not a production reducer
 DTO or same-offset CAS store. Both arms witness an empty initial batch and
-ACK0. At loss, the uncommitted-ACTIVE arm restores offset2 and replays ACTIVE;
-the committed-ACTIVE arm restores offset4 and does not replay it. B uses the
-reopened ordinal1/bytes/digest, acquires generation2 after generation1, and gets
+ACK0. In the first recorded sample, the uncommitted-ACTIVE arm restores
+offset2 and replays ACTIVE; the committed-ACTIVE arm restores offset4 and does
+not replay it. The unchanged post-rebase sample on `6d3aebf0` instead restores
+0/4: the before arm commits the empty bootstrap and then its intent/receipt at
+offset0, while the ACTIVE-containing batch spans 0..4 and remains unACKed.
+Replacement B replays that batch; the after arm has committed/ACKed through4
+and does not replay ACTIVE. The contract is the exact durable prefix and the
+opposed ACTIVE replay result, not a fixed incidental batching offset. The
+repeat preparation's additional literal 2/4 expectation was not met and remains
+recorded as failed; no rerun or offset forcing replaced that observation.
+B uses the reopened ordinal1/bytes/digest, acquires generation2 after generation1, and gets
 the exact duplicate receipt. The original fake provider PID/birth/instance/turn
 survives with one input, one spawn and no resume. Replacement/resend/resume
 cheaters are rejected. The wrong-scope control plus generation1 witness proves
@@ -195,9 +212,10 @@ zero acquired lease; it is not a packet count of zero Attach RPCs. Raw argv is
 the actual Cobra child’s SetArgs receipt, not an installed standalone CLI’s OS
 argv. Children receive explicit owned SIGKILL/TERM treatments and join; the old
 provider birth is absent. B receives the original completion/result and commits
-the private final checkpoint before sending its ACK. No final `acked` frame is
-observed before EOF, so the final kernel ACK remains unknown. These negatives remain evidence rather than being replaced
-with later successes. None of these controls establishes production consumer
+the private final checkpoint through6 before sending its ACK. In both samples,
+no final `acked` frame is observed before EOF, so the final kernel ACK reply and
+pruning remain unknown. These negatives remain evidence rather than being
+replaced with later successes. None of these controls establishes production consumer
 filesystem durability, full reducer completeness, paid provider continuity or
 App recovery.
 
@@ -232,5 +250,18 @@ separate from these measured source controls.
 Current receipts: `current-focused-r1/VERDICT.json` (`4d1de42c`, independent
 `9ad21ac5`), `linux-focused-r1/VERDICT.json` (`74d7a6f3`, independent
 `676407f0`), and `actual-process-r2/VERDICT.json` (`b8e5ae3f`, independent
-`1cb47630`). Earlier per-case receipts, source proposals and independent
-refusals remain alongside them.
+`1cb47630`). The post-rebase Mac repeat retains `current-focused-r2/VERDICT.json`
+(`0bb7d4ad`, independent `eb3918a8`) and the unchanged repeat preregistration
+(`ca68df01`) plus prospective scope addendum (`3942cb29`). It again records the
+same 242 named Go passes and successful vet, with 2,795 unchanged Go/module
+inputs and clean source `6d3aebf0`; static roles quality still exits1 and the
+additional literal 2/4 criterion remains unmet. Earlier per-case receipts,
+source proposals and independent refusals remain alongside them.
+
+The separate unchanged post-rebase Linux repeat on `6d3aebf0` also records
+64 identical named passes, successful vet and the same two authenticated-test
+skips under the existing Darwin-only fixture. All 2,795 Go/module inputs and
+Git observations remain exact. Container absence and client process closure
+are separately verified. Receipt: `linux-focused-r2/VERDICT.json` (`754bfa7c`,
+independent `add02802`). It does not regrade the Mac fixed-offset criterion or
+qualify a full Linux suite, Linux authenticated sessions or App recovery.
