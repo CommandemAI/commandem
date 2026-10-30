@@ -84,6 +84,16 @@ struct ProviderAccountView: View {
         }
         return "Complete sign-in using the browser and the instructions in the terminal below. If a code is shown, follow the provider’s instructions for where to enter it."
     }
+    static func connectionCaption(_ provider: String) -> String {
+        switch provider {
+        case "gemini":
+            return "Gemini owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
+        case "grok":
+            return "EXPERIMENTAL: Grok Build has no status/whoami command either, so \u{201c}check connection\u{201d} reports only whether its credential cache file exists -- never your codes or tokens, which never belong in the chat composer."
+        default:
+            return "After signing in, check the connection to fetch model information. This terminal stays available if you close and reopen the dialog. Codes never belong in the chat composer."
+        }
+    }
     static func connectionFailure(_ diagnostic: String) -> String {
         let detail = diagnostic.trimmingCharacters(in: .whitespacesAndNewlines)
         return detail.isEmpty ? "Could not confirm sign-in. Complete it in the terminal below and try again." : String(detail.prefix(2000))
@@ -136,9 +146,7 @@ struct ProviderAccountView: View {
             catalogViewport {
             VStack(alignment: .leading, spacing: 14) {
             Text(Self.instructions(provider))
-            Text(provider == "gemini"
-                 ? "Gemini owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
-                 : "After signing in, check the connection to fetch model information. This terminal stays available if you close and reopen the dialog. Codes never belong in the chat composer.")
+            Text(Self.connectionCaption(provider))
                 .font(.caption).foregroundStyle(.secondary)
             if AgentAccountProfiles.supports(provider) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -174,7 +182,7 @@ struct ProviderAccountView: View {
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
                 if provider != "gemini" {
-                    Button("Check connection & refresh models") { Task { await check() } }
+                    Button(provider == "grok" ? "Check connection" : "Check connection & refresh models") { Task { await check() } }
                         .accessibilityIdentifier("provider.account.check-connection")
                 }
                 if busy { ProgressView().controlSize(.small) }

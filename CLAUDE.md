@@ -128,8 +128,13 @@ commandem audit <pat> --judges claude,local --execute
                               #   automatically when a free judge is seated.
 commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
-commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex
+commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok (grok EXPERIMENTAL)
+commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
+                              #   no isolated profile unless an account/GROK_HOME is selected
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
+commandem model --agent grok --check-account # EXPERIMENTAL: grok exposes no status/whoami command, so this
+                              #   reports signed_in/out/unknown from the documented auth.json cache's
+                              #   existence + mtime only (never its contents)
 commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
 commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
 commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked
