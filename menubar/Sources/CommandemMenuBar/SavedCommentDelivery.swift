@@ -514,8 +514,12 @@ private func savedDeliveryDigest(_ value: String) -> Bool {
 /// JSONSerialization dictionary can collapse duplicate/Unicode member names,
 /// bridge true into 1, or round an Int64 during plan extraction.
 struct SavedDeliveryJSON {
+    // Existing delivery/archive readers retain their signed grammar and range.
+    // Recovery counters explicitly opt into the full UInt64 domain.
+    enum NumberDomain { case signedInt64, unsignedUInt64 }
     indirect enum Value {
         case object([(String, Node)]), array([Node]), string(String), integer(Int64), boolean(Bool), null
+        case unsignedInteger(UInt64)
     }
     struct Node {
         let value: Value
@@ -564,6 +568,10 @@ struct SavedDeliveryJSON {
             guard case let .integer(result) = value else { throw SavedCommentDeliveryError.invalidContract }
             return result
         }
+        func uint64() throws -> UInt64 {
+            guard case let .unsignedInteger(result) = value else { throw SavedCommentDeliveryError.invalidContract }
+            return result
+        }
         func integer(_ key: String, equals: Int64) throws {
             guard try field(key).int64() == equals else { throw SavedCommentDeliveryError.invalidContract }
         }
@@ -607,6 +615,7 @@ struct SavedDeliveryJSON {
             switch (value, other.value) {
             case let (.string(left), .string(right)): return savedDeliveryBytesEqual(left, right)
             case let (.integer(left), .integer(right)): return left == right
+            case let (.unsignedInteger(left), .unsignedInteger(right)): return left == right
             case let (.boolean(left), .boolean(right)): return left == right
             case (.null, .null): return true
             case let (.array(left), .array(right)):
@@ -628,6 +637,7 @@ struct SavedDeliveryJSON {
             case let .array(nodes): return "[" + nodes.map { $0.display() }.joined(separator: ",") + "]"
             case let .string(text): return quote(text)
             case let .integer(number): return String(number)
+            case let .unsignedInteger(number): return String(number)
             case let .boolean(value): return value ? "true" : "false"
             case .null: return "null"
             }
@@ -635,10 +645,16 @@ struct SavedDeliveryJSON {
     }
     let bytes: [UInt8]
     let root: Node
-    init(_ input: String, limit: Int) throws {
+    init(_ input: String, limit: Int, numberDomain: NumberDomain = .signedInt64) throws {
         guard input.utf8.count <= limit else { throw SavedCommentDeliveryError.invalidContract }
-        let bytes = Array(input.utf8)
-        var scanner = Scanner(bytes: bytes)
+        try self.init(data: Data(input.utf8), limit: limit, numberDomain: numberDomain)
+    }
+    init(data: Data, limit: Int, numberDomain: NumberDomain = .signedInt64) throws {
+        guard data.count <= limit, String(data: data, encoding: .utf8) != nil else {
+            throw SavedCommentDeliveryError.invalidContract
+        }
+        let bytes = Array(data)
+        var scanner = Scanner(bytes: bytes, numberDomain: numberDomain)
         let root = try scanner.node(depth: 0)
         scanner.whitespace()
         guard scanner.index == bytes.count, case .object = root.value else { throw SavedCommentDeliveryError.invalidContract }
@@ -648,6 +664,7 @@ struct SavedDeliveryJSON {
 
     private struct Scanner {
         let bytes: [UInt8]
+        let numberDomain: NumberDomain
         var index = 0
         var nodes = 0
         mutating func whitespace() { while index < bytes.count && [9, 10, 13, 32].contains(bytes[index]) { index += 1 } }
@@ -696,12 +713,22 @@ struct SavedDeliveryJSON {
             case 102: try literal("false"); value = .boolean(false)
             case 110: try literal("null"); value = .null
             default:
-                if bytes[index] == 45 { index += 1 }
+                if bytes[index] == 45 {
+                    guard case .signedInt64 = numberDomain else { throw SavedCommentDeliveryError.invalidContract }
+                    index += 1
+                }
                 guard index < bytes.count, (48...57).contains(bytes[index]) else { throw SavedCommentDeliveryError.invalidContract }
                 if bytes[index] == 48 { index += 1 }
                 else { while index < bytes.count && (48...57).contains(bytes[index]) { index += 1 } }
-                guard let integer = Int64(String(decoding: bytes[start..<index], as: UTF8.self)) else { throw SavedCommentDeliveryError.invalidContract }
-                value = .integer(integer)
+                let token = String(decoding: bytes[start..<index], as: UTF8.self)
+                switch numberDomain {
+                case .signedInt64:
+                    guard let integer = Int64(token) else { throw SavedCommentDeliveryError.invalidContract }
+                    value = .integer(integer)
+                case .unsignedUInt64:
+                    guard let integer = UInt64(token) else { throw SavedCommentDeliveryError.invalidContract }
+                    value = .unsignedInteger(integer)
+                }
             }
             return Node(value: value, range: start..<index)
         }
