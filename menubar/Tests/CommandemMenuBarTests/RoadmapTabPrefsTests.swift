@@ -40,12 +40,23 @@ final class RoadmapTabPrefsTests: XCTestCase {
     }
 
     /// An entry whose stored value isn't a RECOGNIZED RoadmapTab rawValue
-    /// (e.g. a future "news" tab's value read by this older build) is
-    /// dropped, not kept as garbage -- the coordinator's "unknown stored
-    /// values must fall back to the global default" requirement.
+    /// (e.g. a FUTURE tab's value this build doesn't know about yet -- News
+    /// itself was exactly this case before it shipped, Mission: m-6719091c;
+    /// "timeline" stands in for whatever comes after it) is dropped, not
+    /// kept as garbage -- the coordinator's "unknown stored values must
+    /// fall back to the global default" requirement.
     func testUnrecognizedValueDroppedNotKept() {
-        let raw = #"{"Commandem":"news","Pathem":"missions"}"#
+        let raw = #"{"Commandem":"timeline","Pathem":"missions"}"#
         XCTAssertEqual(RoadmapTabPrefs.parse(raw), ["Pathem": .missions])
+    }
+
+    /// News (Mission: m-6719091c) is now a REAL, recognized case -- the
+    /// mirror of the test above, proving the exact value that USED TO be
+    /// the placeholder for "an unrecognized future tab" now round-trips
+    /// like any other.
+    func testNewsValueParsesAsARealCase() {
+        let raw = #"{"Commandem":"news"}"#
+        XCTAssertEqual(RoadmapTabPrefs.parse(raw), ["Commandem": .news])
     }
 
     // MARK: resolve -- per-project choice, then global default, then .missions
@@ -72,12 +83,22 @@ final class RoadmapTabPrefsTests: XCTestCase {
 
     /// Same "unknown value degrades to default" behavior, but at the
     /// resolve() level: a per-project entry with a value this build doesn't
-    /// recognize behaves exactly like having NO entry.
+    /// recognize behaves exactly like having NO entry. "news" itself used
+    /// to be this placeholder (now a real case -- see testNewsValueParsesAsARealCase).
     func testResolveTreatsUnrecognizedPerProjectValueAsAbsent() {
-        let mapRaw = #"{"Commandem":"news"}"#
+        let mapRaw = #"{"Commandem":"timeline"}"#
         let tab = RoadmapTabPrefs.resolve(project: "Commandem", mapRaw: mapRaw,
                                           defaultRaw: RoadmapTab.campaigns.rawValue)
         XCTAssertEqual(tab, .campaigns)
+    }
+
+    /// News resolves normally through the per-project map, same as any
+    /// other real tab (Mission: m-6719091c).
+    func testResolveUsesPerProjectNewsChoiceWhenPresent() {
+        let mapRaw = RoadmapTabPrefs.serialize(["Commandem": .news])
+        let tab = RoadmapTabPrefs.resolve(project: "Commandem", mapRaw: mapRaw,
+                                          defaultRaw: RoadmapTab.missions.rawValue)
+        XCTAssertEqual(tab, .news)
     }
 
     // MARK: updating -- the one write path, used only on an actual switch

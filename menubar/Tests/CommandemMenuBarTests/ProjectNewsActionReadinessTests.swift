@@ -137,9 +137,24 @@ final class ProjectNewsActionReadinessTests: XCTestCase {
         fixture.settle()
     }
 
-    func testActualAXActionDiscoveryAcrossExplicitWindowReadinessPhases() async throws {
+    func testActualAXActionDiscoveryAcrossExplicitWindowReadinessPhases() throws {
         let fixture = try ProjectNewsMountedFixture(placement: .primary, width: 1200, height: 800,
             project: "synthetic-action-readiness-" + UUID().uuidString)
+        // Keep the XCTest entry point and its native window owner
+        // synchronous (Mission: m-6719091c, Phase B follow-up; see
+        // ProjectNewsMountedFixture.runSynchronously's own doc comment --
+        // this Phase B tab-timing shift newly tripped the documented
+        // InvalidTransition toolchain class here). The scenario body below
+        // is otherwise unchanged.
+        try fixture.runSynchronously { [self] in
+        // News and Missions/Campaigns are mutually exclusive tabs now
+        // (Mission: m-6719091c, Phase B); this diagnostic only ever
+        // censuses News controls (Refresh/project.news.apply), so select
+        // News explicitly -- the default tab no longer mounts it. Selected
+        // from INSIDE the bridged scenario (not before it) so the tab
+        // switch's own SwiftUI update propagates on the SAME MainActor
+        // execution context the rest of the scenario runs in.
+        fixture.selectTab(.news)
         var primaryError: Error?
         do {
             let first = try await fixture.call(number: 1)
@@ -161,7 +176,7 @@ final class ProjectNewsActionReadinessTests: XCTestCase {
             try await fixture.settleUntil { reader.staged?.response.snapshotId == "staged" }
             var completePositive = false
 
-            func observe(_ phase: String) throws -> Bool {
+            @MainActor func observe(_ phase: String) throws -> Bool {
                 XCTAssertEqual(fixture.script.calls.count, 2)
                 XCTAssertEqual(fixture.readers.count, 1)
                 XCTAssertTrue(fixture.readers.first === reader)
@@ -211,5 +226,6 @@ final class ProjectNewsActionReadinessTests: XCTestCase {
         XCTAssertEqual(fixture.script.pendingCount, 0)
         XCTAssertEqual(fixture.clock.pendingCount, 0)
         if let primaryError { throw primaryError }
+        }
     }
 }

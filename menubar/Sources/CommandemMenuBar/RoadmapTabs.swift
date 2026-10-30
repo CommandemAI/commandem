@@ -8,6 +8,11 @@ import SwiftUI
 /// (RoadmapTabPrefs.resolve), never crashes or silently picks the wrong tab.
 enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
     case missions, campaigns
+    // The follow-up this file's own doc comment anticipated (Mission:
+    // m-6719091c, "Project news" committee audit): News is now the third
+    // top-level tab rather than its own ResizableSections split, so the
+    // roadmap gets the full pane regardless of which tab is active.
+    case news
 
     var id: String { rawValue }
 
@@ -15,6 +20,7 @@ enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
         switch self {
         case .missions: return "Missions"
         case .campaigns: return "Campaigns"
+        case .news: return "News"
         }
     }
 
@@ -22,6 +28,7 @@ enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
         switch self {
         case .missions: return "checklist"
         case .campaigns: return "flag.checkered"
+        case .news: return "newspaper"
         }
     }
 }

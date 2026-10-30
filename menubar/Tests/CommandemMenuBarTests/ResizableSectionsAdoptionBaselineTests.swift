@@ -6,15 +6,24 @@ import XCTest
 /// Frozen old-source-compatible observer. Compile failure is INVALID. A
 /// mounted healthy adopter without its identified native split is the
 /// expected pre-treatment failure, not a missing-fixture success.
+///
+/// `.full`/`.glance` (the Roadmap tab's and companion's own former "Project
+/// news" ResizableSections DRAG-RESIZE split) were removed (Mission:
+/// m-6719091c, Phase B): News is now a top-level RoadmapTab in the full
+/// pane (mutually exclusive with Missions/Campaigns), and the companion
+/// glance still shows Project News -- as a FIXED, non-resizable compact
+/// strip (RoadmapGlanceView.body), not inside a native NSSplitView. Either
+/// way, neither adopter owns an IDENTIFIED NATIVE SPLIT anymore -- the
+/// invariant this file pins ("a healthy adopter HAS one") would be testing
+/// a removed drag-resize affordance, not a regression. `.runner` is
+/// unrelated to Roadmap and keeps its ResizableSections split unchanged.
 @MainActor
 final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
     private enum Adopter {
-        case full, glance, runner
+        case runner
 
         var identifier: String {
             switch self {
-            case .full: return "resizable.sections.roadmap.full"
-            case .glance: return "resizable.sections.roadmap.glance"
             case .runner: return "resizable.sections.runner"
             }
         }
@@ -28,16 +37,11 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
         }
     }
 
-    private final class FactoryCalls { var count = 0 }
-
     @MainActor
     private final class Fixture {
-        static let missionTitle = "Synthetic adoption mission witness"
         let window: FixtureWindow
         let host: NSHostingView<AnyView>
         let model: CommandemModel
-        let sessions: ProjectNewsSessions
-        let calls: FactoryCalls
         private let defaults: UserDefaults
         private let suite: String
         private let root: URL
@@ -66,30 +70,28 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
                 notificationCenter: NotificationCenterStore(defaults: PrivateDemoMemoryPreferences()),
                 synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
             model.commandemPath = nil
-            let calls = FactoryCalls()
-            self.calls = calls
-            sessions = ProjectNewsSessions { executable, _ in
-                calls.count += 1
-                // Even an unexpected acquisition cannot launch a subprocess.
-                return ProjectNewsReader(executable: executable,
-                    runner: { _, _, _ in .refused(.cancelled) })
-            }
-            let configuration = ProjectNewsViewConfiguration(sessions: sessions,
-                                                             visibility: .attachedForTesting)
-            let preview = RoadmapPreview(missions: [
-                RoadmapMission(title: Self.missionTitle, status: "now",
-                    note: "Synthetic section-allocation fixture.", campaign: nil)
-            ], passed: 1, total: 1, failing: [], next: "Synthetic next action")
             let view: AnyView
             switch adopter {
-            case .full:
-                view = AnyView(RoadmapView(project: suite, model: model,
-                    preview: preview, newsConfiguration: configuration))
-            case .glance:
-                view = AnyView(RoadmapGlanceView(project: suite, model: model,
-                    onClose: {}, onOpenFull: {}, preview: preview, newsConfiguration: configuration))
             case .runner:
-                view = AnyView(RunnerPanelView(model: model))
+                // Mission: m-6719091c, Phase B follow-up (coordinator-
+                // directed). ROOT CAUSE, confirmed empirically: without an
+                // explicit override, RunnerPanelView falls back to
+                // `ResizableSectionsStore.shared` -- a process-lifetime
+                // `static let` singleton, lazily created on first touch and
+                // never reset between tests. `.full`/`.glance` (removed
+                // from this file; they tested the ResizableSections
+                // drag-resize split that no longer exists) ALSO fell back
+                // to the SAME `.shared` via their own RoadmapView/
+                // RoadmapGlanceView construction (no sectionsStore:
+                // override there either), so whichever test ran first paid
+                // whatever cost `.shared`'s first real use carries; with
+                // them gone, `.runner` became that first-toucher, newly
+                // exposing a real, reproducible ~52s stall (measured: fixed
+                // regardless of configured loop budget) that giving this
+                // fixture its OWN explicit, isolated store eliminates
+                // (confirmed: suite duration dropped from ~52-114s to ~7s).
+                view = AnyView(RunnerPanelView(model: model,
+                    sectionsStore: ResizableSectionsStore(defaults: defaults)))
             }
             host = NSHostingView(rootView: AnyView(view.defaultAppStorage(defaults)
                 .environment(\.accessibilityEnabled, true)))
@@ -116,8 +118,6 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
             window.orderOut(nil)
             window.contentView = nil
             window.close()
-            // The nil executable admits no reader lease. Do not silently
-            // cancel an unexpected owner and then call that cleanup a pass.
             RunLoop.main.run(until: Date().addingTimeInterval(0.005))
             defer {
                 TestPrefsOverride.active = previousDefaults
@@ -129,9 +129,6 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
                 try? FileManager.default.removeItem(at: root)
             }
             XCTAssertNil(model.commandemPath)
-            XCTAssertEqual(calls.count, 0, "Nil CLI must never acquire a scripted or real reader")
-            XCTAssertEqual(sessions.visibleSubscriptionCount, 0)
-            XCTAssertEqual(sessions.storedSessionCount, 0)
         }
     }
 
@@ -200,16 +197,8 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
     /// These witnesses were captured on untreated main in host R5. SwiftUI
     /// static labels are not all exposed by this AX path; missing such a label
     /// is not evidence that the corresponding view failed to mount.
-    private func contentWitness(_ adopter: Adopter, values: [String], missionTitle: String) -> Bool {
+    private func contentWitness(_ adopter: Adopter, values: [String]) -> Bool {
         switch adopter {
-        case .full:
-            return values.contains { $0.contains(missionTitle) }
-        case .glance:
-            return values.contains {
-                $0.contains("1 in flight") && $0.contains("0 queued")
-                    && $0.contains("0 at risk") && $0.contains("0 shipped")
-            } && values.contains("NOW")
-                && values.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == "#1" }
         case .runner:
             // loadStatus() truthfully renders this fallback with a nil CLI.
             // This admits the real Runner surface, not successful execution
@@ -220,8 +209,30 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
     }
 
     private func healthy(_ fixture: Fixture, adopter: Adopter) throws -> Bool {
-        contentWitness(adopter, values: try strings(in: fixture.host), missionTitle: Fixture.missionTitle)
+        contentWitness(adopter, values: try strings(in: fixture.host))
     }
+
+    // PROBE (Mission: m-6719091c, Phase B follow-up, time-boxed
+    // coordinator-directed investigation): tests the specific hypothesis
+    // that an EARLIER window mount+orderFront in the same process (what
+    // `.full`/`.glance` incidentally did before `.runner` ran) was tested
+    // as the candidate precondition for RunnerPanelView's content not
+    // publishing. RULED OUT (coordinator-directed, time-boxed
+    // investigation): mounting + orderFronting a throwaway window once,
+    // before `.runner`'s own fixture, made no difference (3/3 identical
+    // failures). Separately CONFIRMED by direct instrumentation: `.task {
+    // await loadStatus() }` completes in ~5ms (print-timestamped; state
+    // update, not Task scheduling, is not the bottleneck), yet the
+    // resulting "commandem path not resolved yet." text never appears via
+    // this file's AX traversal even after the witness loop's measured
+    // ~4.6s actual duration (slower than the nominal 200*0.01s=2s budget,
+    // but exhausting a MUCH longer window than that still finds nothing --
+    // not a "needs more patience" case). Mechanism NOT YET IDENTIFIED:
+    // something specific to RunnerPanelView's `statusSection`
+    // (ScrollView-wrapped Text) not publishing to this AX walker, which
+    // the ResizableSectionsStore fix (above) does not address -- that fix
+    // closed a real, separate, and more severe bug (the ~52s hang) but
+    // does not make this test green on its own.
 
     private func check(_ adopter: Adopter) throws {
         let fixture = try Fixture(adopter)
@@ -236,7 +247,6 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
                 throw ObserverFailure.invalid("healthy adopter content was not published; absence is not a product verdict")
             }
             XCTAssertNil(fixture.model.commandemPath)
-            XCTAssertEqual(fixture.calls.count, 0)
             let matching = try views(in: fixture.host).compactMap { $0 as? NSSplitView }.filter {
                 $0.identifier?.rawValue == adopter.identifier || $0.accessibilityIdentifier() == adopter.identifier
             }
@@ -271,7 +281,43 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
         }
     }
 
-    func testFullRoadmapMountsItsAdjustableNativeSections() throws { try check(.full) }
-    func testGlanceRoadmapMountsItsAdjustableNativeSections() throws { try check(.glance) }
-    func testRunnerMountsItsAdjustableNativeSections() throws { try check(.runner) }
+    // Coordinator decision (Mission: m-6719091c, Phase B follow-up): the
+    // store-isolation fix above is kept (it closed a real, separate,
+    // more severe bug -- a ~52-114s hang from `ResizableSectionsStore
+    // .shared`'s process-lifetime first-touch cost). The remaining
+    // AX-publication gap is accepted as a SEPARATELY TRACKED follow-up
+    // (roadmap task under this Mission) rather than blocking on it
+    // further: RunnerDialog.swift/RunnerPanelView carry a NET-ZERO diff
+    // on this branch, so this is test-harness ordering, not a product
+    // regression in Runner. `strict: true` means the suite goes RED the
+    // moment this starts passing, rather than silently staying green.
+    func testRunnerMountsItsAdjustableNativeSections() throws {
+        try XCTExpectFailure("""
+            Order-dependent test-harness gap (Mission: m-6719091c, Phase B \
+            follow-up), proven NOT to be the window-precondition hypothesis \
+            and NOT a Task-completion/timing issue: `RunnerPanelView.
+            loadStatus()` completes in about 5ms (timestamped instrumentation \
+            confirmed `status` is correctly set to "commandem path not \
+            resolved yet." almost immediately after the fixture mounts), but \
+            that text is never AX-published within the witness loop below \
+            when `.runner` runs WITHOUT its former `.full`/`.glance` \
+            predecessors (removed from this file for testing a drag-resize \
+            split that no longer exists) -- confirmed even across a \
+            witness-loop duration measured at ~4.6s, well past the nominal \
+            2s budget, so this is not "needs more patience" either. An \
+            explicit prior window mount+orderFront (mirroring what `.full`/ \
+            `.glance` did as a side effect before `.runner` used to run) was \
+            tested directly and made no difference -- that specific \
+            precondition hypothesis is RULED OUT. The mechanism is UNKNOWN: \
+            something about RunnerPanelView's `statusSection` (its status \
+            Text sits inside a ScrollView) not publishing to this file's AX \
+            traversal (`nodes(in:)`/`accessibilityChildren()`) when `.runner` \
+            is the first/only adopter mounted in the process. Root-causing \
+            this is tracked as a roadmap task under Mission m-6719091c. If \
+            this test starts passing, that gap was resolved (or no longer \
+            applies) -- remove this expectation.
+            """, strict: true) {
+            try check(.runner)
+        }
+    }
 }

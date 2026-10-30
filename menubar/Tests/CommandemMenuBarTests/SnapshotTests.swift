@@ -170,6 +170,7 @@ final class SnapshotTests: XCTestCase {
             "18e-theme-overview-light.png",
             "20c-matrix.png",
             "21-roadmap.png",
+            "21q-roadmap-news-tab.png",
             "21m-local-comments.png",
             "21q-comments-load-failure.png",
             "21n-home-comment-affordances.png",
