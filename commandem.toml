@@ -16798,6 +16798,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Diagnose injected website-canary OCR coverage and pixel presence without changing assertions or product behavior"
     done = true
 
+  [[mission.task]]
+    id = "t-72df82ca"
+    title = "Discriminate full-observation canary exposure with same-path plain-marker and unplanted controls"
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16953,6 +16957,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 bounded facts-only outcome: the one existing injected-canary method completed native exit 1 naturally in 17.105658 seconds, retaining the original sentinel-exposure assertion and same idle -> failed(deinit) cleanup error. The fixed numeric record counted 185 OCR observations; only the first 64 were reported, with 121 unreported at the approved cap. In that reported subset, maximum contiguous normalized fixed-sentinel coverage was 4 of 41 characters, complete matches were 0 and joined full-sentinel was false; detailed coverage is incomplete, not evidence of complete absence. Nonblank raster samples cannot prove that the sentinel rendered. Mechanism remains UNKNOWN; report facts/candidate limitation and STOP for coordinator decision before any fix, retry or additional acquisition. No privacy correctness, full-suite green, repaired test or detector-fix pass is claimed. SOURCE_RESTORED records exact original bytes/mode and all 1606 frozen inputs restored; the diagnostic compiled artifact may remain and is not qualified for future skip-build. Original outer tool exit remains UNOBSERVED; passive observer exit 0 is not outer-phase proof. Packet: orchestration/evidence/codex-mailbox-lock-timing-20261029/canary-phasefacts-run-r1. Independent actual facts review SHA256 d6a06acbfffc9f6788183c2af002679b9b4ec1030ce729d9060ecb7d6e571cb3. This task records completed diagnosis only; coordinator follow-through is still required."
     at = "2026-10-30T03:04:03Z"
+
+  [[mission.comment]]
+    text = "Coordinator-approved second bounded facts-only round after the first record censored 121 of 185 observations. Preregister all-observation numeric coverage and joined coverage, no successful prefix censorship; plain marker at unchanged 13pt monospaced style and real fixture without marker use the same bitmap/Vision path. Preserve original planted assertions, detector, 800ms wait and cleanup. Positive must recognize the full marker; healthy must not contain it (incidental short shared substrings stay numeric). One normal-build 3-method native sample, 1800s cap, nice15/jobs2/FIFO; no raw OCR strings, pixels or PNG export. Calibrated numeric in-memory raster comparison is diagnostic only; unknown evidence will not be forced into a cause. Report facts and candidate mechanism then STOP before any fix or retry. Root evidence codex-mailbox-lock-timing-20261029/canary-all-observations-design-r2 and canary-all-observations-run-r2. Private work only while the recovery lane holds integration."
+    at = "2026-10-30T03:08:27Z"
 
 [[mission]]
   id = "m-20f68cc5"
