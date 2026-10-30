@@ -25130,7 +25130,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-097a56ef"
   title = "Track agent CLI updates and safely verify opt-in upgrades"
-  status = "now"
+  status = "done"
   note = "Owner request 2026-10-30: existing clis tracks only four tools; installed agent CLIs drift, and current health/update paths can spend model quota. First add official-channel tracking with explicit unknowns and no-quota probes; then default-off opt-in updates with fail-closed live-use admission, serialization, rollback receipts and post-update checks. Fake managers and binaries only in tests; no sign-in, paid calls or real upgrades."
   issue = 0
 
@@ -25157,4 +25157,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 R1 fixforward qualification: actual cold parallel lock-file OpenFile returned ENOENT; explicit O_EXCL creation and EEXIST-only non-create reopen cures old four-child RED (three refused) with all safety/inode checks preserved. OS subcause remains unknown. Original profile test now passes unchanged. Fake-provider TestMain reexec preserves only exact selector+marker environments; ordinary isolation remains byte-equivalent. Complete affected normal/race each1430PASS+six existing opt-in SKIPs, no failures (before cold-create product amendment; final scoped checks cover it). Final combined command201+libraries196 identical normal/race PASS; privacygate113PASS; unchanged docs-date tests8PASS after correcting authored date29->30 and required artifact hash. All original R1 negatives retained. Normal fixforward commit/land and full-Go push R2 remain pending; no App/paid/provider update or consent activation."
     at = "2026-10-30T11:31:28Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 local fixforward delivery verified at4399 after original R1 full-Go failure (23 roots/4 packages, literal git1; retained). Two ordinary normal-hook native CLI replacements total; no App build/install/restart. App131 entries/producer/owner endpoints/foreign guides preserved. Final command201+libraries196 exact normal/race PASS; privacy113 and unchanged docs controls8 PASS. TestMain full affected1430PASS+six existing opt-in SKIPs per mode preceded the cold-create amendment; final focused controls and upcoming fullGo R2 validate that amendment. Auto-update remains default OFF; no real vendor update, sign-in, paid turn, timer install or consent activation. Original Sign in site-reference residual remains coordinator-accepted and separately owned; not site-all-green. Ordinary push R2 and actual fresh remote/lease closure are recorded in evidence/codex-cli-updates-20261030/push-r2 and integration-r2/FINAL.json when qualified; pending at this metadata commit."
+    at = "2026-10-30T11:40:07Z"
 # <<< commandem roadmap <<<
