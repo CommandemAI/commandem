@@ -25478,4 +25478,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Recorded follow-up only, not an implementation grant. Exact-session sample found one omitted record beyond the existing 8 MiB Codex record cap in a 1604870175-byte archive; a bounded scan of readable turns took 2762.506 ms for one positive query. Searching inside omitted records, chunked matching and any index require a separately reviewed design and coordinator approval. No index or cap increase is justified or shipped by this single uncontrolled timing sample."
   issue = 0
+[[mission]]
+  id = "m-d9ade80a"
+  design = "docs/design-cli-package-boundaries.md"
+  title = "Design CLI package boundaries before an approved migration"
+  status = "done"
+  note = "Trigger: owner observed repeated monolithic cmd/commandem test runs. Evidence at52764486be:375 production files,535 test files,2646 top-level tests; existing231.162–254.423s CLI package results versus617.947s whole run are execution cost, not a wall-time forecast. Preregistered five-phase external-overlay sample passed: identical repeats cached0.664/0.834s; unselected same-package test-body change invalidated CLI16.786s while wiretime stayed cached; intentional selected failure exited1. Source remained clean, no full suite or native run. Design-only deliverable completed in docs/design-cli-package-boundaries.md; full family profile and migration pilot are proposed only and require owner approval before code/test moves or broader measurement. External evidence: orchestration/evidence/codex-cli-package-plan-20261030/."
+  issue = 0
 # <<< commandem roadmap <<<
