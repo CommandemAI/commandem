@@ -25037,6 +25037,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   campaign = "Prove the cross-project moat"
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-10-30 guard repair: the full-run assertion identified QuickActionsMenu.swift:465 maxHeight 160 as lacking a fixed nested-scroll height. The separate one-line height 160 patch passed a fresh Debug build and all 11 NestedScrollGuard/QuickActions tests. Existing offscreen 00k browsing PNG rendered at 760x840 and passed decode and visual review; the complete render cohort exited 0. Result-phase pixels and live wedge latency are unmeasured. Separate guard-first land and final App delivery remain pending; recovery stays a distinct unit."
+    at = "2026-10-30T07:33:05Z"
+
 [[mission]]
   id = "m-e7bc2173"
   title = "Make the Go test suite portable on Linux without weakening platform assertions"

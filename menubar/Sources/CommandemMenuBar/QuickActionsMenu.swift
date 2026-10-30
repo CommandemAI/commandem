@@ -462,7 +462,7 @@ struct QuickActionsButton: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 160)
+            .frame(height: 160)
             HStack {
                 Button("Close") { phase = .browsing }
                 Spacer()
