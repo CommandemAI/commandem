@@ -18979,6 +18979,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Repair seedOwnedSession fixture path encoding and qualify nudge tests under adjacent-punctuation TMP"
     done = true
 
+  [[mission.task]]
+    id = "t-80247506"
+    title = "Validate and deliver inactive recovery value schema without enabling capture or adoption"
+
   [[mission.comment]]
     text = "Owner decision (2026-10-13): keep chats alive across a forced restart -- adopt on relaunch is the goal. Landing in two pieces per the owner's own scoping: (1) this mission's original ask -- an exact-current-owner selector in recoverFromFreeze, replacing the blind pkill -f 'commandem chat' with ChatProcessLedger.reapOwnChatProxies() (owner PID+start match, re-verified alive, signalled individually by pid, never by command-name) -- landing now; (2) the actual reconnect/adoption protocol (proxy survives its owner's death reachable over a new durable socket, buffers/replays since last offset, a revised launch reconciler hands a live proxy to the new instance instead of killing it) is NOT built in this pass -- see docs/design-chat-proxy-adoption.md for the full requirements list, written from source (CommandemChat.swift's Pipe()-based stdio transport, internal/agents/chatperm.go's one-shot approval-only socket precedent). Real-subprocess tests (ChatProcessLedgerTests, mirroring testForceQuitSimulationMarksTheExactTabInterrupted) prove the owner-scoped reap kills only this instance's own proxies, never a foreign app/CLI session's. Coordinated with codex@967f89cf before touching RenderWatch.swift; landing after/rebased onto claude-relaunch's sampling-budget patch per the file-overlap note."
     at = "2026-10-13T04:20:28Z"
@@ -19090,10 +19094,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 scoped fixture follow-through t-c5dec893 source-qualified after site pushR2 closed. Prior conviction receipt130e82a9 retained; direct untreated-helper baseline plainPASS/punctuated2named discovery+ownershipRED, both real seeded-transcript/stored-pointer setups admitted. Reused production claude.EncodePath and removed private collapsing regex only; original10 outcome bodies and new direct regression stayed hash-identical. Both fresh physical TMP spellings passed exact16 terminal IDs per context in normal and race (4contexts,0FAIL/SKIP), natural joined/group-absent with source unchanged. Independent baseline/candidate source reviews PASS. No production edit/provider/native/fullGo/commit/land/push; normal hooks and delivery remain pending. Only this fixture child is done; broad Mission and animation follow-up remain open. Evidence codex-seed-owned-session-repair-20261030."
     at = "2026-10-30T16:42:06Z"
-  [[mission.task]]
-    id = "t-80247506"
-    title = "Validate and deliver inactive recovery value schema without enabling capture or adoption"
-
   [[mission.comment]]
     text = "Inactive Swift value prerequisite, 2026-10-30: Go checkpoint dependency8ef is delivered and released. Independent current selected sample passed all50 methods with zero failures/skips (41.127s, original group ESRCH): exact unsigned counters and byte identity, all31 message fields, all18 top-level mutations, privacy admission and legacy signed readers. An opposed privacy-rich2048-row sample first emitted3,361,430 bytes its strict decoder refused; healthy128 rows roundtripped. Independent raw review04c7 qualified that narrow counterexample; its automated wrapper remains UNACCEPTED because a plural-only summary reader missed singular failure. One unchanged scanner validation now refuses that node-overflow output without raising limits or truncating, and the same typed control passes. This is an inactive declared subset, not complete live capture/reducer/outbox/fence/adoption. Runtime effect counters are unmeasured; full Swift, Release, ordinary commit/delivery/push gates remain pending. Parent tasks stay open and adoption stays OFF; no owner App action or paid provider canary."
     at = "2026-10-30T04:22:54Z"
@@ -19101,6 +19101,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Inactive recovery values privately committed as e56c890a with normal secret, roadmap, workbench and focused Swift hooks. Independent matching sample: 50 PASS, no skips; genuine focused-hook discriminator passed. Added consumer schema documentation pinned to the implementing commit. Earlier unfiltered suite remains FAILED (5270 PASS, 134 SKIP, one upstream DocMemo failure); its report wrapper refusal and Release report-reader refusal remain retained separately from independently reviewed build-only evidence. Waiting for the coordinator corrected union before fresh full Swift, Release and delivery gates. No live capture, adoption, owner restart or installer; default OFF. Task t-80247506 and parent recovery tasks remain pending."
     at = "2026-10-30T05:42:38Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 source-only adoption after actual Signin release cfb04b261: normal private rebase explicitly dropped old c91 and retained seven commits, with Quick fixed-height guard first and inactive implementation now9461291956. All nine recovery Swift source/test files and Quick source retain exact bytes/modes; five Signin coverage/HTML/identity paths equal released cfb. Only own recovery/Quick Mission blocks differ;935 foreign raw Missions and single roadmap end marker preserved. No native qualification, install, owner restart or recovery land ran. Earlier75a8 full remains FAILED (19 assertions across8 methods,134 skips; affected50 PASS); first discriminator arm failed Metal compilation before tests and is INCONCLUSIVE. Metal repair is OWNER-PENDING; HOLD all native work and recovery lands. Consumer documentation re-pinned truthfully; task t-80247506 and parent tasks remain pending, adoption OFF."
+    at = "2026-10-30T12:50:05Z"
 
 [[mission]]
   id = "m-ad8c4e8e"

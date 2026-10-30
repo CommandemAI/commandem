@@ -1,6 +1,6 @@
 ---
 mission_id: m-60289f3a
-source_commit: d498bdf91969e3333f2a7a7583ac1c21e4b1a4ee
+source_commit: 9461291956191ffed1a905ff3fcc37aceb03813e
 ---
 
 # Inactive recovery value schema
@@ -34,4 +34,6 @@ The implementing commit rebased onto corrected base `c6b9e3000` as `e8c1b9ba`; a
 
 These value controls do not measure live capture effects, durable CAS or lease fencing. Complete capture/reducer mapping, same-offset/zero checkpoint commits, all six command writers, restore-before-adoption and a discriminating private Swift-to-Go continuity sample remain required. The parent recovery tasks stay open and adoption stays off. No owner application restart or paid provider canary is part of this unit.
 
-The final dependency union adopts condensing base `e3529c042` on top of the canary guard. The inactive implementation is now `d498bdf9`; all nine reviewed Swift source/test files retain their exact bytes. This source adoption does not accept a new full run, Release artifact or installed application.
+The condensing dependency union adopted base `e3529c042` on top of the canary guard, producing inactive implementation `d498bdf9`. Its later full run exited 1 with 19 assertions across eight methods and 134 skips; all 50 affected methods passed. The original full gate remains failed. The subsequent interleaved discriminator stopped in its first arm before any test methods ran because Metal compilation failed. It supplies no comparison between the three source arms and does not establish a flake or a condensing regression.
+
+The private branch now adopts released Signin/CLI base `cfb04b261`, with the separately delivered Signin commit explicitly omitted. Implementation `94612919` preserves all nine reviewed Swift source/test files byte for byte; the fixed-height quick-actions guard remains the first private commit. This normal rebase ran no native qualification or installer. Metal repair is pending the owner's decision, and all native qualification and recovery lands are on hold. Earlier failed runs, invalid instruments and build-only evidence retain their original scope; this source adoption supplies no new full-suite, Release or delivery result.
