@@ -27,3 +27,36 @@ The first Release preflight stopped in external Python test discovery/error form
 These qualifications use the native source cohort based on `6a77c4c6`; fresh-main integration needs its own current-tree validation. Per-call syscall controls qualify the real wrapper's classification and lifecycle behavior, not an observed production kernel failure. The private 513-terminal-record prune held its lock for about 3.8 seconds, demonstrating a possible long native hold without attributing the historical owner failure or separating CPU and I/O cost. No owner mailbox/defaults invariance, App signing, installation, launch or delivery is claimed. Raw receipts, independent grades and retained negatives are under orchestration `evidence/codex-mailbox-lock-timing-20261029`.
 
 A later contention fix requires actual, deliberately enabled observations and its own causal controls. No reliability improvement is claimed here.
+
+## Current component checkpoint (2026-10-30)
+
+The clean rebased cohort `fd90e5bb` completed a current unfiltered inventory of
+5,367 methods: 5,231 PASS, 134 explicit SKIP and two failed methods. Every one
+of the 65 required methods passed, including all nine separately repaired
+privacy/sentinel tests. Each actual skip matched its unchanged source/reason
+anchor and remains SKIP. The two residuals are
+`DocMemoCallSiteGuardTests/testEveryDocMemoCallSiteCarriesAGenerationTermAndIsAccountedFor`
+(the coordinator-convicted product regression: `2cb` removed the memoized
+Campaigns document, reducing the intended four sites to three) and
+`WebsiteMediaPrivacyCanaryTests/testInjectedCanaryOverRealFixtureIsCaught`
+(required full-sentinel OCR witness absent, followed by cleanup
+InvalidTransition). One isolated canary run reproduced the exposure failure;
+its rendering/OCR cause remains unknown.
+
+A separate current genuine Swift-building hook discriminator completed one
+RUN/PASS without SKIP. The coordinator's explicit component-only acceptance
+admits mailbox Release work with those exact residuals; the original full
+remains failed and neither residual is repaired or generally waived. Receipts
+are under `evidence/codex-mailbox-lock-timing-20261029/`: the current negative
+review is `fresh-native-full-coverage-run-r2/CURRENT_FULL_NEGATIVE_REVIEW.json`,
+the discriminator grade is `component-discriminator-r1/INDEPENDENT_ACTUAL_GRADE.json`,
+and scoped acceptance is `component-acceptance-r1/ACCEPTANCE.json`.
+
+Current ordinary Release, the same five structural controls and existing
+Debug-positive/ARM64 Release-absence gate qualified at
+`evidence/codex-mailbox-lock-timing-20261029/native-current-release-run-r5/RELEASE_RESULT.json` (SHA-256 `513cfe729fed5a8ad9371019a77c603b835b950b8640e22a67828d9c987acbb6`), independently
+reviewed at `evidence/codex-mailbox-lock-timing-20261029/native-current-release-run-r5/INDEPENDENT_ACTUAL_GRADE.json` (SHA-256 `398f9210dac8af500ebde72ba9659d56c8515ebaa0f2c7ea74f2c8318b8d291c`).
+This is Release qualification only: no current full-suite PASS, installed
+delivery, owner-state invariance or historical contention cause is claimed.
+All earlier compile/checker/transport, immediate-group, stderr-notice and
+signal-context limitations above remain in force.

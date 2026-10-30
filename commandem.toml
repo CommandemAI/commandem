@@ -24730,6 +24730,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-93a79b01"
     title = "Qualify matching native named-mailbox lock observations without changing single-attempt behavior"
+    done = true
+
+  [[mission.task]]
+    id = "t-e21fc2ab"
+    title = "Preregister and qualify native mailbox lock observation baseline on unchanged production (trace disabled/enabled, private store)"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-29: repeated named-mailbox busy reports require measurement first. Isolated timing unit records closed operation/store categories, self PID and wait/hold observations only. Source shows deferred release encloses usage I/O and nested locks; actual incident holder and cause remain unknown. Retry, receipt and delivery behavior remain unchanged."
@@ -24751,19 +24757,21 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-29 Go instrument final local acceptance: actual private holder182.399ms/waiter226.356ms (7attempts/6failed realflocks) versus unblocked2.375us wait/1attempt; no historical ownercause claim. Real closed-stderr control then convicted optional trace SIGPIPE13 after durable SetName while trace0 healthy. Narrow one-write platform sink fixed it without global signal changes; exact oldcontrol now botharms return normally. Final announce normal/race identical143PASS+2 helperSKIP, vet0, Linuxcompile-only0; independent reviews. Old27e READY explicitly superseded/not-for-land; native baseline still unrun, slot3 acquired for unchanged baseline only; no delivery or main/push/install hold."
     at = "2026-10-29T20:49:13Z"
 
-
-  [[mission.task]]
-    id = "t-e21fc2ab"
-    title = "Preregister and qualify native mailbox lock observation baseline on unchanged production (trace disabled/enabled, private store)"
   [[mission.comment]]
     text = "Native mailbox observation baseline only: owner busy reports have no measured holder attribution. Preserve unchanged NamedAnnounceStore, run one private synthetic pruneHistory method in fresh trace0/trace1 processes; expected trace1 missing-observation RED with trace0 healthy. Root-owned slot3, no runtime treatment or owner-store sample. Baseline runner/prereg retained externally; no native run or result yet."
     at = "2026-10-29T20:50:10Z"
+
   [[mission.comment]]
     text = "Native instrumentation: unchanged-production private prune baseline qualified both actual storage tests (512 terminal records, one pending payload preserved); disabled trace healthy, enabled expected MAILBOX_LOCK_OBSERVATION_MISSING RED. Both native arms natural exit0/original groups absent; independent baseline grade retained. Reviewed R2 observer applied only in owned slot3, preserving one-shot admission and refusal/storage policy. Candidate not yet run: preflight review caught the external checker misreading per-class XCTest summaries; source-faithful checker controls are being qualified before any candidate native execution. No owner mailbox sampled, no historical holder or reliability fix claimed; source/Release/delivery acceptance pending."
     at = "2026-10-29T21:16:41Z"
+
   [[mission.comment]]
     text = "Native lock-observation instrument qualified on private source cohort 6a77c4c6: 12 focused methods passed, direct fresh-process trace-disabled/enabled controls both passed, and 43 existing affected methods passed without skips. Ordinary Release build and existing Debug-positive/ARM64 Release-absence gate exited zero. Original wrapper outer2 is retained: Make emitted an exact Go toolchain download notice, accepted only by an independently reviewed separate receipt continuation for local commit preparation. Earlier compile/checker/transport negatives remain recorded. Runtime/test bytes remain frozen; final docs clarify acquisition and close-error limits. Private prune measured about 3.8 seconds of hold, proving possible synthetic long holds, not the owner historical cause. Native source commit, fresh-main requalification, integration and delivery are still pending; no task or reliability Mission is marked done. Evidence: codex-mailbox-lock-timing-20261029."
     at = "2026-10-29T22:27:36Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 mailbox instrumentation checkpoint on clean fd90e5bb: unchanged-production native baseline, focused/direct observation controls and existing affected methods qualified. Current full completed5367=5231PASS134SKIP2failedmethods; all65 required methods, including repaired9, PASS. Actual134 skips independently matched unchanged source/reason anchors and remain SKIP. Separate genuine Swift-building discriminator1RUN1PASS; coordinator explicitly accepted only the mailbox component with exact coordinator-convicted DocMemo product regression (2cb removed the memoized Campaigns document, leaving three rather than the intended four sites) and injected-canary-exposure residuals retained, not a full-suite waiver. Current ordinary Release/control/artifact gate accepted via evidence/codex-mailbox-lock-timing-20261029/native-current-release-run-r5/RELEASE_RESULT.json SHA513cfe729fed5a8ad9371019a77c603b835b950b8640e22a67828d9c987acbb6 and independent evidence/codex-mailbox-lock-timing-20261029/native-current-release-run-r5/INDEPENDENT_ACTUAL_GRADE.json SHA398f9210dac8af500ebde72ba9659d56c8515ebaa0f2c7ea74f2c8318b8d291c. Baseline and native qualification child tasks are done; integration/installed delivery and t-f346ba34 remain pending. Historical owner longholder/cause remains UNKNOWN; no owner mailbox sampled or reliability improvement claimed. All prior negatives remain recorded."
+    at = "2026-10-30T01:40:09Z"
 
 [[mission]]
   id = "m-ed49b27a"

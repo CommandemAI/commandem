@@ -81,8 +81,9 @@ expected subprocess-helper skip. Package vet passed. Independent review checked
 source, raw results and unchanged pins. These validate the Go instrument, not
 the cause of real contention.
 
-An equivalent native draft remains unapplied and uncompiled. No owner mailbox
-was sampled. Main subsequently landed `64a0ece1b` with a five-second default/env-configured
+At the initial Go-only checkpoint, an equivalent native draft remained unapplied
+and uncompiled. The dated checkpoint below supersedes only that status. No owner
+mailbox was sampled. Main subsequently landed `64a0ece1b` with a five-second default/env-configured
 budget, forty-millisecond jitter base, richer busy errors and explicit-key
 idempotency. This instrument preserves those decisions. A mechanically merged
 trace loop was first seen RED: it slept forty milliseconds twice while the
@@ -111,3 +112,20 @@ owner checks. The unchanged Darwin closed-pipe control now returns normally in b
 arms with exact persisted bindings, and enabled/disabled healthy-output controls
 pass. Final announce normal/race maps match at 143 PASS with two subprocess-helper
 skips; vet and Linux cross-compilation pass. No Linux runtime test was run.
+
+### Current component checkpoint (2026-10-30)
+
+Combined source `fd90e5bb` includes the qualified native instrument and the
+separately delivered stale-fixture repair. Its unfiltered run completed 5,367
+methods: 5,231 PASS, 134 explicit SKIP and two failed methods. All 65 required
+methods passed, including all nine repaired tests. A separate genuine
+Swift-building discriminator passed once. The full run remains failed.
+
+The coordinator accepted only this mailbox component with two exact residuals.
+The coordinator-convicted DocMemo product regression removed the memoized
+Campaigns document in `2cb`; its four-site expectation must not be lowered to
+mask that removal. The injected-canary-exposure failure is also retained.
+Neither residual is fixed or waived. Current Release evidence is recorded in the
+[native checkpoint](mailbox-native-lock-observation.md#current-component-checkpoint-2026-10-30).
+No owner mailbox was sampled, historical-holder attribution remains unknown,
+and no reliability improvement or installed delivery is claimed here.
