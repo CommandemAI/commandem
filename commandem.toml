@@ -16812,6 +16812,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Measure location-independent overlapping-tile Vision recognition with plain and healthy controls; report cost without changing the guard"
     done = true
 
+  [[mission.task]]
+    id = "t-048933b4"
+    title = "Implement bounded nine-tile fallback for the fixed-sentinel website-media guard; prove planted recovery, healthy/plain controls and request caps"
+
   [[mission.comment]]
     text = "Screenshot refresh done in 25f5cf29. Pixel-diffed all 6 *-current shots vs fresh make snapshots: only 01-command-center (Work in Chat tab, Workers stepper) and 23-plan (row edit icon) had drifted; both replaced + webp regenerated. site-verify: 39 pages + reference tests pass; handbook freshness still fails on the pre-existing reviewed-file backlog (next item here)."
     at = "2026-10-08T13:13:58Z"
@@ -16991,6 +16995,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Tiled facts-only experiment complete, no guard fix implemented. Both preregistered position-independent400px-overlap grids pass:512square21tiles/image and768x512 nine/image each recognize one full individual planted marker and one plain marker, healthy individual AND within-tile joined matches0; planted within-tile joined1, no joined-only recovery. Same three fresh captured bitmaps have full-frame baseline plain1/planted0/healthy0; current request settings unchanged and all90 tile getter witnesses delivered. Actual plain ink376x11 satisfies400x32 bound; pure grid proof covers all531939 integer placements, with insufficient-overlap/missing-edge negatives, but recognition is measured at only one actual placement. Costs across3images:63tile calls/4.401966s summed request wall for512square;27calls/1.810047s for768x512. Total90tile+3baseline=93OCR calls and10.243313s measurement. Single fixed-order timings are not a benchmark; internal Vision subcause remains UNKNOWN. Native0/391.749s includes338s build, outer0, exactone newmethodPASS; original1608 native/2807 support pins and test2724/mode0644 restored. Prior pre-apply alias metadata refusal retained, corrected before any native phase; no experiment retry. Independent lifecycle4fbfcb77 and claims25062b59; report/proposal orchestration/evidence/codex-mailbox-lock-timing-20261029/canary-tiled-run-r1/{TILED_FACTS_REPORT,TILED_GUARD_PROPOSAL}.md. Preferred proposal only:768x512/400overlap nine-tile fallback to the existing fixed-sentinel TEST guard, full-frame first max10calls/image versus1; no runtime general-PII protection claim. Requires owner decision before implementation. Mark only diagnostic tasktbec6d243 done, parent open. STOP: no additional acquisition or product/permanent-test change."
     at = "2026-10-30T05:58:54Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 owner approved permanent fixed-sentinel TEST-guard repair after same-bitmap tiled experiment: full-frame first, then at most nine position-independent 768x512 crops with 400px overlap for the certified1160x730 fixture, max10 Vision calls/image. Fresh unchanged-source original3 baseline must qualify planted semantic RED with healthy and matcher PASS before treatment. Preserve original planted/healthy assertions and800ms capture waits; per-observation full-frame matching, per-observation or within-one-tile joining only, fail-closed OCR/crop errors. NEW aggregate admissions4096 raw observations and1000000 normalized characters per image include overlap duplicates and validate entire batches before accepting hits. Fake request/error/cap/boundary controls and actual planted/plain/healthy matching required; no other OCR consumer or general-PII/runtime guarantee. External prereg and independent design under evidence/codex-canary-tiled-guard-20261030. CLI-update unit parked behind this. Recovery integration lease remains foreign; no main/install action until actual release."
+    at = "2026-10-30T07:32:31Z"
 
 [[mission]]
   id = "m-20f68cc5"
