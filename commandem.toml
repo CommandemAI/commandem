@@ -25059,4 +25059,51 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Investigation note (coordinator-directed A/B, Phase B follow-up): discovered mid-investigation that a zombie 'git commit -F ...' process (and its pre-commit hook child) from an earlier retry attempt survived for an extended period in the background. Its pre-commit stash-then-restore mechanism (same class as CLAUDE.md's documented Parallel-sessions stash race) repeatedly raced against live foreground edits to ResizableSectionsAdoptionBaselineTests.swift and ProjectNewsDraftContinuityTests.swift, silently reverting verified work multiple times. Killed via explicit PID (ps aux showed git commit + python -mpre_commit hook-impl still running); confirmed no recurrence. Root lesson: never leave a commit-retry loop running in the background while making foreground edits to the same files in the same workbench."
     at = "2026-10-30T04:40:04Z"
+
+[[mission]]
+  id = "m-e630d47f"
+  title = "Grok sign-in + uniform sign-in/check across every agent"
+  status = "now"
+  note = "Owner request 2026-10-30, verbatim: 'my grok account is available for testing with SuperGrok Lite ... Just add Grok sign-in to Commandem first, then I'll test through it. do we not have sign-in support and verification processes for all supported agents?'"
+  issue = 0
+  depends_on = ["Commandem@m-0dbd288f"]
+
+  [[mission.task]]
+    id = "t-ca079f7e"
+    title = "Wire grok into providerSignInExecutable/RunProviderSignInWith/ProviderSignInCommandWith (actions.go)"
+    done = true
+
+  [[mission.task]]
+    id = "t-e718c3b0"
+    title = "Fix cmdModel's implicit grok default-profile resolution so --sign-in/--check-account work without a pre-set GROK_HOME"
+    done = true
+
+  [[mission.task]]
+    id = "t-ca7135a9"
+    title = "Add agentaccount.GrokStatus (credential-file existence+mtime only, no status command exists)"
+    done = true
+
+  [[mission.task]]
+    id = "t-959a4da7"
+    title = "Wire Grok sign-in into the app (Settings > Agents > Experimental agents, marked experimental)"
+    done = true
+
+  [[mission.task]]
+    id = "t-2abd6408"
+    title = "Audit sign-in/account-check for every supported agent (claude/codex/gemini/antigravity/grok/copilot/aider/goose/local/acp:*)"
+    done = true
+
+  [[mission.task]]
+    id = "t-553958ad"
+    title = "Add providerparity SignIn/AccountCheck surfaces + internal/agentsignin full-roster completeness test"
+    done = true
+
+  [[mission.task]]
+    id = "t-20fd9306"
+    title = "Tests (unit+e2e, fake binaries), CLAUDE.md Build&Run lines, TestSiteReferenceCLIContract green"
+    done = true
+
+  [[mission.comment]]
+    text = "DONE (claude-signin lane). Go: grok wired into providerSignInExecutable/RunProviderSignInWith/ProviderSignInCommandWith (internal/actions/actions.go); cmdModel's implicit grok default-profile resolution no longer errors without a pre-set GROK_HOME (internal/agentaccount.Resolve's loud no-inferred-default refusal is correct for 'account --agent grok', wrong for a bare 'model --agent grok --sign-in/--check-account' with nothing selected); agentaccount.GrokStatus reports <GROK_HOME>/auth.json existence+mtime only (verified against installed grok 1.0.62: no status/whoami/doctor/inspect field reports login state). providerparity gained SignIn/AccountCheck surfaces (claude/codex/gemini/local claims, existing completeness test). internal/agentsignin is a NEW full-roster audit+test (claude/codex/gemini/antigravity/grok/copilot/aider/goose/local/acp:*) with TestEveryRegisteredAgentHasAnExplicitClaim gating future agents. Swift: Settings > Agents > Profiles, agents & models gained an 'Experimental agents' section with a Grok 'Sign in...' button opening the existing generic ProviderAccountView(provider:'grok'); its connection caption/button label got a grok-specific honest variant (no model-catalog fetch happens). Evidence: go test ./cmd/commandem/... (270s, green), ./test/e2e/... (116s, green), ./internal/actions,agentaccount,providerparity,agentsignin/... (green), focused swift test --filter covering ProviderAccountViewCheckIsolationTests+smoke set (37/37 green), make snapshots eyeballed (26-settings-full.png/26-settings-pane.png show the new section correctly; 26e-account-profile.png/26i-antigravity-setup-models.png confirm no regression for codex/antigravity). Deferred/not done: no new CLI verb exposing the agentsignin table (documented instead in docs/known-limitations.md + roadmap); copilot/aider claims are unverified (not installed on this machine); goose's own 'info --check' deliberately NOT wired (risks real spend on a configured paid backend). Owner still performs the real grok sign-in themselves; no real grok binary or network call was used anywhere in this work."
+    at = "2026-10-30T08:03:22Z"
 # <<< commandem roadmap <<<

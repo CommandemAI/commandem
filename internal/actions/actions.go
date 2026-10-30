@@ -20,6 +20,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/grokbin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a
@@ -368,6 +369,16 @@ func providerSignInExecutable(provider string, opts SignInOptions) (string, []st
 		}
 	case "gemini":
 		bin = geminibin.Path()
+	case "grok":
+		// EXPERIMENTAL (Mission m-0dbd288f, grok-signin follow-up): the native
+		// `grok login` flow itself, independent of the still-qualification-
+		// pending `commandem account --agent grok login/status`. Grok's own
+		// docs (docs/design-grok-build-local-qualification.md;
+		// ~/.grok/docs/user-guide/02-authentication.md) name `login` as the
+		// re-authenticate entry point -- same shape as codex's single-arg
+		// `login`.
+		bin = grokbin.Path()
+		args = []string{"login"}
 	default:
 		return "", nil, fmt.Errorf("sign-in is unavailable for %s", provider)
 	}
@@ -400,6 +411,22 @@ func RunProviderSignInWith(provider, profileHome string, opts SignInOptions) int
 			env = geminibin.EnvAt(bin, profileHome)
 		case "antigravity":
 			env = antigravitybin.Env(bin)
+		case "grok":
+			// Grok has no inherited default root (unlike claude/codex/gemini,
+			// whose EnvAt always resolves). Without an explicit account/
+			// GROK_HOME, this leaves env as the inherited os.Environ() above,
+			// so grok uses its own native ~/.grok state untouched -- the same
+			// "no silent override" contract RuntimeHome already encodes for
+			// an unselected default (docs/design-grok-state-profile-
+			// preparation.md). A given profileHome still isolates the run.
+			if profileHome != "" {
+				if isolated, envErr := grokbin.EnvAt(bin, profileHome); envErr == nil {
+					env = isolated
+				} else {
+					fmt.Fprintf(os.Stderr, "Could not start grok sign-in: %v\n", envErr)
+					return 1
+				}
+			}
 		}
 		err = execProviderSignIn(bin, args, env)
 	}
@@ -432,6 +459,9 @@ func ProviderSignInCommandWith(provider, profileHome string, opts SignInOptions)
 	}
 	if provider == "gemini" {
 		profileKey = "GEMINI_CLI_HOME"
+	}
+	if provider == "grok" {
+		profileKey = "GROK_HOME"
 	}
 	profileValue := os.Getenv(profileKey)
 	if profileHome != "" {

@@ -156,19 +156,23 @@ func TestGrokPreparationCLIOnlyMetadata(t *testing.T) {
 	}
 }
 
-// TestGrokPreparationPublicDispatchActiveSignInRemainsInactive. Renamed and
-// flipped (Mission m-0dbd288f, 2026-10-29): it used to pin that
-// LookupTurnAgent/agentcli.Lookup stayed inactive for "grok" entirely. That
-// was correct for the PRE-wiring state this baseline captured, not a
-// permanent invariant -- the Mission's whole point is to make the
-// already-offline-qualified adapter (grokACPAdmission etc.) REACHABLE for
-// `chat --agent grok --approve` / `open --agent grok`. What stays correctly
-// inactive is native account sign-in/status (`commandem account --agent
-// grok login`, a separate, still-unqualified surface this change does not
-// touch) and unattended dispatch (see
-// TestGrokPreparationExplicitEnqueueRefusesBeforeQueue /
-// TestGrokPreparationInvalidRoleFallsBackToKnownProvider).
-func TestGrokPreparationPublicDispatchActiveSignInRemainsInactive(t *testing.T) {
+// TestGrokPreparationPublicDispatchAndModelSignInActive. Renamed and
+// flipped AGAIN (Mission m-0dbd288f grok-signin follow-up, 2026-10-30, owner
+// request: "just add Grok sign-in to Commandem first, then I'll test
+// through it"). The PREVIOUS flip (2026-10-29) made
+// LookupTurnAgent/agentcli.Lookup active for "grok" but pinned that the
+// native sign-in CONSTRUCTOR (ProviderSignInCommandWith) still rejected --
+// correct for that step, not a permanent invariant. `commandem model
+// --agent grok --sign-in`/`--check-account` now wires the real `grok login`
+// flow (providerSignInExecutable's grok case + grokbin.EnvAt) and a
+// credential-file-presence/mtime check (agentaccount.GrokStatus) --
+// deliberately SCOPED to this one model-surface path, independent of
+// `commandem account --agent grok login/status`, which stays
+// qualification-pending (asserted below, unchanged from
+// TestGrokPreparationNativeAccountOperationsRefuseBeforeResolution above).
+// No real grok binary runs here -- COMMANDEM_GROK_BIN pins a fake one, and
+// the owner performs the actual sign-in separately.
+func TestGrokPreparationPublicDispatchAndModelSignInActive(t *testing.T) {
 	cmdGrokPrepR1New(t)
 	// These are static lookups, not executable discovery or starts.
 	if _, ok := agents.LookupTurnAgent("grok"); !ok {
@@ -183,13 +187,25 @@ func TestGrokPreparationPublicDispatchActiveSignInRemainsInactive(t *testing.T) 
 	if _, ok := agentcli.Lookup("codex"); !ok {
 		t.Fatal("INVALID known Terminal registry opposite")
 	}
-	// Existing closed sign-in constructor must still reject without locating
-	// or starting a vendor binary -- activation of chat/open dispatch did
-	// NOT also activate native account sign-in. This does not test OS
-	// Terminal behavior.
-	if _, err := actions.ProviderSignInCommandWith("grok", "/synthetic-owned-root", actions.SignInOptions{}); err == nil {
-		t.Fatal("GROK_NATIVE_SIGNIN_CONSTRUCTOR_STAYS_UNAVAILABLE")
+	// The model-surface sign-in constructor now resolves a real argv against
+	// a fake binary -- never a live process, and never the real grok CLI.
+	fakeGrok := filepath.Join(t.TempDir(), "grok")
+	if err := os.WriteFile(fakeGrok, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
 	}
+	t.Setenv("COMMANDEM_GROK_BIN", fakeGrok)
+	got, err := actions.ProviderSignInCommandWith("grok", "/synthetic-owned-root", actions.SignInOptions{})
+	if err != nil {
+		t.Fatalf("GROK_NATIVE_SIGNIN_CONSTRUCTOR_NOW_ACTIVE: %v", err)
+	}
+	if !strings.Contains(got, "GROK_HOME=/synthetic-owned-root") || !strings.HasSuffix(got, "'login'") {
+		t.Fatalf("GROK_NATIVE_SIGNIN_ARGV: %q", got)
+	}
+	// Native account management (login/status/logout/privacy) stays
+	// qualification-pending -- this flip is scoped to model-surface sign-in
+	// only, never `commandem account --agent grok ...`.
+	code, out := execVerb(t, "account", "--agent", "grok", "login")
+	cmdGrokPrepR1Pending(t, "GROK_ACCOUNT_LOGIN_STILL_PENDING", code, out)
 }
 
 func TestGrokPreparationRetryAccountDoesNotStage(t *testing.T) {

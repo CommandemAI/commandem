@@ -184,6 +184,12 @@ struct SettingsWindowView: View {
     @State private var showAgentModelManager = false
     @State private var agentSetupTarget: SettingsAgentSetupTarget?
     @State private var showLoadouts = false
+    // Grok Build is EXPERIMENTAL and intentionally outside ChatAgentPrefs.all
+    // (it is not a chat provider -- interactive terminal dispatch only), so
+    // it gets its own sign-in entry point rather than joining the agent rail
+    // "Set up agent…"/"Manage Profiles…" drives. ProviderAccountView is
+    // already generic over any provider string (owner request 2026-10-30).
+    @State private var showGrokSetup = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -493,6 +499,20 @@ struct SettingsWindowView: View {
                 }
                 Text("Add and sign into account profiles, order or hide providers and models, and set global or per-project account, agent, model, effort, and tool defaults.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            }
+            if showsTab("agents") { Section("Experimental agents") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Grok Build (experimental)")
+                        Text("Interactive terminal dispatch only -- not a chat provider. Sign in natively, then check the connection; no model catalog or account profiles yet.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button("Sign in…") { showGrokSetup = true }
+                        .accessibilityIdentifier("settings.agents.grok.sign-in")
+                }
             }
             }
             if showsTab("agents") { Section("Routing behavior") {
@@ -1045,6 +1065,11 @@ struct SettingsWindowView: View {
         .sheet(item: $agentSetupTarget) { target in
             AgentSetupView(identity: target.identity, commandemModel: model)
                 .id(target.id)
+        }
+        .sheet(isPresented: $showGrokSetup) {
+            ProviderAccountView(provider: "grok", account: "default",
+                                projects: model.projects.map(\.name),
+                                commandemPath: model.commandemPath)
         }
         .sheet(isPresented: $showLoadouts) {
             WorkModesManagerView(projects: model.projects.map(\.name),

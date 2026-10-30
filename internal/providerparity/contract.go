@@ -42,6 +42,15 @@ const (
 	Incognito     Surface = "incognito"
 	Continuity    Surface = "continuity"
 	Usage         Surface = "usage"
+	// SignIn and AccountCheck (Mission m-0dbd288f grok-signin follow-up) are
+	// `commandem model --agent <provider> --sign-in`/`--check-account`:
+	// whether commandem can open the provider's own native interactive login,
+	// and whether it can report a non-secret logged-in/out signal afterward.
+	// Distinct from every surface above, which all assume an existing
+	// session/archive; these two are about ESTABLISHING one in the first
+	// place.
+	SignIn       Surface = "sign_in"
+	AccountCheck Surface = "account_check"
 )
 
 var Providers = []string{"claude", "codex", "gemini", "local"}
@@ -49,6 +58,7 @@ var Providers = []string{"claude", "codex", "gemini", "local"}
 var Surfaces = []Surface{
 	HistoryList, HistoryView, HistoryResume, Trace, Replay, Stats, Memory,
 	Images, Compact, ForkRewind, QuickAnswer, Incognito, Continuity, Usage,
+	SignIn, AccountCheck,
 }
 
 type Identity struct {

@@ -206,14 +206,31 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	agentFlag, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
 	var account agentaccount.Profile
-	if agentaccount.Supports(agentFlag) {
+	// Grok has no inherited default root (deliberately: see
+	// docs/design-grok-state-profile-preparation.md), so resolving its
+	// IMPLICIT "default" profile errors loudly without an explicit GROK_HOME
+	// -- correct for the account-management surface, but it would also block
+	// `model --agent grok --sign-in/--check-account` with no account ever
+	// selected, before either flag is even inspected. Leave account at its
+	// zero value instead: RuntimeHome("grok") on a zero-value Profile already
+	// resolves to "" (no override), so grok falls back to its own native
+	// ~/.grok state untouched. An explicit --account, or GROK_HOME already
+	// set in the ambient environment, still resolves (and still errors
+	// loudly if malformed) exactly as before.
+	implicitGrokDefault := strings.EqualFold(agentFlag, "grok") &&
+		(accountName == "" || accountName == agentaccount.DefaultName) &&
+		strings.TrimSpace(os.Getenv("GROK_HOME")) == ""
+	switch {
+	case implicitGrokDefault:
+		// account stays the zero value.
+	case agentaccount.Supports(agentFlag):
 		var err error
 		account, err = agentaccount.Resolve(agentFlag, accountName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
-	} else if accountName != "" && accountName != agentaccount.DefaultName {
+	case accountName != "" && accountName != agentaccount.DefaultName:
 		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentFlag)
 		return 2
 	}
@@ -602,6 +619,14 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 	switch agent {
 	case "gemini":
 		return emitJSON(agentaccount.GeminiStatus(profileHome).Report(agent, accountName))
+	case "grok":
+		// EXPERIMENTAL: grok has no status/whoami subcommand (verified
+		// against installed 1.0.62 --help; neither `doctor` nor `inspect`
+		// reports credential/login state). GrokStatus reports existence +
+		// mtime of the documented credential cache
+		// (~/.grok/docs/user-guide/02-authentication.md, "Credential
+		// storage": `<GROK_HOME>/auth.json`) and NEVER opens or reads it.
+		return emitJSON(agentaccount.GrokStatus(profileHome).Report(agent, accountName))
 	case "codex":
 		command = codexbin.CommandAt(ctx, profileHome, "login", "status")
 	case "claude":
@@ -613,7 +638,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		command = exec.CommandContext(ctx, bin, "auth", "status", "--json")
 		command.Env = claudebin.CleanEnvAt(profileHome)
 	default:
-		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in and local gemini configuration; use the Antigravity model check for its connection.")
+		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in, local gemini configuration, and experimental grok credential-file presence; use the Antigravity model check for its connection.")
 		return 2
 	}
 	output, err := command.CombinedOutput()

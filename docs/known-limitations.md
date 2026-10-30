@@ -67,6 +67,56 @@ miss.
   runs to observe it). A manual canary before relying on gemini for
   unattended work is still the only way to catch the latter two.
 
+## Agent sign-in and account verification
+
+- **Not every agent CLI has a status/whoami command, and commandem never
+  invents one it can't verify.** (2026-10-30, owner audit: "do we not have
+  sign-in support and verification processes for all supported agents?")
+  `commandem model --agent <X> --sign-in`/`--check-account` is Supported for
+  claude, codex, gemini, antigravity, and (EXPERIMENTAL, see below) grok --
+  Degraded for gemini's and antigravity's account-check (no noninteractive
+  status command exists; gemini reads local profile settings only,
+  antigravity's own model-catalog fetch doubles as an implicit connectivity
+  probe) -- and Unavailable for copilot, aider, goose, the `local` chat
+  provider, and any declared custom `acp:<name>` CLI. See
+  `internal/agentsignin` for the audited, test-pinned per-agent table
+  (`TestEveryRegisteredAgentHasAnExplicitClaim` fails if a future agent
+  ships with no claim) and `internal/providerparity`'s `SignIn`/
+  `AccountCheck` surfaces for the narrower claude/codex/gemini/local
+  provider-parity claims.
+- **Grok Build sign-in is EXPERIMENTAL and file-presence-based, not a real
+  status check.** (2026-10-30) The installed grok 1.0.62 CLI exposes no
+  status/whoami subcommand -- verified against its `--help`, `doctor
+  --json` (terminal/clipboard/color/input support only), and `inspect
+  --json` (project/permission/MCP configuration only; neither names a
+  logged-in field). `commandem model --agent grok --check-account` instead
+  stats the documented credential cache (`<GROK_HOME>/auth.json`,
+  `~/.grok/docs/user-guide/02-authentication.md`'s "Credential storage"
+  section) for existence and mtime ONLY -- it never opens or reads the
+  file. This means a cached-but-expired token still reads as "signed in"
+  (existence proves a credential was minted at some point, not that it is
+  still valid), and a signed-out state after a server-side revoke looks
+  identical to one that was never signed in. `--sign-in [--embedded]` opens
+  the real `grok login` flow; grok has no inherited default root (unlike
+  claude/codex/gemini, whose config dir defaults to `$HOME/.<agent>`), so
+  with no explicit `--account` and no ambient `GROK_HOME`, commandem
+  deliberately does NOT invent a default -- it runs `grok login` against
+  grok's own native `~/.grok` state, untouched.
+- **`goose info --check` exists but is deliberately not wired.** (2026-10-30,
+  installed goose 1.51.0) It's documented as "Test provider connection and
+  show status," but it actually calls whichever backend `goose configure`
+  selected -- which can be a paid API, not just a free local server. Wiring
+  it as a `--check-account`-style probe would risk real spend on an
+  ostensibly read-only status check, so commandem does not. Goose also has
+  no single vendor login to wire for `--sign-in`: `goose configure` is a
+  multi-provider key/endpoint wizard (any backend, including a free local
+  ollama server with no credential at all), not one OAuth flow.
+- **Copilot and aider sign-in/check claims are unverified firsthand.**
+  (2026-10-30) Neither CLI is installed on the machine this audit ran on,
+  so `internal/agentsignin`'s entries for them are honestly marked
+  Unavailable with that caveat rather than a confident claim -- re-verify
+  against the installed binary before promoting either.
+
 ## Guardrails and sandboxing
 
 - **The RiskyToolDenylist floor is best-effort deny-by-name, not an

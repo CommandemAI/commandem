@@ -214,6 +214,7 @@ func TestRunProviderSignInAtSyscallExecFailure(t *testing.T) {
 		{"codex", "COMMANDEM_CODEX_BIN"},
 		{"gemini", "COMMANDEM_GEMINI_BIN"},
 		{"antigravity", "COMMANDEM_ANTIGRAVITY_BIN"},
+		{"grok", "COMMANDEM_GROK_BIN"}, // EXPERIMENTAL
 	}
 	for _, tc := range tests {
 		t.Run(tc.provider, func(t *testing.T) {
@@ -247,6 +248,7 @@ func TestRunProviderSignInAtExecsResolvedBinary(t *testing.T) {
 		{"codex", "COMMANDEM_CODEX_BIN", "login:"},
 		{"gemini", "COMMANDEM_GEMINI_BIN", ":"},
 		{"antigravity", "COMMANDEM_ANTIGRAVITY_BIN", ":"},
+		{"grok", "COMMANDEM_GROK_BIN", "login:"}, // EXPERIMENTAL
 	}
 	for _, tc := range tests {
 		t.Run(tc.provider, func(t *testing.T) {

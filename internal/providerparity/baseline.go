@@ -136,5 +136,35 @@ func Baseline() Contract {
 		}
 		claims = append(claims, claim(Usage, provider, d, n))
 	}
+	for _, provider := range Providers {
+		var d, n Support
+		switch provider {
+		case "claude":
+			d, n = same(Supported, "`model --agent claude --sign-in` opens the native `claude auth login` flow in Terminal.", "internal/actions/actions_test.go")
+		case "codex":
+			d, n = same(Supported, "`model --agent codex --sign-in` opens the native `codex login` flow in Terminal.", "internal/actions/actions_test.go")
+		case "gemini":
+			d, n = same(Supported, "`model --agent gemini --sign-in` opens the gemini CLI, which runs its own first-use OAuth/API-key flow.", "internal/actions/antigravity_test.go")
+		default:
+			d = support(Unavailable, "The local chat provider is a chosen OpenAI-compatible server URL; it has no account or login of its own.", "")
+			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
+		}
+		claims = append(claims, claim(SignIn, provider, d, n))
+	}
+	for _, provider := range Providers {
+		var d, n Support
+		switch provider {
+		case "claude":
+			d, n = same(Supported, "`model --agent claude --check-account` parses `claude auth status --json` into a logged-in/billing-kind projection with no raw credentials.", "cmd/commandem/account_status_test.go")
+		case "codex":
+			d, n = same(Supported, "`model --agent codex --check-account` parses `codex login status`'s one fixed-format line into logged-in/billing-kind.", "cmd/commandem/profile_status777_test.go")
+		case "gemini":
+			d, n = same(Degraded, "Reads only local profile settings (selectedAuthType / security.auth.selectedType); the CLI exposes no noninteractive status command, so sign-in itself stays unverified.", "cmd/commandem/profile_status777_test.go")
+		default:
+			d = support(Unavailable, "The local chat provider has no account to check.", "")
+			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
+		}
+		claims = append(claims, claim(AccountCheck, provider, d, n))
+	}
 	return Contract{SchemaVersion: SchemaVersion, Claims: sortedClaims(claims)}
 }
