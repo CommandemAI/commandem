@@ -24368,6 +24368,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-0b81e5d7"
     title = "Consolidate actionable chat notices into one aligned row and retire stale interrupted-session presentation"
 
+  [[mission.task]]
+    id = "t-1271d5e1"
+    title = "Repair collapsed notice fixture navigation and resolved sentinel-path contract (t-0b81e5d7 follow-through)"
+    done = true
+
+  [[mission.task]]
+    id = "t-6595a816"
+    title = "Classify native test-only hook diffs without App install; oppose Tests versus Sources"
+
   [[mission.comment]]
     text = "2026-10-26 fake approval baseline qualified one named count-notice RED plus three healthy controls; emission-only matching four PASS with exact audit, actual fake tool execution, denial and unrelated-notice preservation. Broader affected normal run completed 37 test identities with only the GrantRoot full subtest and parent failing because an old combined assertion still requires the removed Full-autonomy notice despite decision=accept. Failure retained, no race run admitted; narrow expectation follow-through next. Full-specific retained history count and one-row facade/interruption lifecycle remain open. No vendor calls, native UI acceptance, main land or delivery claimed."
     at = "2026-10-26T10:19:05Z"
@@ -24383,6 +24392,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Recovered the WIP one-row notice consolidation from a retired source worktree (codex-notice-presentation) and finished it to a coherent, test-verified slice across three commits: b0f2ad296 (ported ChatNoticeItem/ChatNoticeSelection/ChatNoticeRow/ChatNoticeHeaderEligibility/ChatNoticeOccurrenceRevisions/ChatLegacyFullAutoNotice, the CommandemChat.swift/CommandemChatPane.swift wiring, a Snapshot.swift case, and the first self-clear fix for interruptedNotice on any new send), f29edd24 (coordinator/Codex review follow-up: interruptedNotice now also clears in start()'s own per-session reset -- any start() call means the process==nil guard just confirmed no live process exists, so the old session the notice described can no longer be resumed), 404ef253 (owner screenshot 2026-10-28 showed a stale Codex turn-failed usage-limit banner, Agent setup/Reconnect buttons, still visible through several later successful turns -- lastError now clears on a real result event, the one unconditional turn-completed signal; quotaHold is deliberately left untouched since it tracks messages actually held for a known reset). Mechanism recap: ChatNoticeRow shows exactly one row, highest-priority actionable item first, collapses the rest behind +N more, one Dismiss all scoped to the exact displayed IDs. All three fixes are RED-first (tests added before each implementation) and GREEN-verified by an ACTUAL swiftlock-wrapped swift test run this time, not just a compile: the pre-commit hooks own focused gate (swift test (menubar, focused)) passed on every one of the three commits, covering ChatInterruptedNoticeTests (11, including the two self-clear tests and the new start()-seam test) and ChatCapacityErrorTests (its two new result-clears-lastError / result-does-not-clear-quotaHold tests among 44 total). Remaining, explicitly open: a make live-snapshots eyeball was never run this session -- the shared cross-repo swiftlock queue was held for hours by unrelated lanes' long jobs; never bypassed. This workbench is 1 commit (b0f2ad296) plus two follow-ups behind on top of a base that was itself several dozen commits behind main; rebase onto current main is the next step before any integration. Not landed; staying on agent/claude-rec-notices for the coordinator to review and land."
     at = "2026-10-28T13:01:46Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 mailbox current-tree full on403710ec completed5338=5198PASS134SKIP6failedmethods; exact56 mailbox critical PASS. Separate coordinator-assigned test-only follow-through under t-0b81e5d7: four IssueBanner plus one OwnerStartHost fixture still expect pre-a0816276b expanded notices, while current collapsed row requires Review before details. Sentinel fixture assumes default commandem basename despite explicit support override. Original sixRED/raw/one cleanup exception retained; preserve every privacy assertion, change navigation only and assert resolver path with opposed override control. No product edit, whole-suite acceptance or delivery yet."
+    at = "2026-10-29T23:15:29Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 separate hook follow-up requested by coordinator: canonical post-merge delegates to post-commit, whose menubar/*.swift pattern also matches menubar/Tests/** and requests App rebuild/install for test-only diffs. Current stale-fixture repair will use explicitly approved command-scoped COMMANDEM_HOOK_DRYRUN=1 for its land only, with commit/test/push hooks intact. Future hook change needs RED/GREEN opposed controls: test-only diff must not install while Sources diff still does. No hook/product change made by this unit."
+    at = "2026-10-29T23:26:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 separate stale-fixture repair R1 completed exact9 methods: Banner5 plus generic-owner and sentinel2 PASS; owner-action precondition still instrument-invalid, not a privacy product verdict. One approved same-method diagnostic naturally completed native1/38.124s, independently qualified only as failure facts: attempts0, privacy issue present, one enabled Review button, headline exposed as AX value1 while label/title0; scans untruncated. The required-headline reader used label/title only and rejected that observed state. Original timeout and secondary idle-to-failed(deinit) retained. Narrow test-only AX value match prepared; original button matching, assertions, actions, cleanup and waits preserved. All9 matching and normal commit/integration still pending; no partial land or product change."
+    at = "2026-10-29T23:56:57Z"
+
+  [[mission.comment]]
+    text = "2026-10-29 test-only repair independently validated: exact9/9 PASS0FAIL/SKIP, natural27.939s, all6 original stale-fixture RED methods nowPASS. Final OwnerStartHost correction reads AX value only for required-headline matching; original button label/title paths, privacy assertions, actions, cleanup and waits unchanged. Original full6failures, affectedR1 8PASS1INVALID, and diagnostic native1 retained; diagnostic proved no Review attempt and observed value-only headline, not a product defect. Own bounded fixture-repair child validated done; source commit, current-main rebase/fresh focused9, normal dryrun land and full-Go push remain pending. Broader notice task and test-only hook classification follow-up stay open. No product source edits, full-suite PASS or delivery claimed."
+    at = "2026-10-30T00:18:15Z"
 
 [[mission]]
   id = "m-8c7fd3cd"
