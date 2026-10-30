@@ -3,15 +3,13 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
-
-var nudgeNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
 // seedOwnedSession makes commandem the OWNER of a claude session for the
 // fixture project: a transcript on disk under the fake HOME whose basename is
@@ -20,7 +18,7 @@ var nudgeNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
 // resume it instead of refusing the session as external.
 func seedOwnedSession(t *testing.T, home, workingDir, project, id, tail string) {
 	t.Helper()
-	dir := filepath.Join(home, ".claude", "projects", nudgeNonAlnum.ReplaceAllString(workingDir, "-"))
+	dir := filepath.Join(home, ".claude", "projects", claude.EncodePath(workingDir))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +38,54 @@ func seedOwnedSession(t *testing.T, home, workingDir, project, id, tail string) 
 	}
 	if err := st.SetLastChatSession(project, id); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The fixture must be discoverable through the same path and ownership
+// contract as a real transcript, including adjacent punctuation in the cwd.
+func TestSeedOwnedSessionUsesProductionPathEncoding(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		parent        string
+		encodedSuffix string
+	}{
+		{"plain", "project", "-project-child"},
+		{"punctuated", "project_", "-project--child"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workingDir := filepath.Join(roleFixture(t, ""), tc.parent, "child")
+			if err := os.MkdirAll(workingDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			if !strings.HasSuffix(claude.EncodePath(workingDir), tc.encodedSuffix) {
+				t.Fatal("INSTRUMENT_INVALID: production encoding does not match the literal shape")
+			}
+			const id = "sess-owned"
+			seedOwnedSession(t, home, workingDir, "role-fixture", id, "Fixture pending work.")
+			files, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", id+".jsonl"))
+			if err != nil || len(files) != 1 {
+				t.Fatal("INSTRUMENT_INVALID: seed helper did not write exactly one transcript")
+			}
+			st, err := agents.LoadStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			lastChat, ok := st.LastChatSession("role-fixture")
+			if !ok || lastChat != id {
+				t.Fatal("INSTRUMENT_INVALID: seed helper did not persist its ownership pointer")
+			}
+			t.Logf("FIXTURE_SETUP_ADMITTED shape=%s transcript_count=1 stored_pointer=true", tc.name)
+			path, found := claude.SessionPathAt("", workingDir, id)
+			wantPath := filepath.Join(home, ".claude", "projects", claude.EncodePath(workingDir), id+".jsonl")
+			if !found || path != wantPath {
+				t.Errorf("FIXTURE_SESSION_PATH_CONFORMANCE: shape=%s found=%t", tc.name, found)
+			}
+			if got := claude.OwnedSessionIDAt("", workingDir, lastChat); got != id {
+				t.Errorf("FIXTURE_OWNED_SESSION_CONFORMANCE: shape=%s owned=%t", tc.name, got == id)
+			}
+		})
 	}
 }
 
