@@ -26,6 +26,12 @@ hits despite its metadata-only source unit. Those results establish execution
 cost, not the reason every package missed cache. Environment/file inputs,
 workbench paths and shared dependencies also need consideration.
 
+One unconvicted hypothesis is that fresh isolated HOME/TMP contexts change
+cache-recorded environment or file inputs between broad runs, independently
+of the monolithic package. Fresh paths and zero cache hits alone do not prove
+that mechanism. The focused sample below held its private HOME/TMP paths fixed;
+it controlled this axis without measuring what varying those paths would do.
+
 Go caches a successful package test result using the test binary/link inputs,
 cacheable flags and observed environment/files. A change to a different test
 in the same package can therefore invalidate the selected test's result.
@@ -74,10 +80,17 @@ cannot allocate runtime, and package scheduling/other slow suites still matter.
    composition, exit translation, and a small root/golden/process contract
    suite. A changed imported family will still invalidate these root tests;
    their residual cost must be measured and kept visible.
-2. After owner approval, profile named command families and distinguish pure
-   adapter checks from subprocess/process integration tests. Candidate source
-   families include Operation (31 test files), Collaboration (23), Web (20),
-   Matrix (30) and Chat (14). These are census groups, not measured cost ranks.
+2. After the quiet hold ends, propose a separately authorized, preregistered
+   fixed-versus-varied HOME/TMP diagnostic before attributing broad cache misses
+   to package structure. Hold source, workbench, toolchain, flags and cache
+   locations constant; vary HOME and TMP contexts separately, retain unchanged
+   controls, and use Go-cache diagnostics plus the installed Go source to name
+   the actual changed input or refusal. A miss without that evidence does not
+   convict the hypothesis. This diagnostic has not run. After owner approval,
+   profile named command families and distinguish pure adapter checks from
+   subprocess/process integration tests. Candidate source families include
+   Operation (31 test files), Collaboration (23), Web (20), Matrix (30) and
+   Chat (14). These are census groups, not measured cost ranks.
 3. Propose a small pure-leaf migration pilot first. Then select one substantial
    cohesive adapter family from its measured cost and dependency closure;
    `internal/clicmd/<family>` is a possible layout, not an approved API.
