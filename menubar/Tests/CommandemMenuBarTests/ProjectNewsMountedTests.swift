@@ -73,14 +73,6 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
         print("news_mission_anchor clipHeight=\(scroll.contentView.bounds.height) documentHeight=\(document.bounds.height) room=\(room) origin=\(NSStringFromPoint(scroll.contentView.bounds.origin))")
     }
 
-    private func hosts(in window: NSWindow) -> Set<ObjectIdentifier> {
-        var pending = window.contentView.map { [$0] } ?? [], found = Set<ObjectIdentifier>()
-        while let view = pending.popLast() {
-            if String(describing: type(of: view)).contains("HostingView") { found.insert(ObjectIdentifier(view)) }
-            pending.append(contentsOf: view.subviews)
-        }
-        return found
-    }
 
     private func assertDelivery(_ call: ProjectNewsMountedFixture.Receiver.Call,
                                 fixture: ProjectNewsMountedFixture, project: String? = nil) {
@@ -89,87 +81,34 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
         XCTAssertEqual(call.limit, 5)
     }
 
-    private func continuity(_ placement: ProjectNewsMountedFixture.Placement) async throws {
-        let fixture = try ProjectNewsMountedFixture(placement: placement, width: 1200, height: 800,
-            project: "synthetic-news-" + UUID().uuidString)
-        do {
-            let first = try await fixture.call(number: 1)
-            assertDelivery(first, fixture: fixture)
-            // Stay at 5 rows (the reader's own protocol limit --
-            // ProjectNewsReader.receive's `events.count <= limit` guard
-            // rejects a scripted response with MORE events as
-            // .incompatibleResponse, so `displayed` never gets set and the
-            // news document never mounts at all; an earlier version of this
-            // fixture raised row COUNT to 24 and silently hit exactly that).
-            // Longer per-row TEXT does not help either and is not attempted
-            // here: each title renders as one `NSLineBreakByTruncatingTail`
-            // line regardless of length (confirmed empirically -- padding a
-            // title 10x changed its rendered height by exactly zero), so 5
-            // rows have a small, fixed natural height no matter the title
-            // text. `seedNewsSelection` is written to expect that (see its
-            // own doc comment) rather than this fixture fighting it.
-            let shownTitles = (0..<5).map { "Recorded synthetic update \($0): long title to exercise clipping and scrolling" }
-            try await fixture.answer(first, snapshot: "shown", titles: shownTitles)
-            try await fixture.settleUntil { (try? fixture.newsText().string.contains("Recorded synthetic")) == true }
-            let news = try fixture.newsText()
-            try seedNewsSelection(news)
-            let missions = fixture.missionTexts
-            XCTAssertFalse(missions.isEmpty, "Actual mission documents must have mounted")
-            let mission = try XCTUnwrap(missions.max(by: { $0.string.count < $1.string.count }))
-            XCTAssertGreaterThan(mission.string.utf16.count, 8)
-            try seedMissionSelection(mission)
-            settle(fixture.window)
-            let beforeNews = state(news), beforeMissions = missions.map(state)
-            let host = hosts(in: fixture.window)
-            XCTAssertGreaterThanOrEqual(host.count, 2, "Actual outer and isolated pane hosts must be witnessed")
-            for index in 2...30 {
-                let reader = try XCTUnwrap(fixture.readers.first)
-                reader.refresh()
-                let call = try await fixture.call(number: index)
-                XCTAssertEqual(call.id, index)
-                XCTAssertEqual(call.executable, first.executable)
-                XCTAssertEqual(Array(call.project.utf8), Array(first.project.utf8))
-                XCTAssertEqual(call.limit, 5)
-                if index == 29 { try await fixture.fail(call, failure: .read) }
-                else { try await fixture.answer(call, snapshot: index <= 26 ? "shown" : "staged-\(index)",
-                    titles: index <= 26 ? shownTitles : (0..<5).map { "New synthetic update \($0)" }) }
-                try await fixture.settleUntil { reader.currentTask == nil }
-                settle(fixture.window)
-                XCTAssertEqual(state(try fixture.newsText()), beforeNews, "Receive must not replace the installed news document")
-                XCTAssertEqual(fixture.missionTexts.map(state), beforeMissions,
-                    "News must not invalidate mission memo keys, selection or scroll")
-                XCTAssertEqual(hosts(in: fixture.window), host)
-                if index == 29 {
-                    XCTAssertEqual(reader.unavailable, .unavailable)
-                    XCTAssertEqual(reader.displayed?.response.snapshotId, "shown")
-                    XCTAssertEqual(reader.staged?.response.snapshotId, "staged-28")
-                }
-            }
-            let reader = try XCTUnwrap(fixture.readers.first)
-            XCTAssertEqual(reader.displayed?.response.snapshotId, "shown")
-            XCTAssertEqual(reader.staged?.response.snapshotId, "staged-30")
-            XCTAssertNil(reader.unavailable)
-            try press("project.news.apply", in: fixture.window)
-            try await fixture.settleUntil { (try? fixture.newsText().string.contains("New synthetic")) == true }
-            XCTAssertNotEqual(state(try fixture.newsText()).document, beforeNews.document)
-            XCTAssertEqual(try fixture.newsText().selectedRange(), NSRange(location: 0, length: 0))
-            XCTAssertEqual(try fixture.newsText().enclosingScrollView?.contentView.bounds.origin, NSPoint.zero)
-            XCTAssertEqual(reader.displayed?.response.snapshotId, "staged-30")
-            XCTAssertNil(reader.staged)
-            XCTAssertEqual(fixture.missionTexts.map(state), beforeMissions)
-            try await fixture.close()
-        } catch {
-            try await fixture.close()
-            throw error
-        }
-    }
-
-    func testPrimaryNewsPreservesMissionAndNewsReadingUntilExplicitApply() async throws {
-        try await continuity(.primary)
-    }
-    func testFullCompanionNewsPreservesMissionAndNewsReadingUntilExplicitApply() async throws {
-        try await continuity(.companionFull)
-    }
+    // `continuity(_:)` (RETIRED, Mission: m-6719091c, Phase B) drove
+    // `.primary`/`.companionFull` and asserted that extensive BACKGROUND
+    // news receive/stage/apply activity never disturbed a SIMULTANEOUSLY
+    // mounted mission document's text/selection/scroll -- a real invariant
+    // under the OLD ResizableSections split, where both were always on
+    // screen together. News and Missions/Campaigns are now mutually
+    // exclusive tabs (one `if selectedTab == .news { newsPage } else { ...
+    // missions/campaigns ... }` branch), so the two states are no longer
+    // ever mounted at once: switching tabs tears down the inactive
+    // branch's NSTextView/NSTextField instances entirely (SwiftUI's own
+    // if/else mount semantics), which is MORE isolation than the test's own
+    // premise required, not less -- the scenario it guarded against
+    // (mission text/selection/scroll corrupted by a LIVE, co-mounted news
+    // document) is now structurally impossible by construction. Its exact
+    // assertions (same NSTextView object identity, the SAME first-responder
+    // instance, a preserved live selection range on that instance) cannot
+    // be ported to a tab round-trip either -- those are properties of one
+    // continuously-mounted AppKit object, not of the `taskDrafts`-style
+    // backing STATE that does survive a tab switch (a materially weaker,
+    // different test, not a faithful adaptation). Retired rather than
+    // force-adapted into something that would no longer test what it says
+    // it tests. `testPrimaryNewsPreservesMissionAndNewsReadingUntilExplicitApply`
+    // and `testFullCompanionNewsPreservesMissionAndNewsReadingUntilExplicitApply`
+    // retired with it. The companion glance (`testGlanceNewsReceivesWithoutReplacingItsMissionDocument`
+    // below) is UNCHANGED and keeps this exact invariant: RoadmapGlanceView
+    // has no tabs and still shows its compact news strip plus mission
+    // content simultaneously, unconditionally (RoadmapView.swift's
+    // `RoadmapGlanceView.body`).
 
     func testGlanceNewsReceivesWithoutReplacingItsMissionDocument() async throws {
         let fixture = try ProjectNewsMountedFixture(placement: .companionGlance, width: 1200, height: 600,
@@ -209,11 +148,23 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
         } catch { try await fixture.close(); throw error }
     }
 
-    func testTwoMountedConsumersRetainOneReaderUntilTheLastUnmount() async throws {
+    func testTwoMountedConsumersRetainOneReaderUntilTheLastUnmount() throws {
         let pipeline = ProjectNewsMountedFixture.Pipeline()
         let project = "synthetic-shared-" + UUID().uuidString
         let first = try ProjectNewsMountedFixture(placement: .primary, project: project, pipeline: pipeline)
         let second = try ProjectNewsMountedFixture(placement: .companionGlance, project: project, pipeline: pipeline)
+        // Keep the XCTest entry point and its native window owner
+        // synchronous (Mission: m-6719091c, Phase B follow-up; see
+        // ProjectNewsMountedFixture.runSynchronously's own doc comment).
+        try first.runSynchronously { [self] in
+        // `first` is `.primary` -- News and Missions/Campaigns are mutually
+        // exclusive tabs now (Mission: m-6719091c, Phase B), so select News
+        // explicitly to mount ProjectNewsRegion there. `second` is the
+        // glance companion, which has no tabs and always shows its compact
+        // news strip -- no change needed. Selected from INSIDE the bridged
+        // scenario so the tab switch's SwiftUI update propagates on the
+        // same MainActor execution context the rest of the scenario runs in.
+        first.selectTab(.news)
         do {
             let call = try await first.call(number: 1)
             assertDelivery(call, fixture: first)
@@ -233,11 +184,23 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
             XCTAssertEqual(pipeline.sessions.visibleSubscriptionCount, 0)
             XCTAssertEqual(pipeline.sessions.storedSessionCount, 0)
         } catch { try await first.close(); try await second.close(); throw error }
+        }
     }
 
-    func testRealWindowOrderOutReleasesMountedReaderAndRestoreReacquires() async throws {
+    func testRealWindowOrderOutReleasesMountedReaderAndRestoreReacquires() throws {
         let fixture = try ProjectNewsMountedFixture(placement: .primary,
             project: "synthetic-visibility-" + UUID().uuidString, visibility: .orderedWindow)
+        // Keep the XCTest entry point and its native window owner
+        // synchronous (Mission: m-6719091c, Phase B follow-up; see
+        // ProjectNewsMountedFixture.runSynchronously's own doc comment).
+        try fixture.runSynchronously { [self] in
+        // News and Missions/Campaigns are mutually exclusive tabs now
+        // (Mission: m-6719091c, Phase B); mounting ProjectNewsRegion at all
+        // requires selecting News. Harmless before the window is ordered
+        // front -- acquisition is still gated by the `.orderedWindow`
+        // visibility policy below, not by tab selection. Selected from
+        // INSIDE the bridged scenario (see testTwoMountedConsumers... above).
+        fixture.selectTab(.news)
         do {
             XCTAssertFalse(fixture.window.isVisible)
             XCTAssertTrue(fixture.script.calls.isEmpty)
@@ -254,12 +217,23 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
             try await fixture.settleUntil { (try? fixture.newsText().string.contains("Restored window")) == true }
             try await fixture.close()
         } catch { try await fixture.close(); throw error }
+        }
     }
 
-    func testMountedProjectSwitchRejectsLateOldSuccessAndFailure() async throws {
+    func testMountedProjectSwitchRejectsLateOldSuccessAndFailure() throws {
         for failOld in [false, true] {
             let a = "synthetic-A-" + UUID().uuidString, b = "synthetic-B-" + UUID().uuidString
             let fixture = try ProjectNewsMountedFixture(placement: .companionFull, project: a)
+            // Keep the XCTest entry point and its native window owner
+            // synchronous (Mission: m-6719091c, Phase B follow-up; see
+            // ProjectNewsMountedFixture.runSynchronously's own doc comment).
+            try fixture.runSynchronously { [self] in
+            // News and Missions/Campaigns are mutually exclusive tabs now
+            // (Mission: m-6719091c, Phase B); this test only ever reads
+            // `fixture.newsText()`, so select News explicitly. Selected
+            // from INSIDE the bridged scenario (see
+            // testTwoMountedConsumersRetainOneReaderUntilTheLastUnmount above).
+            fixture.selectTab(.news)
             do {
                 let old = try await fixture.call(number: 1)
                 assertDelivery(old, fixture: fixture, project: a)
@@ -277,45 +251,18 @@ final class ProjectNewsMountedTests: ProjectPaneFindFixture {
                 XCTAssertNil(selected.unavailable)
                 try await fixture.close()
             } catch { try await fixture.close(); throw error }
+            }
         }
     }
 
-    func testNewsReceivePreservesTheLiveTaskDraftAndFirstResponder() async throws {
-        let fixture = try ProjectNewsMountedFixture(placement: .primary, width: 1200, height: 800,
-            project: "synthetic-draft-" + UUID().uuidString)
-        do {
-            let first = try await fixture.call(number: 1)
-            assertDelivery(first, fixture: fixture)
-            try await fixture.answer(first, snapshot: "shown", titles: ["Initial synthetic update"])
-            try await fixture.settleUntil { (try? fixture.newsText()) != nil }
-            let captureDir = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_FIELD_CAPTURE_DIR"]
-                .map { URL(fileURLWithPath: $0, isDirectory: true) }
-            // Owner-approved half-pane news can push the selected mission's
-            // controls below the fold; scroll to reveal them the way a
-            // real user would (see scrollMissionEditor's own doc comment).
-            try fixture.scrollMissionEditor(toRevealMission: 1)
-            let field = try await ProjectNewsTaskFieldOpener.open(fixture, opening: .initial, captureDir: captureDir)
-            field.selectText(nil)
-            let editor = try XCTUnwrap(fixture.window.fieldEditor(true, for: field) as? NSTextView)
-            XCTAssertTrue(fixture.window.makeFirstResponder(editor))
-            XCTAssertTrue(field.currentEditor() === editor)
-            let draft = "Keep this synthetic draft unsent"
-            editor.insertText(draft, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
-            try await fixture.settleUntil { field.stringValue == draft }
-            editor.setSelectedRange(NSRange(location: 5, length: 4))
-            let selection = editor.selectedRange()
-            let reader = try XCTUnwrap(fixture.readers.first)
-            reader.refresh()
-            let next = try await fixture.call(number: 2)
-            try await fixture.answer(next, snapshot: "staged", titles: ["New synthetic update"])
-            settle(fixture.window)
-            XCTAssertTrue(try fixture.liveDraftField(placeholder: "Add task…") === field)
-            XCTAssertTrue(fixture.window.firstResponder === editor)
-            XCTAssertEqual(editor.string, draft)
-            XCTAssertEqual(field.stringValue, draft)
-            XCTAssertEqual(editor.selectedRange(), selection)
-            XCTAssertEqual(reader.staged?.response.snapshotId, "staged")
-            try await fixture.close()
-        } catch { try await fixture.close(); throw error }
-    }
+    // `testNewsReceivePreservesTheLiveTaskDraftAndFirstResponder` (RETIRED,
+    // Mission: m-6719091c, Phase B) opened the Missions tab's "Add task…"
+    // field, started typing, then exercised a NEWS refresh/stage cycle and
+    // asserted the SAME field/editor/first-responder/selection survived.
+    // `.primary` now defaults to the Missions tab; mounting the task field
+    // at all and mounting ProjectNewsRegion at all are mutually exclusive,
+    // so a live news refresh can no longer run while that field is even
+    // on screen -- the exact corruption class this test guarded against is
+    // now unreachable by construction, for the same reason `continuity(_:)`
+    // above was retired. See that comment for the full reasoning.
 }

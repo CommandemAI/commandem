@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import XCTest
 @testable import CommandemMenuBar
 
 /// Actual detail-route / split-companion composition with a scripted receiver.
@@ -101,6 +102,71 @@ final class ProjectNewsMountedFixture {
         settle()
     }
 
+    /// Switches the embedded Roadmap's top-level tab (Mission: m-6719091c,
+    /// Phase B): News and Missions/Campaigns are mutually exclusive now, so
+    /// a test exercising ProjectNewsRegion's mount lifecycle on a `.primary`/
+    /// `.companionFull` placement must select `.news` explicitly -- it is no
+    /// longer simultaneously present the way the old split rendered it.
+    /// No-op content-wise for `.companionGlance` (RoadmapGlanceView has no
+    /// tabs; its compact news strip and mission content are both always
+    /// shown together, unchanged from before).
+    func selectTab(_ tab: RoadmapTab) {
+        driver.tab = tab
+        settle()
+    }
+
+    /// Bridges an async test SCENARIO into a synchronous XCTest entry point
+    /// (Mission: m-6719091c, Phase B follow-up). The mechanism and the
+    /// "keep the XCTest entry point and its native window owner
+    /// synchronous" rationale are UNCHANGED from the original fix (Codex,
+    /// 2026-10-23, `taskDraft`/`exerciseTaskDraft` in
+    /// ProjectNewsDraftContinuityTests): the async XCTest entry mounting
+    /// and tearing down an NSWindow hits the known InvalidTransition
+    /// failed(deinit) toolchain class. That fix was scoped to the two
+    /// tests it was diagnosed against; the Phase B tab-mounting timing
+    /// shift (News and Missions/Campaigns no longer co-mounted, so a tab
+    /// switch tears down/rebuilds more of the tree per transition) newly
+    /// tripped the SAME toolchain class in several OTHER mounted-lifecycle
+    /// tests across three files that never needed this bridge before --
+    /// generalized here onto the shared fixture rather than duplicated per
+    /// call site. The scenario body stays async and unchanged; only the
+    /// entry point's own execution context becomes synchronous.
+    func runSynchronously(timeout: TimeInterval = 30, joinTimeout: TimeInterval = 5,
+                         _ scenario: @escaping @MainActor () async throws -> Void) throws {
+        var result: Result<Void, Error>?
+        let operation = Task { @MainActor in
+            do {
+                try await scenario()
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while result == nil, ProcessInfo.processInfo.systemUptime < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        if result == nil {
+            // The outer bound qualifies this instrument, not product readiness.
+            // Release only this fixture's continuations and retain its native
+            // owner while the async scenario runs its existing catch/close.
+            operation.cancel()
+            readers.forEach { $0.deactivate() }
+            script.close()
+            clock.close()
+            let joinDeadline = ProcessInfo.processInfo.systemUptime + joinTimeout
+            while result == nil, ProcessInfo.processInfo.systemUptime < joinDeadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            }
+            withExtendedLifetime(operation) {}
+            throw Failure(description:
+                "INSTRUMENT_INVALID synchronous scenario exceeded \(Int(timeout))s; owned task joined=\(result != nil). Run this arm in an isolated test process; do not continue a suite after nonjoin.")
+        }
+        let completed = try XCTUnwrap(result, "Synchronous scenario must have a terminal result")
+        withExtendedLifetime(operation) {}
+        try completed.get()
+    }
+
     func settle() {
         window.contentView?.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.005))
@@ -177,6 +243,20 @@ final class ProjectNewsMountedFixture {
             throw Failure(description: "Expected one actual news NSTextView, found \(matches.count)")
         }
         return value
+    }
+
+    /// Tolerant sibling of `newsText()` (Mission: m-6719091c, Phase B
+    /// follow-up): nil when NO news document is mounted at all (the
+    /// expected state on a `.primary`/`.companionFull` fixture whose News
+    /// tab was never selected), still throwing on the genuinely invalid
+    /// "more than one" case `newsText()` itself guards against.
+    func newsTextIfPresent() throws -> NSTextView? {
+        let matches = views().compactMap { $0 as? NSTextView }
+            .filter { $0.accessibilityIdentifier() == "project.news.document" }
+        guard matches.count <= 1 else {
+            throw Failure(description: "Expected at most one actual news NSTextView, found \(matches.count)")
+        }
+        return matches.first
     }
 
     var missionTexts: [NSTextView] {
@@ -315,6 +395,12 @@ final class ProjectNewsMountedFixture {
     private final class Driver: ObservableObject {
         @Published var selection: Selection
         @Published var mounted = true
+        // Mission: m-6719091c, Phase B -- the full Roadmap's News tab is
+        // mutually exclusive with Missions/Campaigns now (no more
+        // simultaneous split), so a mounted-lifecycle test that needs to
+        // exercise ProjectNewsRegion must explicitly switch here. Unused
+        // by `.companionGlance`, which has no tabs at all.
+        @Published var tab: RoadmapTab = .missions
         init(_ selection: Selection) { self.selection = selection }
     }
     private static func selection(project name: String, root: URL, namespace: String) -> Selection {
@@ -349,10 +435,24 @@ final class ProjectNewsMountedFixture {
         var body: some View {
             if driver.mounted {
                 if placement == .primary {
-                    IsolatedHost(key: driver.selection.project.name, colorScheme: colorScheme) {
+                    // Mission: m-6719091c, Phase B follow-up -- `driver.tab`
+                    // is a by-value capture the content closure reads
+                    // (`previewRoadmapTab: driver.tab`), so per IsolatedHost's
+                    // own doc comment ("every value the content reads from
+                    // the outer view... must be IN the key") it belongs in
+                    // the key. Omitting it was the actual root cause of the
+                    // "Mounted readiness timed out, calls=0" failures: a
+                    // tab switch updated `driver.tab` but updateNSView saw
+                    // an unchanged key (just the project name) and never
+                    // reassigned rootView, so the already-mounted
+                    // ProjectDetailView kept its STALE previewRoadmapTab
+                    // forever and ProjectNewsRegion never mounted.
+                    IsolatedHost(key: [driver.selection.project.name, driver.tab] as [AnyHashable],
+                                 colorScheme: colorScheme) {
                         ProjectDetailView(project: driver.selection.project, model: model, chat: chat,
                             state: driver.selection.state, previewLocalCommentCount: 0,
-                            previewRoadmap: preview, previewRoadmapSelect: 0, previewNews: configuration)
+                            previewRoadmap: preview, previewRoadmapSelect: 0, previewNews: configuration,
+                            previewRoadmapTab: driver.tab)
                             .defaultAppStorage(defaults)
                             .environment(\.accessibilityEnabled, true)
                             .tint(ThemeStore.current.map { Color(hex: $0.accent) }).themedForeground()
@@ -361,10 +461,16 @@ final class ProjectNewsMountedFixture {
                     DraggableSplit(fraction: $fraction) {
                         Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                     } second: {
-                        IsolatedHost(key: driver.selection.project.name, colorScheme: colorScheme) {
+                        // Same `driver.tab`-in-the-key fix as the `.primary`
+                        // branch above; harmless for `.companionGlance`
+                        // (RoadmapGlanceView never reads `previewTab`), but
+                        // required for `.companionFull`.
+                        IsolatedHost(key: [driver.selection.project.name, driver.tab] as [AnyHashable],
+                                     colorScheme: colorScheme) {
                             ProjectRoadmapCompanion(project: driver.selection.project.name, model: model,
                                 full: placement == .companionFull, onClose: {}, onOpenFull: {},
-                                preview: preview, previewSelect: 0, newsConfiguration: configuration)
+                                preview: preview, previewSelect: 0, newsConfiguration: configuration,
+                                previewTab: driver.tab)
                                 .defaultAppStorage(defaults)
                                 .environment(\.accessibilityEnabled, true)
                                 .tint(ThemeStore.current.map { Color(hex: $0.accent) }).themedForeground()

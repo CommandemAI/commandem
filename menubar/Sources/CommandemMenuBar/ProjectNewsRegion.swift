@@ -28,9 +28,12 @@ final class ProjectNewsDocumentMemo {
     /// of `rows` are actually rendered (ProjectNewsCard.maxRows, sized from
     /// the region's own allocated height, coordinator review 2026-10-22) --
     /// the caller is responsible for folding it into `filterKey` so a
-    /// resize invalidates the memo.
+    /// resize invalidates the memo. `since` (Mission: m-6719091c, "since you
+    /// last looked") splices a divider at the first row at/older than it --
+    /// the caller folds its value into `filterKey` too, the same way it
+    /// already must for `maxRows`.
     func text(for value: ProjectNewsSnapshot, rows: [ProjectNewsRow], maxRows: Int,
-              filterKey: String) -> NSAttributedString {
+              filterKey: String, since: Date? = nil) -> NSAttributedString {
         let palette = ThemeStore.current?.foreground
         if snapshot == value.response.snapshotId, foreground == palette,
            self.filterKey == filterKey, let document { return document }
@@ -57,7 +60,23 @@ final class ProjectNewsDocumentMemo {
         titleStyle.paragraphSpacing = 1
         let metaStyle = titleStyle.mutableCopy() as! NSMutableParagraphStyle
         metaStyle.paragraphSpacing = 6
-        for (index, row) in rows.prefix(maxRows).enumerated() {
+        let dividerStyle = titleStyle.mutableCopy() as! NSMutableParagraphStyle
+        dividerStyle.paragraphSpacing = 4
+        let visibleRows = Array(rows.prefix(maxRows))
+        // "Since you last looked" divider (Mission: m-6719091c): splices in
+        // at the boundary between rows newer than `since` and rows at/older
+        // than it. nil (never visited, or no real boundary within the
+        // visible window) means no divider -- see ProjectNewsBadge.
+        // dividerIndex's own doc comment for why a boundary at either edge
+        // is deliberately treated as "nothing to separate."
+        let dividerAt = since.flatMap { ProjectNewsBadge.dividerIndex(visibleRows, since: $0) }
+        for (index, row) in visibleRows.enumerated() {
+            if index == dividerAt {
+                output.append(NSAttributedString(string: "SINCE YOU LAST LOOKED\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
+                    .foregroundColor: secondary, .paragraphStyle: dividerStyle,
+                ]))
+            }
             let title = ProjectNewsText.slice(row.event.title, bytes: 1024).value
             let kind = ProjectNewsText.slice(row.event.kind, bytes: 64).value
             let rawTime = ProjectNewsText.slice(row.event.ts, bytes: 96).value
@@ -75,12 +94,15 @@ final class ProjectNewsDocumentMemo {
                 return rel == "now" ? rel : rel + " ago"
             }()
             let absoluteTime = parsedTime?.formatted(date: .abbreviated, time: .shortened) ?? rawTime
-            // This wire type has no `significance` field yet (it's Go-
-            // generated and that field lands separately), so classify from
-            // the same title/kind/ok heuristic the Home feed falls back to
-            // -- one shared rule, never a second copy that can drift.
+            // The generated ProjectNewsEvent carries Go's own `significance`
+            // field (Mission: m-6719091c) -- classify from it directly
+            // rather than re-deriving a second title/kind/ok heuristic that
+            // could silently drift from internal/activity.ClassifySignificance.
+            // The heuristic fallback inside `classify` still applies when the
+            // field is empty/unrecognized (an older CLI, or a kind Go left
+            // unclassified on purpose).
             let classification = ActivitySignificance.classify(kind: row.event.kind, title: row.event.title,
-                                                                ok: row.event.ok, significance: nil)
+                                                                ok: row.event.ok, significance: row.event.significance)
             // Routine maintenance reads at reduced weight. The Home feed
             // collapses a run of these into one group row; here the
             // existing 5-row cap already bounds the noise, so dimming is
@@ -276,7 +298,8 @@ struct ProjectNewsRegion: View {
         // modifier owner while the inner content changes.
         ZStack(alignment: .leading) {
             if let state = mount.state, state.scope == scope, let reader = state.reader {
-                ProjectNewsCard(reader: reader, compact: height < 100, height: height, onRefresh: { mount.retry() })
+                ProjectNewsCard(reader: reader, compact: height < 100, height: height, project: project,
+                                 onRefresh: { mount.retry() })
                     .id(scope)
             } else {
                 HStack {
@@ -320,6 +343,10 @@ private struct ProjectNewsCard: View {
     /// than the old fixed-size box did, not the same 5 rows plus empty
     /// space (coordinator review, 2026-10-22).
     var height: CGFloat
+    /// Reads the "since you last looked" marker (Mission: m-6719091c) for
+    /// the document divider. Not written here -- RoadmapView owns the
+    /// write, firing only on an explicit tab selection, never on render.
+    var project: String
     let onRefresh: () -> Void
     @State private var memo = ProjectNewsDocumentMemo()
     @State private var selected: ProjectNewsRow?
@@ -352,7 +379,12 @@ private struct ProjectNewsCard: View {
     // project -- there is no per-project knob here since the region is
     // already one project. Persisted once per change via @AppStorage, never
     // on a hot path (the filter only changes on a tap).
-    @AppStorage("commandem.news.significanceFilter") private var significanceFilterRaw = ActivitySignificanceFilter.all.rawValue
+    // Defaults to Features (coordinator follow-up, Mission: m-6719091c): the
+    // committee audit's own finding was that MOST of the noise in a news
+    // feed is maintenance/attention clutter around the feature work someone
+    // actually wants to glance at first. "All" remains one tap away; this
+    // only changes the FIRST thing a never-configured news region shows.
+    @AppStorage("commandem.news.significanceFilter") private var significanceFilterRaw = ActivitySignificanceFilter.features.rawValue
     @AppStorage("commandem.news.showMaintenance") private var showMaintenance = true
     private var significanceFilter: ActivitySignificanceFilter {
         ActivitySignificanceFilter(rawValue: significanceFilterRaw) ?? .all
@@ -441,12 +473,16 @@ private struct ProjectNewsCard: View {
         if let snapshot = reader.displayed {
             let rows = filteredRows
             if !rows.isEmpty {
+                let since = ProjectNewsLastRead.get(project)
                 ProjectNewsDocumentView(
-                    // maxRows rides in the cache key too: a window resize
-                    // changes it without changing the snapshot/filter, and
-                    // the memo must not hand back a stale row count.
+                    // maxRows and the marker both ride in the cache key too:
+                    // a window resize changes maxRows without changing the
+                    // snapshot/filter, and a later "mark viewed" write must
+                    // invalidate the memo so the divider actually moves/
+                    // disappears rather than staying stale.
                     text: memo.text(for: snapshot, rows: rows, maxRows: maxRows,
-                                   filterKey: "\(significanceFilter.rawValue)|\(showMaintenance)|\(maxRows)"),
+                                   filterKey: "\(significanceFilter.rawValue)|\(showMaintenance)|\(maxRows)|\(since?.timeIntervalSince1970 ?? 0)",
+                                   since: since),
                     onRow: { index in if rows.indices.contains(index) { selected = rows[index] } })
             } else if snapshot.rows.isEmpty {
                 Text("No retained updates for this project.")
