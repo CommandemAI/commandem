@@ -1,6 +1,6 @@
 ---
 mission_id: m-60289f3a
-source_commit: e5a256c894d2e714b82b04fff953e008cb72a1ca
+source_commit: 8f234d4fafeb6a9b1ede99b5eda88f08797475f6
 ---
 
 # Inactive recovery value schema
@@ -53,3 +53,8 @@ On the earlier clean `ca56fc605` union, the corrected full Go runner completed w
 The full Swift candidate still has native exit 1: 19 assertions in eight methods. Unmodified base `52764486b` also has native exit 1 with those exact assertions plus the NestedScrollGuard failure fixed by this batch. Both raw results remain failed. Coordinator-approved opt-in **comparison** admission means only that the candidate adds no assertion failures relative to an eligible baseline; it never means the suite passed. The eight remain open under `t-32ca8987`, without quarantine. Their mechanism and a causal pre-existing-flake claim remain unproven under the recorded load caveat. The isolated 72 passes do not resolve that question.
 
 Final-union Go and documentation gates, current Debug rendering, Release proof, comparison eligibility and canonical delivery remain pending. This metadata commit runs no installer or owner relaunch. Recovery values remain inactive, adoption stays default OFF, and the parent recovery tasks remain open.
+
+
+The fixture-first union adopts actual landed base `4b3bd979f0e07ef0f9e40a2b0744ca4196ae3563`, including the separately qualified `seedOwnedSession` test repair. Normal rebase produces inactive implementation `8f234d4fafeb6a9b1ede99b5eda88f08797475f6`, preserving all ten owned Swift files. The existing fixture task `t-c5dec893` remains done exactly once; animation task `t-32ca8987` and inactive delivery task `t-80247506` stay open.
+
+The preceding `aea2e4b09` Go and documentation checks passed, as did its current Debug build and visually reviewed QuickActions browsing render. They retain that earlier source identity. An exhaustive native-input closure between the old baseline and the newer base could not be proved, so ancestor comparison reuse was refused. Coordinator-approved fresh exact-base and candidate native runs, source-bound Go/docs, Release and canonical delivery remain pending on this final fixture union. No older result is silently promoted to it. Default recovery remains OFF; no owner relaunch or live provider action occurred.
