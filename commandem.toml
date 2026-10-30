@@ -25141,4 +25141,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 final private qualification: command200 + tracking/maintenance194 exact normal/race IDs PASS, affected support/LLM390PASS with one existing Windows-only SKIP and agents7PASS each normal/race, E2E46PASS. Original negative runs, grader-only skip refusal and fake controls retained. Global updater admission now also refuses unfinished/unknown writers for another agent; closed unrelated failures stay healthy. Launch-only portability controls9PASS and Windows cross-compiles succeed; no Windows runtime claim. No real vendor update, sign-in, timer install or owner setting mutation. Normal source commit and final docs/integration/push still pending."
     at = "2026-10-30T10:31:49Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 named independent residual accepted by coordinator: make site-verify failed on undocumented app surface control:SettingsWindow:Button:Sign in… (recovery lane c91 owns repair, blocked behind Metal batch). All25 inventory source files are byte-identical to main e352 and coverage surfaces unchanged in this unit; CLI reference E2E46 and docs freshness pass. Preserve original site failure and secondary Python3.14 reporting exception; this is not site-all-green. Proceed Go-only as explicitly approved, no menubar source change or App build/install."
+    at = "2026-10-30T10:44:11Z"
 # <<< commandem roadmap <<<
