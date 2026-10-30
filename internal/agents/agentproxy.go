@@ -18,6 +18,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/agentspec"
 	"github.com/Scarcrux/commandem/internal/chathistorywire"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/geminibin"
@@ -775,6 +776,12 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 }
 
 func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse(agent.Name())
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	release, err := acquireAgentTurnSlot(ctx, agent.Name(), opts, emit)
 	if err != nil {
 		return "", err

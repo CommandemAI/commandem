@@ -13,6 +13,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Scarcrux/commandem/internal/clitracking"
 	"github.com/Scarcrux/commandem/internal/tomledit"
 )
 
@@ -248,6 +249,15 @@ type Preferences struct {
 	// rate_limit_event carries unifiedWindows), which is what made a frequent
 	// poll affordable -- see UsageRefreshInterval.
 	UsageAutoRefresh bool `json:"usage_auto_refresh,omitempty" toml:"usage_auto_refresh,omitzero"`
+	// CLIAutoUpdate is an explicit opt-in to unattended CLI maintenance.
+	// Missing/false stays OFF. It never grants permission to send a model turn,
+	// authenticate, or replace an executable whose activity is unknown.
+	CLIAutoUpdate bool `json:"cli_auto_update,omitempty" toml:"cli_auto_update,omitzero"`
+	// CLIAutoUpdateAgents is an exact comma-separated subset of maintenance
+	// target IDs. Empty means all eligible targets only when CLIAutoUpdate is
+	// true; it never enables maintenance by itself. Per-target manager/activity
+	// admission still decides eligibility, not this preference's membership.
+	CLIAutoUpdateAgents string `json:"cli_auto_update_agents,omitempty" toml:"cli_auto_update_agents,omitempty"`
 
 	// UsageRefreshInterval is how stale the cached % may get before an
 	// opportunistic refresh is due (a Go duration like "5m", "15m", "90m").
@@ -624,6 +634,9 @@ func RecallScopeOrDefault(raw string) string {
 // call this, so there is one validation path regardless of which write
 // route a caller takes.
 func validatePreferences(p Preferences) error {
+	if _, err := ParseCLIAutoUpdateAgents(p.CLIAutoUpdateAgents); err != nil {
+		return err
+	}
 	if p.RolesSuperFloor != "" && p.RolesSuperFloor != "hard" && p.RolesSuperFloor != "moderate" && p.RolesSuperFloor != "off" {
 		return fmt.Errorf("roles.super_floor must be hard|moderate|off")
 	}
@@ -848,6 +861,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)
+	setStr("cli_auto_update_agents", p.CLIAutoUpdateAgents, cur.CLIAutoUpdateAgents)
 	// Tri-state list: nil means "key absent" (RemoveKey), a non-nil slice --
 	// empty or not -- is written verbatim, mirroring Limits.Failover's own
 	// array-literal encoding below but at the ROOT (plain SetKey/RemoveKey,
@@ -894,6 +908,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setBool("chat_allow_override", p.ChatAllowOverride, cur.ChatAllowOverride)
 	setBool("stash_guard_disabled", p.StashGuardDisabled, cur.StashGuardDisabled)
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
+	setBool("cli_auto_update", p.CLIAutoUpdate, cur.CLIAutoUpdate)
 
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
@@ -1027,6 +1042,9 @@ func savePreferencesLocked(path string, p Preferences) error {
 	if !equalBoolPointers(check.AutoResumeAfterLimit, p.AutoResumeAfterLimit) {
 		return errors.New("refusing to update auto_resume_after_limit: settings key spelling cannot be safely edited; use prefs --edit to remove the root auto_resume_after_limit key, then retry.")
 	}
+	if check.CLIAutoUpdate != p.CLIAutoUpdate || check.CLIAutoUpdateAgents != p.CLIAutoUpdateAgents {
+		return errors.New("refusing to update CLI maintenance preferences: settings key spelling cannot be safely edited; use prefs --edit to remove the root cli_auto_update keys, then retry.")
+	}
 
 	var buf bytes.Buffer
 	buf.WriteString(out)
@@ -1055,6 +1073,27 @@ func equalStringSlices(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// ParseCLIAutoUpdateAgents validates explicit maintenance IDs without probing
+// binaries or fetching metadata. An empty result means unrestricted target
+// selection only after the separate default-OFF switch is enabled. The local
+// provider and arbitrary ACP commands have no supported standalone updater.
+func ParseCLIAutoUpdateAgents(raw string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	seen := make(map[string]bool)
+	var ids []string
+	for _, id := range strings.Split(raw, ",") {
+		target, ok := clitracking.Lookup(id)
+		if !ok || id != target.ID || target.Binary == "" || seen[id] {
+			return nil, errors.New("invalid cli_auto_update_agents: use unique exact standalone CLI target IDs separated by commas, or an empty value for all eligible targets")
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func equalBoolPointers(a, b *bool) bool {

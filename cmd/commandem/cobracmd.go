@@ -1283,18 +1283,18 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the launchd version-check timer.")
 				fs.String("interval", "1h", "Check interval for --install (Go duration; floor 15m).")
 			}, cmdClaudeCheck),
-		leafCobra("clis", "Check agent CLI health; --catalog --json emits passive built-in model declarations without probes.",
+		leafCobra("clis", "Track supported agent CLI versions and preview guarded updates; --catalog --json stays passive.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool(clisCatalogFlag, false, "Emit passive built-in model declarations; requires --json; no health or provider probes.")
 				fs.String(clisInspectCapabilitiesFlag, "", "Inspect one explicit capability declaration file offline; - reads bounded stdin.")
 				fs.String(clisCapabilityRequestFlag, "", "Independent exact-scope request file; requires --inspect-capabilities --json; one input may be -.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("notify", false, "Send a macOS notification when a CLI is behind or degraded.")
+				fs.Bool("notify", false, "Notify on version drift, unknown health and update outcomes; the daily job updates only with explicit cli_auto_update consent.")
 				fs.Bool("install", false, "Install a launchd timer that runs the checkup daily and notifies on drift.")
 				fs.Bool("uninstall", false, "Remove the launchd checkup timer.")
-				fs.Bool("update", false, "Update CLIs that are behind (or the ones named as args) through the package manager that installed each (npm prefix, Homebrew, or claude's native updater). Shows the exact commands and confirms once.")
+				fs.Bool("update", false, "Preview exact owning-manager commands and confirm once before updating; refuses busy or unverified activity. Automatic updates require a verified pinned rollback.")
 				fs.Bool("yes", false, "With --update: skip the confirmation prompt.")
-				fs.Bool("dry-run", false, "Show the update plan (method + exact command per CLI) without running it.")
+				fs.Bool("dry-run", false, "Show update and verified rollback argv without updates, receipts or notifications; version and release checks still run.")
 				fs.String("interval", "24h", "Checkup interval for --install (Go duration; floor 1h).")
 			}, cmdCLIsWithCapabilityInspection),
 		leafCobra("daemon", "Foreground check-runner loop (launchd-managed in production).",

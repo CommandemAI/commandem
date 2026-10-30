@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 )
 
 func TestSetupHealthDoctorSharesOneReadOnlyReport(t *testing.T) {
@@ -139,10 +142,8 @@ func TestSetupHealthClisSharesGeminiEvidence(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(supportDir, "receipts.jsonl"), []byte(receipt), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// Each fake records every call (name + argv), then answers just enough to
-	// stay healthy -- clis's claude row runs a LIVE paid canary when claude
-	// reports signed in, so the fake must answer that too, or this test would
-	// risk a real spend the instant COMMANDEM_CLAUDE_BIN stopped being honored.
+	// Each fake records every call; only documented free probes are accepted.
+	// A paid Claude prompt is an explicit fixture failure, never a canary.
 	codex := `#!/bin/sh
 printf 'codex %s\n' "$*" >> "$HEALTH_DELIVERY"
 case "$1" in
@@ -154,7 +155,8 @@ esac
 printf 'claude %s\n' "$*" >> "$HEALTH_DELIVERY"
 case "$1" in
 --version) printf '2.1.0 (Claude Code)\n' ;;
--p) printf '{"is_error":false,"result":"ok"}' ;;
+-p) exit 93 ;;
+*) exit 94 ;;
 esac
 `
 	for name, body := range map[string]string{"codex": codex, "claude": claude, "gh": "#!/bin/sh\nexit 1\n"} {
@@ -162,20 +164,41 @@ esac
 			t.Fatal(err)
 		}
 	}
+	// Maintenance leases now belong to the tracking read path. Establish all
+	// unfiltered declared-target lock bookkeeping before the exact tree snapshot;
+	// the command itself must still leave every snapshotted entry unchanged.
+	maintenanceRoot, err := cliupdate.PrepareMaintenanceRoot(supportDir)
+	if err != nil {
+		t.Fatalf("INVALID private maintenance root: %v", err)
+	}
+	for _, target := range clitracking.Registry() {
+		if target.Binary == "" {
+			continue
+		}
+		lease, err := cliupdate.AcquireLaunch(maintenanceRoot, target.ID)
+		if err != nil {
+			t.Fatalf("INVALID declared-target private bookkeeping: %v", err)
+		}
+		if err := lease.Close(); err != nil {
+			t.Fatalf("INVALID private bookkeeping close: %v", err)
+		}
+	}
 	before := setupReadTree777(t, c.home, delivery)
 	out, stderr, code := c.runEnv([]string{
 		"COMMANDEM_HOME=" + supportDir,
 		"COMMANDEM_CODEX_BIN=" + filepath.Join(binDir, "codex"),
 		"COMMANDEM_CLAUDE_BIN=" + filepath.Join(binDir, "claude"),
+		// Explicit invalid overrides fail closed instead of searching system
+		// fallback prefixes, so this missing-Gemini fixture cannot probe a
+		// real Gemini/Grok/Antigravity installation outside the private HOME.
+		"COMMANDEM_GEMINI_BIN=" + filepath.Join(binDir, "missing-gemini"),
+		"COMMANDEM_GROK_BIN=" + filepath.Join(binDir, "missing-grok"),
+		"COMMANDEM_ANTIGRAVITY_BIN=" + filepath.Join(binDir, "missing-agy"),
 		"GEMINI_API_KEY=fixture-key-not-sent-anywhere",
 		"PATH=" + binDir + ":/usr/bin:/bin",
 		"HEALTH_DELIVERY=" + delivery,
-		// clis's claude row runs a LIVE canary via claudebin.CleanEnv, which
-		// (unlike the read-only StatusEnvAt the account-status probes use)
-		// prepends internal/stashguard's git shim dir to PATH -- real,
-		// pre-existing clis behavior unrelated to this test's gemini fix, so
-		// disable it explicitly rather than let it show up as unexplained
-		// tree drift below.
+		// Keep the existing explicit guard override; only free probes are
+		// accepted above, and the complete tree assertion remains unchanged.
 		"COMMANDEM_NO_STASH_GUARD=1",
 		"COMMANDEM_NO_ROADMAP_AUTOSYNC=1",
 		// Outbound-HTTP tripwire: an unroutable proxy makes clis's npm
@@ -227,7 +250,7 @@ esac
 	calls := strings.Split(strings.TrimSpace(string(got)), "\n")
 	sort.Strings(calls)
 	want := []string{
-		"claude --version", "claude -p Reply with the single word ok. --model haiku --max-turns 1 --output-format json --no-session-persistence",
+		"claude --version",
 		"codex --version", "codex login status",
 	}
 	sort.Strings(want)

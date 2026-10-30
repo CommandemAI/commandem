@@ -2012,9 +2012,20 @@ section above or in `commandem <verb> -h`.
   `--list`, `--json`); `account` claude login state; `claude-check`
   claude-version
   watcher; `clis` the DAILY HEALTH CHECKUP across every CLI commandem drives
-  (claude/codex/gemini/gh): installed vs latest-published version, drift, and
-  auth/credential state, `--json`/`--notify`/`--install` (launchd, 24h
-  default). The separate `clis --catalog --json` path emits a versioned
+  (claude/codex/gemini/grok/copilot/aider/goose/antigravity plus gh; local
+  has no standalone CLI): bounded free version/help contracts, official release
+  channels, explicit unknowns and separate account evidence. `--dry-run --json`
+  previews exact update/verified rollback argv; `--update` confirms once and
+  refuses busy or unverified activity. The daily job installed by `--install`
+  runs `--notify` and can update only after owner opt-in via
+  `prefs cli_auto_update true`
+  (default OFF); `cli_auto_update_agents` optionally limits exact target IDs.
+  Automatic updates require the same owning npm prefix and exact prior/target
+  versions. Other managers remain notify-only automatically. Per-agent shared
+  launch locks and one exclusive updater fence participating Commandem paths;
+  external launches remain a disclosed census race. See [CLI updates](docs/cli-updates.md)
+  for receipts, account/rollback limits and unfinished-update recovery. The
+  separate `clis --catalog --json` path emits a versioned
   `catalog` object containing passive built-in model declarations and discovery
   argv, without startup, account, provider, version or network probes. Declarations
   do not certify current availability, entitlements or runtime authorization.

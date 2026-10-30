@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 )
 
@@ -37,6 +38,12 @@ func ReadCodexQuota(ctx context.Context) (CodexQuotaReport, error) {
 }
 
 func ReadCodexQuotaAt(ctx context.Context, home string) (CodexQuotaReport, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("codex")
+	if maintenanceErr != nil {
+		return CodexQuotaReport{}, maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cmd := codexbin.CommandAt(ctx, home, "app-server", "--listen", "stdio://")

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 )
 
@@ -160,6 +161,12 @@ func codexQueryArgsStructured(prompt string, opts QueryOptions, schemaFile strin
 }
 
 func queryCodexCLIStructuredConfigured(bin, prompt string, opts QueryOptions, schema map[string]any) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("codex")
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	schemaJSON, err := json.Marshal(schema)
 	if err != nil {
 		return "", fmt.Errorf("marshal schema: %w", err)

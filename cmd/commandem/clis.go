@@ -5,19 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
-	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/codexbin"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // A DAILY HEALTH CHECKUP FOR THE CLIs COMMANDEM DEPENDS ON.
@@ -35,57 +33,50 @@ import (
 //     which a harness silently scored as a model refusal.
 //
 // Each was found by hand, late. `claude-check` already watched ONE of them; this
-// generalizes it to the whole dependency set, adds a LIVE canary (a CLI that is
-// installed and current can still be broken), and installs as a daily job.
+// generalizes it to the whole dependency set and installs as a daily job.
+// Version checks and account observations here never request a model turn.
 type cliReport struct {
-	Name      string `json:"name"`
-	Installed string `json:"installed,omitempty"`
-	Latest    string `json:"latest,omitempty"`
-	Behind    bool   `json:"behind"`
-	Status    string `json:"status"` // ok | behind | missing | degraded
-	Note      string `json:"note,omitempty"`
+	VersionRelation string `json:"version_relation,omitempty"`
+	Name            string `json:"name"`
+	Installed       string `json:"installed,omitempty"`
+	Latest          string `json:"latest,omitempty"`
+	Behind          bool   `json:"behind"`
+	Status          string `json:"status"` // ok | behind | missing | degraded | unknown | not_applicable
+	Binary          string `json:"binary,omitempty"`
+	InstalledStatus string `json:"installed_status"`
+	LatestStatus    string `json:"latest_status"`
+	LatestSource    string `json:"latest_source,omitempty"`
+	LatestChannel   string `json:"latest_channel,omitempty"`
+	LatestReason    string `json:"latest_reason,omitempty"`
+	AccountStatus   string `json:"account_status"`
+	Note            string `json:"note,omitempty"`
 	// Additive (2026-09-25): how the CLI was installed and the exact command
 	// `clis --update` would run for it (empty when the method is unknown).
 	InstallMethod string `json:"install_method,omitempty"`
 	UpdateCommand string `json:"update_command,omitempty"`
 }
 
-// npmPkg maps each agent CLI to its published package, the authoritative source
-// for "what is current" (same reasoning as claudeNPMLatestURL).
-var cliNPMPkg = map[string]string{
-	"claude": "@anthropic-ai/claude-code",
-	"codex":  "@openai/codex",
-	"gemini": "@google/gemini-cli",
-}
-
-var cliVersionRE = regexp.MustCompile(`(\d+\.\d+\.\d+)`)
-
-// cliInstalledVersion runs `<bin> --version` and pulls the first x.y.z out of it.
-// Each CLI formats differently ("codex-cli 0.135.0", "gh version 2.x.y (...)"),
-// so a regex beats parsing four bespoke formats.
-func cliInstalledVersion(bin string) string {
-	ctxBin, err := exec.LookPath(bin)
-	if err != nil {
+// cliInstalledVersion uses the agent-specific bounded version contract. Unknown
+// output is not a missing install or permission to run an interactive command.
+func cliInstalledVersion(name string) string {
+	target, ok := clitracking.Lookup(name)
+	if !ok {
 		return ""
 	}
-	cmd := exec.Command(ctxBin, "--version")
-	out, err := cmd.Output()
-	if err != nil && len(out) == 0 {
+	bin := resolveCLITrackingBinary(target)
+	if bin == "" {
 		return ""
 	}
-	if m := cliVersionRE.FindStringSubmatch(string(out)); len(m) > 1 {
-		return m[1]
-	}
-	return ""
+	result := defaultCLITrackingDependencies().Version(context.Background(), target, bin)
+	return result.Version
 }
 
-// cliCanary is the CHEAP liveness probe -- the part a version check cannot do.
-// codex was installed AND resolvable while silently failing to decode its own
-// models response; only touching it surfaced that.
+// cliCanary preserves existing profile-aware account evidence. It never sends
+// model input. An empty note is not proof of paid-model access or entitlement.
 func cliCanary(name string) string {
 	switch name {
 	case "claude":
-		return claudeCanary()
+		return recentClaudeAuthFailure(6 * time.Hour)
 	case "codex":
 		return codexAuthNote(context.Background())
 	case "gemini":
@@ -107,10 +98,7 @@ func cliCanary(name string) string {
 			os.Getenv("GEMINI_ENTERPRISE_AGENT_PLATFORM_API_KEY") == "" {
 			return "no API key in env (headless calls will fail)"
 		}
-	case "gh":
-		if err := exec.Command("gh", "auth", "status").Run(); err != nil {
-			return "not authenticated (gh auth login)"
-		}
+
 	}
 	return ""
 }
@@ -142,28 +130,6 @@ func codexAuthNote(ctx context.Context) string {
 func geminiAuthNote(ctx context.Context) string {
 	report, err := collectSetupAgentInventory(ctx, "gemini")
 	return setupGeminiAuthNote(report, err)
-}
-
-// claudeCanary answers "can an unattended claude run authenticate right now?".
-// `claude auth status` cannot: it kept reporting loggedIn while every run failed
-// with "OAuth session expired and could not be refreshed" (2026-09-23). So it
-// first reads the evidence runs already produced, then makes one tiny live call.
-func claudeCanary() string {
-	if note := recentClaudeAuthFailure(6 * time.Hour); note != "" {
-		return note
-	}
-	bin := claudebin.Path()
-	if bin == "" {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	probe := exec.CommandContext(ctx, bin, "-p", "Reply with the single word ok.",
-		"--model", "haiku", "--max-turns", "1", "--output-format", "json",
-		"--no-session-persistence")
-	probe.Env = claudebin.CleanEnv()
-	out, err := probe.CombinedOutput()
-	return classifyClaudeProbe(out, err, ctx.Err())
 }
 
 // classifyClaudeProbe is the pure half of claudeCanary. claude -p reports
@@ -230,14 +196,9 @@ func recentClaudeAuthFailure(window time.Duration) string {
 }
 
 func cmdCLIs(cmd *cobra.Command, args []string) int {
-	jsonOut, _ := cmd.Flags().GetBool("json")
-	notify, _ := cmd.Flags().GetBool("notify")
 	install, _ := cmd.Flags().GetBool("install")
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	intervalStr, _ := cmd.Flags().GetString("interval")
-	update, _ := cmd.Flags().GetBool("update")
-	yes, _ := cmd.Flags().GetBool("yes")
-	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	if uninstall {
 		if err := launchd.CLIsUninstall(); err != nil {
@@ -270,87 +231,8 @@ func cmdCLIs(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	names := []string{"claude", "codex", "gemini", "gh"}
-	reports := make([]cliReport, len(names))
-	var wg sync.WaitGroup
-	for i, n := range names {
-		wg.Add(1)
-		go func(i int, n string) {
-			defer wg.Done()
-			r := cliReport{Name: n}
-			if n == "claude" {
-				r.Installed = claudebin.InstalledVersion()
-			} else {
-				r.Installed = cliInstalledVersion(n)
-			}
-			if pkg, ok := cliNPMPkg[n]; ok && r.Installed != "" {
-				if l, err := latestNPMVersion(pkg); err == nil {
-					r.Latest = l
-					r.Behind = compareSemver(l, r.Installed) > 0
-				}
-			}
-			r.Note = cliCanary(n)
-			if inst := resolveCLIInstall(n); inst.Method != "unknown" {
-				r.InstallMethod, r.UpdateCommand = inst.Method, inst.display()
-			}
-			switch {
-			case r.Installed == "":
-				r.Status = "missing"
-			case r.Note != "":
-				r.Status = "degraded"
-			case r.Behind:
-				r.Status = "behind"
-			default:
-				r.Status = "ok"
-			}
-			reports[i] = r
-		}(i, n)
-	}
-	wg.Wait()
-
-	if jsonOut {
-		out, _ := json.MarshalIndent(map[string]any{"clis": reports}, "", "  ")
-		fmt.Println(string(out))
-	} else {
-		fmt.Println("CLI health checkup (commandem drives these; their contracts are external):")
-		fmt.Println()
-		for _, r := range reports {
-			mark := map[string]string{"ok": "[ok]", "behind": "[ !]", "missing": "[--]", "degraded": "[ !]"}[r.Status]
-			line := fmt.Sprintf("  %-4s %-8s %s", mark, r.Name, r.Installed)
-			if r.Behind {
-				line += fmt.Sprintf("  ->  %s available", r.Latest)
-			} else if r.Status == "ok" {
-				line += "  (current)"
-			}
-			fmt.Println(line)
-			if r.Note != "" {
-				fmt.Printf("            %s\n", r.Note)
-			}
-		}
-		fmt.Println()
-		fmt.Println("  A CLI several versions behind can silently lose capability: codex 0.135")
-		fmt.Println("  could not decode its own models response and stayed on a previous-gen model.")
-	}
-
-	if update || dryRun || len(args) > 0 {
-		if rc := runCLIUpdates(reports, args, yes, dryRun || !update); rc != 0 {
-			return rc
-		}
-	}
-
-	if notify {
-		var drift []string
-		for _, r := range reports {
-			if r.Behind {
-				drift = append(drift, fmt.Sprintf("%s %s->%s", r.Name, r.Installed, r.Latest))
-			} else if r.Status == "degraded" {
-				drift = append(drift, r.Name+": "+r.Note)
-			}
-		}
-		if len(drift) > 0 {
-			err := sendNotification("CLI health", strings.Join(drift, "; "))
-			interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "cli-health", notificationSurface(), err)
-		}
-	}
-	return 0
+	return runCLITrackingAndUpdates(cmd, args, defaultCLITrackingDependencies(), defaultCLIUpdateDependencies,
+		func() (cliupdate.AutoUpdatePolicy, error) {
+			return cliupdate.ReadAutoUpdatePolicy(support.InspectionPath("settings.toml"))
+		}, readCLILastUpdates, notifyCLIHealth)
 }

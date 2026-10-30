@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/incognito"
@@ -1778,6 +1779,12 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 }
 
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("claude")
+	if maintenanceErr != nil {
+		return maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	opts, out = preparePrivacyOverrideOutput(opts, out)
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
 	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary

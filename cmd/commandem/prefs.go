@@ -39,6 +39,8 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "cli_auto_update", Desc: "Opt in to unattended CLI updates (off by default; never sends model prompts)", Valid: []string{"true", "false"}},
+	{Key: "cli_auto_update_agents", Desc: "Exact comma-separated standalone CLI target IDs; empty means all eligible targets only when cli_auto_update is true"},
 	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
 	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
@@ -421,6 +423,12 @@ func prefsGetAttentionExcludeTags(prefs support.Preferences) int {
 }
 
 func prefsGetValue(prefs support.Preferences, key string) string {
+	if key == "cli_auto_update" {
+		return strconv.FormatBool(prefs.CLIAutoUpdate)
+	}
+	if key == "cli_auto_update_agents" {
+		return prefs.CLIAutoUpdateAgents
+	}
 	if key == "roles_tasks" {
 		if len(prefs.RolesTasks) == 0 {
 			return ""
@@ -680,6 +688,13 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		}
 	}
 	switch key {
+	case "cli_auto_update":
+		prefs.CLIAutoUpdate = value == "true"
+	case "cli_auto_update_agents":
+		if _, err := support.ParseCLIAutoUpdateAgents(value); err != nil {
+			return err
+		}
+		prefs.CLIAutoUpdateAgents = value
 	case "default_mode":
 		prefs.DefaultMode = value
 	case "worker_mem_limit_mb":
@@ -798,6 +813,14 @@ func parseAttentionExcludeTagsArg(value string) []string {
 }
 
 func prefsClear(prefs *support.Preferences, key string) error {
+	if key == "cli_auto_update" {
+		prefs.CLIAutoUpdate = false
+		return nil
+	}
+	if key == "cli_auto_update_agents" {
+		prefs.CLIAutoUpdateAgents = ""
+		return nil
+	}
 	if key == "roles.super_floor" || key == "roles_super_floor" {
 		prefs.RolesSuperFloor = ""
 		return nil
@@ -986,6 +1009,8 @@ func settingsTemplate() string {
 // commented example is valid TOML if uncommented.
 func prefsTemplateExample(key string) string {
 	switch key {
+	case "cli_auto_update":
+		return "false"
 	case "auto_resume_after_limit":
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":

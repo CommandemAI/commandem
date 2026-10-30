@@ -24,12 +24,11 @@ func TestDetectCLIInstall(t *testing.T) {
 			"/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
 			has("/opt/homebrew/bin/npm"), "npm",
 			[]string{"/opt/homebrew/bin/npm", "install", "-g", "@anthropic-ai/claude-code@latest"}},
-		{"npm unscoped, fall back to PATH npm", "tool",
-			"/usr/local/lib/node_modules/tool/cli.js", none, "npm",
-			[]string{"npm", "install", "-g", "tool@latest"}},
+		{"npm owning prefix missing, refuse", "tool",
+			"/usr/local/lib/node_modules/tool/cli.js", none, "unknown", nil},
 		{"homebrew formula", "gh",
-			"/opt/homebrew/Cellar/gh/2.85.0/bin/gh", none, "brew",
-			[]string{"brew", "upgrade", "gh"}},
+			"/opt/homebrew/Cellar/gh/2.85.0/bin/gh", has("/opt/homebrew/bin/brew"), "brew",
+			[]string{"/opt/homebrew/bin/brew", "upgrade", "gh"}},
 		{"claude native installer", "claude",
 			"/Users/x/.local/share/claude/versions/2.1.281", none, "native",
 			[]string{"/Users/x/.local/share/claude/versions/2.1.281", "update"}},
@@ -57,5 +56,42 @@ func TestCLIsUpdateRefusedInUnattendedRun(t *testing.T) {
 	}
 	if refused, _ := agentSelfGate([]string{"clis", "--json"}); refused {
 		t.Fatal("a read-only clis checkup must stay allowed")
+	}
+}
+
+func TestDetectCLIInstallHomebrewOwningManager(t *testing.T) {
+	for _, layout := range []struct {
+		name, resolved string
+		command        []string
+	}{
+		{"formula", "/private/fixture-brew/Cellar/gh/2.0.0/bin/gh", []string{"/private/fixture-brew/bin/brew", "upgrade", "gh"}},
+		{"cask", "/private/fixture-brew/Caskroom/codex/1.0.0/codex", []string{"/private/fixture-brew/bin/brew", "upgrade", "--cask", "codex"}},
+	} {
+		for _, manager := range []string{"owning", "missing", "other-prefix"} {
+			t.Run(layout.name+"/"+manager, func(t *testing.T) {
+				var requested []string
+				got := detectCLIInstall("codex", layout.resolved, func(path string) bool {
+					requested = append(requested, path)
+					switch manager {
+					case "owning":
+						return path == "/private/fixture-brew/bin/brew"
+					case "other-prefix":
+						return path == "/private/foreign-brew/bin/brew"
+					default:
+						return false
+					}
+				})
+				if manager == "owning" {
+					if got.Method != "brew" || !reflect.DeepEqual(got.Command, layout.command) {
+						t.Errorf("OWNING_BREW_NOT_SELECTED: method=%s command=%v", got.Method, got.Command)
+					}
+				} else if got.Method != "unknown" || len(got.Command) != 0 {
+					t.Errorf("MISSING_OWNING_BREW_NOT_REFUSED: method=%s command=%v", got.Method, got.Command)
+				}
+				if !reflect.DeepEqual(requested, []string{"/private/fixture-brew/bin/brew"}) {
+					t.Errorf("OWNING_MANAGER_NOT_CHECKED_EXACTLY: %v", requested)
+				}
+			})
+		}
 	}
 }

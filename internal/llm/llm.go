@@ -27,6 +27,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/privacygate"
@@ -611,6 +612,12 @@ func queryClaudeConfigured(prompt string, maxTokens int, opts QueryOptions) (str
 // trimmed stdout. Shared by queryClaudeConfigured and
 // queryClaudeStructuredConfigured -- only the argv differs.
 func runClaudeCLI(bin string, args []string, agentHome string) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("claude")
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	timeout, err := effectiveCLIQueryTimeout()
 	if err != nil {
 		return "", err
@@ -732,6 +739,12 @@ func queryGeminiCLIConfigured(bin, prompt, model string) (string, error) {
 }
 
 func queryGeminiCLIConfiguredAt(bin, prompt, model, agentHome string) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("gemini")
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	timeout, err := effectiveCLIQueryTimeout()
 	if err != nil {
 		return "", err
@@ -934,6 +947,12 @@ func codexQueryArgs(prompt string, opts QueryOptions) []string {
 }
 
 func queryCodexCLIConfigured(bin, prompt string, opts QueryOptions) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("codex")
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	timeout, err := effectiveCLIQueryTimeout()
 	if err != nil {
 		return "", err
@@ -986,6 +1005,12 @@ func antigravityQueryArgs(prompt string, opts QueryOptions) []string {
 }
 
 func queryAntigravity(prompt string, opts QueryOptions) (string, error) {
+	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("antigravity")
+	if maintenanceErr != nil {
+		return "", maintenanceErr
+	}
+	defer releaseMaintenance()
+
 	timeout, err := effectiveCLIQueryTimeout()
 	if err != nil {
 		return "", err
