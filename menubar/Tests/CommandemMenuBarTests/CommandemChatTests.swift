@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 @testable import CommandemMenuBar
 
@@ -563,11 +564,29 @@ extension CommandemChatTests {
 
 extension CommandemChatTests {
     // The GUI kill-sentinel path must mirror the Go core
-    // (internal/agents/sentinel.go: support.Path("agents.runner.stop")). If the
-    // Go filename changes, this asserts the Swift mirror needs the same change.
+    // (internal/agents/sentinel.go: support.Path("agents.runner.stop")). The
+    // support directory can be relocated; only the filename is invariant.
     func testKillSentinelPathContract() {
-        XCTAssertTrue(KillSentinel.path.hasSuffix("commandem/agents.runner.stop"),
-                      "kill-sentinel path drifted from the Go contract: \(KillSentinel.path)")
+        XCTAssertEqual(KillSentinel.path,
+                       CommandemSupportDir.resolved.appendingPathComponent("agents.runner.stop").path)
+    }
+
+    func testKillSentinelPathHonorsCustomSupportDirectory() {
+        let previousSupport = getenv("COMMANDEM_SUPPORT_DIR").map { String(cString: $0) }
+        let previousHome = getenv("COMMANDEM_HOME").map { String(cString: $0) }
+        defer {
+            if let previousSupport { setenv("COMMANDEM_SUPPORT_DIR", previousSupport, 1) }
+            else { unsetenv("COMMANDEM_SUPPORT_DIR") }
+            if let previousHome { setenv("COMMANDEM_HOME", previousHome, 1) }
+            else { unsetenv("COMMANDEM_HOME") }
+        }
+        // Resolve a synthetic path only: do not create or inspect a sentinel.
+        // Its basename deliberately differs from the ordinary default.
+        let support = "/fixture/relocated-support-\(UUID().uuidString)"
+        XCTAssertEqual(setenv("COMMANDEM_SUPPORT_DIR", support, 1), 0)
+        XCTAssertEqual(setenv("COMMANDEM_HOME", support, 1), 0)
+        XCTAssertEqual(KillSentinel.path, support + "/agents.runner.stop")
+        XCTAssertFalse(KillSentinel.path.hasSuffix("commandem/agents.runner.stop"))
     }
 }
 

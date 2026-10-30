@@ -86,6 +86,17 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
 
     private func objects(_ host: NSView) -> [NSObject] {
         var queue: [Any] = [host], seen = Set<ObjectIdentifier>(), result: [NSObject] = []
+        // The one-notice row opens the original privacy/error leaf lazily in
+        // an attached popover. Stay inside this fixture's window hierarchy;
+        // never enumerate NSApp.windows or another chat's controls.
+        var windows = host.window?.childWindows ?? []
+        var seenWindows = Set<ObjectIdentifier>()
+        while !windows.isEmpty {
+            let window = windows.removeFirst()
+            guard seenWindows.insert(ObjectIdentifier(window)).inserted else { continue }
+            if let content = window.contentView { queue.append(content) }
+            windows += window.childWindows ?? []
+        }
         while !queue.isEmpty, seen.count < 2000 {
             guard let object = queue.removeFirst() as? NSObject,
                   seen.insert(ObjectIdentifier(object)).inserted else { continue }
@@ -169,11 +180,21 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
 
     /// Bounded semantic wait, never a delay interpreted as successful delivery.
     private func require(_ label: String, fixture: Fixture,
+                         openingDetails headline: String? = nil,
                          _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(4)
+        var reviewed = headline == nil
         while Date() < deadline {
             renderTurn(fixture.host)
-            if condition() { return true }
+            // Review navigation and the original detail predicate share this
+            // one existing deadline. Missing Review can never admit a detail.
+            if !reviewed, let headline,
+               hasText(headline, in: fixture.host),
+               buttons("Review", in: fixture.host).count == 1 {
+                guard press("Review", fixture: fixture) else { return false }
+                reviewed = true
+            }
+            if reviewed && condition() { return true }
         }
         diagnose(fixture)
         XCTFail("INVALID_INSTRUMENT: missing witness: " + label)
@@ -193,7 +214,8 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         defer { fixture.close() }
         guard ready(fixture) else { return }
         fixture.chat.handle(Data(#"{"event":"error","message":"Synthetic legacy chat failure"}"#.utf8))
-        guard require("legacy normal error row", fixture: fixture, {
+        guard require("legacy normal error row", fixture: fixture,
+                      openingDetails: "Chat needs your attention", {
             self.buttons("Reconnect", in: fixture.host).count == 1 &&
                 self.hasText("Chat error: Synthetic legacy chat failure", in: fixture.host)
         }) else { return }
@@ -211,7 +233,8 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         // Witness existing error handling reached a terminal state. The surface
         // assertions below are the semantic RED on the unchanged source.
         XCTAssertFalse(fixture.chat.busy)
-        guard require("delivered error is rendered", fixture: fixture, {
+        guard require("delivered error is rendered", fixture: fixture,
+                      openingDetails: "Privacy needs your attention", {
             self.hasText("Privacy blocked this request", in: fixture.host) ||
                 self.hasText("Chat error: SYNTHETIC_PRIVATE_DIAGNOSTIC", in: fixture.host)
         }) else { return }
@@ -247,7 +270,8 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         defer { fixture.close() }
         guard ready(fixture) else { return }
         fixture.chat.handle(Data(#"{"event":"error","message":"SYNTHETIC_PRIVATE_DIAGNOSTIC","privacy":{"kind":"blocked","phase":"startup","audit_failed":false}}"#.utf8))
-        guard require("privacy banner before actions", fixture: fixture, {
+        guard require("privacy banner before actions", fixture: fixture,
+                      openingDetails: "Privacy needs your attention", {
             self.hasText("Privacy blocked this request", in: fixture.host)
         }) else { return }
         let occurrence = try XCTUnwrap(fixture.chat.privacyIssue)
@@ -321,7 +345,8 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         XCTAssertNil(fixture.chat.processIdentifierForTesting)
         fixture.chat.handle(Data(#"{"event":"error","message":"SYNTHETIC_PRIVATE_DIAGNOSTIC","privacy":{"kind":"blocked","phase":"turn","audit_failed":false}}"#.utf8))
         let expected = Fixture.draft + "\n" + refusedText
-        guard require("refused original appended to visible editable composer", fixture: fixture, {
+        guard require("refused original appended to visible editable composer", fixture: fixture,
+                      openingDetails: "Privacy needs your attention", {
             editableComposer(expected) && fixture.chat.pendingDraft == nil &&
                 self.hasText("Privacy blocked this request", in: fixture.host)
         }) else { return }
