@@ -276,6 +276,14 @@ func pluginFleetGate(args []string) (bool, int) {
 	if verb == "" {
 		return false, 0
 	}
+	if verb == "prefs" && cliUpdatePreferenceMutation(args) {
+		fmt.Fprintln(os.Stderr, "commandem: CLI auto-update preferences are owner-only; a plugin cannot arm or widen unattended software updates.")
+		return true, 1
+	}
+	if verb == "clis" && argsHaveFlag(args, "update") {
+		fmt.Fprintln(os.Stderr, "commandem: CLI updates are refused for a plugin-invoked commandem. Read-only tracking and --dry-run remain available; run software updates yourself.")
+		return true, 1
+	}
 	if verb == "gate" && gateOperation(args) == "preflight" {
 		fmt.Fprintln(os.Stderr, "commandem: `gate preflight` is refused for a plugin-invoked commandem -- preflight executes the contract's shell checks. Run it yourself.")
 		return true, 1
@@ -580,4 +588,28 @@ func tryPluginDispatch(args []string) (bool, int) {
 	}
 	code := execPlugin(path, args[1:])
 	return true, code
+}
+
+// Check only the two new maintenance keys. Reads stay available. The raw
+// editor can also arm them, so plugins cannot launch that editor either.
+func cliUpdatePreferenceMutation(args []string) bool {
+	if argsHaveFlag(args, "edit") {
+		return true
+	}
+	var positional []string
+	seen := false
+	for _, arg := range args {
+		if arg == "prefs" && !seen {
+			seen = true
+			continue
+		}
+		if !seen || strings.HasPrefix(arg, "-") {
+			continue
+		}
+		positional = append(positional, arg)
+	}
+	if len(positional) == 0 || (positional[0] != "cli_auto_update" && positional[0] != "cli_auto_update_agents") {
+		return false
+	}
+	return len(positional) > 1 || argsHaveFlag(args, "clear")
 }

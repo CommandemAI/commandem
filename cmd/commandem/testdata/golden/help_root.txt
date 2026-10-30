@@ -191,7 +191,7 @@ Self-management:
   account                Manage native login and account profiles; Grok supports state-profile metadata only.
   backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
-  clis                   Check agent CLI health; --catalog --json emits passive built-in model declarations without probes.
+  clis                   Track supported agent CLI versions and preview guarded updates; --catalog --json stays passive.
   daemon                 Foreground check-runner loop (launchd-managed in production).
   env                    Manage per-directory trust for a cwd .env (direnv-style): a ./.env loads only after you --allow this dir.
   focus                  Start a focus session on a project (default 25m Pomodoro).
