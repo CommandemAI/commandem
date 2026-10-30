@@ -7,6 +7,11 @@ import "golang.org/x/sys/windows"
 func setPriority() error {
 	return windows.SetPriorityClass(windows.CurrentProcess(), windows.IDLE_PRIORITY_CLASS)
 }
+
+func currentPriority() (priorityState, error) {
+	priority, err := windows.GetPriorityClass(windows.CurrentProcess())
+	return priorityState{name: "priority_class", value: int(priority)}, err
+}
 func DemotedForTesting() int {
 	priority, _ := windows.GetPriorityClass(windows.CurrentProcess())
 	if priority == windows.IDLE_PRIORITY_CLASS {

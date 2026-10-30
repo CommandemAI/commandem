@@ -25209,9 +25209,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-74ba2663"
   title = "Disclose scheduling demotion refusals"
-  status = "later"
+  status = "done"
   note = "Recorded-only follow-up requested by the coordinator on 2026-10-30; do not implement in this unit. The original push stacked nice 15 twice, yielding Darwin nice 20. Setpriority(19) then failed with EACCES, and lowpri.Demote omitted the refusal from stderr. Opposed syscall and unchanged TestBatchVerbsSelfDemote controls reproduced double-nice RED and single-nice GREEN. A submission-only correction passed full-Go R2. A later product change should disclose refused demotion while preserving scheduling assertions. Evidence: codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/signin-reference-push-r1/priority-real-test-r1."
   issue = 0
+
+  [[mission.comment]]
+    text = "Coordinator 2026-10-30 activated this recorded follow-up for a separate Go-only implementation unit. Untreated current-source double-nice control reproduced missing-disclosure RED; single-nice healthy passed. Preserve original submission-only evidence and unknown external environments. Candidate keeps scheduling/once/optout unchanged; refusal reports actual errno/current OS priority and e2e rejects unknown or foreground readback. New uncommitted duplicate m-13213ae4 reconciled into this existing Mission; no duplicate future queue. Evidence codex-lowpri-disclosure-20261030."
+    at = "2026-10-30T15:15:11Z"
+
+
+  [[mission.comment]]
+    text = "2026-10-30 source implementation verified: unchanged production double-nice RED/single-nice PASS; candidate double-nice reports errno13/current_nice20 and single-nice reports successful demotion, both healthy. Exact affected8top-level/20testnodes normal and race PASS0FAIL/SKIP, vetPASS. Windowsarm64/Linuxamd64 lowpri test binaries cross-compile0 only; no foreign-platform runtime claim. Once/optout/success and actual scheduling target unchanged; unknown/foreground/mismatched/overflow/contradictory disclosures remain rejected by e2e. Independent review found a Windows-incompatible test errno constant before qualification; explicit fake13 fixes only that fixture, original runs retained. Source complete, normalcommit/full-Go/privatequalification/land/push remain separate pending delivery gates; final receipts under codex-lowpri-disclosure-20261030. No Swift/App or vendor action."
+    at = "2026-10-30T15:17:31Z"
+
 
 [[mission]]
   id = "m-83bde91e"

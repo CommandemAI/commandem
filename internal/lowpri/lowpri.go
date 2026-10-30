@@ -23,9 +23,12 @@
 package lowpri
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sync"
+	"syscall"
 )
 
 // niceLevel is the demotion target. 19 is the value the starvation A/B
@@ -37,17 +40,41 @@ var once sync.Once
 // Demote drops this process -- and every child it subsequently spawns, which
 // inherit the nice value -- to background priority. Call it at the entry of
 // a BATCH fan-out (a multi-project sweep, a bulk scan), never on the hot
-// status path. Idempotent; failure is silent (demotion is a courtesy, not a
-// correctness requirement).
+// status path. Idempotent; a refused request is disclosed without changing
+// the caller's outcome. The reported priority distinguishes an inherited
+// background priority from a process that could not be demoted at all.
 func Demote(reason string) {
+	demote(reason, &once, os.Stderr, setPriority, currentPriority)
+}
+
+type priorityState struct {
+	name  string
+	value int
+}
+
+func demote(reason string, once *sync.Once, out io.Writer, set func() error, current func() (priorityState, error)) {
 	if os.Getenv("COMMANDEM_NO_DEMOTE") == "1" {
 		return
 	}
 	once.Do(func() {
-		if err := setPriority(); err == nil {
-			fmt.Fprintf(os.Stderr,
+		if err := set(); err == nil {
+			fmt.Fprintf(out,
 				"commandem: %s runs at background priority so it cannot starve the GUI (COMMANDEM_NO_DEMOTE=1 opts out)\n",
 				reason)
+		} else {
+			code := "unknown"
+			var errno syscall.Errno
+			if errors.As(err, &errno) {
+				code = fmt.Sprint(uint64(errno))
+			}
+			state, queryErr := current()
+			priority := fmt.Sprintf("current_%s=%d", state.name, state.value)
+			if queryErr != nil {
+				priority = fmt.Sprintf("current_%s=unknown (priority query: %q)", state.name, queryErr)
+			}
+			fmt.Fprintf(out,
+				"commandem: %s background priority request refused: errno=%s (%q); %s (COMMANDEM_NO_DEMOTE=1 opts out)\n",
+				reason, code, err, priority)
 		}
 	})
 }
