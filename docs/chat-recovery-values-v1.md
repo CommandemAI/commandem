@@ -1,6 +1,6 @@
 ---
 mission_id: m-60289f3a
-source_commit: 9461291956191ffed1a905ff3fcc37aceb03813e
+source_commit: a53ff9c654d7b003f15e2a5e18b1bc3684c66e3f
 ---
 
 # Inactive recovery value schema
@@ -36,4 +36,11 @@ These value controls do not measure live capture effects, durable CAS or lease f
 
 The condensing dependency union adopted base `e3529c042` on top of the canary guard, producing inactive implementation `d498bdf9`. Its later full run exited 1 with 19 assertions across eight methods and 134 skips; all 50 affected methods passed. The original full gate remains failed. The subsequent interleaved discriminator stopped in its first arm before any test methods ran because Metal compilation failed. It supplies no comparison between the three source arms and does not establish a flake or a condensing regression.
 
-The private branch now adopts released Signin/CLI base `cfb04b261`, with the separately delivered Signin commit explicitly omitted. Implementation `94612919` preserves all nine reviewed Swift source/test files byte for byte; the fixed-height quick-actions guard remains the first private commit. This normal rebase ran no native qualification or installer. Metal repair is pending the owner's decision, and all native qualification and recovery lands are on hold. Earlier failed runs, invalid instruments and build-only evidence retain their original scope; this source adoption supplies no new full-suite, Release or delivery result.
+The earlier private branch adopted released Signin/CLI base `cfb04b261`, with the separately delivered Signin commit explicitly omitted. Implementation `94612919` preserved all nine reviewed Swift source/test files byte for byte; the fixed-height quick-actions guard remained the first private commit. That normal rebase ran no native qualification or installer. At that stage Metal repair was pending the owner's decision, and native qualification and recovery lands were on hold. Earlier failed runs, invalid instruments and build-only evidence retain their original scope.
+
+
+The owner subsequently installed the Metal toolchain and the coordinator lifted the native hold. The approved fixed discriminator then completed nine interleaved native trials: five scroll-anchor and three sidebar-hover methods on each of `557c9a196`, `e3529c042` and `75a8d3b5`, three trials per arm. All 72 selected method terminals passed without skips or assertion failures; all nine native processes closed naturally with exit 0. Load was recorded for every trial. Independent review `1f17ac2c` accepted those per-trial raw results and normal branch restoration; the original orchestration parent's final wait status remains unknown and is not reconstructed from process absence.
+
+The preregistered verdict is **INCONCLUSIVE**. All-pass isolated trials do not explain the preceding full-suite failures, establish a timing/environment cause, prove nondeterminism or implicate/exonerate the batch. The earlier full gate remains failed with 19 assertions across eight methods and 134 skips; these 72 passes do not replace it or authorize a quarantine. The first Metal-blocked attempt remains invalid as a comparison and supplies no behavioral observation. No second discriminator round or source fix is inferred.
+
+The current private union adopts metadata base `52764486b` after normal rebases through `069749f39`, producing implementing commit `a53ff9c654d7b003f15e2a5e18b1bc3684c66e3f`. All ten owned Swift files, including the separate fixed-height quick-actions guard first in the branch, retain their exact reviewed bytes and modes. The recovery value schema stays inactive and adoption stays default OFF. This source/metadata update runs no native test, installer or push. Fresh full Swift, Release and full Go qualification on the final clean private head, canonical land and installed-artifact delivery are still pending; no older failed or build-only result is promoted to a current passing gate.
