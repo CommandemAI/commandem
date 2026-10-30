@@ -1,6 +1,6 @@
 ---
 mission_id: m-60289f3a
-source_commit: a53ff9c654d7b003f15e2a5e18b1bc3684c66e3f
+source_commit: e5a256c894d2e714b82b04fff953e008cb72a1ca
 ---
 
 # Inactive recovery value schema
@@ -44,3 +44,12 @@ The owner subsequently installed the Metal toolchain and the coordinator lifted 
 The preregistered verdict is **INCONCLUSIVE**. All-pass isolated trials do not explain the preceding full-suite failures, establish a timing/environment cause, prove nondeterminism or implicate/exonerate the batch. The earlier full gate remains failed with 19 assertions across eight methods and 134 skips; these 72 passes do not replace it or authorize a quarantine. The first Metal-blocked attempt remains invalid as a comparison and supplies no behavioral observation. No second discriminator round or source fix is inferred.
 
 The current private union adopts metadata base `52764486b` after normal rebases through `069749f39`, producing implementing commit `a53ff9c654d7b003f15e2a5e18b1bc3684c66e3f`. All ten owned Swift files, including the separate fixed-height quick-actions guard first in the branch, retain their exact reviewed bytes and modes. The recovery value schema stays inactive and adoption stays default OFF. This source/metadata update runs no native test, installer or push. Fresh full Swift, Release and full Go qualification on the final clean private head, canonical land and installed-artifact delivery are still pending; no older failed or build-only result is promoted to a current passing gate.
+
+
+The subsequent source union adopts `cdb7f92a64`, retaining the delivered low-priority disclosure and site-reference repairs. Normal rebase produces inactive implementation `e5a256c894d2e714b82b04fff953e008cb72a1ca`; all ten owned Swift files preserve their reviewed bytes and modes, and all 939 foreign Mission blocks match the adopted main. The separate fixed-height QuickActions correction remains first.
+
+On the earlier clean `ca56fc605` union, the corrected full Go runner completed with exit 0 in 682.8 seconds: 196 packages passed, including 53 cache hits, and 12 packages had no tests. The original failed Go run remains retained; opposed controls isolated the false-provider override and temporary-path encoding conflicts. The latter fixture repair is tracked separately as open task `t-c5dec893` under its peer owner.
+
+The full Swift candidate still has native exit 1: 19 assertions in eight methods. Unmodified base `52764486b` also has native exit 1 with those exact assertions plus the NestedScrollGuard failure fixed by this batch. Both raw results remain failed. Coordinator-approved opt-in **comparison** admission means only that the candidate adds no assertion failures relative to an eligible baseline; it never means the suite passed. The eight remain open under `t-32ca8987`, without quarantine. Their mechanism and a causal pre-existing-flake claim remain unproven under the recorded load caveat. The isolated 72 passes do not resolve that question.
+
+Final-union Go and documentation gates, current Debug rendering, Release proof, comparison eligibility and canonical delivery remain pending. This metadata commit runs no installer or owner relaunch. Recovery values remain inactive, adoption stays default OFF, and the parent recovery tasks remain open.
