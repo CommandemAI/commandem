@@ -41,6 +41,12 @@ final class DocMemoCallSiteGuardTests: XCTestCase {
     // testDoneDocKeyChangesOnGenerationBump below for the pattern an added
     // site should follow) -- a count bump alone is not the guard, it is only
     // the trigger to go write the guard.
+    // Dropped to 3 by the Missions|Campaigns tabs landing (2cb56b57a), which
+    // swapped the memoized "campaigns" DocMemo.doc site for per-row SwiftUI
+    // views -- exactly the regression this guard exists to catch. Restored
+    // to 4 (the campaigns document is back; see campaignsSection and the new
+    // testCampaignsDocKeyChangesOnGenerationBump below for its identity
+    // test) by the coordinator-directed follow-up fix.
     private static let expectedDocMemoCallSiteCount = 4
 
     private struct CallSite { let file: String; let line: Int; let window: String }
@@ -114,6 +120,19 @@ final class DocMemoCallSiteGuardTests: XCTestCase {
         let k2 = RoadmapView.doneDocKey(generation: 2, cap: 10, focusedDone: nil, order: [0, 1])
         XCTAssertNotEqual(k1, k2, "the done tail's memo key must change when dataGen bumps, with "
                           + "cap/focus/order held fixed")
+    }
+
+    /// The campaigns document's own memo key (RoadmapView.campaignsKey) --
+    /// never covered by an identity test before (the original 2026-10
+    /// campaigns-doc port shipped without one, and the regression this file
+    /// restores from also went uncaught by a generic count bump alone).
+    /// campaigns/display held fixed; only generation varies.
+    func testCampaignsDocKeyChangesOnGenerationBump() {
+        let campaigns = [RoadmapCampaign(title: "Ship publicly", status: "now")]
+        let k1 = RoadmapView.campaignsKey(generation: 1, campaigns: campaigns, display: [0])
+        let k2 = RoadmapView.campaignsKey(generation: 2, campaigns: campaigns, display: [0])
+        XCTAssertNotEqual(k1, k2, "the campaigns document must rebuild on a new generation, "
+                          + "holding the campaigns array and display order fixed")
     }
 
     /// The editor's TAIL slot specifically (head is covered elsewhere); the
