@@ -1901,8 +1901,41 @@ enum TranscriptDoc {
     /// A genuine member of a foldable tool run: the tool itself (unchanged
     /// from the original design -- a tool result carrying an image stays
     /// its own row, never folds).
+    ///
+    /// REFINED (owner screenshot 2026-10-30, "why is a resumed Codex chat's
+    /// PAGED older history never condensing -- it alternates "Tool call: exec
+    /// (partial history)" / "Tool output (partial history)" / "Thinking
+    /// (partial history)" one row per step forever"). CONVICTED mechanism:
+    /// this predicate matched only `role == "tool"` -- the LIVE tool-row
+    /// shape -- never `role == "history_activity"`, the role EVERY paged
+    /// Codex history row gets (`ChatHistoryRows.message()` forces that role
+    /// for an `event == "history_activity"` wire row regardless of its
+    /// `historyActivityKind`). So a `tool_call`/`tool_output` paged-history
+    /// row could never become a run member, and f4edd38ef's parity fix
+    /// (which only touched this same predicate) never reached it either.
+    /// `thinking`-kind paged rows are handled by `isRunPassThrough` below,
+    /// not here (mirroring how live `thinking` is a pass-through, not a
+    /// member).
     private static func isToolRunMember(_ m: CommandemChat.ChatMessage) -> Bool {
-        m.role == "tool" && m.toolImages.isEmpty
+        if m.role == "tool" { return m.toolImages.isEmpty }
+        if m.role == "history_activity" {
+            return ["tool_call", "tool_output"].contains(m.historyActivityKind)
+        }
+        return false
+    }
+
+    /// A run member that counts toward the visible "N steps" total and the
+    /// fold threshold. Live tool rows combine a call AND its result into ONE
+    /// `ChatMessage` (one step); paged Codex history splits them into TWO
+    /// separate records (`internal/sources/codex/history_page.go`'s
+    /// `tool_call`/`tool_output` rows), so counting both would double the
+    /// reported step count and could fold a single real call+output pair
+    /// (which should keep its own row, per the original "one line folded
+    /// into one line buys nothing" design) past the threshold. A
+    /// `tool_output` record still folds (it is a run MEMBER, hidden the same
+    /// as any other), it just never adds its own step to the count.
+    private static func isToolRunStep(_ m: CommandemChat.ChatMessage) -> Bool {
+        isToolRunMember(m) && !(m.role == "history_activity" && m.historyActivityKind == "tool_output")
     }
 
     /// A row that does not itself belong to the run (never hidden, never
@@ -1918,6 +1951,15 @@ enum TranscriptDoc {
     /// predicate alone never decides position, only shape.
     private static func isRunPassThrough(_ m: CommandemChat.ChatMessage) -> Bool {
         if m.role == "thinking" { return true }
+        // A paged-history "thinking" record (empty or with real text) is the
+        // history_activity analog of the live `role == "thinking"` row just
+        // above: it must not break a surrounding tool run, same as live.
+        // An EMPTY one is also separately folded into its own quiet
+        // "N reasoning steps" line by `emptyThinkingRunHeads` (checked first
+        // in `buildWithRanges`, before this function's range is consulted),
+        // so there is no double-handling -- this only decides whether the
+        // SCAN treats it as transparent, never how it renders.
+        if m.role == "history_activity", m.historyActivityKind == "thinking" { return true }
         if m.role == "assistant", !m.steering, m.toolImages.isEmpty,
            m.text.count <= toolRunNarrationCap { return true }
         return false
@@ -1958,10 +2000,12 @@ enum TranscriptDoc {
             guard isToolRunMember(messages[i]) else { i += 1; continue }
             var j = i + 1
             var lastTool = i
-            var toolCount = 1
+            var toolCount = isToolRunStep(messages[i]) ? 1 : 0
             while j < messages.count, j != boundary {
                 if isToolRunMember(messages[j]) {
-                    lastTool = j; toolCount += 1; j += 1; continue
+                    lastTool = j
+                    if isToolRunStep(messages[j]) { toolCount += 1 }
+                    j += 1; continue
                 }
                 guard isRunPassThrough(messages[j]) else { break }
                 j += 1
@@ -2007,14 +2051,24 @@ enum TranscriptDoc {
         // unclassified toolError -- fail-safe); an ordinary non-zero exit
         // or a missing-binary not_found never contributes (see
         // ChatMessage.isNeutralToolFailure), so a group of all-ordinary
-        // exits shows no "failed" suffix at all.
+        // exits shows no "failed" suffix at all. A paged-history record has
+        // no live `toolError`/classification (ChatHistoryRows.message()
+        // deliberately never populates it -- see its own doc comment); its
+        // SOURCE-REPORTED `historyReportedError` is the only signal it
+        // carries, so it is counted fail-safe (unclassified, like an empty
+        // live failureKind) rather than silently never showing as failed.
         let failed = run.filter {
-            $0.toolError && $0.toolName != "AskUserQuestion" && !$0.isNeutralToolFailure
+            ($0.toolError && $0.toolName != "AskUserQuestion" && !$0.isNeutralToolFailure)
+                || ($0.role == "history_activity" && $0.historyReportedError)
         }.count
         // "steps", not "tool calls" (owner rename). Thinking never rides in
-        // a block (it displays as its own visible row), so run.count is
-        // always the tool count here.
-        var label = "\u{2699} \(run.count) step\(run.count == 1 ? "" : "s")"
+        // a block (it displays as its own visible row). A live run's
+        // members are each one step (run.count); a paged-history run can
+        // hold a tool_output alongside its tool_call (see `isToolRunStep`'s
+        // doc comment), so the step count filters those out rather than
+        // trusting run.count directly.
+        let stepCount = run.filter(isToolRunStep).count
+        var label = "\u{2699} \(stepCount) step\(stepCount == 1 ? "" : "s")"
         let parts = order.prefix(4).map { name -> String in
             let n = counts[name] ?? 0
             return n > 1 ? "\(name) \u{00D7}\(n)" : name
@@ -2107,17 +2161,18 @@ enum TranscriptDoc {
             }
             // `headOf[i]` is also set on a PASS-THROUGH row (thinking, or a
             // short sandwiched narration -- see toolRunHeads) that sits
-            // inside an otherwise-folded run: `m.role == "tool"` excludes
+            // inside an otherwise-folded run: `isToolRunMember` excludes
             // those here, so they fall through to ordinary rendering below,
             // exactly as if they were never part of a run at all. Only an
-            // actual tool row is ever hidden or counted.
-            if let head = headOf[i], m.role == "tool" {
+            // actual tool/history-activity-tool_call/tool_output row is ever
+            // hidden or counted.
+            if let head = headOf[i], isToolRunMember(m) {
                 if !(policy?.expandedRuns.contains(head) ?? false) {
                     if m.id == head {
                         var run: [CommandemChat.ChatMessage] = []
                         var k = i
                         while k < messages.count, headOf[k] == head {
-                            if messages[k].role == "tool" { run.append(messages[k]) }
+                            if isToolRunMember(messages[k]) { run.append(messages[k]) }
                             k += 1
                         }
                         let start = out.length

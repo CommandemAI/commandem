@@ -603,6 +603,17 @@ extension TranscriptToolRunTests {
     // them. The real messages must be trivially findable afterward, the
     // Fernet token and the heredoc body must never appear unexpanded, and
     // the old per-record filler line must be gone entirely.
+    //
+    // UPDATED (owner screenshot 2026-10-30, "why is a resumed Codex chat's
+    // paged older history never condensing"): the tool_call/tool_output
+    // pairs in this SAME fixture used to each render their own standalone
+    // "Tool call: ... (partial history)" / "Tool output (partial history)"
+    // row -- condensing never reached them (see `isToolRunMember`'s doc
+    // comment). They now fold into one combined step group, same as the
+    // live-tool-run fold; the per-call "Encrypted agent message to ..."
+    // summary moves behind that fold's expand arrow instead of always
+    // showing, exactly like a live Bash command's input hides behind
+    // "N steps" until expanded.
     func testRealisticMixedCodexHistoryDoesNotBuryRealMessages() {
         let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
         let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
@@ -620,6 +631,11 @@ extension TranscriptToolRunTests {
             msg("user", "thanks, anything else to flag?"),
             msg("assistant", "No, everything else checked out clean."),
         ]
+        let firstToolCall = messages[4]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(heads.filter { $0.value == firstToolCall.id }.count, 5,
+                       "the two tool_call/tool_output pairs, plus the thinking record sandwiched " +
+                       "between them, fold into one run spanning indices 4...8")
         let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
         let text = doc.string
@@ -630,6 +646,58 @@ extension TranscriptToolRunTests {
         XCTAssertFalse(text.contains("gAAAAA"))
         XCTAssertFalse(text.contains("print('line')"), "the heredoc body stays collapsed by default")
         XCTAssertTrue(text.contains("3 reasoning steps"), "the three empty thinking records fold together")
-        XCTAssertTrue(text.contains("Encrypted agent message to queue_reconcile"))
+        XCTAssertTrue(text.contains("2 steps"), "the two tool invocations fold into one condensed step group")
+        XCTAssertFalse(text.contains("Tool call: exec (partial history)"),
+                       "a folded tool_call no longer renders its own standalone title")
+        XCTAssertFalse(text.contains("Tool output (partial history)"),
+                       "a folded tool_output no longer renders its own standalone title")
+        XCTAssertFalse(text.contains("Encrypted agent message to queue_reconcile"),
+                       "the per-call summary hides behind the fold, like any other tool run, until expanded")
+
+        // Expanding the run reveals the individual rows again, same as a live Bash run.
+        let expanded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                           policy: .init(canRetry: false, expanded: [], expandedTools: [],
+                                                         expandedRuns: [firstToolCall.id]))
+        XCTAssertTrue(expanded.string.contains("Encrypted agent message to queue_reconcile"),
+                      "expanding the run reveals the individual tool_call summary")
+    }
+
+    // The literal owner trigger, isolated: a resumed Codex chat's PAGED
+    // OLDER history alternated tool_call/tool_output/thinking one row per
+    // step, forever -- never condensed, even though f4edd38ef folds the
+    // LIVE equivalent (role == "tool"/"thinking"/"assistant"). RED on
+    // current main (before this fix): `toolRunHeads` never groups these
+    // rows at all, because `isToolRunMember`/`isRunPassThrough` only ever
+    // matched `role == "tool"/"thinking"/"assistant"` -- a paged-history
+    // row's role is the synthetic "history_activity"
+    // (`ChatHistoryRows.message()`), so it could never become a run member
+    // or a pass-through candidate regardless of its `historyActivityKind`.
+    // GREEN after: the two tool calls fold into one condensed group and the
+    // real final answer stays visible, unhidden.
+    func testPagedCodexHistoryToolCallsCondenseLikeLiveToolRuns() {
+        let messages: [CommandemChat.ChatMessage] = [
+            msg("user", "go"),
+            historyActivity("tool_call", toolName: "exec", toolInput: "pwd"),
+            historyActivity("tool_output", text: "Script completed"),
+            historyActivity("thinking", text: "**Drafting the reply**"),
+            historyActivity("tool_call", toolName: "send_message",
+                toolInput: #"{"target":"/root/queue","message":"gAAAAAredacted"}"#),
+            historyActivity("tool_output", text: "Tool output"),
+            msg("assistant", "All done."),
+        ]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1,
+                       "RED on current main: paged-history rows never become run members at all, " +
+                       "so each prints its own row forever")
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("2 steps"), "the two tool calls fold into one condensed group")
+        XCTAssertTrue(doc.string.contains("exec"), "the folded label names the tools that ran")
+        XCTAssertTrue(doc.string.contains("send_message"))
+        XCTAssertFalse(doc.string.contains("Tool call: exec (partial history)"))
+        XCTAssertFalse(doc.string.contains("Tool output (partial history)"))
+        XCTAssertTrue(doc.string.contains("Drafting the reply"),
+                      "the sandwiched thinking row still displays inline, never absorbed")
+        XCTAssertTrue(doc.string.contains("All done."), "the real final answer stays visible")
     }
 }

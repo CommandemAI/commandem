@@ -152,6 +152,52 @@ final class ChatTranscriptCondensingParityTests: XCTestCase {
     // none of them ever hides the final answer. This is the one assertion
     // that is actually ABOUT cross-provider parity, not just one provider's
     // own correctness.
+    // PAGED-HISTORY coverage (owner screenshot 2026-10-30, "why is a resumed
+    // Codex chat's paged OLDER history never condensing" -- the owner's
+    // follow-up question after the LIVE-path fix above, naming the gap in
+    // the providerparity surface's own coverage: this file previously
+    // exercised only the LIVE replay shape (event "tool"/"thinking"/
+    // "message"), never the SEPARATE paged shape codex's disk-backed
+    // history reader produces (event "history_activity",
+    // historyActivityKind "tool_call"/"tool_output"/"thinking" --
+    // internal/sources/codex/history_page.go). The two shapes are mapped
+    // by different Swift predicates (`isToolRunMember`/`isRunPassThrough`
+    // in ChatTranscriptDoc.swift), so a fix to one does not imply the
+    // other works -- this extension is that missing coverage.
+    private func historyActivityMessage(_ kind: String, toolName: String = "",
+                                        toolInput: String = "", text: String = "")
+        -> CommandemChat.ChatMessage {
+        var m = CommandemChat.ChatMessage(role: "history_activity", text: text, historical: true)
+        m.historyActivityKind = kind
+        m.historyPartial = true
+        m.toolName = toolName
+        m.toolInput = toolInput
+        m.sourceID = UUID().uuidString
+        m.recordRevision = "r1"
+        return m
+    }
+
+    func testPagedCodexHistoryFoldsTheSameLogicalTurnAsTheLiveShape() {
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "user", text: "go"),
+            historyActivityMessage("tool_call", toolName: "exec", toolInput: "pwd"),
+            historyActivityMessage("tool_output", text: "ok"),
+            historyActivityMessage("thinking", text: "plan the steps"),
+            historyActivityMessage("tool_call", toolName: "send_message",
+                toolInput: #"{"target":"queue","message":"ack"}"#),
+            historyActivityMessage("tool_output", text: "ok"),
+            CommandemChat.ChatMessage(role: "assistant", text: "Done."),
+        ]
+        let heads = TranscriptDoc.toolRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1,
+                       "paged history: one run spans both tool calls and the sandwiched thinking")
+        let folded = foldedStepLine(messages)
+        XCTAssertTrue(folded.contains("2 steps"),
+                      "paged history: the two logical tool calls fold to one summary, matching every " +
+                      "live-shape provider's parity claim above")
+        XCTAssertTrue(folded.contains("Done."), "paged history: the final answer is never hidden")
+    }
+
     @MainActor func testEveryProviderFoldsTheSameLogicalTurnIdentically() {
         let scenarios: [(String, [String])] = [
             ("claude", [#"{"event":"message","role":"user","text":"go"}"#,

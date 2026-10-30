@@ -1685,17 +1685,25 @@ struct ChatTranscriptView: View, Equatable {
                         }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
-                    } else if !browsing && showAllHistory && chat.historyTruncated {
-                        // Fully expanded, but this is a bounded replay: the oldest
-                        // rows of a huge resumed session were dropped from the UI
-                        // (claude still has the full context). Say so rather than
-                        // implying the top of the transcript is the start.
-                        Label("Older messages aren't loaded (this session's full history stays in \(ChatAgentPrefs.label(chat.registryAgent))'s context)",
-                              systemImage: "clock.arrow.circlepath")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                    } else if !browsing && showAllHistory && history?.batch?.loading == true {
+                        // Owner screenshot (2026-10-30): this branch used to show
+                        // a STATIC "Older messages aren't loaded" banner whenever
+                        // the in-memory replay buffer had trimmed old rows -- but
+                        // older pages already load automatically on scroll-up
+                        // (ChatHistoryViewport.userScrolled's near-top threshold
+                        // calls requestOlder itself), so the banner was simply
+                        // WRONG the moment paging was available: scrolling up IS
+                        // the affordance that loads more. Show, at most, a tiny
+                        // indicator while a page is actually in flight; nothing
+                        // otherwise.
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.small)
+                            Text("Loading older history\u{2026}")
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
                     // THE SETTLED DOCUMENT (phase 146 endgame): everything in
                     // the painted window except the live tail renders through
