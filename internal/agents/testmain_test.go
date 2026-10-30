@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,13 @@ func TestMain(m *testing.M) {
 	os.Unsetenv("COMMANDEM_AGENT_RUN")
 	os.Unsetenv("COMMANDEM_DETACHED")
 	os.Unsetenv("COMMANDEM_PLUGIN")
+	// A finite fake-provider re-exec already has roots supplied by its owning
+	// test. Re-isolating it changes delivery witnesses and can violate the
+	// provider sandbox before its protocol starts. Only exact known peers and
+	// their explicit fixture markers retain that environment.
+	if agentsOwnedTestHelper(os.Args[1:], os.Getenv) {
+		os.Exit(m.Run())
+	}
 	tmp, err := os.MkdirTemp("", "commandem-agents-test-home-*")
 	var physical string
 	if err == nil {
@@ -53,4 +61,86 @@ func TestMain(m *testing.M) {
 		_ = os.RemoveAll(tmp)
 	}
 	os.Exit(code)
+}
+
+func agentsOwnedTestHelper(args []string, getenv func(string) string) bool {
+	selector := ""
+	seenSelector := false
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-test.run=") {
+			if seenSelector {
+				return false
+			}
+			seenSelector = true
+			selector = strings.TrimPrefix(arg, "-test.run=")
+		}
+	}
+	peers := map[string]string{
+		"TestACPChoiceScopeOwnedPeer":               "COMMANDEM_CHOICE_SCOPE_PEER",
+		"TestCustomACPFixture":                      "COMMANDEM_CUSTOM_ACP_FIXTURE",
+		"TestACPPresetProtocolFixture":              "COMMANDEM_ACP_PRESET_FIXTURE",
+		"TestChatAutomaticPendingReceivingProcess":  "COMMANDEM_TEST_AUTOMATIC_PENDING_RECEIVER",
+		"TestCodexAppServerFixture":                 "COMMANDEM_CODEX_RPC_FIXTURE",
+		"TestPrivacyContextReceivingProcess":        "COMMANDEM_TEST_CONTEXT_RECEIVER",
+		"TestCodexCapacityAdmissionProviderFixture": "COMMANDEM_CAPACITY_ADMISSION_FIXTURE",
+		"TestGrokACPFixture":                        "COMMANDEM_GROK_QUAL_PEER",
+		"TestCodexNoticeCountFixtureProcess":        "COMMANDEM_NOTICE_COUNT_RPC_FIXTURE",
+		"TestRuntimeAuthProviderFixture":            "COMMANDEM_G7_FIXTURE",
+		"TestCodexSteeringProviderFixture":          "COMMANDEM_CODEX_STEERING_FIXTURE",
+		"TestCodexRPCBacklogProviderFixture":        "COMMANDEM_RPC_BACKLOG_FIXTURE",
+		"TestKiroV3OwnedProtocolPeer":               "COMMANDEM_KIRO_V3_R1_PEER",
+		"TestGeminiACPFixture":                      "COMMANDEM_GEMINI_ACP_FIXTURE",
+		"TestPrivacyOverrideBackpressurePeer":       "COMMANDEM_TEST_OVERRIDE_BACKPRESSURE",
+		"TestPrivacyOverrideRuntimeRPCPeer":         "COMMANDEM_TEST_OVERRIDE_RPC",
+	}
+	for name, marker := range peers {
+		if selector == "^"+name+"$" {
+			return getenv(marker) == "1"
+		}
+	}
+	if selector == "^TestCodexQuotaFixture$" {
+		switch getenv("COMMANDEM_QUOTA_FIXTURE") {
+		case "home", "ok", "error", "hang":
+			return true
+		}
+	}
+	return false
+}
+
+func TestOwnedTestHelperSelectionPreservesOnlyExplicitPeers(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		marker string
+		value  string
+		want   bool
+	}{
+		{"gemini", []string{"-test.run=^TestGeminiACPFixture$"}, "COMMANDEM_GEMINI_ACP_FIXTURE", "1", true},
+		{"codex", []string{"-test.run=^TestCodexRPCBacklogProviderFixture$"}, "COMMANDEM_RPC_BACKLOG_FIXTURE", "1", true},
+		{"grok", []string{"-test.run=^TestGrokACPFixture$"}, "COMMANDEM_GROK_QUAL_PEER", "1", true},
+		{"quota", []string{"-test.run=^TestCodexQuotaFixture$"}, "COMMANDEM_QUOTA_FIXTURE", "home", true},
+		{"missing-marker", []string{"-test.run=^TestGeminiACPFixture$"}, "", "", false},
+		{"wrong-marker-value", []string{"-test.run=^TestGeminiACPFixture$"}, "COMMANDEM_GEMINI_ACP_FIXTURE", "true", false},
+		{"wrong-marker", []string{"-test.run=^TestGeminiACPFixture$"}, "COMMANDEM_GROK_QUAL_PEER", "1", false},
+		{"broad-selector", []string{"-test.run=Test.*Fixture"}, "COMMANDEM_GEMINI_ACP_FIXTURE", "1", false},
+		{"ordinary-test", []string{"-test.run=^TestGeminiACPApprovalAndResume$"}, "COMMANDEM_GEMINI_ACP_FIXTURE", "1", false},
+		{"duplicate-selector", []string{"-test.run=^TestGeminiACPFixture$", "-test.run=^TestGeminiACPFixture$"}, "COMMANDEM_GEMINI_ACP_FIXTURE", "1", false},
+		{"argument-after-boundary", []string{"--", "-test.run=^TestGeminiACPFixture$"}, "COMMANDEM_GEMINI_ACP_FIXTURE", "1", false},
+		{"unknown-quota-mode", []string{"-test.run=^TestCodexQuotaFixture$"}, "COMMANDEM_QUOTA_FIXTURE", "unexpected", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			getenv := func(key string) string {
+				if key == tc.marker {
+					return tc.value
+				}
+				return ""
+			}
+			if got := agentsOwnedTestHelper(tc.args, getenv); got != tc.want {
+				t.Fatalf("owned helper admission=%v, want %v", got, tc.want)
+			}
+		})
+	}
 }

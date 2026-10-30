@@ -103,7 +103,20 @@ func (handle *maintenanceHandle) lock(name string, kind int) error {
 	if err == nil && !maintenanceFileSafe(before) {
 		return ErrMaintenanceUnknown
 	}
-	file, err := handle.directory.OpenFile(name, os.O_CREATE|os.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+	flags := os.O_RDWR | syscall.O_CLOEXEC | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+	var file *os.File
+	if before == nil {
+		// Concurrent cold launches observed ENOENT from a nonexclusive
+		// O_CREATE open. Create exactly once; a competing creator is handled
+		// only by reopening the now-existing leaf without any create flag.
+		// All descriptor, pathname, ownership and inode checks below still apply.
+		file, err = handle.directory.OpenFile(name, flags|os.O_CREATE|os.O_EXCL, 0600)
+		if errors.Is(err, os.ErrExist) {
+			file, err = handle.directory.OpenFile(name, flags, 0)
+		}
+	} else {
+		file, err = handle.directory.OpenFile(name, flags, 0)
+	}
 	if err != nil {
 		return ErrMaintenanceUnknown
 	}

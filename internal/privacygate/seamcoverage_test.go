@@ -45,8 +45,12 @@ var spawnSeams = map[string]seamStatus{
 		reason: "structured-output entrypoints (claudeProvider/openaiProvider.QueryStructured) are reached in production only through AsStructuredProvider's guardedStructured decorator, which calls guardedProvider.privacyCheck (llm.go) before delegating -- the same gate llm.go's Query path uses"},
 	"internal/actions/actions.go": {
 		reason: "commandem open hands the user their own terminal; Commandem sends no payload"},
-	"cmd/commandem/clis.go": {
-		reason: "CLI --version health checkup; no project context"},
+	"cmd/commandem/clis_safe_probe.go": {
+		reason: "registry-declared fixed version/help argv only; no project payload or model prompt, and vendor startup side effects are not certified absent"},
+	"cmd/commandem/clis_update_runtime.go": {
+		reason: "fixed ps process census; free version/help and profile-status probes delegate to audited probe/setupstate seams without a project payload or model prompt"},
+	"cmd/commandem/clis_update_process_unix.go": {
+		reason: "guarded exact owning-package-manager install argv, not a Commandem model prompt; installer lifecycle scripts and inherited environment side effects are not a privacygate guarantee"},
 	"cmd/commandem/doctor.go": {
 		reason: "availability/auth preflight; no project context"},
 	"cmd/commandem/account.go": {
@@ -58,7 +62,10 @@ var spawnSeams = map[string]seamStatus{
 }
 
 var (
-	binRefPattern  = regexp.MustCompile(`\b(claudebin|codexbin|geminibin|antigravitybin)\.`)
+	// Registry-resolved probes/updaters may construct an executable without
+	// importing a vendor bin helper in the same source file. Keep those moved
+	// constructors in the required inventory rather than silently losing them.
+	binRefPattern  = regexp.MustCompile(`\b(claudebin|codexbin|geminibin|antigravitybin|clitracking)\.`)
 	spawnPattern   = regexp.MustCompile(`\bexec\.Command(Context)?\(`)
 	gatePattern    = regexp.MustCompile(`privacygate\.Check|privacyPreflight`)
 	skippedDirName = map[string]bool{".git": true, ".build": true, "node_modules": true, "testdata": true}

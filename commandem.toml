@@ -25130,7 +25130,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-097a56ef"
   title = "Track agent CLI updates and safely verify opt-in upgrades"
-  status = "done"
+  status = "now"
   note = "Owner request 2026-10-30: existing clis tracks only four tools; installed agent CLIs drift, and current health/update paths can spend model quota. First add official-channel tracking with explicit unknowns and no-quota probes; then default-off opt-in updates with fail-closed live-use admission, serialization, rollback receipts and post-update checks. Fake managers and binaries only in tests; no sign-in, paid calls or real upgrades."
   issue = 0
 
@@ -25149,4 +25149,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 local delivery verified: ordinary canonical land source eab29566 plus reviewed docs51b52f29 completed0; one normal-hook ARM64 install-native reports fullVCS51b, App131 entries/producer/owner process and foreign managed guides preserved. Auto-update remains default OFF; no vendor update, sign-in, paid turn, timer install or setting activation. Combined command200+library194 normal/race PASS; affected397PASS with one existing Windows-only SKIP per mode, E2E46PASS, docs freshnessPASS. Named independent site residual control:SettingsWindow:Button:Sign in… remains accepted and owned by recovery c91; original site failure retained, not site-all-green. Delivery metadata only; ordinary full-Go push and fresh remote verification remain pending in the integration receipt."
     at = "2026-10-30T11:00:30Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 ordinary full-Go push R1 refused (literal git exit1, wrapper exit0 correctly rejected) after586.300s. Local source/docs51b and metadatae519 installed/landed; remote557c has not advanced. Raw failure retained. Fixforward now targets our helper-reexec TestMain isolation regression, stale moved-probe privacy seam inventory, visible source-notice date left29 while reviewed manifest30, plus one profile quota failure under investigation. No blind retry, no App/native Swift action or vendor update; original integration lease retained during bounded corrections."
+    at = "2026-10-30T11:16:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-30 R1 fixforward qualification: actual cold parallel lock-file OpenFile returned ENOENT; explicit O_EXCL creation and EEXIST-only non-create reopen cures old four-child RED (three refused) with all safety/inode checks preserved. OS subcause remains unknown. Original profile test now passes unchanged. Fake-provider TestMain reexec preserves only exact selector+marker environments; ordinary isolation remains byte-equivalent. Complete affected normal/race each1430PASS+six existing opt-in SKIPs, no failures (before cold-create product amendment; final scoped checks cover it). Final combined command201+libraries196 identical normal/race PASS; privacygate113PASS; unchanged docs-date tests8PASS after correcting authored date29->30 and required artifact hash. All original R1 negatives retained. Normal fixforward commit/land and full-Go push R2 remain pending; no App/paid/provider update or consent activation."
+    at = "2026-10-30T11:31:28Z"
 # <<< commandem roadmap <<<
