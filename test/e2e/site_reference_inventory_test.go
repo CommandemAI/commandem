@@ -44,8 +44,8 @@ import (
 // This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "559"
-const siteReferenceReviewedIdentitySHA256 = "3adfe690e365c1f9aed7099a770c0face3c2ac4ca74305057bcc10c009fb9842"
+const siteReferenceReviewedRowCount = "558"
+const siteReferenceReviewedIdentitySHA256 = "a990244fe887ef27b20584e7f47e3129c3b54f0c5d439458230eb33758983f1b"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
