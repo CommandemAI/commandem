@@ -1,6 +1,8 @@
 package gemini
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,5 +45,18 @@ func TestReadConversationMatchesDisclosesOversizedRecord(t *testing.T) {
 	legacy, ok := ReadConversation(path)
 	if !ok || len(legacy.Turns) != 1 || legacy.CurrentSnapshotUnknown || legacy.Omissions != nil {
 		t.Fatal("selected matching changed the ordinary reader contract")
+	}
+}
+
+func TestReadConversationMatchesContextDiscardsCancelledPartialResult(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fixture.jsonl")
+	if err := os.WriteFile(path, []byte(`{"$set":{"messages":[{"type":"user","content":[{"text":"one"}]},{"type":"model","content":[{"text":"two"}]}]}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cs, hits, err := ReadConversationMatchesContext(ctx, path, func(turn sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool) { cancel(); return turn, true }, 1)
+	if !errors.Is(err, context.Canceled) || hits != 0 || len(cs.Turns) != 0 {
+		t.Fatalf("cancelled partial result hits=%d turns=%d error=%v", hits, len(cs.Turns), err)
 	}
 }
