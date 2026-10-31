@@ -2113,7 +2113,7 @@ enum TranscriptDoc {
     /// own visible row by default. A run containing a readable record folds
     /// only once it reaches `thinkingRunFoldThreshold` (2+), mirroring
     /// `toolRunHeads`' own "fold one row into one row buys nothing" bar.
-    /// A MIXED run (any empty + any readable, consecutive) folds as one
+    /// A MIXED run (any empty + any readable) folds as one
     /// group the moment either sub-rule is satisfied -- they are adjacent
     /// noise regardless of which kind dominates.
     ///
@@ -2130,12 +2130,24 @@ enum TranscriptDoc {
         var i = 0
         while i < messages.count {
             guard ChatHistoryRows.isHistoricalThinking(messages[i]) else { i += 1; continue }
+            // Paged Codex records interleave reasoning with calls/results.
+            // Those tool records have their own fold; they must not split
+            // an otherwise continuous reasoning group into singleton rows.
+            // Real messages, images and the New marker still end the group.
+            var members = [i]
             var j = i + 1
-            while j < messages.count, j != boundary, ChatHistoryRows.isHistoricalThinking(messages[j]) { j += 1 }
-            let anyEmpty = (i..<j).contains { ChatHistoryRows.isEmptyThinking(messages[$0]) }
-            guard anyEmpty || j - i >= thinkingRunFoldThreshold else { i = j; continue }
+            while j < messages.count, j != boundary {
+                if ChatHistoryRows.isHistoricalThinking(messages[j]) {
+                    members.append(j)
+                } else if !isToolRunMember(messages[j]) || !messages[j].toolImages.isEmpty {
+                    break
+                }
+                j += 1
+            }
+            let anyEmpty = members.contains { ChatHistoryRows.isEmptyThinking(messages[$0]) }
+            guard anyEmpty || members.count >= thinkingRunFoldThreshold else { i = j; continue }
             let head = messages[i].id
-            for k in i..<j { out[k] = head }
+            for k in members { out[k] = head }
             i = j
         }
         return out
@@ -2186,17 +2198,30 @@ enum TranscriptDoc {
         // (that keys on role == "tool"/tool_call/tool_output; this keys on
         // historyActivityKind == "thinking").
         let thinkingHeadOf = thinkingRunHeads(messages, boundary: boundary ?? -1)
+        // Membership is noncontiguous when tool records intervene. Collect
+        // only reasoning members, in source order, once for this build.
+        var thinkingRuns: [UUID: [CommandemChat.ChatMessage]] = [:]
+        for (i, message) in messages.enumerated() {
+            if let head = thinkingHeadOf[i] { thinkingRuns[head, default: []].append(message) }
+        }
         // Populated the moment each run's HEAD is visited (always before any
         // of its later members, since iteration is sequential); a non-head
         // member looks its run's verdict up here rather than re-scanning.
         var thinkingRunAllEmpty: [UUID: Bool] = [:]
         for (i, m) in messages.enumerated() {
+            // Fold heads may finish this iteration early. Emit the boundary
+            // first so a collapsed group cannot swallow the New divider.
+            if i == boundary {
+                out.append(NSAttributedString(string: "\u{2500}\u{2500} New \u{2500}\u{2500}\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                    .foregroundColor: NSColor.controlAccentColor,
+                    .paragraphStyle: para(before: 10, spacing: 6),
+                ]))
+            }
             if let head = thinkingHeadOf[i] {
                 let expanded = policy?.expandedRuns.contains(head) ?? false
                 if m.id == head {
-                    var run: [CommandemChat.ChatMessage] = []
-                    var k = i
-                    while k < messages.count, thinkingHeadOf[k] == head { run.append(messages[k]); k += 1 }
+                    let run = thinkingRuns[head] ?? [m]
                     let allEmpty = run.allSatisfy { ChatHistoryRows.isEmptyThinking($0) }
                     thinkingRunAllEmpty[head] = allEmpty
                     if allEmpty || !expanded {
@@ -2243,13 +2268,6 @@ enum TranscriptDoc {
                     // Expanded: a fold-back line above the rows.
                     out.append(toolRunHeader(head, style: style))
                 }
-            }
-            if i == boundary {
-                out.append(NSAttributedString(string: "\u{2500}\u{2500} New \u{2500}\u{2500}\n", attributes: [
-                    .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
-                    .foregroundColor: NSColor.controlAccentColor,
-                    .paragraphStyle: para(before: 10, spacing: 6),
-                ]))
             }
             // An EXPANDED message bypasses the fragment cache on purpose: the
             // cache is keyed by content and style, expansion is neither, and
@@ -3349,6 +3367,10 @@ struct TranscriptDocView: NSViewRepresentable {
     /// this leaf renderer consumed the link and had no fold state at all).
     var expanded: Set<UUID> = []
     var onToggleFold: ((UUID) -> Void)? = nil
+    /// Run expansion has separate state from an individual long message.
+    /// The native run link must publish through SwiftUI to remeasure height.
+    var expandedRuns: Set<UUID> = []
+    var onToggleRun: ((UUID) -> Void)? = nil
     /// A tool row's underlined FILENAME was clicked. The document has always
     /// painted that filename as a link run, but this leaf renderer consumed the
     /// click ("file links aren't wired into this leaf renderer yet"), so the
@@ -3513,6 +3535,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // commandem-chat://copyblock/0") -- the reported copy failure. Real
         // http/https links (return false) still open normally.
         var onToggleFold: ((UUID) -> Void)?
+        var onToggleRun: ((UUID) -> Void)?
         /// Resolves a message id to its filePath and opens it (set each
         /// updateNSView, where `messages` is in scope).
         var onOpenFile: ((UUID) -> Void)?
@@ -3526,6 +3549,11 @@ struct TranscriptDocView: NSViewRepresentable {
         var onOptionsSelectionChanged: (([String]) -> Void)?
 
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
+               hit.action == "toolrun" {
+                onToggleRun?(hit.id)
+                return true
+            }
             // The fold toggle (the elision line's "Show full message" / an
             // expanded body's "Fold") -- routed up to SwiftUI state so the
             // view re-measures at the new height.
@@ -3688,7 +3716,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // copy-control rebuild so a mid-expansion copy doesn't collapse it.
         let policy = TranscriptDoc.ActionPolicy(
             canRetry: false,
-            expanded: expanded, expandedTools: [])
+            expanded: expanded, expandedTools: [], expandedRuns: expandedRuns)
         // Refresh the in-place rebuild closure every pass so the copy-control
         // flip repaints against the CURRENT messages/style (set before the
         // docKey guard so it's always current even on an early return).
@@ -3718,6 +3746,7 @@ struct TranscriptDocView: NSViewRepresentable {
             installedHistoryDocument?(msgs, nm, st.foldSteps)
         }
         context.coordinator.onToggleFold = onToggleFold
+        context.coordinator.onToggleRun = onToggleRun
         context.coordinator.onCopyToComposer = onCopyToComposer
         context.coordinator.onOptionsSelectionChanged = onOptionsSelectionChanged
         // Resolve id -> filePath HERE (msgs is in scope) so the call site keeps
@@ -3734,6 +3763,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // are unchanged.
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
         key = key &* 31 &+ expanded.hashValue
+        key = key &* 31 &+ expandedRuns.hashValue
         if let historyViewport {
             key = key &* 31 &+ ObjectIdentifier(historyViewport).hashValue
             key = key &* 31 &+ Int(truncatingIfNeeded: historyPublication)

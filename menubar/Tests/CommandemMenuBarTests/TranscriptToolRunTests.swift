@@ -645,7 +645,10 @@ extension TranscriptToolRunTests {
         XCTAssertFalse(text.contains(token), "the Fernet token must never appear, folded or not")
         XCTAssertFalse(text.contains("gAAAAA"))
         XCTAssertFalse(text.contains("print('line')"), "the heredoc body stays collapsed by default")
-        XCTAssertTrue(text.contains("3 reasoning steps"), "the three empty thinking records fold together")
+        XCTAssertTrue(text.contains("4 reasoning steps"),
+                      "the three leading and one interleaved reasoning records fold together")
+        XCTAssertFalse(text.contains("1 reasoning step"),
+                       "the interleaved record must not become a separate encrypted singleton")
         XCTAssertTrue(text.contains("2 steps"), "the two tool invocations fold into one condensed step group")
         XCTAssertFalse(text.contains("Tool call: exec (partial history)"),
                        "a folded tool_call no longer renders its own standalone title")

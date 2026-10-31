@@ -1518,6 +1518,7 @@ struct ChatTranscriptView: View, Equatable {
     /// "Show full message" link. Session-scoped display state (like a tool
     /// expansion), owned here so toggling re-runs the doc's updateNSView.
     @State private var docExpanded: Set<UUID> = []
+    @State private var docExpandedRuns: Set<UUID> = []
 
     private func markRead() {
         if !markerCaptured {
@@ -1725,6 +1726,11 @@ struct ChatTranscriptView: View, Equatable {
                                           onToggleFold: { id in
                                               if docExpanded.contains(id) { docExpanded.remove(id) }
                                               else { docExpanded.insert(id) }
+                                          },
+                                          expandedRuns: docExpandedRuns,
+                                          onToggleRun: { id in
+                                              if docExpandedRuns.contains(id) { docExpandedRuns.remove(id) }
+                                              else { docExpandedRuns.insert(id) }
                                           },
                                           // Route the doc's filename link through the
                                           // SAME action the hover bar's "open" uses, so
