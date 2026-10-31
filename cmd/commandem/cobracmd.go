@@ -1434,7 +1434,7 @@ func subcommands() []*cobra.Command {
 				fs.String("expect", "", "Plan hash printed by the replacement preview; rejects stale files/options.")
 			}, cmdSearch),
 		leafCobra("chatsearch [flags] <query>",
-			"Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).",
+			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.BoolP("i", "i", false, "Case-insensitive match (mirrors `search`).")
@@ -1444,6 +1444,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("project", "", "Restrict to one project (name match).")
+				fs.String("session", "", "Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
 			}, cmdChatsearch),
 		leafCobra("repos",
 			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
