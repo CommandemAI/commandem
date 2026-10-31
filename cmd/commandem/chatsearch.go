@@ -32,9 +32,13 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 type chatMatch struct {
@@ -45,13 +49,16 @@ type chatMatch struct {
 }
 
 type chatSessionResult struct {
-	SessionID    string      `json:"session_id"`
-	Source       string      `json:"source,omitempty"` // claude | codex | gemini | local
-	Profile      string      `json:"profile,omitempty"`
-	Title        string      `json:"title,omitempty"`
-	LastActivity time.Time   `json:"last_activity"`
-	Hits         int         `json:"hits"` // total matching turns (may exceed len(Matches) when capped)
-	Matches      []chatMatch `json:"matches"`
+	SessionID              string                              `json:"session_id"`
+	Source                 string                              `json:"source,omitempty"` // claude | codex | gemini | local
+	Profile                string                              `json:"profile,omitempty"`
+	Title                  string                              `json:"title,omitempty"`
+	LastActivity           time.Time                           `json:"last_activity"`
+	Hits                   int                                 `json:"hits"` // total matching turns (may exceed len(Matches) when capped)
+	Matches                []chatMatch                         `json:"matches"`
+	MatchesTruncated       bool                                `json:"matches_truncated,omitempty"`        // scoped mode only
+	Omissions              *sessiongraph.ConversationOmissions `json:"omissions,omitempty"`                // scoped mode only
+	CurrentSnapshotUnknown bool                                `json:"current_snapshot_unknown,omitempty"` // scoped Gemini only
 }
 
 type chatProjectResult struct {
@@ -70,6 +77,11 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
 	project, _ := cmd.Flags().GetString("project")
+	sessionID, _ := cmd.Flags().GetString("session")
+	if cmd.Flags().Changed("session") && strings.TrimSpace(sessionID) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --session must not be empty")
+		return 2
+	}
 
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr,
@@ -113,24 +125,40 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 		results []chatProjectResult
 		skipped []string // projects with no session history
 	)
-	g, _ := errgroup.WithContext(ctx)
-	g.SetLimit(sources.FanoutLimit)
-	for _, p := range projects {
-		p := p
-		g.Go(func() error {
-			pr, hasHistory := searchProjectChats(p.Name, p.WorkingDir,
-				query, ignoreCase, role, cutoff, maxPerSession)
-			mu.Lock()
-			if !hasHistory {
-				skipped = append(skipped, p.Name)
-			} else if pr.Hits > 0 {
-				results = append(results, pr)
-			}
-			mu.Unlock()
-			return nil
-		})
+	if sessionID != "" {
+		owner, candidate, err := exactSearchConversation(projects, sessionID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		pr, err := searchExactConversation(owner.Name, candidate, query, ignoreCase, role, cutoff, maxPerSession)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot search session %q completely: %v\n", sessionID, err)
+			return 1
+		}
+		if pr.Hits > 0 || len(pr.Sessions) > 0 {
+			results = append(results, pr)
+		}
+	} else {
+		g, _ := errgroup.WithContext(ctx)
+		g.SetLimit(sources.FanoutLimit)
+		for _, p := range projects {
+			p := p
+			g.Go(func() error {
+				pr, hasHistory := searchProjectChats(p.Name, p.WorkingDir,
+					query, ignoreCase, role, cutoff, maxPerSession)
+				mu.Lock()
+				if !hasHistory {
+					skipped = append(skipped, p.Name)
+				} else if pr.Hits > 0 {
+					results = append(results, pr)
+				}
+				mu.Unlock()
+				return nil
+			})
+		}
+		_ = g.Wait() // goroutines never return non-nil
 	}
-	_ = g.Wait() // goroutines never return non-nil
 
 	// Most hits first, then name -- the strongest matches lead.
 	sort.Slice(results, func(i, j int) bool {
@@ -187,10 +215,21 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 			}
 			// Full id (not shortened) so the "Open one" footer is copy-pasteable.
 			fmt.Printf("  [%s] %s (%s, %d hit(s))%s\n", src, s.SessionID, when, s.Hits, title)
+			if s.Omissions != nil {
+				fmt.Printf("    Skipped %d oversized record(s) at physical record positions %v; logical turn positions unknown. These records were not searched.\n", s.Omissions.OversizedRecords, s.Omissions.RecordPositions)
+				if s.Omissions.RecordPositionsTruncated {
+					fmt.Println("    Physical record position list truncated after 1000 entries.")
+				}
+			}
+			if s.CurrentSnapshotUnknown {
+				fmt.Println("    Current Gemini snapshot is unknown after an oversized record; prior snapshot matches are withheld.")
+			}
 			for _, m := range s.Matches {
 				fmt.Printf("    %s: %s\n", m.Role, m.Text)
 			}
-			if s.Hits > len(s.Matches) {
+			if s.MatchesTruncated {
+				fmt.Printf("    ... (%d more matching turns; scoped search retains at most %d snippets)\n", s.Hits-len(s.Matches), maxScopedChatMatches)
+			} else if s.Hits > len(s.Matches) {
 				fmt.Printf("    ... (%d more in this session; --max=0 for all)\n",
 					s.Hits-len(s.Matches))
 			}
@@ -218,7 +257,99 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 	if len(convs) == 0 {
 		return chatProjectResult{Project: name}, false
 	}
+	return searchConversations(name, convs, query, ignoreCase, role, cutoff, maxPerSession), true
+}
 
+// exactSearchConversation resolves identity before decoding any full transcript.
+// IDs are exact, never filename inputs. A duplicate across projects, providers,
+// or Profiles must be refused rather than silently choosing another archive.
+func exactSearchConversation(projects []registry.ProjectConfig, id string) (registry.ProjectConfig, conversationCandidate, error) {
+	var selected conversationCandidate
+	var owner registry.ProjectConfig
+	found := false
+	for _, project := range projects {
+		for _, candidate := range gatherConversationCandidates(project.WorkingDir) {
+			if candidate.id != id {
+				continue
+			}
+			if found {
+				return registry.ProjectConfig{}, conversationCandidate{}, fmt.Errorf("session %q is ambiguous across selected projects or provider/Profile archives; restrict --project when applicable", id)
+			}
+			selected, owner, found = candidate, project, true
+		}
+	}
+	if !found {
+		return registry.ProjectConfig{}, conversationCandidate{}, fmt.Errorf("no session %q in selected projects", id)
+	}
+	return owner, selected, nil
+}
+
+const maxScopedChatMatches = 1000
+
+// searchExactConversation matches during decoding, before a provider's replay
+// tail cap can discard an old hit. Raw turn text is projected immediately to
+// the existing bounded, redacted snippet; only capped matches survive the scan.
+func searchExactConversation(name string, candidate conversationCandidate, query string, ignoreCase bool, role string, cutoff time.Time, maxMatches int) (chatProjectResult, error) {
+	pr := chatProjectResult{Project: name}
+	if candidate.provider != "claude" && candidate.provider != "codex" && candidate.provider != "gemini" {
+		return pr, fmt.Errorf("whole-session search supports Claude, Codex and Gemini archives; provider %q is unsupported", candidate.provider)
+	}
+	if !cutoff.IsZero() && candidate.lastActivity.Before(cutoff) {
+		return pr, nil
+	}
+	if maxMatches <= 0 || maxMatches > maxScopedChatMatches {
+		maxMatches = maxScopedChatMatches
+	}
+	match := func(turn sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool) {
+		if (role != "" && turn.Role != role) || !textMatches(turn.Text, query, ignoreCase) {
+			return sessiongraph.ConvTurn{}, false
+		}
+		turn.Text = secrets.Apply(snippet(turn.Text, query, ignoreCase))
+		return turn, true
+	}
+	var conversation sessiongraph.ConvSession
+	var hits int
+	var err error
+	switch candidate.provider {
+	case "claude":
+		matches := sessiongraph.ConvMatchCollector{Match: match, Limit: maxMatches}
+		conversation.Omissions, err = claude.VisitTranscriptSkippingOversized(candidate.path, func(turn claude.Turn) {
+			matches.Add(sessiongraph.ConvTurn{Role: turn.Role, Text: turn.Text, TS: turn.TS, Model: turn.Model})
+		})
+		conversation.Turns, hits = matches.Turns, matches.Hits
+	case "codex":
+		conversation, hits, err = codex.ReadConversationMatches(candidate.path, match, maxMatches)
+	case "gemini":
+		conversation, hits, err = gemini.ReadConversationMatches(candidate.path, match, maxMatches)
+	}
+	if err != nil {
+		return pr, err
+	}
+	if candidate.provider != "claude" && conversation.ID != candidate.id {
+		return pr, fmt.Errorf("archive identity changed during search")
+	}
+	if hits == 0 && conversation.Omissions == nil {
+		return pr, nil
+	}
+	session := chatSessionResult{
+		SessionID: candidate.id, Source: candidate.provider, Profile: candidate.profile,
+		Title: secrets.Apply(candidate.title), LastActivity: candidate.lastActivity,
+		Hits: hits, MatchesTruncated: hits > len(conversation.Turns),
+		Omissions:              conversation.Omissions,
+		CurrentSnapshotUnknown: conversation.CurrentSnapshotUnknown,
+	}
+	if session.CurrentSnapshotUnknown {
+		session.Title = ""
+	}
+	for _, turn := range conversation.Turns {
+		session.Matches = append(session.Matches, chatMatch{Role: turn.Role, Text: turn.Text, TS: turn.TS, Model: turn.Model})
+	}
+	pr.Hits, pr.Sessions = hits, []chatSessionResult{session}
+	return pr, nil
+}
+
+func searchConversations(name string, convs []sessiongraph.ConvSession, query string, ignoreCase bool,
+	role string, cutoff time.Time, maxPerSession int) chatProjectResult {
 	pr := chatProjectResult{Project: name}
 	for _, cs := range convs {
 		if !cutoff.IsZero() && cs.LastActivity.Before(cutoff) {
@@ -264,7 +395,7 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 		}
 		return pr.Sessions[i].LastActivity.After(pr.Sessions[j].LastActivity)
 	})
-	return pr, true
+	return pr
 }
 
 // gatherConvSessions is the unbounded search projection of the shared

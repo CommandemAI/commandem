@@ -25462,3 +25462,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-01T05:58:04.940801Z"
 
 # <<< commandem roadmap <<<
+[[mission]]
+  id = "m-5f0f3c09"
+  title = "Evaluate searching inside oversized conversation records from measured limits"
+  status = "later"
+  note = "Recorded follow-up only, not an implementation grant. Exact-session sample found one omitted record beyond the existing 8 MiB Codex record cap in a 1604870175-byte archive; a bounded scan of readable turns took 2762.506 ms for one positive query. Searching inside omitted records, chunked matching and any index require a separately reviewed design and coordinator approval. No index or cap increase is justified or shipped by this single uncontrolled timing sample."
+  issue = 0
+# <<< commandem roadmap <<<
+[[mission]]
+  id = "m-cb52ae12"
+  title = "Search one exact full conversation with chatsearch --session"
+  status = "now"
+  note = "Private source checkpoint: exact selected-session search streams readable Claude/Codex/Gemini records before replay retention, keeps at most 1000 redacted snippets, counts all readable matching turns, and discloses oversized record counts/physical positions plus unknown logical positions. Gemini prior snapshot authority is withheld after an oversized unknown record until a readable replacement arrives. Legacy reader caps and default JSON remain unchanged. RED-first actual production controls convicted missing flag, old Codex turn loss beyond 4000, oversized-record stopping and stale Gemini snapshots; focused tests and real binary contracts pass. Largest local Codex candidate 1604870175 bytes: 5223 readable turns, 1 omitted oversized record, 4732 positive hits with 5 retained snippets in 2762.506 ms; absent control 0 hits in 2575.829 ms. Single uncontrolled reader-plus-query sample excludes inventory/startup and proves no generalized speed claim. Old scanner refusal preserved as failed prior contract. Full Go qualification, independent coordinator review and land remain pending; no provider calls, index, installation or push."
+  issue = 0
+

@@ -19,10 +19,33 @@ type ConvTurn struct {
 // it was read from. The per-engine readers all converge to this type so
 // History intelligence never has to infer Claude or a current account.
 type ConvSession struct {
-	ID           string
-	Source       string
-	Profile      string
-	Title        string
-	LastActivity time.Time
-	Turns        []ConvTurn
+	ID                     string
+	Source                 string
+	Profile                string
+	Title                  string
+	LastActivity           time.Time
+	Turns                  []ConvTurn
+	Omissions              *ConversationOmissions // populated only by exact-session matching readers
+	CurrentSnapshotUnknown bool                   // selected Gemini scan ended after an oversized unknown record
+}
+
+// ConvMatchCollector counts every accepted turn while retaining at most Limit
+// projected turns. Match should project accepted text to a bounded snippet;
+// raw transcript text need not survive the current scan iteration.
+type ConvMatchCollector struct {
+	Match func(ConvTurn) (ConvTurn, bool)
+	Limit int
+	Hits  int
+	Turns []ConvTurn
+}
+
+func (c *ConvMatchCollector) Add(turn ConvTurn) {
+	projected, ok := c.Match(turn)
+	if !ok {
+		return
+	}
+	c.Hits++
+	if len(c.Turns) < c.Limit {
+		c.Turns = append(c.Turns, projected)
+	}
 }

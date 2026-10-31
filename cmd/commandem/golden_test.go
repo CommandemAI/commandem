@@ -96,6 +96,7 @@ var goldenCases = []goldenCase{
 	{name: "help_status", args: []string{"status", "--help"}},
 	{name: "help_sessions", args: []string{"sessions", "--help"}},
 	{name: "help_chat", args: []string{"chat", "--help"}},
+	{name: "help_chatsearch", args: []string{"chatsearch", "--help"}},
 	{name: "help_open", args: []string{"open", "--help"}},
 	{name: "help_acp", args: []string{"acp", "--help"}},
 	{name: "help_ask", args: []string{"ask", "--help"}},
