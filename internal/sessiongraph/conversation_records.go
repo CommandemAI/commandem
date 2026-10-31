@@ -2,6 +2,7 @@ package sessiongraph
 
 import (
 	"bufio"
+	"context"
 	"io"
 )
 
@@ -37,19 +38,33 @@ type ConversationRecordScanner struct {
 	done      bool
 	err       error
 	omissions ConversationOmissions
+	ctx       context.Context
 }
 
 func NewConversationRecordScanner(r io.Reader, limit int) *ConversationRecordScanner {
-	return &ConversationRecordScanner{reader: bufio.NewReaderSize(r, 64*1024), limit: limit}
+	return NewConversationRecordScannerContext(context.Background(), r, limit)
+}
+
+func NewConversationRecordScannerContext(ctx context.Context, r io.Reader, limit int) *ConversationRecordScanner {
+	return &ConversationRecordScanner{reader: bufio.NewReaderSize(r, 64*1024), limit: limit, ctx: ctx}
 }
 
 func (s *ConversationRecordScanner) Scan() bool {
+	if !s.checkContext() {
+		return false
+	}
 	for !s.done {
 		s.position++
 		s.buffer = s.buffer[:0]
 		oversized, sawBytes := false, false
 		for {
+			if !s.checkContext() {
+				return false
+			}
 			part, err := s.reader.ReadSlice('\n')
+			if !s.checkContext() {
+				return false
+			}
 			sawBytes = sawBytes || len(part) > 0
 			newline := len(part) > 0 && part[len(part)-1] == '\n'
 			if !oversized {
@@ -93,6 +108,14 @@ func (s *ConversationRecordScanner) Scan() bool {
 		}
 	}
 	return false
+}
+
+func (s *ConversationRecordScanner) checkContext() bool {
+	if err := s.ctx.Err(); err != nil {
+		s.done, s.err = true, err
+		return false
+	}
+	return true
 }
 
 func (s *ConversationRecordScanner) Bytes() []byte { return s.buffer }

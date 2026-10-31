@@ -1,6 +1,7 @@
 package sessiongraph
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strings"
@@ -69,4 +70,44 @@ func TestConversationRecordScannerKeepsExistingRecordBoundary(t *testing.T) {
 			t.Fatalf("record_bytes=%d searchable=%t omissions=%+v", len(tc.raw), got, sc.Omissions())
 		}
 	}
+}
+
+type conversationCancellingReader struct {
+	cancel context.CancelFunc
+	reads  int
+}
+
+func (r *conversationCancellingReader) Read(p []byte) (int, error) {
+	r.reads++
+	if r.reads == 2 {
+		r.cancel()
+	}
+	for i := range p {
+		p[i] = 'x'
+	}
+	if r.reads > 4 {
+		return 0, io.EOF
+	}
+	return len(p), nil
+}
+
+func TestConversationRecordScannerHonorsCancellation(t *testing.T) {
+	t.Run("already-cancelled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		r := &conversationCancellingReader{cancel: cancel}
+		sc := NewConversationRecordScannerContext(ctx, r, 8)
+		if sc.Scan() || !errors.Is(sc.Err(), context.Canceled) || r.reads != 0 {
+			t.Fatalf("cancelled scan reads=%d error=%v", r.reads, sc.Err())
+		}
+	})
+	t.Run("cancel-during-oversized-drain", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		r := &conversationCancellingReader{cancel: cancel}
+		sc := NewConversationRecordScannerContext(ctx, r, 8)
+		if sc.Scan() || !errors.Is(sc.Err(), context.Canceled) || r.reads != 2 {
+			t.Fatalf("cancelled oversized drain reads=%d error=%v", r.reads, sc.Err())
+		}
+	})
 }

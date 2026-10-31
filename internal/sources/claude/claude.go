@@ -887,12 +887,19 @@ func VisitTranscript(path string, visit func(Turn)) error {
 // abandoning every subsequent turn. Ordinary Transcript/VisitTranscript keep
 // their existing scanner and error behavior.
 func VisitTranscriptSkippingOversized(path string, visit func(Turn)) (*sessiongraph.ConversationOmissions, error) {
+	return VisitTranscriptSkippingOversizedContext(context.Background(), path, visit)
+}
+
+func VisitTranscriptSkippingOversizedContext(ctx context.Context, path string, visit func(Turn)) (*sessiongraph.ConversationOmissions, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	sc := sessiongraph.NewConversationRecordScanner(f, 8*1024*1024)
+	sc := sessiongraph.NewConversationRecordScannerContext(ctx, f, 8*1024*1024)
 	err = visitTurnsScanner(sc, visit)
 	return sc.Omissions(), err
 }

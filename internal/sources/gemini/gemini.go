@@ -10,6 +10,7 @@ package gemini
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -379,6 +380,13 @@ func ReadConversation(path string) (sessiongraph.ConvSession, bool) {
 // actual read failures remain errors. An oversized unknown record invalidates
 // prior snapshot authority until a later readable messages snapshot replaces it.
 func ReadConversationMatches(path string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, int, error) {
+	return ReadConversationMatchesContext(context.Background(), path, match, limit)
+}
+
+func ReadConversationMatchesContext(ctx context.Context, path string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, int, error) {
+	if err := ctx.Err(); err != nil {
+		return sessiongraph.ConvSession{}, 0, err
+	}
 	if match == nil || limit <= 0 {
 		return sessiongraph.ConvSession{}, 0, fmt.Errorf("matching requires a predicate and positive retention limit")
 	}
@@ -387,7 +395,10 @@ func ReadConversationMatches(path string, match func(sessiongraph.ConvTurn) (ses
 		return sessiongraph.ConvSession{}, 0, err
 	}
 	defer f.Close()
-	cs, ok, hits, err := parseConvReaderMatching(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"), match, limit)
+	cs, ok, hits, err := parseConvReaderMatching(ctx, f, strings.TrimSuffix(filepath.Base(path), ".jsonl"), match, limit)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return sessiongraph.ConvSession{}, 0, err
 	}
@@ -401,17 +412,17 @@ func ReadConversationMatches(path string, match func(sessiongraph.ConvTurn) (ses
 // carrying every turn from the newest snapshot (vs parseReader, which keeps
 // only the first prompt for the graph). Total: malformed lines skipped.
 func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, bool) {
-	cs, ok, _, _ := parseConvReaderMatching(r, idFallback, nil, 0)
+	cs, ok, _, _ := parseConvReaderMatching(context.Background(), r, idFallback, nil, 0)
 	return cs, ok
 }
 
-func parseConvReaderMatching(r io.Reader, idFallback string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, bool, int, error) {
+func parseConvReaderMatching(ctx context.Context, r io.Reader, idFallback string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, bool, int, error) {
 	ordinary := bufio.NewScanner(r)
 	ordinary.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	var sc sessiongraph.ConversationScanner = ordinary
 	var records *sessiongraph.ConversationRecordScanner
 	if match != nil {
-		records = sessiongraph.NewConversationRecordScanner(r, 16*1024*1024)
+		records = sessiongraph.NewConversationRecordScannerContext(ctx, r, 16*1024*1024)
 		sc = records
 	}
 
@@ -460,6 +471,9 @@ func parseConvReaderMatching(r io.Reader, idFallback string, match func(sessiong
 	matches := sessiongraph.ConvMatchCollector{Match: match, Limit: limit}
 	turnCount := 0
 	for _, m := range latest {
+		if match != nil && ctx.Err() != nil {
+			return sessiongraph.ConvSession{}, false, 0, ctx.Err()
+		}
 		role := ""
 		switch strings.ToLower(m.Type) {
 		case "user":

@@ -117,7 +117,7 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
 	defer cancel()
 
 	var (
@@ -126,12 +126,12 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 		skipped []string // projects with no session history
 	)
 	if sessionID != "" {
-		owner, candidate, err := exactSearchConversation(projects, sessionID)
+		owner, candidate, err := exactSearchConversation(ctx, projects, sessionID)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
-		pr, err := searchExactConversation(owner.Name, candidate, query, ignoreCase, role, cutoff, maxPerSession)
+		pr, err := searchExactConversation(ctx, owner.Name, candidate, query, ignoreCase, role, cutoff, maxPerSession)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: cannot search session %q completely: %v\n", sessionID, err)
 			return 1
@@ -263,12 +263,19 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 // exactSearchConversation resolves identity before decoding any full transcript.
 // IDs are exact, never filename inputs. A duplicate across projects, providers,
 // or Profiles must be refused rather than silently choosing another archive.
-func exactSearchConversation(projects []registry.ProjectConfig, id string) (registry.ProjectConfig, conversationCandidate, error) {
+func exactSearchConversation(ctx context.Context, projects []registry.ProjectConfig, id string) (registry.ProjectConfig, conversationCandidate, error) {
 	var selected conversationCandidate
 	var owner registry.ProjectConfig
 	found := false
 	for _, project := range projects {
-		for _, candidate := range gatherConversationCandidates(project.WorkingDir) {
+		if err := ctx.Err(); err != nil {
+			return registry.ProjectConfig{}, conversationCandidate{}, err
+		}
+		candidates := gatherConversationCandidates(project.WorkingDir)
+		if err := ctx.Err(); err != nil {
+			return registry.ProjectConfig{}, conversationCandidate{}, err
+		}
+		for _, candidate := range candidates {
 			if candidate.id != id {
 				continue
 			}
@@ -289,8 +296,11 @@ const maxScopedChatMatches = 1000
 // searchExactConversation matches during decoding, before a provider's replay
 // tail cap can discard an old hit. Raw turn text is projected immediately to
 // the existing bounded, redacted snippet; only capped matches survive the scan.
-func searchExactConversation(name string, candidate conversationCandidate, query string, ignoreCase bool, role string, cutoff time.Time, maxMatches int) (chatProjectResult, error) {
+func searchExactConversation(ctx context.Context, name string, candidate conversationCandidate, query string, ignoreCase bool, role string, cutoff time.Time, maxMatches int) (chatProjectResult, error) {
 	pr := chatProjectResult{Project: name}
+	if err := ctx.Err(); err != nil {
+		return pr, err
+	}
 	if candidate.provider != "claude" && candidate.provider != "codex" && candidate.provider != "gemini" {
 		return pr, fmt.Errorf("whole-session search supports Claude, Codex and Gemini archives; provider %q is unsupported", candidate.provider)
 	}
@@ -313,14 +323,14 @@ func searchExactConversation(name string, candidate conversationCandidate, query
 	switch candidate.provider {
 	case "claude":
 		matches := sessiongraph.ConvMatchCollector{Match: match, Limit: maxMatches}
-		conversation.Omissions, err = claude.VisitTranscriptSkippingOversized(candidate.path, func(turn claude.Turn) {
+		conversation.Omissions, err = claude.VisitTranscriptSkippingOversizedContext(ctx, candidate.path, func(turn claude.Turn) {
 			matches.Add(sessiongraph.ConvTurn{Role: turn.Role, Text: turn.Text, TS: turn.TS, Model: turn.Model})
 		})
 		conversation.Turns, hits = matches.Turns, matches.Hits
 	case "codex":
-		conversation, hits, err = codex.ReadConversationMatches(candidate.path, match, maxMatches)
+		conversation, hits, err = codex.ReadConversationMatchesContext(ctx, candidate.path, match, maxMatches)
 	case "gemini":
-		conversation, hits, err = gemini.ReadConversationMatches(candidate.path, match, maxMatches)
+		conversation, hits, err = gemini.ReadConversationMatchesContext(ctx, candidate.path, match, maxMatches)
 	}
 	if err != nil {
 		return pr, err
