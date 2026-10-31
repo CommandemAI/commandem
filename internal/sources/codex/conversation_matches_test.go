@@ -1,6 +1,8 @@
 package codex
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,5 +48,18 @@ func TestReadConversationMatchesDisclosesOversizedRecord(t *testing.T) {
 	cs, hits, err := ReadConversationMatches(path, func(turn sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool) { return turn, true }, 1)
 	if err != nil || hits != 1 || len(cs.Turns) != 1 || cs.Omissions == nil || cs.Omissions.OversizedRecords != 1 || cs.Omissions.RecordPositions[0] != 2 {
 		t.Fatal("oversized record was not skipped with explicit omission evidence")
+	}
+}
+
+func TestReadConversationMatchesContextDiscardsCancelledPartialResult(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fixture.jsonl")
+	if err := os.WriteFile(path, []byte(`{"type":"event_msg","payload":{"type":"user_message","message":"one"}}`+"\n"+`{"type":"event_msg","payload":{"type":"user_message","message":"two"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cs, hits, err := ReadConversationMatchesContext(ctx, path, func(turn sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool) { cancel(); return turn, true }, 1)
+	if !errors.Is(err, context.Canceled) || hits != 0 || len(cs.Turns) != 0 {
+		t.Fatalf("cancelled partial result hits=%d turns=%d error=%v", hits, len(cs.Turns), err)
 	}
 }
