@@ -535,7 +535,7 @@ extension TranscriptToolRunTests {
     func testConsecutiveEmptyThinkingRecordsFoldToOneQuietLine() {
         let run = (0..<5).map { _ in emptyThinking() }
         let messages = [msg("user", "go")] + run + [msg("assistant", "done")]
-        let heads = TranscriptDoc.emptyThinkingRunHeads(messages)
+        let heads = TranscriptDoc.thinkingRunHeads(messages)
         XCTAssertEqual(heads.count, 5, "all five empty records belong to one run")
         XCTAssertEqual(Set(heads.values), [run[0].id], "keyed by the head row")
         let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
@@ -552,7 +552,7 @@ extension TranscriptToolRunTests {
     // folds: there is nothing more to show even unfolded.
     func testSingleEmptyThinkingRecordAlsoFoldsUnlikeToolRuns() {
         let messages = [msg("user", "go"), emptyThinking(), msg("assistant", "done")]
-        let heads = TranscriptDoc.emptyThinkingRunHeads(messages)
+        let heads = TranscriptDoc.thinkingRunHeads(messages)
         XCTAssertEqual(heads.count, 1)
         let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
@@ -572,7 +572,7 @@ extension TranscriptToolRunTests {
         let marker = base.addingTimeInterval(25)
         let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: marker)
         XCTAssertEqual(boundary, 3, "sanity: the marker lands mid-run, not at the run's own start")
-        let heads = TranscriptDoc.emptyThinkingRunHeads(messages, boundary: boundary ?? -1)
+        let heads = TranscriptDoc.thinkingRunHeads(messages, boundary: boundary ?? -1)
         // The boundary index must never be swallowed into a run as a hidden
         // non-head member -- it starts its OWN run instead (mirrors
         // toolRunHeads' "Runs break at the New-marker boundary" contract).
@@ -590,7 +590,7 @@ extension TranscriptToolRunTests {
         // msg("thinking", ...) is role == "thinking" (the LIVE thinking role),
         // not role == "history_activity" -- isEmptyThinking only matches the
         // historical activity kind, so it cannot be absorbed by construction.
-        let heads = TranscriptDoc.emptyThinkingRunHeads(messages)
+        let heads = TranscriptDoc.thinkingRunHeads(messages)
         XCTAssertEqual(heads.count, 2, "only the two empty history_activity records fold")
         let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
@@ -699,5 +699,90 @@ extension TranscriptToolRunTests {
         XCTAssertTrue(doc.string.contains("Drafting the reply"),
                       "the sandwiched thinking row still displays inline, never absorbed")
         XCTAssertTrue(doc.string.contains("All done."), "the real final answer stays visible")
+    }
+
+    // Owner report 2026-10-30/31, exact shape: a condensed "⚙ 12 steps" tool
+    // run, THEN six consecutive "Thinking (partial history) / **...**" rows
+    // printed one per row (raw, unstripped markdown bold), THEN an assistant
+    // message, then more such rows. CONVICTED mechanism: `thinkingRunHeads`
+    // (then still `emptyThinkingRunHeads`) only ever folded EMPTY thinking
+    // records -- a run of READABLE ones had real text, so `isEmptyThinking`
+    // excluded every member and the run simply never formed. RED on current
+    // main: each of the six rows is its own 1-member "run" (heads.isEmpty);
+    // GREEN after: all six fold into one "6 reasoning steps" group.
+    func testSixConsecutiveReadableThinkingRowsCondenseToOneReasoningGroup() {
+        let topics = ["Checking source documentation", "Checking SSH alias configuration",
+                      "Reviewing the deploy script", "Confirming the target host",
+                      "Validating the rollback plan", "Drafting the final summary"]
+        let run = topics.map { historyActivity("thinking", text: "**\($0)**") }
+        let messages = [msg("user", "deploy the latest build")] + run
+            + [msg("assistant", "Deployed successfully; rollback plan is in place.")]
+        let heads = TranscriptDoc.thinkingRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1,
+                       "RED on current main: readable thinking rows never fold at all, " +
+                       "so six in a row print six separate rows")
+        XCTAssertEqual(heads.count, 6, "all six readable thinking records belong to the one run")
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        let text = doc.string
+        XCTAssertTrue(text.contains("6 reasoning steps"), "one combined summary line names the count")
+        XCTAssertEqual(text.components(separatedBy: "Thinking (partial history)").count - 1, 0,
+                       "the per-row title is not repeated six times -- folded into the summary instead")
+        XCTAssertFalse(text.contains("**"), "no literal, unstripped markdown bold markers survive the fold")
+        XCTAssertTrue(text.contains("Deployed successfully; rollback plan is in place."),
+                      "the real narration/answer stays visible, never folded")
+    }
+
+    // Expanding the group reveals each record's real text -- plain, not the
+    // literal "**asterisk**" markers the owner reported seeing.
+    func testExpandingTheReadableThinkingGroupShowsPlainTextNotLiteralAsterisks() {
+        let run = [historyActivity("thinking", text: "**Checking source documentation**"),
+                   historyActivity("thinking", text: "**Checking SSH alias configuration**")]
+        let messages = [msg("user", "go")] + run + [msg("assistant", "done")]
+        let head = run[0].id
+        let collapsed = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                            policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertFalse(collapsed.string.contains("Checking source documentation"),
+                       "collapsed: individual content hides behind the fold")
+        let expanded = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                           policy: .init(canRetry: false, expanded: [], expandedTools: [],
+                                                         expandedRuns: [head]))
+        XCTAssertTrue(expanded.string.contains("Checking source documentation"),
+                      "expanded: the real content is readable")
+        XCTAssertTrue(expanded.string.contains("Checking SSH alias configuration"))
+        XCTAssertFalse(expanded.string.contains("**"), "never literal asterisks, expanded or not")
+    }
+
+    // A SINGLE readable thinking row does NOT fold -- unlike the all-empty
+    // case, it has real content, and the owner's own 2026-09-13 decision
+    // ("i want to see the thinking messages displayed... separated from the
+    // other steps") already established thinking shows its own visible row
+    // by default. Folding one row into one row buys nothing (the same bar
+    // `toolRunHeads` already holds live tool runs to).
+    func testSingleReadableThinkingRowStaysItsOwnRowUnlikeARun() {
+        let messages = [msg("user", "go"), historyActivity("thinking", text: "**Just one thought**"),
+                        msg("assistant", "done")]
+        let heads = TranscriptDoc.thinkingRunHeads(messages)
+        XCTAssertTrue(heads.isEmpty, "a single readable thinking row keeps its own row")
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("Just one thought"), "still displays inline, markers stripped")
+        XCTAssertFalse(doc.string.contains("**"), "markdown bold markers never show literally")
+        XCTAssertFalse(doc.string.contains("reasoning steps"), "a lone row never reads as a fold summary")
+    }
+
+    // A mixed run (empty + readable, consecutive) folds as ONE group the
+    // moment either sub-rule is satisfied, matching "the same compact
+    // treatment as encrypted reasoning" for the whole adjacent block.
+    func testMixedEmptyAndReadableThinkingRunFoldsTogether() {
+        let messages = [msg("user", "go"), emptyThinking(), emptyThinking(),
+                        historyActivity("thinking", text: "**A real thought at last**"),
+                        msg("assistant", "done")]
+        let heads = TranscriptDoc.thinkingRunHeads(messages)
+        XCTAssertEqual(Set(heads.values).count, 1, "the empty pair and the readable row fold as one run")
+        XCTAssertEqual(heads.count, 3)
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        XCTAssertTrue(doc.string.contains("3 reasoning steps"), "one combined count across the mix")
     }
 }

@@ -1954,11 +1954,11 @@ enum TranscriptDoc {
         // A paged-history "thinking" record (empty or with real text) is the
         // history_activity analog of the live `role == "thinking"` row just
         // above: it must not break a surrounding tool run, same as live.
-        // An EMPTY one is also separately folded into its own quiet
-        // "N reasoning steps" line by `emptyThinkingRunHeads` (checked first
-        // in `buildWithRanges`, before this function's range is consulted),
-        // so there is no double-handling -- this only decides whether the
-        // SCAN treats it as transparent, never how it renders.
+        // It is ALSO separately folded (empty always, readable at 2+) into
+        // its own "N reasoning steps" line by `thinkingRunHeads` (checked
+        // first in `buildWithRanges`, before this function's range is
+        // consulted), so there is no double-handling -- this only decides
+        // whether the SCAN treats it as transparent, never how it renders.
         if m.role == "history_activity", m.historyActivityKind == "thinking" { return true }
         if m.role == "assistant", !m.steering, m.toolImages.isEmpty,
            m.text.count <= toolRunNarrationCap { return true }
@@ -2082,31 +2082,58 @@ enum TranscriptDoc {
         toolRunLine("\u{2699} steps", arrow: "\u{25B4}", head: head, failed: false)
     }
 
-    /// Consecutive `history_activity`/`thinking` records with NO text (Codex
-    /// stores the reasoning body as `encrypted_content` only -- see
-    /// `ChatHistoryRows.isEmptyThinking`) fold to ONE quiet line. Owner
-    /// report 2026-10-29: a resumed Codex session repeated "This source
-    /// record contains no display text." once per reasoning step, burying
-    /// the real messages between dozens of them.
+    /// Consecutive `history_activity`/`thinking` records fold to ONE quiet
+    /// line -- originally only the EMPTY ones (Codex stores the reasoning
+    /// body as `encrypted_content` only -- see `ChatHistoryRows.
+    /// isEmptyThinking`; owner report 2026-10-29: a resumed Codex session
+    /// repeated "This source record contains no display text." once per
+    /// reasoning step, burying the real messages between dozens of them).
     ///
-    /// Unlike `toolRunHeads`, a run of just ONE empty-thinking record still
-    /// folds (`toolRunFoldThreshold` does not apply here): a single real
-    /// tool call is worth its own row because it has content to inspect, but
-    /// a single empty-thinking record has nothing more to show even
-    /// unfolded -- the one-line label already says everything the record
-    /// can say, so there is no "fold one row into one row" cost to avoid.
-    /// Also unlike tool runs, this fold is unconditional (not gated by the
-    /// `foldSteps`/`historyUnfoldToolRuns` preference): that preference
-    /// trades compactness for the ability to inspect real tool content, and
-    /// there is no content here to trade away.
-    static func emptyThinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
-                                      boundary: Int = -1) -> [Int: UUID] {
+    /// GENERALIZED (owner report 2026-10-30/31): once paged tool_call/
+    /// tool_output runs started condensing (this file's `toolRunHeads`),
+    /// the owner's NEXT report named the remaining noise: a resumed Codex
+    /// session with READABLE thinking summaries (a real "**Checking source
+    /// documentation**" string, not encrypted-only) still printed one
+    /// "Thinking (partial history)" row per record, six in a row in the
+    /// reported case, each with its literal unstripped `**` markers visible
+    /// -- condensing had covered tool noise and EMPTY reasoning, but not a
+    /// run of READABLE reasoning. A run of thinking records -- empty or
+    /// readable, in any mix -- now folds together into the same compact
+    /// "N reasoning steps" treatment.
+    ///
+    /// The FOLD-ELIGIBILITY rule differs by content, preserving two
+    /// deliberate, already-shipped design decisions: (1) unlike
+    /// `toolRunHeads`, a run of just ONE EMPTY-thinking record still folds
+    /// (`thinkingRunFoldThreshold` does not apply to it) -- it has nothing
+    /// more to show even unfolded, so there is no "fold one row into one
+    /// row" cost to avoid; (2) a single READABLE thinking record does NOT
+    /// fold alone -- it has real content, and the owner's 2026-09-13
+    /// decision ("i want to see the thinking messages displayed... separated
+    /// from the other steps") already established that thinking shows its
+    /// own visible row by default. A run containing a readable record folds
+    /// only once it reaches `thinkingRunFoldThreshold` (2+), mirroring
+    /// `toolRunHeads`' own "fold one row into one row buys nothing" bar.
+    /// A MIXED run (any empty + any readable, consecutive) folds as one
+    /// group the moment either sub-rule is satisfied -- they are adjacent
+    /// noise regardless of which kind dominates.
+    ///
+    /// Unlike tool runs, this fold is still never gated by the
+    /// `foldSteps`/`historyUnfoldToolRuns` preference: an all-empty run has
+    /// no content to trade away for compactness, and a readable run's own
+    /// expand affordance (see `thinkingRunSummary`) already gives that
+    /// choice back per-run.
+    static let thinkingRunFoldThreshold = 2
+
+    static func thinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
+                                 boundary: Int = -1) -> [Int: UUID] {
         var out: [Int: UUID] = [:]
         var i = 0
         while i < messages.count {
-            guard ChatHistoryRows.isEmptyThinking(messages[i]) else { i += 1; continue }
+            guard ChatHistoryRows.isHistoricalThinking(messages[i]) else { i += 1; continue }
             var j = i + 1
-            while j < messages.count, ChatHistoryRows.isEmptyThinking(messages[j]), j != boundary { j += 1 }
+            while j < messages.count, j != boundary, ChatHistoryRows.isHistoricalThinking(messages[j]) { j += 1 }
+            let anyEmpty = (i..<j).contains { ChatHistoryRows.isEmptyThinking(messages[$0]) }
+            guard anyEmpty || j - i >= thinkingRunFoldThreshold else { i = j; continue }
             let head = messages[i].id
             for k in i..<j { out[k] = head }
             i = j
@@ -2114,15 +2141,26 @@ enum TranscriptDoc {
         return out
     }
 
-    /// No link, no expand -- there is nothing behind this line to reveal.
-    private static func emptyThinkingRunSummary(_ run: [CommandemChat.ChatMessage]) -> NSAttributedString {
+    /// An all-empty run has nothing behind the line to reveal (no link, no
+    /// expand, unchanged from the original design). A run holding at least
+    /// one READABLE record gets a real expand affordance, matching a folded
+    /// tool run -- `thinkingRunHeader` is its fold-back counterpart.
+    private static func thinkingRunSummary(_ run: [CommandemChat.ChatMessage],
+                                           head: UUID, allEmpty: Bool) -> NSAttributedString {
         let n = run.count
-        let label = "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s") (stored encrypted, not readable)"
-        return NSAttributedString(string: label + "\n", attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
-            .foregroundColor: NSColor.tertiaryLabelColor,
-            .paragraphStyle: para(before: 8, spacing: 2),
-        ])
+        let base = "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s")"
+        guard !allEmpty else {
+            return NSAttributedString(string: base + " (stored encrypted, not readable)\n", attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                .foregroundColor: NSColor.tertiaryLabelColor,
+                .paragraphStyle: para(before: 8, spacing: 2),
+            ])
+        }
+        return toolRunLine(base, arrow: "\u{25BE}", head: head, failed: false)
+    }
+
+    private static func thinkingRunHeader(_ head: UUID) -> NSAttributedString {
+        toolRunLine("\u{1F4AD} reasoning", arrow: "\u{25B4}", head: head, failed: false)
     }
 
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
@@ -2142,22 +2180,42 @@ enum TranscriptDoc {
         // expandedRuns -- its own set, so the head row's result arrowhead
         // keeps its own meaning when the run is open).
         let headOf = style.foldSteps ? toolRunHeads(messages, boundary: boundary ?? -1) : [:]
-        // Empty-thinking runs fold unconditionally (see emptyThinkingRunHeads'
-        // doc comment) -- never gated by style.foldSteps, and disjoint from
-        // headOf by construction (that keys on role == "tool"; this keys on
-        // role == "history_activity").
-        let thinkingHeadOf = emptyThinkingRunHeads(messages, boundary: boundary ?? -1)
+        // Thinking runs fold unconditionally for the empty case, at 2+ for
+        // the readable case (see `thinkingRunHeads`' doc comment) -- never
+        // gated by style.foldSteps, and disjoint from headOf by construction
+        // (that keys on role == "tool"/tool_call/tool_output; this keys on
+        // historyActivityKind == "thinking").
+        let thinkingHeadOf = thinkingRunHeads(messages, boundary: boundary ?? -1)
+        // Populated the moment each run's HEAD is visited (always before any
+        // of its later members, since iteration is sequential); a non-head
+        // member looks its run's verdict up here rather than re-scanning.
+        var thinkingRunAllEmpty: [UUID: Bool] = [:]
         for (i, m) in messages.enumerated() {
             if let head = thinkingHeadOf[i] {
+                let expanded = policy?.expandedRuns.contains(head) ?? false
                 if m.id == head {
                     var run: [CommandemChat.ChatMessage] = []
                     var k = i
                     while k < messages.count, thinkingHeadOf[k] == head { run.append(messages[k]); k += 1 }
-                    let start = out.length
-                    out.append(emptyThinkingRunSummary(run))
-                    for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
+                    let allEmpty = run.allSatisfy { ChatHistoryRows.isEmptyThinking($0) }
+                    thinkingRunAllEmpty[head] = allEmpty
+                    if allEmpty || !expanded {
+                        let start = out.length
+                        out.append(thinkingRunSummary(run, head: head, allEmpty: allEmpty))
+                        for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
+                        continue // collapsed, or nothing more to show even open
+                    }
+                    // Expanded + has real content: a fold-back header above
+                    // the rows, then fall through so the head's OWN row
+                    // still renders below (mirrors toolRunHeader's pattern).
+                    out.append(thinkingRunHeader(head))
+                } else {
+                    let allEmpty = thinkingRunAllEmpty[head] ?? true
+                    if allEmpty || !expanded {
+                        continue // non-head member of a collapsed (or all-empty) run: nothing of its own
+                    }
+                    // Expanded readable-run non-head member: falls through below.
                 }
-                continue // every member of an empty-thinking run renders nothing of its own
             }
             // `headOf[i]` is also set on a PASS-THROUGH row (thinking, or a
             // short sandwiched narration -- see toolRunHeads) that sits

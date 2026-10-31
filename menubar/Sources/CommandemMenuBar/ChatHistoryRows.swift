@@ -86,6 +86,16 @@ enum ChatHistoryRows {
             && message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// A paged-history reasoning record, empty or readable -- the full set
+    /// `ChatTranscriptDoc.thinkingRunHeads` folds. Double-checks `role` (not
+    /// just `historyActivityKind`, which `isEmptyThinking` alone reads) the
+    /// same way `isToolRunMember` does for tool_call/tool_output, since the
+    /// two fields are coupled 1:1 only by `ChatHistoryRows.message()`'s own
+    /// construction, not by the type system.
+    nonisolated static func isHistoricalThinking(_ message: CommandemChat.ChatMessage) -> Bool {
+        message.role == "history_activity" && message.historyActivityKind == "thinking"
+    }
+
     /// A Fernet token (the symmetric-encryption format Codex's sub-agent
     /// `send_message`/`followup_task` tools use for inter-agent payloads)
     /// always starts with "gAAAAA" -- the base64url encoding of its fixed
@@ -271,15 +281,22 @@ enum ChatHistoryRows {
         }
     }
 
-    /// The body shown WITHOUT expanding. For `thinking` with real text this is
-    /// unchanged (the existing length-based fold still applies to it); for an
-    /// empty `thinking` it is empty (the title already says everything there
-    /// is to say -- no "no display text" filler). For `tool_call`/`tool_output`
-    /// this is the one-line summary, never the raw dump.
+    /// The body shown WITHOUT expanding. For `thinking` with real text, the
+    /// existing length-based fold still applies, and -- owner report
+    /// 2026-10-30/31, "expanded, each title renders as plain text or real
+    /// bold, never literal asterisks" -- the text now runs through the SAME
+    /// `ThinkingPresentation.text` markdown-strip/bulleting live thinking
+    /// already uses, instead of the raw stored string: Codex's reasoning
+    /// summaries arrive as `**bold**`-wrapped paragraphs, and showing those
+    /// markers literally (unlike every other reading surface in the app) was
+    /// the second half of the reported bug. For an empty `thinking` it is
+    /// empty (the title already says everything there is to say -- no "no
+    /// display text" filler). For `tool_call`/`tool_output` this is the
+    /// one-line summary, never the raw dump.
     nonisolated static func activityText(_ message: CommandemChat.ChatMessage) -> String {
         switch message.historyActivityKind {
         case "thinking":
-            return isEmptyThinking(message) ? "" : message.text
+            return isEmptyThinking(message) ? "" : ThinkingPresentation.text(message.text)
         case "tool_call":
             return toolCallSummary(message)
         case "tool_output":

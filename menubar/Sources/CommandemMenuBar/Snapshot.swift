@@ -7098,6 +7098,62 @@ enum Snapshot {
                     .padding(Space.md)
             }
         }
+
+        // 71: owner report 2026-10-30/31's SECOND shape (follow-up to #70's
+        // fix) -- a condensed tool run, THEN six consecutive READABLE
+        // thinking rows ("Thinking (partial history) / **...**"), one per
+        // row with literal unstripped markdown asterisks, THEN a real
+        // assistant answer, THEN two more thinking rows. Before this fix,
+        // every one of the eight thinking rows printed its own header +
+        // raw "**bold**" text; #70's reasoning fold only ever covered the
+        // EMPTY (encrypted-only) case. Eyeball this PNG: the six-row run
+        // condenses to one "6 reasoning steps" line, the trailing two also
+        // fold as their own group (a new run starts after the real
+        // assistant turn breaks it), the tool run still reads "2 steps",
+        // the real assistant answer stays visible, and NO literal "**"
+        // survives anywhere.
+        trace("71-chat-history-readable-thinking-run")
+        shot("71-chat-history-readable-thinking-run", into: dir, size: CGSize(width: 620, height: 820)) {
+            func activity(_ id: String, kind: String, toolName: String = "",
+                         toolInput: String = "", text: String = "") -> CommandemChat.ChatMessage {
+                var m = CommandemChat.ChatMessage(role: "history_activity", text: text, historical: true)
+                m.historyActivityKind = kind; m.historyPartial = true
+                m.toolName = toolName; m.toolInput = toolInput
+                m.sourceID = id; m.recordRevision = "r1"
+                return m
+            }
+            func plain(_ id: String, role: String, _ text: String) -> CommandemChat.ChatMessage {
+                var m = CommandemChat.ChatMessage(role: role, text: text, historical: true)
+                m.sourceID = id; m.recordRevision = "r1"
+                return m
+            }
+            func thinking(_ id: String, _ topic: String) -> CommandemChat.ChatMessage {
+                activity(id, kind: "thinking", text: "**\(topic)**")
+            }
+            let messages: [CommandemChat.ChatMessage] = [
+                plain("m1", role: "user", "deploy the latest build and verify it"),
+                activity("c1", kind: "tool_call", toolName: "exec", toolInput: "ssh deploy-host 'systemctl restart app'"),
+                activity("o1", kind: "tool_output", text: #"{"exit_code":0,"output":"restarted"}"#),
+                activity("c2", kind: "tool_call", toolName: "wait", toolInput: "health check"),
+                activity("o2", kind: "tool_output", text: #"{"exit_code":0,"output":"healthy"}"#),
+                thinking("t1", "Checking source documentation"),
+                thinking("t2", "Checking SSH alias configuration"),
+                thinking("t3", "Reviewing the deploy script"),
+                thinking("t4", "Confirming the target host"),
+                thinking("t5", "Validating the rollback plan"),
+                thinking("t6", "Drafting the final summary"),
+                plain("m2", role: "assistant", "Deployed successfully; rollback plan is in place."),
+                thinking("t7", "Double-checking nothing else needs attention"),
+                thinking("t8", "Confirming the ticket can be closed"),
+                plain("m3", role: "user", "thanks, close it out"),
+                plain("m4", role: "assistant", "Closed. Nothing else to flag."),
+            ]
+            return ScrollView {
+                TranscriptDocView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                  newMarker: nil)
+                    .padding(Space.md)
+            }
+        }
     }
 
     private static func cursorImportReviewSnapshotFixture() -> CursorImportReviewedPreview? {

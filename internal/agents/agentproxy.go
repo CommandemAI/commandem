@@ -345,13 +345,28 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				page.Rows = []chathistorywire.HistoryRow{}
 				emit(ChatEvent{Event: "history_page", Ts: nowRFC(), HistoryPage: &page})
 				// Only a caller that declared the paged display wire reaches this branch.
-				// Keep an honest notice until its progressive reader adopts this continuation.
-				if historyPageNeedsLimitDisclosure(page) {
-					text := "Older Codex messages aren't loaded yet."
-					if !page.HasMore {
-						text = "Some Codex transcript content couldn't be fully displayed."
-					}
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), NoticeCategory: "history_display_limit", Text: text})
+				//
+				// Owner report 2026-10-30/31: the "Older Codex messages aren't
+				// loaded yet." notice (the HasMore branch below, formerly
+				// unconditional) kept appearing even after the menubar's paged
+				// viewport was verified to auto-load older pages on scroll-up
+				// (ChatHistoryViewport.userScrolled's near-top threshold calls
+				// the SAME requestOlder() path the explicit "Older" button uses
+				// -- see ChatHistoryPresentation.configure/savedHistoryScope,
+				// which is wired from this exact replay burst via
+				// historyReplay.isAdmitted). The notice was simply WRONG once a
+				// reader that loads more exists: "not loaded yet" implied
+				// nothing ever would load, when scrolling up already does.
+				// HasMore now emits NOTHING here (silence is correct: there is
+				// more to see, and the viewport's own "Loading older history..."
+				// indicator covers the in-flight case). The other half --
+				// !page.HasMore with some content still limited (a body-preview
+				// cap, a legacy/excluded representation) -- is REAL, actionable
+				// information the viewport can never recover (there is nothing
+				// left to page in), so that notice is kept unconditionally.
+				if historyPageNeedsLimitDisclosure(page) && !page.HasMore {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), NoticeCategory: "history_display_limit",
+						Text: "Some Codex transcript content couldn't be fully displayed."})
 				}
 			}
 		} else {
