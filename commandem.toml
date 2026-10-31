@@ -25482,11 +25482,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-d9ade80a"
   design = "docs/design-cli-package-boundaries.md"
   title = "Design CLI package boundaries before an approved migration"
-  status = "done"
+  status = "now"
   note = "Trigger: owner observed repeated monolithic cmd/commandem test runs. Evidence at52764486be:375 production files,535 test files,2646 top-level tests; existing231.162–254.423s CLI package results versus617.947s whole run are execution cost, not a wall-time forecast. Preregistered five-phase external-overlay sample passed: identical repeats cached0.664/0.834s; unselected same-package test-body change invalidated CLI16.786s while wiretime stayed cached; intentional selected failure exited1. Source remained clean, no full suite or native run. Design-only deliverable completed in docs/design-cli-package-boundaries.md; full family profile and migration pilot are proposed only and require owner approval before code/test moves or broader measurement. External evidence: orchestration/evidence/codex-cli-package-plan-20261030/."
   issue = 0
 
   [[mission.comment]]
     text = "Design-only refinement: fresh isolated HOME/TMP contexts may change Go-cache-recorded environment/file inputs independently of monolithic package edits; mechanism is NOT convicted by fresh paths or zero hits alone. Accepted focused sample held its private paths fixed and did not measure varying them. Document a future separately authorized/preregistered fixed-versus-varied HOME/TMP diagnostic, one axis at a time with stable source/workbench/toolchain/flags/cache and retained Go-cache reasons, only after the quiet hold ends. No new measurement, full-Go/native qualification, rebase or migration occurred; original design commit36413e4b8 remains preserved as parent history."
     at = "2026-10-30T15:56:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-31 owner released the preregistered cmd-only cache environment experiment: A-D twice/max8, A2 literal cached or STOP; nice15/p2/GOMAX2 with per-run load. Criteria recorded before execution; no package moves. Actual results pending; design-only prior evidence remains bounded. Source and instrumentation bind external execution-r1 CONFIG before calls."
+    at = "2026-10-31T05:58:32Z"
+
 # <<< commandem roadmap <<<
