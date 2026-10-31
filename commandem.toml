@@ -25482,7 +25482,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-d9ade80a"
   design = "docs/design-cli-package-boundaries.md"
   title = "Design CLI package boundaries before an approved migration"
-  status = "now"
+  status = "done"
   note = "Trigger: owner observed repeated monolithic cmd/commandem test runs. Evidence at52764486be:375 production files,535 test files,2646 top-level tests; existing231.162–254.423s CLI package results versus617.947s whole run are execution cost, not a wall-time forecast. Preregistered five-phase external-overlay sample passed: identical repeats cached0.664/0.834s; unselected same-package test-body change invalidated CLI16.786s while wiretime stayed cached; intentional selected failure exited1. Source remained clean, no full suite or native run. Design-only deliverable completed in docs/design-cli-package-boundaries.md; full family profile and migration pilot are proposed only and require owner approval before code/test moves or broader measurement. External evidence: orchestration/evidence/codex-cli-package-plan-20261030/."
   issue = 0
 
@@ -25493,5 +25493,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-31 owner released the preregistered cmd-only cache environment experiment: A-D twice/max8, A2 literal cached or STOP; nice15/p2/GOMAX2 with per-run load. Criteria recorded before execution; no package moves. Actual results pending; design-only prior evidence remains bounded. Source and instrumentation bind external execution-r1 CONFIG before calls."
     at = "2026-10-31T05:58:32Z"
+
+
+  [[mission.comment]]
+    text = "2026-10-31 preregistered cmd-only cache experiment COMPLETE at c80201c1c/cf7: exactly8 calls, all natural0/no signals/timeouts/groupgone. A2/C2/D2 literal cached; A1/B1/B2/C1/D1 executed. Stable repeats reuse; joint fresh HOME/TMP changed input identities and missed; same-package and imported-leaf changes changed test identities and missed. Neither historical causal percentages nor a universal environment-dominance claim is measured. No package moves/runner changes; design/verdict complete privately, independent actual review and ordinary qualification/land/push still pending. Raw/per-run loads and preserved instrument R1 rejection/R2 approval: codex-cli-cache-settings-20261030/execution-r1."
+    at = "2026-10-31T06:32:41Z"
 
 # <<< commandem roadmap <<<

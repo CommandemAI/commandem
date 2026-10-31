@@ -1,7 +1,7 @@
 # CLI package boundaries and test-cache reuse
 
-Status: design only, 2026-10-30. The preregistered tiny sample qualified the
-focused cache boundary; owner approval for migration remains pending. No package
+Status: design only, 2026-10-31. Preregistered focused and whole-package samples
+qualified cache contrasts; owner approval for migration remains pending. No package
 move, production change, family profile or migration pilot has been approved or
 executed.
 
@@ -26,11 +26,11 @@ hits despite its metadata-only source unit. Those results establish execution
 cost, not the reason every package missed cache. Environment/file inputs,
 workbench paths and shared dependencies also need consideration.
 
-One unconvicted hypothesis is that fresh isolated HOME/TMP contexts change
-cache-recorded environment or file inputs between broad runs, independently
-of the monolithic package. Fresh paths and zero cache hits alone do not prove
-that mechanism. The focused sample below held its private HOME/TMP paths fixed;
-it controlled this axis without measuring what varying those paths would do.
+The initial design left fresh isolated HOME/TMP contexts as an unconvicted
+hypothesis for broad cache misses. Fresh paths and zero hits alone did not
+prove it. The focused sample below held those paths fixed. The later whole-
+package contrast now demonstrates joint environment sensitivity in this setup,
+while the reason and proportion of historical broad-run misses remain unknown.
 
 Go caches a successful package test result using the test binary/link inputs,
 cacheable flags and observed environment/files. A change to a different test
@@ -65,11 +65,11 @@ the literal package `(cached)` marker established reuse.
 Proven: an unrelated same-package test-body change invalidated this focused
 CLI result while the independent package retained its cache hit. The observed
 16.786-second invalidated command includes compilation/linking and tiny test
-execution; it is not a measured full-suite saving. Broad-suite cache eligibility,
+execution; it is not a measured full-suite saving. Repository-wide cache eligibility,
 family costs and migration benefit remain unmeasured.
 
 The bookkeeping upper envelope for avoided CLI test execution is roughly
-0–254 seconds per relevant run, depending on families moved, dependencies and
+0–280 seconds per relevant run, depending on families moved, dependencies and
 cache hits. Zero benefit remains possible. This is an envelope of observed
 package execution cost, not an expected wall-time prediction; line counts
 cannot allocate runtime, and package scheduling/other slow suites still matter.
@@ -80,15 +80,13 @@ cannot allocate runtime, and package scheduling/other slow suites still matter.
    composition, exit translation, and a small root/golden/process contract
    suite. A changed imported family will still invalidate these root tests;
    their residual cost must be measured and kept visible.
-2. After the quiet hold ends, propose a separately authorized, preregistered
-   fixed-versus-varied HOME/TMP diagnostic before attributing broad cache misses
-   to package structure. Hold source, workbench, toolchain, flags and cache
-   locations constant; vary HOME and TMP contexts separately, retain unchanged
-   controls, and use Go-cache diagnostics plus the installed Go source to name
-   the actual changed input or refusal. A miss without that evidence does not
-   convict the hypothesis. This diagnostic has not run. After owner approval,
-   profile named command families and distinguish pure adapter checks from
-   subprocess/process integration tests. Candidate source families include
+2. Use the preregistered whole-package contrast below before attributing broad
+   misses solely to package structure. It demonstrates joint HOME/TMP sensitivity;
+   the owner-selected four-arm design does not separate those environment inputs.
+   Before a runner change, identify volatile inputs in its actual cache diagnostics
+   and preserve safe test-state isolation. Any narrower experiment needs separate
+   approval. After owner approval, profile named command families and distinguish
+   pure adapter checks from subprocess/process integration tests. Candidate source families include
    Operation (31 test files), Collaboration (23), Web (20), Matrix (30) and
    Chat (14). These are census groups, not measured cost ranks.
 3. Propose a small pure-leaf migration pilot first. Then select one substantial
@@ -151,3 +149,56 @@ the raw logs and diagnostic overlays are retained outside the repository.
   binary/input identity and `(cached)` output; `cmd/go/internal/work/build.go`
   documents build-only overlays. Exact excerpts are frozen in the sample's
   `GO_CACHE_*.txt` and `GO_OVERLAY_CONTRACT.txt` evidence files.
+
+## Whole-package environment/source contrast
+
+Owner released this preregistered cmd-only experiment on 2026-10-31. All eight
+calls completed naturally with literal exit0, no signals/timeouts and observed
+process-group absence. The frozen tested source was `c80201c1c`, based on
+delivered `cf7b163ad`; no package moves or runner changes were made.
+
+| Arm | Treatment | Result | Test summary | Whole command |
+| --- | --- | --- | ---: | ---: |
+| A1 | stable HOME/TMP baseline | ran | 251.154s | 276.173s |
+| A2 | identical stable repeat | cached | cached | 10.400s |
+| B1 | fresh HOME/TMP | ran | 262.202s | 290.477s |
+| B2 | different fresh HOME/TMP | ran | 280.029s | 314.395s |
+| C1 | unrelated same-package test-body edit | ran | 233.373s | 274.898s |
+| C2 | identical C repeat | cached | cached | 8.437s |
+| D1 | imported leaf-body edit, baseline cmd | ran | 231.243s | 257.452s |
+| D2 | identical D repeat | cached | cached | 8.684s |
+
+Each row is exactly one selected package, `./cmd/commandem`: three cached
+and five executed results. Cached test events replay prior output; literal
+`(cached)` package summaries establish reuse. Test-summary seconds, package
+JSON-event elapsed and whole-command wall time differ; none is a measurement
+of compilation alone. Ambient load changed from38.47 to9.85 during the cohort,
+so these sequential wall times are observations, not a robust speed estimate.
+
+The stable repeat reused the cache. Both fresh HOME/TMP calls missed despite
+unchanged test identities, and diagnostics recorded changed input identities.
+Joint environment variation is therefore sufficient to cause a miss in this
+setup. B does not separate HOME from TMP, and it does not exactly reproduce
+every push runner: some keep HOME constant while varying TMP. It cannot assign
+a percentage of historical misses to environment or show that it dominates.
+
+The unrelated same-package test-body edit and imported leaf-body edit each
+changed test identity and reran the CLI package; each identical repeat cached.
+C delivered its compiled log marker; C/D identities were disjoint from baseline.
+Structure/dependencies also independently invalidate this large test result.
+
+The cheapest supported next step is to inspect volatile cache-recorded inputs
+in the real runner before moving packages, and consider stable **owned isolated**
+test roots only after checking safe cleanup, state isolation and reproducibility.
+Do not point tests at owner state or replace isolation with shared mutable HOME.
+No runner change is authorized by this result. A package split may still avoid
+unrelated command-family invalidation, but shared dependencies/root tests and
+family execution costs remain unmeasured. No code moves without owner approval.
+
+Preregistration: `docs/experiments/cli-test-cache-settings-prereg.md`. Exact
+configuration, source/overlay hashes, raw separated streams, per-run load,
+lifecycle receipts and classification are retained under orchestration evidence
+`codex-cli-cache-settings-20261030/execution-r1/`. The runner's first cleanup
+review was rejected; corrected finite timeout/exception/interrupt controls passed
+before any Go call. Independent actual-result review and ordinary delivery
+qualification are separate; this private document does not claim land or push.
