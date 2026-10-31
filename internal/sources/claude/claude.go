@@ -860,9 +860,50 @@ func visibleMessageText(raw json.RawMessage) string {
 // TranscriptTail: parse user/assistant turns from r, oldest-first,
 // capped to the last n.
 func parseTurns(r io.Reader, n int) ([]Turn, error) {
+	var turns []Turn
+	if err := visitTurns(r, func(turn Turn) { turns = append(turns, turn) }); err != nil {
+		return nil, err
+	}
+	if n > 0 && len(turns) > n {
+		turns = turns[len(turns)-n:]
+	}
+	return turns, nil
+}
+
+// VisitTranscript scans every readable turn without retaining the transcript.
+// Scan errors are returned so exact-session search cannot claim a partial read
+// is a complete zero-hit result. Existing Transcript behavior is unchanged.
+func VisitTranscript(path string, visit func(Turn)) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return visitTurns(f, visit)
+}
+
+// VisitTranscriptSkippingOversized preserves the ordinary 8 MiB record bound,
+// but drains oversized records and reports physical positions instead of
+// abandoning every subsequent turn. Ordinary Transcript/VisitTranscript keep
+// their existing scanner and error behavior.
+func VisitTranscriptSkippingOversized(path string, visit func(Turn)) (*sessiongraph.ConversationOmissions, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	sc := sessiongraph.NewConversationRecordScanner(f, 8*1024*1024)
+	err = visitTurnsScanner(sc, visit)
+	return sc.Omissions(), err
+}
+
+func visitTurns(r io.Reader, visit func(Turn)) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	var turns []Turn
+	return visitTurnsScanner(sc, visit)
+}
+
+func visitTurnsScanner(sc sessiongraph.ConversationScanner, visit func(Turn)) error {
 	for sc.Scan() {
 		var tl transcriptLine
 		if json.Unmarshal(sc.Bytes(), &tl) != nil {
@@ -880,15 +921,9 @@ func parseTurns(r io.Reader, n int) ([]Turn, error) {
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
-		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model})
+		visit(Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model})
 	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
-	if n > 0 && len(turns) > n {
-		turns = turns[len(turns)-n:]
-	}
-	return turns, nil
+	return sc.Err()
 }
 
 // TranscriptTail is Transcript restricted to the last maxBytes of the

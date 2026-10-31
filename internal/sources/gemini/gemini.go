@@ -11,6 +11,7 @@ package gemini
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -373,17 +374,63 @@ func ReadConversation(path string) (sessiongraph.ConvSession, bool) {
 	return parseConvFile(path)
 }
 
+// ReadConversationMatches retains bounded projected matches from the latest
+// conversation snapshot. Oversized records are omitted with physical positions;
+// actual read failures remain errors. An oversized unknown record invalidates
+// prior snapshot authority until a later readable messages snapshot replaces it.
+func ReadConversationMatches(path string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, int, error) {
+	if match == nil || limit <= 0 {
+		return sessiongraph.ConvSession{}, 0, fmt.Errorf("matching requires a predicate and positive retention limit")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return sessiongraph.ConvSession{}, 0, err
+	}
+	defer f.Close()
+	cs, ok, hits, err := parseConvReaderMatching(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"), match, limit)
+	if err != nil {
+		return sessiongraph.ConvSession{}, 0, err
+	}
+	if !ok {
+		return sessiongraph.ConvSession{}, 0, fmt.Errorf("no readable conversation turns")
+	}
+	return cs, hits, nil
+}
+
 // parseConvReader folds gemini's event-sourced JSONL into a ConvSession
 // carrying every turn from the newest snapshot (vs parseReader, which keeps
 // only the first prompt for the graph). Total: malformed lines skipped.
 func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, bool) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	cs, ok, _, _ := parseConvReaderMatching(r, idFallback, nil, 0)
+	return cs, ok
+}
+
+func parseConvReaderMatching(r io.Reader, idFallback string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, bool, int, error) {
+	ordinary := bufio.NewScanner(r)
+	ordinary.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	var sc sessiongraph.ConversationScanner = ordinary
+	var records *sessiongraph.ConversationRecordScanner
+	if match != nil {
+		records = sessiongraph.NewConversationRecordScanner(r, 16*1024*1024)
+		sc = records
+	}
 
 	cs := sessiongraph.ConvSession{Source: "gemini"}
 	var latest []geminiMessage
+	var observedOmissions int64
+	invalidateSupersededSnapshot := func() {
+		if records == nil || records.Omissions() == nil {
+			return
+		}
+		if skipped := records.Omissions().OversizedRecords; skipped > observedOmissions {
+			observedOmissions = skipped
+			latest = nil
+			cs.CurrentSnapshotUnknown = true
+		}
+	}
 
 	for sc.Scan() {
+		invalidateSupersededSnapshot()
 		var meta struct {
 			SessionID string `json:"sessionId"`
 		}
@@ -397,13 +444,21 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 		}
 		if json.Unmarshal(sc.Bytes(), &upd) == nil && upd.Set.Messages != nil {
 			latest = upd.Set.Messages
+			cs.CurrentSnapshotUnknown = false
 		}
 	}
+	// Scan can consume a final oversized record without yielding another token.
+	invalidateSupersededSnapshot()
 
 	if cs.ID == "" {
 		cs.ID = idFallback
 	}
+	if records != nil {
+		cs.Omissions = records.Omissions()
+	}
 	var firstUser string
+	matches := sessiongraph.ConvMatchCollector{Match: match, Limit: limit}
+	turnCount := 0
 	for _, m := range latest {
 		role := ""
 		switch strings.ToLower(m.Type) {
@@ -422,7 +477,13 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, m.Timestamp)
-		cs.Turns = append(cs.Turns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+		turnCount++
+		turn := sessiongraph.ConvTurn{Role: role, Text: text, TS: ts}
+		if match != nil {
+			matches.Add(turn)
+		} else {
+			cs.Turns = append(cs.Turns, turn)
+		}
 		if !ts.IsZero() && ts.After(cs.LastActivity) {
 			cs.LastActivity = ts
 		}
@@ -432,9 +493,15 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			}
 		}
 	}
-	if len(cs.Turns) == 0 {
-		return sessiongraph.ConvSession{}, false
+	if turnCount == 0 {
+		if cs.Omissions != nil {
+			return cs, true, 0, sc.Err()
+		}
+		return sessiongraph.ConvSession{}, false, 0, sc.Err()
+	}
+	if match != nil {
+		cs.Turns = matches.Turns
 	}
 	cs.Title = trunc(firstUser, 60)
-	return cs, true
+	return cs, true, matches.Hits, sc.Err()
 }

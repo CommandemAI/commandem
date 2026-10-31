@@ -45,7 +45,7 @@ Read the cross-project message board (all, or one project's thread + what it's w
 
 ### `commandem chatsearch [flags] <query>`
 
-Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).
+Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.
 
 | flag | meaning |
 |---|---|
@@ -55,6 +55,7 @@ Full-text search across every project's Claude conversation transcripts (vs `sea
 | `-n, --max` | Maximum matching turns shown per session (0 = all). |
 | `--project` | Restrict to one project (name match). |
 | `--role` | Restrict to one side: user or assistant. |
+| `--session` | Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation. |
 | `--since` | Only sessions active within this window (Go duration, e.g. 168h). |
 | `--tag` | Restrict to projects with this tag. |
 

@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -406,16 +407,52 @@ func ReadConversation(path string) (sessiongraph.ConvSession, bool) {
 	return cs, ok
 }
 
+// ReadConversationMatches scans the whole rollout, matching before the legacy
+// newest-turn retention cap. Only limit projected matches per representation
+// are retained; modern response messages still supersede legacy event copies.
+func ReadConversationMatches(path string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, int, error) {
+	if match == nil || limit <= 0 {
+		return sessiongraph.ConvSession{}, 0, fmt.Errorf("matching requires a predicate and positive retention limit")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return sessiongraph.ConvSession{}, 0, err
+	}
+	defer f.Close()
+	cs, _, ok, hits, err := parseConvReaderMatching(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"), match, limit)
+	if err != nil {
+		return sessiongraph.ConvSession{}, 0, err
+	}
+	if !ok {
+		return sessiongraph.ConvSession{}, 0, fmt.Errorf("no readable conversation turns")
+	}
+	return cs, hits, nil
+}
+
 // parseConvReader folds a codex rollout JSONL into a ConvSession carrying
 // every turn (vs parseReader, which keeps only the first prompt for the
 // graph). Total: malformed lines are skipped, never fatal.
 func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, string, bool) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	cs, cwd, ok, _, _ := parseConvReaderMatching(r, idFallback, nil, 0)
+	return cs, cwd, ok
+}
+
+func parseConvReaderMatching(r io.Reader, idFallback string, match func(sessiongraph.ConvTurn) (sessiongraph.ConvTurn, bool), limit int) (sessiongraph.ConvSession, string, bool, int, error) {
+	ordinary := bufio.NewScanner(r)
+	ordinary.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	var sc sessiongraph.ConversationScanner = ordinary
+	var records *sessiongraph.ConversationRecordScanner
+	if match != nil {
+		records = sessiongraph.NewConversationRecordScanner(r, 8*1024*1024)
+		sc = records
+	}
 
 	cs := sessiongraph.ConvSession{Source: "codex"}
 	var cwd, eventFirstUser, modernFirstUser string
 	var eventTurns, modernTurns []sessiongraph.ConvTurn
+	events := sessiongraph.ConvMatchCollector{Match: match, Limit: limit}
+	modern := sessiongraph.ConvMatchCollector{Match: match, Limit: limit}
+	var eventCount, modernCount int
 
 	// No line cap here, unlike parseReader: one codex exec thread can run for
 	// days (a 41k-line, 387MB rollout on 2026-09-23), and a head-only cap
@@ -448,7 +485,7 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			if json.Unmarshal(line.Payload, &p) == nil {
 				cwd = p.Cwd
 				if isSubagentSource(p.Source) {
-					return sessiongraph.ConvSession{}, cwd, false
+					return sessiongraph.ConvSession{}, cwd, false, 0, nil
 				}
 				if p.ID != "" {
 					cs.ID = p.ID
@@ -475,7 +512,13 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			if text == "" {
 				continue
 			}
-			eventTurns = appendBounded(eventTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			eventCount++
+			turn := sessiongraph.ConvTurn{Role: role, Text: text, TS: ts}
+			if match != nil {
+				events.Add(turn)
+			} else {
+				eventTurns = appendBounded(eventTurns, turn)
+			}
 			if role == "user" && eventFirstUser == "" {
 				if mp := sessiongraph.MeaningfulPrompt(text); mp != "" {
 					eventFirstUser = mp
@@ -486,7 +529,13 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			if !ok {
 				continue
 			}
-			modernTurns = appendBounded(modernTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			modernCount++
+			turn := sessiongraph.ConvTurn{Role: role, Text: text, TS: ts}
+			if match != nil {
+				modern.Add(turn)
+			} else {
+				modernTurns = appendBounded(modernTurns, turn)
+			}
 			if role == "user" && modernFirstUser == "" {
 				modernFirstUser = sessiongraph.MeaningfulPrompt(text)
 			}
@@ -496,14 +545,28 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 	if cs.ID == "" {
 		cs.ID = idFallback
 	}
+	if records != nil {
+		cs.Omissions = records.Omissions()
+	}
 	firstUser := eventFirstUser
 	cs.Turns = eventTurns
-	if len(modernTurns) > 0 {
+	hits := events.Hits
+	if match != nil {
+		cs.Turns = events.Turns
+	}
+	if modernCount > 0 {
 		firstUser = modernFirstUser
 		cs.Turns = modernTurns
+		if match != nil {
+			cs.Turns = modern.Turns
+			hits = modern.Hits
+		}
 	}
-	if len(cs.Turns) == 0 {
-		return sessiongraph.ConvSession{}, "", false
+	if eventCount+modernCount == 0 {
+		if cs.Omissions != nil {
+			return cs, cwd, true, 0, sc.Err()
+		}
+		return sessiongraph.ConvSession{}, "", false, 0, sc.Err()
 	}
 	for _, turn := range cs.Turns {
 		if !turn.TS.IsZero() && turn.TS.After(cs.LastActivity) {
@@ -511,7 +574,7 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 		}
 	}
 	cs.Title = trunc(firstUser, 60)
-	return cs, cwd, true
+	return cs, cwd, true, hits, sc.Err()
 }
 
 // maxConvTurns bounds one session's in-memory turns for conversation search;

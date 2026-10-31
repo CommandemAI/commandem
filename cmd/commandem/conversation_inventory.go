@@ -25,6 +25,20 @@ type conversationCandidate struct {
 // readable provider/Profile archive. maxSessions and maxTurns <= 0 mean no
 // additional inventory-layer cap; vendor readers retain their own safety caps.
 func gatherConversationInventory(workingDir string, maxSessions, maxTurns int) []sessiongraph.ConvSession {
+	candidates := boundConversationCandidates(gatherConversationCandidates(workingDir), maxSessions)
+	out := make([]sessiongraph.ConvSession, 0, len(candidates))
+	for _, candidate := range candidates {
+		if conversation, ok := readConversationCandidate(workingDir, candidate, maxTurns); ok {
+			out = append(out, conversation)
+		}
+	}
+	return out
+}
+
+// gatherConversationCandidates keeps archive identity separate from full-turn
+// decoding so an exact-session search need not decode unrelated conversations.
+// Provider metadata readers retain their existing bounds and cache behavior.
+func gatherConversationCandidates(workingDir string) []conversationCandidate {
 	var candidates []conversationCandidate
 	for _, profile := range sessionProfiles("claude") {
 		rows, err := claude.SessionsAt(profile.Home, workingDir)
@@ -93,15 +107,7 @@ func gatherConversationInventory(workingDir string, maxSessions, maxTurns int) [
 		right := candidates[j].provider + "\x00" + candidates[j].profile + "\x00" + candidates[j].id
 		return left < right
 	})
-	candidates = boundConversationCandidates(candidates, maxSessions)
-
-	out := make([]sessiongraph.ConvSession, 0, len(candidates))
-	for _, candidate := range candidates {
-		if conversation, ok := readConversationCandidate(workingDir, candidate, maxTurns); ok {
-			out = append(out, conversation)
-		}
-	}
-	return out
+	return candidates
 }
 
 // boundConversationCandidates preserves provider/Profile reachability under a

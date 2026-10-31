@@ -192,7 +192,7 @@
     },
     {
       "name": "chatsearch",
-      "short": "Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).",
+      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
