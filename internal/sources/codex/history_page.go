@@ -476,7 +476,11 @@ func decodeHistoryPageRecord(raw []byte, offset int64, scope string, identity pa
 		case "reasoning":
 			var parts []string
 			for _, part := range p.Summary {
-				parts = append(parts, part.Text)
+				// Native records can repeat the same summary part. Deduplicate
+				// within this record only; distinct source rows keep their identity.
+				if !slices.Contains(parts, part.Text) {
+					parts = append(parts, part.Text)
+				}
 			}
 			row.Kind = "thinking"
 			row.Role = "assistant"
