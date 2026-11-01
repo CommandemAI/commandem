@@ -11,11 +11,19 @@ import UniformTypeIdentifiers
 /// this file owns only RENDERING and DRAG MECHANICS, entirely in plain
 /// AppKit view code and outside SwiftUI's render graph.
 ///
-/// SwiftUI entry point: wraps the actual `NSViewRepresentable` in a
-/// horizontal `ScrollView` -- SwiftUI's own, already proven elsewhere in
-/// this app (`ProjectTabBar` uses the identical container for ITS OWN
-/// content) -- so the scroll CONTAINER stays the well-tested SwiftUI
-/// primitive while the bar + its chips are pure AppKit underneath.
+/// SwiftUI entry point: wraps `ChatTabBarContainerView`
+/// (ChatTabBarLayout.swift's `ChatTabWidthPlan` + this file), which owns its
+/// OWN internal `NSScrollView` around just the chips plus an always-visible,
+/// never-scrolled "+" button. PRIOR DESIGN (superseded, owner screenshot
+/// 2026-10-31): this used to wrap the whole `ChatTabBarView` -- "+" button
+/// included -- in a plain SwiftUI `ScrollView(.horizontal)`, so a bar wider
+/// than the window just ran off the trailing edge with "+" itself clipped in
+/// half and no fade/overflow affordance; nothing ever asked a chip to get
+/// smaller. `ChatTabBarContainerView` fixes that: chips fit at natural width
+/// when there's room, compress evenly toward a floor when there isn't, and
+/// only scroll (with an edge fade + an overflow menu) once even floor widths
+/// don't fit -- the browser-tab model. The width math itself lives in the
+/// pure, unit-tested `ChatTabWidthPlan`; this file only measures and applies.
 struct ChatTabBarHost: View {
     let items: [ChatTabStrip.Item]
     let selected: Int
@@ -50,17 +58,21 @@ struct ChatTabBarHost: View {
 
     var body: some View {
         let _ = themeGen  // re-applies the bar's chip colors on a theme change
-        ScrollView(.horizontal, showsIndicators: false) {
-            ChatTabBarRepresentable(items: items, selected: selected, paneKey: paneKey,
-                                     accent: accent, themeGeneration: themeGen, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
-                                     dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
-                                     onSelect: onSelect, onClose: onClose,
-                                     onAdd: onAdd, closable: closable, onMove: onMove,
-                                     onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
-                                     hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
+        // No SwiftUI ScrollView here (see the type doc comment above) -- the
+        // representable's own NSScrollView handles scrolling internally, so
+        // it needs the PARENT's actual proposed width (not a content-hugging
+        // one) to decide fit/compress/scroll. `.fixedSize(horizontal: false,
+        // ...)` is what makes that width flow through: only the vertical
+        // dimension is fixed to the view's own ideal height.
+        ChatTabBarRepresentable(items: items, selected: selected, paneKey: paneKey,
+                                 accent: accent, themeGeneration: themeGen, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
+                                 dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
+                                 onSelect: onSelect, onClose: onClose,
+                                 onAdd: onAdd, closable: closable, onMove: onMove,
+                                 onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
+                                 hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
     }
 }
 
@@ -85,25 +97,357 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
     var hoverScope: String = ""
 
-    func makeNSView(context: Context) -> ChatTabBarView { ChatTabBarView() }
+    func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
 
-    func updateNSView(_ bar: ChatTabBarView, context: Context) {
+    func updateNSView(_ container: ChatTabBarContainerView, context: Context) {
         // Dragging a tab OUT (starting a session) needs both a destination
         // callback AND a known origin pane -- the exact condition the old
         // per-pill `.draggable` gated on (ChatTabStrip's doc history).
         // ACCEPTING a drop only needs `onMove`; an empty `paneKey` strip
         // (a snapshot/off-screen call site) still used to accept drops in
         // the old code, so that stays true here too.
-        bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
+        container.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: onMove != nil && !paneKey.isEmpty,
                   onSelect: onSelect, onClose: onClose, onAdd: onAdd, closable: closable,
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
                   hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarView, context: Context) -> CGSize? {
-        let fitting = nsView.fittingSize
-        return CGSize(width: fitting.width, height: max(ChatTabBarView.chipHeight, fitting.height))
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
+        // The container needs the PARENT's actual available width (not a
+        // content-hugging one) to decide fit/compress/scroll internally --
+        // the whole point of this file's fix (see the type doc comment on
+        // `ChatTabBarHost`). A nil/unspecified proposal (an unusual host,
+        // e.g. a bare off-screen measurement) falls back to the chip row's
+        // own fitting width plus the always-reserved "+" button.
+        //
+        // HEIGHT reads `nsView.bar.fittingSize`, NOT `nsView.fittingSize`:
+        // the container itself has no Auto Layout constraints tying its own
+        // size to its content (its subviews are positioned by raw frame
+        // math in `reflow()`), so its OWN fittingSize is meaningless: the
+        // real, style-dependent row height (28pt `.underline`, 34pt
+        // `.glass`) only exists on the chip stack itself.
+        let barFitting = nsView.bar.fittingSize
+        let width = proposal.width ?? (barFitting.width + ChatTabBarContainerView.addButtonReservedWidth)
+        return CGSize(width: width, height: max(ChatTabBarContainerView.barHeight, barFitting.height))
+    }
+}
+
+/// The "+"-always-visible, fit/compress/scroll container around the chip
+/// stack. `ChatTabWidthPlan` (ChatTabBarLayout.swift) does the actual width
+/// math -- a pure function, unit-tested in isolation; this view supplies its
+/// inputs (each chip's own natural width, the space actually available) and
+/// applies its result. It owns an internal `NSScrollView` that scrolls ONLY
+/// the chips; the "+" button is a sibling, pinned outside that scroll
+/// region, so it is NEVER part of what can be clipped or compressed,
+/// regardless of chip count or window width -- the direct fix for the owner
+/// screenshot (five tabs ran the whole bar, "+" included, off the trailing
+/// edge with no affordance).
+final class ChatTabBarContainerView: NSView {
+    // Matches `ChatTabBarView.chipHeight`, NOT its (unused-for-sizing)
+    // `.barHeight` constant -- the old `ChatTabBarRepresentable.sizeThatFits`
+    // reported `max(ChatTabBarView.chipHeight, fitting.height)`, and this
+    // preserves that exact rendered row height.
+    static let barHeight: CGFloat = ChatTabBarView.chipHeight
+    private static let addButtonWidth: CGFloat = 28
+    static var addButtonReservedWidth: CGFloat { addButtonWidth }
+    private static let overflowButtonWidth: CGFloat = 20
+    private static let edgeFadeWidth: CGFloat = 18
+    private static let trailingGap: CGFloat = 2
+
+    let bar = ChatTabBarView()
+    private let scrollView = NSScrollView()
+    private let addButton: NSButton
+    private let overflowButton: NSButton
+    private let fadeLeading = ChatTabEdgeFadeView(leading: true)
+    private let fadeTrailing = ChatTabEdgeFadeView(leading: false)
+
+    private var onAddCallback: (() -> Void)?
+    private struct SelectedRevealState: Equatable {
+        let viewportSize: NSSize
+        let documentSize: NSSize
+        let selectedID: Int
+        let mountGeneration: UInt64
+    }
+    private var selectedRevealState: SelectedRevealState?
+    private var selectedRevealQueued = false
+    /// True once even floor-width chips don't fit -- read by snapshot/probe
+    /// tests, and gates the overflow chevron + edge fades.
+    private(set) var overflowing = false
+
+    override init(frame: NSRect) {
+        addButton = ChatTabBarContainerView.makeIconButton(systemSymbolName: "plus",
+            accessibilityDescription: "New chat tab", toolTip: "New chat tab")
+        overflowButton = ChatTabBarContainerView.makeIconButton(systemSymbolName: "chevron.down",
+            accessibilityDescription: "Show hidden tabs", toolTip: "More tabs")
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        overflowButton.imagePosition = .imageLeading
+        overflowButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+
+        scrollView.drawsBackground = false
+        scrollView.hasHorizontalScroller = false
+        scrollView.hasVerticalScroller = false
+        scrollView.horizontalScrollElasticity = .automatic
+        scrollView.verticalScrollElasticity = .none
+        scrollView.automaticallyAdjustsContentInsets = false
+        // reflow owns this viewport's frame. Disabling mask translation
+        // let document Auto Layout collapse it to 0x0: the add button still
+        // worked, but native chip hit tests stopped at the container.
+        scrollView.translatesAutoresizingMaskIntoConstraints = true
+        scrollView.documentView = bar
+        // Scrolling-with-Auto-Layout: pin only the LEADING edge and TOP
+        // corner, deliberately with NO height or width constraint on `bar`
+        // itself -- its own intrinsic content size (chip heights + its
+        // style-dependent `edgeInsets`, same as before this file's fix:
+        // 28pt under `.underline`, 34pt under `.glass`'s extra 3pt top/
+        // bottom breathing room) must keep driving both dimensions. An
+        // explicit height constraint here was tried and WRONG: it forced
+        // every style to the floor height and silently ate the glass
+        // style's vertical padding (caught by
+        // ToolbarComposerRedesignTests.testMountedProjectControlsHaveSymmetricVerticalRoom,
+        // which asserts the chat strip and the project toolbar share the
+        // same control height).
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
+        ])
+
+        addSubview(scrollView)
+        addSubview(fadeLeading)
+        addSubview(fadeTrailing)
+        addSubview(overflowButton)
+        addSubview(addButton)
+        overflowButton.isHidden = true
+        fadeLeading.isHidden = true
+        fadeTrailing.isHidden = true
+        addButton.target = self
+        addButton.action = #selector(addTapped)
+        overflowButton.target = self
+        overflowButton.action = #selector(overflowTapped)
+
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollPositionChanged),
+            name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    private static func makeIconButton(systemSymbolName: String, accessibilityDescription: String,
+                                        toolTip: String) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: systemSymbolName,
+                                             accessibilityDescription: accessibilityDescription) ?? NSImage(),
+                              target: nil, action: nil)
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.toolTip = toolTip
+        button.translatesAutoresizingMaskIntoConstraints = false
+        return button
+    }
+
+    func apply(items: [ChatTabStrip.Item], selected: Int, paneKey: String, accent: NSColor,
+               style: ToolbarChromeStyle, dark: Bool, canStartDrag: Bool,
+               onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void,
+               onAdd: @escaping () -> Void, closable: @escaping (ChatTabStrip.Item) -> Bool,
+               onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
+               moveAction: @escaping (Int, Int) -> (() -> Void)?,
+               hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
+               hoverScope: String = "") {
+        onAddCallback = onAdd
+        bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
+                  dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
+                  closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
+                  moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
+        reflow()
+    }
+
+    override func layout() {
+        super.layout()
+        reflow()
+    }
+
+    /// The whole point of this file's fix, run from AppKit `layout()` --
+    /// never per-frame, only when something actually invalidated layout
+    /// (same discipline `ChatTabBarView.layout()` already documents).
+    /// Reserves the "+" button's width (and the overflow chevron's, once
+    /// shown) BEFORE calling `ChatTabWidthPlan.plan`, so neither can ever be
+    /// compressed into or clipped by a chip -- that reservation happening
+    /// HERE, not inside the pure function, is what makes "+" always visible
+    /// regardless of chip count.
+    private func reflow() {
+        let addWidth = min(Self.addButtonWidth, max(0, bounds.width))
+        addButton.frame = NSRect(x: max(0, bounds.width - addWidth), y: 0,
+                                  width: addWidth, height: max(0, bounds.height))
+        let chips = bar.chipViews
+        guard !chips.isEmpty else {
+            overflowButton.isHidden = true
+            overflowButton.frame = .zero
+            scrollView.frame = NSRect(x: 0, y: 0,
+                                       width: max(0, bounds.width - addWidth), height: bounds.height)
+            overflowing = false
+            updateOverflowChrome()
+            return
+        }
+        let naturalWidths = chips.map { $0.measureNaturalWidth() }
+        let selectedIdx = chips.firstIndex { $0.item.id == bar.selectedID }
+        // The stack view's own edge insets (0 under `.underline`, 6pt each
+        // side under `.glass` -- see `ChatTabBarView.rebuild`) widen its
+        // actual rendered width beyond the sum of its chips, so they must be
+        // reserved here too; otherwise a "fits" plan under `.glass` could
+        // still render a few points wider than `chipsAvailable` and clip.
+        let edgeInsetsWidth = bar.edgeInsets.left + bar.edgeInsets.right
+        let chipsAvailable = max(0, bounds.width - addWidth - edgeInsetsWidth)
+        let plan = ChatTabWidthPlan.plan(naturalWidths: naturalWidths, selectedIndex: selectedIdx,
+                                          availableWidth: chipsAvailable, spacing: bar.spacing)
+        for (chip, width) in zip(chips, plan.widths) { chip.applyPlannedWidth(width) }
+        overflowing = plan.overflowing
+        // Reserve the largest possible count's digit width, so scrolling
+        // changes the visible count without changing the viewport again.
+        let countFont = overflowButton.font ?? .systemFont(ofSize: 11)
+        let countWidth = (String(chips.count) as NSString).size(withAttributes: [.font: countFont]).width
+        let overflowWidth = ceil(Self.overflowButtonWidth + countWidth)
+        let beforeAdd = max(0, bounds.width - addWidth)
+        let showOverflow = overflowing && beforeAdd >= overflowWidth + Self.trailingGap
+        overflowButton.isHidden = !showOverflow
+        if showOverflow {
+            let x = beforeAdd - overflowWidth - Self.trailingGap
+            overflowButton.frame = NSRect(x: x, y: 0, width: overflowWidth, height: bounds.height)
+            scrollView.frame = NSRect(x: 0, y: 0, width: max(0, x), height: bounds.height)
+        } else {
+            overflowButton.frame = .zero
+            scrollView.frame = NSRect(x: 0, y: 0,
+                                       width: beforeAdd, height: bounds.height)
+        }
+        // Count the same final chip frames the menu uses, after the new
+        // width constraints have been applied to the document.
+        scrollView.layoutSubtreeIfNeeded()
+        revealSelectedAfterGeometryChange()
+        updateOverflowChrome()
+    }
+
+    private func revealSelectedAfterGeometryChange() {
+        // A resize can hide the selected chip without a selection/rebuild.
+        // Clip origin is intentionally excluded: user scrolling must never
+        // re-arm this request and snap back to the selected tab.
+        let state = SelectedRevealState(viewportSize: scrollView.contentView.bounds.size,
+            documentSize: bar.bounds.size, selectedID: bar.selectedID,
+            mountGeneration: bar.mountGeneration)
+        guard state != selectedRevealState else { return }
+        selectedRevealState = state
+        guard !selectedRevealQueued else { return }
+        selectedRevealQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // Coalesce geometry invalidations until the latest layout is
+            // applied. Reveal uses the current chip, never a select callback.
+            self.layoutSubtreeIfNeeded()
+            self.selectedRevealQueued = false
+            if let chip = self.bar.chipView(for: self.bar.selectedID) {
+                chip.scrollToVisible(chip.bounds)
+            }
+            self.updateOverflowChrome()
+        }
+    }
+
+    private var hiddenChips: [ChatTabChipView] {
+        let visible = scrollView.documentVisibleRect
+        return bar.chipViews.filter { !visible.contains($0.frame) }
+    }
+
+    private func updateOverflowChrome() {
+        let count = hiddenChips.count
+        overflowButton.title = String(count)
+        overflowButton.setAccessibilityLabel("Show \(count) hidden tabs")
+        updateFades()
+    }
+
+    @objc private func scrollPositionChanged() { updateOverflowChrome() }
+
+    /// Edge fades are purely an affordance -- "there is more content this
+    /// direction" -- so they only ever show while actually overflowing
+    /// (scrolling is even possible) AND there's content past that edge
+    /// right now; a fully-scrolled-to-one-end strip hides that side's fade.
+    private func updateFades() {
+        guard overflowing && scrollView.frame.width > 0 else {
+            fadeLeading.isHidden = true
+            fadeTrailing.isHidden = true
+            return
+        }
+        let visible = scrollView.documentVisibleRect
+        let contentWidth = bar.frame.width
+        let fadeWidth = min(Self.edgeFadeWidth, scrollView.frame.width)
+        fadeLeading.frame = NSRect(x: 0, y: 0, width: fadeWidth, height: bounds.height)
+        fadeTrailing.frame = NSRect(x: max(0, scrollView.frame.width - fadeWidth), y: 0,
+                                     width: fadeWidth, height: bounds.height)
+        fadeLeading.isHidden = visible.minX <= 0.5
+        fadeTrailing.isHidden = visible.maxX >= contentWidth - 0.5
+    }
+
+    @objc private func addTapped() { onAddCallback?() }
+
+    /// Lists every chip NOT fully inside the current scroll viewport and
+    /// selects whichever one is chosen -- the "still reachable, not merely
+    /// scrollable" half of the overflow affordance. Reuses `bar.selectChip`,
+    /// the SAME path a direct chip click takes, so picking a hidden tab here
+    /// re-renders selection and scrolls it into view exactly like clicking
+    /// any visible chip would (`scrollSelectedChipIntoView`, unchanged).
+    @objc private func overflowTapped() {
+        let hidden = hiddenChips
+        guard !hidden.isEmpty else { return }
+        let menu = NSMenu()
+        for chip in hidden {
+            let item = menu.addItem(withTitle: ChatTargetCaption.nativeLabel(chip.item.displayTitle),
+                                    action: #selector(overflowItemSelected(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = chip.item.id
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height), in: overflowButton)
+    }
+
+    @objc private func overflowItemSelected(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? Int else { return }
+        bar.selectChip(id)
+    }
+
+#if DEBUG
+    /// Test-only geometry probes (mirrors `ChatTabStrip.moveAvailableForTesting`'s
+    /// convention): exercise the real private add-button/overflow-button/
+    /// scroll-view frames without widening their access for production code.
+    var addButtonFrameForTesting: NSRect { addButton.frame }
+    var addButtonHiddenForTesting: Bool { addButton.isHidden }
+    var overflowButtonFrameForTesting: NSRect { overflowButton.frame }
+    var overflowButtonHiddenForTesting: Bool { overflowButton.isHidden }
+    var scrollViewFrameForTesting: NSRect { scrollView.frame }
+#endif
+}
+
+/// A one-directional edge fade (the toolbar background fading to
+/// transparent) showing "there is more content this way" while the chip
+/// strip is scrolled. Click-through by construction (`hitTest` always
+/// returns nil) -- it is a purely visual overlay that can sit on top of the
+/// leading/trailing chip, and must never steal that chip's click.
+private final class ChatTabEdgeFadeView: NSView {
+    private let gradient = CAGradientLayer()
+
+    init(leading: Bool) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        gradient.colors = [NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor,
+                           NSColor.windowBackgroundColor.withAlphaComponent(0).cgColor]
+        gradient.startPoint = leading ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 1, y: 0.5)
+        gradient.endPoint = leading ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0, y: 0.5)
+        layer?.addSublayer(gradient)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var isFlipped: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        gradient.frame = bounds
     }
 }
 
@@ -127,14 +471,12 @@ final class ChatTabBarView: NSStackView {
 
     private var onSelectCallback: ((Int) -> Void)?
     private var onCloseCallback: ((Int) -> Void)?
-    private var onAddCallback: (() -> Void)?
     private var closableCheck: (ChatTabStrip.Item) -> Bool = { _ in false }
     private var onMoveCallback: ((String, Int, Int?) -> Void)?
     private var onMoveToOtherPaneCallback: ((Int) -> Void)?
     private var moveActionCheck: (Int, Int) -> (() -> Void)? = { _, _ in nil }
 
     private let dropIndicator = ChatTabDropIndicatorView()
-    private var addButton: NSButton?
     private var style: ToolbarChromeStyle = .glass
     private var dark = false
     // Both exist from init (never conditionally allocated/deallocated on a
@@ -214,17 +556,19 @@ final class ChatTabBarView: NSStackView {
 
     var hasMoveToOtherPane: Bool { onMoveToOtherPaneCallback != nil }
 
+    /// Note: no `onAdd` parameter -- the "+" button lives on the owning
+    /// `ChatTabBarContainerView` now, not inside this stack view, so this
+    /// class has no add-button concern at all (see that type's doc comment).
     func apply(items: [ChatTabStrip.Item], selected: Int, paneKey: String, accent: NSColor,
                style: ToolbarChromeStyle, dark: Bool, canStartDrag: Bool,
                onSelect: @escaping (Int) -> Void, onClose: @escaping (Int) -> Void,
-               onAdd: @escaping () -> Void, closable: @escaping (ChatTabStrip.Item) -> Bool,
+               closable: @escaping (ChatTabStrip.Item) -> Bool,
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?,
                hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
                hoverScope: String = "") {
         onSelectCallback = onSelect
         onCloseCallback = onClose
-        onAddCallback = onAdd
         closableCheck = closable
         onMoveCallback = onMove
         onMoveToOtherPaneCallback = onMoveToOtherPane
@@ -324,9 +668,6 @@ final class ChatTabBarView: NSStackView {
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.chipHeight).isActive = true
         }
-        let plus = makeAddButton()
-        addButton = plus
-        addArrangedSubview(plus)
         // Keep the indicator above every freshly-added arranged subview.
         dropIndicator.removeFromSuperview()
         addSubview(dropIndicator)
@@ -353,25 +694,15 @@ final class ChatTabBarView: NSStackView {
         hairline.layoutHairline(in: bounds)
     }
 
-    private func makeAddButton() -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: "plus", accessibilityDescription: "New chat tab")
-                                ?? NSImage(), target: self, action: #selector(addTapped))
-        button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.toolTip = "New chat tab"
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        button.heightAnchor.constraint(equalToConstant: Self.chipHeight).isActive = true
-        return button
-    }
-
-    @objc private func addTapped() { onAddCallback?() }
-
     func chipView(for id: Int) -> ChatTabChipView? {
         arrangedSubviews.compactMap { $0 as? ChatTabChipView }.first { $0.item.id == id }
     }
 
-    private var chipViews: [ChatTabChipView] { arrangedSubviews.compactMap { $0 as? ChatTabChipView } }
+    /// `fileprivate`, not `private` -- `ChatTabBarContainerView` (same file)
+    /// reads this every `reflow()` to measure natural widths, apply the
+    /// `ChatTabWidthPlan` result, and find which chips are scrolled out of
+    /// view for the overflow menu.
+    fileprivate var chipViews: [ChatTabChipView] { arrangedSubviews.compactMap { $0 as? ChatTabChipView } }
 
     // MARK: actions chips call into (the bar always has the LATEST closures)
 
@@ -503,6 +834,17 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     /// window level the menu itself uses.
     private var menuOpen = false
 
+    /// The chip's owning container's width allocation (ChatTabBarLayout.swift's
+    /// `ChatTabWidthPlan`), applied by `applyPlannedWidth`. Starts inactive
+    /// so `measureNaturalWidth` -- called BEFORE a plan exists for this
+    /// layout pass -- measures the chip's true, unconstrained intrinsic
+    /// width rather than whatever width a previous pass imposed.
+    private lazy var exactWidthConstraint: NSLayoutConstraint = {
+        let constraint = widthAnchor.constraint(equalToConstant: 0)
+        constraint.priority = .required
+        return constraint
+    }()
+
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
          canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle) {
         self.item = item
@@ -536,6 +878,28 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// This chip's own natural (title-driven) width under its `<= 240` cap,
+    /// with any previously-imposed exact width TEMPORARILY deactivated first
+    /// so a prior layout pass's compression can never skew this
+    /// measurement -- `ChatTabBarContainerView.reflow()` calls this for
+    /// every chip before computing a fresh `ChatTabWidthPlan`.
+    func measureNaturalWidth() -> CGFloat {
+        let wasActive = exactWidthConstraint.isActive
+        if wasActive { exactWidthConstraint.isActive = false }
+        let width = fittingSize.width
+        if wasActive { exactWidthConstraint.isActive = true }
+        return width
+    }
+
+    /// Applies one chip's width from a `ChatTabWidthPlan.Result` -- the
+    /// container's reflow always calls this for every chip, whether the
+    /// plan fit (natural width, unchanged), compressed, or hit the overflow
+    /// floor, so a chip's rendered width always matches the current plan.
+    func applyPlannedWidth(_ width: CGFloat) {
+        exactWidthConstraint.constant = max(0, width)
+        exactWidthConstraint.isActive = true
+    }
 
     /// Repaints selection IN PLACE -- fill, border, and the underline accent
     /// bar -- without touching the chip's identity or subview tree. Callable

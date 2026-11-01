@@ -20,7 +20,7 @@ final class ChatTabHoverCardHostedTests: XCTestCase {
                                 modelLabel: "Fixture model 5.1")], selected: 0,
                   paneKey: "fixture-hover", accent: .controlAccentColor, style: .glass,
                   dark: false, canStartDrag: false, onSelect: onSelect, onClose: { _ in },
-                  onAdd: {}, closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
+                  closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                   moveAction: { _, _ in nil }, hoverSnapshot: provider, hoverScope: hoverScope)
         bar.frame = NSRect(x: 0, y: 0, width: 300, height: 40)
         let window = NSWindow(contentRect: bar.frame, styleMask: [.borderless],
@@ -126,7 +126,7 @@ final class ChatTabHoverCardHostedTests: XCTestCase {
             bar.apply(items: bar.items, selected: bar.selectedID, paneKey: bar.paneKey,
                       accent: .controlAccentColor, style: .glass, dark: false,
                       canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
-                      onAdd: {}, closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
+                      closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                       moveAction: { _, _ in nil }, hoverSnapshot: provider, hoverScope: scope)
         }
         apply(scope: "project-a")
@@ -148,7 +148,7 @@ final class ChatTabHoverCardHostedTests: XCTestCase {
         bar.apply(items: [file], selected: 0, paneKey: bar.paneKey,
                   accent: .controlAccentColor, style: .glass, dark: false,
                   canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
-                  onAdd: {}, closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
+                  closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                   moveAction: { _, _ in nil }, hoverSnapshot: { _ in self.snapshot() })
         let chip = try XCTUnwrap(bar.chipView(for: 0))
         XCTAssertEqual(chip.toolTip, "docs/readme.md")
@@ -188,7 +188,7 @@ final class ChatTabHoverCardHostedTests: XCTestCase {
         bar.apply(items: bar.items, selected: bar.selectedID, paneKey: bar.paneKey,
                   accent: .controlAccentColor, style: .glass, dark: false,
                   canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
-                  onAdd: {}, closable: { _ in true }, onMove: { _, _, _ in }, onMoveToOtherPane: nil,
+                  closable: { _ in true }, onMove: { _, _, _ in }, onMoveToOtherPane: nil,
                   moveAction: { _, offset in offset == -1 ? {} : nil }, hoverSnapshot: provider,
                   hoverScope: hoverScope)
     }

@@ -117,7 +117,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
         let items = sampleChatItems()
         func applyGlass() {
             bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: .glass,
-                      dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                      dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                       closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                       moveAction: { _, _ in nil })
         }
@@ -134,14 +134,14 @@ final class ToolbarChromeStyleTests: XCTestCase {
         let bar = ChatTabBarView()
         let items = sampleChatItems()
         bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: .glass,
-                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                   closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                   moveAction: { _, _ in nil })
         guard let glassChip = bar.chipView(for: 0) else {
             return XCTFail("chip 0 should exist after the glass apply()")
         }
         bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: .underline,
-                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                   closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                   moveAction: { _, _ in nil })
         guard let underlineChip = bar.chipView(for: 0) else {
@@ -163,7 +163,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
         let items = sampleChatItems()
         func apply(selected: Int) {
             bar.apply(items: items, selected: selected, paneKey: "p", accent: .systemBlue, style: .glass,
-                      dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                      dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                       closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                       moveAction: { _, _ in nil })
         }
@@ -182,7 +182,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
         let bar = ChatTabBarView()
         let items = sampleChatItems()
         bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: .glass,
-                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                   closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                   moveAction: { _, _ in nil })
         guard let pressedChip = bar.chipView(for: 0) else {
@@ -191,7 +191,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
         assertRenderedGeometry(bar, style: .glass)
         bar.chipPressBegan() // simulates mouseDown on a chip -- a press is now in flight
         bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: .underline,
-                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                  dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                   closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil,
                   moveAction: { _, _ in nil })
         XCTAssertTrue(bar.chipView(for: 0) === pressedChip,
@@ -288,7 +288,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
             let bar = ChatTabBarView(), items = sampleChatItems()
             func apply(_ style: ToolbarChromeStyle) {
                 bar.apply(items: items, selected: 0, paneKey: "p", accent: .systemBlue, style: style,
-                    dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                    dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                     closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
             }
             apply(initial)
@@ -341,7 +341,7 @@ final class ToolbarChromeStyleTests: XCTestCase {
         let bar = ChatTabBarView(), items = sampleChatItems()
         func apply(_ style: ToolbarChromeStyle, selected: Int) {
             bar.apply(items: items, selected: selected, paneKey: "p", accent: .systemBlue, style: style,
-                dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+                dark: false, canStartDrag: false, onSelect: { _ in }, onClose: { _ in },
                 closable: { _ in true }, onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
         }
         apply(.glass, selected: 0)

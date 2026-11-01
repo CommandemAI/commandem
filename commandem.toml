@@ -25372,4 +25372,81 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 bounded source unit complete after root independent source review: exact retired Approvals row removal matches current16-widget registry; only own reference hash and reviewed identity count/digest changed. Baseline fragmentRED/Inboxhealthy, exact tuple-retention proof, authored/fresh-dist checks, site74+16+8/package/freshness and focused7PASS0FAIL1explicit browserSKIP remain accepted. Root authorizes normal commit of exactly four paths; no installer, browser/native/paid/full-Go, rebase/land/push by this lane. This closes source repair only; root fresh rebase after lowpri, final site/full-Go qualification and land remain pending. Original SOURCE_READY evidence retained."
     at = "2026-10-30T15:25:17Z"
+[[mission]]
+  id = "m-29ef607a"
+  design = "docs/design-chat-tab-fit.md"
+  title = "Fit chat tabs to the pane and keep add and overflow controls reachable"
+  status = "now"
+  note = "Tabfit focused 249-method source cohort passed; all earlier negatives remain. Normal checkpoint R2 through explicit-SDK xcrun Git closed exit 1 / 317.312s, source exact and group ESRCH. Genuine nested vendor macro compile is healthy: 157 CodeEditSourceEditor compile lines, zero original macro errors. Hook cohort FAILED 117 methods / one assertion, only unchanged AgentCopyGuardTests.testNoHardcodedAgentCopy rejecting inherited Snapshot fixture literal Claude Opus 5.5. Canonical ChatAgentPrefs.label caption and contradictory fade comment are now corrected; matching guard GREEN and ordinary commit R3 remain PENDING. No commit/full qualification/delivery claim. m-7d0a5ec5 / t-cb45fe99 stays NEXT/pending after tabfit; no SDK wrapper or test source adoption."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-d0f04c99"
+    title = "Confirm unchanged pure allocation and mounted fit/add controls RED then GREEN"
+    done = true
+    state = "done"
+
+  [[mission.task]]
+    id = "t-8c3e5b42"
+    title = "Verify shrinking, selected visibility, count/menu parity and edge fades in both chrome styles"
+    done = false
+    state = "pending"
+
+  [[mission.task]]
+    id = "t-2d908ae2"
+    title = "Qualify current-source full Go, full Swift, Release, docs and snapshots/live capture"
+    done = false
+    state = "pending"
+
+  [[mission.task]]
+    id = "t-a8dd4c35"
+    title = "Land through the ordinary qualification API, verify normal install and push without relaunch"
+    done = false
+    state = "pending"
+
+  [[mission.comment]]
+    text = "2026-11-01 source handoff repair is in progress. Preserved pure-plan-red-swiftpm/RAW.log records 14 tests and 3 failures; the earlier direct swiftc probe failed to import XCTest and is an invalid instrument, not layout evidence. Source review also found the undefined addButtonReservedWidth member, missing overflow count, inverted fade direction and no selected reveal on resize. Candidate changes are not yet qualified; focused GREEN is queued/UNRUN, all broader qualification and normal delivery are pending."
+    at = "2026-11-01T04:47:51.014208Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 measured update: PURE_PLAN_ACTUAL.json preserves literal RED native1/14methods/3assertions and GREEN native0/14methods/0assertions, unchanged test SHA dcadcdb67cd7ec71b5c8f2bc4916306346b90f0bc9e1032fd5e83383ad030db9. First AppKit run built331.06s and executed8 methods/2 failures: 20-point add containment and missing count; resize and actual hosted + controls PASS, so resize remains unconvicted/no production fix. Hardened9-method RED is running with non-key/main off-screen window, correctglass34 height, explicit5 IDs and fade checks; outcome PENDING. All4 tasks remain pending because mounted correction, full qualification and delivery are not complete."
+    at = "2026-11-01T04:56:42.192784Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 failed candidate focused attempt retained verbatim: appkit-green-r1 PROCESS/RESULT record literal exit1,53.657s,natural/joined/originalgroupESRCH,no signals/timeouts,source unchanged. RAW reports246 methods/16 assertions/4 failed methods: resize1 plus3 legacy ChatTabClickRouting methods15; expected selection callbacks absent and two closes observed. Tiny-width/count/fade methods PASS individually, not a cohort/gate PASS. Earlier initial and hardened resize PASS remain retained; cause UNKNOWN and no pre-existing/flake/production conviction is claimed. Root stopped broader qualification and land pending fix/matching controls. All4 Mission tasks remain pending; no install/push or delivery."
+    at = "2026-11-01T05:04:11.516804Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 instrument negative preserved: interaction-opposed-arm-a literal1/16.154s/naturaljoin/PGESRCH/sourceunchanged,18methods22assertions. Preregistered new close healthy-control criterion FAIL because mounted production path also defeats it; old remove-sync B NOTRUN. At container1200x34 and320x34 scrollframe/viewport are0x0 with document.y=-34; direct chip leading/close hit targets are correct, mountedHOST hits container forboth and callbackdelivery strands. Originalfixture add-outsideclip calibration PASS is limited. Root prepares independentadd healthy-control amendment then one-line autoresizing-mask opposed control. Manual-frame vsAutoLayout remains HYPOTHESIS; no productionfix/fullgates/land/install/delivery. All prior negatives and initial resizePASS remain retained."
+    at = "2026-11-01T05:10:01.981369Z"
+  [[mission.comment]]
+    text = "2026-11-01 focused-source taskt-d0f04c99 complete only: appkit-green-r2 native0/52.079s/249tests0fail0unexpected (corrects earlier247), naturaljoinedPGESRCH/noerrors/signals/sourceexact. Matched resize-opposed-red-r2 native1/32.603s/9methods1assertion/manualscrollPASS; identicaltestbytes andonlyAppKitsourcechanged. Post-layout geometry reveal movesnarroworigin151 tocontainselectedx318width96 in263viewport; manualscrollremainsorigin0/selected4/no callbacks aftersamewidthreflow. A2/B independent verdict remains SAMPLE_ONLY; alloriginalnegatives/initialresizePASS retained. Pre-spawn0755logparentobserverfailure isINVALID_PRESPAWN/nochild/literalmessageNOT_RECORDED; recoveryretained. Other3taskspending: both-stylebehavior/visualbreadth, frozenunionfullGo/fullSwift/Release/docs/snapshots andnormaldelivery. No fullsuite/installedsuccessclaim."
+    at = "2026-11-01T05:28:19.432997Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 launcher-only conviction and cancelleddependency retained: sameSDKROOT-absentparentenv/cwd/aliascontrol givesusrbinGitshimCLT,directXcodeGitUNSET,explicitxcrun--sdkmacosxgitXCODE; all3literal0/naturaljoin/ESRCH/noerrors/signals. Installedprecommit4.6 script/system path inheritsparentenv, noSDKinjectionfound; historicalwholeparentenv andWHYshimdefaultCLT remainUNKNOWN. Directwarm3genuinehookclosed0/267.711s onunchangedwrapperbutdidNOTdeliverCLTtreatment, so itcannotbegradedasSDKsourceRED/GREEN. SDKcandidateR3 wouldpreserveinjectedCLTbycallerpresencecontract andwasCANCELLED; neveradoptedSwiftpm/source/tests, noSDKdependencyMission. InitialnormaltabfitcommitvendorMacroRED retained. Root-approved explicitSDKgit submission ordinarynestedGREEN stillPENDING. Systemicmetadata-only followup m-7d0a5ec5/t-cb45fe99 NEXTaftertabfit requiresowncausalRED/GREEN+stderrdisclosure andmustnotoverridelegitimateSDKwithoutconviction. No implementation/fullgate/install/deliveryclaim."
+    at = "2026-11-01T05:57:45.337932Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 R2 is an honest failed normal checkpoint, not a commit: literal 1 / 317.312s / natural join / PG ESRCH / no errors or signals / source exact. Explicit xcrun --sdk macosx Git submission proves the real nested vendor macro boundary healthy (157 Compiling CodeEditSourceEditor lines, zero prior unavailable macro errors). The focused hook cohort FAILED 117 methods / one assertion, only unchanged AgentCopyGuardTests.testNoHardcodedAgentCopy rejecting inherited Snapshot.swift:6821 literal Claude Opus 5.5. Root correction uses ChatAgentPrefs.label(\"claude\") plus unchanged suffix and fixes contradictory fade prose; guard bytes unchanged. Matching guard GREEN and next normal checkpoint are PENDING. Preserve R1 macro failure, R2 failed raw, all earlier controls and the current source correction; no full gate, source commit, install or delivery PASS. Existing task states and systemic m-7d0a5ec5 NEXT / t-cb45fe99 pending unchanged."
+    at = "2026-11-01T06:09:44.636809Z"
+
+[[mission]]
+  id = "m-7d0a5ec5"
+  design = "docs/design-chat-tab-fit.md"
+  title = "Explain Git shim SDK selection and safely disclose inherited Swift hook SDK mismatches"
+  status = "next"
+  note = "Owner-deferred systemic follow-up AFTER tabfit: actual same-parentenv/cwd/alias SDK control shows /usr/bin/git shim childCLT, directXcodeGit childUNSET, explicitxcrun--sdkmacosxgit childXCODE whilexcode-selectfullXcode. Installedprecommit script/system route inherits parentenv, no ownSDKinjection found. WHYshimselectsCLT andhistoricalwholehookparentenv remainUNKNOWN. Strict caller-wins SDKwrapperR3 wouldpreserveinjectedbadCLT, so coordinatorCANCELLEDthat sourceunit; noSwiftpm/source/test changes adopted andnoSDKMissioncreated. Convictshimlookupwhy, then design safeSwift-hook handling+stderrdisclosure with ownRED/GREEN, preserving legitimate callerSDK includingempty unless separatelyconvicted. No implementationuntilowneraftertabfit."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-cb45fe99"
+    title = "Convict why the Git shim selects CLT SDK, then qualify safe inherited-SDK handling and stderr disclosure with own RED/GREEN without overriding legitimate caller choices"
+    done = false
+    state = "pending"
+
+  [[mission.comment]]
+    text = "2026-11-01 terminal cancelleddependency fact: unchangedwarm3genuinehook actual0/267.711s, realvendorcompilehealthy+35smokePASS, sourceexact/naturaljoinedPGESRCH/noerrors/signals. CLTtreatmentNOTdelivered, so noSDKsourceRED/GREEN inferred. SDKsourceunitfullyCANCELLED; Swiftpm/source/testsneveradopted, cleanwarm3releasednormally. This systemicMission remainsNEXTaftertabfit/onlytaskPENDING/noimplementation. RoottabfitordinarycommitR2explicitSDKGit nestedGREEN stillPENDING."
+    at = "2026-11-01T05:58:04.940801Z"
+
 # <<< commandem roadmap <<<

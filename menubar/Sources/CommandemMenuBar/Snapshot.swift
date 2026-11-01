@@ -6806,6 +6806,35 @@ enum Snapshot {
             UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey)
         }
         ThemeStore.verificationOverride = priorToolbarTheme
+
+        // 59j: the fit/compress/overflow fix (owner screenshot 2026-10-31)
+        // -- the EXACT five-tab shape that ran off the edge: a long Claude
+        // caption, two identically-titled "Codex Sol" tabs, a long local
+        // model path, and a long Antigravity caption, at a width narrow
+        // enough that even floor-width chips don't all fit. Expect: every
+        // chip at (or above, for the selected one) its floor width, an
+        // overflow chevron before the "+" button, and edge fades (the
+        // first tab is selected/scrolled fully into view, so only the
+        // trailing edge should fade here), and "+" fully visible, never
+        // clipped.
+        let overflowItems: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "\(ChatAgentPrefs.label("claude")) Opus 5.5", agent: "claude", busy: false),
+            .init(id: 1, title: "Codex Sol", agent: "codex", busy: false),
+            .init(id: 2, title: "Codex Sol", agent: "codex", busy: false),
+            .init(id: 3, title: "Local qwen3-coder:30b", agent: "local", busy: false),
+            .init(id: 4, title: "Antigravity Default", agent: "antigravity", busy: false),
+        ]
+        trace("59j-chat-tab-strip-overflow")
+        shot("59j-chat-tab-strip-overflow", into: dir, size: CGSize(width: 420, height: 48)) {
+            ChatTabStrip(items: overflowItems, selected: 0,
+                         onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+        }
+        trace("59k-chat-tab-strip-overflow-last-selected")
+        shot("59k-chat-tab-strip-overflow-last-selected", into: dir, size: CGSize(width: 420, height: 48)) {
+            ChatTabStrip(items: overflowItems, selected: 4,
+                         onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+        }
+
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
