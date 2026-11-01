@@ -24,7 +24,7 @@ final class ChatHistoryViewportTests: XCTestCase {
             protectedIDs: protected)
     }
 
-    func testQualifiedCoverageKeepsAllVisibleRowsAndOneBelow() throws {
+    func testQualifiedCoverageAllowsDirectionalTrailingEviction() throws {
         let evidence = try snapshot().evidence
         XCTAssertEqual(evidence.anchorID, id(40))
         XCTAssertEqual(evidence.visibleIDs, Set((40..<75).map(id)))
@@ -37,8 +37,10 @@ final class ChatHistoryViewportTests: XCTestCase {
         let selected = try HistoryReadingWindow.select(ordered: entries, direction: .older,
             evidence: evidence, currentToken: evidence.token,
             hasUnloadedBefore: false, hasUnloadedAfter: false).get()
-        XCTAssertEqual(selected.ids, (16..<76).map(id),
-                       "24 older plus36 coverage rows; the other16 fetched rows stay cached.")
+        XCTAssertEqual(selected.ids, (0..<60).map(id),
+                       "Directional navigation retains the exact anchor while trailing visible rows stay cached.")
+        XCTAssertEqual(selected.anchorID, id(40))
+        XCTAssertEqual(selected.ids.count, HistoryReadingWindow.maximumPaintedRows)
     }
 
     func testProtectedSpanRefusesThroughActualSelector() throws {

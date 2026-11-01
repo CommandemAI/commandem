@@ -31,6 +31,9 @@ struct HistoryReadingWindow {
         // Native caller has measured every painted component and qualified
         // viewport coverage. A pure helper cannot manufacture this proof.
         let coverageComplete: Bool
+        // Present only after the exact renderer installation is validated.
+        // Legacy geometry evidence keeps strict source-order validation.
+        var sourceProjection: TranscriptDoc.SourceProjection? = nil
     }
 
     enum Direction { case older, newer }
@@ -83,6 +86,34 @@ struct HistoryReadingWindow {
             return .failure(.invalidCurrent)
         }
         let currentSet = Set(current)
+        let geometryIndex: [UUID: Int]
+        let visibleMembers: Set<UUID>
+        if let projection = evidence.sourceProjection {
+            let painted = projection.orderedPaintedRepresentativeIDs
+            guard projection.allSourceIDs == current,
+                  !painted.isEmpty, Set(painted).count == painted.count,
+                  Set(painted).isSubset(of: currentSet),
+                  evidence.visibleIDs.isSubset(of: Set(painted)) else {
+                return .failure(.invalidEvidence)
+            }
+            let paintedIndex = Dictionary(uniqueKeysWithValues:
+                painted.enumerated().map { ($0.element, $0.offset) })
+            var mapped: [UUID: Int] = [:]
+            var seen = Set<UUID>()
+            for id in current {
+                guard let representative = projection.representativeID(forSource: id),
+                      let position = paintedIndex[representative] else {
+                    return .failure(.invalidEvidence)
+                }
+                mapped[id] = position
+                if evidence.visibleIDs.contains(representative) { seen.insert(id) }
+            }
+            geometryIndex = mapped
+            visibleMembers = seen
+        } else {
+            geometryIndex = index
+            visibleMembers = evidence.visibleIDs
+        }
         guard evidence.visibleIDs.contains(evidence.anchorID),
               currentSet.contains(evidence.anchorID) else { return .failure(.anchorMissing) }
         let above = evidence.provenAboveViewport
@@ -94,15 +125,19 @@ struct HistoryReadingWindow {
               above.isDisjoint(with: below),
               above.isDisjoint(with: evidence.visibleIDs),
               below.isDisjoint(with: evidence.visibleIDs) else { return .failure(.invalidEvidence) }
-        let visibleIndices = evidence.visibleIDs.compactMap { index[$0] }
+        let visibleIndices = evidence.visibleIDs.compactMap { geometryIndex[$0] }
         guard let firstVisible = visibleIndices.min(), let lastVisible = visibleIndices.max(),
-              above.allSatisfy({ index[$0]! < firstVisible }),
-              below.allSatisfy({ index[$0]! > lastVisible }) else { return .failure(.invalidEvidence) }
+              above.allSatisfy({ geometryIndex[$0]! < firstVisible }),
+              below.allSatisfy({ geometryIndex[$0]! > lastVisible }) else { return .failure(.invalidEvidence) }
 
         // An unmeasured row is pinned, never classified as below by !visible.
-        // Only a fresh, scoped geometric proof permits trimming a current row.
-        let unknown = currentSet.subtracting(above.union(below))
-        let required = protected.union(unknown)
+        // Renderer-proven aliases of a visible block are measured too. During
+        // directional navigation, measured trailing coverage may leave the
+        // bounded window; the exact anchor and explicit selection/find pins
+        // remain. Reverse navigation reloads the evicted side under the same
+        // rules. Unknown rows never become evictable merely to make progress.
+        let unknown = currentSet.subtracting(above.union(below).union(visibleMembers))
+        let required = evidence.protectedIDs.union(unknown).union([evidence.anchorID])
         let requiredIndices = required.compactMap { index[$0] }
         guard var low = requiredIndices.min(), var high = requiredIndices.max() else {
             return .failure(.anchorMissing)

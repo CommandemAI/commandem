@@ -91,6 +91,9 @@ final class ChatHistoryPaging {
     @ObservationIgnored private var runContinuous = false
     @ObservationIgnored private var everInstalledOrRetired = false
     @ObservationIgnored private var initialHandoffToken: Window.Token?
+    #if DEBUG
+    @ObservationIgnored private(set) var responseQualificationForTesting = "notAttempted"
+    #endif
     // Bounded diagnostic seam for source controls, never a product UI signal.
     @ObservationIgnored private(set) var lastEvictionForControls: EvictionAudit?
     @ObservationIgnored private let freshScope: @MainActor () -> Store.Scope?
@@ -313,6 +316,9 @@ final class ChatHistoryPaging {
         let input = HistoryPageFetch.Input(executable: executable, request: request,
                                           representation: representation, limit: Window.step)
         let intentRun = runEpoch
+        #if DEBUG
+        responseQualificationForTesting = "started"
+        #endif
         let id = UUID(); taskID = id
         let reader = read
         task = Task { [weak self] in
@@ -441,6 +447,46 @@ final class ChatHistoryPaging {
         // A real native style Oracle failure can occur while this read is
         // blocked. Its late success/cancellation cannot adopt or clear failure.
         guard !didFailRestore else { publish(status: .restoreFailed); return }
+        #if DEBUG
+        // Pass through each original predicate at its original short-circuit
+        // position. No repeated scope/native measurement or extra layout.
+        func recordResponse(_ phase: String, viewport: Viewport? = nil) {
+            responseQualificationForTesting = [
+                "phase=\(phase)", "batchPub=\(batch.token.publication)",
+                "requestPub=\(token.publication)", "batchInteraction=\(batch.token.interaction)",
+                "requestInteraction=\(token.interaction)", "browsing=\(batch.browsing)",
+                "batchCount=\(batch.windowIDs.count)",
+                "viewportCount=\(viewport?.window.currentIDs.count ?? -1)",
+                "viewportIDsEqual=\(viewport.map { ($0.window.currentIDs == batch.windowIDs).description } ?? "notAttempted")"
+            ].joined(separator: " ")
+        }
+        func responseAllows(_ condition: Bool, _ phase: String, viewport: Viewport? = nil) -> Bool {
+            if !condition { recordResponse(phase, viewport: viewport) }
+            return condition
+        }
+        func responseViewport() -> Viewport? {
+            let value = freshViewport() // exactly the original single invocation
+            if value == nil { recordResponse("freshViewportMissing") }
+            return value
+        }
+        guard responseAllows(!Task.isCancelled, "taskCancelled"),
+              responseAllows(!fetched.originCancelled, "fetchedOriginCancelled"),
+              responseAllows(batch.token.presentation == token.presentation, "batchPresentationChanged"),
+              responseAllows(batch.token.publication == token.publication, "batchPublicationChanged"),
+              responseAllows(batch.browsing, "browsingEnded"),
+              responseAllows(fetched.input.executable == executable, "executableChanged"),
+              responseAllows(fetched.input.representation == representation, "representationChanged"),
+              responseAllows(store.inFlight == request, "inFlightChanged"),
+              responseAllows(currentScope == request.scope, "requestScopeChanged"),
+              let viewport = responseViewport(),
+              responseAllows(viewport.window.token == token, "viewportTokenChanged", viewport: viewport),
+              responseAllows(qualified(viewport), "viewportQualificationRejected", viewport: viewport) else {
+            _ = store.fail(request, currentScope: currentScope,
+                           reason: "The reading position changed; request older history again.")
+            publish(status: .viewportRequired); return
+        }
+        recordResponse("accepted", viewport: viewport)
+        #else
         guard !Task.isCancelled, !fetched.originCancelled,
               batch.token.presentation == token.presentation,
               batch.token.publication == token.publication, batch.browsing,
@@ -453,6 +499,7 @@ final class ChatHistoryPaging {
                            reason: "The reading position changed; request older history again.")
             publish(status: .viewportRequired); return
         }
+        #endif
         let oldRun = orderedRun()
         var derived = Set<UUID>()
         var proofRefusal: HistoryOrderedEviction.Rejection?
