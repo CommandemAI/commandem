@@ -36,6 +36,7 @@ data class ChatEvent (
     val costUsd: Double? = null,
 
     val diff: String? = null,
+    val earlierSteps: Long? = null,
     val elevated: Boolean? = null,
 
     @SerialName("elevated_note")
@@ -149,6 +150,8 @@ data class ChatEvent (
     @SerialName("source_id")
     val sourceID: String? = null,
 
+    val stepCount: Long? = null,
+
     @SerialName("stop_reason")
     val stopReason: String? = null,
 
@@ -238,6 +241,7 @@ data class Limit (
 
 @Serializable
 data class Row (
+    val earlierSteps: Long? = null,
     val event: String? = null,
 
     @SerialName("file_path")
@@ -262,6 +266,7 @@ data class Row (
     @SerialName("source_id")
     val sourceID: String? = null,
 
+    val stepCount: Long? = null,
     val text: String? = null,
     val tool: String? = null,
 

@@ -6,6 +6,8 @@ import { StalenessLabel } from "../components/StalenessLabel";
 import { formatAge } from "../format/labels";
 import {
   appendStreamingDelta as reduceAppendDelta,
+  applyStreamingActivity,
+  finishStreamingRequest,
   finalizeAssistantMessage as reduceFinalize,
   type LiveChatMessage,
 } from "../state/chatReducer";
@@ -164,6 +166,8 @@ function ChatTranscript(props: {
   const [lastSendKey, setLastSendKey] = useState<string | null>(null);
   const streamingTextRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
+  const requestCounterRef = useRef(0);
+  const activeRequestRef = useRef<string | null>(null);
   const canDispatch = deviceScope === "dispatch";
 
   useEffect(() => {
@@ -187,16 +191,25 @@ function ChatTranscript(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, project, initialSession, isNew]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => {
+    activeRequestRef.current = null;
+    abortRef.current?.abort();
+  }, []);
 
-  function appendStreamingDelta(text: string) {
+  function appendStreamingDelta(text: string, requestID: string) {
     streamingTextRef.current += text;
-    setMessages((prev) => reduceAppendDelta(prev, streamingTextRef.current));
+    const accumulated = streamingTextRef.current;
+    setMessages((prev) => reduceAppendDelta(prev, accumulated, requestID));
   }
 
-  function finalizeAssistantMessage(text: string) {
+  function finalizeAssistantMessage(text: string, requestID: string) {
     streamingTextRef.current = "";
-    setMessages((prev) => reduceFinalize(prev, text));
+    setMessages((prev) => reduceFinalize(prev, text, requestID));
+  }
+
+  function finishRequest(requestID: string) {
+    if (activeRequestRef.current === requestID) activeRequestRef.current = null;
+    setMessages((prev) => finishStreamingRequest(prev, requestID));
   }
 
   async function send(text: string, key?: string) {
@@ -211,22 +224,31 @@ function ChatTranscript(props: {
     setError(null);
     setSending(true);
     setDraft("");
-    setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    const requestID = String(++requestCounterRef.current);
+    activeRequestRef.current = requestID;
+    streamingTextRef.current = "";
+    setMessages((prev) => [...prev, { role: "user", text: trimmed, clientRequest: requestID }]);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       await api.streamChat(
         { project, resume: resumeId, message: trimmed, idempotency_key: idempotencyKey },
         (event) => {
+          if (activeRequestRef.current !== requestID) return;
           const kind = typeof event.event === "string" ? event.event : "";
           switch (kind) {
+            case "thinking":
+            case "tool":
+            case "tool_result":
+              setMessages((prev) => applyStreamingActivity(prev, event, requestID));
+              break;
             case "delta":
-              if (typeof event.text === "string") appendStreamingDelta(event.text);
+              if (typeof event.text === "string") appendStreamingDelta(event.text, requestID);
               break;
             case "message":
             case "assistant":
               if (event.role === "assistant" && typeof event.text === "string") {
-                finalizeAssistantMessage(event.text);
+                finalizeAssistantMessage(event.text, requestID);
               }
               break;
             case "session":
@@ -239,7 +261,11 @@ function ChatTranscript(props: {
                 if (isNew) navigate({ screen: "chat", project, session: event.session_id });
               }
               break;
+            case "result":
+              finishRequest(requestID);
+              break;
             case "error":
+              finishRequest(requestID);
               setError(typeof event.message === "string" ? event.message : "The agent reported an error.");
               break;
             default:
@@ -256,8 +282,12 @@ function ChatTranscript(props: {
         setError(err instanceof ApiError ? err.message : "Lost the connection mid-turn.");
       }
     } finally {
-      setSending(false);
-      abortRef.current = null;
+      const ownsLatestRequest = activeRequestRef.current === requestID || activeRequestRef.current === null;
+      finishRequest(requestID); // EOF/network failure is terminal too.
+      if (ownsLatestRequest) {
+        setSending(false);
+        abortRef.current = null;
+      }
     }
   }
 

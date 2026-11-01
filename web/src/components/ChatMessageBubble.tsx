@@ -1,6 +1,7 @@
 import React from "react";
-import type { ChatMessage } from "../api/types";
+import type { ChatMessage, ChatMessageDetail } from "../api/types";
 import { parseOptionsBlock, stripOptionsBlock } from "../format/options";
+import { groupChatActivity } from "../format/chatActivity";
 import { Markdown } from "./Markdown";
 import { OptionChips } from "./OptionChips";
 
@@ -35,16 +36,34 @@ export function ChatMessageBubble(props: {
           Show full message
         </button>
       )}
+      {(message.earlierSteps ?? 0) > 0 && (
+        <div className="chat-detail chat-earlier-steps">{message.earlierSteps} earlier steps not shown</div>
+      )}
       {!!message.details?.length && (
         <div className="chat-details">
-          {message.details.map((d, i) => (
-            <details key={i} className={`chat-detail ${d.failed ? "chat-detail-failed" : ""}`}>
-              <summary>{d.title || (d.kind === "thinking" ? "Thinking" : "Tool call")}</summary>
-              {d.text && <pre className="md-code">{d.text}</pre>}
-              {d.output && <pre className="md-code">{d.output}</pre>}
-              {d.filePath && <div className="chat-detail-path">{d.filePath}</div>}
-            </details>
-          ))}
+          {groupChatActivity(message.details).map((group) => {
+            const key = group.sourceIndexes[0];
+            const failed = group.details.some((d) => d.failed);
+            const className = `chat-detail ${failed ? "chat-detail-failed" : ""}`;
+            if (group.kind === "reasoning" && group.allEmpty) {
+              return <div key={key} className="chat-detail chat-reasoning-empty">
+                {group.steps} reasoning step{group.steps === 1 ? "" : "s"} (Reasoning text unavailable)
+              </div>;
+            }
+            if (group.kind === "reasoning" && !group.expandable) {
+              return <div key={key} className={className}><ActivityContent detail={group.details[0]} /></div>;
+            }
+            const label = group.kind === "tools" ? `${group.steps} steps`
+              : group.kind === "reasoning" ? `${group.steps} reasoning steps`
+              : group.details[0].title || "Tool call";
+            return <details key={key} className={className}>
+              <summary>{group.kind === "tools" && <span aria-hidden="true">⚙ </span>}{label}{failed && group.kind !== "detail" ? " · failed" : ""}</summary>
+              {group.details.map((detail, i) => <div key={group.sourceIndexes[i]} className="chat-activity-member">
+                {group.kind === "tools" && detail.title && <div className="chat-activity-title">{detail.title}</div>}
+                <ActivityContent detail={detail} />
+              </div>)}
+            </details>;
+          })}
         </div>
       )}
       {parsedOptions && onSendOption && (
@@ -52,4 +71,16 @@ export function ChatMessageBubble(props: {
       )}
     </div>
   );
+}
+
+
+function ActivityContent({ detail }: { detail: ChatMessageDetail }): React.ReactElement {
+  const steps = Math.max(1, detail.stepCount ?? 1);
+  return <>
+    {detail.text && <pre className="md-code">{detail.text}</pre>}
+    {detail.kind === "thinking" && !detail.text.trim() &&
+      <span className="chat-reasoning-empty">{steps} reasoning step{steps === 1 ? "" : "s"} (Reasoning text unavailable)</span>}
+    {detail.output && <pre className="md-code">{detail.output}</pre>}
+    {detail.filePath && <div className="chat-detail-path">{detail.filePath}</div>}
+  </>;
 }

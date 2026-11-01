@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -20,12 +21,14 @@ type History struct {
 	Truncated bool
 }
 type HistoryMessage struct {
-	Role, Text string
-	Details    []HistoryDetail
+	Role, Text   string
+	Details      []HistoryDetail
+	EarlierSteps int // Logical content steps omitted from this message's bounded display.
 }
 type HistoryDetail struct {
 	Kind, CorrelationID, Title, Text, Output, FilePath string
 	Failed                                             bool
+	StepCount                                          int // Zero is the legacy single step; positive values count unreadable reasoning records.
 }
 
 const historyBytes = 8 * 1024 * 1024
@@ -120,7 +123,38 @@ func readHistory(r io.Reader) (History, error) {
 	var h History
 	var responses, events []HistoryMessage
 	var pending []HistoryDetail
+	pendingContent, pendingEmpty, pendingEarlier := 0, 0, 0
+	emptyIndex := -1
 	toolIndex := map[string]int{}
+	rebindTools := func() {
+		toolIndex = map[string]int{}
+		for index, detail := range pending {
+			if detail.Kind == "tool" {
+				toolIndex[detail.CorrelationID] = index
+			}
+		}
+	}
+	appendContent := func(detail HistoryDetail) {
+		pending = append(pending, detail)
+		pendingContent++
+		if pendingContent > historyRows {
+			// The optional quiet counter is not content and consumes no slot.
+			oldest := 0
+			for pending[oldest].Kind == "thinking" && pending[oldest].Text == "" {
+				oldest++
+			}
+			pending = slices.Delete(pending, oldest, oldest+1)
+			if emptyIndex > oldest {
+				emptyIndex--
+			}
+			pendingContent--
+			pendingEarlier++
+			h.Truncated = true
+		}
+		// Slice eviction moves positions. Rebuild from exact retained calls;
+		// duplicate IDs bind the newest retained call, never a shifted row.
+		rebindTools()
+	}
 	capDetail := func(text string) string {
 		runes := []rune(text)
 		if len(runes) > historyTextRunes {
@@ -129,7 +163,7 @@ func readHistory(r io.Reader) (History, error) {
 		}
 		return text
 	}
-	appendRow := func(rows *[]HistoryMessage, role, text string, details []HistoryDetail) {
+	appendRow := func(rows *[]HistoryMessage, role, text string, details []HistoryDetail, earlierSteps int) {
 		if (role != "user" && role != "assistant") ||
 			(strings.TrimSpace(text) == "" && len(details) == 0) {
 			return
@@ -139,7 +173,7 @@ func readHistory(r io.Reader) (History, error) {
 			text = string(runes[:historyTextRunes]) + "\n[Message truncated for display]"
 			h.Truncated = true
 		}
-		*rows = append(*rows, HistoryMessage{Role: role, Text: text, Details: details})
+		*rows = append(*rows, HistoryMessage{Role: role, Text: text, Details: details, EarlierSteps: earlierSteps})
 		if len(*rows) > historyRows {
 			copy(*rows, (*rows)[1:])
 			*rows = (*rows)[:historyRows]
@@ -183,27 +217,35 @@ func readHistory(r io.Reader) (History, error) {
 		if line.Type == "response_item" && p.Type == "reasoning" {
 			var parts []string
 			for _, item := range p.Summary {
-				if strings.TrimSpace(item.Text) != "" {
+				// Match the paged history reader: deduplicate exact parts only
+				// within this record, never equal thoughts in distinct records.
+				if strings.TrimSpace(item.Text) != "" && !slices.Contains(parts, item.Text) {
 					parts = append(parts, item.Text)
 				}
 			}
-			if text := capDetail(strings.Join(parts, "\n")); text != "" {
-				pending = append(pending, HistoryDetail{Kind: "thinking", Title: "Thinking", Text: text})
+			text := capDetail(strings.Join(parts, "\n"))
+			if text == "" {
+				// Count unreadable records without retaining opaque bytes or
+				// allowing them to displace content-bearing calls/summaries.
+				pendingEmpty++
+				if emptyIndex < 0 {
+					emptyIndex = len(pending)
+					pending = append(pending, HistoryDetail{Kind: "thinking", Title: "Thinking"})
+				}
+				if pendingEmpty > 1 {
+					pending[emptyIndex].StepCount = pendingEmpty
+				}
+			} else {
+				appendContent(HistoryDetail{Kind: "thinking", Title: "Thinking", Text: text})
 			}
 		} else if line.Type == "response_item" && p.Type == "custom_tool_call" {
-			if len(pending) < historyRows {
-				id := p.CallID
-				if id == "" {
-					id = p.ID
-				}
-				toolIndex[id] = len(pending)
-				pending = append(pending, HistoryDetail{
-					Kind: "tool", CorrelationID: id, Title: p.Name,
-					Text: capDetail(p.Input),
-				})
+			id := p.CallID
+			if id == "" {
+				id = p.ID
 			}
+			appendContent(HistoryDetail{Kind: "tool", CorrelationID: id, Title: p.Name, Text: capDetail(p.Input)})
 		} else if line.Type == "response_item" && p.Type == "custom_tool_call_output" {
-			if index, ok := toolIndex[p.CallID]; ok && index < len(pending) {
+			if index, ok := toolIndex[p.CallID]; ok && index < len(pending) && pending[index].Kind == "tool" && pending[index].CorrelationID == p.CallID {
 				pending[index].Output = capDetail(codexOutputText(p.Output))
 			}
 		} else if line.Type == "response_item" && p.Type == "message" {
@@ -214,18 +256,21 @@ func readHistory(r io.Reader) (History, error) {
 				}
 			}
 			details := []HistoryDetail(nil)
+			earlierSteps := 0
 			if p.Role == "assistant" {
 				details = append(details, pending...)
+				earlierSteps = pendingEarlier
 				pending = nil
+				pendingContent, pendingEmpty, pendingEarlier, emptyIndex = 0, 0, 0, -1
 				toolIndex = map[string]int{}
 			}
-			appendRow(&responses, p.Role, strings.Join(parts, "\n"), details)
+			appendRow(&responses, p.Role, strings.Join(parts, "\n"), details, earlierSteps)
 		} else if line.Type == "event_msg" {
 			if p.Type == "user_message" {
-				appendRow(&events, "user", p.Message, nil)
+				appendRow(&events, "user", p.Message, nil, 0)
 			}
 			if p.Type == "agent_message" {
-				appendRow(&events, "assistant", p.Message, nil)
+				appendRow(&events, "assistant", p.Message, nil, 0)
 			}
 		}
 	}

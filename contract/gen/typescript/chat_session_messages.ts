@@ -15,10 +15,12 @@ export interface CommandemApiSessionV1 {
           filePath?: string;
           kind: string;
           output?: string;
+          stepCount?: number;
           text: string;
           title: string;
           [k: string]: unknown;
         }[];
+        earlierSteps?: number;
         role: string;
         text: string;
         ts?: string;

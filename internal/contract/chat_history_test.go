@@ -51,18 +51,38 @@ func TestHistoryPageSchemaPreservesTypedRowsAndMetadata(t *testing.T) {
 	rows := properties["rows"].(map[string]any)
 	row := rows["items"].(map[string]any)
 	rowProperties := row["properties"].(map[string]any)
-	if len(rowProperties) != 15 || rowProperties["source_id"].(map[string]any)["type"] != "string" ||
+	if len(rowProperties) != 17 || rowProperties["source_id"].(map[string]any)["type"] != "string" ||
 		rowProperties["history_partial"].(map[string]any)["type"] != "boolean" {
 		t.Fatal("schema lost the typed historical display subset")
 	}
 	if _, recursive := rowProperties["history_page"]; recursive {
 		t.Fatal("history row recursively contains a history page")
 	}
+	for _, name := range []string{"stepCount", "earlierSteps"} {
+		property, ok := rowProperties[name].(map[string]any)
+		if !ok || property["type"] != "integer" {
+			t.Fatalf("optional %s count is not an integer", name)
+		}
+		if required, ok := row["required"].([]any); ok {
+			for _, field := range required {
+				if field == name {
+					t.Fatalf("legacy history rows now require %s", name)
+				}
+			}
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		rows []chathistorywire.HistoryRow
 	}{
 		{"empty-page-array", []chathistorywire.HistoryRow{}},
+		{"counted-reasoning-and-omission", []chathistorywire.HistoryRow{
+			{Event: "history_activity", Role: "assistant", Historical: true,
+				SourceID: "counter", RecordRevision: "fixture-v1", HistoryPartial: true,
+				HistoryActivityKind: "thinking", StepCount: 120},
+			{Event: "message", Role: "assistant", Text: "Synthetic answer", Historical: true,
+				SourceID: "answer", RecordRevision: "fixture-v1", EarlierSteps: 17},
+		}},
 		{"message-and-activity", []chathistorywire.HistoryRow{
 			{Event: "message", Role: "user", Text: "synthetic", Historical: true,
 				SourceID: "source-1", RecordRevision: "revision-1", MessageBodyTruncated: true},

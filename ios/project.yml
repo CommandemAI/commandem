@@ -22,6 +22,8 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - path: ../contract/fixtures/transcript_presentation/v1.json
+        buildPhase: resources
     dependencies:
       - package: CommandemMenuBar
         product: PlanningSyncContract
