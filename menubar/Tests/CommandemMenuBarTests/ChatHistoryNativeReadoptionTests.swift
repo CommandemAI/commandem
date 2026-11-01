@@ -33,6 +33,7 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
         @ObservedObject var pulse: Pulse
         let messages: [CommandemChat.ChatMessage]
         let viewport: ChatHistoryViewport
+        let presentation: UUID?
         let installs: Installs
         var body: some View {
             let revision = pulse.revision
@@ -40,6 +41,7 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
                 TranscriptDocView(messages: messages, fontSizeName: "100",
                     fontDesignName: "System", newMarker: nil,
                     onToggleFold: nil, historyViewport: viewport, historyPublication: 0,
+                    historyPresentation: presentation,
                     onInstalledHistoryDocument: { values, marker, fold in
                         _ = revision // force an ordinary update; NOT part of docKey
                         installs.count += 1
@@ -72,7 +74,8 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
                               backing: .buffered, defer: false)
             window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
             hosting.rootView = AnyView(Root(pulse: pulse, messages: messages,
-                viewport: viewport, installs: installs).defaultAppStorage(defaults))
+                viewport: viewport, presentation: viewport.currentToken?.presentation,
+                installs: installs).defaultAppStorage(defaults))
         }
         func attach() { window.contentView = hosting; window.setIsVisible(true); hosting.layoutSubtreeIfNeeded() }
         func detach() { window.contentView = nil }
