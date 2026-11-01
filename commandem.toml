@@ -24561,6 +24561,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-f00ed524"
     title = "Skip the native mailbox baseline only for an unset trace arm; preserve explicit 0/1 execution and invalid-value failure"
+    done = true
 
   [[mission.comment]]
     text = "2026-11-01 headroom t-6add3ea8 delivered at Q d8bc1dc8f24473ccb77c80eced2045348b6219e6. The passive advisory source is removed unconditionally; limitResume, quotaHold, modelCapacity and the Weekly composer indicator are unchanged. The four-method RED run had one intended absence failure and three healthy passes. Matching cohorts of 11 and 49 methods then passed. The ordinary full native suite completed with 5394 passes, 134 skips and no failures across 5528 methods; no comparison was used. Standard renders prove layout, not a mounted headroom treatment, physical input or a live provider. Normal installation and the ordinary full-Go push passed independent review. Canonical make verify-install exit 2 remains the separately accepted stale-primary-package residual. FINAL: /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-headroom-notice-removal-20261101/FINAL.json SHAff2af4b7dfdfb8068ff3b13249f6caf562f269408bf1dbcf03862ceb3f6645e9."
@@ -24573,6 +24574,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Adopt existing task t-f00ed524 from protected commit 448 for the nil-only mailbox test hygiene change. Fresh controls on current d8bc reproduce unset trace as native exit 1 (6.24s), then the same unset arm skips with native exit 0 (15.99s), while explicit trace=0 executes the real storage assertions and passes (10.66s). Only the nil guard changes. Historical trace=1 proof remains historical; no fresh invalid-value or trace=1 execution is claimed. Evidence: codex-composer-recall-20261101/mailbox-hygiene-current-r1/FOCUSED_CONTROLS_GRADE.json. Task remains OPEN pending current final qualification and delivery; no earlier hook exemption is inferred."
     at = "2026-11-01T18:06:18.804961Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 mailbox t-f00ed524 source/artifact follow-through FINAL at Q ff9c7748e4afd3f570974a6624103579183567e9. Only absent trace skips the native mailbox baseline; explicit-value and invalid-value guards/storage assertions stay unchanged. Fresh untreated unset native1 is retained; matching unset native0 SKIP executes no storage body, explicit trace0 body PASS is separate. Ordinary full native completed 5528 methods: 5394 PASS, 134 SKIP, 0 FAIL. No fresh trace1/invalid-value execution, UI render, physical interaction, or t32 cause claim. Actual qualification/delivery/push and any canonical nonzero residual disposition are scoped to the reviewed FINAL, not a waiver of original negatives. FINAL: /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-composer-recall-20261101/mailbox-hygiene-current-r1/FINAL.json SHA2e299afb4644cd3405f7165ea517e317a7a33b3b09581c03e303fca4da8ccde8. This completes only t-f00ed524; other tasks/Mission state remain unchanged."
+    at = "2026-11-01T19:25:02.212163Z"
 
 [[mission]]
   id = "m-8c7fd3cd"
