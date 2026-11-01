@@ -259,24 +259,8 @@ swift-test-full: menubar-test
 # installed CLI's version disagrees with git describe. Run AFTER
 # `make install && ./menubar/build.sh release install`.
 verify-install: verify-architectures
-	@app=/Applications/Commandem.app/Contents/MacOS/Commandem; \
-	pkg=menubar/.build/Commandem.app/Contents/MacOS/Commandem; \
-	[ -f "$$app" ] || { echo "verify-install: no installed app at $$app"; exit 1; }; \
-	[ -f "$$pkg" ] || { echo "verify-install: no packaged build at $$pkg (run ./menubar/build.sh release install)"; exit 1; }; \
-	cmp -s "$$app" "$$pkg" && echo "app: installed executable matches the packaged build" \
-		|| { echo "verify-install: installed app differs from the packaged build (stale install?)"; exit 1; }; \
-	codesign --verify --deep --strict /Applications/Commandem.app \
-		&& echo "app: deep/strict codesign verification passed" \
-		|| { echo "verify-install: codesign verification FAILED"; exit 1; }; \
-	sig=$$(codesign -dvv /Applications/Commandem.app 2>&1); \
-	case "$$sig" in *"Signature=adhoc"*) echo "verify-install: app is ad-hoc signed; TCC grants will break after rebuilds"; exit 1;; \
-	*) echo "app: persistent certificate-backed signature present";; esac; \
-	app_req=$$(codesign -d -r- /Applications/Commandem.app 2>&1 | sed -n 's/^designated => //p'); \
-	pkg_req=$$(codesign -d -r- menubar/.build/Commandem.app 2>&1 | sed -n 's/^designated => //p'); \
-	[ -n "$$app_req" ] && [ "$$app_req" = "$$pkg_req" ] \
-		&& echo "app: installed and packaged designated requirements match" \
-		|| { echo "verify-install: installed signing requirement differs from packaged build"; exit 1; }; \
-	want=$$(git describe --tags --dirty --always); \
+	python3 scripts/verify-app-producer.py --repo "$(CURDIR)" --installed-app /Applications/Commandem.app
+	@want=$$(git describe --tags --dirty --always); \
 	got=$$($(GOBINDIR)/commandem version 2>/dev/null | head -1); \
 	echo "cli: installed reports '$$got' (tree is $$want)"; \
 	case "$$got" in *"$$want"*) echo "cli: installed version matches the tree";; \
