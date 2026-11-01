@@ -25599,4 +25599,59 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-38d6a1f2"
     title = "Allow Up recall while busy without rewinding the active turn"
     done = true
+[[mission]]
+  id = "m-2a1770f2"
+  title = "Design relevant contextual menus across macOS surfaces"
+  status = "now"
+  note = "Owner requested relevant contextual menus and transcript background/font controls. Original immutable 57b0 source inventory and hierarchy are in docs/design-context-menus.md (approved original SHA ccc91904). On 2026-11-01 owner approved: \"Approve with per-project/per-chat appearance overrides too. approve with everything!\" Full approval includes new features/schemas. Exact additive global defaults and typed sparse overlay schema/default/migration are documented before implementation. Deliver separately qualified U1 existing-capability menus/shared action descriptors/Appearance (All Chats), U2 global font family/line spacing/code wrap/distinct transcript density, U3 typed stable-identity scoped overlays with app-default bypass and isolated reset. Actual native-menu capture t-7d670e64 stays OPEN: existing route authorized, no opened menu witness obtained. Approval is proven by owner message; runtime UX/parity/AX/installed equivalence and delivery remain unverified."
+  issue = 0
+design = "docs/design-context-menus.md"
+
+[[mission.task]]
+id = "t-7d670e61"
+title = "Inventory source menus, inherited defaults and preference ownership with explicit capture limits"
+done = true
+
+[[mission.task]]
+id = "t-7d670e62"
+title = "Owner reviews and approves the per-surface context-menu design"
+done = true
+
+[[mission.task]]
+id = "t-7d670e63"
+title = "Implement only subsequently approved small menu and preference units"
+done = false
+
+[[mission.task]]
+id = "t-7d670e64"
+title = "Capture actual native context menus through an existing supported route when a no-build menu witness is available"
+done = false
+
+[[mission.comment]]
+text = "2026-11-01 source-only design draft ready for owner review: inventory on immutable 57b0 covers custom SwiftUI/AppKit/deferred/Dock/vendor menu declarations and explicit inherited-menu gaps; docs/design-context-menus.md proposes relevant per-surface actions and existing global preference reuse, with new family/spacing/wrap/scope features distinguished. No menu pixels observed: existing-route screenshots remain authorized, but no available no-build route demonstrated opening and including detached menus. Two unchanged existing synthetic Quick Actions/theme-picker component renders are included with SHA provenance as related UI references only; they do not close the native context-menu capture gap. No build, test, source implementation, commit, land, install or relaunch performed. Owner approval and implementation remain OPEN; static/source draft does not claim runtime behavior or release qualification."
+at = "2026-11-01T14:45:43Z"
+
+[[mission.task]]
+id = "t-7d670e65"
+title = "U1: expose supported existing-capability menus across surfaces through shared action descriptors; keep Appearance (All Chats); qualify and land separately"
+done = false
+
+[[mission.task]]
+id = "t-7d670e66"
+title = "U2: implement approved global font family, line spacing, code wrap and distinct transcript density with native/SwiftUI parity; qualify and land separately"
+done = false
+
+[[mission.task]]
+id = "t-7d670e67"
+title = "U3: prove stable typed scope identity and implement sparse project/chat overlays, app-default bypass and isolated reset; qualify and land separately"
+done = false
+
+[[mission.comment]]
+text = "2026-11-01 owner approval recorded from the exact owner message; pre-approval DESIGN_READY.json remains historical. Approved original design/TOML retained externally with SHA proof; additive global keys, defaults, validation, migration and sparse typed overlay inheritance/bypass/reset documented before implementation. U1/U2/U3 tasks added as separate qualified lands. Existing-route capture remains authorized but t-7d670e64 is OPEN; no opened native menu captured and no runtime/build/AX/installed-source or delivery claim. Documentation-only update; no product code, owner preferences, app action, build, tests, commit, land or install performed by this author."
+at = "2026-11-01T15:13:53Z"
+
+[[mission.comment]]
+text = "2026-11-01 source-only design correction before delivery: the approved standard line-spacing target remains2pt, but the active native paragraph factory does not set the unused helper's2pt value. Removed the unsupported claim that current native spacing is already2pt; no schema/default/ownerapproval changed. ExistingAPI production attribute/glyph baseline fixtures are prepared and UNRUN; native/SwiftUI parity and any intentional default normalization remain U2 qualification obligations. No product or owner preference change."
+at = "2026-11-01T17:00:51.982353Z"
+
 # <<< commandem roadmap <<<
