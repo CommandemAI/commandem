@@ -64,6 +64,12 @@ struct ComposerField: NSViewRepresentable {
     // still leave a cross-pane move reading the destination's STALE
     // persisted draft (set up to 400ms stale) rather than what was just typed.
     var onFlushPersist: (() -> Void)? = nil
+    // Existing owner routes only. Scope is the memory-only recall owner binding;
+    // it retires an already-open menu when provider/account/session changes.
+    var contextMenuScopeKey: String = ""
+    var onAttachImage: (() -> Void)? = nil
+    var onOpenQuickActions: (() -> Void)? = nil
+    var onDiscoverRecipes: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -86,6 +92,7 @@ struct ComposerField: NSViewRepresentable {
         tv.placeholderString = placeholder
         tv.font = .systemFont(ofSize: NSFont.systemFontSize)
         tv.isRichText = false
+        tv.isEditable = isEnabled
         tv.drawsBackground = false
         tv.allowsUndo = true
         tv.textContainerInset = NSSize(width: 4, height: 5)
@@ -139,11 +146,16 @@ struct ComposerField: NSViewRepresentable {
                 coordinator.onFlushPersist?()
             }
         }
+        context.coordinator.refreshContextMenu(tv, scopeKey: contextMenuScopeKey,
+            attachImage: onAttachImage, quickActions: onOpenQuickActions, discoverRecipes: onDiscoverRecipes)
         return scroll
     }
 
     static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
-        (nsView.documentView as? ComposerTextView)?.invalidateFocusPublication()
+        if let editor = nsView.documentView as? ComposerTextView {
+            coordinator.retireContextMenu(editor)
+            editor.invalidateFocusPublication()
+        }
         if let key = coordinator.registeredKey, let token = coordinator.registrationToken {
             ComposerFlushRegistry.unregister(namespace: key, token: token)
         }
@@ -237,6 +249,9 @@ struct ComposerField: NSViewRepresentable {
                 coordinator.onFlushPersist?()
             }
         }
+        // Refresh callbacks even when draft bytes/geometry are unchanged.
+        context.coordinator.refreshContextMenu(tv, scopeKey: contextMenuScopeKey,
+            attachImage: onAttachImage, quickActions: onOpenQuickActions, discoverRecipes: onDiscoverRecipes)
         // Auto-focus on a focusKey change (project switch / first appearance):
         // clicking a project lands the caret in the composer, VS Code-style.
         // Deferred so the window/first-responder chain settles. The key is
@@ -370,6 +385,8 @@ struct ComposerField: NSViewRepresentable {
         var onManualClear: (() -> Void)?
         var allowsMirroredTransfer = false
         var mirrorScopeIsCoherent = true
+        private var contextMenuRetired = false
+        private var contextMenuOwner = ""
         private var syncItem: DispatchWorkItem?
         var hasPendingNativeSync: Bool { syncItem != nil }
         init(text: Binding<String>) {
@@ -386,6 +403,60 @@ struct ComposerField: NSViewRepresentable {
             // String equality treats canonically equivalent Unicode as equal;
             // transfer must retain the actual native draft bytes as inspected.
             if !text.wrappedValue.utf8.elementsEqual(tv.string.utf8) { text.wrappedValue = tv.string }
+        }
+
+        // No menu-time IO: these closures read only the current native host
+        // and coordinator. The existing registry performs mirror preflight only
+        // after selection; standalone editors use the same local flush routine.
+        func refreshContextMenu(_ tv: ComposerTextView, scopeKey: String,
+                                attachImage: (() -> Void)?, quickActions: (() -> Void)?,
+                                discoverRecipes: (() -> Void)?) {
+            guard !contextMenuRetired else { return }
+            contextMenuOwner = scopeKey
+            let scope = ComposerContextMenu.Scope(namespace: registeredKey,
+                registration: registrationToken, owner: scopeKey)
+            tv.configureContextMenu(scope: scope, attachImage: attachImage,
+                quickActions: quickActions, discoverRecipes: discoverRecipes,
+                admission: { [weak self, weak tv] in
+                    guard let self, let tv, self.contextMenuScopeMatches(scope) else {
+                        return "This composer is no longer active."
+                    }
+                    guard self.mirrorScopeIsCoherent else {
+                        return "The draft belongs to a different composer scope."
+                    }
+                    guard tv.window != nil else { return "This composer is no longer mounted." }
+                    guard tv.isEditable else { return "The composer is currently disabled." }
+                    guard !tv.hasMarkedText() else { return "Finish text composition before using this action." }
+                    return nil
+                }, prepare: { [weak self, weak tv] in
+                    guard let self, let tv, self.contextMenuScopeMatches(scope),
+                          self.mirrorScopeIsCoherent, tv.window != nil,
+                          tv.isEditable, !tv.hasMarkedText() else { return false }
+                    if let namespace = scope.namespace {
+                        guard ComposerFlushRegistry.flushIfMounted(namespace) else { return false }
+                    } else {
+                        self.flush(tv)
+                        self.onFlushPersist?()
+                    }
+                    return self.contextMenuScopeMatches(scope) && self.mirrorScopeIsCoherent
+                        && tv.window != nil && tv.isEditable && !tv.hasMarkedText()
+                }, finishEdit: { [weak self, weak tv] in
+                    guard let self, let tv, self.contextMenuScopeMatches(scope),
+                          self.mirrorScopeIsCoherent, tv.window != nil,
+                          tv.isEditable, !tv.hasMarkedText() else { return }
+                    self.flush(tv)
+                    self.onFlushPersist?()
+                })
+        }
+
+        private func contextMenuScopeMatches(_ scope: ComposerContextMenu.Scope) -> Bool {
+            !contextMenuRetired && registeredKey == scope.namespace
+                && registrationToken == scope.registration && contextMenuOwner == scope.owner
+        }
+
+        func retireContextMenu(_ tv: ComposerTextView) {
+            contextMenuRetired = true
+            tv.retireContextMenu()
         }
 
         // Cache the project's git-tracked files (for @-mentions), loaded once
@@ -647,6 +718,139 @@ final class ComposerTextView: NSTextView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         scheduleFocusPublication()
+    }
+
+    private var composerMenuScope: ComposerContextMenu.Scope?
+    private var composerMenuRevision: UInt64 = 0
+    private var composerMenuRetired = false
+    private var composerMenuAdmission: (() -> String?)?
+    private var composerMenuPrepare: (() -> Bool)?
+    private var composerMenuFinishEdit: (() -> Void)?
+    private var menuAttachImage: (() -> Void)?
+    private var menuQuickActions: (() -> Void)?
+    private var menuDiscoverRecipes: (() -> Void)?
+
+    // Preserve adapter handler ownership: NSMenuItem.target is weak, and the
+    // shared adapter retains its target in representedObject. The marker owns
+    // that previous object while letting a reused native menu remove only ours.
+    private final class ComposerMenuOwnership {
+        let previous: Any?
+        init(_ previous: Any?) { self.previous = previous }
+    }
+
+    func configureContextMenu(scope: ComposerContextMenu.Scope,
+                              attachImage: (() -> Void)?, quickActions: (() -> Void)?,
+                              discoverRecipes: (() -> Void)?,
+                              admission: @escaping () -> String?, prepare: @escaping () -> Bool,
+                              finishEdit: @escaping () -> Void) {
+        guard !composerMenuRetired else { return }
+        if composerMenuScope != scope { composerMenuRevision &+= 1 }
+        composerMenuScope = scope
+        menuAttachImage = attachImage
+        menuQuickActions = quickActions
+        menuDiscoverRecipes = discoverRecipes
+        composerMenuAdmission = admission
+        composerMenuPrepare = prepare
+        composerMenuFinishEdit = finishEdit
+    }
+
+    func retireContextMenu() {
+        composerMenuRetired = true
+        composerMenuRevision &+= 1
+        composerMenuAdmission = nil
+        composerMenuPrepare = nil
+        composerMenuFinishEdit = nil
+        menuAttachImage = nil
+        menuQuickActions = nil
+        menuDiscoverRecipes = nil
+    }
+
+    private var composerMenuSnapshot: ComposerContextMenu.Snapshot {
+        let reason: String?
+        if composerMenuRetired || composerMenuAdmission == nil {
+            reason = "This composer is no longer active."
+        } else {
+            reason = composerMenuAdmission?()
+        }
+        return .init(unavailableReason: reason, hasText: !string.isEmpty, isRecalling: isRecalling,
+                     canAttachImage: menuAttachImage != nil, canOpenQuickActions: menuQuickActions != nil,
+                     canDiscoverRecipes: menuDiscoverRecipes != nil,
+                     canRecallPrevious: onRecall != nil, canRecallNext: onRecallForward != nil,
+                     canCancelRecall: onRecallCancel != nil)
+    }
+
+    #if DEBUG
+    /// Bounded test instrument: native superclass path on the actual mounted
+    /// composer. Never used by a product action or shipped in Release.
+    func nativeMenuForContextMenuDiagnostic(_ event: NSEvent) -> NSMenu? {
+        super.menu(for: event)
+    }
+    #endif
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let native = super.menu(for: event) ?? NSMenu()
+        for item in native.items where item.representedObject is ComposerMenuOwnership {
+            native.removeItem(item)
+        }
+        let revision = composerMenuRevision
+        var entries = ComposerContextMenu.entries(snapshot: composerMenuSnapshot) { [weak self] action in
+            guard let self, self.composerMenuRevision == revision else { return }
+            _ = self.performContextMenuAction(action)
+        }
+        // Some macOS native menus already provide this responder command.
+        // Preserve that row rather than showing the same operation twice.
+        if nativeContainsPlainPaste(native) {
+            entries.removeAll { entry in
+                if case .action(let descriptor) = entry { return descriptor.id == .pastePlainText }
+                return false
+            }
+        }
+        while let first = entries.first, case .separator = first { entries.removeFirst() }
+        let nativeCount = native.items.count
+        if nativeCount > 0, native.items.last?.isSeparatorItem != true { native.addItem(.separator()) }
+        ContextMenuPresentation.append(entries, to: native)
+        for item in native.items.dropFirst(nativeCount) {
+            item.representedObject = ComposerMenuOwnership(item.representedObject)
+        }
+        return native
+    }
+
+    private func nativeContainsPlainPaste(_ menu: NSMenu) -> Bool {
+        menu.items.contains { item in
+            item.action == #selector(NSTextView.pasteAsPlainText(_:))
+                || item.submenu.map(nativeContainsPlainPaste) == true
+        }
+    }
+
+    @discardableResult
+    func performContextMenuAction(_ action: ComposerContextMenu.Action) -> Bool {
+        guard !composerMenuRetired, composerMenuAdmission?() == nil,
+              composerMenuPrepare != nil else { return false }
+        let admitted = ComposerContextMenu.entries(snapshot: composerMenuSnapshot, dispatch: { _ in }).contains { entry in
+            if case .action(let descriptor) = entry { return descriptor.id == action && descriptor.isEnabled }
+            return false
+        }
+        guard admitted, composerMenuPrepare?() == true else { return false }
+        switch action {
+        case .pastePlainText:
+            pasteAsPlainText(nil)
+            composerMenuFinishEdit?()
+        case .attachImage: menuAttachImage?()
+        case .quickActions: menuQuickActions?()
+        case .discoverRecipes: menuDiscoverRecipes?()
+        case .recallPrevious: onRecall?()
+        case .recallNext: onRecallForward?()
+        case .cancelRecall: onRecallCancel?()
+        case .clearDraftText:
+            // insertText uses native undo and textDidChange, which owns the
+            // canonical manual-clear hook. The full range is UTF-16, not
+            // grapheme count. Attachment state is never read or mutated here.
+            breakUndoCoalescing()
+            insertText("", replacementRange: NSRange(location: 0, length: (string as NSString).length))
+            undoManager?.setActionName("Clear Draft Text")
+            composerMenuFinishEdit?()
+        }
+        return true
     }
 
     var onSend: (() -> Void)?
