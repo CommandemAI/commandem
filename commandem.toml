@@ -19132,6 +19132,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-30 delivered inactive values at 0c269d56c25d273ba9f0b0a660e3838a2741bd4d. Ordinary candidate full native exit0:5437 tests,134 skips,0 failures; exact eight animation methods all PASS. Back-to-back unmodified B4b full native exit1:5399 tests,134 skips,20 assertions incl same8 plus NestedScrollGuard. Loads B24.8628->9.9868 and Q12.27->10.52 on16cores; pair raw evidence orchestration/evidence/codex-chat-recovery-consumer-20261029/swift-inactive-schema-implementation-r1/final-fixture-recovery-full-cohort-r1. Earlier isolated72/72PASS retained. t-32ca8987 remains OPEN: cause UNKNOWN/load or order, no quarantine/no extra run; quiet confirmation opportunistic only below35pct/core. Full Go0/658.5945s,docs0,current Release0/319.71s,00k render0 and exact guard11PASS. ONE normal Appworker exit0 footer/429s installed fullQ0c,132bundle entries match clean producer,persistent codesign+architecture+DEBUGabsence+owner/guides/index independentlyPASS9298757a. API kqueue TypeError1 and compatibility watcher missed-exit1 retained verbatim; no NOTE_EXIT claim. Coordinator approved endpoint recovery; ONLY exact18fd lease released after artifact proof. No reinstall/relaunch. make verify-install retains OLD primary package mismatch exit2, no repair. Adoption/capture remain OFF and parent live-turn tasks OPEN; only t-80247506 completed."
     at = "2026-10-30T18:41:11Z"
 
+  [[mission.comment]]
+    text = "2026-11-01 t-32ca8987 observation: isolated base and candidate runs both failed the same eight methods with the same 19 assertion records. Those failures remain recorded. The later headroom Q d8bc1dc8f24473ccb77c80eced2045348b6219e6 passed the ordinary unfiltered native suite in 579.9089s: 5528 methods, 5394 PASS, 134 SKIP, zero failures; all 49 required methods and all eight t32 methods passed. Full Go had closed before that run. Explicit native environment values are recorded; other inherited GUI values remain unattested. No comparator was invoked. This does not show that headroom removal fixed t32 or identify a stable environmental cause. Task t-32ca8987 remains OPEN and unquarantined. Evidence: codex-headroom-notice-removal-20261101/final-qualification-r1/full-swift/ROOT_GRADE.json SHA411a8658422de53848df31f27d04fc7bd275d9f2c999fb0dcb5e807fb07a9a1b and its retained raw/process references."
+    at = "2026-11-01T18:06:18.804961Z"
+
 [[mission]]
   id = "m-ad8c4e8e"
   title = "Refuse a chat resume whose session belongs to a different project"
@@ -24552,7 +24556,23 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-6add3ea8"
     title = "Remove the passive headroom chat notice unconditionally; retain actionable usage notices"
-    done = false
+    done = true
+
+  [[mission.task]]
+    id = "t-f00ed524"
+    title = "Skip the native mailbox baseline only for an unset trace arm; preserve explicit 0/1 execution and invalid-value failure"
+
+  [[mission.comment]]
+    text = "2026-11-01 headroom t-6add3ea8 delivered at Q d8bc1dc8f24473ccb77c80eced2045348b6219e6. The passive advisory source is removed unconditionally; limitResume, quotaHold, modelCapacity and the Weekly composer indicator are unchanged. The four-method RED run had one intended absence failure and three healthy passes. Matching cohorts of 11 and 49 methods then passed. The ordinary full native suite completed with 5394 passes, 134 skips and no failures across 5528 methods; no comparison was used. Standard renders prove layout, not a mounted headroom treatment, physical input or a live provider. Normal installation and the ordinary full-Go push passed independent review. Canonical make verify-install exit 2 remains the separately accepted stale-primary-package residual. FINAL: /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-headroom-notice-removal-20261101/FINAL.json SHAff2af4b7dfdfb8068ff3b13249f6caf562f269408bf1dbcf03862ceb3f6645e9."
+    at = "2026-11-01T18:06:18.804961Z"
+
+  [[mission.comment]]
+    text = "The earlier visibility work (974/R4) remains parked: accessibility evidence was partial, actual meter visibility was unknown, and captures were refused. Diagnostic process 74188 was archived and extracted. The later owner decision to remove the notice unconditionally supersedes the visibility condition; earlier invalid and negative results remain unchanged."
+    at = "2026-11-01T18:06:18.804961Z"
+
+  [[mission.comment]]
+    text = "Adopt existing task t-f00ed524 from protected commit 448 for the nil-only mailbox test hygiene change. Fresh controls on current d8bc reproduce unset trace as native exit 1 (6.24s), then the same unset arm skips with native exit 0 (15.99s), while explicit trace=0 executes the real storage assertions and passes (10.66s). Only the nil guard changes. Historical trace=1 proof remains historical; no fresh invalid-value or trace=1 execution is claimed. Evidence: codex-composer-recall-20261101/mailbox-hygiene-current-r1/FOCUSED_CONTROLS_GRADE.json. Task remains OPEN pending current final qualification and delivery; no earlier hook exemption is inferred."
+    at = "2026-11-01T18:06:18.804961Z"
 
 [[mission]]
   id = "m-8c7fd3cd"
@@ -25234,6 +25254,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2019f87d"
     title = "Preserve source-bound folded transcript anchors while paging older/newer within the 60-source/12000-cost reading window; require renderer-issued projection proof, mounted explicit older-page fetch and anchor restoration. Wheel trigger remains separately unqualified."
+    done = true
+
+  [[mission.task]]
+    id = "t-e72ac77e"
+    title = "Investigate TestExecuteSourceGitPointerRebind intermittent pointer-delivery absence; cause UNKNOWN. Preserve paging full-Go R2 failure, unchanged opposed pair PASS and explicitly authorized unchanged full-Go R3 PASS under codex-real-thinking-20261031."
+
+  [[mission.task]]
+    id = "t-18118480"
+    title = "Fix make verify-install to compare the installed App against its exact hook producer rather than a stale primary package; prove stale-primary/exact-producer opposed controls. Coordinator requested after four repeated residuals; no implementation in paging."
 
   [[mission.comment]]
     text = "2026-10-31 real-data follow-through: focused52/52 PASS after causal fold/native-link/divider repairs; original semantic RED, compile-only snapshot error, stale count failure and invalid scroll probes retained under orchestration/evidence/codex-real-thinking-20261031. Go exact-part dedup is preceding fb7187bd6. This is private implementation evidence, not App delivery or paging acceptance. Original screenshot histogram was not matched; fixture preserves an independently verified real kind sequence with surrogate text. Full Go/Swift, Release, docs and visual qualification follow on the committed union."
@@ -25246,6 +25275,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-01 paging follow-through, private and not delivered: exact renderer source-to-painted proof, directional 60-source/12000-cost window and reading-only captured-viewport reserve now pass 42 focused native controls. Actual ordered R12 trace convicted a retired 22-row/publication1 renderer writing after Latest reset/rendered 10 rows/publication0; captured presentation guards now reject before native connection/write. R14 all42 PASS, natural0/45.753s; fresh bottom actual10/proof/pub0/zero reserve, incoming stays pinned then Latest11/zero reserve, retired-other copy callback causes zero native/token mutation. R13 callback baseline stopped setup before treatment and is retained UNQUALIFIED, not a direct callback RED. One synthetic owned WindowServer capture passed native0/17.771s, opacity1,640x620 with private image review and exact anchor12 preserved. Frame-only resize control passes; original two-bounds B1 treatment and wheel/user-bottom-after-resize remain unqualified. Active Find/selected native span UI unqualified. Original negatives remain under codex-real-thinking-20261031; task t-2019f87d stays pending until final qualification/delivery. Source/doc commits, full gates and normal land/push follow."
     at = "2026-11-01T07:41:18Z"
+
+  [[mission.comment]]
+    text = "Close paging task t-2019f87d from the retained private 7a5 closeout. Paging was installed and pushed at 423cc4114e3a51557b023d9aa5df5fae669fdf8a: normal land closed with an exact worker exit notification, installed files matched the actual producer, and the ordinary full-Go push passed independent review. Delivery FINAL: codex-real-thinking-20261031/paging-delivery-actual-r1/FINAL.json SHAb0588adf0b7024d379016712256f9fa6a7feb19f61b600b80acb360739550d6f. Mounted requestOlder and anchor restoration are proven; genuine wheel, active Find, native selected-span and bottom-after-resize interactions remain unqualified. Preserve the exact existing open follow-ups t-e72ac77e (intermittent pointer delivery, cause UNKNOWN) and t-18118480 (stale primary install verifier). Original failures and bounds remain recorded; this metadata append adds no runtime evidence."
+    at = "2026-11-01T18:06:18.804961Z"
 
 [[mission]]
   id = "m-097a56ef"

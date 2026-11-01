@@ -9,6 +9,7 @@ import XCTest
 final class NativeMailboxLockBaselineTests: XCTestCase {
     func testPruneHistoryUsesProductionLockAndPreservesPendingPayload() throws {
         let trace = ProcessInfo.processInfo.environment["COMMANDEM_TRACE_MAILBOX_LOCKS"]
+        if trace == nil { throw XCTSkip("NATIVE_BASELINE_INSTRUMENT_INVALID missing explicit trace arm") }
         guard trace == "1" || trace == "0" else {
             return XCTFail("NATIVE_BASELINE_INSTRUMENT_INVALID missing explicit trace arm")
         }
