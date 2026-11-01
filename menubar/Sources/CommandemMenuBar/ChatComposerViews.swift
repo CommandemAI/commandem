@@ -387,7 +387,12 @@ extension ChatPaneView {
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
             // product's own vocabulary (rules.Suggest, the suggestion chips).
-            ComposerField(text: $draft, placeholder: "What's next for \(project)?",
+            ComposerField(text: Binding(
+                              get: { draft },
+                              set: { value in
+                                  if !value.utf8.elementsEqual(draft.utf8) { cancelHistoryRecallFetch() }
+                                  draft = value
+                              }), placeholder: "What's next for \(project)?",
                           isEnabled: chat.pendingConfirm == nil,
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
@@ -451,6 +456,9 @@ extension ChatPaneView {
                 // QuickActionsSlashTrigger's doc comment for why this steps
                 // aside rather than risk a double-popup).
                 .onChange(of: draft) { old, new in
+                    if let expected = historyRecallExpectedDraft, !new.utf8.elementsEqual(expected.utf8) {
+                        cancelHistoryRecallFetch()
+                    }
                     if QuickActionsSlashTrigger.shouldOpen(
                         old: old, new: new, nativeSlashCommandsAvailable: !chat.slashCommands.isEmpty) {
                         draft = ""
@@ -954,69 +962,171 @@ extension ChatPaneView {
         .layoutPriority(2)
     }
 
-    // The history RING (shell/Cursor idiom). Up (historyPrev) walks BACK through
-    // your prior user messages, Down (historyNext) walks forward, Escape
-    // (historyCancel) restores the in-progress draft. The ring derives from the
-    // transcript's user turns (HISTORICAL included -- so it works on a resumed
-    // session, where every turn is historical until you send). Landing on a turn
-    // arms an edit-rewind to before it, generalising the old "Up to edit the
-    // last message" behaviour: edit a recalled turn and send to branch there.
-    private var historyUsers: [CommandemChat.ChatMessage] {
-        chat.messages.filter { $0.role == "user" }
+    // Freeze sender identities while cycling. Live transcript appends cannot
+    // shift the selection, and only an explicit Up may extend the older edge.
+    var isRecallingHistory: Bool { historyIndex != nil || historyRecallRequest != nil }
+
+    func historyPrev() {
+        guard !chat.busy else { return }
+        // The native editor debounces draft publication for 450ms. Flush its
+        // exact namespace before capturing the stash; conflicting mirrors
+        // refuse rather than choose one draft or discard uncommitted typing.
+        guard ComposerFlushRegistry.flushIfMounted(chatNamespace) else {
+            model.flash("History recall paused because the draft could not be safely read.")
+            return
+        }
+        if historySnapshotBinding != chat.composerRecallBinding {
+            exitHistory(restoreDraft: false)
+        }
+        // Key repeat coalesces with the admitted read. Down/Escape, typing
+        // and a scope change still cancel; holding Up cannot starve recall.
+        if historyRecallRequest != nil { return }
+        let entering = historyIndex == nil
+        if entering {
+            historyStash = draft
+            historyEntries = chat.composerRecallEntries()
+            historySnapshotBinding = chat.composerRecallBinding
+        }
+        if let index = historyIndex, index > 0 {
+            showHistoryEntry(index - 1, announcing: false)
+        } else if entering, !historyEntries.isEmpty {
+            showHistoryEntry(historyEntries.count - 1, announcing: true)
+        } else if !showCachedEarlierHistoryEntry(announcing: entering) {
+            loadEarlierHistoryEntry(announcing: entering)
+        }
     }
 
-    var isRecallingHistory: Bool { historyIndex != nil }
-
-    // Up: enter the ring (stashing the current draft) or step to an older turn.
-    private func historyPrev() {
-        guard !chat.busy else { return }
-        let users = historyUsers
-        let entering = historyIndex == nil
-        switch ComposerHistoryRing.back(index: historyIndex, count: users.count) {
-        case .none, .exitRestore:
+    func historyNext() {
+        if historySnapshotBinding != chat.composerRecallBinding {
+            exitHistory(restoreDraft: false)
             return
-        case .show(let i):
-            if entering { historyStash = draft }  // protect the in-progress draft (Esc restores)
-            historyIndex = i
-            draft = users[i].text
-            rewindBeforeIndex = canEditWithRewind ? userIndex(of: users[i]) : nil
-            if entering {
-                model.flash(canEditWithRewind
-                    ? "History (↑/↓ to cycle, Esc to cancel; edit + send to rewind)"
-                    : "History (↑/↓ to cycle, Esc to cancel; edit + send as a new message)")
+        }
+        let wasLoading = historyRecallRequest != nil
+        cancelHistoryRecallFetch()
+        if wasLoading, historyIndex == nil {
+            exitHistory(restoreDraft: true)
+            return
+        }
+        switch ComposerHistoryRing.forward(index: historyIndex, count: historyEntries.count) {
+        case .none: return
+        case .exitRestore: exitHistory(restoreDraft: true)
+        case .show(let index): showHistoryEntry(index, announcing: false)
+        }
+    }
+
+    func historyCancel() {
+        guard isRecallingHistory else { return }
+        exitHistory(restoreDraft: historySnapshotBinding == chat.composerRecallBinding)
+    }
+
+    private func showHistoryEntry(_ index: Int, announcing: Bool) {
+        guard historyEntries.indices.contains(index) else { return }
+        let entry = historyEntries[index]
+        historyIndex = index
+        draft = entry.text
+        // Saved-page positions are not full-session ordinals. The model alone
+        // supplies a verified rewind target; nil always means send a new turn.
+        rewindBeforeIndex = canEditWithRewind ? entry.rewindBeforeIndex : nil
+        if announcing {
+            model.flash(rewindBeforeIndex != nil
+                ? "History (↑/↓ to cycle, Esc to cancel; edit + send to rewind)"
+                : "History (↑/↓ to cycle, Esc to cancel; edit + send as a new message)")
+        }
+    }
+
+    private func loadEarlierHistoryEntry(announcing: Bool) {
+        let token = UUID()
+        let binding = chat.composerRecallBinding
+        let expectedDraft = draft
+        let namespace = chatNamespace
+        let frozen = historyEntries
+        let selectedID = historyIndex.flatMap {
+            frozen.indices.contains($0) ? frozen[$0].id : nil
+        }
+        historyRecallRequest = token
+        historyRecallExpectedDraft = expectedDraft
+        historyRecallTask = Task { @MainActor in
+            _ = await chat.loadOlderComposerRecall()
+            // Refuse a retired scope before touching any native editor. The
+            // second flush closes the 450ms unpublished-typing window before
+            // the final draft fence. A same-byte flush leaves this token live.
+            guard !Task.isCancelled, historyRecallRequest == token else { return }
+            guard chat.composerRecallBinding == binding, chatNamespace == namespace else {
+                exitHistory(restoreDraft: false)
+                return
+            }
+            guard ComposerFlushRegistry.flushIfMounted(namespace) else {
+                cancelHistoryRecallFetch()
+                model.flash("History recall paused because the draft could not be safely read.")
+                return
+            }
+            guard !Task.isCancelled, historyRecallRequest == token,
+                  historySnapshotBinding == binding,
+                  chat.composerRecallBinding == binding,
+                  !chat.busy, draft.utf8.elementsEqual(expectedDraft.utf8),
+                  historyIndex.flatMap({
+                      historyEntries.indices.contains($0) ? historyEntries[$0].id : nil
+                  }) == selectedID else {
+                if historyRecallRequest == token {
+                    cancelHistoryRecallFetch()
+                    if chat.composerRecallBinding != binding {
+                        exitHistory(restoreDraft: false)
+                    }
+                }
+                return
+            }
+            historyRecallRequest = nil
+            historyRecallExpectedDraft = nil
+            historyRecallTask = nil
+            // A previous completion may have cached this page while native
+            // draft edits correctly refused its publication. Cache adoption is
+            // independent of whether this particular read added another page.
+            if !showCachedEarlierHistoryEntry(announcing: announcing) {
+                if let status = chat.composerRecallStatus { model.flash(status) }
+                if historyIndex == nil { exitHistory(restoreDraft: false) }
             }
         }
     }
 
-    // Down: step to a newer turn, or past the newest -> restore the draft + exit.
-    private func historyNext() {
-        let users = historyUsers
-        switch ComposerHistoryRing.forward(index: historyIndex, count: users.count) {
-        case .none:
-            return
-        case .exitRestore:
-            exitHistory(restoreDraft: true)
-        case .show(let i):
-            historyIndex = i
-            draft = users[i].text
-            rewindBeforeIndex = canEditWithRewind ? userIndex(of: users[i]) : nil
+    private func showCachedEarlierHistoryEntry(announcing: Bool) -> Bool {
+        let frozen = historyEntries
+        let refreshed = chat.composerRecallEntries()
+        let older: [ComposerRecallHistory.Entry]
+        if let first = frozen.first {
+            guard let boundary = refreshed.firstIndex(where: { $0.id == first.id }) else {
+                model.flash("Earlier-message lookup changed. Press ↑ to try again.")
+                return false
+            }
+            let existingIDs = Set(frozen.map(\.id))
+            older = refreshed[..<boundary].filter { !existingIDs.contains($0.id) }
+        } else {
+            older = refreshed
         }
+        guard !older.isEmpty else { return false }
+        historyEntries = older + frozen
+        showHistoryEntry(older.count - 1, announcing: announcing)
+        return true
     }
 
-    // Escape: leave the ring, restoring the draft you were typing.
-    private func historyCancel() {
-        guard historyIndex != nil else { return }
-        exitHistory(restoreDraft: true)
+    func cancelHistoryRecallFetch() {
+        historyRecallRequest = nil
+        historyRecallExpectedDraft = nil
+        historyRecallTask?.cancel()
+        historyRecallTask = nil
     }
 
-    private func exitHistory(restoreDraft: Bool) {
+    func exitHistory(restoreDraft: Bool) {
+        cancelHistoryRecallFetch()
         historyIndex = nil
+        historyEntries = []
+        historySnapshotBinding = ""
         if restoreDraft { draft = historyStash }
         historyStash = ""
         rewindBeforeIndex = nil
     }
 
     private func submit() {
+        cancelHistoryRecallFetch()
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard ComposerSubmissionPolicy.canSubmit(
             trimmedText: text,
@@ -1055,9 +1165,7 @@ extension ChatPaneView {
             guard chat.sendMention(text, task: route.remainder, agent: agent) else { return }
             leaveSavedHistoryForOwnSend()
             draft = ""
-            historyIndex = nil
-            historyStash = ""
-            rewindBeforeIndex = nil
+            exitHistory(restoreDraft: false)
             draftSaveTask?.cancel()
             ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
                                     ? project : chat.registryPreferenceKey)
@@ -1079,6 +1187,8 @@ extension ChatPaneView {
         // rewind paths below own clearing rewindBeforeIndex).
         historyIndex = nil
         historyStash = ""
+        historyEntries = []
+        historySnapshotBinding = ""
         // Send while busy delivers to the RUNNING AGENT (write-through -- runs
         // as the next turn), which is the safe default: a follow-up instruction
         // reaches the task. The "quick answer" aside is the explicit "Quick
