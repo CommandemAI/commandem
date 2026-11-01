@@ -1,5 +1,6 @@
 """Hermetic checks of the actual make recipe, without building or installing."""
 import json
+import cli_receipt_test_fixture
 import os
 from pathlib import Path
 import plistlib
@@ -17,7 +18,7 @@ class VerifyAppProducerTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="cmverify")
         self.addCleanup(self.temporary.cleanup)
-        self.folder = Path(self.temporary.name)
+        self.folder = Path(self.temporary.name).resolve()
         self.repo = self.folder / "repo"
         self.repo.mkdir()
         self.home = self.folder / "home"
@@ -80,6 +81,7 @@ if '-r-' in args:
 raise SystemExit(1)
 """)
         codesign.chmod(0o700)
+        cli_receipt_test_fixture.prepare(self)
 
     def git(self, *args):
         result = subprocess.run(["git", "-C", str(self.repo), *args], env=self.env,
@@ -121,7 +123,7 @@ raise SystemExit(1)
         result = self.make()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("architecture PASS:", result.stdout)
-        self.assertIn("cli: installed version matches the tree", result.stdout)
+        self.assertIn("cli: compiler-selected Go/embed inputs are compatible", result.stdout)
 
     def test_matching_primary_and_actual_producer_is_healthy(self):
         result = self.make()

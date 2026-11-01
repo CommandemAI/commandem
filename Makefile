@@ -120,17 +120,6 @@ define WORKTREE_GUARD
 	fi
 endef
 
-# Record what was installed for the post-commit monotonic-install guard
-# (scripts/git-hooks/post-commit, is_stale), shared by `universal` and
-# `install-native`. Its skip message tells you to "run make install
-# yourself if this is deliberate" -- without this line a manual install
-# left the stale record in place and kept every later hook install
-# blocked. A dirty tree is recorded as its HEAD (best effort; the guard
-# only compares commits).
-define RECORD_LAST_INSTALLED_GO_SHA
-	@d="$$(git rev-parse --git-common-dir 2>/dev/null)" && mkdir -p "$$d/commandem-hook" && git rev-parse HEAD > "$$d/commandem-hook/last-installed-go-sha" 2>/dev/null || true
-endef
-
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
 # Intel build (common: a Homebrew/installer Go under Rosetta on Apple
@@ -150,15 +139,15 @@ endef
 # install-native's comment for the measured cost). A hand-run `make
 # install` is unaffected either way.
 install: universal
+# Resolve the module/caller's preferred compiler before the receipt helper
+# pins local execution; otherwise an older PATH launcher silently wins.
 universal:
 	$(call WORKTREE_GUARD)
-	@mkdir -p "$(GOBINDIR)"
-	CGO_ENABLED=0 GOARCH=arm64 go build $(LDFLAGS) -o /tmp/commandem-arm64 ./cmd/commandem
-	CGO_ENABLED=0 GOARCH=amd64 go build $(LDFLAGS) -o /tmp/commandem-amd64 ./cmd/commandem
-	lipo -create -output "$(GOBINDIR)/commandem" /tmp/commandem-arm64 /tmp/commandem-amd64
-	@rm -f /tmp/commandem-arm64 /tmp/commandem-amd64
-	@file "$(GOBINDIR)/commandem"
-	$(call RECORD_LAST_INSTALLED_GO_SHA)
+	@go_root="$$(go env GOROOT)" || exit $$?; \
+	if [ -z "$$go_root" ] || [ ! -x "$$go_root/bin/go" ]; then \
+		echo "make $@: selected Go toolchain root/executable is unavailable" >&2; exit 1; \
+	fi; \
+	GOTOOLCHAIN=local PATH="$$go_root/bin:$$PATH" python3 scripts/cli-install-receipt.py install-universal --repo "$(CURDIR)" --destination "$(GOBINDIR)/commandem"
 
 # `make install-native` -- single-native-arch (`go env GOARCH`) install,
 # for the git-hook commit path ONLY (scripts/git-hooks/post-commit and
@@ -185,13 +174,11 @@ universal:
 # binary untouched), and the same linked-worktree refusal as `universal`.
 install-native:
 	$(call WORKTREE_GUARD)
-	@mkdir -p "$(GOBINDIR)"
-	@native_tmp="$$(mktemp /tmp/commandem-native.XXXXXX)" && \
-	native_arch="$$(go env GOARCH)" && \
-	CGO_ENABLED=0 GOARCH="$$native_arch" go build $(LDFLAGS) -o "$$native_tmp" ./cmd/commandem && \
-	mv -f "$$native_tmp" "$(GOBINDIR)/commandem"
-	@file "$(GOBINDIR)/commandem"
-	$(call RECORD_LAST_INSTALLED_GO_SHA)
+	@go_root="$$(go env GOROOT)" || exit $$?; \
+	if [ -z "$$go_root" ] || [ ! -x "$$go_root/bin/go" ]; then \
+		echo "make $@: selected Go toolchain root/executable is unavailable" >&2; exit 1; \
+	fi; \
+	GOTOOLCHAIN=local PATH="$$go_root/bin:$$PATH" python3 scripts/cli-install-receipt.py install-native --repo "$(CURDIR)" --destination "$(GOBINDIR)/commandem"
 
 setup-signing:
 	./menubar/setup-signing.sh
@@ -256,15 +243,12 @@ swift-test-full: menubar-test
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the
 # packaged build, the bundle fails deep/strict codesign verification, or the
-# installed CLI's version disagrees with git describe. Run AFTER
+# CLI's producer receipt, build metadata or selected Go/embed inputs disagree. Run AFTER
 # `make install && ./menubar/build.sh release install`.
 verify-install: verify-architectures
 	python3 scripts/verify-app-producer.py --repo "$(CURDIR)" --installed-app /Applications/Commandem.app
-	@want=$$(git describe --tags --dirty --always); \
-	got=$$($(GOBINDIR)/commandem version 2>/dev/null | head -1); \
-	echo "cli: installed reports '$$got' (tree is $$want)"; \
-	case "$$got" in *"$$want"*) echo "cli: installed version matches the tree";; \
-	*) echo "verify-install: installed CLI does not match the tree (run make install)"; exit 1;; esac
+	python3 scripts/cli-install-receipt.py verify --repo "$(CURDIR)" --destination "$(GOBINDIR)/commandem"
+
 # Exercise the actual desktop transport and Go chat proxy with a fixture vendor
 # executable. Building the CLI here prevents accidentally testing stale logic.
 menubar-chat-test: build
