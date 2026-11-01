@@ -144,7 +144,7 @@ Registry & hygiene:
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
   bisect                 Automated git bisect run for a registered project.
   brief                  Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
-  doctor                 Audit registry state; --deps preflights tools and --missions migrates legacy Mission references.
+  doctor                 Audit registry state; --deps preflights tools, --missions migrates Mission references, and --attribution inspects documented code-attribution settings.
   group                  Manage first-class project groups (named collections of projects).
   health                 Audit engineering hygiene across registered projects.
   icon                   Set a project's avatar emoji (or --clear for the monogram).
