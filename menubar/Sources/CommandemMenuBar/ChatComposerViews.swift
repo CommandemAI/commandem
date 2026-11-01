@@ -966,8 +966,9 @@ extension ChatPaneView {
     // shift the selection, and only an explicit Up may extend the older edge.
     var isRecallingHistory: Bool { historyIndex != nil || historyRecallRequest != nil }
 
+    // Recall prepares a draft without sending. A running turn may keep
+    // reading inputs; busy transitions still invalidate the bound epoch.
     func historyPrev() {
-        guard !chat.busy else { return }
         // The native editor debounces draft publication for 450ms. Flush its
         // exact namespace before capturing the stash; conflicting mirrors
         // refuse rather than choose one draft or discard uncommitted typing.
@@ -1026,7 +1027,9 @@ extension ChatPaneView {
         draft = entry.text
         // Saved-page positions are not full-session ordinals. The model alone
         // supplies a verified rewind target; nil always means send a new turn.
-        rewindBeforeIndex = canEditWithRewind ? entry.rewindBeforeIndex : nil
+        // A busy recall prepares input for the normal manual Send/queue path,
+        // never an edit-rewind that could interrupt the running turn.
+        rewindBeforeIndex = !chat.busy && canEditWithRewind ? entry.rewindBeforeIndex : nil
         if announcing {
             model.flash(rewindBeforeIndex != nil
                 ? "History (↑/↓ to cycle, Esc to cancel; edit + send to rewind)"
@@ -1063,7 +1066,7 @@ extension ChatPaneView {
             guard !Task.isCancelled, historyRecallRequest == token,
                   historySnapshotBinding == binding,
                   chat.composerRecallBinding == binding,
-                  !chat.busy, draft.utf8.elementsEqual(expectedDraft.utf8),
+                  draft.utf8.elementsEqual(expectedDraft.utf8),
                   historyIndex.flatMap({
                       historyEntries.indices.contains($0) ? historyEntries[$0].id : nil
                   }) == selectedID else {
