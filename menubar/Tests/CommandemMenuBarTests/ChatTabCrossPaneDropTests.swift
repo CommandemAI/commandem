@@ -101,7 +101,7 @@ final class ChatTabCrossPaneDropTests: XCTestCase {
         bar.apply(items: items(key), selected: ChatTabStore.state(for: key).selected,
                   paneKey: key, accent: .systemBlue, style: .glass, dark: false,
                   canStartDrag: onMove != nil && !key.isEmpty,
-                  onSelect: onSelect, onClose: { _ in }, onAdd: {}, closable: { $0.id != 0 },
+                  onSelect: onSelect, onClose: { _ in }, closable: { $0.id != 0 },
                   onMove: onMove, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
     }
 

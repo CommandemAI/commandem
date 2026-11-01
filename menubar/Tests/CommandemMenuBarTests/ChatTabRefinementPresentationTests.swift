@@ -7,7 +7,7 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
     private func apply(_ bar: ChatTabBarView, items: [ChatTabStrip.Item], selected: Int, accent: NSColor = .systemPurple) {
         bar.apply(items: items, selected: selected, paneKey: "synthetic-tab-refinement", accent: accent,
                   style: .glass, dark: true, canStartDrag: false,
-                  onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
+                  onSelect: { _ in }, onClose: { _ in }, closable: { _ in true },
                   onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
     }
 
