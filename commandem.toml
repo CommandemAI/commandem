@@ -25461,14 +25461,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-01 terminal cancelleddependency fact: unchangedwarm3genuinehook actual0/267.711s, realvendorcompilehealthy+35smokePASS, sourceexact/naturaljoinedPGESRCH/noerrors/signals. CLTtreatmentNOTdelivered, so noSDKsourceRED/GREEN inferred. SDKsourceunitfullyCANCELLED; Swiftpm/source/testsneveradopted, cleanwarm3releasednormally. This systemicMission remainsNEXTaftertabfit/onlytaskPENDING/noimplementation. RoottabfitordinarycommitR2explicitSDKGit nestedGREEN stillPENDING."
     at = "2026-11-01T05:58:04.940801Z"
 
-# <<< commandem roadmap <<<
-[[mission]]
-  id = "m-5f0f3c09"
-  title = "Evaluate searching inside oversized conversation records from measured limits"
-  status = "later"
-  note = "Recorded follow-up only, not an implementation grant. Exact-session sample found one omitted record beyond the existing 8 MiB Codex record cap in a 1604870175-byte archive; a bounded scan of readable turns took 2762.506 ms for one positive query. Searching inside omitted records, chunked matching and any index require a separately reviewed design and coordinator approval. No index or cap increase is justified or shipped by this single uncontrolled timing sample."
-  issue = 0
-# <<< commandem roadmap <<<
 [[mission]]
   id = "m-cb52ae12"
   title = "Search one exact full conversation with chatsearch --session"
@@ -25480,3 +25472,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Independent source review convicted an ineffective deadline: actual already-cancelled Cobra execution returned successful JSON, and a deterministically cancelled oversized-record reader continued through five chunks. Added context only to opt-in selected matching/visitor/scanner paths, deriving the existing 60-second deadline from command context and checking before/after every chunk, including oversized drains. Actual cancelled command now emits no stdout; deterministic scanner controls read zero chunks if already cancelled and stop on the cancelling second chunk. Provider controls discard partially accumulated results. Metadata inventory retains existing APIs with project-boundary checks. Focused r6 and normal hooks qualify this private correction only; full Go/build and independent final-head review remain pending."
     at = "2026-10-31T06:31:48Z"
 
+[[mission]]
+  id = "m-5f0f3c09"
+  title = "Evaluate searching inside oversized conversation records from measured limits"
+  status = "later"
+  note = "Recorded follow-up only, not an implementation grant. Exact-session sample found one omitted record beyond the existing 8 MiB Codex record cap in a 1604870175-byte archive; a bounded scan of readable turns took 2762.506 ms for one positive query. Searching inside omitted records, chunked matching and any index require a separately reviewed design and coordinator approval. No index or cap increase is justified or shipped by this single uncontrolled timing sample."
+  issue = 0
+# <<< commandem roadmap <<<
