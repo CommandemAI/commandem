@@ -1,12 +1,17 @@
 # Chat tabs that fit the pane
 
-Mission: `m-29ef607a`. Design checkpoint: 2026-11-01, private source in progress.
-Pure allocator GREEN and the one-flag frame-management sample are confirmed.
-Earlier focused and opposed failures remain retained. The current broad focused
-cohort passes 249 methods; broader qualification and landing remain pending.
-No installation or owner-visible delivery is claimed.
-This document records the owner requirement, inherited defects and proposed
-mechanism; it does not claim installed behavior.
+Mission: `m-29ef607a`. Code qualification and delivery record: 2026-11-01.
+The code at `756d93b3ea6f2400d236b6caefba3e2bc7739014` qualified and landed,
+and one ordinary hook install delivered that exact App producer. The original
+API failure and canonical verification failure remain explicit below; separate
+authorized artifact/endpoint proof established delivery. This lane did not
+relaunch the App. The first push refused before Git PUSH or tests; the second
+ordinary push has now closed with literal Git 0 and the exact tested/pushed
+remote code head. Final independent preservation review passed, and root's
+actual code-delivery FINAL records all own delivery leases released. This
+document records those completed code-unit outcomes and their evidence.
+Earlier sections preserve the chronological experiments, including failed and
+invalid instruments; their pending claims describe those earlier checkpoints.
 
 ## Trigger and required behavior
 
@@ -69,8 +74,8 @@ and the unchanged-selection wide-to-narrow resize test both passed. Therefore
 the source-review resize concern is **not convicted**; it does not authorize a
 production selected-reveal change.
 
-The initial mounted fixture is being hardened before a behavior correction:
-nine methods now use a non-key, non-main off-screen window, the correct
+The initial mounted fixture was then hardened before a behavior correction:
+nine methods used a non-key, non-main off-screen window, the correct
 34-point glass height, explicit five-ID delivery and fade assertions. That
 hardened RED is retained separately in `APPKIT_RED_HARDENED.log` and
 `APPKIT_RED_ACTUAL.json`; it is not overwritten by a later attempted GREEN.
@@ -104,8 +109,9 @@ callbacks instead. The cause is **UNKNOWN** while source/fixture triage proceeds
 Do not call this a load flake, a convicted production regression, or a baseline
 failure without the corresponding discriminator evidence.
 
-Root has explicitly stopped broader full qualification and landing pending a
-fix and matching checks. Full Go, full Swift, Release, snapshots/live capture,
+At that failed checkpoint, root stopped broader full qualification and landing
+pending a fix and matching checks. Full Go, full Swift, Release, snapshots/live
+capture,
 qualification admission, normal install and push have no PASS or delivery claim
 from this attempt. All previous raw failures and healthy controls remain intact.
 
@@ -319,8 +325,9 @@ assertions were not weakened.
 The source correction routes the Claude portion through
 `ChatAgentPrefs.label("claude")` and retains the ` Opus 5.5` suffix, preserving
 the intended caption. A contradictory fade comment is corrected to match the
-first-selected fixture's trailing-only fade expectation. The matching guard
-GREEN and next ordinary checkpoint outcome remain **PENDING**. This is a new
+first-selected fixture's trailing-only fade expectation. At that checkpoint,
+matching guard GREEN and the next ordinary commit were still **PENDING**;
+their later accepted records are included below. This is a new
 fixture-copy correction, not a reason to replay the failed hook unchanged or
 claim a successful commit, full qualification or delivery.
 
@@ -332,32 +339,143 @@ not weaken or override a legitimate caller-supplied SDK, including an explicit
 empty value, without separate causal evidence. This batch adds only that
 follow-up metadata; no systemic implementation is included.
 
-## Qualification and delivery still pending
+## Actual code qualification and delivery
 
-The pure/mounted RED/GREEN task is complete at focused-source scope. The other
-three tasks remain pending until their own evidence closes:
+The frozen code head is `756d93b3ea6f2400d236b6caefba3e2bc7739014`, tree
+`c7aaac967d1817da6558b8038af51bb07edccf78`, on exact base
+`4e446848080fb4c474ae9f832e23eb3180c3d382`. The unchanged hosted five-tab
+regression reproduced clipping on that exact base and passed in the candidate.
+The following actual gates qualify the code unit; this document records their
+receipts and limitations:
 
-1. Completed: retain the pure 14-method RED/GREEN, original/hardened mounted
-   REDs, failed broader candidate and confounded instrument. The calibrated
-   frame-management sample and matched resize/manual-scroll RED-to-focused-249-
-   GREEN chain close the demonstrated source defects; negatives remain intact.
-2. Check fit/compression/overflow, exact floor equality, narrow-to-wide recovery,
-   document extent, selected reveal on resize, manual scroll, hidden-count/menu
-   parity, fade endpoints and both chrome heights. Existing hover, pressed-chip
-   and cross-pane drop controls must retain their behavior.
-3. Qualify the frozen current union with focused and full Swift, full Go,
-   Release and docs gates. Render `make snapshots`, inspect the actual tab-fit
-   and overflow PNGs, and capture the running window through the approved
-   diagnostics route. A capture of the older installed app must be labelled
-   as baseline evidence rather than candidate proof.
-4. Land only through the ordinary qualification API, observe the one normal
-   post-merge install, verify its actual artifacts and push the captured SHA.
-   Do not manually reinstall or relaunch the owner's app. No delivery or
-   qualification PASS is inferred from a queued process.
+| Gate | Literal outcome and limits |
+| --- | --- |
+| Full Swift | Native 0 after 703.968 seconds; 5,475 methods: 5,341 passed, 134 explicit skips, zero failures or unexpected failures. Ordinary full-zero admission; no comparison or quarantine. |
+| Full Go successor | Native 0 after 612.858 seconds; 196 packages OK, 54 cached, 12 without tests. Ordinary nonverbose output does not provide a per-test skip count. |
+| Release | Ordinary build-only `menubar/build.sh release`, jobs 2, native 0 after 319.081 seconds; no install argument. |
+| Debug and snapshots | Approved direct equivalent of `make snapshots`: explicit jobs-2 Debug producer 0, then the real unfiltered snapshot entrypoint 0 after 226.932 seconds; 412 PNGs generated and hashed. Root viewed six required 59f–k images, not all 412. |
+| Documentation | Freshness and site-package checks passed. Aggregate/site/reference inventory remain failed under the explicitly accepted named residual; this is **not site PASS**. |
 
-Root will bind final source metadata and handbook freshness after the candidate
-source freezes. Default transcript rendering, lifecycle/send ownership and
-provider policy are outside this tab-fit presentation change.
+The first full-Go run remains literal exit 1: only the slow-decision and web
+approval tests failed to bind their 113-byte Unix socket paths. A preregistered
+same-Q control rejected both long paths and bound both equivalent 85-byte paths;
+the exact two unchanged tests passed with short TMP. Only the runner's temporary
+prefix changed for the single full-Go successor. No test, assertion or hook was
+changed to make that gate pass.
+
+The six viewed images preserve the two selected overflow endpoints with a
+visible count and add control, and glass/underline in dark/light. Quantitative
+fade direction, hidden-ID/menu parity, resize/manual-scroll preservation and
+legacy interactions come from the mounted/source controls, not static pixels.
+The approved live capture is an **old installed Settings baseline**, with no
+candidate tab bar visible. It proves no running-owner candidate behavior.
+
+Documentation's retained residual is the handbook source-metadata mismatch and
+secondary Python 3.14 unittest failure formatting: aggregate exit 2, exact-base
+control 1, reference inventory 1 and standalone site 1. Coordinator acceptance
+and independent review are bound in the qualification receipt. Source metadata
+alignment and formatter repairs are separate units; no residual is relabeled
+as a successful site gate here.
+
+The normal land's canonical child exited 0 and main reached the full code head.
+The wrapper invocation exited **1**, preserving this verbatim error:
+
+```text
+Refusal:worker_closed_without_exact_exit_observation
+```
+
+The exact worker exit is **NOT_OBSERVED**. Endpoint disappearance does not
+replace a kernel exit event, and no `NOTE_EXIT` or worker OS status was fabricated.
+The coordinator separately approved endpoint recovery, conditional on concrete
+artifact and preservation evidence. That proof passed: installed and private
+hook-producer bundle maps match, both full target plists and producer HEAD match
+the code head, deep/strict codesign passes with the same persistent requirement,
+and all six inspected installed Mach-O components support ARM64. The original
+API1 receipt remains unchanged; the recovered receipt and exact owned lease
+release are separate records. This lane performed one ordinary App install,
+with no installer replay, and did not relaunch the App.
+
+Canonical `make verify-install` remains literal exit **2**. Its diagnostic is
+retained verbatim:
+
+```text
+verify-install: installed app differs from the packaged build (stale install?)
+make: *** [verify-install] Error 1
+```
+
+That comparator reads stale primary `menubar/.build/Commandem.app` (the older
+d060 package), whereas the ordinary installer produced the exact code head in
+its private hook build-tree. Installed bytes match that actual producer.
+**Actual-producer proof PASS is separate from canonical verification FAIL**;
+no cache was copied/reset and no reinstall was used to hide the mismatch.
+
+The first push invocation refused early because `ordinary pre-commit executable
+is unavailable`. It stopped before Git PUSH or tests, with null Git status and
+null tested/pushed SHA; read-only Git admission queries had run. That retained
+refusal is not a failed full-Go cohort or a successful push.
+The second ordinary push completed with literal Git **0** after **559.408
+seconds**; the outer helper also closed 0 after 560.987 seconds. Its one
+transport tested and pushed the exact full code head, with the ordinary full-Go
+passed marker, fresh remote postimage equal to that head and the original
+process group naturally joined/ESRCH. The push receipt reports no retained push
+lock. Receipt SHA256 is
+`9c8b1e05d10502e5de05a95c927069ae17b484ff7df99da773f77efd93764e53`.
+
+Final artifact and preservation proofs establish the 131-entry App map,
+retained CLI, guides/index, owner endpoints and worker logs unchanged. The
+endpoint proof delegates artifact validation to those separate artifact checks;
+endpoint absence alone establishes neither identity nor signature. Final
+independent review passed with
+verdict `ACTUAL_TABFIT_ENDPOINT_RECOVERY_AND_ORDINARY_PUSH_VERIFIED`.
+Root's actual `FINAL.json` state is
+`TABFIT_CODE_DELIVERY_AND_ORDINARY_PUSH_FINAL`; its SHA256 is
+`f5ee170bdbfffc24fdbe8241d17ed494683e5ba560d3ad3312a6d8c01340388a`.
+All own delivery leases are released. Task `t-a8dd4c35` is complete from that
+actual code push; this document records the result rather than supplying its
+qualification or delivery proof.
+
+All four code-unit tasks and Mission `m-29ef607a` are complete with those
+limits. The systemic Git-shim SDK follow-up `m-7d0a5ec5` / `t-cb45fe99` stays `next` / pending, unchanged.
+Transcript/lifecycle/send and provider policy are outside this tab-fit
+presentation change.
+
+## Traced installer observer cutover
+
+The fourth missed worker-exit observation triggered adoption of the prepared
+traced observer after tabfit's successful code push. The separate file-only
+cutover completed once with literal exit 0 after 0.242 seconds. Live
+`land_lane.py` now has SHA256
+`52505967319ae16711ee994211e1657e5981f6f77afc88147c87493055feb251`, mode 0755;
+seven other runtime files remained unchanged. The same independent reviewer
+verified the actual adoption and the coordinated admission pause was released.
+This cutover ran no installer, native build, land, push or App relaunch.
+
+The reviewed fifteen-control cohort contains three harmless real-kqueue child
+positives for a queued exit, endpoints closing before process exit, and the
+ordinary event wait. Expected negative schedules and synthetic registration,
+trace-I/O and receipt/lease fault controls remain distinct from a real installer
+run. The first failed trace sample is retained. These controls establish the
+sampled event-order and trace mechanisms; the historical missed-exit cause
+remains **NOT_PROVEN**.
+
+The observer drains available matching PROC/NOTE_EXIT events when endpoints
+first close, then continues its existing bounded wait if exact exit is absent.
+The content-free `commandem-installer-observer-trace-v1` sidecar is derived with
+`receipt.with_suffix('.observer.events.jsonl')`, created exclusively mode 0600,
+and binds contiguous records, fsynced bytes and a digest to the receipt,
+qualification and lease. Its contract is the preserved sibling evidence file
+`codex-installer-exit-diagnosis-20261031/trace-r3b/TRACE_CONTRACT.md`, SHA256
+`b23955a0a2da696eb60e4f4eb9d15f5b75f008375ab074316a3f3b407325f193`.
+Opaque kernel data is never parsed as a worker OS exit code; producer footer
+status remains separate. Missing registration, NOTE_EXIT or trace integrity
+still refuses acceptance or retains an unknown outcome.
+
+Mission `m-88578371` records the completed controls and atomic cutover. Its task
+`t-4a416bb4` remains pending: inspect the first independently qualified ordinary
+native land's actual trace and receipt without replaying an installer. Real
+r3 launchd delivery is **UNRUN** at this cutover checkpoint. File adoption does
+not prove that future native delivery works or guarantee that every future
+endpoint recovery disappears.
 
 ## Durable evidence
 
@@ -401,7 +519,7 @@ Evidence is external to the repository under
 - `checkpoint-commit-r2/`: corrected explicit-SDK Git submission, literal exit 1,
   157 real vendor compile lines and zero original macro errors; failed
   117-method/one-assertion cohort from the unchanged agent-copy guard.
-  Canonical-caption source correction remains pending matching GREEN.
+  Later normal checkpoint and final gate records remain separate below.
 - Sibling `codex-swift-sdk-selection-20261101/git-sdk-shim-control-r1/`: three
   actual child SDK classifications, raw process logs and preregistration.
 - Sibling `codex-swift-sdk-selection-20261101/precommit-env-source-r1/`: bounded
@@ -415,4 +533,43 @@ Evidence is external to the repository under
 - `docs-roadmap-r1/`: scoped Mission creation, raw CLI output and proof that
   all 941 foreign Mission regions remain byte-identical to workbench HEAD.
 
-No future pass count, installation or owner-visible success is asserted here.
+Current completion records additionally include:
+
+- `delivery-r1/QUALIFICATION.json` and
+  `independent-source-review-r1/FINAL_ACTUAL_GATE_REVIEW.json`: exact code gate
+  receipts, literal failures and named documentation acceptance.
+- `full-swift-r1/`, `full-go-r1/`, `tmp-socket-controls-r1/`, `full-go-r2/`,
+  `release-r1/`, `debug-r1/` and `render-r1/`: raw process/source evidence;
+  `render-r1/ROOT_UI_GRADE.json` records the six inspected images and limits.
+- `delivery-r1/LAND.json`: original canonical0 / API1, never rewritten.
+- `delivery-r1/artifact-root/` and `delivery-r1/artifact-signing/`: actual
+  producer equality, persistent signing, ARM64 and full code target proof.
+- `delivery-r1/canonical-verify-install/`: canonical literal2 and stale-primary
+  reference classification, retained alongside actual-producer proof.
+- `delivery-r1/RECOVERED_RECEIPT.json`, `delivery-r1/LEASE_RELEASE.json` and
+  `independent-source-review-r1/DELIVERY_RECOVERY_REVIEW.json`: separately
+  authorized endpoint recovery, exact own lease release and independent grade.
+- `push-r1/PUSH.log.receipt.json`: retained zero-spawn refusal.
+- `push-r2/PUSH.log.receipt.json`: actual ordinary Git 0, full-Go marker,
+  exact tested/pushed/remote code head and absent original group.
+- `push-r2/INDEPENDENT_FINAL_REVIEW.json`: actual final preservation/push
+  review, SHA256
+  `09d63d313debc621f622cb2545f85c7b0a0c5c64ae81c6a0b2125c51ef9927a1`.
+- `FINAL.json`: actual completed code delivery and push with released own
+  leases. It records no fabricated exact worker exit or owner relaunch.
+
+Installed-artifact proof remains distinct from running-owner behavior. The
+live baseline capture does not show a running candidate tab bar.
+
+The separate observer cutover's sibling evidence root also retains:
+
+- `codex-installer-exit-diagnosis-20261031/trace-r3b/`: the original fifteen
+  controls, their independent source review and trace contract; the earlier
+  `trace-r3/` failed sample remains unchanged.
+- `codex-installer-exit-diagnosis-20261031/adoption-actual-20261101-r1/FINAL.json`:
+  actual file-only adoption, SHA256
+  `730ac6e38f29ea68580c7323f08c91adcf534be7b97a57d50905cedf6c43fde1`.
+- That packet's `INDEPENDENT_ACTUAL_REVIEW.json` and `RELEASE.json`: actual
+  adoption review and coordinated pause release, SHA256
+  `9d212d4f86a5428457f1718f360e0235bb5f76c140762326abeec88f580c535d`
+  and `6fd727107d1ef374af90aea2bd237e1d691ce8a01dfd6af854def75956b60731`.

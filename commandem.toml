@@ -25388,8 +25388,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-29ef607a"
   design = "docs/design-chat-tab-fit.md"
   title = "Fit chat tabs to the pane and keep add and overflow controls reachable"
-  status = "now"
-  note = "Tabfit focused 249-method source cohort passed; all earlier negatives remain. Normal checkpoint R2 through explicit-SDK xcrun Git closed exit 1 / 317.312s, source exact and group ESRCH. Genuine nested vendor macro compile is healthy: 157 CodeEditSourceEditor compile lines, zero original macro errors. Hook cohort FAILED 117 methods / one assertion, only unchanged AgentCopyGuardTests.testNoHardcodedAgentCopy rejecting inherited Snapshot fixture literal Claude Opus 5.5. Canonical ChatAgentPrefs.label caption and contradictory fade comment are now corrected; matching guard GREEN and ordinary commit R3 remain PENDING. No commit/full qualification/delivery claim. m-7d0a5ec5 / t-cb45fe99 stays NEXT/pending after tabfit; no SDK wrapper or test source adoption."
+  status = "done"
+  note = "Code 756d93b3ea qualified, landed and was pushed to the verified remote. Full Swift completed with 5,475 tests, 134 explicit skips and no failures; full Go and Release passed. The approved direct equivalent of make snapshots produced 412 PNGs; six required scenes were viewed. Documentation retains its explicitly accepted source-metadata and Python 3.14 formatter failures, not a site PASS. The canonical land child exited 0, but the API exited 1 because the exact worker exit was not observed. Authorized endpoint recovery used separate artifact and preservation proofs; the original failure remains unchanged. Canonical make verify-install exited 2 against a stale primary package, while the installed App matched the actual hook producer. This lane performed one ordinary App install, with no replay or App relaunch. The first push refused before Git PUSH or tests; read-only Git admission queries had run. The second push exited 0 and verified the exact tested, pushed and remote code head. Final independent review passed and all own delivery leases were released. All four Mission tasks are complete. The separate Git-shim SDK follow-up remains next and pending."
   issue = 0
 
   [[mission.task]]
@@ -25401,20 +25401,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-8c3e5b42"
     title = "Verify shrinking, selected visibility, count/menu parity and edge fades in both chrome styles"
-    done = false
-    state = "pending"
+    done = true
+    state = "done"
 
   [[mission.task]]
     id = "t-2d908ae2"
     title = "Qualify current-source full Go, full Swift, Release, docs and snapshots/live capture"
-    done = false
-    state = "pending"
+    done = true
+    state = "done"
 
   [[mission.task]]
     id = "t-a8dd4c35"
     title = "Land through the ordinary qualification API, verify normal install and push without relaunch"
-    done = false
-    state = "pending"
+    done = true
+    state = "done"
 
   [[mission.comment]]
     text = "2026-11-01 source handoff repair is in progress. Preserved pure-plan-red-swiftpm/RAW.log records 14 tests and 3 failures; the earlier direct swiftc probe failed to import XCTest and is an invalid instrument, not layout evidence. Source review also found the undefined addButtonReservedWidth member, missing overflow count, inverted fade direction and no selected reveal on resize. Candidate changes are not yet qualified; focused GREEN is queued/UNRUN, all broader qualification and normal delivery are pending."
@@ -25442,6 +25442,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-01 R2 is an honest failed normal checkpoint, not a commit: literal 1 / 317.312s / natural join / PG ESRCH / no errors or signals / source exact. Explicit xcrun --sdk macosx Git submission proves the real nested vendor macro boundary healthy (157 Compiling CodeEditSourceEditor lines, zero prior unavailable macro errors). The focused hook cohort FAILED 117 methods / one assertion, only unchanged AgentCopyGuardTests.testNoHardcodedAgentCopy rejecting inherited Snapshot.swift:6821 literal Claude Opus 5.5. Root correction uses ChatAgentPrefs.label(\"claude\") plus unchanged suffix and fixes contradictory fade prose; guard bytes unchanged. Matching guard GREEN and next normal checkpoint are PENDING. Preserve R1 macro failure, R2 failed raw, all earlier controls and the current source correction; no full gate, source commit, install or delivery PASS. Existing task states and systemic m-7d0a5ec5 NEXT / t-cb45fe99 pending unchanged."
     at = "2026-11-01T06:09:44.636809Z"
+
+  [[mission.comment]]
+    text = "The code delivery is complete at 756d93b3ea6f2400d236b6caefba3e2bc7739014. FINAL.json (SHA f5ee170bdbfffc24fdbe8241d17ed494683e5ba560d3ad3312a6d8c01340388a) and the final independent review (SHA 09d63d313debc621f622cb2545f85c7b0a0c5c64ae81c6a0b2125c51ef9927a1) bind the completed ordinary push, exact remote head and release of all own delivery leases. The full Swift, Go, Release and required snapshot gates passed with their recorded skips and limits. Named documentation failures and the old-installed Settings-only live baseline remain explicit. The original canonical exit 0/API exit 1 worker-observation failure and canonical make verify-install exit 2 are retained alongside the separately accepted actual-producer proof. This lane installed the App once, with no installer replay or App relaunch. The first push refused before Git PUSH/tests; the second completed successfully. All four tasks and this Mission are done. The separate SDK follow-up and all foreign Mission records are unchanged."
+    at = "2026-11-01T07:45:22.200547Z"
 
 [[mission]]
   id = "m-7d0a5ec5"
@@ -25499,4 +25503,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-31 preregistered cmd-only cache experiment COMPLETE at c80201c1c/cf7: exactly8 calls, all natural0/no signals/timeouts/groupgone. A2/C2/D2 literal cached; A1/B1/B2/C1/D1 executed. Stable repeats reuse; joint fresh HOME/TMP changed input identities and missed; same-package and imported-leaf changes changed test identities and missed. Neither historical causal percentages nor a universal environment-dominance claim is measured. No package moves/runner changes; design/verdict complete privately, independent actual review and ordinary qualification/land/push still pending. Raw/per-run loads and preserved instrument R1 rejection/R2 approval: codex-cli-cache-settings-20261030/execution-r1."
     at = "2026-10-31T06:32:41Z"
 
+[[mission]]
+  id = "m-88578371"
+  design = "docs/design-chat-tab-fit.md"
+  title = "Verify traced installer closure on an ordinary native land"
+  status = "next"
+  note = "A fourth missed worker-exit observation during tabfit triggered adoption of the prepared traced observer. Three harmless real-kqueue child positives distinguish a queued exit, endpoints closing before process exit, and ordinary event wait. Expected negative schedules and synthetic fault controls cover registration, trace integrity and receipt or lease handling; they are not real installer runs. The original fifteen reviewed controls passed, while the first failed trace sample remains retained. The mechanism drains queued matching PROC/NOTE_EXIT events when endpoints close, then continues the bounded wait if exact exit is still absent. A content-free sidecar records contiguous events and fsynced hash binding before acceptance; opaque kernel data is not parsed as an OS exit status. The exact reviewed helper was atomically adopted after the successful tabfit push and independently verified, with seven other runtime files unchanged. The cutover performed no install, native build, land, push or App relaunch. Historical missed-exit causation remains NOT_PROVEN. Inspect the first independently qualified ordinary native land trace and receipt without replaying an installer; real r3 launchd delivery is still UNRUN. Missing registration, NOTE_EXIT or trace proof must still refuse or retain an unknown outcome."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-c427cb32"
+    title = "Review the fifteen discriminating observer controls and preserve historical uncertainty"
+    done = true
+
+  [[mission.task]]
+    id = "t-6d2bf24f"
+    title = "Adopt the exact traced helper atomically and verify unchanged runtime files"
+    done = true
+
+  [[mission.task]]
+    id = "t-4a416bb4"
+    title = "Inspect the first independently qualified ordinary native land trace without installer replay"
 # <<< commandem roadmap <<<
