@@ -166,6 +166,14 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var details: [MobileChatDetail]? = nil
     var usage: MobileChatUsage? = nil
     var localID: String? = nil
+    // Optional storage preserves an older payload's absent-key encoding.
+    // The presentation default is zero; no missing records are fabricated.
+    var earlierSteps: Int? = nil
+
+    var earlierStepsNotice: String? {
+        guard let count = earlierSteps, count > 0 else { return nil }
+        return "\(count) earlier steps not shown"
+    }
     // Stable identity: role+text+ts is unique enough for a transcript; a UUID
     // is minted for streamed messages that have no server id.
     var id: String { localID ?? "\(role)-\(ts?.timeIntervalSince1970 ?? 0)-\(text.hashValue)" }

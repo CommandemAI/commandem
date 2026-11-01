@@ -1005,13 +1005,25 @@ struct MessageBubble: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
+                // Omitted source activity is a message-level fact. Keep it
+                // visible even when the user hides the activity projection.
+                if let notice = message.earlierStepsNotice {
+                    Text(notice)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chat.earlier-steps")
+                }
                 if showActivity {
                     ForEach(MobileDetailGrouping.group(message.details ?? [])) { group in
                         switch group {
                         case .single(let detail):
-                            MobileDetailRow(detail: detail)
+                            MobileDetailRow(detail: detail,
+                                initiallyExpanded: detail.kind == .thinking
+                                    && !detail.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         case .toolRun(let run):
                             ToolRunRow(run: run)
+                        case .thinkingRun(let run):
+                            ThinkingRunRow(run: run)
                         }
                     }
                 }
@@ -1204,6 +1216,11 @@ struct MobileDetailRow: View {
     let detail: MobileChatDetail
     @State private var expanded = false
 
+    init(detail: MobileChatDetail, initiallyExpanded: Bool = false) {
+        self.detail = detail
+        _expanded = State(initialValue: initiallyExpanded)
+    }
+
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 6) {
@@ -1250,15 +1267,59 @@ struct ToolRunRow: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 6) {
+                Text(MobileDetailGrouping.summary(for: run))
+                    .font(.caption).foregroundStyle(.secondary)
                 ForEach(run) { detail in MobileDetailRow(detail: detail) }
             }
             .padding(.top, 5)
         } label: {
-            Label(MobileDetailGrouping.summary(for: run), systemImage: "wrench.and.screwdriver")
+            Label(MobileDetailGrouping.stepSummary(for: run), systemImage: "gearshape")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(failed ? .red : .secondary)
-                .accessibilityLabel("\(run.count) tool calls, tap to expand")
+                .accessibilityLabel("\(run.count) steps, tap to expand")
                 .accessibilityIdentifier("chat.toolrun")
+        }
+        .padding(7)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+struct ThinkingRunRow: View {
+    let run: [MobileChatDetail]
+    @State private var expanded = false
+    private var readable: Bool {
+        run.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    var body: some View {
+        Group {
+            if readable {
+                DisclosureGroup(isExpanded: $expanded) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        // Distinct records with equal text remain distinct.
+                        ForEach(Array(run.enumerated()), id: \.offset) { index, detail in
+                            if detail.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text("Reasoning text unavailable").font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Text(detail.text)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .accessibilityIdentifier("chat.thinking.member.\(index)")
+                            }
+                        }
+                    }
+                    .padding(.top, 5)
+                } label: {
+                    Label(MobileDetailGrouping.thinkingSummary(for: run), systemImage: "brain.head.profile")
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chat.thinkingrun")
+                }
+            } else {
+                Label("\(MobileDetailGrouping.thinkingSummary(for: run)) (Reasoning text unavailable)",
+                      systemImage: "brain.head.profile")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("chat.thinkingrun.encrypted")
+            }
         }
         .padding(7)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))

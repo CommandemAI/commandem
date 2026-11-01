@@ -13,6 +13,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   continuity_reason?: string;
   cost_usd?: number;
   diff?: string;
+  earlierSteps?: number;
   elevated?: boolean;
   elevated_note?: string;
   event: string;
@@ -47,6 +48,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
     representation: string;
     rows:
       | {
+          earlierSteps?: number;
           event: string;
           file_path?: string;
           historical: boolean;
@@ -56,6 +58,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
           record_revision: string;
           role?: string;
           source_id: string;
+          stepCount?: number;
           text?: string;
           tool?: string;
           tool_error?: boolean;
@@ -123,6 +126,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
   skipped_resume?: string;
   slash_commands?: string[];
   source_id?: string;
+  stepCount?: number;
   stop_reason?: string;
   text?: string;
   tool?: string;

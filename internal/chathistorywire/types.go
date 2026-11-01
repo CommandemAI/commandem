@@ -20,6 +20,8 @@ type HistoryRow struct {
 	MessageBodyTruncated bool   `json:"message_body_truncated,omitempty"`
 	HistoryPartial       bool   `json:"history_partial,omitempty"`
 	HistoryActivityKind  string `json:"history_activity_kind,omitempty"`
+	StepCount            int    `json:"stepCount,omitempty"`
+	EarlierSteps         int    `json:"earlierSteps,omitempty"`
 }
 
 // HistoryPage describes source-current display bytes, never model context or

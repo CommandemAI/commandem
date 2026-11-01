@@ -63,7 +63,7 @@ final class ChatRecoveryMessageTests: XCTestCase {
         let restoredValue = try decode(bytes)
         let restored = try restoredValue.restoredMessage()
         XCTAssertEqual(keys.count, 31)
-        XCTAssertEqual(Mirror(reflecting: original).children.count, 31,
+        XCTAssertEqual(Mirror(reflecting: original).children.count, 33,
                        "Source census changed: review the complete message projection before extending schema")
         XCTAssertEqual(Set(try object(stored).keys), keys)
         XCTAssertEqual(restoredValue, stored)
@@ -77,6 +77,110 @@ final class ChatRecoveryMessageTests: XCTestCase {
         XCTAssertEqual(restored.privacyOverrideUse, original.privacyOverrideUse)
         XCTAssertTrue(restored.hadImages)
         XCTAssertTrue(restored.toolImages.isEmpty)
+    }
+
+    func testCountMetadataOptionalDefaultsKeepLegacy31KeyBytes() throws {
+        let legacy = try ChatRecoveryMessage(message: message())
+        let bytes = try encoded(legacy)
+        let restored = try decode(bytes)
+        XCTAssertEqual(restored.stepCount, 1)
+        XCTAssertEqual(restored.earlierSteps, 0)
+        XCTAssertEqual(Set(try object(restored).keys), keys)
+        var explicit = try object(legacy)
+        explicit["stepCount"] = 1
+        explicit["earlierSteps"] = 0
+        let normalized = try decodeObject(explicit)
+        XCTAssertEqual(normalized, legacy)
+        XCTAssertEqual(try encoded(normalized), bytes)
+        XCTAssertEqual(try normalized.restoredMessage().stepCount, 1)
+        XCTAssertEqual(try normalized.restoredMessage().earlierSteps, 0)
+        explicit.removeValue(forKey: "stepCount")
+        explicit["earlierSteps"] = 17
+        XCTAssertEqual(try decodeObject(explicit).stepCount, 1)
+        explicit = try object(legacy)
+        explicit["stepCount"] = 120
+        XCTAssertEqual(try decodeObject(explicit).earlierSteps, 0)
+        explicit.removeValue(forKey: "text")
+        XCTAssertThrowsError(try decodeObject(explicit), "New optional keys never replace old required members")
+    }
+
+    func testCountMetadataRoundtripChangesValueAndKeepsStableBytes() throws {
+        var source = message()
+        source.stepCount = 120
+        source.earlierSteps = 17
+        let captured = try ChatRecoveryMessage(message: source)
+        let firstBytes = try encoded(captured)
+        XCTAssertEqual(Set(try object(captured).keys), keys.union(["stepCount", "earlierSteps"]))
+        var value = captured
+        for _ in 0..<4 {
+            let decoded = try decode(encoded(value))
+            let restored = try decoded.restoredMessage()
+            XCTAssertEqual(restored.stepCount, 120)
+            XCTAssertEqual(restored.earlierSteps, 17)
+            XCTAssertEqual(restored, source)
+            XCTAssertEqual(try encoded(decoded), firstBytes)
+            value = try ChatRecoveryMessage(message: restored)
+            XCTAssertEqual(value, captured)
+            XCTAssertEqual(try encoded(value), firstBytes)
+        }
+        source.stepCount = 121
+        let countChanged = try ChatRecoveryMessage(message: source)
+        XCTAssertNotEqual(countChanged, captured)
+        XCTAssertNotEqual(try encoded(countChanged), firstBytes)
+        source.stepCount = 120
+        source.earlierSteps = 18
+        let omissionChanged = try ChatRecoveryMessage(message: source)
+        XCTAssertNotEqual(omissionChanged, captured)
+        XCTAssertNotEqual(try encoded(omissionChanged), firstBytes)
+        XCTAssertEqual(MemoryLayout<Int>.size, 8, "The fixed retained scalar allowance is two 64-bit Ints")
+        XCTAssertEqual(captured.retainedByteCount, try ChatRecoveryMessage(message: message()).retainedByteCount,
+                       "Count values consume the same fixed scalar allowance; JSON has its own byte cap")
+    }
+
+    func testCountMetadataRejectsWrongTypesRangesAndDuplicates() throws {
+        let legacy = try ChatRecoveryMessage(message: message())
+        let base = try XCTUnwrap(String(data: encoded(legacy), encoding: .utf8))
+        for key in ["stepCount", "earlierSteps"] {
+            for raw in ["null", "true", "false", "\"120\"", "1.5", "-1", "9223372036854775808", "18446744073709551615", "[]", "{}"] {
+                let bytes = Data((String(base.dropLast()) + ",\"\(key)\":\(raw)}").utf8)
+                XCTAssertThrowsError(try decode(bytes), "\(key): \(raw)") { error in
+                    if raw == "1.5" || raw == "-1" {
+                        guard case .invalidContract? = error as? SavedCommentDeliveryError else {
+                            XCTFail("Unsigned JSON grammar must reject \(key): \(raw) before the value codec")
+                            return
+                        }
+                    } else {
+                        XCTAssertEqual(error as? ChatRecoveryValueError, .invalid)
+                    }
+                }
+            }
+            let duplicate = Data((String(base.dropLast()) + ",\"\(key)\":2,\"\(key)\":3}").utf8)
+            XCTAssertThrowsError(try decode(duplicate), key)
+        }
+        let zeroStep = Data((String(base.dropLast()) + ",\"stepCount\":0}").utf8)
+        XCTAssertThrowsError(try decode(zeroStep))
+        var maximum = try object(legacy)
+        maximum["stepCount"] = Int.max
+        maximum["earlierSteps"] = Int.max
+        let accepted = try decodeObject(maximum)
+        XCTAssertEqual(accepted.stepCount, Int.max)
+        XCTAssertEqual(accepted.earlierSteps, Int.max)
+        XCTAssertEqual(try decode(encoded(accepted)), accepted)
+        maximum["countFuture"] = 1
+        XCTAssertThrowsError(try decodeObject(maximum), "Only the two approved optional keys are admitted")
+    }
+
+    func testCountMetadataInvalidSourceValuesRefuseCapture() throws {
+        for count in [0, -1, Int.min] {
+            var source = message()
+            source.stepCount = count
+            XCTAssertThrowsError(try ChatRecoveryMessage(message: source))
+        }
+        for count in [-1, Int.min] {
+            var source = message()
+            source.earlierSteps = count
+            XCTAssertThrowsError(try ChatRecoveryMessage(message: source))
+        }
     }
 
     func testEveryDeclaredWireFieldChangesValueOrRefuses() throws {

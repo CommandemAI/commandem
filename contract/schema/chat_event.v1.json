@@ -33,6 +33,9 @@
     "diff": {
       "type": "string"
     },
+    "earlierSteps": {
+      "type": "integer"
+    },
     "elevated": {
       "type": "boolean"
     },
@@ -139,6 +142,9 @@
         "rows": {
           "items": {
             "properties": {
+              "earlierSteps": {
+                "type": "integer"
+              },
               "event": {
                 "type": "string"
               },
@@ -165,6 +171,9 @@
               },
               "source_id": {
                 "type": "string"
+              },
+              "stepCount": {
+                "type": "integer"
               },
               "text": {
                 "type": "string"
@@ -395,6 +404,9 @@
     },
     "source_id": {
       "type": "string"
+    },
+    "stepCount": {
+      "type": "integer"
     },
     "stop_reason": {
       "type": "string"

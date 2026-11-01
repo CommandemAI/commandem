@@ -53,6 +53,8 @@ type ChatDetail struct {
 	Output        string `json:"output,omitempty"`
 	FilePath      string `json:"filePath,omitempty"`
 	Failed        bool   `json:"failed"`
+	// StepCount counts logical thinking steps; omitted/zero retains legacy one.
+	StepCount int `json:"stepCount,omitempty"`
 }
 
 // ChatMessage is one user/assistant turn in a session's transcript.
@@ -67,6 +69,8 @@ type ChatMessage struct {
 	Text    string       `json:"text"`
 	TS      time.Time    `json:"ts,omitempty"`
 	Details []ChatDetail `json:"details,omitempty"`
+	// EarlierSteps counts logical activity omitted by display limits.
+	EarlierSteps int `json:"earlierSteps,omitempty"`
 }
 
 // MarshalJSON omits TS when zero -- the struct tag already says

@@ -175,7 +175,18 @@ extension DemoData {
     }
 
     static var transcript: [ChatMessage] {
-        [
+        #if DEBUG
+        if let caseID = ProcessInfo.processInfo.environment["COMMANDEM_IOS_ACTIVITY_CORPUS_CASE"] {
+            do { return try MobileActivityFixture.messages(caseID: caseID) }
+            catch {
+                // A broken visual instrument must not paint the old demo and
+                // falsely appear to have delivered the requested treatment.
+                return [ChatMessage(role: "assistant", text: "Synthetic activity fixture unavailable.",
+                                    ts: nil, provider: "codex", localID: "synthetic-activity-unavailable")]
+            }
+        }
+        #endif
+        return [
             ChatMessage(role: "user", text: "The ETL test fails intermittently in CI. Can you find the race?", ts: Date().addingTimeInterval(-1900)),
             ChatMessage(
                 role: "assistant",

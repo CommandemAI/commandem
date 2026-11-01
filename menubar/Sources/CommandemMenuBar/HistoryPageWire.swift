@@ -65,6 +65,8 @@ enum HistoryPageWire {
         let messageBodyTruncated: Bool?
         let historyPartial: Bool?
         let historyActivityKind: String?
+        let stepCount: Int?
+        let earlierSteps: Int?
         enum CodingKeys: String, CodingKey {
             case event, ts, role, text, tool, historical
             case toolID = "tool_id", toolInput = "tool_input", toolError = "tool_error"
@@ -72,6 +74,7 @@ enum HistoryPageWire {
             case recordRevision = "record_revision"
             case messageBodyTruncated = "message_body_truncated"
             case historyPartial = "history_partial", historyActivityKind = "history_activity_kind"
+            case stepCount, earlierSteps
         }
     }
 

@@ -33,6 +33,9 @@
                 "output": {
                   "type": "string"
                 },
+                "stepCount": {
+                  "type": "integer"
+                },
                 "text": {
                   "type": "string"
                 },
@@ -49,6 +52,9 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "earlierSteps": {
+            "type": "integer"
           },
           "role": {
             "type": "string"
