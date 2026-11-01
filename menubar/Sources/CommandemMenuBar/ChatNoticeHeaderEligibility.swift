@@ -1,5 +1,5 @@
-// Behavior-preserving eligibility instrument for the legacy header siblings.
-// Pure bounded status work only; not the one-row facade or an action router.
+// Header notice eligibility. Advisory headroom is never a pane notice;
+// actionable recovery sources keep their existing eligibility and ordering.
 enum ChatNoticeHeaderEligibility {
     enum Source: CaseIterable, Equatable, Sendable {
         case flaggedRefusal, restoredUnsent, interrupted, pendingPeerNote
@@ -27,8 +27,8 @@ enum ChatNoticeHeaderEligibility {
     }
 
     // Preserve independent siblings and the original local exclusive chain.
-    // An active quota hold (or a pending limit resume, which replaces it)
-    // suppresses headroom even if reconnect masks its row.
+    // Advisory headroom is omitted unconditionally, independently of meter
+    // visibility. Pending resume, quota hold and model-capacity errors remain.
     static func legacySources(_ input: Input) -> [Source] {
         var sources: [Source] = []
         if input.flaggedRefusal { sources.append(.flaggedRefusal) }
@@ -48,7 +48,6 @@ enum ChatNoticeHeaderEligibility {
         } else if input.generic {
             sources.append(.generic)
         }
-        if !input.quotaHold && !input.limitResume && input.headroom { sources.append(.headroom) }
         if input.vscode { sources.append(.vscode) }
         return sources
     }

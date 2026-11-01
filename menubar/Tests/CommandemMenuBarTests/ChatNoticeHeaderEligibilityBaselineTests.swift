@@ -30,7 +30,7 @@ final class ChatNoticeHeaderEligibilityBaselineTests: XCTestCase {
         XCTAssertEqual(ChatNoticeHeaderEligibility.legacySources(Input()), [])
     }
 
-    func testEverySingleSourceRetainsItsExactSlot() {
+    func testEverySourceRetainsItsDeclaredHeaderPolicy() {
         let cases: [(WritableKeyPath<Input, Bool>, Source)] = [
             (\.flaggedRefusal, .flaggedRefusal), (\.restoredUnsent, .restoredUnsent),
             (\.interrupted, .interrupted), (\.pendingPeerNote, .pendingPeerNote),
@@ -43,7 +43,7 @@ final class ChatNoticeHeaderEligibilityBaselineTests: XCTestCase {
         for (keyPath, source) in cases {
             var input = Input()
             input[keyPath: keyPath] = true
-            XCTAssertEqual(ChatNoticeHeaderEligibility.legacySources(input), [source])
+            XCTAssertEqual(ChatNoticeHeaderEligibility.legacySources(input), source == .headroom ? [] : [source])
         }
     }
 
@@ -63,7 +63,7 @@ final class ChatNoticeHeaderEligibilityBaselineTests: XCTestCase {
         XCTAssertEqual(ChatNoticeHeaderEligibility.legacySources(Input(
             reconnect: true, quotaHold: true, headroom: true)), [.reconnect])
         XCTAssertEqual(ChatNoticeHeaderEligibility.legacySources(Input(
-            reconnect: true, headroom: true)), [.reconnect, .headroom])
+            reconnect: true, headroom: true)), [.reconnect])
     }
 
     // Owner feature (ChatLimitResumeCard's own doc comment): "Replaces the
@@ -87,7 +87,7 @@ final class ChatNoticeHeaderEligibilityBaselineTests: XCTestCase {
             headroom: true, vscode: true)
         XCTAssertEqual(ChatNoticeHeaderEligibility.legacySources(input), [
             .flaggedRefusal, .restoredUnsent, .interrupted, .pendingPeerNote,
-            .privacyIssue, .privacyOverride, .reconnect, .headroom, .vscode
+            .privacyIssue, .privacyOverride, .reconnect, .vscode
         ])
     }
 }
