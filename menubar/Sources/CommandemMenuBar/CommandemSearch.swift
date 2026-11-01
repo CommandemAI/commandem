@@ -596,28 +596,27 @@ struct SearchPaneView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Open in VS Code") {
-                openInVSCode(file: match.file, line: match.line,
-                             workingDir: workingDir)
-            }
-            Button("Copy path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(
-                    "\(workingDir)/\(match.file)", forType: .string)
-            }
-            Button("Copy path:line") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(
-                    "\(workingDir)/\(match.file):\(match.line)", forType: .string)
-            }
-            Button("Copy match text") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(match.text, forType: .string)
-            }
-            Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(
-                    [URL(fileURLWithPath: "\(workingDir)/\(match.file)")])
-            }
+            ContextMenuItems(entries: FileContextMenu.entries(for: .searchResult) { action in
+                switch action {
+                case .openInVSCode:
+                    openInVSCode(file: match.file, line: match.line,
+                                 workingDir: workingDir)
+                case .copyPath:
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        "\(workingDir)/\(match.file)", forType: .string)
+                case .copyPathLine:
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        "\(workingDir)/\(match.file):\(match.line)", forType: .string)
+                case .copyMatchText:
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(match.text, forType: .string)
+                case .revealInFinder:
+                    NSWorkspace.shared.activateFileViewerSelecting(
+                        [URL(fileURLWithPath: "\(workingDir)/\(match.file)")])
+                }
+            })
         }
     }
 

@@ -97,7 +97,8 @@ enum TranscriptImage {
     }
 }
 
-/// The transcript text view both renderers use. It adds one behavior:
+/// The transcript text view both renderers use. It composes shared global
+/// appearance and admitted history controls onto AppKit's edit menu and supports this image action:
 /// DOUBLE-CLICK AN IMAGE TO OPEN THE ORIGINAL (in Commandem's image pane,
 /// which zooms). Owner report 2026-09-23: images "can't be double clicked to
 /// zoom".
@@ -111,6 +112,75 @@ enum TranscriptImage {
 /// (TranscriptImageDoubleClickProbeTests drives a real event through this).
 class TranscriptTextView: NSTextView {
     var onOpenImage: ((URL) -> Void)?
+    var onOpenChatAppearanceSettings: (() -> Void)?
+    var chatHistoryContextMenuRoutes: ChatHistoryContextMenu.Routes? {
+        didSet {
+            if oldValue?.scope != chatHistoryContextMenuRoutes?.scope
+                || oldValue?.callbackIdentity != chatHistoryContextMenuRoutes?.callbackIdentity {
+                historyMenuEpoch &+= 1
+            }
+        }
+    }
+    private var historyMenuEpoch: UInt64 = 0
+
+    /// Mark only our appended rows, including the separator. Keeping the
+    /// previous represented object also retains the shared adapter's weak
+    /// target; native edit/Services items are never identified by their title.
+    private final class TranscriptMenuOwnership {
+        let retainedRepresentedObject: Any?
+        init(retaining representedObject: Any? = nil) {
+            retainedRepresentedObject = representedObject
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        // Start with AppKit's selected-text/link menu, including native Copy,
+        // Services and validation. Compose without changing its policy.
+        let menu = super.menu(for: event) ?? NSMenu()
+        for item in menu.items where item.representedObject is TranscriptMenuOwnership {
+            menu.removeItem(item)
+        }
+        if !menu.items.isEmpty, menu.items.last?.isSeparatorItem != true {
+            let separator = NSMenuItem.separator()
+            separator.representedObject = TranscriptMenuOwnership()
+            menu.addItem(separator)
+        }
+        // Build history descriptors only at this actual native menu boundary.
+        // Capture the OLD routes, and check both their semantic scope and this
+        // native mount's epoch at selection. Never fetch a new chat callback.
+        if let routes = chatHistoryContextMenuRoutes {
+            let epoch = historyMenuEpoch
+            let captured = routes.checking { [weak self] in
+                guard let self else { return false }
+                return self.historyMenuEpoch == epoch
+                    && self.chatHistoryContextMenuRoutes?.scope == routes.scope
+            }
+            let history = ContextMenuPresentation.nativeMenu(ChatHistoryContextMenu.entries(routes: captured))
+            for item in history.items {
+                history.removeItem(item)
+                item.representedObject = TranscriptMenuOwnership(retaining: item.representedObject)
+                menu.addItem(item)
+            }
+            let separator = NSMenuItem.separator()
+            separator.representedObject = TranscriptMenuOwnership()
+            menu.addItem(separator)
+        }
+        // Global appearance keeps its existing open-time preference snapshot
+        // and app-wide settings callback semantics.
+        let entries = ChatAppearanceMenu.entries(snapshot: .read(),
+            settingsDisabledReason: onOpenChatAppearanceSettings == nil
+                ? "Appearance settings are unavailable in this view." : nil) { [weak self] action in
+            guard let self else { return }
+            ChatAppearanceMenu.perform(action, openSettings: self.onOpenChatAppearanceSettings)
+        }
+        let appearance = ContextMenuPresentation.nativeMenu(entries)
+        for item in appearance.items {
+            appearance.removeItem(item)
+            item.representedObject = TranscriptMenuOwnership(retaining: item.representedObject)
+            menu.addItem(item)
+        }
+        return menu
+    }
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)

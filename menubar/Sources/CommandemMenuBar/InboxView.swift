@@ -236,31 +236,48 @@ struct InboxView: View {
         }
     }
 
-    // actionBar shows the focused item's actions inline (plain buttons, not a
-    // menu). Return runs the prominent one; Delete denies an approval.
-    @ViewBuilder private func actionBar(_ it: CommandemInbox.Item) -> some View {
+    // Inline, keyboard and lazy menu entry points share the current focused
+    // item's descriptors. Nonfocused rows still construct no menu content.
+    private func focusedActions(_ it: CommandemInbox.Item) -> [InboxFocusedAction] {
+        InboxFocusedActions.actions(kind: it.kind, isCurrent: { focusedItem == it }) { id in
+            switch id {
+            case .deny: deny(it)
+            case .allow: allow(it)
+            case .approveRun: approvePlan(it)
+            case .openProject: openProject(it.project)
+            case .openPR: openReview(it)
+            case .reviewChanges: openChangeSurface(it)
+            }
+        }
+    }
+
+    private func focusedMenuItems(_ it: CommandemInbox.Item) -> [DeferredMenu.Item] {
+        ContextMenuPresentation.deferredItems(focusedActions(it).map { .action($0.action) })
+    }
+
+    private func actionBar(_ it: CommandemInbox.Item) -> some View {
         HStack {
             Spacer()
-            switch it.kind {
-            case "approval":
-                Button("Deny", role: .destructive) { deny(it) }
-                    .tint(StatusPalette.bad)
-                Button("Allow") { allow(it) }.buttonStyle(.borderedProminent)
-            case "plan":
-                Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
-            case "review":
-                Button("Open project") { openProject(it.project) }
-                Button("Open PR") { openReview(it) }.buttonStyle(.borderedProminent)
-            case "killed", "run":
-                // A killed run left a partial diff; a "run" item is a failed run
-                // or a finished run with a worktree branch to merge ("merge
-                // branch X"). Both are LOCAL agent-generated changes to review,
-                // so lead to the change card, not the raw hunks.
-                Button("Open project") { openProject(it.project) }
-                Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
-            default:
-                Button("Open project") { openProject(it.project) }.buttonStyle(.borderedProminent)
+            ForEach(focusedActions(it), id: \.action.id) { descriptor in
+                if descriptor.destructive {
+                    Button(descriptor.action.title, role: .destructive, action: descriptor.action.perform)
+                        .tint(StatusPalette.bad)
+                        .disabled(!descriptor.action.isEnabled)
+                        .help(descriptor.action.disabledReason ?? "")
+                } else if descriptor.prominent {
+                    Button(descriptor.action.title, action: descriptor.action.perform)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!descriptor.action.isEnabled)
+                        .help(descriptor.action.disabledReason ?? "")
+                } else {
+                    Button(descriptor.action.title, action: descriptor.action.perform)
+                        .disabled(!descriptor.action.isEnabled)
+                        .help(descriptor.action.disabledReason ?? "")
+                }
             }
+            DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Focused inbox item actions",
+                         contextItems: { focusedMenuItems(it) }, items: { focusedMenuItems(it) })
+                .frame(width: 22, height: 22)
         }
         .controlSize(.small)
         .padding(.horizontal, 4)
@@ -275,13 +292,13 @@ struct InboxView: View {
                 onUp: { move(-1) },
                 onDown: { move(1) },
                 onPrimary: { if let it = focusedItem { primary(it) } },
-                onDeny: { if let it = focusedItem, it.kind == "approval" { deny(it) } }
+                onDeny: { if let it = focusedItem { denyFocused(it) } }
             )
             // SwiftUI shortcut parity (⌘↩ run / ⌘⌫ deny), for muscle memory
             // matching the shipped keyboard-approvals convention.
             Button("") { if let it = focusedItem { primary(it) } }
                 .keyboardShortcut(.return, modifiers: .command).opacity(0)
-            Button("") { if let it = focusedItem, it.kind == "approval" { deny(it) } }
+            Button("") { if let it = focusedItem { denyFocused(it) } }
                 .keyboardShortcut(.delete, modifiers: .command).opacity(0)
         }
         .frame(width: 0, height: 0)
@@ -291,15 +308,12 @@ struct InboxView: View {
         items.indices.contains(highlight) ? items[highlight] : nil
     }
 
-    // primary runs the focused item's default action, by kind.
     private func primary(_ it: CommandemInbox.Item) {
-        switch it.kind {
-        case "approval": allow(it)
-        case "plan": approvePlan(it)
-        case "review": openReview(it)
-        case "killed", "run": openChangeSurface(it)
-        default: openProject(it.project)
-        }
+        focusedActions(it).first(where: \.prominent)?.action.perform()
+    }
+
+    private func denyFocused(_ it: CommandemInbox.Item) {
+        focusedActions(it).first(where: { $0.action.id == .deny })?.action.perform()
     }
 
     private func move(_ delta: Int) {

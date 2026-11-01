@@ -164,17 +164,20 @@ struct SidebarFileBrowser: View {
         .buttonStyle(.plain)
         .accessibilityLabel(node.name)
         .contextMenu {
-            Button("Open in VS Code") {
-                openFileInVSCode("\(workingDir)/\(node.relativePath)")
-            }
-            Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(
-                    [URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)")])
-            }
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("\(workingDir)/\(node.relativePath)", forType: .string)
-            }
+            ContextMenuItems(entries: FileContextMenu.entries(for: .sidebar) { action in
+                switch action {
+                case .openInVSCode:
+                    openFileInVSCode("\(workingDir)/\(node.relativePath)")
+                case .revealInFinder:
+                    NSWorkspace.shared.activateFileViewerSelecting(
+                        [URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)")])
+                case .copyPath:
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("\(workingDir)/\(node.relativePath)", forType: .string)
+                case .copyPathLine, .copyMatchText:
+                    break // Search-only operations are not emitted for file rows.
+                }
+            })
         }
     }
 

@@ -724,44 +724,26 @@ struct ChatMessageRow: View, Equatable {
         message.role == "system" ? 0 : actionHitSize + 2
     }
 
-    // menuItems is the shared action set for a message, used by BOTH the
-    // right-click context menu and the hover-revealed ellipsis button (so the
-    // menu is discoverable without a right-click). Actions are gated by role,
-    // identical to the pre-split inline context menu.
-    @ViewBuilder
+    // Both context-menu renderers and the deferred ellipsis use one typed
+    // action list. Only the known speech-role admission difference varies by
+    // entry point; canonical callback values are dispatched in one place.
+    private var messageMenuSnapshot: ChatMessageMenu.Snapshot {
+        .init(role: message.role, busy: busy, userIndex: userIndex,
+              contextTurn: contextTurn, actions: actions)
+    }
+
+    private func messageMenuEntries(for entryPoint: ChatMessageMenu.EntryPoint)
+        -> [ContextMenuEntry<ChatMessageMenu.Action>] {
+        ChatMessageMenu.entries(snapshot: messageMenuSnapshot, entryPoint: entryPoint,
+                                dispatch: performMessageMenuAction)
+    }
+
+    private func performMessageMenuAction(_ action: ChatMessageMenu.Action) {
+        ChatMessageMenu.perform(action, message: message, contextTurn: contextTurn, actions: actions)
+    }
+
     private var menuItems: some View {
-        let text = message.text
-        let isUser = message.role == "user"
-        let isSystem = message.role == "system"
-        Button("Copy") { actions.copy(text) }
-        if !isSystem {
-            Button("Reply") { actions.reply(text) }
-        }
-        if !isUser, !isSystem, let readAloud = actions.readAloud {
-            Button("Read Aloud") { readAloud(text) }
-        }
-        if isUser {
-            if let contextTurn, let openContext = actions.openContext {
-                Button("What did the model get?") { openContext(contextTurn) }
-            }
-            // True edit + rewind: load the text to edit, mark this message as the
-            // rewind point; the next send branches the session to before here and
-            // re-sends the edit.
-            if userIndex != nil, !busy {
-                Button("Edit & rewind to here") { actions.editRewind(message) }
-            }
-            Button("Copy to composer") { actions.copyToComposer(text) }
-            Button("Resend") { actions.resend(text) }
-        } else if !isSystem {
-            Button("Retry") { actions.retry() }
-            // Regenerate REMOVED (owner, 2026-09-06): a mass-market chat
-            // convenience that forked a month-long session on a mis-click next
-            // to Copy, and that plain claude already does -- so it failed this
-            // project's power-user test. The flag, the closure and every call
-            // site are gone, not just the controls; ChatMessageRow's Equatable
-            // and the shared ActionPolicy each lost a field. The rewind ENGINE
-            // stays: Edit still uses editAndRewind, which is the chosen path.
-        }
+        ContextMenuItems(entries: messageMenuEntries(for: .contextMenu))
     }
 
     // footer is the row under a bubble: an ALWAYS-VISIBLE action bar
@@ -775,7 +757,6 @@ struct ChatMessageRow: View, Equatable {
     // with ZERO per-hover invalidation.
     @ViewBuilder
     private var footer: some View {
-        let text = message.text
         let isSystem = message.role == "system"
         let isUser = message.role == "user"
         HStack(spacing: 6) {
@@ -785,21 +766,21 @@ struct ChatMessageRow: View, Equatable {
                 // between glyphs comes mostly from the padding -- a 2pt seam
                 // keeps adjacent hit areas from merging without doubling up.
                 HStack(spacing: 2) {
-                    actionBarButton("Copy", "doc.on.doc") { actions.copy(text) }
-                    actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(text) }
+                    actionBarButton("Copy", "doc.on.doc") { performMessageMenuAction(.copy) }
+                    actionBarButton("Reply", "arrowshape.turn.up.left") { performMessageMenuAction(.reply) }
                     if isUser {
-                        if let contextTurn, let openContext = actions.openContext {
+                        if contextTurn != nil, actions.openContext != nil {
                             actionBarButton("What did the model get?", "books.vertical") {
-                                openContext(contextTurn)
+                                performMessageMenuAction(.inspectContext)
                             }
                         }
                         if userIndex != nil, !busy {
                             actionBarButton("Edit & rewind to here", "pencil") {
-                                actions.editRewind(message)
+                                performMessageMenuAction(.editRewind)
                             }
                         }
                     } else {
-                        actionBarButton("Retry", "arrow.clockwise") { actions.retry() }
+                        actionBarButton("Retry", "arrow.clockwise") { performMessageMenuAction(.retry) }
                     }
                     // DEFERRED, not a SwiftUI Menu: one of these renders per
                     // painted row, and a Menu is an eager AppKitPopUpAdaptor
@@ -812,35 +793,7 @@ struct ChatMessageRow: View, Equatable {
                     DeferredMenu(symbolName: "ellipsis",
                                  accessibilityLabel: "More actions",
                                  tint: .secondaryLabelColor) {
-                        var items: [DeferredMenu.Item] = [
-                            .init(title: "Copy") { actions.copy(message.text) }
-                        ]
-                        if message.role != "system" {
-                            items.append(.init(title: "Reply") { actions.reply(message.text) })
-                        }
-                        if message.role == "assistant", let readAloud = actions.readAloud {
-                            items.append(.init(title: "Read Aloud") { readAloud(message.text) })
-                        }
-                        if message.role == "user" {
-                            if let contextTurn, let openContext = actions.openContext {
-                                items.append(.init(title: "What did the model get?") {
-                                    openContext(contextTurn)
-                                })
-                            }
-                            if userIndex != nil, !busy {
-                                items.append(.init(title: "Edit & rewind to here") {
-                                    actions.editRewind(message)
-                                })
-                            }
-                            items.append(.init(title: "Copy to composer") {
-                                actions.copyToComposer(message.text)
-                            })
-                            items.append(.init(title: "Resend") { actions.resend(message.text) })
-                        } else if message.role != "system" {
-                            items.append(.init(title: "Retry") { actions.retry() })
-                            // Regenerate removed (owner, 2026-09-06) -- see footer().
-                        }
-                        return items
+                        ContextMenuPresentation.deferredItems(messageMenuEntries(for: .moreActions))
                     }
                     .frame(width: actionHitSize, height: actionHitSize)
                     .help("More actions")
@@ -1194,6 +1147,7 @@ struct ChatTodoPanel: View {
 
 
 struct ChatTranscriptView: View, Equatable {
+    @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @AppStorage(ChatAutoScrollPrefs.key) private var autoScrollMode = ChatAutoScrollPrefs.defaultMode
     let project: String
     var chat: CommandemChat
@@ -1584,6 +1538,14 @@ struct ChatTranscriptView: View, Equatable {
         else { historyNavigation?.latest() }
     }
 
+    private func historyMenuRoutes(using proxy: ScrollViewProxy) -> ChatHistoryContextMenu.Routes? {
+        guard let routes = chatHistoryContextMenuRoutes else { return nil }
+        // Nil history is valid for live chats. Its canonical proxy route still
+        // works; native callback identity retires an old nil-history menu when
+        // the existing presentation object is subsequently installed/replaced.
+        return routes.withLatest(presentation: history) { jumpToLatest(proxy) }
+    }
+
     private func jumpToLatest(_ proxy: ScrollViewProxy) {
         let wasBrowsing = history?.isBrowsing == true
         leaveSavedHistory()
@@ -1758,6 +1720,10 @@ struct ChatTranscriptView: View, Equatable {
                                           },
                                           historyUnfoldToolRuns: browsing && !(history?.preservesFoldedRuns ?? false),
                                           historyReadingReserve: browsing ? history?.readingReserve : nil)
+                            // This is the actual proxy-owning scope. Reuse the
+                            // existing explicit Latest policy and bottom target.
+                            .environment(\.chatHistoryContextMenuRoutes,
+                                historyMenuRoutes(using: proxy))
                             .id(history?.bindingID)
                             .id("settledDoc")
                         // The seam between the doc's last message and the

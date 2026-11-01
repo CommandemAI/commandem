@@ -1135,17 +1135,20 @@ struct FilesPaneView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(statusDesc != nil ? "\(node.name), \(statusDesc!)" : node.name)
         .contextMenu {
-            Button("Open in VS Code") {
-                openInVSCode(node)
-            }
-            Button("Reveal in Finder") {
-                revealInFinder(node)
-            }
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(
-                    "\(workingDir)/\(node.relativePath)", forType: .string)
-            }
+            ContextMenuItems(entries: FileContextMenu.entries(for: .files) { action in
+                switch action {
+                case .openInVSCode:
+                    openInVSCode(node)
+                case .revealInFinder:
+                    revealInFinder(node)
+                case .copyPath:
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        "\(workingDir)/\(node.relativePath)", forType: .string)
+                case .copyPathLine, .copyMatchText:
+                    break // Search-only operations are not emitted for file rows.
+                }
+            })
         }
     }
 

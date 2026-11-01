@@ -74,7 +74,11 @@ final class TerminalRegistry {
     func newSession(for project: String, workingDir: String, executable: String? = nil, arguments: [String]? = nil) -> Int {
         let id = nextID[project] ?? 0
         nextID[project] = id + 1
-        let tv = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
+        let tv = CommandemTerminalMenuView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
+        tv.contextMenuIsCurrent = { [weak self, weak tv] in
+            self?.selectedByProject[project] == id
+                && self?.store[project]?.contains(where: { $0.id == id && $0.view === tv }) == true
+        }
         // Never spawn a shell under the snapshot harness (render-then-exit).
         if !isSnapshotting {
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
@@ -97,6 +101,14 @@ final class TerminalRegistry {
         guard let s = store[project]?.first(where: { $0.id == id }) else { return nil }
         s.view.removeFromSuperview()
         return s.view
+    }
+
+    // Read-only menu lookup. Unlike view(project:session:), this never
+    // reparents a terminal or creates a session while building a menu.
+    func menuEntries(project: String, session id: Int) -> [ContextMenuEntry<TerminalMenuActionID>] {
+        guard selectedByProject[project] == id,
+              let view = store[project]?.first(where: { $0.id == id })?.view as? CommandemTerminalMenuView else { return [] }
+        return view.contextMenuEntries()
     }
 
     // Kill + drop one session. The selection falls back to a neighbor.
@@ -134,7 +146,7 @@ struct CommandemTerminal: NSViewRepresentable {
     func makeNSView(context: Context) -> LocalProcessTerminalView {
         // Borrow the registry-owned, persistent terminal for this session.
         let tv = TerminalRegistry.shared.view(project: project, session: sessionID)
-            ?? LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
+            ?? CommandemTerminalMenuView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
         applyTheme(to: tv)
         return tv
     }
@@ -246,12 +258,23 @@ struct TerminalTabView: View {
                 .buttonStyle(.borderless)
                 .help("New terminal")
                 .accessibilityLabel("New terminal")
+            if selected != nil {
+                DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Terminal actions",
+                             contextItems: { terminalMenuItems() }, items: { terminalMenuItems() })
+                    .frame(width: 22, height: 22)
+            }
             Spacer()
             Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
                 .font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
         }
         .padding(.horizontal).padding(.top, Space.sm)
+    }
+
+    private func terminalMenuItems() -> [DeferredMenu.Item] {
+        guard let selected else { return [] }
+        return ContextMenuPresentation.deferredItems(
+            TerminalRegistry.shared.menuEntries(project: project, session: selected))
     }
 
     // Mirror the registry's sessions into local state on appear. Restores

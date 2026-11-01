@@ -1158,23 +1158,27 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         } else {
             pendingMoveOther = nil
         }
-        guard pendingMoveLeft != nil || pendingMoveRight != nil || pendingMoveOther != nil else {
+        let actions = ChatTabContextMenu.actions(
+            moveLeft: pendingMoveLeft, moveRight: pendingMoveRight,
+            moveToOtherPane: pendingMoveOther)
+        guard !actions.isEmpty else {
             menuOpen = false
             return nil
         }
+        // Keep AppKit's default validation and existing chip selectors. The
+        // generic native adapter deliberately disables autoenablesItems and
+        // is not interchangeable with this existing native owner.
         let menu = NSMenu()
         menu.delegate = self
-        if pendingMoveLeft != nil {
-            menu.addItem(withTitle: "Move Left", action: #selector(moveLeftTapped), keyEquivalent: "")
-                .target = self
-        }
-        if pendingMoveRight != nil {
-            menu.addItem(withTitle: "Move Right", action: #selector(moveRightTapped), keyEquivalent: "")
-                .target = self
-        }
-        if pendingMoveOther != nil {
-            menu.addItem(withTitle: "Move to Other Pane", action: #selector(moveOtherTapped), keyEquivalent: "")
-                .target = self
+        for action in actions {
+            let selector: Selector
+            switch action.id {
+            case .moveLeft: selector = #selector(moveLeftTapped)
+            case .moveRight: selector = #selector(moveRightTapped)
+            case .moveToOtherPane: selector = #selector(moveOtherTapped)
+            }
+            let item = menu.addItem(withTitle: action.title, action: selector, keyEquivalent: "")
+            item.target = self
         }
         return menu
     }
@@ -1203,19 +1207,25 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         guard let bar else { return nil }
-        var actions: [NSAccessibilityCustomAction] = []
-        if let left = bar.moveAction(for: item.id, offset: -1) {
-            actions.append(NSAccessibilityCustomAction(name: "Move Left") { left(); return true })
-        }
-        if let right = bar.moveAction(for: item.id, offset: 1) {
-            actions.append(NSAccessibilityCustomAction(name: "Move Right") { right(); return true })
-        }
+        let left = bar.moveAction(for: item.id, offset: -1)
+        let right = bar.moveAction(for: item.id, offset: 1)
+        let other: (() -> Void)?
         if bar.hasMoveToOtherPane {
             let id = item.id
-            actions.append(NSAccessibilityCustomAction(name: "Move to Other Pane") { [weak bar] in
-                bar?.moveToOtherPane(id)
+            other = { [weak bar] in bar?.moveToOtherPane(id) }
+        } else {
+            other = nil
+        }
+        // Resolve fresh exactly as before; AX must not replace pending native
+        // callbacks captured when an already-open menu was constructed.
+        let choices = ChatTabContextMenu.actions(
+            moveLeft: left, moveRight: right,
+            moveToOtherPane: other)
+        let actions = choices.map { choice in
+            NSAccessibilityCustomAction(name: choice.title) {
+                choice.perform()
                 return true
-            })
+            }
         }
         return actions.isEmpty ? nil : actions
     }

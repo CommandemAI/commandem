@@ -854,17 +854,19 @@ struct HistoryPaneView: View {
                         .equatable()
                     .tag(s)
                     .contextMenu {
-                        Button("Resume in Chat") { onResume(s) }
-                        Divider()
-                        Button("Copy Session ID") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(s.id, forType: .string)
-                        }
-                        Button("Copy as JSON") {
-                            let json = "{\"id\":\"\(s.id)\",\"title\":\"\(s.displayTitle)\",\"messages\":\(s.messages)}"
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(json, forType: .string)
-                        }
+                        ContextMenuItems(entries: SessionContextMenu.entries { action in
+                            switch action {
+                            case .resumeInChat:
+                                onResume(s)
+                            case .copySessionID:
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(s.id, forType: .string)
+                            case .copySummaryJSON:
+                                let json = "{\"id\":\"\(s.id)\",\"title\":\"\(s.displayTitle)\",\"messages\":\(s.messages)}"
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(json, forType: .string)
+                            }
+                        })
                     }
                 }
                 if !sessions.isEmpty {

@@ -440,7 +440,11 @@ extension ChatPaneView {
                                   // straight back, still never touching disk.
                                   chat.pendingDraft = draft
                               }
-                          })
+                          },
+                          contextMenuScopeKey: chat.composerRecallBinding,
+                          onAttachImage: chat.supportsAction("images", agent: chatAgent) ? attachImage : nil,
+                          onOpenQuickActions: { quickActionsOpen = true },
+                          onDiscoverRecipes: { model.pendingWindowCommand = "discover" })
                 // No flex frame here: ComposerField now sizes itself
                 // deterministically (sizeThatFits, clamped 24...120). Wrapping
                 // it in .frame(minHeight:maxHeight:) re-adds the flex-frame

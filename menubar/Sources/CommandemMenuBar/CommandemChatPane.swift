@@ -498,41 +498,34 @@ struct ChatPaneView: View {
         return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
     }
 
-    // Quick appearance controls, offered inline (right-click the transcript)
-    // so changing the chat's look doesn't require opening Settings -- the
-    // "contextual settings where practical" principle. Writes the same
-    // @AppStorage keys Settings does, so it's global + persists + mirrors live.
-    @ViewBuilder private var chatAppearanceMenu: some View {
-        Menu("Background") {
-            ForEach(ChatBackgroundCatalog.all) { bg in
-                Button { chatBackground = bg.id } label: {
-                    menuCheck(bg.name, selected: chatBackground == bg.id)
-                }
-            }
-        }
-        Menu("Bubble color") {
-            ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { c in
-                Button { bubbleColorName = c } label: {
-                    menuCheck(c, selected: bubbleColorName == c)
-                }
-            }
-        }
-        Menu("Font") {
-            ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { f in
-                Button { fontDesignName = f } label: {
-                    menuCheck(f, selected: fontDesignName == f)
-                }
-            }
-        }
-        Menu("Text size") {
-            ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { s in
-                Button { fontSizeName = s } label: {
-                    menuCheck(s + "%", selected: fontSizeName == s)
-                }
-            }
-        }
-        Divider()
-        Button("Appearance Settings…") { model.openSettings(.appearance) }
+    // The SwiftUI background and native text menus share the same bounded
+    // global appearance source and write the same existing Settings keys.
+    /// Only the default transcript has a proven memory-only pane witness.
+    /// Legacy AppKit/list modes keep their existing controls; this does not
+    /// invent a universal owner or inspect executable/history state in a menu.
+    private var chatHistoryMenuRoutes: ChatHistoryContextMenu.Routes? {
+        guard !ChatListView.enabled && !AppKitTranscriptView.enabled else { return nil }
+        let capturedChat = chat
+        let capturedProject = project
+        let capturedGeneration = chat.generation
+        let owner = savedHistoryOwner
+        let findCounter = $findRequest
+        return .init(scope: .init(chat: ObjectIdentifier(capturedChat),
+                                  project: capturedProject, generation: capturedGeneration),
+            isCurrent: { [weak capturedChat, weak owner] in
+                guard let capturedChat, let owner,
+                      capturedChat.generation == capturedGeneration else { return false }
+                return owner.isPresented(chat: capturedChat, project: capturedProject)
+            },
+            find: { findCounter.wrappedValue &+= 1 }, witness: ObjectIdentifier(owner))
+        // The actual jumpToLatest(proxy) callback is merged inside the child's
+        // ScrollViewReader. Retiring saved history alone is not a latest jump.
+    }
+
+    private var chatAppearanceMenu: some View {
+        ContextMenuItems(entries: ChatAppearanceMenu.entries(snapshot: .read()) { action in
+            ChatAppearanceMenu.perform(action, openSettings: { model.openSettings(.appearance) })
+        })
     }
 
     /// Keep long Profile identifiers useful in the header without letting one
@@ -1470,11 +1463,9 @@ struct ChatPaneView: View {
                     scrollToLatestToken: chatJumpToken,
                     agentName: ChatAgentPrefs.label(chatAgent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // Parity with the SwiftUI path: the optional chat
-                    // background shows through (the scroll view draws none),
-                    // and right-click changes appearance in context.
+                    // The optional background shows through. Native text
+                    // composes appearance into its own AppKit edit menu.
                     .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
-                    .contextMenu { chatAppearanceMenu }
                     // Bottom-CENTER (owner, 2026-09-13): the trailing corner is
                     // where the hover bar and scrollbar live; centered matches
                     // the jump-to-latest affordance in every messaging app.
@@ -1638,43 +1629,7 @@ struct ChatPaneView: View {
                     .stroke(Color.blue.opacity(0.4)))
                 .padding(.horizontal, Space.sm).padding(.top, 6)
             }
-            if !chat.pendingImages.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.sm) {
-                        ForEach(Array(chat.pendingImages.enumerated()),
-                                id: \.offset) { idx, b64 in
-                            if let data = Data(base64Encoded: b64),
-                               let img = NSImage(data: data) {
-                                ZStack(alignment: .topTrailing) {
-                                    Image(nsImage: img)
-                                        .resizable().scaledToFill()
-                                        .frame(width: 56, height: 56)
-                                        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
-                                    Button {
-                                        chat.pendingImages.remove(at: idx)
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.caption)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .offset(x: 4, y: -4)
-                                    .accessibilityLabel("Remove image \(idx + 1)")
-                                }
-                            }
-                        }
-                        Text("\(chat.pendingImages.count) image\(chat.pendingImages.count == 1 ? "" : "s")")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button("Clear all") { chat.pendingImages.removeAll() }
-                            .font(.caption)
-                    }
-                    .padding(.horizontal, Space.sm)
-                }
-                // Same class as ChipScrollRow (ChipRowHeightTests): an unpinned
-                // horizontal ScrollView takes vertical space it is offered, so
-                // attaching an image would open an empty band in the pane.
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
-            }
+            ComposerPendingImageChips(chat: chat, namespace: chatNamespace)
             // Always-visible 'claude is replying' indicator. The
             // version that lived at the bottom of the LazyVStack was
             // OFTEN OFF-SCREEN after a send (the auto-scroll to the
@@ -2005,6 +1960,8 @@ struct ChatPaneView: View {
         // (no instant restart + history replay). The flagged-retry flow
         // (pendingResend set) restarts immediately to deliver the retry.
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
+        .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
+        .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: PaneAgentIdentity(project: project, namespace: chatNamespace,

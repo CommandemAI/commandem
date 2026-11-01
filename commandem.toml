@@ -25688,6 +25688,21 @@ at = "2026-11-01T15:13:53Z"
 [[mission.comment]]
 text = "2026-11-01 source-only design correction before delivery: the approved standard line-spacing target remains2pt, but the active native paragraph factory does not set the unused helper's2pt value. Removed the unsupported claim that current native spacing is already2pt; no schema/default/ownerapproval changed. ExistingAPI production attribute/glyph baseline fixtures are prepared and UNRUN; native/SwiftUI parity and any intentional default normalization remain U2 qualification obligations. No product or owner preference change."
 at = "2026-11-01T17:00:51.982353Z"
+  [[mission.comment]]
+    text = "2026-11-01 private U1 development materially advanced: native transcript missing Appearance menu reproduced with healthy advertised-format selected-copy opposite, unchanged fixture then11PASS; existing file/session shared descriptor sample18PASS; actual closed dictation builder delivered4 fake catalog reads for4 rebuilds RED, same builder then4rebuilds/0additionalreads after1preload GREEN8 including actual Refresh and retained UID opposite. Raw negatives/instrument-invalid fixtures retained in orchestration evidence. No full-suite/Release/AX/live native-menu screenshot/owner UX/final qualification/commit/land/install claim. U1 task remains OPEN; final base and delivery follow coordinator DEFAULTbusy/headroom/mailbox then REGdocs/attribution/U1 ordering."
+    at = "2026-11-01T16:14:04.297328Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 private U1 progress: message/tab 15 and chrome 7 focused methods passed. The six-method native lifecycle sample originally failed an unchanged-selection assumption; a matched vanilla control reproduced native word selection, then the narrowly corrected new fixture passed all six with Copy checks. Composer prototype ran eight methods: seven passed, one selection assertion failed. A separate two-method opposed diagnostic refused both arms before any menu call because geometry differed; it is INSTRUMENT_INVALID, not a product conviction. Original failures, source pins and raw exits remain retained. History action source, global appearance controls and typed overlays are external proposals, not runtime or parity proof. No owner preference, clipboard, input, relaunch, install, final qualification or land. U1 and native-menu capture task remain OPEN; final base/gates still wait DEFAULT headroom/mailbox and REG docs/attribution ordering."
+    at = "2026-11-01T17:18:22.449111Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 private history-menu development: valid instrumented baseline native1 had six healthy passes and two missing-Find semantic failures after actual native selected-body/Copy/Appearance guards; reviewed five-path treatment then passed all 13 native-consumer methods (native0, 193.434507s). Planned omission of the selection-time owner guard produced native1 with two healthy passes and two stale-action failures/four expected assertions; only the factory was restored and all 6409 normal source maps matched. SAME reviews f59436d2 and 591052ee accept this bounded cohort. Earlier compile/fixture/grader negatives are retained. This proves injected renderer routes/currentness, not actual Pane Find UI, physical Latest scrolling, owner input or opened-menu pixels. Attachment/tab-close/code/diff/roadmap gaps and U1 remain OPEN; no full qualification, commit, land, install or relaunch."
+    at = "2026-11-01T19:24:06.132367Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 U1 bounded attachment fixture diagnostics: original native-button reference Boolfalse still delivered callback1; wrong Bool-based rejection retained. Corrected finite diagnostic native0/17.7198s then independent SwiftUI-reference successor native0/22.45435s, one method/exact11records, same6412 source maps. Both actual row and independent known SwiftUI Button lacked exact labels; SwiftUI callback0 while native NSButton callback1. SAME c48d1bd4 accepts collector validity only; attachment cause UNKNOWN, no S2 or all12 expansion. Static labels match source; no guessed product/traversal fix. Open native-menu capture/U1 remains; no final native qualification/land/owner input or relaunch. Attribution separate CLI-only land at c0e and ordinary push currently ACTIVE, not FINAL."
+    at = "2026-11-01T21:03:00Z"
 
 [[mission]]
   id = "m-b02073b2"

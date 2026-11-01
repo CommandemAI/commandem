@@ -3492,6 +3492,8 @@ final class HoverTextView: TranscriptTextView {
 /// sizeThatFits that made the FilesPane editor immune to the wedge class.
 struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.chatAgentName) private var agentName
+    @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
+    @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     // Observe the setting here: the enclosing transcript can compare equal
     // after a long-message-only edit, while this existing document must repaint.
     @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
@@ -4009,6 +4011,8 @@ struct TranscriptDocView: NSViewRepresentable {
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
         let tv = HistoryMountTextView(frame: .zero, textContainer: container)
+        tv.onOpenChatAppearanceSettings = openChatAppearanceSettings
+        tv.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
         let mountedViewport = historyViewport, mountedPresentation = historyPresentation
         tv.onHistoryMount = { [weak tv, weak coordinator = context.coordinator, weak mountedViewport] in
             guard let tv, let coordinator, !coordinator.dismantled,
@@ -4061,6 +4065,10 @@ struct TranscriptDocView: NSViewRepresentable {
             #endif
             return // retired caller cannot connect, revoke, or refuse the current presentation
         }
+        // Refresh navigation even when the native body takes its equal-key
+        // return. History publication and render-delivery guards stay above.
+        (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
+        (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
         context.coordinator.connectHistory(tv, to: historyViewport)
         // The fold policy: expansion state only (no action lines -- style's
         // inlineActions stays false here). Built once and shared with the
@@ -4261,6 +4269,8 @@ struct TranscriptDocView: NSViewRepresentable {
 
     static func dismantleNSView(_ tv: NSTextView, coordinator: Coordinator) {
         coordinator.markDismantled() // FIRST: invalidate all queued legacy passes
+        (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = nil
+        (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = nil
         (tv as? HistoryMountTextView)?.onHistoryMount = nil
         #if DEBUG
         // HISTORY_CALLER_CONTEXT_DEBUG_ONLY

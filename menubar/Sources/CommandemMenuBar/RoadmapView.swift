@@ -1208,6 +1208,10 @@ struct RoadmapView: View {
     // (the live default) falls through to .missions, matching a project with
     // no remembered choice and the stock global default.
     var previewTab: RoadmapTab? = nil
+#if DEBUG
+    // Only the existing hermetic preview route may use these private inputs.
+    var localCommentThreadFixture: LocalCommentThreadFixtureDependencies? = nil
+#endif
     // Preview-only: a fixed News-tab badge count, bypassing the live CLI
     // refresh (refreshNewsBadge) so a snapshot is deterministic. nil (the
     // live default) shows no badge until the first real refresh completes.
@@ -1610,10 +1614,25 @@ struct RoadmapView: View {
                     .filter { !SidebarTree.isWorkbench($0) }.map(\.name))
         }
         .sheet(item: $localCommentTarget) { target in
+#if DEBUG
+            if preview != nil, let localCommentThreadFixture {
+                LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath,
+                    fixture: localCommentThreadFixture) { count in
+                    localCommentCounts.counts[target.countKey] = count
+                    dataGen &+= 1
+                }
+            } else {
+                LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
+                    localCommentCounts.counts[target.countKey] = count
+                    dataGen &+= 1
+                }
+            }
+#else
             LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
                 localCommentCounts.counts[target.countKey] = count
                 dataGen &+= 1
             }
+#endif
         }
         // Fixture-only reactivity (Mission: m-6719091c, Phase B): a real
         // call site never mutates `previewTab` after construction (it's a

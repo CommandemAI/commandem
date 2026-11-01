@@ -58,6 +58,8 @@ func traceLinkEvent(_ message: @autoclosure () -> String) {
 // (detail:Chat under ~4). That refutation is not safe and this stage re-tests
 // it against the scroll reproducer.
 struct AppKitTranscriptView: NSViewRepresentable {
+    @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
+    @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     let messages: [CommandemChat.ChatMessage]
     var presentationIdentity: ChatTranscriptPresentationIdentity? = nil
     let fontSizeName: String
@@ -495,6 +497,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         layout.addTextContainer(container)
 
         let tv = HoverTextView(frame: .zero, textContainer: container)
+        tv.onOpenChatAppearanceSettings = openChatAppearanceSettings
+        tv.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
         tv.isEditable = false
         tv.isSelectable = true          // native selection + copy, free
         tv.drawsBackground = false
@@ -553,6 +557,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        (scroll.documentView as? TranscriptTextView)?.onOpenChatAppearanceSettings = nil
+        (scroll.documentView as? TranscriptTextView)?.chatHistoryContextMenuRoutes = nil
         if let o = coordinator.scrollObserver {
             NotificationCenter.default.removeObserver(o)
             coordinator.scrollObserver = nil
@@ -621,6 +627,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let _ = RenderWatch.tick("AppKitTranscript")
         guard let tv = scroll.documentView as? NSTextView else { return }
+        // Navigation changes do not require a document rebuild.
+        (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
+        (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
         let c = context.coordinator
         let navigationChanged = c.presentationIdentity != presentationIdentity
         if navigationChanged {
