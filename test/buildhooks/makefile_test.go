@@ -1,27 +1,13 @@
-// Package buildhooks hermetically exercises the Makefile targets the git
-// hooks depend on (scripts/git-hooks/post-commit, post-merge), without ever
-// touching the real Go toolchain, real git state, or ~/go/bin.
-//
-// Trigger: a 2026-10-20 audit found `make install` (the plain target the
-// hooks used to call) always cross-compiles BOTH arm64 and amd64 slices and
-// lipo-merges them, even though the only local consumer of the installed
-// binary on a committer's own machine is that machine's own menubar app --
-// paying the amd64 slice on every Go-touching commit for no local benefit.
-// `make install-native` (added alongside this test) builds only the native
-// `go env GOARCH` slice for that path; plain `make install` stays universal
-// for distribution. This test proves the SPLIT actually happened in the
-// Makefile recipe (not just in the hook's own call site): a fake `go` and
-// `lipo` on PATH record every invocation, so the test can assert exactly
-// one GOARCH is built for `install-native` and exactly two for `install`.
-// A fake `git` keeps the run fully hermetic -- real `git describe`/
-// `rev-parse` calls (used for the version stamp and the linked-worktree
-// guard) never touch this repository's actual .git state, which matters
-// because this test deliberately runs FROM a linked worktree (see below)
-// and the real last-installed-sha bookkeeping lives under the shared
-// git-common-dir every worktree of a repo shares.
+// Package buildhooks exercises the actual Make install/receipt pipeline with
+// shared fake Go/lipo tools. Real Git operates only in an owned scratch repo;
+// no real compiler, owner Git state, or installed artifact is used by Make.
+// The one-native/two-universal/zero-refused build contract remains exact.
 package buildhooks
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -31,303 +17,317 @@ import (
 	"testing"
 )
 
-// repoRoot resolves the repository root from this test file's own location
-// (test/buildhooks/ -> repo root is two directories up), so the test works
-// regardless of the caller's working directory and never shells out to the
-// real `git` to find it (keeping the "fully hermetic, no real git calls
-// outside the fakes" property honest).
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	root := filepath.Dir(filepath.Dir(filepath.Dir(file)))
-	if _, err := os.Stat(filepath.Join(root, "Makefile")); err != nil {
-		t.Fatalf("resolved repo root %q has no Makefile: %v", root, err)
-	}
-	return root
+	return filepath.Dir(filepath.Dir(filepath.Dir(file)))
 }
 
-// fakeScript writes an executable shell script named `name` into dir.
-func fakeScript(t *testing.T, dir, name, body string) {
+// The actual receipt guard rejects redirected destinations; macOS /var is an
+// alias for /private/var, so use physical paths for our owned temp directories.
+func physicalTempDir(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(dir, name)
-	content := "#!/bin/sh\n" + body
-	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-		t.Fatalf("writing fake %s: %v", name, err)
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
+	return path
 }
 
-// fakeGitScript is a records-and-answers stand-in for git. It never reads
-// or writes this repository's real .git directory: every call it needs to
-// answer is driven entirely by the FAKE_GIT_DIR / FAKE_GIT_COMMON_DIR /
-// FAKE_HEAD_SHA environment variables the test sets, and every invocation
-// is appended to $FAKE_LOG for inspection.
-const fakeGitScript = `: "${FAKE_LOG:?FAKE_LOG not set}"
-printf 'git %s\n' "$*" >> "$FAKE_LOG"
-case "$*" in
-	"describe "*) echo "v0.0.0-faketest"; exit 0 ;;
-	*"--git-common-dir"*) echo "${FAKE_GIT_COMMON_DIR:?FAKE_GIT_COMMON_DIR not set}"; exit 0 ;;
-	*"--git-dir"*) echo "${FAKE_GIT_DIR:?FAKE_GIT_DIR not set}"; exit 0 ;;
-	"rev-parse HEAD") echo "${FAKE_HEAD_SHA:-deadbeefdeadbeefdeadbeefdeadbeefdeadbeef}"; exit 0 ;;
-esac
-exit 0
-`
-
-// fakeGoScript answers `go env GOARCH|GOBIN|GOPATH|GOVERSION` (so the
-// Makefile's own parse-time GOBINDIR computation never touches a real Go
-// install) and `go build ... -o <out> <pkg>`, which it never actually
-// compiles -- it records the GOARCH it was invoked with (a distinctive
-// "GOBUILD GOARCH=<arch>" log line the test greps for) and drops a marker
-// file at the requested -o path so the recipe's follow-on steps (mv, lipo,
-// file) have something to operate on.
-const fakeGoScript = `: "${FAKE_LOG:?FAKE_LOG not set}"
-printf 'go %s\n' "$*" >> "$FAKE_LOG"
-if [ "$1" = "env" ]; then
-	case "$2" in
-		GOARCH) echo "${FAKE_GOARCH:-arm64}" ;;
-		GOBIN) echo "" ;;
-		GOPATH) echo "${TMPDIR:-/tmp}" ;;
-		GOVERSION) echo "go1.27.0" ;;
-		*) echo "" ;;
-	esac
-	exit 0
-fi
-if [ "$1" = "build" ]; then
-	out=""
-	prev=""
-	for a in "$@"; do
-		if [ "$prev" = "-o" ]; then out="$a"; fi
-		prev="$a"
-	done
-	if [ -n "${GOARCH:-}" ]; then
-		printf 'GOBUILD GOARCH=%s\n' "$GOARCH" >> "$FAKE_LOG"
-	fi
-	if [ -n "$out" ]; then
-		printf 'fake-binary-%s' "${GOARCH:-native}" > "$out"
-	fi
-	exit 0
-fi
-exit 0
-`
-
-// fakeLipoScript records its invocation and drops a marker file at
-// `-output`, so `universal`'s follow-on `file`/`rm` steps have something
-// to act on without a real lipo merge ever happening.
-const fakeLipoScript = `: "${FAKE_LOG:?FAKE_LOG not set}"
-printf 'lipo %s\n' "$*" >> "$FAKE_LOG"
-out=""
-prev=""
-for a in "$@"; do
-	if [ "$prev" = "-output" ]; then out="$a"; fi
-	prev="$a"
-done
-[ -n "$out" ] && printf 'fake-universal-binary' > "$out"
-exit 0
-`
-
-// buildHarness bundles the sandbox PATH dir + the fakes' shared log file.
 type buildHarness struct {
 	t          *testing.T
 	root       string
 	fakeBin    string
 	log        string
 	fakeGitDir string
+	env        map[string]string
+	lastEnv    []string
+	runs       int
 }
 
 func newHarness(t *testing.T) *buildHarness {
 	t.Helper()
-	fakeBin := t.TempDir()
-	fakeScript(t, fakeBin, "git", fakeGitScript)
-	fakeScript(t, fakeBin, "go", fakeGoScript)
-	fakeScript(t, fakeBin, "lipo", fakeLipoScript)
-	logFile := filepath.Join(t.TempDir(), "invocations.log")
-	// A dedicated, isolated directory for the fake git's default
-	// --git-dir/--git-common-dir answer -- NEVER the real repo root.
-	// RECORD_LAST_INSTALLED_GO_SHA's `mkdir -p "$d/commandem-hook"` step
-	// physically creates that directory wherever the fake git says the
-	// common dir is; pointing it at the real repo (as an earlier version
-	// of this harness did) left a stray commandem-hook/ directory in this
-	// repository's own working tree after every test run.
-	fakeGitDir := filepath.Join(t.TempDir(), "fake-git-common")
-	if err := os.MkdirAll(fakeGitDir, 0o755); err != nil {
-		t.Fatalf("mkdir fake git common dir: %v", err)
+	folder := physicalTempDir(t)
+	cmd := exec.Command("python3", "-B", filepath.Join(repoRoot(t), "scripts", "cli_receipt_test_fixture.py"), "--prepare-go-make-harness", folder)
+	raw, err := cmd.Output()
+	if err != nil {
+		if e, ok := err.(*exec.ExitError); ok {
+			t.Fatalf("preparing scratch fixture: %v\n%s", err, e.Stderr)
+		}
+		t.Fatal(err)
 	}
-	return &buildHarness{t: t, root: repoRoot(t), fakeBin: fakeBin, log: logFile, fakeGitDir: fakeGitDir}
+	var fixture struct {
+		Root              string            `json:"root"`
+		FakeBin           string            `json:"fake_bin"`
+		Log               string            `json:"log"`
+		GitDir            string            `json:"git_dir"`
+		Env               map[string]string `json:"env"`
+		PreparationBuilds int               `json:"preparation_builds"`
+		ScratchGitOnly    bool              `json:"scratch_git_only"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("fixture manifest: %v\n%s", err, raw)
+	}
+	if fixture.PreparationBuilds != 0 || !fixture.ScratchGitOnly {
+		t.Fatalf("fixture preparation must not build/install: %s", raw)
+	}
+	h := &buildHarness{t: t, root: fixture.Root, fakeBin: fixture.FakeBin, log: fixture.Log, fakeGitDir: fixture.GitDir, env: fixture.Env}
+	h.save("preparation.json", raw)
+	t.Cleanup(func() {
+		for _, name := range []string{"fake-calls.jsonl", "git-calls.log", "fake-go.json"} {
+			if data, err := os.ReadFile(filepath.Join(folder, name)); err == nil {
+				h.save(name, data)
+			}
+		}
+	})
+	if got := h.goArchInvocations(); len(got) != 0 {
+		t.Fatalf("preparation performed builds: %v", got)
+	}
+	return h
 }
 
-// run invokes `make <target> GOBINDIR=<gobindir>` with the fakes shadowing
-// the real go/git/lipo on PATH (prepended, so they win) and the rest of the
-// real PATH kept so make/mkdir/mv/file/rm/mktemp/sh resolve normally -- only
-// the three toolchain binaries that would otherwise touch real state are
-// faked. extraEnv is appended after the harness defaults, so a caller can
-// override FAKE_GIT_DIR/FAKE_GIT_COMMON_DIR/COMMANDEM_INSTALL_FROM_WORKTREE
-// per scenario.
+func (h *buildHarness) save(name string, data []byte) {
+	h.t.Helper()
+	if root := os.Getenv("COMMANDEM_BUILDHOOKS_EVIDENCE_DIR"); root != "" {
+		folder := filepath.Join(root, h.t.Name())
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			h.t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, name), data, 0o600); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
+
 func (h *buildHarness) run(target, gobindir string, extraEnv ...string) ([]byte, error) {
 	h.t.Helper()
+	env := make(map[string]string, len(h.env))
+	for k, v := range h.env {
+		env[k] = v
+	}
+	for _, item := range extraEnv {
+		k, v, ok := strings.Cut(item, "=")
+		if !ok {
+			h.t.Fatalf("invalid fixture environment %q", item)
+		}
+		env[k] = v
+	}
 	cmd := exec.Command("make", target, "GOBINDIR="+gobindir)
 	cmd.Dir = h.root
-	env := []string{
-		"PATH=" + h.fakeBin + ":" + os.Getenv("PATH"),
-		"HOME=" + os.Getenv("HOME"),
-		"FAKE_LOG=" + h.log,
-		// Same git-dir == git-common-dir by default (an isolated temp dir,
-		// never the real repo root -- see newHarness): not a linked
-		// worktree as far as the fake is concerned, so WORKTREE_GUARD
-		// passes without needing the override, and RECORD_LAST_INSTALLED_
-		// GO_SHA's mkdir/write lands in that temp dir instead of this
-		// repository's own tree. Scenarios that want to exercise the guard
-		// itself override both.
-		"FAKE_GIT_DIR=" + h.fakeGitDir,
-		"FAKE_GIT_COMMON_DIR=" + h.fakeGitDir,
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	env = append(env, extraEnv...)
-	cmd.Env = env
-	return cmd.CombinedOutput()
+	h.lastEnv = cmd.Env
+	out, err := cmd.CombinedOutput()
+	h.runs++
+	h.save(fmt.Sprintf("make-%d.log", h.runs), out)
+	return out, err
 }
 
-// goArchInvocations returns every GOARCH the fake `go build` recorded, in
-// call order, by scanning the shared log for the distinctive marker line
-// fakeGoScript writes -- a line only `go build` with GOARCH set emits, so
-// incidental `go env ...` parse-time calls (the Makefile's own GOBINDIR/
-// VERSION computation) never pollute the count.
 func (h *buildHarness) goArchInvocations() []string {
-	data, err := os.ReadFile(h.log)
-	if err != nil {
+	h.t.Helper()
+	raw, err := os.ReadFile(h.log)
+	if os.IsNotExist(err) {
 		return nil
 	}
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	var archs []string
-	for _, line := range strings.Split(string(data), "\n") {
-		const marker = "GOBUILD GOARCH="
-		if idx := strings.Index(line, marker); idx >= 0 {
-			archs = append(archs, line[idx+len(marker):])
+	for _, line := range bytes.Split(raw, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		var call struct {
+			Tool string   `json:"tool"`
+			Argv []string `json:"argv"`
+			Arch string   `json:"GOARCH"`
+		}
+		if err := json.Unmarshal(line, &call); err != nil {
+			h.t.Fatalf("invalid fake call: %v", err)
+		}
+		if call.Tool == "fake-go" && len(call.Argv) > 0 && call.Argv[0] == "build" {
+			archs = append(archs, call.Arch)
 		}
 	}
 	return archs
 }
 
-// TestInstallNativeBuildsOnlyOneArch is the RED->GREEN case for change 1:
-// before install-native existed, the only way to refresh ~/go/bin/commandem
-// from a hook was `make install`, which this same harness proves builds TWO
-// architectures (see TestInstallBuildsUniversal). This asserts the new
-// target builds exactly the one native arch `go env GOARCH` reports.
-func TestInstallNativeBuildsOnlyOneArch(t *testing.T) {
-	h := newHarness(t)
-	gobindir := t.TempDir()
-
-	out, err := h.run("install-native", gobindir, "FAKE_GOARCH=arm64", "COMMANDEM_INSTALL_FROM_WORKTREE=1")
-	if err != nil {
-		t.Fatalf("make install-native failed: %v\n%s", err, out)
+func (h *buildHarness) assertBuildInfo(raw []byte, arch string) {
+	h.t.Helper()
+	prefix := []byte("#!/bin/sh\nexit 91\n#FAKE-BUILD-INFO\n")
+	if !bytes.HasPrefix(raw, prefix) {
+		h.t.Fatalf("installed slice is not a complete shared-fake artifact: %q", raw)
 	}
-
-	archs := h.goArchInvocations()
-	if len(archs) != 1 {
-		t.Fatalf("install-native: want exactly 1 go-build invocation, got %d (%v)\noutput:\n%s", len(archs), archs, out)
+	var info struct {
+		GoVersion string
+		Path      string
+		Settings  []struct{ Key, Value string }
 	}
-	if archs[0] != "arm64" {
-		t.Fatalf("install-native: want GOARCH=arm64 (from `go env GOARCH`), got %q", archs[0])
+	if err := json.Unmarshal(raw[len(prefix):], &info); err != nil {
+		h.t.Fatal(err)
 	}
-
-	installed := filepath.Join(gobindir, "commandem")
-	data, err := os.ReadFile(installed)
-	if err != nil {
-		t.Fatalf("installed binary missing at %s: %v", installed, err)
+	if info.GoVersion != "go1.27.2" || info.Path != "example.test/fixture/cmd/commandem" {
+		h.t.Fatalf("wrong fake compiler/module: %+v", info)
 	}
-	if got, want := string(data), "fake-binary-arm64"; got != want {
-		t.Fatalf("installed binary content = %q, want %q (a universal/lipo artifact would differ)", got, want)
+	settings := map[string]string{}
+	for _, row := range info.Settings {
+		settings[row.Key] = row.Value
+	}
+	if settings["GOARCH"] != arch || settings["CGO_ENABLED"] != "0" {
+		h.t.Fatalf("wrong slice build settings: %v", settings)
 	}
 }
 
-// TestInstallBuildsUniversal is the control: plain `make install` must
-// still build BOTH arm64 and amd64 and lipo-merge them, unaffected by
-// install-native's addition -- `make verify-install` and distribution both
-// depend on this staying universal.
+// Actual helper verification reads bytes and metadata; it never executes the
+// installed sentinel. Verify must add no builds, so original counts stay exact.
+func (h *buildHarness) assertInstalled(gobindir, mode string, expected []string) {
+	h.t.Helper()
+	installed := filepath.Join(gobindir, "commandem")
+	data, err := os.ReadFile(installed)
+	if err != nil {
+		h.t.Fatalf("installed binary missing: %v", err)
+	}
+	slices := map[string][]byte{}
+	if mode == "native" {
+		slices[expected[0]] = data
+	} else {
+		const prefix = "FAKE-FAT\n"
+		if !bytes.HasPrefix(data, []byte(prefix)) {
+			h.t.Fatalf("want fake lipo artifact, got %q", data)
+		}
+		if err := json.Unmarshal(data[len(prefix):], &slices); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	if len(slices) != len(expected) {
+		h.t.Fatalf("want %d slices, got %d", len(expected), len(slices))
+	}
+	receiptPath := filepath.Join(h.fakeGitDir, "commandem-hook", "last-installed-go-receipt.json")
+	receiptRaw, err := os.ReadFile(receiptPath)
+	if err != nil {
+		h.t.Fatalf("receipt missing: %v", err)
+	}
+	var receipt struct {
+		Mode        string
+		Destination string
+		Binary      struct {
+			SHA256 string `json:"sha256"`
+		}
+		Slices map[string]struct {
+			Artifact struct {
+				SHA256 string `json:"sha256"`
+			}
+		}
+	}
+	if err := json.Unmarshal(receiptRaw, &receipt); err != nil {
+		h.t.Fatal(err)
+	}
+	if receipt.Mode != mode || receipt.Destination != installed || receipt.Binary.SHA256 != fmt.Sprintf("%x", sha256.Sum256(data)) || len(receipt.Slices) != len(expected) {
+		h.t.Fatalf("wrong published receipt: %s", receiptRaw)
+	}
+	stamp, err := os.Stat(receiptPath)
+	if err != nil || stamp.Mode().Perm() != 0o600 {
+		h.t.Fatalf("receipt must be mode0600: %v", err)
+	}
+	for _, arch := range expected {
+		slice, ok := slices[arch]
+		if !ok {
+			h.t.Fatalf("missing installed %s slice", arch)
+		}
+		h.assertBuildInfo(slice, arch)
+		row, ok := receipt.Slices[arch]
+		if !ok || row.Artifact.SHA256 != fmt.Sprintf("%x", sha256.Sum256(slice)) {
+			h.t.Fatalf("receipt does not bind %s slice", arch)
+		}
+	}
+	before := h.goArchInvocations()
+	cmd := exec.Command("python3", "-B", "scripts/cli-install-receipt.py", "verify", "--repo", h.root, "--destination", installed)
+	cmd.Dir, cmd.Env = h.root, h.lastEnv
+	output, err := cmd.CombinedOutput()
+	h.save("verify.log", output)
+	h.save("receipt.json", receiptRaw)
+	h.save("installed.fake", data)
+	if err != nil {
+		h.t.Fatalf("actual CLI receipt verification must pass: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "compiler-selected Go/embed inputs are compatible") {
+		h.t.Fatalf("missing actual verification result: %s", output)
+	}
+	if got := h.goArchInvocations(); strings.Join(got, ",") != strings.Join(before, ",") {
+		h.t.Fatalf("verification added builds: before=%v after=%v", before, got)
+	}
+}
+
+func TestInstallNativeBuildsOnlyOneArch(t *testing.T) {
+	h := newHarness(t)
+	gobindir := physicalTempDir(t)
+	out, err := h.run("install-native", gobindir, "GOARCH=arm64", "COMMANDEM_INSTALL_FROM_WORKTREE=1")
+	if err != nil {
+		t.Fatalf("make install-native failed: %v\n%s", err, out)
+	}
+	if got := h.goArchInvocations(); len(got) != 1 || got[0] != "arm64" {
+		t.Fatalf("want exactly one native arm64 build, got %v\n%s", got, out)
+	}
+	h.assertInstalled(gobindir, "native", []string{"arm64"})
+}
+
 func TestInstallBuildsUniversal(t *testing.T) {
 	h := newHarness(t)
-	gobindir := t.TempDir()
-
+	gobindir := physicalTempDir(t)
 	out, err := h.run("install", gobindir, "COMMANDEM_INSTALL_FROM_WORKTREE=1")
 	if err != nil {
 		t.Fatalf("make install failed: %v\n%s", err, out)
 	}
-
 	archs := h.goArchInvocations()
 	if len(archs) != 2 {
-		t.Fatalf("install: want exactly 2 go-build invocations, got %d (%v)\noutput:\n%s", len(archs), archs, out)
+		t.Fatalf("want exactly two universal builds, got %v\n%s", archs, out)
 	}
 	got := map[string]bool{archs[0]: true, archs[1]: true}
 	if !got["arm64"] || !got["amd64"] {
-		t.Fatalf("install: want {arm64, amd64}, got %v", archs)
+		t.Fatalf("want {arm64,amd64}, got %v", archs)
 	}
-
-	installed := filepath.Join(gobindir, "commandem")
-	data, err := os.ReadFile(installed)
-	if err != nil {
-		t.Fatalf("installed binary missing at %s: %v", installed, err)
-	}
-	if got, want := string(data), "fake-universal-binary"; got != want {
-		t.Fatalf("installed binary content = %q, want %q (expected the lipo-merged marker)", got, want)
-	}
+	h.assertInstalled(gobindir, "universal", []string{"arm64", "amd64"})
 }
 
-// TestInstallNativeRefusesFromLinkedWorktree proves install-native kept the
-// SAME linked-worktree refusal `universal` already had: with the fake git
-// reporting a different --git-dir than --git-common-dir (a linked
-// worktree's signature) and no COMMANDEM_INSTALL_FROM_WORKTREE override,
-// the recipe must refuse before ever invoking `go build`.
 func TestInstallNativeRefusesFromLinkedWorktree(t *testing.T) {
 	h := newHarness(t)
-	gobindir := t.TempDir()
-	linkedGitDir := filepath.Join(t.TempDir(), "worktrees", "agent-x", ".git")
-
-	out, err := h.run("install-native", gobindir,
-		"FAKE_GOARCH=arm64",
-		"FAKE_GIT_DIR="+linkedGitDir,
-		"FAKE_GIT_COMMON_DIR="+h.fakeGitDir,
-	)
-	if err == nil {
-		t.Fatalf("want make install-native to fail from a simulated linked worktree, it succeeded:\n%s", out)
+	gobindir := physicalTempDir(t)
+	linkedGitDir := filepath.Join(physicalTempDir(t), "worktrees", "agent-x", ".git")
+	out, err := h.run("install-native", gobindir, "GOARCH=arm64", "FAKE_GIT_DIR="+linkedGitDir, "FAKE_GIT_COMMON_DIR="+h.fakeGitDir)
+	if err == nil || !strings.Contains(string(out), "refusing to install from a linked worktree") {
+		t.Fatalf("want linked-worktree refusal: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "refusing to install from a linked worktree") {
-		t.Fatalf("want the refusal message, got:\n%s", out)
+	if got := h.goArchInvocations(); len(got) != 0 {
+		t.Fatalf("want zero refused builds, got %v", got)
 	}
-	if archs := h.goArchInvocations(); len(archs) != 0 {
-		t.Fatalf("want zero go-build invocations when the guard refuses, got %v", archs)
-	}
-	if _, err := os.Stat(filepath.Join(gobindir, "commandem")); err == nil {
-		t.Fatalf("want no binary written when the guard refuses")
+	for _, path := range []string{filepath.Join(gobindir, "commandem"), filepath.Join(h.fakeGitDir, "commandem-hook", "last-installed-go-receipt.json")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("guard must publish no artifact/receipt at %s: %v", path, err)
+		}
 	}
 }
 
-// TestInstallNativeWorktreeOverride proves the named escape hatch
-// (COMMANDEM_INSTALL_FROM_WORKTREE=1) still lets install-native proceed
-// from the same simulated linked worktree the previous test refused --
-// the override is per-call, not a blanket disable of the guard.
 func TestInstallNativeWorktreeOverride(t *testing.T) {
 	h := newHarness(t)
-	gobindir := t.TempDir()
-	linkedGitDir := filepath.Join(t.TempDir(), "worktrees", "agent-x", ".git")
-
-	out, err := h.run("install-native", gobindir,
-		"FAKE_GOARCH=arm64",
-		"FAKE_GIT_DIR="+linkedGitDir,
-		"FAKE_GIT_COMMON_DIR="+h.fakeGitDir,
-		"COMMANDEM_INSTALL_FROM_WORKTREE=1",
-	)
+	gobindir := physicalTempDir(t)
+	linkedGitDir := filepath.Join(physicalTempDir(t), "worktrees", "agent-x", ".git")
+	out, err := h.run("install-native", gobindir, "GOARCH=arm64", "FAKE_GIT_DIR="+linkedGitDir, "FAKE_GIT_COMMON_DIR="+h.fakeGitDir, "COMMANDEM_INSTALL_FROM_WORKTREE=1")
 	if err != nil {
-		t.Fatalf("make install-native (with the override) failed: %v\n%s", err, out)
+		t.Fatalf("make install-native (with override) failed: %v\n%s", err, out)
 	}
-	if archs := h.goArchInvocations(); len(archs) != 1 || archs[0] != "arm64" {
-		t.Fatalf("want exactly one arm64 build with the override set, got %v", archs)
+	if got := h.goArchInvocations(); len(got) != 1 || got[0] != "arm64" {
+		t.Fatalf("want exactly one override arm64 build, got %v", got)
 	}
+	h.assertInstalled(gobindir, "native", []string{"arm64"})
 }
 
-// TestMain gives a clear failure if `make` itself cannot be found, rather
-// than every subtest failing with an opaque exec error.
 func TestMain(m *testing.M) {
 	if _, err := exec.LookPath("make"); err != nil {
-		fmt.Fprintln(os.Stderr, "buildhooks: `make` not found on PATH, skipping (this test shells out to the real make binary against fake go/git/lipo)")
+		fmt.Fprintln(os.Stderr, "buildhooks: make not found; skipping existing Make harness")
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
