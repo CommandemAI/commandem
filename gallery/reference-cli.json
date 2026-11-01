@@ -339,7 +339,7 @@
     },
     {
       "name": "doctor",
-      "short": "Audit registry state; --deps preflights tools and --missions migrates legacy Mission references.",
+      "short": "Audit registry state; --deps preflights tools, --missions migrates Mission references, and --attribution inspects documented code-attribution settings.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false

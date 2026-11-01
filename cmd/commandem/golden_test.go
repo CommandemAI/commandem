@@ -106,6 +106,7 @@ var goldenCases = []goldenCase{
 	{name: "help_monitor", args: []string{"monitor", "--help"}},
 	{name: "help_observe", args: []string{"observe", "--help"}},
 	{name: "help_health", args: []string{"health", "--help"}},
+	{name: "help_doctor", args: []string{"doctor", "--help"}},
 	{name: "help_brief", args: []string{"brief", "--help"}},
 	{name: "help_autopilot", args: []string{"autopilot", "--help"}},
 	{name: "help_orchestrate", args: []string{"orchestrate", "--help"}},

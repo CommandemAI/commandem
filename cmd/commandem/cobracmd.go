@@ -1404,14 +1404,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("anonymous", false, "publish: skip GitHub sign-in (submitter unverified).")
 				fs.Bool("reauth", false, "publish: force a fresh GitHub device-flow sign-in.")
 			}, cmdSkills)),
-		fleetWide(leafCobra("doctor", "Audit registry state; --deps preflights tools and --missions migrates legacy Mission references.",
-			func(fs *pflag.FlagSet) {
-				fs.Bool("apply", false, "Write the proposed registry or Mission-reference fixes.")
-				fs.Bool("deps", false, "Preflight external tools (claude/git/gh/go) + auth instead of the registry.")
-				fs.Bool("missions", false, "Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.")
-				fs.Bool("owner-eye", false, "Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).")
-				fs.Bool("json", false, "Emit machine-readable JSON.")
-			}, cmdDoctor)),
+		newDoctorCobra(),
 		withProjectCompletion(leafCobra("health [pattern]", "Audit engineering hygiene across registered projects.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -2237,6 +2230,9 @@ func stripAllWorkspaces(args []string) []string {
 }
 
 func execute(args []string) int {
+	if handled, code := tryDoctorAttribution(args); handled {
+		return code
+	}
 	if handled, code := tryACPPresets(args); handled {
 		return code
 	}

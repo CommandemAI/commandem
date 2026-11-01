@@ -219,6 +219,10 @@ func agentSelfGate(args []string) (bool, int) {
 	if os.Getenv("COMMANDEM_AGENT_RUN") != "1" {
 		return false, 0
 	}
+	if doctorAttributionEffect(args) {
+		fmt.Fprintln(os.Stderr, "commandem: attribution settings changes are owner-only; an unattended agent cannot alter its attribution configuration.")
+		return true, 1
+	}
 	verb := firstPositional(args)
 	gatePreflight := verb == "gate" && gateOperation(args) == "preflight"
 	automationEffect := verb == "automations" && argsHaveFlag(args, "apply")
@@ -271,6 +275,10 @@ var pluginExecuteGatedVerbs = map[string]bool{
 func pluginFleetGate(args []string) (bool, int) {
 	if os.Getenv("COMMANDEM_PLUGIN") != "1" {
 		return false, 0
+	}
+	if doctorAttributionEffect(args) {
+		fmt.Fprintln(os.Stderr, "commandem: attribution settings changes are owner-only; a plugin may inspect but cannot apply them.")
+		return true, 1
 	}
 	verb := firstPositional(args)
 	if verb == "" {

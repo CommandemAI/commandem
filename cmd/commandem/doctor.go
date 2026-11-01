@@ -378,7 +378,15 @@ type doctorIssue struct {
 	InRepoWD   string `json:"in_repo_working_dir,omitempty"` // in-repo commandem.toml's working_dir (for drift)
 }
 
-func cmdDoctor(cmd *cobra.Command, _ []string) int {
+func cmdDoctor(cmd *cobra.Command, args []string) int {
+	if selected, _ := cmd.Flags().GetBool("attribution"); selected {
+		return runDoctorAttribution(cmd, args)
+	}
+	for _, name := range []string{"agent", "profile", "scope", "attribution"} {
+		if cmd.Flags().Changed(name) {
+			return attributionRefuse("invalid_invocation", 2)
+		}
+	}
 	apply, _ := cmd.Flags().GetBool("apply")
 	asJSON, _ := cmd.Flags().GetBool("json")
 	deps, _ := cmd.Flags().GetBool("deps")

@@ -25659,4 +25659,25 @@ at = "2026-11-01T15:13:53Z"
 text = "2026-11-01 source-only design correction before delivery: the approved standard line-spacing target remains2pt, but the active native paragraph factory does not set the unused helper's2pt value. Removed the unsupported claim that current native spacing is already2pt; no schema/default/ownerapproval changed. ExistingAPI production attribute/glyph baseline fixtures are prepared and UNRUN; native/SwiftUI parity and any intentional default normalization remain U2 qualification obligations. No product or owner preference change."
 at = "2026-11-01T17:00:51.982353Z"
 
+[[mission]]
+  id = "m-b02073b2"
+  title = "Inspect and control documented code attribution settings"
+  status = "now"
+  note = "Owner-approved 2026-10-31: read-only report plus an opt-in fix for documented code attribution settings. Private implementation separates documented capability, selected configured state and unknown effective behavior for six agents. Only explicit supported Claude settings can be applied; no real owner settings were applied and no paid/provider canary ran. Domain and descriptor-relative strict IO tests passed normal and race, including stale preimages, parent replacement, no-clobber creation and injected durability faults. Source-identical CLI and real-binary matching controls passed after preserving and correcting the new early-parser nil-context panic. Dedicated RED/GREEN controls corrected early help handling, retained plain doctor project metadata, and registered the bounded neutral-directory version probe in the existing privacy seam inventory. One independent review accepted corrected source and these component results. External build/man/help exports all exited zero with unchanged source; an extra help-byte-equality grader failed only on the normal versus early usage prefix and remains recorded. References and goldens are being reviewed; source commit, fresh upstream union, full Go/docs qualification and delivery remain unrun. Noncooperating editor races and effective attribution behavior remain explicitly unknown."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-548fa201"
+    title = "Implement documented setting readers and strict opt-in Claude transaction with adversarial controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-548fa202"
+    title = "Bind CLI, real-binary, privacy seam, help and reference controls to reviewed source"
+    done = false
+
+  [[mission.task]]
+    id = "t-548fa203"
+    title = "Fresh-adopt urgent recall and mailbox finals, qualify and deliver through ordinary land and push"
+    done = false
 # <<< commandem roadmap <<<

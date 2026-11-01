@@ -1,0 +1,20 @@
+Audit registry state; --deps preflights tools, --missions migrates Mission references, and --attribution inspects documented code-attribution settings.
+
+With --attribution, an optional positional argument selects one exact registered project.
+Other doctor modes remain fleet-wide. Attribution reports selected configured settings;
+effective behavior remains unknown. --apply requires explicit --agent claude and --scope.
+
+Usage:
+  commandem doctor [flags]
+
+Flags:
+      --agent string     With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude. (default "all")
+      --apply            Write proposed fixes; with --attribution, disable supported Claude commit/PR text in one explicit scope.
+      --attribution      Inspect documented commit/PR attribution controls; effective behavior remains unknown.
+      --deps             Preflight external tools (claude/git/gh/go) + auth instead of the registry.
+  -h, --help             help for doctor
+      --json             Emit machine-readable JSON.
+      --missions         Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.
+      --owner-eye        Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).
+      --profile string   With --attribution: one selected agent's existing Profile. (default "default")
+      --scope string     With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope. (default "user")

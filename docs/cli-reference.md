@@ -1677,15 +1677,19 @@ Sync polaris-awareness + standing directives into every project's CLAUDE.md (wri
 
 ### `commandem doctor`
 
-Audit registry state; --deps preflights tools and --missions migrates legacy Mission references.
+Audit registry state; --deps preflights tools, --missions migrates Mission references, and --attribution inspects documented code-attribution settings.
 
 | flag | meaning |
 |---|---|
-| `--apply` | Write the proposed registry or Mission-reference fixes. |
+| `--agent` | With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude. |
+| `--apply` | Write proposed fixes; with --attribution, disable supported Claude commit/PR text in one explicit scope. |
+| `--attribution` | Inspect documented commit/PR attribution controls; effective behavior remains unknown. |
 | `--deps` | Preflight external tools (claude/git/gh/go) + auth instead of the registry. |
 | `--json` | Emit machine-readable JSON. |
 | `--missions` | Audit legacy Project#N references; --apply rewrites them to durable Mission IDs. |
 | `--owner-eye` | Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801). |
+| `--profile` | With --attribution: one selected agent's existing Profile. |
+| `--scope` | With --attribution: user, project, or project-local; a positional exact project defaults to project scope. --apply requires an explicit scope. |
 
 ### `commandem group [ls|create|add|rm|delete|rename|edit|show] ...`
 
