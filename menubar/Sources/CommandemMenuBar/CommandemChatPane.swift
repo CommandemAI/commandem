@@ -241,11 +241,15 @@ struct ChatPaneView: View {
     // 1-based user-message index to rewind the session to BEFORE on the next
     // send. Cleared after that send (or a fresh compose).
     @State var rewindBeforeIndex: Int?
-    // Composer history ring (Up/Down cycling). historyIndex is the position in
-    // the transcript's user-message list while cycling (nil = not cycling);
-    // historyStash holds the in-progress draft so Escape can restore it.
+    // A pane-local frozen sender snapshot; paging may prepend older entries,
+    // but live transcript changes never reindex an in-progress recall.
     @State var historyIndex: Int?
     @State var historyStash: String = ""
+    @State var historyEntries: [ComposerRecallHistory.Entry] = []
+    @State var historySnapshotBinding = ""
+    @State var historyRecallRequest: UUID?
+    @State var historyRecallExpectedDraft: String?
+    @State var historyRecallTask: Task<Void, Never>?
     // Find-in-chat state: the visible find bar, the query, the current
     // match index, and the message id to scroll to (watched inside the
     // ScrollViewReader so navigation re-centers the match). The magnifier
@@ -2069,6 +2073,7 @@ struct ChatPaneView: View {
                 fallback: base == project ? .auto : .fresh)
         }
         .onChange(of: chat.busy) { isBusy in
+            if isBusy { cancelHistoryRecallFetch() }
             guard !isBusy, let pending = pendingAgentAccount else { return }
             let clearOverride = pendingAgentAccountClearsOverride
             pendingAgentAccount = nil
@@ -2128,6 +2133,7 @@ struct ChatPaneView: View {
             // — but clear it anyway to match the pre-freeze behavior
             // (each project visit starts with collapsed tools).
             draftSaveTask?.cancel()
+            exitHistory(restoreDraft: false)
             pendingAgentHandoff = nil
             matrixBridgePreview = nil
             pendingAgentAccount = nil
@@ -2245,6 +2251,7 @@ struct ChatPaneView: View {
             ContinueTextEditor(chat: chat, project: project)
         }
         .onDisappear {
+            cancelHistoryRecallFetch()
             draftSaveTask?.cancel()
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             if privacyMode.usesEphemeralRetention {
@@ -2292,9 +2299,7 @@ struct ChatPaneView: View {
         heldBurstOriginalDraft = draft
         heldBurstOriginalRewind = rewindBeforeIndex
         heldBurstPreview = candidate
-        rewindBeforeIndex = nil
-        historyIndex = nil
-        historyStash = ""
+        exitHistory(restoreDraft: false)
         draft = candidate.combinedText
         composerFocusNonce &+= 1
     }

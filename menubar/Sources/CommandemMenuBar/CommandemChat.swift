@@ -353,7 +353,10 @@ final class CommandemChat {
     // busy; it just makes the wait honest so you know when to Stop.
     var busy: Bool = false {
         didSet {
-            if oldValue != busy { laneLifecycle?.observedBusy(busy) }
+            if oldValue != busy {
+                composerRecallActivityEpoch &+= 1
+                laneLifecycle?.observedBusy(busy)
+            }
             if busy && !oldValue {
                 turnStartedAt = Date()
             } else if !busy {
@@ -1700,6 +1703,8 @@ final class CommandemChat {
     // Optional saved-history browsing is a separate source projection. It
     // never replaces the live transcript or invents source IDs from text.
     @ObservationIgnored private let historyChatObject = UUID()
+    @ObservationIgnored private var composerRecallHistory = ComposerRecallHistory()
+    @ObservationIgnored private var composerRecallActivityEpoch: UInt64 = 0
     @ObservationIgnored private let historyReplay = ChatHistoryReplayCohort()
     @ObservationIgnored private var historyReuse: ChatHistoryReplayCohort.BoundMessages?
     @ObservationIgnored private var historyHelloMatches = false
@@ -6205,6 +6210,12 @@ final class CommandemChat {
     // (sets `notice`, spawns nothing), so a test can exercise the
     // restart-with-resume path of releaseQuotaHold/resumeInterruptedTurn
     // synchronously with no real subprocess.
+    /// Injects the same recall core with a suspended local reader for model
+    /// lifecycle controls. It never changes the wrapper guard or starts a CLI.
+    func setComposerRecallHistoryForTesting(_ history: ComposerRecallHistory) {
+        composerRecallHistory = history
+    }
+
     func setLastStartArgsForTesting(commandemPath: String? = nil, project: String = "test-project",
                                      agent: String = "claude", privacyMode: PrivacyMode = .standard,
                                      account: String = "default") {
@@ -6223,6 +6234,7 @@ final class CommandemChat {
     }
 
     private func retireSavedHistory() {
+        composerRecallHistory.retire()
         if let savedHistory, historyReplay.isAdmitted(savedHistory) {
             historyReuse = .init(scope: savedHistory.scope, messages: savedHistory.messages)
         }
@@ -6300,6 +6312,54 @@ final class CommandemChat {
             project: args.project, workbench: args.workbench, provider: args.agent,
             account: args.account, session: savedHistory.scope.session,
             chatGeneration: generation, presentationGeneration: presentationGeneration)
+    }
+
+    // Recall is an explicit composer action, independent of the painted history
+    // window. The binding getter stays memory-only; filesystem identity is read
+    // only at admission/adoption, never while rendering or on each output token.
+    var composerRecallBinding: String {
+        [String(generation), String(composerRecallActivityEpoch),
+         lastStartArgs?.agent ?? registryAgent, lastStartArgs?.account ?? "default",
+         lastStartArgs?.project ?? registryProject, sessionID ?? ""].joined(separator: "|")
+    }
+
+    var composerRecallStatus: String? { composerRecallHistory.status }
+
+    private func prepareComposerRecall() -> (HistoryPageStore.Scope, ChatHistoryExecutableIdentity.Snapshot, String)? {
+        guard let path = lastStartArgs?.commandemPath,
+              let executable = ChatHistoryExecutableIdentity.inspect(path),
+              let scope = savedHistoryScope(presentationGeneration: 0,
+                                             commandemIdentity: executable.identity),
+              let savedHistory else {
+            composerRecallHistory.retire()
+            return nil
+        }
+        composerRecallHistory.bind(scope: scope, metadata: savedHistory.metadata)
+        return (scope, executable, savedHistory.metadata.representation)
+    }
+
+    func composerRecallEntries() -> [ComposerRecallHistory.Entry] {
+        _ = prepareComposerRecall()
+        return composerRecallHistory.entries(messages: messages)
+    }
+
+    /// A user pressing Up may read up to eight existing local history pages.
+    /// This neither sends a turn nor publishes rows into the transcript.
+    func loadOlderComposerRecall() async -> Bool {
+        guard !busy, let (scope, executable, representation) = prepareComposerRecall() else { return false }
+        let binding = composerRecallBinding
+        let loaded = await composerRecallHistory.loadOlder(executable: executable.path,
+            scope: scope, representation: representation)
+        guard !Task.isCancelled, !busy, composerRecallBinding == binding,
+              ChatHistoryExecutableIdentity.inspect(executable.path) == executable,
+              savedHistoryScope(presentationGeneration: 0,
+                                commandemIdentity: executable.identity) == scope else {
+            // Lifecycle/scope binding owns retirement. This completion may
+            // belong to A while B already has an admitted read on the same
+            // collector; A must not clear B's cache or in-flight generation.
+            return false
+        }
+        return loaded
     }
 
     private func reconcileHistory() {

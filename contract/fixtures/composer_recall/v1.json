@@ -1,0 +1,825 @@
+{
+  "schema_version": 1,
+  "provenance": "Synthetic input texts and source identities only. Cross-provider input-selection shapes; Codex starvation reproduces the source-row cap mechanism, not an owner transcript.",
+  "cases": [
+    {
+      "id": "claude_live_and_history",
+      "provider": "claude",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ]
+    },
+    {
+      "id": "codex_live_and_history",
+      "provider": "codex",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ]
+    },
+    {
+      "id": "gemini_live_and_history",
+      "provider": "gemini",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ]
+    },
+    {
+      "id": "local_live_and_history",
+      "provider": "local",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ]
+    },
+    {
+      "id": "acp_synthetic_live_and_history",
+      "provider": "acp:synthetic",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ]
+    },
+    {
+      "id": "equal_text_distinct_ids",
+      "provider": "codex",
+      "messages": [
+        {
+          "id": "equal-a",
+          "role": "user",
+          "text": "Synthetic repeated input",
+          "historical": true
+        },
+        {
+          "id": "equal-b",
+          "role": "user",
+          "text": "Synthetic repeated input",
+          "historical": true
+        }
+      ],
+      "expected_oldest_first": [
+        "equal-a",
+        "equal-b"
+      ],
+      "expected_newest_first": [
+        "equal-b",
+        "equal-a"
+      ]
+    },
+    {
+      "id": "antigravity_synthetic_neutral_live_and_history",
+      "provider": "antigravity",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ],
+      "provenance": "Synthetic normalized message/thinking ingress only. No real vendor, account, ACP handshake, canary or capability claim."
+    },
+    {
+      "id": "grok_synthetic_neutral_live_and_history",
+      "provider": "grok",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ],
+      "provenance": "Synthetic normalized message/thinking ingress only. No real vendor, account, ACP handshake, canary or capability claim."
+    },
+    {
+      "id": "copilot_synthetic_neutral_live_and_history",
+      "provider": "copilot",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ],
+      "provenance": "Synthetic normalized message/thinking ingress only. No real vendor, account, ACP handshake, canary or capability claim."
+    },
+    {
+      "id": "goose_synthetic_neutral_live_and_history",
+      "provider": "goose",
+      "messages": [
+        {
+          "id": "old-user",
+          "role": "user",
+          "text": "Synthetic older input",
+          "historical": true
+        },
+        {
+          "id": "activity",
+          "role": "history_activity",
+          "text": "Synthetic activity",
+          "historical": true,
+          "history_activity_kind": "thinking"
+        },
+        {
+          "id": "assistant",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "historical": true
+        },
+        {
+          "id": "new-user",
+          "role": "user",
+          "text": "Synthetic newer input",
+          "historical": false
+        }
+      ],
+      "expected_oldest_first": [
+        "old-user",
+        "new-user"
+      ],
+      "expected_newest_first": [
+        "new-user",
+        "old-user"
+      ],
+      "provenance": "Synthetic normalized message/thinking ingress only. No real vendor, account, ACP handshake, canary or capability claim."
+    }
+  ],
+  "codex_starvation": {
+    "initial_rows": [
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 0",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-0",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 1",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-1",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 2",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-2",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 3",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-3",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 4",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-4",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 5",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-5",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 6",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-6",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 7",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-7",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 8",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-8",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 9",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-9",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 10",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-10",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 11",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-11",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 12",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-12",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 13",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-13",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 14",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-14",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 15",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-15",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 16",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-16",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 17",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-17",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 18",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-18",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 19",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-19",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 20",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-20",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 21",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-21",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 22",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-22",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 23",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-23",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 24",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-24",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 25",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-25",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 26",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-26",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 27",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-27",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 28",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-28",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 29",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-29",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 30",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-30",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 31",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-31",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 32",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-32",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 33",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-33",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 34",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-34",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 35",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-35",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 36",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-36",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 37",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_call",
+        "source_id": "tail-37",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 38",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "tool_output",
+        "source_id": "tail-38",
+        "record_revision": "r1"
+      },
+      {
+        "event": "history_activity",
+        "role": "assistant",
+        "text": "Synthetic activity 39",
+        "historical": true,
+        "history_partial": true,
+        "history_activity_kind": "thinking",
+        "source_id": "tail-39",
+        "record_revision": "r1"
+      }
+    ],
+    "older_rows": [
+      {
+        "event": "message",
+        "role": "user",
+        "text": "Synthetic recalled input 1",
+        "historical": true,
+        "source_id": "older-user-1",
+        "record_revision": "r1"
+      },
+      {
+        "event": "message",
+        "role": "user",
+        "text": "Synthetic recalled input 2",
+        "historical": true,
+        "source_id": "older-user-2",
+        "record_revision": "r1"
+      },
+      {
+        "event": "message",
+        "role": "user",
+        "text": "Synthetic recalled input 3",
+        "historical": true,
+        "source_id": "older-user-3",
+        "record_revision": "r1"
+      }
+    ],
+    "initial_next_cursor": "synthetic-before-40",
+    "expected_newest_text": "Synthetic recalled input 3",
+    "expected_newest_first": [
+      "older-user-3",
+      "older-user-2",
+      "older-user-1"
+    ]
+  },
+  "matrix_claim": "Synthetic normalized transport-shape verification. Configured-agent names do not prove a vendor is installed or uses ACP; generic ACP shape remains separately identified."
+}

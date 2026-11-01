@@ -25530,4 +25530,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Inspect the first independently qualified ordinary native land trace without installer replay"
     done = true
     state = "done"
+[[mission]]
+  id = "m-ce8fad59"
+  title = "Restore composer input recall across paged agent histories"
+  status = "now"
+  note = "Owner: pressing Up-arrow in Codex composer does not recall prior sent messages while Claude works. Read-only actual session bootstrap has 40 activity rows/0 users, next older page3 users; role mapping is correct. Fix independently of transcript viewport; provider-neutral live/history recall, exact scope and no inferred older-page rewind. Evidence: codex-composer-recall-20261101."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-01 bounded conviction: actual read-only paged bootstrap has 40 activity rows/0 users, next older page3 users, legacy28; running App RAM unqueried. Actual mounted native Up selector semantic RED with in-tail-user healthy PASS; owned children closed, no signals. Matching core/model/UI sample16/16 PASS, native0, same starvation now reads older inputs and recalls newest. Source remains private/uncommitted; broad mounted controls, final qualification, independent review and delivery pending. Evidence codex-composer-recall-20261101/{mounted-red-r1,mounted-core-green-r1}."
+    at = "2026-11-01T12:21:36Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 focused acceptance: all37 matching methods PASS, native0/14.089s, source exact, owned processes absent, no timeout/signals. Includes actual supported-agent ingestion and mounted recall, neutral-only ACP shapes, real owned fake stdin send, draft/Unicode preservation, cancellation and synthetic editor capture inspected by root. Initial source starvation RED and three caught implementation edges retain RED/GREEN evidence. Earlier37 run remains FAILED24 assertions; fresh correctly bound fixtures and direct busy guard were separately validated2PASS before whole37 PASS. No vendor calls, owner capture or relaunch. Normal source commit, documentation repin and full qualification/delivery pending."
+    at = "2026-11-01T12:50:18Z"
 # <<< commandem roadmap <<<
