@@ -9,7 +9,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(case):
+def prepare(case, install=True):
     repo, folder, env = case.repo, case.folder, case.env
     toolchain = folder / "toolchain"
     for name in ("bin", "pkg/tool/darwin_arm64", "pkg/include", "src/synthetic"):
@@ -45,8 +45,9 @@ def prepare(case):
     case.git("add", "go.mod", "go.sum", "cmd", ".gitignore", "Makefile", "scripts")
     case.git("commit", "-qm", "synthetic selected inputs and recipe")
     case.fixture_config = configuration
-    result = invoke(case, "install-native")
-    case.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    if install:
+        result = invoke(case, "install-native")
+        case.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 def invoke(case, target):
@@ -106,7 +107,7 @@ FAKE_GO = r'''#!/usr/bin/env python3
 import hashlib,json,os,pathlib,subprocess,sys
 c=json.loads(pathlib.Path(os.environ['CLI_RECEIPT_FAKE_CONFIG']).read_text())
 a=sys.argv[1:]; r=pathlib.Path(c['repo']); tc=pathlib.Path(c['toolchain']); dep=pathlib.Path(c['modules'])
-version=c.get('toolchain_version','go1.27.2'); call={'tool':'fake-go','argv':a}
+version=c.get('toolchain_version','go1.27.2'); call={'tool':'fake-go','argv':a,'GOARCH':os.environ.get('GOARCH') or 'arm64'}
 if 'launcher_root' in c:
  role='selected' if pathlib.Path(__file__).resolve()==pathlib.Path(c['toolchain'])/'bin/go' else 'launcher'
  mode=os.environ.get('GOTOOLCHAIN') or 'auto'; pinned=os.environ.get('GOROOT')
@@ -156,6 +157,9 @@ else: sys.exit(3)
 FAKE_LIPO = r'''#!/usr/bin/env python3
 import base64,json,os,pathlib,sys
 a=sys.argv[1:]
+if os.environ.get('CLI_RECEIPT_FAKE_CONFIG'):
+ c=json.loads(pathlib.Path(os.environ['CLI_RECEIPT_FAKE_CONFIG']).read_text())
+ with open(c['calls'],'a') as f: f.write(json.dumps({'tool':'fake-lipo','argv':a})+'\n')
 if '-create' in a:
  if os.environ.get('CLI_RECEIPT_FAKE_LIPO_FAIL'): sys.exit(6)
  out=pathlib.Path(a[a.index('-output')+1]);files=a[a.index('-output')+2:]
@@ -165,3 +169,67 @@ elif '-thin' in a:
  out.write_bytes(base64.b64decode(json.loads(data.split(b'\n',1)[1])[a[a.index('-thin')+1]]));out.chmod(0o700)
 else: os.execv('/usr/bin/lipo',['/usr/bin/lipo',*a])
 '''
+
+
+def prepare_go_make_harness(folder):
+    """Prepare only: real Git is confined to a fresh owned scratch repository.
+
+    Go's buildhooks tests share these fake compiler/metadata/lipo implementations;
+    preparation must not install first or their exact build counts become false.
+    """
+    from types import SimpleNamespace
+    folder = Path(folder).resolve(strict=True)
+    assert folder.is_dir() and not any(folder.iterdir()), "scratch directory must be empty"
+    real_git = shutil.which("git")
+    assert real_git, "Git is required for the scratch producer repository"
+    case = SimpleNamespace(folder=folder, repo=folder / "repo", bin=folder / "bin")
+    for path in (case.repo, case.bin, folder / "home", folder / "tmp", folder / "empty-hooks"):
+        path.mkdir(mode=0o700)
+    case.env = {"PATH": os.environ["PATH"], "HOME": str(folder / "home"),
+                "TMPDIR": str(folder / "tmp"), "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1", "GIT_OPTIONAL_LOCKS": "0",
+                "GOPROXY": "off", "GOSUMDB": "off", "GOENV": "off",
+                "GOWORK": "off", "GOTOOLCHAIN": "local", "GOTELEMETRY": "off"}
+
+    def git(*args):
+        return subprocess.run([real_git, "-C", str(case.repo), *args], env=case.env,
+                              check=True, capture_output=True, text=True, timeout=15).stdout
+
+    def equal(actual, expected, message=""):
+        assert actual == expected, message
+
+    case.git, case.assertEqual = git, equal
+    git("init", "-q", "--template=" + str(folder / "empty-hooks"))
+    git("config", "core.hooksPath", str(folder / "empty-hooks"))
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@users.noreply.github.com")
+    (case.repo / "scripts").mkdir()
+    shutil.copyfile(ROOT / "Makefile", case.repo / "Makefile")
+    prepare(case, install=False)
+    # Only directory identity is simulated, as in the old Make harness. All
+    # source/status/tree/history commands delegate to actual scratch Git.
+    shim = case.bin / "git"
+    shim.write_text('''#!/bin/sh
+printf 'git %s\\n' "$*" >> "$FAKE_GIT_LOG"
+case "$*" in
+  *--git-common-dir*) printf '%s\\n' "$FAKE_GIT_COMMON_DIR"; exit 0 ;;
+  *--git-dir*) printf '%s\\n' "$FAKE_GIT_DIR"; exit 0 ;;
+esac
+exec "$REAL_GIT" "$@"
+''')
+    shim.chmod(0o700)
+    case.env.update(PATH=str(case.bin) + ":" + case.env["PATH"], REAL_GIT=real_git,
+                    FAKE_GIT_LOG=str(folder / "git-calls.log"),
+                    FAKE_GIT_DIR=str(case.repo / ".git"), FAKE_GIT_COMMON_DIR=str(case.repo / ".git"))
+    return {"root": str(case.repo), "fake_bin": str(case.bin),
+            "log": str(folder / "fake-calls.jsonl"), "git_dir": str(case.repo / ".git"),
+            "env": case.env, "preparation_builds": 0, "scratch_git_only": True}
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Prepare shared fake tools for Go Make recipe tests; never install")
+    parser.add_argument("--prepare-go-make-harness", type=Path)
+    args = parser.parse_args()
+    if args.prepare_go_make_harness is not None:
+        print(json.dumps(prepare_go_make_harness(args.prepare_go_make_harness)))
