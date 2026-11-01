@@ -25534,7 +25534,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-ce8fad59"
   title = "Restore composer input recall across paged agent histories"
   status = "now"
-  note = "Owner: pressing Up-arrow in Codex composer does not recall prior sent messages while Claude works. Read-only actual session bootstrap has 40 activity rows/0 users, next older page3 users; role mapping is correct. Fix independently of transcript viewport; provider-neutral live/history recall, exact scope and no inferred older-page rewind. Evidence: codex-composer-recall-20261101."
+  note = "Owner reports Up still fails after relaunching installed artifact57b0 when composer is EMPTY+BUSY. Prior idle/saved-history repair remains delivered on disk, but the busy-refusal expectation in the37-method acceptance checked the wrong owner contract. Follow up with busy recall that prepares input for manual Send/queue, never active-turn rewind; keep scope/epoch/draft fences. Matched busy RED/GREEN and all38 recall methods now pass; full qualification and delivery of the busy follow-up remain pending. Evidence: codex-composer-recall-20261101/busy-followthrough-r1."
   issue = 0
 
   [[mission.comment]]
@@ -25544,4 +25544,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-01 focused acceptance: all37 matching methods PASS, native0/14.089s, source exact, owned processes absent, no timeout/signals. Includes actual supported-agent ingestion and mounted recall, neutral-only ACP shapes, real owned fake stdin send, draft/Unicode preservation, cancellation and synthetic editor capture inspected by root. Initial source starvation RED and three caught implementation edges retain RED/GREEN evidence. Earlier37 run remains FAILED24 assertions; fresh correctly bound fixtures and direct busy guard were separately validated2PASS before whole37 PASS. No vendor calls, owner capture or relaunch. Normal source commit, documentation repin and full qualification/delivery pending."
     at = "2026-11-01T12:50:18Z"
+
+  [[mission.comment]]
+    text = "Owner-confirmed state reported by coordinator: \"EMPTY+BUSY\"; Up still fails after owner relaunch of installed57b0. The earlier37 matching PASS included a busy-refusal assertion and therefore verified the wrong contract for recall while working; its other scoped results are retained, not converted to a whole-UX PASS. Intended follow-up: explicit Up may prepare complete prior inputs during a steady busy turn, with nil rewind and manual Send/queue; retain activity-epoch, scope and draft guards. Actual new busy RED: three owner-condition shapes fail (native1/35.129s) while idle healthy passes. Same-test GREEN: native0/41.558s; whole matching38 native0/17.905s. Original AX witness run stays INSTRUMENT_INVALID. Codex current/paged and Claude unpaged busy follow-up are mounted fake-provider proofs, not physical keyboard or real-provider acceptance. Full gates, install and final busy follow-up delivery remain pending; the original57b0 installation and ordinary push are separate artifact facts. Task t-38d6a1f2 remains OPEN until actual FINAL; no overall DONE claim."
+    at = "2026-11-01T14:45:42Z"
+
+  [[mission.task]]
+    id = "t-38d6a1f2"
+    title = "Allow Up recall while busy without rewinding the active turn"
+    done = false
 # <<< commandem roadmap <<<

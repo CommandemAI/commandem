@@ -8,7 +8,28 @@ import XCTest
 /// There is no copied recall selector and no replacement history algorithm.
 @MainActor
 final class ComposerRecallMountedTests: XCTestCase {
-    @MainActor private final class Driver { var pane: ChatPaneView? }
+    @MainActor private final class Driver {
+        var pane: ChatPaneView?
+        var busyObservation: Bool?
+        var busyObservationCount = 0
+        func observedBusy(_ value: Bool) {
+            busyObservation = value
+            busyObservationCount += 1
+        }
+    }
+    /// Test-owned outer view: the computed body observes the actual model,
+    /// rather than freezing chat.busy in a rootView built once by the fixture.
+    @MainActor private struct BusyWitnessHost: View {
+        let chat: CommandemChat
+        let driver: Driver
+        let content: AnyView
+        var body: some View {
+            let busy = chat.busy
+            content
+                .onAppear { driver.observedBusy(busy) }
+                .onChange(of: busy) { driver.observedBusy($0) }
+        }
+    }
     @MainActor private final class OffscreenWindow: NSWindow {
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
@@ -180,11 +201,12 @@ final class ComposerRecallMountedTests: XCTestCase {
             let driver = driver
             let admission = MatrixSuggestionHostFixture(directory: root, executable: executable) { driver.pane = $0 }
             _ = NSApplication.shared
-            host = NSHostingView(rootView: AnyView(ChatTabHost(project: project, model: model, paneChat: chat,
+            let content = AnyView(ChatTabHost(project: project, model: model, paneChat: chat,
                 chatState: state, chatRegistry: ChatRegistry.shared, namespace: namespace,
                 openRoadmapRef: nil, onOpenCrossSearchResult: nil)
                 .environment(\.matrixSuggestionHostFixture, admission)
-                .defaultAppStorage(defaults)))
+                .defaultAppStorage(defaults))
+            host = NSHostingView(rootView: AnyView(BusyWitnessHost(chat: chat, driver: driver, content: content)))
             host.frame = NSRect(x: 0, y: 0, width: 1000, height: 700)
             window = OffscreenWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -196,6 +218,11 @@ final class ComposerRecallMountedTests: XCTestCase {
             XCTAssertFalse(window.canBecomeMain)
             XCTAssertLessThan(window.frame.maxX, 0)
             XCTAssertLessThan(window.frame.maxY, 0)
+        }
+
+        var stdinReceiptCount: Int {
+            ((try? String(contentsOf: root.appendingPathComponent("stdin.receipts"), encoding: .utf8)) ?? "")
+                .split(separator: "\n").count
         }
 
         var liveInputReceiptCount: Int {
@@ -598,24 +625,102 @@ final class ComposerRecallMountedTests: XCTestCase {
         XCTAssertEqual(fixture.pageRequestCount, 0)
     }
 
-    func testMountedBusyUpCallsActualGuardWithoutChangingDraft() async throws {
-        let fixture = try Fixture(includeUserInTail: true)
+    func testMountedBusyUpRecallsInTailWithoutWritingOrRewinding() async throws {
+        try await assertBusyRecall(includeUserInTail: true)
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let corpus = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:
+            repository.appendingPathComponent("contract/fixtures/composer_recall/v1.json"))) as? [String: Any])
+        let cases = try XCTUnwrap(corpus["cases"] as? [[String: Any]])
+        let claude = try XCTUnwrap(cases.first { ($0["provider"] as? String) == "claude" })
+        try await assertBusyRecall(matrixCase: claude, sendFollowup: true)
+    }
+
+    func testMountedBusyUpRecallsOlderInputWithoutWritingOrRewinding() async throws {
+        try await assertBusyRecall()
+    }
+
+    private func assertBusyRecall(includeUserInTail: Bool = false,
+                                  matrixCase: [String: Any]? = nil,
+                                  sendFollowup: Bool = false) async throws {
+        let fixture = try Fixture(includeUserInTail: includeUserInTail, matrixCase: matrixCase)
         defer { fixture.chat.busy = false; fixture.close() }
         let field = try await admittedEditor(fixture)
-        let draft = "Synthetic draft retained while busy"
-        field.insertText(draft, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
-        XCTAssertTrue(ComposerFlushRegistry.flushIfMounted(fixture.namespace))
+        let originalPID = try XCTUnwrap(fixture.chat.processIdentifierForTesting)
+        let originalUserCount = fixture.chat.messages.filter { $0.role == "user" }.count
+        XCTAssertEqual(field.string, "", "Owner reproduction requires an empty composer")
+        XCTAssertEqual(fixture.stdinReceiptCount, 0)
+        if sendFollowup {
+            XCTAssertEqual(fixture.agent, "claude")
+            XCTAssertTrue(try XCTUnwrap(fixture.driver.pane).canEditWithRewind,
+                          "INSTRUMENT_INVALID: Claude control must support rewind before the busy guard")
+            XCTAssertNotNil(fixture.chat.composerRecallEntries().last?.rewindBeforeIndex,
+                            "INSTRUMENT_INVALID: unpaged input must carry the actual rewind ordinal whose busy use is unsafe")
+        }
+        let idleObserved = try await until { fixture.driver.busyObservation == false }
+        guard idleObserved else {
+            XCTFail("INSTRUMENT_INVALID: outer mounted SwiftUI witness did not observe idle"); return
+        }
+        let idleObservationCount = fixture.driver.busyObservationCount
         fixture.chat.busy = true
-        let pane = try XCTUnwrap(fixture.driver.pane)
-        // Invoke the mounted production action synchronously while busy.
-        // Other methods prove native Up dispatch; no queued callback may
-        // outlive this fixture's private preferences and process isolation.
-        pane.historyPrev()
-        print("COMPOSER_RECALL_BUSY direct_production_recall_action=true nativeEventPosted=false")
-        XCTAssertTrue(field.string.utf8.elementsEqual(draft.utf8))
-        XCTAssertNil(fixture.driver.pane?.historyIndex)
-        XCTAssertNil(fixture.driver.pane?.historyRecallRequest)
-        XCTAssertEqual(fixture.pageRequestCount, 0)
+        // This witness records the actual mounted SwiftUI transition only.
+        // It does not claim pixels, accessibility visibility or keyDown proof.
+        let busyObserved = try await until {
+            fixture.host.layoutSubtreeIfNeeded()
+            return fixture.driver.busyObservation == true
+                && fixture.driver.busyObservationCount > idleObservationCount
+        }
+        guard busyObserved else {
+            XCTFail("INSTRUMENT_INVALID: outer mounted SwiftUI witness did not observe the busy transition"); return
+        }
+        print("COMPOSER_RECALL_BUSY_ADMISSION agent=\(fixture.agent) mountedBusyTransitionObserved=true observationCount=\(fixture.driver.busyObservationCount) emptyComposer=\(field.string.isEmpty)")
+        try up(field) // actual native delegate dispatch; not physical keyboard proof
+        let recalled = try await until { field.string == fixture.newestText }
+        print("COMPOSER_RECALL_BUSY agent=\(fixture.agent) initialUsers=\(originalUserCount) selectorDispatched=true recalled=\(recalled) busy=\(fixture.chat.busy) pageRequests=\(fixture.pageRequestCount) stdinReads=\(fixture.stdinReceiptCount)")
+        XCTAssertTrue(recalled, "Empty-composer Up must recall prior input while the agent is working")
+        XCTAssertTrue(fixture.chat.busy, "Recall is a local read, never a provider completion")
+        XCTAssertEqual(fixture.chat.processIdentifierForTesting, originalPID)
+        XCTAssertEqual(fixture.stdinReceiptCount, 0, "Up alone must not write any provider instruction")
+        XCTAssertEqual(fixture.chat.messages.filter { $0.role == "user" }.count, originalUserCount,
+                       "Recalling does not append a sent user turn")
+        guard recalled else { return } // semantic RED must not cascade into a fabricated send
+        XCTAssertNil(fixture.driver.pane?.rewindBeforeIndex, "Busy recall must never arm edit-and-rewind")
+        let expectedPageReads = originalUserCount == 0 ? 1 : 0
+        XCTAssertEqual(fixture.pageRequestCount, expectedPageReads)
+        if expectedPageReads == 1 { XCTAssertTrue(fixture.pageArgumentShapesValid) }
+        guard try await until({ field.isRecalling }) else {
+            XCTFail("INSTRUMENT_INVALID: recalled native field did not receive cycling state"); return
+        }
+        XCTAssertTrue(try selector(field, #selector(NSResponder.moveDown(_:))))
+        let restored = try await until { field.string == "" && fixture.driver.pane?.historyIndex == nil }
+        XCTAssertTrue(restored, "Down must restore the owner's exact empty stash while busy")
+        XCTAssertTrue(fixture.chat.busy)
+        XCTAssertEqual(fixture.stdinReceiptCount, 0)
+        XCTAssertEqual(fixture.chat.processIdentifierForTesting, originalPID)
+        XCTAssertNil(fixture.driver.pane?.rewindBeforeIndex)
+        guard sendFollowup, restored else { return }
+
+        // The unpaged Claude ordinal is the opposed unsafe-rewind control.
+        // An intentional follow-up must go to the same owned fake stdin,
+        // never stop/rewind the working process. No real provider is involved.
+        try up(field)
+        guard try await until({ field.string == fixture.newestText }) else {
+            XCTFail("Intentional new follow-up needs the recalled input"); return
+        }
+        guard fixture.driver.pane?.rewindBeforeIndex == nil else {
+            XCTFail("Busy recalled text armed a rewind instead of a new follow-up"); return
+        }
+        let send = try XCTUnwrap(field.onSend)
+        send()
+        let queued = try XCTUnwrap(fixture.chat.messages.last { $0.role == "user" })
+        XCTAssertEqual(queued.text, fixture.newestText)
+        XCTAssertTrue(queued.queued, "A follow-up to the working provider must enter the normal queued send path")
+        let written = try await until { fixture.stdinReceiptCount == 1 }
+        XCTAssertTrue(written, "Intentional follow-up must reach only the existing owned fake stdin")
+        XCTAssertEqual(fixture.chat.processIdentifierForTesting, originalPID)
+        XCTAssertEqual(fixture.chat.messages.filter { $0.role == "user" }.count, originalUserCount + 1)
+        XCTAssertNil(fixture.driver.pane?.rewindBeforeIndex)
+        print("COMPOSER_RECALL_BUSY_FOLLOWUP agent=claude queuedNewTurn=\(queued.queued) ownedStdinRead=\(written) sameOwnedPID=\(fixture.chat.processIdentifierForTesting == originalPID) noRewind=true")
     }
 
     func testMountedPendingNativeEditSurvivesPageCompletion() async throws {

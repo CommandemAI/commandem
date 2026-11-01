@@ -6346,11 +6346,11 @@ final class CommandemChat {
     /// A user pressing Up may read up to eight existing local history pages.
     /// This neither sends a turn nor publishes rows into the transcript.
     func loadOlderComposerRecall() async -> Bool {
-        guard !busy, let (scope, executable, representation) = prepareComposerRecall() else { return false }
+        guard let (scope, executable, representation) = prepareComposerRecall() else { return false }
         let binding = composerRecallBinding
         let loaded = await composerRecallHistory.loadOlder(executable: executable.path,
             scope: scope, representation: representation)
-        guard !Task.isCancelled, !busy, composerRecallBinding == binding,
+        guard !Task.isCancelled, composerRecallBinding == binding,
               ChatHistoryExecutableIdentity.inspect(executable.path) == executable,
               savedHistoryScope(presentationGeneration: 0,
                                 commandemIdentity: executable.identity) == scope else {
