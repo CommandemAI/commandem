@@ -743,6 +743,16 @@ struct LocalCommentButton: View {
     }
 }
 
+#if DEBUG
+/// Immutable fixture inputs; the existing StateObject model remains the owner.
+/// Supplied explicitly by a private preview host, never installed globally.
+struct LocalCommentThreadFixtureDependencies {
+    let defaults: UserDefaults
+    let runner: LocalCommentRunner
+    let syncRunner: LocalCommentSyncRunner
+}
+#endif
+
 struct LocalCommentThreadSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: LocalCommentThreadModel
@@ -765,6 +775,21 @@ struct LocalCommentThreadSheet: View {
             destinationPreview: destinationPreview, plansPreview: plansPreview,
             onCountChange: onCountChange))
     }
+
+#if DEBUG
+    /// Exercises the ordinary sheet body/task/model callbacks with owned stores
+    /// and fake existing CLI transport. No alternate model or action policy.
+    init(target: LocalCommentTarget, commandemPath: String?,
+         fixture: LocalCommentThreadFixtureDependencies,
+         onCountChange: @escaping (Int) -> Void = { _ in }) {
+        collaborationCommandemPath = commandemPath ?? ""
+        savedDeliveryRunner = fixture.syncRunner
+        _model = StateObject(wrappedValue: LocalCommentThreadModel(
+            target: target, commandemPath: commandemPath, defaults: fixture.defaults,
+            runner: fixture.runner, syncRunner: fixture.syncRunner,
+            onCountChange: onCountChange))
+    }
+#endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -458,6 +458,11 @@ struct VoiceInputButton: View {
     @Binding var listenTrigger: Int
     let project: String
     let commandemPath: String?
+    var loadInputDevices: () -> [MicDevice] = { MicDevices.inputs() }
+    #if DEBUG
+    var onDictationMenuBuildForTesting: (() -> Void)? = nil
+    var onDictationMenuContentForTesting: ((DictationContextMenu.Content) -> Void)? = nil
+    #endif
     let openDictationSettings: () -> Void
     @StateObject private var voice = VoiceInput()
     @AppStorage(micDeviceUIDKey) private var micDeviceUID = ""
@@ -468,6 +473,8 @@ struct VoiceInputButton: View {
     @State private var base = ""
     @State private var pendingCommand: PendingVoiceCommand?
     @State private var mapping = false
+    @State private var inputCatalog = DictationContextMenu.Catalog(devices: [])
+    @State private var hasLoadedInputDevices = false
 
     var body: some View {
         let _ = RenderWatch.tick("VoiceInputButton")
@@ -511,6 +518,9 @@ struct VoiceInputButton: View {
                                 onDismiss: { pendingCommand = nil })
         }
         .contextMenu { dictationMenu }
+        .onAppear {
+            if !hasLoadedInputDevices { refreshInputDevices() }
+        }
         .onChange(of: listenTrigger) { _, _ in
             guard spokenLoopArmed, !voice.listening, !voice.finishing else { return }
             beginDictation()
@@ -519,79 +529,75 @@ struct VoiceInputButton: View {
     }
 
     @ViewBuilder private var dictationMenu: some View {
-        Button {
-            toggleDictation()
-        } label: {
-            Label(voice.listening ? "Stop Dictation" : "Start Dictation",
-                  systemImage: voice.listening ? "stop.circle" : "mic")
+        #if DEBUG
+        let _ = onDictationMenuBuildForTesting?()
+        #endif
+        let snapshot = DictationContextMenu.Snapshot(
+            listening: voice.listening, finishing: voice.finishing,
+            spokenLoopArmed: spokenLoopArmed, selectedUID: micDeviceUID,
+            handsFreeConfirmation: handsFreeConfirmation, catalog: inputCatalog)
+        let content = DictationContextMenu.content(snapshot: snapshot) { action in
+            performDictationMenuAction(action, snapshot: snapshot)
         }
-        .disabled(voice.finishing)
-
-        if spokenLoopArmed {
-            Button {
-                spokenLoopArmed = false
-                voice.cancel()
-                SpeechPlaybackController.shared.stop()
-            } label: {
-                Label("End Spoken Conversation", systemImage: "stop.circle")
-            }
-        } else {
-            Button {
-                spokenLoopArmed = true
-                SpeechPlaybackController.shared.stop()
-                beginDictation()
-            } label: {
-                Label("Start Spoken Conversation", systemImage: "ear")
-            }
-            .disabled(voice.finishing)
-        }
-
+        #if DEBUG
+        let _ = onDictationMenuContentForTesting?(content)
+        #endif
+        ContextMenuItems(entries: content.primary)
         Divider()
-
-        let devices = MicDevices.inputs()
         Menu {
-            Button {
-                micDeviceUID = ""
-            } label: {
-                deviceChoiceLabel("System Default", selected: micDeviceUID.isEmpty)
-            }
-            ForEach(devices) { device in
-                Button {
-                    micDeviceUID = device.uid
-                } label: {
-                    deviceChoiceLabel(device.name, selected: micDeviceUID == device.uid)
-                }
+            ContextMenuItems(entries: content.inputs)
+            if let notice = content.catalogNotice {
+                Divider()
+                Text(notice)
             }
         } label: {
-            Label("Input: \(inputDeviceName(in: devices))", systemImage: "waveform")
+            Label(content.inputTitle, systemImage: "waveform")
         }
-        .disabled(voice.listening || voice.finishing)
-
-        Button {
-            UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
-            openDictationSettings()
-        } label: {
-            Label("Audio Settings…", systemImage: "slider.horizontal.3")
-        }
-
-        Toggle(isOn: $handsFreeConfirmation) {
-            Label("Spoken Command Confirmation", systemImage: "ear")
-        }
-
+        .disabled(content.inputDisabledReason != nil)
+        .help(content.inputDisabledReason ?? DictationContextMenu.cachedInputsHelp)
+        ContextMenuItems(entries: content.settings)
         if !voice.error.isEmpty {
             Divider()
             Text(voice.error)
         }
     }
 
-    private func inputDeviceName(in devices: [MicDevice]) -> String {
-        guard !micDeviceUID.isEmpty else { return "System Default" }
-        return devices.first(where: { $0.uid == micDeviceUID })?.name ?? "Unavailable Device"
+    private func refreshInputDevices() {
+        guard !voice.listening, !voice.finishing else { return }
+        inputCatalog = DictationContextMenu.Catalog(devices: loadInputDevices(), selectedUID: micDeviceUID)
+        hasLoadedInputDevices = true
     }
 
-    @ViewBuilder private func deviceChoiceLabel(_ name: String, selected: Bool) -> some View {
-        if selected { Label(name, systemImage: "checkmark") }
-        else { Text(name) }
+    private func performDictationMenuAction(_ action: DictationContextMenu.Action,
+                                           snapshot: DictationContextMenu.Snapshot) {
+        switch action {
+        case .toggleDictation:
+            toggleDictation()
+        case .startSpokenConversation:
+            guard !voice.finishing else { return }
+            spokenLoopArmed = true
+            SpeechPlaybackController.shared.stop()
+            beginDictation()
+        case .endSpokenConversation:
+            spokenLoopArmed = false
+            voice.cancel()
+            SpeechPlaybackController.shared.stop()
+        case .useSystemDefaultInput:
+            guard !voice.listening, !voice.finishing else { return }
+            micDeviceUID = ""
+        case .selectInputDevice(let index):
+            guard !voice.listening, !voice.finishing,
+                  snapshot.catalog.devices.indices.contains(index) else { return }
+            // Capture the exact menu snapshot, not a possibly refreshed index.
+            micDeviceUID = snapshot.catalog.devices[index].uid
+        case .refreshInputDevices:
+            refreshInputDevices()
+        case .openAudioSettings:
+            UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
+            openDictationSettings()
+        case .toggleSpokenCommandConfirmation:
+            handsFreeConfirmation.toggle()
+        }
     }
 
     private func toggleDictation() {

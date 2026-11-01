@@ -392,11 +392,24 @@ struct DiffPaneView: View {
                                  })
             }
         }
-        .onPaneFind(paneKey: findPaneKey, tab: .diff) {
-            showRaw = true
-            showsFind = true
-            findRequest &+= 1
-        }
+        .onPaneFind(paneKey: findPaneKey, tab: .diff, perform: showPathFilter)
+    }
+
+    private func showPathFilter() {
+        showRaw = true
+        showsFind = true
+        findRequest &+= 1
+    }
+
+    private var diffMenuEntries: [ContextMenuEntry<DiffMenuActionID>] {
+        DiffMenuActions.entries(mode: diff.mode, display: diff.displayMode,
+                                setMode: { diff.mode = $0 },
+                                setDisplay: { diff.displayMode = $0 },
+                                filterPaths: showPathFilter)
+    }
+
+    private func diffMenuItems() -> [DeferredMenu.Item] {
+        ContextMenuPresentation.deferredItems(diffMenuEntries)
     }
 
     private var filtered: DiffPaneFind.Projection {
@@ -463,6 +476,9 @@ struct DiffPaneView: View {
                 if diff.loading {
                     ProgressView().controlSize(.small)
                 }
+                DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Diff display and path filter actions",
+                             contextItems: { diffMenuItems() }, items: { diffMenuItems() })
+                    .frame(width: 22, height: 22)
                 Button {
                     Task { await diff.refresh(workingDir: workingDir, commandemPath: model.commandemPath) }
                 } label: {
@@ -475,6 +491,7 @@ struct DiffPaneView: View {
             }
             .padding(.horizontal)
             .padding(.top, Space.sm)
+            .contextMenu { ContextMenuItems(entries: diffMenuEntries) }
 
             if !diff.changedFiles.isEmpty {
                 DiffStagingBar(diff: diff, workingDir: workingDir, query: findQuery, lens: lensFiles)
