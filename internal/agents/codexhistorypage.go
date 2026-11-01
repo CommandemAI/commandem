@@ -88,11 +88,13 @@ func historyDisplayRow(e ChatEvent) chathistorywire.HistoryRow {
 	return chathistorywire.HistoryRow{Event: e.Event, Ts: e.Ts, Role: e.Role, Text: e.Text,
 		Tool: e.Tool, ToolID: e.ToolID, ToolInput: e.ToolInput, FilePath: e.FilePath, ToolError: e.ToolError,
 		Historical: e.Historical, SourceID: e.SourceID, RecordRevision: e.RecordRevision,
-		MessageBodyTruncated: e.MessageBodyTruncated, HistoryPartial: e.HistoryPartial, HistoryActivityKind: e.HistoryActivityKind}
+		MessageBodyTruncated: e.MessageBodyTruncated, HistoryPartial: e.HistoryPartial, HistoryActivityKind: e.HistoryActivityKind,
+		StepCount: e.StepCount, EarlierSteps: e.EarlierSteps}
 }
 func historyReplayEvent(r chathistorywire.HistoryRow) ChatEvent {
 	return ChatEvent{Event: r.Event, Ts: r.Ts, Role: r.Role, Text: r.Text,
 		Tool: r.Tool, ToolID: r.ToolID, ToolInput: r.ToolInput, FilePath: r.FilePath, ToolError: r.ToolError,
 		Historical: r.Historical, SourceID: r.SourceID, RecordRevision: r.RecordRevision,
-		MessageBodyTruncated: r.MessageBodyTruncated, HistoryPartial: r.HistoryPartial, HistoryActivityKind: r.HistoryActivityKind}
+		MessageBodyTruncated: r.MessageBodyTruncated, HistoryPartial: r.HistoryPartial, HistoryActivityKind: r.HistoryActivityKind,
+		StepCount: r.StepCount, EarlierSteps: r.EarlierSteps}
 }

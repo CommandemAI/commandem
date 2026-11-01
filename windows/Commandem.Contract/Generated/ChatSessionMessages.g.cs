@@ -60,6 +60,9 @@ public sealed record ChatMessage
 
     [JsonPropertyName("details")]
     public List<ChatDetail>? Details { get; init; }
+
+    [JsonPropertyName("earlierSteps")]
+    public int? EarlierSteps { get; init; }
 }
 
 public sealed record ChatDetail
@@ -84,4 +87,7 @@ public sealed record ChatDetail
 
     [JsonPropertyName("failed")]
     public bool Failed { get; init; }
+
+    [JsonPropertyName("stepCount")]
+    public int? StepCount { get; init; }
 }

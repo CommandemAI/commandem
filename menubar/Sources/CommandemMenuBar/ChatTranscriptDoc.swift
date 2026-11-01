@@ -286,7 +286,7 @@ enum TranscriptDoc {
                             grouped: Bool = false) -> String {
         let base = "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
         let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
-        let sourceBase = base + source
+        let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
@@ -359,6 +359,10 @@ enum TranscriptDoc {
                                       grouped: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let ts = ChatMessageRow.chatTimestamp(m.timestamp)
+
+        if m.earlierSteps > 0, m.role == "assistant" || m.role == "user" {
+            out.append(chrome("\(m.earlierSteps) earlier steps not shown\n", style: style))
+        }
 
         switch m.role {
         case "history_activity":
@@ -2145,7 +2149,7 @@ enum TranscriptDoc {
                 j += 1
             }
             let anyEmpty = members.contains { ChatHistoryRows.isEmptyThinking(messages[$0]) }
-            guard anyEmpty || members.count >= thinkingRunFoldThreshold else { i = j; continue }
+            guard anyEmpty || reasoningStepCount(members.map { messages[$0] }) >= thinkingRunFoldThreshold else { i = j; continue }
             let head = messages[i].id
             for k in members { out[k] = head }
             i = j
@@ -2157,12 +2161,19 @@ enum TranscriptDoc {
     /// expand, unchanged from the original design). A run holding at least
     /// one READABLE record gets a real expand affordance, matching a folded
     /// tool run -- `thinkingRunHeader` is its fold-back counterpart.
+    static func reasoningStepCount(_ run: [CommandemChat.ChatMessage]) -> Int {
+        run.reduce(0) { total, message in
+            let (sum, overflow) = total.addingReportingOverflow(max(1, message.stepCount))
+            return overflow ? Int.max : sum
+        }
+    }
+
     private static func thinkingRunSummary(_ run: [CommandemChat.ChatMessage],
                                            head: UUID, allEmpty: Bool) -> NSAttributedString {
-        let n = run.count
+        let n = reasoningStepCount(run)
         let base = "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s")"
         guard !allEmpty else {
-            return NSAttributedString(string: base + " (stored encrypted, not readable)\n", attributes: [
+            return NSAttributedString(string: base + " (Reasoning text unavailable)\n", attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
                 .foregroundColor: NSColor.tertiaryLabelColor,
                 .paragraphStyle: para(before: 8, spacing: 2),
@@ -2491,6 +2502,7 @@ enum TranscriptDoc {
             h.combine(m.sourceID); h.combine(m.recordRevision)
             h.combine(m.messageBodyTruncated); h.combine(m.historyPartial)
             h.combine(m.historyActivityKind); h.combine(m.historyReportedError)
+            h.combine(m.stepCount); h.combine(m.earlierSteps)
             h.combine(m.text.count)
             h.combine(m.toolResult?.count ?? -1)
             h.combine(m.toolImages)

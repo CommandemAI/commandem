@@ -36,6 +36,8 @@ enum ChatHistoryRows {
         message.messageBodyTruncated = row.messageBodyTruncated ?? false
         message.historyPartial = row.historyPartial ?? false
         message.historyActivityKind = row.historyActivityKind ?? ""
+        message.stepCount = message.historyActivityKind == "thinking" ? max(1, row.stepCount ?? 1) : 1
+        message.earlierSteps = row.event == "message" ? max(0, row.earlierSteps ?? 0) : 0
         message.toolID = row.toolID ?? ""
         message.toolName = row.tool ?? ""
         message.toolInput = row.toolInput ?? ""
@@ -271,7 +273,9 @@ enum ChatHistoryRows {
     nonisolated static func activityTitle(_ message: CommandemChat.ChatMessage) -> String {
         switch message.historyActivityKind {
         case "thinking":
-            return isEmptyThinking(message) ? "Reasoning step (stored encrypted, not readable)"
+            let count = max(1, message.stepCount)
+            let title = count == 1 ? "Reasoning step" : "\(count) reasoning steps"
+            return isEmptyThinking(message) ? "\(title) (Reasoning text unavailable)"
                 : "Thinking (partial history)"
         case "tool_call":
             return message.toolName.isEmpty ? "Tool call (partial history)"

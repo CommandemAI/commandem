@@ -1840,6 +1840,8 @@ final class CommandemChat {
         var messageBodyTruncated = false
         var historyPartial = false
         var historyActivityKind = ""
+        var stepCount = 1 // logical reasoning records, never synthesized source rows
+        var earlierSteps = 0 // content omitted before this message's retained window
         var historyReportedError = false // source-reported, independent of live tool state
         var queued = false      // sent while a turn was in flight; the
                                 // proxy is holding it (released 1/turn)
@@ -6611,6 +6613,8 @@ struct ChatEvent: Decodable {
     let messageBodyTruncated: Bool?
     let historyPartial: Bool?
     let historyActivityKind: String?
+    let stepCount: Int?
+    let earlierSteps: Int?
     let historyPage: ChatHistoryPageMetadataEnvelope?
     let noticeCategory: String?
     let confirmID: String?   // confirm: gated-tool request id
@@ -6674,6 +6678,7 @@ struct ChatEvent: Decodable {
         case messageBodyTruncated = "message_body_truncated"
         case historyPartial = "history_partial"
         case historyActivityKind = "history_activity_kind"
+        case stepCount, earlierSteps
         case historyPage = "history_page"
         case noticeCategory = "notice_category"
         case elevatedNote = "elevated_note"

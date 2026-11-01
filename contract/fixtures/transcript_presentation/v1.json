@@ -1,0 +1,1058 @@
+{
+  "schema_version": 1,
+  "scope": "Canonical client presentation fixture; ordered details per message. Existing resident wire does not preserve ordering between message text and activity. Main text remains a separate visible surface; do not invent original interleaving.",
+  "source_summary_parts_note": "Optional source_summary_parts is source-normalization provenance, not a wire field or client normalization instruction. Clients consume already-normalized detail text. Exact duplicates dedup within one source record only; distinct detail IDs remain distinct.",
+  "cases": [
+    {
+      "id": "two_tools",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1",
+              "output": "synthetic output t1"
+            },
+            {
+              "id": "t2",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t2",
+              "output": "synthetic output t2"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [
+          {
+            "head": "t1",
+            "members": [
+              "t1",
+              "t2"
+            ],
+            "steps": 2
+          }
+        ],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "t1": "synthetic input t1",
+          "t2": "synthetic input t2"
+        }
+      }
+    },
+    {
+      "id": "single_tool_attached_output",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1",
+              "output": "synthetic output t1"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "t1": "synthetic input t1"
+        }
+      }
+    },
+    {
+      "id": "interleaved_readable_thinking_tools",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1",
+              "output": "synthetic output t1"
+            },
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": "Synthetic first"
+            },
+            {
+              "id": "t2",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t2",
+              "output": "synthetic output t2"
+            },
+            {
+              "id": "r2",
+              "kind": "thinking",
+              "text": "Synthetic second"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [
+          {
+            "head": "t1",
+            "members": [
+              "t1",
+              "t2"
+            ],
+            "steps": 2
+          }
+        ],
+        "thinking_groups": [
+          {
+            "head": "r1",
+            "members": [
+              "r1",
+              "r2"
+            ],
+            "expandable": true
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "t1": "synthetic input t1",
+          "r1": "Synthetic first",
+          "t2": "synthetic input t2",
+          "r2": "Synthetic second"
+        }
+      }
+    },
+    {
+      "id": "single_readable_thinking",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": "Synthetic thought"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "r1": "Synthetic thought"
+        }
+      }
+    },
+    {
+      "id": "single_encrypted_thinking",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": ""
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [
+          {
+            "head": "r1",
+            "members": [
+              "r1"
+            ],
+            "expandable": false
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "r1": ""
+        }
+      }
+    },
+    {
+      "id": "all_encrypted_thinking",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": ""
+            },
+            {
+              "id": "r2",
+              "kind": "thinking",
+              "text": ""
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [
+          {
+            "head": "r1",
+            "members": [
+              "r1",
+              "r2"
+            ],
+            "expandable": false
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "r1": "",
+          "r2": ""
+        }
+      }
+    },
+    {
+      "id": "mixed_readable_encrypted",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": "Synthetic first"
+            },
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1",
+              "output": "synthetic output t1"
+            },
+            {
+              "id": "r2",
+              "kind": "thinking",
+              "text": ""
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [
+          {
+            "head": "r1",
+            "members": [
+              "r1",
+              "r2"
+            ],
+            "expandable": true
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "r1": "Synthetic first",
+          "t1": "synthetic input t1",
+          "r2": ""
+        }
+      }
+    },
+    {
+      "id": "equal_text_distinct_records",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": "Synthetic repeated"
+            },
+            {
+              "id": "r2",
+              "kind": "thinking",
+              "text": "Synthetic repeated"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [
+          {
+            "head": "r1",
+            "members": [
+              "r1",
+              "r2"
+            ],
+            "expandable": true
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "r1": "Synthetic repeated",
+          "r2": "Synthetic repeated"
+        }
+      }
+    },
+    {
+      "id": "within_record_exact_parts_dedup",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": "Synthetic title\nSynthetic body\n Synthetic title \nrepeated\nrepeated"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "r1": "Synthetic title\nSynthetic body\n Synthetic title \nrepeated\nrepeated"
+        }
+      },
+      "source_summary_parts": {
+        "r1": [
+          "Synthetic title",
+          "Synthetic body",
+          "Synthetic title",
+          " Synthetic title ",
+          "repeated\nrepeated"
+        ]
+      }
+    },
+    {
+      "id": "narration_and_answer_visible",
+      "messages": [
+        {
+          "id": "question",
+          "role": "user",
+          "text": "Synthetic question",
+          "details": []
+        },
+        {
+          "id": "narration",
+          "role": "assistant",
+          "text": "Synthetic narration",
+          "details": []
+        },
+        {
+          "id": "activity",
+          "role": "assistant",
+          "text": "",
+          "details": [
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1",
+              "output": "synthetic output t1"
+            },
+            {
+              "id": "t2",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t2",
+              "output": "synthetic output t2"
+            }
+          ]
+        },
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic final answer",
+          "details": []
+        }
+      ],
+      "expected": {
+        "tool_groups": [
+          {
+            "head": "t1",
+            "members": [
+              "t1",
+              "t2"
+            ],
+            "steps": 2
+          }
+        ],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "question",
+          "narration",
+          "answer"
+        ],
+        "detail_texts": {
+          "t1": "synthetic input t1",
+          "t2": "synthetic input t2"
+        }
+      }
+    },
+    {
+      "id": "message_boundaries_do_not_merge",
+      "messages": [
+        {
+          "id": "first",
+          "role": "assistant",
+          "text": "Synthetic narration",
+          "details": [
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1",
+              "output": "synthetic output t1"
+            },
+            {
+              "id": "r1",
+              "kind": "thinking",
+              "text": "Synthetic first"
+            }
+          ]
+        },
+        {
+          "id": "second",
+          "role": "assistant",
+          "text": "Synthetic final answer",
+          "details": [
+            {
+              "id": "t2",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t2",
+              "output": "synthetic output t2"
+            },
+            {
+              "id": "r2",
+              "kind": "thinking",
+              "text": "Synthetic second"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "first",
+          "second"
+        ],
+        "detail_texts": {
+          "t1": "synthetic input t1",
+          "r1": "Synthetic first",
+          "t2": "synthetic input t2",
+          "r2": "Synthetic second"
+        }
+      }
+    },
+    {
+      "id": "missing_output_is_not_invented",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "t1",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t1"
+            },
+            {
+              "id": "t2",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input t2",
+              "output": "synthetic output t2"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [
+          {
+            "head": "t1",
+            "members": [
+              "t1",
+              "t2"
+            ],
+            "steps": 2
+          }
+        ],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "t1": "synthetic input t1",
+          "t2": "synthetic input t2"
+        }
+      }
+    },
+    {
+      "id": "real_http_17_detail_kind_sequence",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "d01",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d01",
+              "output": "synthetic output d01"
+            },
+            {
+              "id": "d02",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d02",
+              "output": "synthetic output d02"
+            },
+            {
+              "id": "d03",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d03",
+              "output": "synthetic output d03"
+            },
+            {
+              "id": "d04",
+              "kind": "thinking",
+              "text": "Synthetic thought 4"
+            },
+            {
+              "id": "d05",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d05",
+              "output": "synthetic output d05"
+            },
+            {
+              "id": "d06",
+              "kind": "thinking",
+              "text": "Synthetic thought 6"
+            },
+            {
+              "id": "d07",
+              "kind": "thinking",
+              "text": "Synthetic thought 7"
+            },
+            {
+              "id": "d08",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d08",
+              "output": "synthetic output d08"
+            },
+            {
+              "id": "d09",
+              "kind": "thinking",
+              "text": "Synthetic thought 9"
+            },
+            {
+              "id": "d10",
+              "kind": "thinking",
+              "text": "Synthetic thought 10"
+            },
+            {
+              "id": "d11",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d11",
+              "output": "synthetic output d11"
+            },
+            {
+              "id": "d12",
+              "kind": "thinking",
+              "text": "Synthetic thought 12"
+            },
+            {
+              "id": "d13",
+              "kind": "thinking",
+              "text": "Synthetic thought 13"
+            },
+            {
+              "id": "d14",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d14",
+              "output": "synthetic output d14"
+            },
+            {
+              "id": "d15",
+              "kind": "thinking",
+              "text": "Synthetic thought 15"
+            },
+            {
+              "id": "d16",
+              "kind": "thinking",
+              "text": "Synthetic thought 16"
+            },
+            {
+              "id": "d17",
+              "kind": "thinking",
+              "text": "Synthetic thought 17"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [
+          {
+            "head": "d01",
+            "members": [
+              "d01",
+              "d02",
+              "d03",
+              "d05",
+              "d08",
+              "d11",
+              "d14"
+            ],
+            "steps": 7
+          }
+        ],
+        "thinking_groups": [
+          {
+            "head": "d04",
+            "members": [
+              "d04",
+              "d06",
+              "d07",
+              "d09",
+              "d10",
+              "d12",
+              "d13",
+              "d15",
+              "d16",
+              "d17"
+            ],
+            "expandable": true
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "d01": "synthetic input d01",
+          "d02": "synthetic input d02",
+          "d03": "synthetic input d03",
+          "d04": "Synthetic thought 4",
+          "d05": "synthetic input d05",
+          "d06": "Synthetic thought 6",
+          "d07": "Synthetic thought 7",
+          "d08": "synthetic input d08",
+          "d09": "Synthetic thought 9",
+          "d10": "Synthetic thought 10",
+          "d11": "synthetic input d11",
+          "d12": "Synthetic thought 12",
+          "d13": "Synthetic thought 13",
+          "d14": "synthetic input d14",
+          "d15": "Synthetic thought 15",
+          "d16": "Synthetic thought 16",
+          "d17": "Synthetic thought 17"
+        }
+      },
+      "provenance": {
+        "kind_sequence_only": true,
+        "response_row_position": 2,
+        "detail_count": 17,
+        "text": "Synthetic surrogates only; no owner content or session identity."
+      }
+    },
+    {
+      "id": "real_http_29_detail_kind_sequence",
+      "messages": [
+        {
+          "id": "answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "details": [
+            {
+              "id": "d01",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d01",
+              "output": "synthetic output d01"
+            },
+            {
+              "id": "d02",
+              "kind": "thinking",
+              "text": "Synthetic thought 2"
+            },
+            {
+              "id": "d03",
+              "kind": "thinking",
+              "text": "Synthetic thought 3"
+            },
+            {
+              "id": "d04",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d04",
+              "output": "synthetic output d04"
+            },
+            {
+              "id": "d05",
+              "kind": "thinking",
+              "text": "Synthetic thought 5"
+            },
+            {
+              "id": "d06",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d06",
+              "output": "synthetic output d06"
+            },
+            {
+              "id": "d07",
+              "kind": "thinking",
+              "text": "Synthetic thought 7"
+            },
+            {
+              "id": "d08",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d08",
+              "output": "synthetic output d08"
+            },
+            {
+              "id": "d09",
+              "kind": "thinking",
+              "text": "Synthetic thought 9"
+            },
+            {
+              "id": "d10",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d10",
+              "output": "synthetic output d10"
+            },
+            {
+              "id": "d11",
+              "kind": "thinking",
+              "text": "Synthetic thought 11"
+            },
+            {
+              "id": "d12",
+              "kind": "thinking",
+              "text": "Synthetic thought 12"
+            },
+            {
+              "id": "d13",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d13",
+              "output": "synthetic output d13"
+            },
+            {
+              "id": "d14",
+              "kind": "thinking",
+              "text": "Synthetic thought 14"
+            },
+            {
+              "id": "d15",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d15",
+              "output": "synthetic output d15"
+            },
+            {
+              "id": "d16",
+              "kind": "thinking",
+              "text": "Synthetic thought 16"
+            },
+            {
+              "id": "d17",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d17",
+              "output": "synthetic output d17"
+            },
+            {
+              "id": "d18",
+              "kind": "thinking",
+              "text": "Synthetic thought 18"
+            },
+            {
+              "id": "d19",
+              "kind": "thinking",
+              "text": "Synthetic thought 19"
+            },
+            {
+              "id": "d20",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d20",
+              "output": "synthetic output d20"
+            },
+            {
+              "id": "d21",
+              "kind": "thinking",
+              "text": "Synthetic thought 21"
+            },
+            {
+              "id": "d22",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d22",
+              "output": "synthetic output d22"
+            },
+            {
+              "id": "d23",
+              "kind": "thinking",
+              "text": "Synthetic thought 23"
+            },
+            {
+              "id": "d24",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d24",
+              "output": "synthetic output d24"
+            },
+            {
+              "id": "d25",
+              "kind": "thinking",
+              "text": "Synthetic thought 25"
+            },
+            {
+              "id": "d26",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "synthetic input d26",
+              "output": "synthetic output d26"
+            },
+            {
+              "id": "d27",
+              "kind": "thinking",
+              "text": "Synthetic thought 27"
+            },
+            {
+              "id": "d28",
+              "kind": "thinking",
+              "text": "Synthetic thought 28"
+            },
+            {
+              "id": "d29",
+              "kind": "thinking",
+              "text": "Synthetic thought 29"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [
+          {
+            "head": "d01",
+            "members": [
+              "d01",
+              "d04",
+              "d06",
+              "d08",
+              "d10",
+              "d13",
+              "d15",
+              "d17",
+              "d20",
+              "d22",
+              "d24",
+              "d26"
+            ],
+            "steps": 12
+          }
+        ],
+        "thinking_groups": [
+          {
+            "head": "d02",
+            "members": [
+              "d02",
+              "d03",
+              "d05",
+              "d07",
+              "d09",
+              "d11",
+              "d12",
+              "d14",
+              "d16",
+              "d18",
+              "d19",
+              "d21",
+              "d23",
+              "d25",
+              "d27",
+              "d28",
+              "d29"
+            ],
+            "expandable": true
+          }
+        ],
+        "visible_text_ids": [
+          "answer"
+        ],
+        "detail_texts": {
+          "d01": "synthetic input d01",
+          "d02": "Synthetic thought 2",
+          "d03": "Synthetic thought 3",
+          "d04": "synthetic input d04",
+          "d05": "Synthetic thought 5",
+          "d06": "synthetic input d06",
+          "d07": "Synthetic thought 7",
+          "d08": "synthetic input d08",
+          "d09": "Synthetic thought 9",
+          "d10": "synthetic input d10",
+          "d11": "Synthetic thought 11",
+          "d12": "Synthetic thought 12",
+          "d13": "synthetic input d13",
+          "d14": "Synthetic thought 14",
+          "d15": "synthetic input d15",
+          "d16": "Synthetic thought 16",
+          "d17": "synthetic input d17",
+          "d18": "Synthetic thought 18",
+          "d19": "Synthetic thought 19",
+          "d20": "synthetic input d20",
+          "d21": "Synthetic thought 21",
+          "d22": "synthetic input d22",
+          "d23": "Synthetic thought 23",
+          "d24": "synthetic input d24",
+          "d25": "Synthetic thought 25",
+          "d26": "synthetic input d26",
+          "d27": "Synthetic thought 27",
+          "d28": "Synthetic thought 28",
+          "d29": "Synthetic thought 29"
+        }
+      },
+      "provenance": {
+        "kind_sequence_only": true,
+        "response_row_position": 3,
+        "detail_count": 29,
+        "text": "Synthetic surrogates only; no owner content or session identity."
+      }
+    },
+    {
+      "id": "counted_empty_reasoning_with_retained_tool_and_omission",
+      "messages": [
+        {
+          "id": "counted-answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "earlierSteps": 17,
+          "details": [
+            {
+              "id": "empty-count",
+              "kind": "thinking",
+              "title": "Thinking",
+              "text": "",
+              "stepCount": 120
+            },
+            {
+              "id": "retained-tool",
+              "kind": "tool",
+              "title": "SyntheticTool",
+              "text": "Synthetic input",
+              "output": "Synthetic output"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [
+          {
+            "head": "empty-count",
+            "members": [
+              "empty-count"
+            ],
+            "steps": 120,
+            "expandable": false
+          }
+        ],
+        "visible_text_ids": [
+          "counted-answer"
+        ],
+        "detail_texts": {
+          "empty-count": "",
+          "retained-tool": "Synthetic input"
+        }
+      }
+    },
+    {
+      "id": "omission_notice_without_activity",
+      "messages": [
+        {
+          "id": "omission-answer",
+          "role": "assistant",
+          "text": "Synthetic answer",
+          "earlierSteps": 17,
+          "details": []
+        }
+      ],
+      "expected": {
+        "tool_groups": [],
+        "thinking_groups": [],
+        "visible_text_ids": [
+          "omission-answer"
+        ],
+        "detail_texts": {}
+      }
+    }
+  ]
+}

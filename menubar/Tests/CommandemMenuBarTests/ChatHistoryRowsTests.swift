@@ -89,7 +89,9 @@ final class ChatHistoryRowsTests: XCTestCase {
         let thinking = try ChatHistoryRows.message(
             try row(sourceID: "record-thinking2", event: "history_activity", text: "",
                    kind: "thinking", partial: true))
-        XCTAssertTrue(ChatHistoryRows.activityTitle(thinking).contains("encrypted"))
+        XCTAssertTrue(ChatHistoryRows.activityTitle(thinking).contains("Reasoning text unavailable"))
+        XCTAssertFalse(ChatHistoryRows.activityTitle(thinking).contains("encrypted"),
+                       "Missing display text does not establish encryption provenance")
         for kind in ["tool_call", "tool_output"] {
             let source = try row(sourceID: "record-title-" + kind, event: "history_activity", text: "",
                                  kind: kind, partial: true)

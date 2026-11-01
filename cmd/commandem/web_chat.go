@@ -354,8 +354,8 @@ type webChatSnapshot struct {
 	// Truncated is true when the underlying transcript held more history
 	// than the server was willing to scan for one request (the claude tail
 	// cap below) -- i.e. there is earlier history that paging cannot reach
-	// yet. Always false for codex/gemini/local, whose ReadHistory already
-	// returns everything.
+	// yet. Codex also sets it when its byte/message/detail display tail
+	// omits source activity; EarlierSteps explains per-message detail loss.
 	Truncated bool
 }
 
@@ -407,14 +407,21 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 		return
 	}
 	page, hasMore, nextBefore := pageWebChatMessages(snapshot.Messages, before, limit)
-	page = foldWebChatMessages(page)
+	displayTruncated := snapshot.Truncated
+	if provider == "codex" {
+		var detailTruncated bool
+		page, detailTruncated = foldCodexWebChatMessages(page)
+		displayTruncated = displayTruncated || detailTruncated
+	} else {
+		page = foldWebChatMessages(page)
+	}
 	writeJSON(w, webSessionMessagesResponse{
 		Project: p.Name, Provider: provider, ID: id,
 		Model: snapshot.Model, Effort: snapshot.Effort,
 		Messages:   page,
 		HasMore:    hasMore || (before == nil && snapshot.Truncated),
 		NextBefore: nextBefore,
-		Truncated:  snapshot.Truncated,
+		Truncated:  displayTruncated,
 	})
 }
 
@@ -600,12 +607,12 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 				details = append(details, webChatDetail{
 					Kind: detail.Kind, CorrelationID: detail.CorrelationID,
 					Title: detail.Title, Text: text, Output: output,
-					FilePath: detail.FilePath, Failed: detail.Failed,
+					FilePath: detail.FilePath, Failed: detail.Failed, StepCount: detail.StepCount,
 				})
 			}
-			out = append(out, webChatMessage{Role: m.Role, Text: text, Details: details})
+			out = append(out, webChatMessage{Role: m.Role, Text: text, Details: details, EarlierSteps: m.EarlierSteps})
 		}
-		return webChatSnapshot{Messages: out, Model: h.Model, Effort: h.Effort}, nil
+		return webChatSnapshot{Messages: out, Model: h.Model, Effort: h.Effort, Truncated: h.Truncated}, nil
 	case "gemini":
 		h, err := geminisrc.ReadHistory(workingDir, id)
 		if err != nil {
@@ -1024,6 +1031,68 @@ func foldWebChatMessages(messages []webChatMessage) []webChatMessage {
 		remaining -= len(messages[index].Details)
 	}
 	return messages
+}
+
+// Codex's reader retains the newest 120 content steps plus a quiet reasoning
+// counter. The HTTP physical caps are independently 32 per turn / 160 per
+// page. Prefer that one counter, then newest content, and account every logical
+// omission exactly once in addition to the reader's existing EarlierSteps.
+func foldCodexWebChatMessages(messages []webChatMessage) ([]webChatMessage, bool) {
+	remaining := webActivityRows
+	truncated := false
+	for index := len(messages) - 1; index >= 0; index-- {
+		message := &messages[index]
+		message.Text = capWebRunes(message.Text, webMessageRunes, "\n[Message truncated for mobile display]")
+		limit := min(webActivityPerTurn, remaining)
+		normalized := make([]webChatDetail, 0, len(message.Details))
+		quietIndex, quietSteps := -1, 0
+		for _, detail := range message.Details {
+			if detail.Kind == "thinking" && strings.TrimSpace(detail.Text) == "" {
+				count := detail.StepCount
+				if count <= 0 {
+					count = 1
+				}
+				quietSteps += count
+				if quietIndex < 0 {
+					quietIndex = len(normalized)
+					normalized = append(normalized, detail)
+				}
+			} else {
+				normalized = append(normalized, detail)
+			}
+		}
+		if quietSteps > 1 {
+			normalized[quietIndex].StepCount = quietSteps
+		}
+		selected := make([]bool, len(normalized))
+		slots := limit
+		if quietIndex >= 0 && slots > 0 {
+			selected[quietIndex] = true
+			slots--
+		}
+		for detail := len(normalized) - 1; detail >= 0 && slots > 0; detail-- {
+			if !selected[detail] {
+				selected[detail] = true
+				slots--
+			}
+		}
+		kept := make([]webChatDetail, 0, limit)
+		for detail, value := range normalized {
+			if selected[detail] {
+				kept = append(kept, value)
+				continue
+			}
+			count := 1
+			if value.Kind == "thinking" && value.StepCount > 0 {
+				count = value.StepCount
+			}
+			message.EarlierSteps += count
+			truncated = true
+		}
+		message.Details = kept
+		remaining -= len(kept)
+	}
+	return messages, truncated
 }
 
 func boundWebChatMessages(messages []webChatMessage) []webChatMessage {

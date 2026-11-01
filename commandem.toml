@@ -25267,6 +25267,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 
   [[mission.task]]
     id = "t-18118480"
+    done = true
     title = "Fix make verify-install to compare the installed App against its exact hook producer rather than a stale primary package; prove stale-primary/exact-producer opposed controls. Coordinator requested after four repeated residuals; no implementation in paging."
 
   [[mission.comment]]
@@ -25296,6 +25297,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Verifier land at 0f8 closed normally with no automatic installer, but the ONE coordinator-authorized primary install failed exit2 before publication: selected CLI inputs/configuration changed during build. No retry, canonical verification or push followed; installed CLI c0e and App ff9, all6413 primary bytes/modes, index and markers remained intact. The original selected manifests were not persisted, so that attempt exact delta is UNKNOWN. A separately approved metadata-only control then reproduced exactly one field difference without any build: explicit GOENV=off is reported as an empty Go environment-file path, and replaying that empty recorded value re-enables the default path. All2831 selected file fingerprints and451 packages/27 modules were equal. Coordinator approved preserving the off instruction, a truthful fake-Go RED, and private refusal diagnostics containing before/after manifests and a named nonempty field/path/hash diff. Task t-18118480 remains OPEN through RED/GREEN, fresh qualification, normal fix land and then ONE newly authorized primary install plus canonical verify=0; stop on anything else. Failed attempt and all prior negatives remain under codex-verify-install-20261101."
     at = "2026-11-01T22:48:03Z"
+
+  [[mission.comment]]
+    text = "Verifier task t-18118480 delivered at 4c0c8e57b057808544e9498efb1e95bffbd1fce7: installed App is checked against its actual hook producer, and the CLI is checked against a genuine selected-compiler-input receipt. Metadata-only controls separately convicted explicit GOENV=off being reported empty and incorrectly replayed as default configuration; off now round-trips and refusal diagnostics persist complete/partial manifests plus named field/path/hash differences. Truthful RED controls and 76 fake-tool tests pass; fresh full Go passed 197 packages with Go1.27.2. Qualified ordinary land closed; ONE coordinator-authorized primary make install-native returned0 and canonical make verify-install returned0, with signing and all six ARM64 checks passing. ONE ordinary immutable push passed its full-Go hook and pushed the exact qualified SHA. SAME independent actual final review accepted artifact delivery, push closure and15 preservation domains. FINAL: codex-verify-install-20261101/FINAL.json SHAa8a8ed8877d17b0dfaf37ac3216134907644b3593f8e08f4ab3cf1d59177c704. Old stale-primary residual is retired without waiver. Original failed install at0f8 and its unavailable exact manifest delta remain UNKNOWN; server protected-ref bypass notice retained, policy status UNKNOWN. No owner App install/relaunch or provider/UI behavior claim."
+    at = "2026-11-01T23:56:38.950262Z"
 
 [[mission]]
   id = "m-097a56ef"
@@ -25692,4 +25697,41 @@ at = "2026-11-01T17:00:51.982353Z"
     id = "t-548fa203"
     title = "Fresh-adopt urgent recall and mailbox finals, qualify and deliver through ordinary land and push"
     done = false
+[[mission]]
+  id = "m-7c6227f8"
+  title = "Group transcript activity consistently across agents and rendering clients"
+  status = "now"
+  note = "Owner: mobile Codex shows excessive separate thinking and action dropdowns, \"like 10 of them in a row\". Scope expansion: \"is it just fixing this for codex? what about the other supported mediums\". Real Codex GET /api/session delivered 17/29 interleaved activity details; web maps each detail to a disclosure, iOS thinking interrupts tool grouping. One shared contract fixture will bind clients; exact within-record summary dedup and empty reasoning preservation are source-convicted prerequisites. Deliver Codex first after REG close-out and mailbox union; then Claude, Windows preview, Gemini/local stored activity, and honest unverified AGY/Grok rows. No paid turns or owner relaunch."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-a24dbbc9"
+    title = "Qualify and deliver Codex grouping across macOS, iOS and web from one shared corpus; report other client limits"
+
+  [[mission.task]]
+    id = "t-88a58584"
+    title = "Qualify Claude mobile grouping from actual provider-shaped history and stream records"
+
+  [[mission.task]]
+    id = "t-a73bec1a"
+    title = "Apply shared grouping to Windows native preview and disclose runtime validation availability"
+
+  [[mission.task]]
+    id = "t-37468165"
+    title = "Retain Gemini and local saved-history activity for mobile grouping"
+
+  [[mission.task]]
+    id = "t-6f8734d2"
+    title = "Declare agent-by-client transcript condensing honestly, keeping AGY and Grok unverified until real canaries"
+
+  [[mission.comment]]
+    text = "2026-11-01 private Codex checkpoint: shared14-case corpus frozen; fresh macOS reference method PASS, iOS unchanged zero-tap readable singleton PASS with synthetic simulator capture, web183 tests/typecheck/assets PASS and 320px grouped capture reviewed. Earlier semantic REDs and invalid recorder control retained; corrected signal-request control discriminates even when Chrome exits0. Larger17/29 iOS mounted cohort is running; no full qualification, land or live-provider/owner-phone certification. REG docs and attribution deliveries remain separate."
+    at = "2026-11-01T19:52:20Z"
+  [[mission.comment]]
+    text = "2026-11-01 counter-contract follow-through OPEN: retained empty reasoning filled the 120-detail call-admission budget, silently dropping the next tool/output without disclosure. Actual RED controls reproduced the loss; coordinator approved separately counted reasoning (optional stepCount default 1), exact earlierSteps default 0 outside the activity fold, the 120 content-detail reader window and physical HTTP caps 32 per message/160 per page. Original 14 cases stay unchanged; two cases expand the corpus to 16 (d9070db2). Retain earlier iOS 2 expected failures/2 healthy, web 4, Go reader 6 plus mapping 1, Mac 3/1 healthy, and Go R1 22/23 old 15-field guard failure. Current Go mapping has 23 roots+86 subtests=109 PASS; Codex reader 47 roots+26 subtests=73 PASS; five generated targets R2 exit 0; check_contract_clients 40 artifacts exit 0. Mac R3 has 20 methods:18 PASS/2 expected codec failures, codec treatment frozen with matching pending. iOS 29 logic/6 UI remains pending; web 31 direct tests pass but shared-16 full run is pending. Remaining client matching, captures, final qualification and delivery are OPEN; RuntimeVerified remains false and no encryption/owner/live-provider certification is inferred."
+    at = "2026-11-01T21:16:43Z"
+  [[mission.comment]]
+    text = "2026-11-01 counted16 focused advance OPEN, not delivery: mapping Go109=23roots+86subtests PASS; Codex reader73=47roots+26subtests PASS; generation5targets R2 and clients40-artifact guard exit0; web193PASS/typecheck/assets0 (root4bc0bb22); Mac exact24methods literal0 (1105822a); iOS29logic+6mounted literal0 (draft9b37061c). Current web capture3scenarios/5PNG passed (7af5fc7c). Root personally viewed5 currentiOS and all5web images; remaining6iOS images are not personally reviewed. Initial resized-image omission-notice absence interpretation was REFUTED by exact original928d39fa showing17earliersteps; correctiona39f4322 preserves the original receipt and requires no newprobe/fix. Keep every prior expectedRED/instrumentnegative/rawfailed run. Codexmac/iOS/web fixture declarations advance only for these finite synthetic proofs; RuntimeVerified staysfalse for all42cells, otheragents unknown/N-A unchanged. Normalprecommit, finalsource binding, fullqualification, independentreview and delivery remain PENDING; no task/MissionDONE or owner/liveprovider certification."
+    at = "2026-11-01T21:33:14Z"
+
 # <<< commandem roadmap <<<

@@ -4,11 +4,24 @@
 // the same pattern Poller's guard/backoff state machine already uses).
 import type { ChatMessage } from "../api/types";
 
-/** A transcript message with one CLIENT-ONLY marker (`streaming`) for the
- * in-progress assistant bubble deltas accumulate into -- never part of the
- * wire contract, stripped the moment a `message`/`assistant` event
- * finalizes it. */
-export type LiveChatMessage = ChatMessage & { streaming?: boolean };
+/** Client-only ownership: streaming belongs to one message, while a
+ * request remains active across completed narration messages until the
+ * result/error/EOF. Neither marker changes the wire contract. */
+export type LiveChatMessage = ChatMessage & { streaming?: boolean; clientRequest?: string };
+
+function ownsRequest(messages: readonly LiveChatMessage[], requestID: string): boolean {
+  const last = messages[messages.length - 1];
+  return !!requestID && last?.clientRequest === requestID &&
+    (last.role === "user" || last.role === "assistant");
+}
+
+export function finishStreamingRequest(messages: readonly LiveChatMessage[], requestID: string): LiveChatMessage[] {
+  return messages.map((message) => {
+    if (message.clientRequest !== requestID) return message;
+    const { clientRequest: _request, streaming: _streaming, ...finished } = message;
+    return finished;
+  });
+}
 
 /** Appends a `delta` event's text to the trailing streaming assistant
  * bubble, creating one if the last message isn't already a streaming
@@ -18,13 +31,16 @@ export type LiveChatMessage = ChatMessage & { streaming?: boolean };
 export function appendStreamingDelta(
   messages: readonly LiveChatMessage[],
   accumulated: string,
+  requestID?: string,
 ): LiveChatMessage[] {
+  if (requestID !== undefined && !ownsRequest(messages, requestID)) return messages.slice();
   const next = messages.slice();
   const last = next[next.length - 1];
   if (last && last.role === "assistant" && last.streaming) {
     next[next.length - 1] = { ...last, text: accumulated };
   } else {
-    next.push({ role: "assistant", text: accumulated, streaming: true });
+    next.push({ role: "assistant", text: accumulated, streaming: true,
+      ...(requestID !== undefined ? { clientRequest: requestID } : {}) });
   }
   return next;
 }
@@ -37,13 +53,81 @@ export function appendStreamingDelta(
 export function finalizeAssistantMessage(
   messages: readonly LiveChatMessage[],
   text: string,
+  requestID?: string,
 ): LiveChatMessage[] {
+  if (requestID !== undefined && !ownsRequest(messages, requestID)) return messages.slice();
   const next = messages.slice();
   const last = next[next.length - 1];
   if (last && last.role === "assistant" && last.streaming) {
-    next[next.length - 1] = { role: "assistant", text };
+    const { streaming: _streaming, ...finished } = last;
+    next[next.length - 1] = { ...finished, role: "assistant", text };
   } else {
-    next.push({ role: "assistant", text });
+    next.push({ role: "assistant", text,
+      ...(requestID !== undefined ? { clientRequest: requestID } : {}) });
   }
+  return next;
+}
+
+
+/** Map only the already documented thinking/tool/result events. The
+ * active request owns correlation even after completed narration; stale results never rewrite
+ * earlier turns and missing identities never guess a tool target. */
+export function applyStreamingActivity(
+  messages: readonly LiveChatMessage[],
+  event: Record<string, unknown>,
+  requestID: string,
+): LiveChatMessage[] {
+  if (!ownsRequest(messages, requestID)) return messages.slice();
+  const kind = event.event;
+  if (kind !== "thinking" && kind !== "tool" && kind !== "tool_result") return messages.slice();
+  const text = typeof event.text === "string" ? event.text : "";
+  const tool = typeof event.tool === "string" ? event.tool : "";
+  const toolId = typeof event.tool_id === "string" ? event.tool_id : "";
+  if (kind === "thinking" && !text) return messages.slice();
+  if (kind === "tool" && !tool) return messages.slice();
+  if (kind === "tool_result") {
+    if (!toolId) return messages.slice();
+    // A later completed narration does not move a call out of this
+    // request. Search only this generation, never the older transcript.
+    for (let row = messages.length - 1; row >= 0; row -= 1) {
+      const message = messages[row];
+      if (message.clientRequest !== requestID || message.role !== "assistant") continue;
+      const index = message.details?.findIndex((d) => d.kind === "tool" && d.correlationID === toolId) ?? -1;
+      if (index < 0) continue;
+      const details = message.details!.slice();
+      details[index] = { ...details[index], output: text, failed: event.tool_error === true };
+      const next = messages.slice();
+      next[row] = { ...message, details };
+      return next;
+    }
+    return messages.slice();
+  }
+  const last = messages[messages.length - 1];
+  const active = last?.role === "assistant" && last.clientRequest === requestID;
+  // A turn starts with the existing user row. Do not invent an assistant
+  // turn in an idle transcript when a late or unexpected event arrives.
+  if (!active && last?.role !== "user") return messages.slice();
+  const current: LiveChatMessage = active ? last : { role: "assistant", text: "", streaming: true, clientRequest: requestID };
+  const details = (current.details ?? []).slice();
+  if (kind === "thinking") {
+    const previous = details[details.length - 1];
+    // Thinking arrives as append deltas. Adjacent chunks are one source
+    // activity; separated equal text stays separate, never global dedup.
+    if (previous?.kind === "thinking") details[details.length - 1] = { ...previous, text: previous.text + text };
+    else details.push({ kind: "thinking", title: "Thinking", text, failed: false });
+  } else if (kind === "tool") {
+    const detail = { kind: "tool", title: tool,
+      text: typeof event.tool_input === "string" ? event.tool_input : "",
+      correlationID: toolId || undefined,
+      filePath: typeof event.file_path === "string" ? event.file_path : undefined,
+      failed: false };
+    const prior = toolId ? details.findIndex((d) => d.kind === "tool" && d.correlationID === toolId) : -1;
+    if (prior >= 0) details[prior] = { ...details[prior], ...detail };
+    else details.push(detail);
+  }
+  const next = messages.slice();
+  const updated = { ...current, details };
+  if (active) next[next.length - 1] = updated;
+  else next.push(updated);
   return next;
 }

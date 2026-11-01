@@ -13,8 +13,14 @@ import (
 // page, approval, or live-turn fields from the full ChatEvent envelope.
 func TestHistoryRowMatchesDisplayEventFields(t *testing.T) {
 	row := jsonFields(reflect.TypeOf(chathistorywire.HistoryRow{}))
-	if len(row) != 15 {
-		t.Fatalf("history row has %d JSON fields, want 15 reviewed display fields", len(row))
+	if len(row) != 17 {
+		t.Fatalf("history row has %d JSON fields, want 17 reviewed display fields", len(row))
+	}
+	for _, name := range []string{"stepCount", "earlierSteps"} {
+		field, ok := row[name]
+		if !ok || field.kind != reflect.Int || field.tag != name+",omitempty" {
+			t.Errorf("optional %s display count = %+v, want integer with omitempty", name, field)
+		}
 	}
 	for _, typ := range []reflect.Type{reflect.TypeOf(agents.ChatEvent{}), reflect.TypeOf(contract.ChatEvent{})} {
 		fields := jsonFields(typ)

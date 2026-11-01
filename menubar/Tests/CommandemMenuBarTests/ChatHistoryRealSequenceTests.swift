@@ -89,7 +89,7 @@ final class ChatHistoryRealSequenceTests: XCTestCase {
             }
             XCTAssertNotNil(built.ranges[source[index].id])
         }
-        XCTAssertEqual(occurrences("Reasoning step (stored encrypted, not readable)", in: built.text.string), 1)
+        XCTAssertEqual(occurrences("Reasoning step (Reasoning text unavailable)", in: built.text.string), 1)
         XCTAssertFalse(built.text.string.contains("**"))
         XCTAssertFalse(built.text.string.contains("Tool call:"), "Reasoning expansion does not also expand tool noise")
         XCTAssertTrue(built.text.string.contains(source[1].text))

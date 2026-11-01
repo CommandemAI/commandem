@@ -378,13 +378,16 @@ type ChatEvent struct {
 	Historical bool `json:"historical,omitempty"`
 	// Stable local source identity for progressive display paging. Neither a
 	// provider message id nor an authorization/turn identity.
-	SourceID             string           `json:"source_id,omitempty"`
-	RecordRevision       string           `json:"record_revision,omitempty"`
-	MessageBodyTruncated bool             `json:"message_body_truncated,omitempty"`
-	HistoryPartial       bool             `json:"history_partial,omitempty"`
-	HistoryActivityKind  string           `json:"history_activity_kind,omitempty"`
-	NoticeCategory       string           `json:"notice_category,omitempty"`
-	HistoryPage          *ChatHistoryPage `json:"history_page,omitempty"`
+	SourceID             string `json:"source_id,omitempty"`
+	RecordRevision       string `json:"record_revision,omitempty"`
+	MessageBodyTruncated bool   `json:"message_body_truncated,omitempty"`
+	HistoryPartial       bool   `json:"history_partial,omitempty"`
+	HistoryActivityKind  string `json:"history_activity_kind,omitempty"`
+	// Optional display counts; absent preserves the legacy one-step/zero-omission shape.
+	StepCount      int              `json:"stepCount,omitempty"`
+	EarlierSteps   int              `json:"earlierSteps,omitempty"`
+	NoticeCategory string           `json:"notice_category,omitempty"`
+	HistoryPage    *ChatHistoryPage `json:"history_page,omitempty"`
 	// thinkingBlock marks a "thinking" event lifted whole from a completed
 	// assistant message (the persisted block), as opposed to a streamed
 	// thinking_delta. Wire-invisible: it exists so the live loop can drop the

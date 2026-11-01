@@ -14,6 +14,8 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
     let messageBodyTruncated: Bool
     let historyPartial: Bool
     let historyActivityKind: String
+    let stepCount: Int
+    let earlierSteps: Int
     let historyReportedError: Bool
     let queued: Bool
     let toolID: String
@@ -102,6 +104,9 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
     }
 
     func validate() throws {
+        guard MemoryLayout<Int>.size == 8, stepCount >= 1, earlierSteps >= 0 else {
+            throw ChatRecoveryValueError.invalid
+        }
         guard toolImages.isEmpty else { throw ChatRecoveryValueError.unsupported("message.tool_images") }
         _ = try ChatRecoveryDateValue(timestamp.date)
         if let automaticReason, ChatAutomaticReason(rawValue: automaticReason) == nil {
@@ -118,7 +123,7 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
                        toolName, toolInput, filePath, failureKind, sidecarAgent, sidecarID]
         let optionals = [toolResult, sidecarAnswer, originalPlainText, automaticReason]
         let images = toolImages.flatMap { [$0.id, $0.path, $0.mediaType] }
-        return Self.sumRetainedByteCounts([128, privacyOverrideUse?.retainedByteCount ?? 0]
+        return Self.sumRetainedByteCounts([128, 2 * MemoryLayout<Int>.size, privacyOverrideUse?.retainedByteCount ?? 0]
             + strings.map { $0.utf8.count } + optionals.compactMap { $0?.utf8.count }
             + images.map { $0.utf8.count })
     }
@@ -136,7 +141,16 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
 
     static func decode(_ node: SavedDeliveryJSON.Node) throws -> Self {
         try chatRecoveryMessageRead {
-            try chatRecoveryMessageMembers(node, CodingKeys.allCases.map(\.rawValue))
+            let countKeys = ["stepCount", "earlierSteps"]
+            try node.members(CodingKeys.allCases.map(\.rawValue).filter { !countKeys.contains($0) },
+                             optional: countKeys)
+            func count(_ key: String, default fallback: Int, minimum: Int) throws -> Int {
+                guard let value = node.optional(key) else { return fallback }
+                guard let result = Int(exactly: try value.uint64()), result >= minimum else {
+                    throw ChatRecoveryValueError.invalid
+                }
+                return result
+            }
             let rawID = try node.string("id")
             guard let id = UUID(uuidString: rawID), id.uuidString.utf8.elementsEqual(rawID.utf8) else {
                 throw ChatRecoveryValueError.invalid
@@ -160,6 +174,8 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
                 messageBodyTruncated: try node.bool("message_body_truncated"),
                 historyPartial: try node.bool("history_partial"),
                 historyActivityKind: try node.string("history_activity_kind"),
+                stepCount: try count("stepCount", default: 1, minimum: 1),
+                earlierSteps: try count("earlierSteps", default: 0, minimum: 0),
                 historyReportedError: try node.bool("history_reported_error"),
                 queued: try node.bool("queued"),
                 toolID: try node.string("tool_id"),
@@ -197,6 +213,7 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
         case messageBodyTruncated = "message_body_truncated"
         case historyPartial = "history_partial"
         case historyActivityKind = "history_activity_kind"
+        case stepCount, earlierSteps
         case historyReportedError = "history_reported_error"
         case queued
         case toolID = "tool_id"
@@ -234,6 +251,8 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
         try values.encode(messageBodyTruncated, forKey: .messageBodyTruncated)
         try values.encode(historyPartial, forKey: .historyPartial)
         try values.encode(historyActivityKind, forKey: .historyActivityKind)
+        if stepCount != 1 { try values.encode(stepCount, forKey: .stepCount) }
+        if earlierSteps != 0 { try values.encode(earlierSteps, forKey: .earlierSteps) }
         try values.encode(historyReportedError, forKey: .historyReportedError)
         try values.encode(queued, forKey: .queued)
         try values.encode(toolID, forKey: .toolID)
@@ -285,6 +304,7 @@ struct ChatRecoveryMessage: Encodable, Equatable, Sendable {
                 && pair.0.mediaType.utf8.elementsEqual(pair.1.mediaType.utf8) && pair.0.sizeBytes == pair.1.sizeBytes
         }
         return lhs.id == rhs.id && lhs.timestamp == rhs.timestamp && lhs.privacyOverrideUse == rhs.privacyOverrideUse
+            && lhs.stepCount == rhs.stepCount && lhs.earlierSteps == rhs.earlierSteps
             && stringsEqual && optionalStringsEqual && flagsEqual && imagesEqual
     }
 }
@@ -309,6 +329,8 @@ extension ChatRecoveryMessage {
             messageBodyTruncated: message.messageBodyTruncated,
             historyPartial: message.historyPartial,
             historyActivityKind: message.historyActivityKind,
+            stepCount: message.stepCount,
+            earlierSteps: message.earlierSteps,
             historyReportedError: message.historyReportedError,
             queued: message.queued,
             toolID: message.toolID,
@@ -351,6 +373,8 @@ extension ChatRecoveryMessage {
             messageBodyTruncated: messageBodyTruncated,
             historyPartial: historyPartial,
             historyActivityKind: historyActivityKind,
+            stepCount: stepCount,
+            earlierSteps: earlierSteps,
             historyReportedError: historyReportedError,
             queued: queued,
             toolID: toolID,

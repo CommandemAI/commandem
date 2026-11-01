@@ -175,6 +175,12 @@ public sealed record ChatEvent
     [JsonPropertyName("history_activity_kind")]
     public string? HistoryActivityKind { get; init; }
 
+    [JsonPropertyName("stepCount")]
+    public int? StepCount { get; init; }
+
+    [JsonPropertyName("earlierSteps")]
+    public int? EarlierSteps { get; init; }
+
     [JsonPropertyName("notice_category")]
     public string? NoticeCategory { get; init; }
 
@@ -348,6 +354,12 @@ public sealed record HistoryRow
 
     [JsonPropertyName("history_activity_kind")]
     public string? HistoryActivityKind { get; init; }
+
+    [JsonPropertyName("stepCount")]
+    public int? StepCount { get; init; }
+
+    [JsonPropertyName("earlierSteps")]
+    public int? EarlierSteps { get; init; }
 }
 
 public sealed record HistoryLimit

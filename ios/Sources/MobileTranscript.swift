@@ -315,6 +315,13 @@ struct MobileChatDetail: Codable, Hashable, Identifiable {
     // pre-existing cache entry written before this field existed
     // (caught by testSessionSnapshotUsesETagAndHandlesNotModified).
     var failureKind: String? = nil
+    // One resident summary may account for multiple logical reasoning records.
+    // nil remains omitted on encode; legacy payloads still mean one step.
+    var stepCount: Int? = nil
+
+    var logicalReasoningSteps: Int {
+        kind == .thinking ? max(1, stepCount ?? 1) : 1
+    }
 
     var id: String {
         "\(kind.rawValue)-\(correlationID ?? "")-\(title)-\(text.hashValue)"
@@ -346,42 +353,79 @@ struct MobileChatUsage: Codable, Hashable {
     }
 }
 
-// A multi-tool-call turn otherwise stacks one DisclosureGroup per tool
-// (owner feedback: "too much bash and specific updates" on mobile). Bundles
-// 2+ CONSECUTIVE .tool details into one summary group; a lone tool call or
-// any .thinking detail stays ungrouped, preserving today's rendering for
-// the common single-call case.
+// A turn's activity has two independent projections. Interleaved thinking
+// must not split a tool run, and tools must not split a reasoning run. The
+// owning MessageBubble supplies the message boundary, so no answer, narration
+// or adjacent turn is absorbed into an activity group.
 enum MobileDetailGroup: Equatable, Identifiable {
     case single(MobileChatDetail)
     case toolRun([MobileChatDetail])
+    case thinkingRun([MobileChatDetail])
 
     var id: String {
         switch self {
         case .single(let d): return "single-\(d.id)"
         case .toolRun(let ds): return "run-\(ds.map(\.id).joined(separator: "|"))"
+        case .thinkingRun(let ds): return "thinking-run-\(ds.map(\.id).joined(separator: "|"))"
+        }
+    }
+
+    var members: [MobileChatDetail] {
+        switch self {
+        case .single(let detail): return [detail]
+        case .toolRun(let details), .thinkingRun(let details): return details
+        }
+    }
+
+    var isExpandable: Bool {
+        switch self {
+        case .single, .toolRun: return true
+        case .thinkingRun(let details):
+            return details.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
     }
 }
 
 enum MobileDetailGrouping {
     static func group(_ details: [MobileChatDetail]) -> [MobileDetailGroup] {
-        var result: [MobileDetailGroup] = []
-        var run: [MobileChatDetail] = []
-        func flush() {
-            if run.count >= 2 { result.append(.toolRun(run)) }
-            else { result.append(contentsOf: run.map { .single($0) }) }
-            run.removeAll()
+        let tools = details.filter { $0.kind == .tool }
+        let thinking = details.filter { $0.kind == .thinking }
+        let foldThinking = thinkingStepCount(for: thinking) >= 2 || thinking.contains {
+            $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+        var result: [MobileDetailGroup] = []
+        var emittedTools = false
+        var emittedThinking = false
         for detail in details {
-            if detail.kind == .tool {
-                run.append(detail)
-            } else {
-                flush()
-                result.append(.single(detail))
+            switch detail.kind {
+            case .tool:
+                guard !emittedTools else { continue }
+                emittedTools = true
+                result.append(tools.count >= 2 ? .toolRun(tools) : .single(detail))
+            case .thinking:
+                guard !emittedThinking else { continue }
+                emittedThinking = true
+                result.append(foldThinking ? .thinkingRun(thinking) : .single(detail))
             }
         }
-        flush()
         return result
+    }
+
+    static func stepSummary(for run: [MobileChatDetail]) -> String {
+        "\(run.count) step\(run.count == 1 ? "" : "s")"
+    }
+
+    static func thinkingStepCount(for run: [MobileChatDetail]) -> Int {
+        run.reduce(0) { total, detail in
+            guard detail.kind == .thinking else { return total }
+            let (next, overflow) = total.addingReportingOverflow(detail.logicalReasoningSteps)
+            return overflow ? Int.max : next
+        }
+    }
+
+    static func thinkingSummary(for run: [MobileChatDetail]) -> String {
+        let count = thinkingStepCount(for: run)
+        return "\(count) reasoning step\(count == 1 ? "" : "s")"
     }
 
     // "Ran 8 tools: 5 Edit, 3 Bash" -- counts by title, most-frequent first,

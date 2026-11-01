@@ -10,6 +10,7 @@ extension ChatEvent {
             tool: tool, toolID: toolID, toolInput: toolInput, toolError: toolError,
             filePath: filePath, historical: true, sourceID: sourceID,
             recordRevision: recordRevision, messageBodyTruncated: messageBodyTruncated,
-            historyPartial: historyPartial, historyActivityKind: historyActivityKind)
+            historyPartial: historyPartial, historyActivityKind: historyActivityKind,
+            stepCount: stepCount, earlierSteps: earlierSteps)
     }
 }
