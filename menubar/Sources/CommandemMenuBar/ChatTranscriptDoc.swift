@@ -2175,9 +2175,123 @@ enum TranscriptDoc {
         toolRunLine("\u{1F4AD} reasoning", arrow: "\u{25B4}", head: head, failed: false)
     }
 
+    /// Issued while the renderer emits blocks. Equal character ranges do not
+    /// create membership: only an actual fold branch may name another source
+    /// as a representative. The installed native receipt seals this mapping
+    /// together with the exact render inputs and body.
+    final class SourceProjection {
+        let allSourceIDs: [UUID]
+        let orderedPaintedRepresentativeIDs: [UUID]
+        let aliasMembershipBySource: [UUID: UUID]
+        fileprivate let ranges: [UUID: NSRange]
+        fileprivate let renderedString: String
+        fileprivate let renderedLength: Int
+        fileprivate let binding: SourceRenderBinding
+
+        fileprivate init(messages: [CommandemChat.ChatMessage], representatives: [UUID],
+                         membership: [UUID: UUID], ranges: [UUID: NSRange], body: NSAttributedString,
+                         binding: SourceRenderBinding) {
+            allSourceIDs = messages.map(\.id)
+            orderedPaintedRepresentativeIDs = representatives
+            aliasMembershipBySource = membership
+            self.ranges = ranges
+            renderedString = body.string
+            renderedLength = body.length
+            self.binding = binding
+        }
+
+        func representativeID(forSource id: UUID) -> UUID? { aliasMembershipBySource[id] }
+
+        func canonicalRanges(matching actual: [UUID: NSRange]) -> [UUID: NSRange]? {
+            guard actual == ranges, Set(allSourceIDs).count == allSourceIDs.count,
+                  Set(ranges.keys) == Set(allSourceIDs),
+                  Set(aliasMembershipBySource.keys) == Set(allSourceIDs),
+                  Set(orderedPaintedRepresentativeIDs).count == orderedPaintedRepresentativeIDs.count,
+                  Set(aliasMembershipBySource.values) == Set(orderedPaintedRepresentativeIDs) else { return nil }
+            var result: [UUID: NSRange] = [:]
+            var end = 0
+            for id in orderedPaintedRepresentativeIDs {
+                guard aliasMembershipBySource[id] == id, let range = ranges[id],
+                      range.location >= end, range.length > 0,
+                      range.location <= renderedLength, range.length <= renderedLength - range.location else { return nil }
+                result[id] = range
+                end = range.location + range.length
+            }
+            for id in allSourceIDs {
+                guard let representative = aliasMembershipBySource[id],
+                      ranges[id] == result[representative] else { return nil }
+            }
+            return result
+        }
+
+        @MainActor fileprivate func matches(_ inputs: HistoryRenderInputs) -> Bool {
+            binding.messages == inputs.messages && binding.style == inputs.style && binding.marker == inputs.marker
+                && binding.canRetry == inputs.canRetry && binding.canRewind == inputs.canRewind
+                && binding.expanded == inputs.expanded && binding.expandedTools == inputs.expandedTools
+                && binding.expandedRuns == inputs.expandedRuns && binding.copyState == inputs.copyState
+                && binding.optionState == inputs.optionState
+        }
+    }
+
+    fileprivate struct SourceRenderBinding {
+        let messages: [CommandemChat.ChatMessage]
+        let style: Style
+        let marker: Date?
+        let canRetry: Bool
+        let canRewind: Bool
+        let expanded: Set<UUID>
+        let expandedTools: Set<UUID>
+        let expandedRuns: Set<UUID>
+        let copyState: String
+        let optionState: String
+    }
+
+    struct BuiltDocument {
+        let text: NSAttributedString
+        let ranges: [UUID: NSRange]
+        let sourceProjection: SourceProjection
+        fileprivate init(text: NSAttributedString, ranges: [UUID: NSRange], sourceProjection: SourceProjection) {
+            self.text = text; self.ranges = ranges; self.sourceProjection = sourceProjection
+        }
+    }
+
+    /// Expansion keys are source identities. A page prepend can give a run a
+    /// new head while its old expanded head remains a member of that same run.
+    /// Only actual members participate; pass-through narration never expands
+    /// an unrelated tool group merely because it lies between its tools.
+    private static func runMembers(_ messages: [CommandemChat.ChatMessage],
+                                   boundary: Int, foldSteps: Bool) -> [UUID: Set<UUID>] {
+        let tools = foldSteps ? toolRunHeads(messages, boundary: boundary) : [:]
+        let thinking = thinkingRunHeads(messages, boundary: boundary)
+        var groups: [UUID: Set<UUID>] = [:]
+        for (index, message) in messages.enumerated() {
+            if let head = thinking[index] { groups[head, default: []].insert(message.id) }
+            if let head = tools[index], isToolRunMember(message) {
+                groups[head, default: []].insert(message.id)
+            }
+        }
+        return groups
+    }
+
+    static func togglingRunExpansion(_ id: UUID, messages: [CommandemChat.ChatMessage],
+                                     newMarker: Date?, expandedRuns: Set<UUID>) -> Set<UUID> {
+        let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker) ?? -1
+        let members = runMembers(messages, boundary: boundary, foldSteps: true)[id] ?? [id]
+        var result = expandedRuns
+        if members.isDisjoint(with: result) { result.insert(id) }
+        else { result.subtract(members) }
+        return result
+    }
+
     static func buildWithRanges(_ messages: [CommandemChat.ChatMessage], style: Style,
                                 newMarker: Date?, policy: ActionPolicy? = nil)
-        -> (text: NSAttributedString, ranges: [UUID: NSRange]) {
+        -> BuiltDocument {
+        let sourceBinding = SourceRenderBinding(messages: messages, style: style, marker: newMarker,
+            canRetry: policy?.canRetry ?? false, canRewind: policy?.canRewind ?? true,
+            expanded: policy?.expanded ?? [], expandedTools: policy?.expandedTools ?? [],
+            expandedRuns: policy?.expandedRuns ?? [], copyState: copyKeyComponent(), optionState: optionKeyComponent())
+        var representatives: [UUID] = []
+        var sourceMembership: [UUID: UUID] = [:]
         // Payloads are keyed by content hash and accumulate (see copyPayloads):
         // a build must NOT reset the store, or a second pane's rebuild would
         // invalidate this pane's on-screen copy ids -- the bug this fixes.
@@ -2198,6 +2312,9 @@ enum TranscriptDoc {
         // (that keys on role == "tool"/tool_call/tool_output; this keys on
         // historyActivityKind == "thinking").
         let thinkingHeadOf = thinkingRunHeads(messages, boundary: boundary ?? -1)
+        let expandedKeys = policy?.expandedRuns ?? []
+        let expandedRunHeads = Set(runMembers(messages, boundary: boundary ?? -1, foldSteps: style.foldSteps)
+            .compactMap { head, members in members.isDisjoint(with: expandedKeys) ? nil : head })
         // Membership is noncontiguous when tool records intervene. Collect
         // only reasoning members, in source order, once for this build.
         var thinkingRuns: [UUID: [CommandemChat.ChatMessage]] = [:]
@@ -2219,7 +2336,7 @@ enum TranscriptDoc {
                 ]))
             }
             if let head = thinkingHeadOf[i] {
-                let expanded = policy?.expandedRuns.contains(head) ?? false
+                let expanded = expandedRunHeads.contains(head)
                 if m.id == head {
                     let run = thinkingRuns[head] ?? [m]
                     let allEmpty = run.allSatisfy { ChatHistoryRows.isEmptyThinking($0) }
@@ -2227,7 +2344,11 @@ enum TranscriptDoc {
                     if allEmpty || !expanded {
                         let start = out.length
                         out.append(thinkingRunSummary(run, head: head, allEmpty: allEmpty))
-                        for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
+                        representatives.append(head)
+                        for r in run {
+                            ranges[r.id] = NSRange(location: start, length: out.length - start)
+                            sourceMembership[r.id] = head
+                        }
                         continue // collapsed, or nothing more to show even open
                     }
                     // Expanded + has real content: a fold-back header above
@@ -2250,7 +2371,7 @@ enum TranscriptDoc {
             // actual tool/history-activity-tool_call/tool_output row is ever
             // hidden or counted.
             if let head = headOf[i], isToolRunMember(m) {
-                if !(policy?.expandedRuns.contains(head) ?? false) {
+                if !expandedRunHeads.contains(head) {
                     if m.id == head {
                         var run: [CommandemChat.ChatMessage] = []
                         var k = i
@@ -2260,7 +2381,11 @@ enum TranscriptDoc {
                         }
                         let start = out.length
                         out.append(toolRunSummary(run, head: head, style: style))
-                        for r in run { ranges[r.id] = NSRange(location: start, length: out.length - start) }
+                        representatives.append(head)
+                        for r in run {
+                            ranges[r.id] = NSRange(location: start, length: out.length - start)
+                            sourceMembership[r.id] = head
+                        }
                     }
                     continue // non-head TOOL rows of a folded run render nothing
                 }
@@ -2306,11 +2431,15 @@ enum TranscriptDoc {
                 }
             }
             ranges[m.id] = NSRange(location: start, length: out.length - start)
+            representatives.append(m.id)
+            sourceMembership[m.id] = m.id
             if m.historical, i + 1 < messages.count, !messages[i + 1].historical {
                 out.append(chrome("\u{21A9} resumed session - earlier messages above\n", style: style))
             }
         }
-        return (out, ranges)
+        let projection = SourceProjection(messages: messages, representatives: representatives,
+            membership: sourceMembership, ranges: ranges, body: out, binding: sourceBinding)
+        return BuiltDocument(text: out, ranges: ranges, sourceProjection: projection)
     }
 
     struct HistoryRenderInputs: Equatable {
@@ -3414,14 +3543,25 @@ struct TranscriptDocView: NSViewRepresentable {
     // No pixel value or per-token state enters SwiftUI through these defaults.
     var historyViewport: ChatHistoryViewport? = nil
     var historyPublication: UInt64 = 0
+    // Immutable presentation provenance captured alongside publication in the
+    // parent view. Never default this from the current reusable viewport.
+    var historyPresentation: UUID? = nil
     /// Actual native installation receipt, never a desired body snapshot.
     /// The adapter stores this without publishing SwiftUI state. A later owned
     /// native intent must still qualify current geometry/token/identities.
     var onInstalledHistoryDocument: (([CommandemChat.ChatMessage], Date?, Bool) -> Void)? = nil
 
-    // Browsing requires independently measured source-order blocks. Keep the
-    // user's existing latest-transcript folding unchanged by default.
+    // A reading handoff preserves its installed fold policy when the native
+    // renderer proof qualifies folded source membership.
     var historyUnfoldToolRuns: Bool = false
+    // A fixed, admitted stability allowance, not a measured minimum. Its
+    // private allocation receipt is separate from the installed text seal.
+    var historyReadingReserve: ChatHistoryViewport.ReadingReserve? = nil
+
+    static func renderDeliveryAllowed(viewport: ChatHistoryViewport?, presentation: UUID?) -> Bool {
+        guard let viewport else { return presentation == nil } // exact absent-seam legacy behavior
+        return viewport.renderPresentationMatches(presentation)
+    }
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -3435,6 +3575,137 @@ struct TranscriptDocView: NSViewRepresentable {
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
     }
 
+    /// Created only at this representable's actual write sites. A copied
+    /// mapping, a render key, or caller-created equal ranges cannot issue one.
+    @MainActor final class SourceProjectionInstallation {
+        private(set) weak var owner: Coordinator?
+        private(set) weak var view: NSTextView?
+        private(set) weak var storage: NSTextStorage?
+        let installationID = UUID()
+        let projection: TranscriptDoc.SourceProjection
+        let inputs: TranscriptDoc.HistoryRenderInputs
+        let key: Int
+        private let sealedBody: NSAttributedString
+        let readingReserve: ChatHistoryViewport.ReadingReserve?
+        let publication: UInt64
+
+        fileprivate init?(owner: Coordinator, view: NSTextView,
+                          built: TranscriptDoc.BuiltDocument,
+                          inputs: TranscriptDoc.HistoryRenderInputs, key: Int,
+                          reserve: ChatHistoryViewport.ReadingReserve?, publication: UInt64) {
+            #if DEBUG
+            owner.sourceProjectionBodyDifferenceForTesting = nil
+            #endif
+            func record(_ phase: String) {
+                #if DEBUG
+                owner.sourceProjectionInstallationPhaseForTesting = phase
+                #endif
+            }
+            if let reserve {
+                guard owner.historyViewport?.authorizes(reserve, view: view, owner: owner, publication: publication) == true else { return nil }
+            }
+            record("storage")
+            guard let storage = view.textStorage else { return nil }
+            record("readingBudget")
+            guard inputs.fitsNativeReadingBudget else { return nil }
+            record("renderBinding")
+            guard built.sourceProjection.matches(inputs) else { return nil }
+            record("canonicalRendererRanges")
+            guard built.sourceProjection.canonicalRanges(matching: owner.ranges) != nil else { return nil }
+            #if DEBUG
+            // Retain the observed raw-renderer/native attribute difference as
+            // structural evidence; it is not a future body-comparison waiver.
+            if let rendererSeal = ChatHistoryViewport.sealNativeBody(built.text) {
+                owner.sourceProjectionBodyDifferenceForTesting = ChatHistoryViewport.nativeBodyComparisonForTesting(
+                    rendererSeal, storage, builtText: built.text)
+            }
+            #endif
+            record("rendererTextMatchesStorage")
+            guard storage.length == built.sourceProjection.renderedLength,
+                  storage.string == built.sourceProjection.renderedString else { return nil }
+            record("nativeWriteBindingBeforeSeal")
+            guard view.delegate === owner, !owner.dismantled, owner.key == key,
+                  owner.lastStyle == inputs.style,
+                  owner.historyMessageIDs == built.sourceProjection.allSourceIDs else { return nil }
+            // NSTextStorage finalizes missing/font/paragraph attributes during
+            // setAttributedString. Actual mounted controls observed unchanged
+            // text/ranges but ten raw attribute differences for both folded
+            // and expanded documents. Seal the actual post-write attributes,
+            // retaining the original exact-body contract for every later use.
+            record("sealInstalledBody")
+            guard let sealed = ChatHistoryViewport.sealNativeBody(storage) else { return nil }
+            record("nativeWriteBindingAfterSeal")
+            guard view.textStorage === storage, view.delegate === owner, !owner.dismantled,
+                  owner.key == key, owner.lastStyle == inputs.style,
+                  owner.historyMessageIDs == built.sourceProjection.allSourceIDs,
+                  built.sourceProjection.matches(inputs),
+                  built.sourceProjection.canonicalRanges(matching: owner.ranges) != nil,
+                  storage.length == built.sourceProjection.renderedLength,
+                  storage.string == built.sourceProjection.renderedString,
+                  reserve == nil || owner.historyViewport?.authorizes(reserve!, view: view, owner: owner, publication: publication) == true,
+                  ChatHistoryViewport.nativeBodyMatches(sealed, storage) else { return nil }
+            self.owner = owner; self.view = view; self.storage = storage
+            projection = built.sourceProjection; self.inputs = inputs; self.key = key
+            sealedBody = sealed
+            self.readingReserve = reserve; self.publication = publication
+            record("issued")
+        }
+
+        /// The text seal authenticates content; this separate receipt credits
+        /// only space actually allocated by this representable's layout pass.
+        func readingGeometry(view: NSTextView, document: NSView) -> (body: NSRect, reserveEnd: Double?)? {
+            guard let owner, matches(view: view, owner: owner),
+                  let scroll = view.enclosingScrollView, scroll.documentView === document else { return nil }
+            let full = view.convert(view.bounds, to: document)
+            guard let reserve = readingReserve else { return (full, nil) }
+            guard owner.historyViewport?.authorizes(reserve, view: view, owner: owner, publication: publication) == true,
+                  let allocation = owner.readingAllocation,
+                  allocation.installation === self, allocation.reserve === reserve,
+                  allocation.width == view.bounds.width,
+                  allocation.bodyHeight.isFinite, allocation.bodyHeight > 0,
+                  view.bounds.height == allocation.bodyHeight + reserve.height,
+                  full.height == view.bounds.height,
+                  full.maxY <= document.bounds.maxY else { return nil }
+            let body = view.convert(NSRect(x: view.bounds.minX, y: view.bounds.minY,
+                width: view.bounds.width, height: allocation.bodyHeight), to: document)
+            guard body.minY == full.minY, body.maxY <= full.maxY,
+                  full.maxY - body.maxY == reserve.height else { return nil }
+            return (body, full.maxY)
+        }
+
+        func matches(view: NSTextView, owner: Coordinator) -> Bool {
+            func refuses(_ phase: String) -> Bool {
+                #if DEBUG
+                owner.sourceProjectionMatchPhaseForTesting = phase
+                #endif
+                return false
+            }
+            if let readingReserve {
+                guard owner.historyViewport?.authorizes(readingReserve, view: view, owner: owner,
+                    publication: publication) == true else { return refuses("readingReserveBinding") }
+            }
+            guard self.owner === owner else { return refuses("ownerIdentity") }
+            guard self.view === view else { return refuses("viewIdentity") }
+            guard storage === view.textStorage else { return refuses("storageIdentity") }
+            guard view.delegate === owner else { return refuses("delegateIdentity") }
+            guard !owner.dismantled else { return refuses("dismantled") }
+            guard owner.key == key else { return refuses("key") }
+            guard owner.lastStyle == inputs.style else { return refuses("style") }
+            guard owner.historyMessageIDs == projection.allSourceIDs else { return refuses("installedSourceIDs") }
+            guard inputs.messages.map(\.id) == projection.allSourceIDs else { return refuses("inputSourceIDs") }
+            guard owner.sourceProjectionInstallation === self else { return refuses("installationIdentity") }
+            guard projection.matches(inputs) else { return refuses("renderBinding") }
+            guard projection.canonicalRanges(matching: owner.ranges) != nil else { return refuses("canonicalRendererRanges") }
+            guard view.textStorage.map({ ChatHistoryViewport.nativeBodyMatches(sealedBody, $0) }) == true else {
+                return refuses("sealedBodyMatchesStorage")
+            }
+            #if DEBUG
+            owner.sourceProjectionMatchPhaseForTesting = "matched"
+            #endif
+            return true
+        }
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         // Monotonic lifetime guard for already queued legacy anchor passes.
@@ -3443,6 +3714,31 @@ struct TranscriptDocView: NSViewRepresentable {
         weak var historyViewport: ChatHistoryViewport?
         var historyMessageIDs: [UUID] = []
         #if DEBUG
+        // Bounded content-free facts for the actual mounted write/receipt path.
+        // No source text, UUID, key value, body attribute or account is retained.
+        var sourceProjectionInstallationPhaseForTesting = "notAttempted"
+        var sourceProjectionMatchPhaseForTesting = "notAttempted"
+        var nativeInstallationPhaseForTesting = "notAttempted"
+        var nativeDocumentMatchPhaseForTesting = "notAttempted"
+        var sourceProjectionBodyDifferenceForTesting: ChatHistoryViewport.NativeBodyComparisonForTesting?
+        // One bounded passive record at the original native write boundaries.
+        // Keep the first refusal even when later updates replace the last stage.
+        private var historyLastNativeWriteForTesting = "phase=notAttempted"
+        private var historyFirstNativeWriteRefusalForTesting = "none"
+        var historyNativeWriteForTesting: String {
+            "last={" + historyLastNativeWriteForTesting + "} first={"
+                + historyFirstNativeWriteRefusalForTesting + "}"
+        }
+        fileprivate func recordNativeWriteForTesting(_ phase: String, view: NSTextView,
+                                                     desiredCount: Int, publication: UInt64,
+                                                     refusal: Bool = false) {
+            let record = "phase=\(phase) desired=\(desiredCount) installed=\(historyMessageIDs.count)"
+                + " ranges=\(ranges.count) utf16=\(view.textStorage?.length ?? -1) pub=\(publication)"
+            historyLastNativeWriteForTesting = record
+            if refusal && historyFirstNativeWriteRefusalForTesting == "none" {
+                historyFirstNativeWriteRefusalForTesting = record
+            }
+        }
         // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
         // VIEW at the last existing write site only, not a content/storage-validity proof.
         weak var lastHistoryWriteSiteTextForTesting: NSTextView?
@@ -3452,11 +3748,36 @@ struct TranscriptDocView: NSViewRepresentable {
         }
         #endif
 
+        fileprivate struct ReadingAllocation {
+            let installation: SourceProjectionInstallation
+            let reserve: ChatHistoryViewport.ReadingReserve?
+            let width: CGFloat
+            let bodyHeight: CGFloat
+        }
+        fileprivate var readingAllocation: ReadingAllocation?
+        fileprivate var measuredBodyHeight: CGFloat?
+        #if DEBUG
+        var historyBodyHeightForTesting: Double? { measuredBodyHeight.map { Double($0) } }
+        var historyAllocatedReserveHeightForTesting: Double { readingAllocation?.reserve?.height ?? 0 }
+        #endif
         private(set) var nativeInstallation: ChatHistoryViewport.NativeInstallation?
+        private(set) var sourceProjectionInstallation: SourceProjectionInstallation?
 
-        func markDismantled() { dismantled = true; nativeInstallation = nil }
+        fileprivate func installSourceProjection(_ built: TranscriptDoc.BuiltDocument,
+                                                 view: NSTextView, inputs: TranscriptDoc.HistoryRenderInputs?,
+                                                 reserve: ChatHistoryViewport.ReadingReserve?, publication: UInt64) {
+            readingAllocation = nil
+            sourceProjectionInstallation = inputs.flatMap {
+                SourceProjectionInstallation(owner: self, view: view, built: built, inputs: $0, key: key, reserve: reserve, publication: publication)
+            }
+        }
 
-        func discardNativeInstallation() { nativeInstallation = nil }
+        func markDismantled() {
+            dismantled = true; nativeInstallation = nil; sourceProjectionInstallation = nil
+            readingAllocation = nil; measuredBodyHeight = nil
+        }
+
+        func discardNativeInstallation() { nativeInstallation = nil; sourceProjectionInstallation = nil }
 
         func finishHistoryInstallation(_ mutation: ChatHistoryViewport.Mutation?,
                                        publication: UInt64, viewport: ChatHistoryViewport?,
@@ -3498,7 +3819,10 @@ struct TranscriptDocView: NSViewRepresentable {
             viewport?.connect(tv, rowsNow: { [weak tv, weak self] in
                 guard let tv, let self, let scroll = tv.enclosingScrollView,
                       let document = scroll.documentView else { return [] }
-                return ReadingAnchor.docRows(tv: tv, ranges: self.ranges, document: document)
+                guard let installation = self.sourceProjectionInstallation,
+                      installation.matches(view: tv, owner: self),
+                      let canonical = installation.projection.canonicalRanges(matching: self.ranges) else { return [] }
+                return ReadingAnchor.docRows(tv: tv, ranges: canonical, document: document)
             }, idsNow: { [weak self] in self?.historyMessageIDs ?? [] },
             selectionIDsNow: { [weak tv, weak self] in
                 guard let tv, let self else { return [] }
@@ -3507,7 +3831,7 @@ struct TranscriptDocView: NSViewRepresentable {
                         $0.rangeValue.length > 0 && NSIntersectionRange($0.rangeValue, range).length > 0
                     }) ? id : nil
                 })
-            })
+            }, sourceProjectionNow: { [weak self] in self?.sourceProjectionInstallation })
         }
 
         var key: Int = 0
@@ -3673,15 +3997,18 @@ struct TranscriptDocView: NSViewRepresentable {
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
         let tv = HistoryMountTextView(frame: .zero, textContainer: container)
-        tv.onHistoryMount = { [weak tv, weak coordinator = context.coordinator] in
-            guard let tv, let coordinator else { return }
+        let mountedViewport = historyViewport, mountedPresentation = historyPresentation
+        tv.onHistoryMount = { [weak tv, weak coordinator = context.coordinator, weak mountedViewport] in
+            guard let tv, let coordinator, !coordinator.dismantled,
+                  Self.renderDeliveryAllowed(viewport: mountedViewport, presentation: mountedPresentation),
+                  coordinator.historyViewport === mountedViewport else { return }
             #if DEBUG
             // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
             coordinator.historyViewport?.recordConnectCallsiteForTesting(.nativeMount,
                 callerDismantled: coordinator.dismantled,
                 writeSiteView: coordinator.historyWriteSiteViewForTesting(tv))
             #endif
-            coordinator.connectHistory(tv, to: coordinator.historyViewport)
+            coordinator.connectHistory(tv, to: mountedViewport)
         }
         tv.isEditable = false
         tv.isSelectable = true
@@ -3705,11 +4032,23 @@ struct TranscriptDocView: NSViewRepresentable {
     func updateNSView(_ tv: NSTextView, context: Context) {
         let _ = RenderWatch.tick("TranscriptDoc")
         #if DEBUG
+        context.coordinator.recordNativeWriteForTesting("updateEntered", view: tv,
+            desiredCount: messages.count, publication: historyPublication)
+        #endif
+        #if DEBUG
         // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
         historyViewport?.recordConnectCallsiteForTesting(.representableUpdate,
             callerDismantled: context.coordinator.dismantled,
             writeSiteView: context.coordinator.historyWriteSiteViewForTesting(tv))
         #endif
+        guard !context.coordinator.dismantled,
+              Self.renderDeliveryAllowed(viewport: historyViewport, presentation: historyPresentation) else {
+            #if DEBUG
+            context.coordinator.recordNativeWriteForTesting("renderPresentationRefused", view: tv,
+                desiredCount: messages.count, publication: historyPublication, refusal: true)
+            #endif
+            return // retired caller cannot connect, revoke, or refuse the current presentation
+        }
         context.coordinator.connectHistory(tv, to: historyViewport)
         // The fold policy: expansion state only (no action lines -- style's
         // inlineActions stays false here). Built once and shared with the
@@ -3722,12 +4061,40 @@ struct TranscriptDocView: NSViewRepresentable {
         // docKey guard so it's always current even on an early return).
         let msgs = messages, st = style, nm = newMarker
         let viewport = historyViewport, historySerial = historyPublication
+        let renderedPresentation = historyPresentation
+        // Keep the admission publication byte/key/layout stable while the
+        // actual source read is pending; the same claim applies to its later page.
+        let reserve = historyReadingReserve.flatMap {
+            $0.permitsAllocation(at: historyPublication) ? $0 : nil
+        }
         let installedHistoryDocument = onInstalledHistoryDocument
         context.coordinator.rebuild = { [weak tv, weak coordinator = context.coordinator, weak viewport] in
             guard let tv, let coordinator else { return }
+            #if DEBUG
+            coordinator.recordNativeWriteForTesting("copyRebuildEntered", view: tv,
+                desiredCount: msgs.count, publication: historySerial)
+            #endif
+            guard !coordinator.dismantled, coordinator.historyViewport === viewport,
+                  Self.renderDeliveryAllowed(viewport: viewport, presentation: renderedPresentation) else {
+                #if DEBUG
+                coordinator.recordNativeWriteForTesting("copyRenderPresentationRefused", view: tv,
+                    desiredCount: msgs.count, publication: historySerial, refusal: true)
+                #endif
+                return // no rejection callback may target the newer shared handle
+            }
             let mutation: ChatHistoryViewport.Mutation?
-            do { mutation = try viewport?.willReplace(nextIDs: msgs.map(\.id), nextPublication: historySerial) }
-            catch { viewport?.rejectPublication(error as? ChatHistoryViewport.Failure ?? .geometry, publication: historySerial); return }
+            do { mutation = try viewport?.willReplace(nextIDs: msgs.map(\.id), nextPublication: historySerial,
+                                                      expectedPresentation: renderedPresentation) }
+            catch {
+                #if DEBUG
+                let phase = (error as? ChatHistoryViewport.Failure).map { String(describing: $0) } ?? "unexpectedError"
+                coordinator.recordNativeWriteForTesting("copyWillReplaceRefused." + phase, view: tv,
+                    desiredCount: msgs.count, publication: historySerial, refusal: true)
+                #endif
+                guard Self.renderDeliveryAllowed(viewport: viewport, presentation: renderedPresentation) else { return }
+                viewport?.rejectPublication(error as? ChatHistoryViewport.Failure ?? .geometry, publication: historySerial)
+                return
+            }
             let inputs = viewport.map { _ in
                 TranscriptDoc.HistoryRenderInputs(messages: msgs, style: st, marker: nm, policy: policy)
             }
@@ -3736,6 +4103,12 @@ struct TranscriptDocView: NSViewRepresentable {
             tv.textStorage?.setAttributedString(built.text)
             coordinator.ranges = built.ranges
             coordinator.historyMessageIDs = msgs.map(\.id)
+            #if DEBUG
+            coordinator.recordNativeWriteForTesting("copyBodyWritten", view: tv,
+                desiredCount: msgs.count, publication: historySerial)
+            #endif
+            coordinator.installSourceProjection(built, view: tv, inputs: inputs,
+                reserve: reserve, publication: historySerial)
             #if DEBUG
             // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
             coordinator.lastHistoryWriteSiteTextForTesting = tv
@@ -3767,10 +4140,13 @@ struct TranscriptDocView: NSViewRepresentable {
         if let historyViewport {
             key = key &* 31 &+ ObjectIdentifier(historyViewport).hashValue
             key = key &* 31 &+ Int(truncatingIfNeeded: historyPublication)
-            key = key &* 31 &+ (historyViewport.currentToken?.presentation.hashValue ?? 0)
+            key = key &* 31 &+ (historyPresentation?.hashValue ?? 0)
         }
+        key = key &* 31 &+ (reserve.map { ObjectIdentifier($0).hashValue } ?? 0)
         guard context.coordinator.key != key else {
             #if DEBUG
+            context.coordinator.recordNativeWriteForTesting("equalKeyReturn", view: tv,
+                desiredCount: messages.count, publication: historyPublication)
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
             historyViewport?.recordTranscriptEqualKeyReturnForTesting(
                 callerDismantled: context.coordinator.dismantled,
@@ -3786,8 +4162,14 @@ struct TranscriptDocView: NSViewRepresentable {
         let historyMutation: ChatHistoryViewport.Mutation?
         do {
             historyMutation = try historyViewport?.willReplace(nextIDs: messages.map(\.id),
-                                                                nextPublication: historyPublication)
+                nextPublication: historyPublication, expectedPresentation: renderedPresentation)
         } catch {
+            #if DEBUG
+            let phase = (error as? ChatHistoryViewport.Failure).map { String(describing: $0) } ?? "unexpectedError"
+            context.coordinator.recordNativeWriteForTesting("willReplaceRefused." + phase, view: tv,
+                desiredCount: messages.count, publication: historyPublication, refusal: true)
+            #endif
+            guard Self.renderDeliveryAllowed(viewport: historyViewport, presentation: renderedPresentation) else { return }
             historyViewport?.rejectPublication(error as? ChatHistoryViewport.Failure ?? .geometry, publication: historyPublication)
             return // OLD native storage/ranges/key stay installed on refusal.
         }
@@ -3839,6 +4221,12 @@ struct TranscriptDocView: NSViewRepresentable {
         coordinator.ranges = built.ranges
         coordinator.historyMessageIDs = messages.map(\.id)
         #if DEBUG
+        coordinator.recordNativeWriteForTesting("bodyWritten", view: tv,
+            desiredCount: messages.count, publication: historyPublication)
+        #endif
+        coordinator.installSourceProjection(built, view: tv, inputs: inputs,
+            reserve: reserve, publication: historyPublication)
+        #if DEBUG
         // HISTORY_CALLER_CONTEXT_DEBUG_ONLY
         coordinator.lastHistoryWriteSiteTextForTesting = tv
         #endif
@@ -3888,12 +4276,25 @@ struct TranscriptDocView: NSViewRepresentable {
         Self.proposalCountForTesting += 1
         #endif
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
-        if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
-        guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
-        container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
-        lm.ensureLayout(for: container)
-        let h = ceil(lm.usedRect(for: container).height)
-        context.coordinator.heights[w] = h
-        return CGSize(width: w, height: h)
+        let coordinator = context.coordinator
+        let h: CGFloat
+        if let cached = coordinator.heights[w] { h = cached }
+        else {
+            guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
+            container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
+            lm.ensureLayout(for: container)
+            h = ceil(lm.usedRect(for: container).height)
+            coordinator.heights[w] = h // intrinsic body only; never accumulate reserve
+        }
+        coordinator.measuredBodyHeight = h
+        var extra: CGFloat = 0
+        if let installation = coordinator.sourceProjectionInstallation {
+            let reserve = installation.readingReserve
+            if let reserve, historyViewport?.authorizes(reserve, view: tv, owner: coordinator,
+                publication: installation.publication) == true { extra = reserve.height }
+            coordinator.readingAllocation = .init(installation: installation,
+                reserve: extra > 0 ? reserve : nil, width: w, bodyHeight: h)
+        }
+        return CGSize(width: w, height: h + extra)
     }
 }

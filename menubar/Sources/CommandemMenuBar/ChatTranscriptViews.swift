@@ -1729,8 +1729,9 @@ struct ChatTranscriptView: View, Equatable {
                                           },
                                           expandedRuns: docExpandedRuns,
                                           onToggleRun: { id in
-                                              if docExpandedRuns.contains(id) { docExpandedRuns.remove(id) }
-                                              else { docExpandedRuns.insert(id) }
+                                              docExpandedRuns = TranscriptDoc.togglingRunExpansion(id,
+                                                  messages: Array(displayed.prefix(split)),
+                                                  newMarker: newMarkerTS, expandedRuns: docExpandedRuns)
                                           },
                                           // Route the doc's filename link through the
                                           // SAME action the hover bar's "open" uses, so
@@ -1750,11 +1751,13 @@ struct ChatTranscriptView: View, Equatable {
                                           onOptionsSelectionChanged: actions.onOptionsSelectionChanged,
                                           historyViewport: (browsing || history?.isAvailable == true) ? history?.viewport : nil,
                                           historyPublication: history?.publication ?? 0,
+                                          historyPresentation: (browsing || history?.isAvailable == true) ? history?.bindingID : nil,
                                           onInstalledHistoryDocument: { messages, marker, folds in
                                               history?.recordInstalledDocument(messages: messages,
                                                   newMarker: marker, foldSteps: folds)
                                           },
-                                          historyUnfoldToolRuns: browsing)
+                                          historyUnfoldToolRuns: browsing && !(history?.preservesFoldedRuns ?? false),
+                                          historyReadingReserve: browsing ? history?.readingReserve : nil)
                             .id(history?.bindingID)
                             .id("settledDoc")
                         // The seam between the doc's last message and the

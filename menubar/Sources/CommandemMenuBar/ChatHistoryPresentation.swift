@@ -31,6 +31,8 @@ final class ChatHistoryPresentation {
     private struct State {
         var bindingID: UUID?
         var isBrowsing = false
+        var preservesFoldedRuns = false
+        var readingReserve: ChatHistoryViewport.ReadingReserve?
         var isAvailable = false
         var canRetryOlder = false // semantic refresh only, never a body query
         var publication: UInt64 = 0
@@ -41,6 +43,8 @@ final class ChatHistoryPresentation {
     private var state = State()
     var bindingID: UUID? { state.bindingID }
     var isBrowsing: Bool { state.isBrowsing }
+    var preservesFoldedRuns: Bool { state.preservesFoldedRuns }
+    var readingReserve: ChatHistoryViewport.ReadingReserve? { state.isBrowsing ? state.readingReserve : nil }
     var isAvailable: Bool { state.isAvailable }
     var canRetryOlder: Bool { state.canRetryOlder } // pure body-safe published value
     var publication: UInt64 { state.publication }
@@ -80,6 +84,10 @@ final class ChatHistoryPresentation {
     @ObservationIgnored private var retiring: ChatHistoryPaging?
     @ObservationIgnored private var lastSnapshot: ChatHistoryViewport.Snapshot?
     @ObservationIgnored private var handoffSnapshot: ChatHistoryViewport.Snapshot?
+    #if DEBUG
+    var responseQualificationForTesting: String { controller?.responseQualificationForTesting ?? "controllerMissing" }
+    @ObservationIgnored private(set) var nativeViewportQualificationForTesting = "notAttempted"
+    #endif
     @ObservationIgnored private var parentPayloads: [UUID: CommandemChat.ChatMessage] = [:]
     @ObservationIgnored private var protectedHeldIDs: Set<UUID> = []
     @ObservationIgnored private var payloadKey: [String] = []
@@ -327,6 +335,11 @@ final class ChatHistoryPresentation {
             }
             switch direction { case .older: return self.isAvailable; case .newer: return false }
         }
+        result.reachedReadingBottom = { [weak self] in
+            guard let self, self.isBrowsing, self.readingReserve != nil,
+                  self.freshScope() != nil else { return }
+            self.jumpLatest()
+        }
         result.admitted = { [weak self] direction, snapshot in self?.admitted(direction, snapshot) }
         result.unavailable = { [weak self] _ in self?.refuse("This view cannot preserve a saved-history reading position. Browse saved history explicitly.") }
         result.restored = { [weak self] token, preserves in
@@ -350,26 +363,47 @@ final class ChatHistoryPresentation {
     private func admitted(_ direction: HistoryReadingWindow.Direction, _ snapshot: ChatHistoryViewport.Snapshot) {
         guard freshScope() != nil else { viewport.finishIntent(); return }
         lastSnapshot = snapshot
+        #if DEBUG
+        var admissionPhase = "entry"
+        #endif
         do {
             let value: ChatHistoryPaging
             if let existing = controller {
                 value = existing
+                if state.readingReserve == nil { state.readingReserve = try viewport.readingReserve(for: snapshot) }
                 activate(presentation: existing.batch.token.presentation, browsing: true)
             } else {
+                #if DEBUG
+                admissionPhase = "installedDocumentBinding"
+                #endif
                 guard let installed = installedDocument,
                       installed.token.presentation == snapshot.evidence.token.presentation,
                       installed.token.publication == snapshot.evidence.token.publication,
                       installed.token.interaction <= snapshot.evidence.token.interaction,
                       installed.document.messages.map(\.id) == snapshot.evidence.currentIDs else { throw Invalid.legacyWindow }
                 let document = installed.document
+                #if DEBUG
+                admissionPhase = "foldedDocumentPolicy"
+                #endif
                 let boundary = ChatTranscriptView.firstNewBoundary(document.messages, marker: document.newMarker) ?? -1
-                guard !document.foldSteps || TranscriptDoc.toolRunHeads(document.messages, boundary: boundary).isEmpty else {
-                    throw Invalid.legacyWindow // expanded runs still change layout when foldSteps becomes false
+                let preservesFoldedRuns = document.foldSteps && snapshot.sourceProjection != nil
+                guard !document.foldSteps || preservesFoldedRuns
+                    || TranscriptDoc.toolRunHeads(document.messages, boundary: boundary).isEmpty else {
+                    throw Invalid.legacyWindow // no renderer-issued proof for the folded legacy layout
                 }
+                #if DEBUG
+                admissionPhase = "captureBaseline"
+                #endif
                 let baseline = try captureBaseline()
+                #if DEBUG
+                admissionPhase = "payloadCurrent"
+                #endif
                 guard document.messages.allSatisfy({ parentPayloads[$0.id] == $0 }),
                       snapshot.evidence.token.publication == 0,
                       isExactWindow(snapshot.evidence.currentIDs, in: baseline.order) else { throw Invalid.legacyWindow }
+                #if DEBUG
+                admissionPhase = "installController"
+                #endif
                 value = makeController()
                 try value.install(scope: baseline.scope, canonicalWireRows: baseline.projection.rows,
                     exactSourceIDexistingMessages: baseline.projection.sourceIDs,
@@ -378,7 +412,14 @@ final class ChatHistoryPresentation {
                     initialNativeToken: snapshot.evidence.token)
                 handoffSnapshot = snapshot
                 navigation.enterReading()
+                // Set the effective renderer policy before browsing publishes.
+                // The exact projection permits retaining folds across handoff.
+                state.readingReserve = try viewport.readingReserve(for: snapshot)
+                state.preservesFoldedRuns = preservesFoldedRuns
                 activate(presentation: snapshot.evidence.token.presentation, browsing: true)
+                #if DEBUG
+                admissionPhase = "beginBrowsing"
+                #endif
                 try value.beginBrowsing(currentIDs: snapshot.evidence.currentIDs)
                 handoffSnapshot = nil
             }
@@ -389,8 +430,13 @@ final class ChatHistoryPresentation {
             }
             refresh(value)
         } catch {
+            #if DEBUG
+            print("HISTORY_PRESENTATION_ADMISSION_REFUSED phase=\(admissionPhase) reason=\(String(describing: error))")
+            #endif
             handoffSnapshot = nil
             if !isBrowsing {
+                state.readingReserve = nil
+                state.preservesFoldedRuns = false
                 retireController(); navigation.latest()
                 if let bindingID { activate(presentation: bindingID, browsing: false) }
             }
@@ -419,18 +465,49 @@ final class ChatHistoryPresentation {
         return value
     }
     private func nativeViewport(for id: UUID) -> ChatHistoryPaging.Viewport? {
-        guard controllerID == id, freshScope() != nil else { return nil }
+        guard controllerID == id, freshScope() != nil else {
+            #if DEBUG
+            nativeViewportQualificationForTesting = "phase=controllerOrScopeMissing controllerEqual=\(controllerID == id) "
+                + viewport.passiveNativeBoundaryForTesting()
+            #endif
+            return nil
+        }
         do {
             let snapshot: ChatHistoryViewport.Snapshot
             if let initial = handoffSnapshot {
-                guard initial.evidence.token == viewport.currentToken else { return nil }
+                guard initial.evidence.token == viewport.currentToken else {
+                    #if DEBUG
+                    nativeViewportQualificationForTesting = "phase=staleHandoff " + viewport.passiveNativeBoundaryForTesting()
+                    #endif
+                    return nil
+                }
                 snapshot = initial
-            } else { snapshot = try viewport.snapshotForAdoption() }
+                #if DEBUG
+                nativeViewportQualificationForTesting = "phase=acceptedHandoff " + viewport.passiveNativeBoundaryForTesting()
+                #endif
+            } else {
+                snapshot = try viewport.snapshotForAdoption()
+                #if DEBUG
+                nativeViewportQualificationForTesting = "phase=acceptedSnapshot " + viewport.passiveNativeBoundaryForTesting()
+                #endif
+            }
             lastSnapshot = snapshot
             return .init(window: snapshot.evidence,
                 cacheProvenBelowViewport: snapshot.evidence.provenBelowViewport,
                 placement: currentOwner()?.placement ?? .unqualified)
-        } catch { return nil }
+        } catch {
+            #if DEBUG
+            let category: String
+            if let failure = error as? ChatHistoryViewport.Failure {
+                category = "viewport." + String(describing: failure) // finite enum without associated values
+            } else if let failure = error as? TranscriptReaderOracle.Invalid {
+                category = "oracle." + String(describing: failure) // finite enum without associated values
+            } else { category = "unexpectedError" }
+            nativeViewportQualificationForTesting = "phase=snapshotThrown failure=\(category) "
+                + viewport.passiveNativeBoundaryForTesting()
+            #endif
+            return nil
+        }
     }
     private func observe(_ value: ChatHistoryPaging, id: UUID) {
         withObservationTracking { _ = value.batch } onChange: { [weak self, weak value] in

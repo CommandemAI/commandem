@@ -53,6 +53,19 @@ final class ChatHistoryViewport {
     // Test-owned append only; nil in ordinary DEBUG execution. No global logger.
     var chronologyForTesting: ((ChronologyEvent) -> Void)? = nil
 
+    // Retained across Latest/deactivate on this object: a reset must not erase
+    // the earlier writer sequence being diagnosed. Overflow is INVALID.
+    private(set) var publicationLineageForTesting: [String] = []
+    private(set) var publicationLineageOverflowForTesting = false
+    private var recordedInvalidPublicationForTesting = false
+    private func recordPublicationLineageForTesting(_ record: String) {
+        guard publicationLineageForTesting.count < 24 else {
+            publicationLineageOverflowForTesting = true
+            return
+        }
+        publicationLineageForTesting.append("n=\(publicationLineageForTesting.count + 1) " + record)
+    }
+
     func recordDisconnectCallsiteForTesting(_ reason: ChronologyDisconnectCallsite,
                                             callerDismantled: Bool) {
         chronologyForTesting?(.disconnectCallsite(reason: reason, callerDismantled: callerDismantled))
@@ -66,6 +79,46 @@ final class ChatHistoryViewport {
                                                  writeSiteView: ChronologyWriteSiteView) {
         chronologyForTesting?(.transcriptEqualKeyReturn(trusted: frameTrusted,
             callerDismantled: callerDismantled, writeSiteView: writeSiteView))
+    }
+    #endif
+
+    #if DEBUG
+    /// Passive scalar boundary only: no currentToken/isPresented/freshScope,
+    /// rows, TextKit layout, matches/readoption or Observable publication.
+    func passiveNativeBoundaryForTesting() -> String {
+        func number(_ value: CGFloat?) -> String {
+            guard let value, value.isFinite else { return "nil" }
+            return String(format: "%.6g", Double(value))
+        }
+        let view = textView, scroll = scrollView, document = scroll?.documentView
+        let source = sourceProjectionNow?(), owner = source?.owner
+        let converted = view.flatMap { view in document.map { view.convert(view.bounds, to: $0) } }
+        let body = owner?.historyBodyHeightForTesting
+        let allocated = owner?.historyAllocatedReserveHeightForTesting
+        let allocatedHeightEqual = body.flatMap { body in allocated.map {
+            Double(view?.bounds.height ?? -.infinity) == body + $0
+        } }
+        return [
+            "pub=\(publication)", "interaction=\(interaction)", "trusted=\(frameTrusted)",
+            "browsing=\(browsing)", "pending=\(pending != nil)", "restore=\(activeRestore != nil)",
+            "reserved=\(reservedIntent)", "restoring=\(restoring)",
+            "ownedScroll=\(view?.enclosingScrollView === scroll && scroll != nil)",
+            "delegateEqual=\(view?.delegate === owner && owner != nil)",
+            "sourceViewEqual=\(source?.view === view && view != nil)",
+            "sourceStorageEqual=\(source?.storage === view?.textStorage && source != nil)",
+            "sourcePub=\(source?.publication.description ?? "nil")",
+            "sourceCount=\(source?.projection.allSourceIDs.count ?? -1)",
+            "sourceReserveEqual=\(source?.readingReserve === readingReserve && readingReserve != nil)",
+            "ranges=\(owner?.ranges.count ?? -1)",
+            "clipY=\(number(scroll?.contentView.bounds.minY))", "clipH=\(number(scroll?.contentView.bounds.height))",
+            "clipW=\(number(scroll?.contentView.bounds.width))", "docH=\(number(document?.bounds.height))",
+            "textH=\(number(view?.bounds.height))", "textW=\(number(view?.bounds.width))",
+            "nativeY=\(number(converted?.minY))", "nativeH=\(number(converted?.height))",
+            "bodyH=\(body?.description ?? "nil")", "reserveH=\(allocated?.description ?? "nil")",
+            "allocatedHeightEqual=\(allocatedHeightEqual.map { $0.description } ?? "notAttempted")",
+            "installPhase=\(owner?.sourceProjectionInstallationPhaseForTesting ?? "nil")",
+            "lastMatchPhase=\(owner?.sourceProjectionMatchPhaseForTesting ?? "nil")"
+        ].joined(separator: " ")
     }
     #endif
 
@@ -84,14 +137,17 @@ final class ChatHistoryViewport {
         fileprivate let ranges: [UUID: NSRange]
         fileprivate let key: Int
         fileprivate let body: NSAttributedString
+        fileprivate let sourceInstallation: TranscriptDocView.SourceProjectionInstallation
         fileprivate init(viewport: ChatHistoryViewport, owner: TranscriptDocView.Coordinator,
                          view: NSTextView, storage: NSTextStorage, epoch: UUID,
                          presentation: UUID, publication: UInt64,
                          inputs: TranscriptDoc.HistoryRenderInputs, ids: [UUID],
-                         ranges: [UUID: NSRange], key: Int, body: NSAttributedString) {
+                         ranges: [UUID: NSRange], key: Int, body: NSAttributedString,
+                         sourceInstallation: TranscriptDocView.SourceProjectionInstallation) {
             self.viewport = viewport; self.owner = owner; self.view = view; self.storage = storage
             self.epoch = epoch; self.presentation = presentation; self.publication = publication
             self.inputs = inputs; self.ids = ids; self.ranges = ranges; self.key = key; self.body = body
+            self.sourceInstallation = sourceInstallation
         }
     }
 
@@ -199,6 +255,78 @@ final class ChatHistoryViewport {
         return true
     }
 
+    #if DEBUG
+    /// Only structural facts from the exact failed semantic comparator. Never
+    /// retain text, attribute values, source IDs, URLs or character excerpts.
+    struct NativeBodyComparisonForTesting: Encodable {
+        struct AttributeMismatch: Encodable {
+            let key: String
+            let sealedType: String
+            let actualType: String
+            let reason: String
+        }
+        let sealedLength: Int
+        let actualLength: Int
+        let stringsEqual: Bool
+        let sealedAttributeRunCount: Int
+        let actualAttributeRunCount: Int
+        let comparedSegments: Int
+        let mismatchCount: Int
+        let mismatches: [AttributeMismatch]
+        let sealMatchesBuiltText: Bool
+        let builtTextMatchesStorage: Bool
+    }
+
+    static func nativeBodyComparisonForTesting(_ sealed: NSAttributedString, _ actual: NSAttributedString,
+                                               builtText: NSAttributedString) -> NativeBodyComparisonForTesting {
+        func runCount(_ body: NSAttributedString) -> Int {
+            var count = 0
+            body.enumerateAttributes(in: NSRange(location: 0, length: body.length)) { _, _, _ in count += 1 }
+            return count
+        }
+        func typeName(_ value: Any?) -> String {
+            value.map { String(reflecting: type(of: $0)) } ?? "absent"
+        }
+        var offset = 0, segments = 0, mismatchCount = 0
+        var mismatches: [NativeBodyComparisonForTesting.AttributeMismatch] = []
+        while offset < min(sealed.length, actual.length) {
+            var ar = NSRange(), br = NSRange()
+            let a = actual.attributes(at: offset, effectiveRange: &ar)
+            let b = sealed.attributes(at: offset, effectiveRange: &br)
+            let end = min(NSMaxRange(ar), NSMaxRange(br))
+            guard end > offset else { break }
+            segments += 1
+            for key in Set(a.keys).union(b.keys).sorted(by: { $0.rawValue < $1.rawValue }) {
+                let reason: String?
+                if key == .paragraphStyle {
+                    if let ap = a[key] as? NSParagraphStyle, let bp = b[key] as? NSParagraphStyle {
+                        reason = paragraphStylesMatch(ap, bp) ? nil : "paragraphSemanticMismatch"
+                    } else { reason = "paragraphTypeOrPresenceMismatch" }
+                } else {
+                    let av = a[key] as? NSObject, bv = b[key] as? NSObject
+                    if av == nil, bv == nil { reason = nil }
+                    else if let av, let bv { reason = av.isEqual(bv) ? nil : "objectSemanticMismatch" }
+                    else { reason = "objectTypeOrPresenceMismatch" }
+                }
+                if let reason {
+                    mismatchCount += 1
+                    if mismatches.count < 16 {
+                        mismatches.append(.init(key: key.rawValue, sealedType: typeName(b[key]),
+                            actualType: typeName(a[key]), reason: reason))
+                    }
+                }
+            }
+            offset = end
+        }
+        return .init(sealedLength: sealed.length, actualLength: actual.length,
+            stringsEqual: sealed.string == actual.string,
+            sealedAttributeRunCount: runCount(sealed), actualAttributeRunCount: runCount(actual),
+            comparedSegments: segments, mismatchCount: mismatchCount, mismatches: mismatches,
+            sealMatchesBuiltText: nativeBodyMatches(sealed, builtText),
+            builtTextMatchesStorage: nativeBodyMatches(builtText, actual))
+    }
+    #endif
+
     // Scalar-property comparison covering exactly what this bootstrap path
     // supports (textBlocks/textLists/non-empty tab options are already
     // refused before a style reaches here, so they are not compared).
@@ -218,6 +346,8 @@ final class ChatHistoryViewport {
 
     struct Snapshot {
         let evidence: HistoryReadingWindow.Evidence
+        var sourceProjection: TranscriptDoc.SourceProjection? { evidence.sourceProjection }
+        let admittedViewportHeight: Double
         // Opaque to controller/model code: offset remains native state.
         fileprivate let anchor: TranscriptReaderOracle.Anchor
     }
@@ -234,6 +364,31 @@ final class ChatHistoryViewport {
         // Final bounded pass only. false is a failed native criterion;
         // it is never acceptance merely because ReadingAnchor.restore returned.
         var restored: (Token, Bool) -> Void = { _, _ in }
+        var reachedReadingBottom: () -> Void = {}
+    }
+
+    /// One native-admitted viewport of scroll room, never a source row or a
+    /// caller-provided height. Reused within this reading lifetime only.
+    @MainActor final class ReadingReserve {
+        let height: Double
+        fileprivate weak var viewport: ChatHistoryViewport?
+        fileprivate weak var owner: TranscriptDocView.Coordinator?
+        fileprivate weak var view: NSTextView?
+        fileprivate let presentation: UUID
+        fileprivate let admittedPublication: UInt64
+        fileprivate init(height: Double, viewport: ChatHistoryViewport,
+                         owner: TranscriptDocView.Coordinator, view: NSTextView,
+                         presentation: UUID, admittedPublication: UInt64) {
+            self.height = height; self.viewport = viewport; self.owner = owner
+            self.view = view; self.presentation = presentation
+            self.admittedPublication = admittedPublication
+        }
+
+        // Admission must not change the still-painted document while its page
+        // read is pending. Bind space only to a later native publication.
+        func permitsAllocation(at publication: UInt64) -> Bool {
+            publication > admittedPublication
+        }
     }
 
     struct Mutation {
@@ -260,6 +415,7 @@ final class ChatHistoryViewport {
     private var rowsNow: (() -> [TranscriptReaderOracle.Row])?
     private var idsNow: (() -> [UUID])?
     private var selectionIDsNow: (() -> Set<UUID>)?
+    private var sourceProjectionNow: (() -> TranscriptDocView.SourceProjectionInstallation?)?
     private var protectedIDsNow: () -> Set<UUID> = { [] }
     private var observers: [NSObjectProtocol] = []
     private var presentation: UUID?
@@ -272,6 +428,38 @@ final class ChatHistoryViewport {
     // body provenance. Semantic changes revoke even if disconnect clears pending.
     private var nativeInstallationEpoch = UUID()
     private var latestNativeInputs: TranscriptDoc.HistoryRenderInputs?
+    private var readingReserve: ReadingReserve?
+    private var bottomArmed = false
+    private var lastObservedOrigin: CGFloat?
+    private var bottomDeliveryPending = false
+    private var bottomGeometry: (document: ObjectIdentifier, width: CGFloat, height: CGFloat, documentHeight: CGFloat)?
+
+    func readingReserve(for snapshot: Snapshot) throws -> ReadingReserve {
+        guard snapshot.evidence.token == currentToken,
+              snapshot.sourceProjection != nil, snapshot.sourceProjection === currentSourceProjection(),
+              let view = textView, let owner = sourceProjectionNow?()?.owner,
+              let scroll = scrollView, view.enclosingScrollView === scroll,
+              snapshot.admittedViewportHeight.isFinite, snapshot.admittedViewportHeight > 0,
+              snapshot.admittedViewportHeight == scroll.contentView.bounds.height,
+              let window = view.window, let content = window.contentView,
+              snapshot.admittedViewportHeight <= content.bounds.height else { throw Failure.staleSnapshot }
+        if let readingReserve { return readingReserve }
+        let reserve = ReadingReserve(height: snapshot.admittedViewportHeight, viewport: self,
+            owner: owner, view: view, presentation: snapshot.evidence.token.presentation,
+            admittedPublication: snapshot.evidence.token.publication)
+        readingReserve = reserve
+        return reserve
+    }
+
+    func authorizes(_ reserve: ReadingReserve, view: NSTextView,
+                    owner: TranscriptDocView.Coordinator, publication target: UInt64) -> Bool {
+        guard readingReserve === reserve, reserve.viewport === self,
+              reserve.permitsAllocation(at: target),
+              reserve.owner === owner, reserve.view === view, textView === view,
+              owner.historyViewport === self, !owner.dismantled, browsing,
+              let token = currentToken, token.presentation == reserve.presentation else { return false }
+        return target == token.publication || pending?.nextPublication == target
+    }
 
     private func revokeNativeInstallations() {
         nativeInstallationEpoch = UUID()
@@ -315,6 +503,13 @@ final class ChatHistoryViewport {
 
     var ownsHistoryAnchor: Bool { (browsing || pending != nil) && currentToken != nil }
 
+    // A renderer carries its presentation from the published view props. A
+    // retired renderer must not borrow this reusable handle's newer binding.
+    func renderPresentationMatches(_ expected: UUID?) -> Bool {
+        guard let expected else { return false }
+        return enabled && presentation == expected
+    }
+
     func legacyDeliveryLease() -> LegacyDeliveryLease? {
         guard let token = currentToken, !ownsHistoryAnchor else { return nil }
         return LegacyDeliveryLease(token: token, serial: restoreSerial)
@@ -337,11 +532,18 @@ final class ChatHistoryViewport {
                   isPresented: @escaping () -> Bool,
                   protectedIDsNow: @escaping () -> Set<UUID> = { [] },
                   callbacks: Callbacks) {
+        #if DEBUG
+        recordPublicationLineageForTesting("phase=activateEntry pub=\(publication) incomingEqual=\(presentation == newPresentation)"
+            + " requestedBrowsing=\(browsing) storedBrowsing=\(self.browsing) enabled=\(enabled)")
+        #endif
         revokeNativeInstallations() // an activation can replace owner/mode callbacks
         if presentation != newPresentation {
+            readingReserve = nil; bottomArmed = false; bottomDeliveryPending = false
+            lastObservedOrigin = nil
             #if DEBUG
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
             let chronologyTrustedBefore = frameTrusted
+            let lineagePublicationBeforeReset = publication
             #endif
             unavailableReadingReplacementBlocked = false
             invalidateNavigation()
@@ -352,10 +554,13 @@ final class ChatHistoryViewport {
             newerArmed = true
             #if DEBUG
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
+            recordPublicationLineageForTesting("phase=activateReset from=\(lineagePublicationBeforeReset) to=\(publication)"
+                + " incomingEqual=\(presentation == newPresentation) requestedBrowsing=\(browsing)")
             chronologyForTesting?(.activatePresentationReset(trustedBefore: chronologyTrustedBefore, trustedAfter: frameTrusted))
             #endif
         }
         self.browsing = browsing
+        if !browsing { readingReserve = nil; bottomArmed = false; bottomDeliveryPending = false }
         self.isPresented = isPresented
         self.protectedIDsNow = protectedIDsNow
         self.callbacks = callbacks
@@ -363,6 +568,7 @@ final class ChatHistoryViewport {
         bindOwnedScroll()
         #if DEBUG
         // HISTORY_CHRONOLOGY_DEBUG_ONLY
+        recordPublicationLineageForTesting("phase=activateCompleted pub=\(publication) browsing=\(self.browsing) enabled=\(enabled)")
         chronologyForTesting?(.activateCompleted(trusted: frameTrusted))
         #endif
     }
@@ -373,6 +579,10 @@ final class ChatHistoryViewport {
     }
 
     func deactivate() {
+        #if DEBUG
+        recordPublicationLineageForTesting("phase=deactivate pub=\(publication) browsing=\(browsing) enabled=\(enabled)")
+        #endif
+        readingReserve = nil; bottomArmed = false; bottomDeliveryPending = false; lastObservedOrigin = nil
         enabled = false
         browsing = false
         invalidateNavigation()
@@ -409,7 +619,8 @@ final class ChatHistoryViewport {
     func connect(_ tv: NSTextView,
                  rowsNow: @escaping () -> [TranscriptReaderOracle.Row],
                  idsNow: @escaping () -> [UUID],
-                 selectionIDsNow: @escaping () -> Set<UUID>) {
+                 selectionIDsNow: @escaping () -> Set<UUID>,
+                 sourceProjectionNow: (() -> TranscriptDocView.SourceProjectionInstallation?)? = nil) {
         if let old = textView, old !== tv {
             #if DEBUG
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
@@ -434,6 +645,7 @@ final class ChatHistoryViewport {
         self.rowsNow = rowsNow
         self.idsNow = idsNow
         self.selectionIDsNow = selectionIDsNow
+        self.sourceProjectionNow = sourceProjectionNow
         bindOwnedScroll()
         #if DEBUG
         // HISTORY_CHRONOLOGY_DEBUG_ONLY
@@ -459,6 +671,8 @@ final class ChatHistoryViewport {
         rowsNow = nil
         idsNow = nil
         selectionIDsNow = nil
+        sourceProjectionNow = nil
+        bottomArmed = false; bottomDeliveryPending = false; lastObservedOrigin = nil
         frameTrusted = false
         #if DEBUG
         // HISTORY_CHRONOLOGY_DEBUG_ONLY
@@ -478,7 +692,13 @@ final class ChatHistoryViewport {
         if scrollView != nil { invalidateNativeNavigation() }
         removeObservers()
         scrollView = scroll
+        lastObservedOrigin = scroll.contentView.bounds.minY
         let center = NotificationCenter.default
+        scroll.contentView.postsBoundsChangedNotifications = true
+        observers.append(center.addObserver(forName: NSView.boundsDidChangeNotification,
+            object: scroll.contentView, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.readingBoundsChanged() }
+            })
         observers.append(center.addObserver(forName: NSScrollView.didLiveScrollNotification,
             object: scroll, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.userScrolled() }
@@ -492,6 +712,8 @@ final class ChatHistoryViewport {
     // The SDK documents didLiveScroll as USER-initiated. This path does not
     // enumerate rows, force TextKit layout, publish pixels, or poll anything.
     private func userScrolled() {
+        readingBoundsChanged()
+        guard !bottomDeliveryPending else { return }
         guard currentToken != nil, !restoring, let tv = textView,
               let scroll = scrollView, tv.enclosingScrollView === scroll,
               let document = scroll.documentView else { return }
@@ -515,6 +737,57 @@ final class ChatHistoryViewport {
         }
     }
 
+    private func recordBottomGeometry() {
+        guard let scroll = scrollView, let document = scroll.documentView else {
+            lastObservedOrigin = nil; bottomGeometry = nil; return
+        }
+        let clip = scroll.contentView.bounds
+        lastObservedOrigin = clip.minY
+        bottomGeometry = (ObjectIdentifier(document), clip.width, clip.height, document.bounds.height)
+    }
+
+    // Bounds notifications carry actual owned displacement, without row walks.
+    // Layout/resize changes establish a fresh baseline and cannot clear reading.
+    private func readingBoundsChanged() {
+        guard let tv = textView, let scroll = scrollView,
+              tv.enclosingScrollView === scroll, let document = scroll.documentView else { return }
+        let clip = scroll.contentView.bounds
+        let priorOrigin = lastObservedOrigin, prior = bottomGeometry
+        defer { recordBottomGeometry() }
+        guard bottomArmed, !bottomDeliveryPending, frameTrusted, browsing, !restoring,
+              pending == nil, activeRestore == nil, !reservedIntent,
+              let token = currentToken, let reserve = readingReserve,
+              let installation = sourceProjectionNow?(), let owner = installation.owner,
+              installation.readingReserve === reserve,
+              authorizes(reserve, view: tv, owner: owner, publication: token.publication),
+              installation.readingGeometry(view: tv, document: document)?.reserveEnd != nil,
+              let prior, let priorOrigin,
+              prior.document == ObjectIdentifier(document), prior.width == clip.width,
+              prior.height == clip.height, prior.documentHeight == document.bounds.height,
+              clip.minY.isFinite, document.bounds.maxY.isFinite,
+              clip.minY > priorOrigin,
+              clip.maxY >= document.bounds.maxY else { return }
+        bottomArmed = false; bottomDeliveryPending = true
+        clearEndedIntent()
+        let serial = restoreSerial
+        let bounds = clip, documentBounds = document.bounds
+        DispatchQueue.main.async { [weak self, weak tv, weak scroll, weak document, weak owner] in
+            guard let self else { return }
+            defer { self.bottomDeliveryPending = false }
+            guard let tv, let scroll, let document, let owner,
+                  self.currentToken == token, self.restoreSerial == serial,
+                  self.browsing, self.pending == nil, self.activeRestore == nil,
+                  !self.restoring, !self.reservedIntent, self.readingReserve === reserve,
+                  self.textView === tv, self.scrollView === scroll,
+                  tv.enclosingScrollView === scroll, scroll.documentView === document,
+                  scroll.contentView.bounds == bounds, document.bounds == documentBounds,
+                  self.sourceProjectionNow?() === installation,
+                  installation.readingGeometry(view: tv, document: document)?.reserveEnd != nil,
+                  self.authorizes(reserve, view: tv, owner: owner, publication: token.publication) else { return }
+            self.callbacks.reachedReadingBottom()
+        }
+    }
+
     private func thresholdState() -> (older: Bool, newer: Bool)? {
         guard let tv = textView, let scroll = scrollView,
               tv.enclosingScrollView === scroll, let document = scroll.documentView else { return nil }
@@ -524,6 +797,7 @@ final class ChatHistoryViewport {
     }
 
     private func userEndedScroll() {
+        guard !bottomDeliveryPending else { return }
         guard let token = currentToken, !restoring, let near = thresholdState() else { return }
         let direction: Direction? = near.older ? .older : (near.newer ? .newer : nil)
         // Consumed even while busy. Completion cannot manufacture another end.
@@ -607,12 +881,38 @@ final class ChatHistoryViewport {
               let tv = textView, let scroll = tv.enclosingScrollView,
               scroll === scrollView, let document = scroll.documentView,
               let rowsNow, let idsNow else { throw Failure.unavailable }
+        let projection = currentSourceProjection()
+        // A mounted renderer must supply its own exact installation proof.
+        // The nil closure is retained only for the strict legacy test seam.
+        guard sourceProjectionNow == nil || projection != nil else { throw Failure.geometry }
         let clip = scroll.contentView.bounds
         let frame = tv.convert(tv.bounds, to: document)
-        return try Self.snapshot(rows: rowsNow(), currentIDs: idsNow(), token: token,
+        let measured = rowsNow(), currentIDs = idsNow()
+        let sourceInstallation = sourceProjectionNow?()
+        let owned = sourceInstallation?.readingGeometry(view: tv, document: document)
+        guard sourceInstallation?.readingReserve == nil || owned != nil else { throw Failure.geometry }
+        guard currentToken == token, textView === tv, scrollView === scroll,
+              scroll.contentView.bounds == clip,
+              tv.enclosingScrollView === scroll, scroll.documentView === document,
+              sourceProjectionNow == nil || (currentSourceProjection() === projection
+                  && sourceProjectionNow?() === sourceInstallation
+                  && sourceInstallation?.readingGeometry(view: tv, document: document)?.body == owned?.body
+                  && sourceInstallation?.readingGeometry(view: tv, document: document)?.reserveEnd == owned?.reserveEnd) else {
+            throw Failure.staleSnapshot
+        }
+        return try Self.projectedSnapshot(rows: measured, currentIDs: currentIDs, token: token,
             origin: clip.minY, height: clip.height,
-            documentMinY: frame.minY, documentMaxY: frame.maxY,
-            protectedIDs: protectedIDs.union(protectedIDsNow()).union(selectionIDsNow?() ?? []))
+            documentMinY: Double(owned?.body.minY ?? frame.minY), documentMaxY: Double(owned?.body.maxY ?? frame.maxY),
+            protectedIDs: protectedIDs.union(protectedIDsNow()).union(selectionIDsNow?() ?? []),
+            sourceProjection: projection, ownedReserveEnd: owned?.reserveEnd)
+    }
+
+    private func currentSourceProjection() -> TranscriptDoc.SourceProjection? {
+        guard let installation = sourceProjectionNow?(), let view = textView,
+              let owner = installation.owner, owner.historyViewport === self,
+              installation.matches(view: view, owner: owner),
+              idsNow?() == installation.projection.allSourceIDs else { return nil }
+        return installation.projection
     }
 
     // Pure geometry qualification is also the source-test seam. Every row
@@ -620,40 +920,74 @@ final class ChatHistoryViewport {
     static func snapshot(rows: [TranscriptReaderOracle.Row], currentIDs: [UUID], token: Token,
                          origin: Double, height: Double, documentMinY: Double, documentMaxY: Double,
                          protectedIDs: Set<UUID>) throws -> Snapshot {
+        try projectedSnapshot(rows: rows, currentIDs: currentIDs, token: token,
+            origin: origin, height: height, documentMinY: documentMinY, documentMaxY: documentMaxY,
+            protectedIDs: protectedIDs, sourceProjection: nil, ownedReserveEnd: nil)
+    }
+
+    private static func projectedSnapshot(rows: [TranscriptReaderOracle.Row], currentIDs: [UUID], token: Token,
+                         origin: Double, height: Double, documentMinY: Double, documentMaxY: Double,
+                         protectedIDs: Set<UUID>, sourceProjection: TranscriptDoc.SourceProjection?,
+                         ownedReserveEnd: Double? = nil) throws -> Snapshot {
         try TranscriptReaderOracle.validate(rows, origin: origin, height: height)
+        let paintedIDs: [UUID]
+        if let sourceProjection {
+            guard sourceProjection.allSourceIDs == currentIDs else { throw Failure.geometry }
+            paintedIDs = sourceProjection.orderedPaintedRepresentativeIDs
+        } else {
+            paintedIDs = currentIDs
+        }
         guard !currentIDs.isEmpty, currentIDs.count <= HistoryReadingWindow.maximumPaintedRows,
               Set(currentIDs).count == currentIDs.count,
-              Set(rows.map(\.id)) == Set(currentIDs), rows.count == currentIDs.count,
+              !paintedIDs.isEmpty,
+              Set(rows.map(\.id)) == Set(paintedIDs), rows.count == paintedIDs.count,
               documentMinY.isFinite, documentMaxY.isFinite, documentMaxY > documentMinY else {
             throw Failure.geometry
         }
         let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
-        let ordered = currentIDs.compactMap { byID[$0] }
-        // Each UUID must name its own measured source block. A folded tool
-        // run aliases several UUIDs to one positive-height range; nondecreasing
-        // endpoints alone would accept that alias. Touching blocks are valid.
+        let ordered = paintedIDs.compactMap { byID[$0] }
+        // Every painted representative still owns one distinct measured block.
+        // Only renderer-issued membership can associate other source UUIDs.
         guard zip(ordered, ordered.dropFirst()).allSatisfy({ pair in
                   pair.0.maxY <= pair.1.minY
               }),
               ordered.allSatisfy({ $0.minY >= documentMinY && $0.maxY <= documentMaxY }) else {
             throw Failure.geometry
         }
-        guard documentMinY <= origin, documentMaxY >= origin + height,
-              ordered.last!.maxY >= origin + height else { throw Failure.incompleteCoverage }
+        let coversViewport = documentMinY <= origin && documentMaxY >= origin + height
+            && ordered.last!.maxY >= origin + height
+        // A short settled transcript may be wholly visible above the SwiftUI
+        // live tail. Only the exact installed renderer proof can establish that
+        // every native source block was measured; it does not cover the tail.
+        let completeNativeDocumentVisible = sourceProjection != nil
+            && origin <= documentMinY && documentMaxY <= origin + height
+        // Only an attached, exact native allocation receipt can cover the
+        // blank space after the body. Legacy geometry cannot supply this end.
+        let ownedTrailingSpaceCoversViewport = sourceProjection != nil
+            && documentMinY <= origin && documentMaxY <= origin + height
+            && ownedReserveEnd.map { $0.isFinite && $0 >= origin + height && $0 > documentMaxY } == true
+        guard coversViewport || completeNativeDocumentVisible || ownedTrailingSpaceCoversViewport else { throw Failure.incompleteCoverage }
         guard protectedIDs.isSubset(of: Set(currentIDs)) else { throw Failure.unknownProtectedID }
         let anchor = try TranscriptReaderOracle.capture(ordered, origin: origin, height: height)
         let visible = Set(ordered.filter { $0.maxY > origin && $0.minY < origin + height }.map(\.id))
-        let above = Set(ordered.filter { $0.maxY <= origin }.map(\.id))
-        let below = Set(ordered.filter { $0.minY >= origin + height }.map(\.id))
+        let aboveRepresentatives = Set(ordered.filter { $0.maxY <= origin }.map(\.id))
+        let belowRepresentatives = Set(ordered.filter { $0.minY >= origin + height }.map(\.id))
+        let above = Set(currentIDs.filter {
+            aboveRepresentatives.contains(sourceProjection?.representativeID(forSource: $0) ?? $0)
+        })
+        let below = Set(currentIDs.filter {
+            belowRepresentatives.contains(sourceProjection?.representativeID(forSource: $0) ?? $0)
+        })
         var coverage = visible
         // Keep one complete row below when available, protecting the reader
         // from a projection ending exactly at the old viewport's last glyph.
-        if let neighbor = ordered.first(where: { below.contains($0.id) }) { coverage.insert(neighbor.id) }
-        let evidence = HistoryReadingWindow.Evidence(token: token, currentIDs: currentIDs,
+        if let neighbor = ordered.first(where: { belowRepresentatives.contains($0.id) }) { coverage.insert(neighbor.id) }
+        var evidence = HistoryReadingWindow.Evidence(token: token, currentIDs: currentIDs,
             anchorID: anchor.id, visibleIDs: visible, requiredCoverageIDs: coverage,
             protectedIDs: protectedIDs, provenAboveViewport: above,
             provenBelowViewport: below, coverageComplete: true)
-        return Snapshot(evidence: evidence, anchor: anchor)
+        evidence.sourceProjection = sourceProjection
+        return Snapshot(evidence: evidence, admittedViewportHeight: height, anchor: anchor)
     }
 
     // Root synchronously reserves this BEFORE assigning its observable Batch.
@@ -661,6 +995,8 @@ final class ChatHistoryViewport {
     func preparePublication(_ snapshot: Snapshot, nextIDs: [UUID], nextPublication: UInt64) throws {
         revokeNativeInstallations()
         guard snapshot.evidence.token == currentToken, snapshot.evidence.currentIDs == idsNow?(),
+              sourceProjectionNow == nil || (snapshot.sourceProjection != nil
+                  && snapshot.sourceProjection === currentSourceProjection()),
               pending == nil else { throw Failure.staleSnapshot }
         guard nextPublication > publication, !nextIDs.isEmpty,
               nextIDs.count <= HistoryReadingWindow.maximumPaintedRows,
@@ -676,8 +1012,18 @@ final class ChatHistoryViewport {
 
     // Called immediately BEFORE storage is overwritten, while ranges and IDs
     // still name the OLD document. A refusal leaves that native storage intact.
-    func willReplace(nextIDs: [UUID], nextPublication: UInt64) throws -> Mutation? {
-        if !bootstrapNativeInstallationIdle || nextPublication != publication {
+    func willReplace(nextIDs: [UUID], nextPublication: UInt64,
+                     expectedPresentation: UUID? = nil) throws -> Mutation? {
+        if let expectedPresentation {
+            guard enabled, presentation == expectedPresentation else { throw Failure.staleSnapshot }
+        }
+        // This original query may reenter through isPresented. Keep its one
+        // evaluation, then recheck the captured binding before any revocation.
+        let bootstrapIdle = bootstrapNativeInstallationIdle
+        if let expectedPresentation {
+            guard enabled, presentation == expectedPresentation else { throw Failure.staleSnapshot }
+        }
+        if !bootstrapIdle || nextPublication != publication {
             revokeNativeInstallations()
         }
         #if DEBUG
@@ -692,6 +1038,9 @@ final class ChatHistoryViewport {
             throw Failure.unavailable
         }
         guard let before = currentToken else {
+            // An explicitly bound renderer cannot borrow the absent-token
+            // legacy path after its original ownership query loses scope.
+            guard expectedPresentation == nil else { throw Failure.staleSnapshot }
             // Ownership can disappear before the adapter observes and latches
             // its cause. A pending/reading storage swap is never legacy work.
             guard !browsing, pending == nil else {
@@ -707,8 +1056,18 @@ final class ChatHistoryViewport {
             #endif
             return nil
         }
+        if let expectedPresentation {
+            guard enabled, before.presentation == expectedPresentation,
+                  presentation == expectedPresentation else { throw Failure.staleSnapshot }
+        }
         guard nextPublication >= publication else {
             #if DEBUG
+            if !recordedInvalidPublicationForTesting {
+                recordedInvalidPublicationForTesting = true
+                let sourceCount = (textView?.delegate as? TranscriptDocView.Coordinator)?.historyMessageIDs.count ?? -1
+                recordPublicationLineageForTesting("phase=firstInvalidPublication requested=\(nextPublication) stored=\(publication)"
+                    + " browsing=\(browsing) pending=\(pending != nil) enabled=\(enabled) sourceCount=\(sourceCount)")
+            }
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
             chronologyForTesting?(.willReplaceInvalidPublication)
             #endif
@@ -742,6 +1101,12 @@ final class ChatHistoryViewport {
             }
             anchor = fresh.anchor
         }
+        // Reading geometry queries may reenter too. The captured renderer
+        // must still own this binding before a mutation/serial is issued.
+        if let expectedPresentation {
+            guard enabled, presentation == expectedPresentation,
+                  before.presentation == expectedPresentation else { throw Failure.staleSnapshot }
+        }
         restoreSerial &+= 1
         #if DEBUG
         // HISTORY_CHRONOLOGY_DEBUG_ONLY
@@ -753,6 +1118,10 @@ final class ChatHistoryViewport {
     }
 
     func didReplace(_ mutation: Mutation?, publication nextPublication: UInt64) {
+        #if DEBUG
+        recordPublicationLineageForTesting("phase=legacyReplaceEntry requested=\(nextPublication) stored=\(publication)"
+            + " browsing=\(browsing) pending=\(pending != nil) enabled=\(enabled)")
+        #endif
         // Legacy callers keep the same Void callback behavior and cannot mint
         // installation provenance for an unbound storage write.
         revokeNativeInstallations()
@@ -763,6 +1132,8 @@ final class ChatHistoryViewport {
         guard let mutation else {
             #if DEBUG
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
+            recordPublicationLineageForTesting("phase=finishNil requested=\(nextPublication) stored=\(publication)"
+                + " browsing=\(browsing) enabled=\(enabled)")
             chronologyForTesting?(.didReplaceNil(trusted: frameTrusted))
             #endif
             return false
@@ -772,6 +1143,9 @@ final class ChatHistoryViewport {
         guard presentation == mutation.before.presentation else {
             #if DEBUG
             // HISTORY_CHRONOLOGY_DEBUG_ONLY
+            recordPublicationLineageForTesting("phase=finishPresentationRefused requested=\(nextPublication) stored=\(publication)"
+                + " beforePub=\(mutation.before.publication) afterPub=\(mutation.after.publication)"
+                + " beforePresentationEqual=\(presentation == mutation.before.presentation) browsing=\(browsing)")
             chronologyForTesting?(.didReplacePresentationMismatch(trusted: frameTrusted))
             #endif
             return false
@@ -779,6 +1153,14 @@ final class ChatHistoryViewport {
         scrollIntent.invalidate()
         scheduledEndID = nil
         let admitted = currentToken == mutation.before && nextPublication == mutation.after.publication
+        #if DEBUG
+        // Reuse the ORIGINAL admission result; do not query currentToken again.
+        recordPublicationLineageForTesting("phase=finishAssign from=\(publication) to=\(nextPublication)"
+            + " beforePub=\(mutation.before.publication) afterPub=\(mutation.after.publication) admitted=\(admitted)"
+            + " beforePresentationEqual=\(presentation == mutation.before.presentation) afterPresentationEqual=\(presentation == mutation.after.presentation)"
+            + " browsing=\(browsing) pending=\(pending != nil) enabled=\(enabled)"
+            + " serial=\(restoreSerial) mutationSerial=\(mutation.serial)")
+        #endif
         publication = nextPublication
         #if DEBUG
         // HISTORY_CHRONOLOGY_DEBUG_ONLY
@@ -817,48 +1199,88 @@ final class ChatHistoryViewport {
     func didReplaceNative(_ mutation: Mutation?, publication nextPublication: UInt64,
                           view: NSTextView, owner: TranscriptDocView.Coordinator,
                           inputs: TranscriptDoc.HistoryRenderInputs, key: Int) -> NativeInstallation? {
-        let admitted = finishNativeReplacement(mutation, publication: nextPublication)
-        guard admitted, let mutation, mutation.anchor == nil,
-              mutation.nativeInstallationEpoch == nativeInstallationEpoch,
-              bootstrapNativeInstallationIdle, let token = currentToken,
-              mutation.before.publication == 0, mutation.after.publication == 0,
-              nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
-              let storage = view.textStorage, let body = Self.sealNativeBody(storage) else {
+        #if DEBUG
+        recordPublicationLineageForTesting("phase=nativeReplaceEntry requested=\(nextPublication) stored=\(publication)"
+            + " browsing=\(browsing) pending=\(pending != nil) enabled=\(enabled)"
+            + " ownedView=\(textView === view) ownerViewportEqual=\(owner.historyViewport === self) delegateEqual=\(view.delegate === owner)"
+            + " callerDismantled=\(owner.dismantled) inputCount=\(inputs.messages.count) installedCount=\(owner.historyMessageIDs.count)"
+            + " sourcePresent=\(owner.sourceProjectionInstallation != nil)")
+        #endif
+        func refuse(_ phase: String) -> NativeInstallation? {
+            #if DEBUG
+            owner.nativeInstallationPhaseForTesting = phase
+            #endif
             revokeNativeInstallations()
             return nil
         }
+        let admitted = finishNativeReplacement(mutation, publication: nextPublication)
+        guard admitted else { return refuse("replacementNotAdmitted") }
+        guard let mutation else { return refuse("missingMutation") }
+        guard mutation.anchor == nil else { return refuse("bootstrapAnchorPresent") }
+        guard mutation.nativeInstallationEpoch == nativeInstallationEpoch else { return refuse("epochBeforeSeal") }
+        guard bootstrapNativeInstallationIdle else { return refuse("bootstrapNotIdleBeforeSeal") }
+        guard let token = currentToken else { return refuse("missingTokenBeforeSeal") }
+        guard mutation.before.publication == 0, mutation.after.publication == 0 else { return refuse("nonzeroPublication") }
+        guard nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key) else {
+            return refuse("nativeDocumentBeforeSeal")
+        }
+        guard let sourceInstallation = owner.sourceProjectionInstallation else { return refuse("missingSourceInstallation") }
+        guard let storage = view.textStorage else { return refuse("missingStorage") }
+        guard let body = Self.sealNativeBody(storage) else { return refuse("sealInstalledBody") }
         // Attribute queries can enter native code. Recheck the accepted owner
         // and epoch after sealing, before publishing any reusable provenance.
         guard mutation.nativeInstallationEpoch == nativeInstallationEpoch,
               bootstrapNativeInstallationIdle, currentToken == token,
               nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
+              owner.sourceProjectionInstallation === sourceInstallation,
               view.textStorage === storage, Self.nativeBodyMatches(body, storage) else {
-            revokeNativeInstallations()
-            return nil
+            return refuse("postSealRecheck")
         }
         // Same-pub installs from another native owner may carry different text
         // even when docKey collides. Never resurrect an older logical document.
         if let latestNativeInputs, latestNativeInputs != inputs { revokeNativeInstallations() }
         latestNativeInputs = inputs
+        #if DEBUG
+        owner.nativeInstallationPhaseForTesting = "issued"
+        #endif
         return NativeInstallation(viewport: self, owner: owner, view: view, storage: storage,
             epoch: nativeInstallationEpoch, presentation: token.presentation, publication: token.publication,
-            inputs: inputs, ids: owner.historyMessageIDs, ranges: owner.ranges, key: key, body: body)
+            inputs: inputs, ids: owner.historyMessageIDs, ranges: owner.ranges, key: key, body: body,
+            sourceInstallation: sourceInstallation)
     }
 
     private func nativeDocumentMatches(view: NSTextView, owner: TranscriptDocView.Coordinator,
                                        inputs: TranscriptDoc.HistoryRenderInputs, key: Int) -> Bool {
-        let ids = inputs.messages.map(\.id)
-        guard textView === view, owner.historyViewport === self, !owner.dismantled,
-              view.delegate === owner, let storage = view.textStorage,
-              inputs.fitsNativeReadingBudget, owner.key == key, owner.lastStyle == inputs.style,
-              owner.historyMessageIDs == ids, idsNow?() == ids,
-              Set(owner.ranges.keys) == Set(ids) else { return false }
-        var end = 0
-        for id in ids {
-            guard let range = owner.ranges[id], range.location >= end, range.length > 0,
-                  range.location <= storage.length, range.length <= storage.length - range.location else { return false }
-            end = range.location + range.length
+        func refuses(_ phase: String) -> Bool {
+            #if DEBUG
+            owner.nativeDocumentMatchPhaseForTesting = phase
+            #endif
+            return false
         }
+        let ids = inputs.messages.map(\.id)
+        guard textView === view else { return refuses("viewIdentity") }
+        guard owner.historyViewport === self else { return refuses("viewportIdentity") }
+        guard !owner.dismantled else { return refuses("dismantled") }
+        guard view.delegate === owner else { return refuses("delegateIdentity") }
+        guard let storage = view.textStorage else { return refuses("storageMissing") }
+        guard inputs.fitsNativeReadingBudget else { return refuses("readingBudget") }
+        guard owner.key == key else { return refuses("key") }
+        guard owner.lastStyle == inputs.style else { return refuses("style") }
+        guard owner.historyMessageIDs == ids else { return refuses("installedSourceIDs") }
+        guard idsNow?() == ids else { return refuses("currentSourceIDs") }
+        guard Set(owner.ranges.keys) == Set(ids) else { return refuses("rangeSourceIDs") }
+        guard let installation = owner.sourceProjectionInstallation else { return refuses("sourceInstallationMissing") }
+        guard installation.inputs == inputs else { return refuses("sourceInstallationInputs") }
+        guard installation.key == key else { return refuses("sourceInstallationKey") }
+        guard installation.matches(view: view, owner: owner) else { return refuses("sourceInstallationMatch") }
+        guard installation.projection.allSourceIDs == ids else { return refuses("projectionSourceIDs") }
+        guard installation.projection.canonicalRanges(matching: owner.ranges) != nil else {
+            return refuses("canonicalRendererRanges")
+        }
+        guard storage.length > 0 else { return refuses("emptyStorage") }
+        #if DEBUG
+        owner.nativeDocumentMatchPhaseForTesting = "matched"
+        #endif
         return true
     }
 
@@ -873,23 +1295,32 @@ final class ChatHistoryViewport {
               proof.storage === view.textStorage, proof.epoch == nativeInstallationEpoch,
               proof.presentation == token.presentation, proof.publication == token.publication,
               proof.inputs == inputs, latestNativeInputs == inputs, proof.key == key,
+              owner.sourceProjectionInstallation === proof.sourceInstallation,
               nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
               owner.ranges == proof.ranges, owner.historyMessageIDs == proof.ids,
               let storage = view.textStorage, Self.nativeBodyMatches(proof.body, storage),
               let scroll = view.enclosingScrollView, scroll === scrollView,
               let document = scroll.documentView, let rowsNow else { return false }
         let clip = scroll.contentView.bounds, frame = view.convert(view.bounds, to: document)
-        guard (try? Self.snapshot(rows: rowsNow(), currentIDs: proof.ids, token: token,
-            origin: clip.minY, height: clip.height, documentMinY: frame.minY, documentMaxY: frame.maxY,
-            protectedIDs: protectedIDsNow().union(selectionIDsNow?() ?? []))) != nil else { return false }
+        let measured = rowsNow()
+        let owned = proof.sourceInstallation.readingGeometry(view: view, document: document)
+        guard proof.sourceInstallation.readingReserve == nil || owned != nil else { return false }
+        guard (try? Self.projectedSnapshot(rows: measured, currentIDs: proof.ids, token: token,
+            origin: clip.minY, height: clip.height,
+            documentMinY: Double(owned?.body.minY ?? frame.minY), documentMaxY: Double(owned?.body.maxY ?? frame.maxY),
+            protectedIDs: protectedIDsNow().union(selectionIDsNow?() ?? []),
+            sourceProjection: proof.sourceInstallation.projection, ownedReserveEnd: owned?.reserveEnd)) != nil else { return false }
         // rowsNow may enter TextKit/layout. A reentrant navigation or owner
         // change cannot turn its now-stale measurement into a trusted frame.
         guard needsNativeReadoption, currentToken == token,
               proof.epoch == nativeInstallationEpoch, latestNativeInputs == inputs,
               nativeDocumentMatches(view: view, owner: owner, inputs: inputs, key: key),
+              owner.sourceProjectionInstallation === proof.sourceInstallation,
               proof.storage === view.textStorage, owner.ranges == proof.ranges,
               Self.nativeBodyMatches(proof.body, storage), view.enclosingScrollView === scroll,
-              scrollView === scroll, scroll.documentView === document,
+              scrollView === scroll, scroll.documentView === document, scroll.contentView.bounds == clip,
+              proof.sourceInstallation.readingGeometry(view: view, document: document)?.body == owned?.body,
+              proof.sourceInstallation.readingGeometry(view: view, document: document)?.reserveEnd == owned?.reserveEnd,
               currentToken == token, proof.epoch == nativeInstallationEpoch else { return false }
         frameTrusted = true // only the complete opaque-install proof admits this frame
         return true
@@ -901,16 +1332,37 @@ final class ChatHistoryViewport {
               browsing, let anchor = mutation.anchor, let tv = textView, let scroll = scrollView,
               tv.enclosingScrollView === scroll, scroll.documentView != nil,
               let rowsNow else { return }
-        let rows = rowsNow()
+        guard let rows = resolvedAnchorRows(anchor, rows: rowsNow()) else {
+            if final { deliverRestored(mutation.after, preserves: false) }
+            return
+        }
         restoring = true
         ReadingAnchor.restore(anchor, rows: rows, scroll: scroll)
         restoring = false
         // Never use restore's Bool as the acceptance oracle.
-        let measured = rowsNow()
+        guard let measured = resolvedAnchorRows(anchor, rows: rowsNow()) else {
+            if final { deliverRestored(mutation.after, preserves: false) }
+            return
+        }
         let clip = scroll.contentView.bounds
         let preserved = (try? TranscriptReaderOracle.preserves(anchor, rows: measured,
             origin: clip.minY, height: clip.height, tolerance: 2)) == true
         if final { deliverRestored(mutation.after, preserves: preserved) }
+    }
+
+    // Keep the captured SOURCE identity stable when a prepended page changes
+    // a folded run's head. Each pass resolves through the NEW installed proof;
+    // no old rectangle or equal-text inference participates in preservation.
+    private func resolvedAnchorRows(_ anchor: TranscriptReaderOracle.Anchor,
+                                    rows: [TranscriptReaderOracle.Row]) -> [TranscriptReaderOracle.Row]? {
+        guard sourceProjectionNow != nil else { return rows }
+        guard let projection = currentSourceProjection(),
+              let representative = projection.representativeID(forSource: anchor.id),
+              rows.contains(where: { $0.id == representative }) else { return nil }
+        return rows.map { row in
+            guard row.id == representative else { return row }
+            return TranscriptReaderOracle.Row(id: anchor.id, minY: row.minY, maxY: row.maxY)
+        }
     }
 
     // updateNSView can reach didReplace, even a zero-delay final pass. Never
@@ -923,6 +1375,11 @@ final class ChatHistoryViewport {
                   installed.publication == expected.publication else { return }
             if self.activeRestore == expected { self.activeRestore = nil }
             self.callbacks.restored(expected, preserves)
+            if preserves, self.currentToken == installed, self.browsing,
+               self.readingReserve != nil, self.pending == nil, !self.reservedIntent {
+                self.bottomArmed = true
+                self.recordBottomGeometry()
+            } else { self.bottomArmed = false }
         }
     }
 
