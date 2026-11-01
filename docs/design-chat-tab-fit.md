@@ -470,12 +470,32 @@ Opaque kernel data is never parsed as a worker OS exit code; producer footer
 status remains separate. Missing registration, NOTE_EXIT or trace integrity
 still refuses acceptance or retains an unknown outcome.
 
-Mission `m-88578371` records the completed controls and atomic cutover. Its task
-`t-4a416bb4` remains pending: inspect the first independently qualified ordinary
-native land's actual trace and receipt without replaying an installer. Real
-r3 launchd delivery is **UNRUN** at this cutover checkpoint. File adoption does
-not prove that future native delivery works or guarantee that every future
-endpoint recovery disappears.
+Mission `m-88578371` records the completed controls, atomic cutover and first
+real native-land trace inspection. Task `t-4a416bb4` is complete from the
+independently qualified ordinary land at
+`423cc4114e3a51557b023d9aa5df5fae669fdf8a`. Its receipt is
+`LANDED_INSTALL_CLOSED`, with canonical exit 0 and 127 trace records. Identity
+check at sequence 8 and registration at 10 precede first closed endpoints at
+120, when an exit notification had not yet been observed. The closed-endpoint
+nonblocking drain at 122 contains the matching registered PID 70401 PROC/NOTE_EXIT
+event, followed by notification at 123, marker/footer success at 125 and
+terminal completion at 126. The receipt and trace bind the exact source head,
+qualification and lease; the existing independent delivery review accepted the
+actual land and producer evidence with its separately retained limitations.
+
+The trace's SHA256 is
+`06fd9d908f44b6c3c5f3c9f8b214b329204e99cd30d15a990ac04c63b8550d83`;
+the land receipt is
+`13c740ed834f77bd544b8a0f3faaac5ff16b8838e673bf01d7f9acffe0b7bfe3`,
+and the actual paging FINAL is
+`b0588adf0b7024d379016712256f9fa6a7feb19f61b600b80acb360739550d6f`.
+Worker OS exit status remains **unobserved/null**: NOTE_EXITSTATUS was not
+requested, raw kernel data is opaque, and the producer footer 0 is a separate
+build result. This read-only inspection ran no new native work or installer
+and used no endpoint fallback. It establishes this actual observer path's
+success, not the cause of older misses, a guarantee against future failures,
+or any additional paging UI or wheel qualification. Historical **NOT_PROVEN**
+and all prior negative results remain unchanged.
 
 ## Durable evidence
 
@@ -573,3 +593,16 @@ The separate observer cutover's sibling evidence root also retains:
   adoption review and coordinated pause release, SHA256
   `9d212d4f86a5428457f1718f360e0235bb5f76c140762326abeec88f580c535d`
   and `6fd727107d1ef374af90aea2bd237e1d691ce8a01dfd6af854def75956b60731`.
+
+The first real native trace is retained under the sibling
+`codex-real-thinking-20261031/` evidence root:
+
+- `paging-final-qualification-r1/LAND.json` and
+  `LAND.observer.events.jsonl`: actual receipt and 127-record bound trace.
+- `paging-delivery-actual-r1/FINAL.json` and its independent delivery review:
+  accepted current delivery outcome, with prior misses and other product
+  qualification limits kept separate.
+- The observer evidence root's
+  `first-real-native-trace-inspection-20261101-r1/FACTS.json` records the later
+  read-only inspection (SHA256
+  `1885380c8d68510bcb6cd143428459ca0b4f0ac3d2cad44d4cb3c426f0da6654`).
