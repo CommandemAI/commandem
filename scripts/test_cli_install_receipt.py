@@ -7,6 +7,11 @@ import os
 import fcntl
 import hashlib
 import subprocess
+import re
+import stat
+import shutil
+import tempfile
+from types import SimpleNamespace
 import cli_receipt_test_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -219,6 +224,172 @@ class CLIReceiptTests(unittest.TestCase):
         self.change_config(drift_selected=True)
         self.refuse_install("modified selected compiler input")
 
+    def publication_state(self):
+        return {str(path): {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                            "mode": stat.S_IMODE(path.stat().st_mode)}
+                for path in (self.cli, self.receipt(), self.state / "last-installed-go-sha")}
+
+    def record_diagnostic_probe(self, result, facts):
+        evidence = os.environ.get("COMMANDEM_VERIFY_TEST_EVIDENCE_DIR")
+        if evidence:
+            directory = Path(evidence) / ("diagnostic-" + self._testMethodName)
+            directory.mkdir(mode=0o700)
+            value = {"fixture_only": True, "real_build_install_or_provider": False,
+                     "make_argv": result.args, "make_exit": result.returncode,
+                     "named_artifacts": re.findall(r"(?m)^verify-install: refusal diagnostics: (.+/diagnostic\.json)$",
+                                                   result.stderr), **facts}
+            path = directory / "PROBE.json"
+            path.write_text(json.dumps(value, sort_keys=True) + "\n")
+            path.chmod(0o600)
+
+    def diagnostic_bundle(self, result, action="install-native"):
+        matches = re.findall(r"(?m)^verify-install: refusal diagnostics: (.+/diagnostic\.json)$", result.stderr)
+        self.assertEqual(len(matches), 1, "Refusal must name one durable diagnostic bundle")
+        path = Path(matches[0])
+        self.assertTrue(path.is_absolute())
+        self.assertFalse(path.is_symlink())
+        self.assertFalse(path.parent.is_symlink())
+        self.assertEqual(path.parent.parent.resolve(), Path("/var/tmp").resolve())
+        self.assertTrue(path.parent.name.startswith("commandem-cli-refusal-"))
+        self.assertEqual(path.stat().st_uid, os.getuid())
+        self.assertEqual(path.parent.stat().st_uid, os.getuid())
+        self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.addCleanup(shutil.rmtree, path.parent)
+        raw = path.read_bytes()
+        evidence = os.environ.get("COMMANDEM_VERIFY_TEST_EVIDENCE_DIR")
+        if evidence:
+            saved = Path(evidence) / ("diagnostic-" + self._testMethodName) / "diagnostic.json"
+            saved.write_bytes(raw)
+            saved.chmod(0o600)
+        value = json.loads(raw)
+        self.assertEqual(set(value), {"diagnostic_schema", "action", "stage", "architecture",
+                                      "refusal", "before", "after", "differences",
+                                      "manifest_kind", "replayable", "redactions"})
+        self.assertEqual(value["manifest_kind"], "selected-input-fingerprints")
+        self.assertIs(value["replayable"], False)
+        self.assertEqual(value["redactions"], ["manifest.build_env values replaced by SHA256/size"])
+        self.assertEqual(value["diagnostic_schema"], 1)
+        self.assertEqual(value["action"], action)
+        self.assertTrue(value["stage"])
+        self.assertEqual(set(value["refusal"]), {"type", "reason"})
+        self.assertTrue(value["refusal"]["type"])
+        self.assertTrue(value["refusal"]["reason"])
+        for envelope in (value["before"], value["after"]):
+            self.assertEqual(set(envelope), {"status", "reason", "manifest"})
+            self.assertIn(envelope["status"], ("complete", "partial", "unavailable"))
+            self.assertIsInstance(envelope["reason"], str)
+        self.assertIsInstance(value["differences"], list)
+        self.assertTrue(value["differences"], "A refusal cannot emit an empty or missing named diff")
+        for difference in value["differences"]:
+            self.assertEqual(set(difference), {"field", "before", "after"})
+            self.assertTrue(difference["field"].startswith("/"))
+            for side in (difference["before"], difference["after"]):
+                self.assertIsInstance(side["present"], bool)
+                if side["present"]:
+                    self.assertRegex(side["sha256"], r"^[0-9a-f]{64}$")
+        return value, raw
+
+    def test_external_input_drift_persists_complete_named_diagnostic(self):
+        dependency = Path(json.loads(self.fixture_config.read_text())["modules"]) / "dependency.go"
+        before_hash = hashlib.sha256(dependency.read_bytes()).hexdigest()
+        publication = self.publication_state()
+        calls_before = len((self.folder / "fake-calls.jsonl").read_text().splitlines())
+        self.env["CLI_DIAGNOSTIC_PRIVATE_CANARY"] = "synthetic-secret-never-retain-in-diagnostics"
+        self.change_config(drift_external_selected=True)
+        result = cli_receipt_test_fixture.invoke(self, "install-native")
+        after_hash = hashlib.sha256(dependency.read_bytes()).hexdigest()
+        calls = [json.loads(line) for line in (self.folder / "fake-calls.jsonl").read_text().splitlines()][calls_before:]
+        builds = [row for row in calls if row["tool"] == "fake-go" and row["argv"][0] == "build"]
+        self.record_diagnostic_probe(result, {"before_external_sha256": before_hash,
+            "after_external_sha256": after_hash, "fake_builds": len(builds),
+            "publication_before": publication, "publication_after": self.publication_state(),
+            "builder_temporary_paths_remaining": [str(p) for p in self.bin.glob(".commandem-install-*")]})
+        self.assertRefused(result, "selected CLI inputs/configuration changed during build")
+        self.assertEqual(len(builds), 1)
+        self.assertNotEqual(before_hash, after_hash, "The fake build must deliver the selected external mutation")
+        self.assertEqual(self.publication_state(), publication)
+        self.assertEqual(list(self.bin.glob(".commandem-install-*")), [], "Diagnostic must survive builder cleanup")
+        value, raw = self.diagnostic_bundle(result)
+        self.assertEqual(value["architecture"], "arm64")
+        for side, expected in (("before", before_hash), ("after", after_hash)):
+            envelope = value[side]
+            self.assertEqual(envelope["status"], "complete")
+            self.assertEqual(envelope["manifest"]["files"][str(dependency)]["sha256"], expected)
+        changes = [d for d in value["differences"] if "dependency.go" in d["field"] and d["field"].endswith("/sha256")]
+        self.assertTrue(changes, "The diff must identify the changed selected path and hash field")
+        self.assertTrue(any(d["before"].get("file_sha256") == before_hash
+                            and d["after"].get("file_sha256") == after_hash for d in changes))
+        self.assertNotIn(self.env["CLI_DIAGNOSTIC_PRIVATE_CANARY"].encode(), raw)
+        self.assertNotIn(b"synthetic external selected input changed during fake build", raw)
+        self.assertTrue(all(isinstance(v, dict) and "sha256" in v
+                            for v in value["before"]["manifest"]["build_env"].values()))
+
+    def test_malformed_receipt_reference_is_not_a_complete_diagnostic(self):
+        receipt = json.loads(self.receipt().read_text())
+        self.assertIsInstance(receipt["slices"]["arm64"]["inputs"]["go_version"], str)
+        receipt["slices"]["arm64"]["inputs"]["go_version"] = None
+        self.receipt().write_text(json.dumps(receipt, sort_keys=True) + "\n")
+        before = self.publication_state()
+        result = self.make()
+        after = self.publication_state()
+        self.record_diagnostic_probe(result, {"publication_before": before,
+                                              "publication_after": after,
+                                              "malformed_field": "/slices/arm64/inputs/go_version",
+                                              "malformed_value": None})
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("CLI compiler-selected inputs/configuration differ from producer", result.stderr)
+        self.assertEqual(after, before)
+        value, _ = self.diagnostic_bundle(result, action="verify")
+        self.assertIn(value["before"]["status"], ("partial", "unavailable"),
+                      "Malformed receipt reference must never be labeled complete")
+
+    def test_tracked_input_failure_persists_truthful_partial_diagnostic(self):
+        publication = self.publication_state()
+        self.change_config(drift_selected=True)
+        result = cli_receipt_test_fixture.invoke(self, "install-native")
+        self.record_diagnostic_probe(result, {"publication_before": publication,
+                                             "publication_after": self.publication_state()})
+        self.assertRefused(result, "modified selected compiler input")
+        self.assertEqual(self.publication_state(), publication)
+        value, _ = self.diagnostic_bundle(result)
+        self.assertEqual(value["before"]["status"], "complete")
+        self.assertIn(value["after"]["status"], ("partial", "unavailable"))
+        self.assertTrue(value["after"]["reason"])
+        if value["after"]["status"] == "unavailable":
+            self.assertIsNone(value["after"]["manifest"])
+        else:
+            self.assertIsInstance(value["after"]["manifest"], dict)
+            self.assertIn("$REPO/cmd/commandem/main.go", value["after"]["manifest"]["files"])
+
+    def test_unsafe_state_path_never_receives_diagnostic_writes(self):
+        publication = self.publication_state()
+        saved = self.state.with_name("commandem-hook.saved")
+        target = self.folder / "unsafe-state-target"
+        target.mkdir(mode=0o700)
+        sentinel = target / "synthetic-sentinel"
+        sentinel.write_bytes(b"must remain untouched\n")
+        original = sentinel.read_bytes()
+        self.state.rename(saved)
+        self.state.symlink_to(target, target_is_directory=True)
+        try:
+            result = cli_receipt_test_fixture.invoke(self, "install-native")
+        finally:
+            self.state.unlink()
+            saved.rename(self.state)
+        self.record_diagnostic_probe(result, {"publication_before": publication,
+                                             "publication_after": self.publication_state(),
+                                             "unsafe_target_names": sorted(p.name for p in target.iterdir())})
+        self.assertRefused(result, "CLI producer state is missing, redirected or writable")
+        self.assertEqual(self.publication_state(), publication)
+        self.assertEqual(list(target.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_bytes(), original)
+        value, _ = self.diagnostic_bundle(result)
+        self.assertEqual(value["before"]["status"], "unavailable")
+        self.assertIsNone(value["before"]["manifest"])
+        self.assertEqual(value["after"]["status"], "unavailable")
+        self.assertIsNone(value["after"]["manifest"])
+
     def test_head_drift_during_build_preserves_previous_install(self):
         self.change_config(drift_head=True)
         self.refuse_install("producer changed during build")
@@ -370,6 +541,73 @@ class CLIReceiptTests(unittest.TestCase):
         self.git("add", "cmd/commandem/inactive_c.h", "cmd/commandem/selected.s")
         self.git("commit", "-qm", "assembly reaches unsupported header expression")
         self.refuse_install("unsupported assembly include expression")
+
+
+class CLIReceiptGoEnvTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="goenv")
+        self.addCleanup(self.temporary.cleanup)
+        folder = Path(self.temporary.name)
+        data = cli_receipt_test_fixture.prepare_go_make_harness(folder)
+        self.case = SimpleNamespace(folder=folder, repo=Path(data["root"]),
+                                    bin=Path(data["fake_bin"]), env=data["env"],
+                                    _testMethodName=self._testMethodName)
+        self.assertEqual(data["preparation_builds"], 0)
+        self.assertFalse((folder / "fake-calls.jsonl").exists())
+
+    def calls(self):
+        path = self.case.folder / "fake-calls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def record(self, facts):
+        root = os.environ.get("COMMANDEM_VERIFY_TEST_EVIDENCE_DIR")
+        if root:
+            path = Path(root) / self._testMethodName
+            path.mkdir(mode=0o700)
+            for name, value in (("FACTS.json", facts), ("CALLS.json", self.calls())):
+                target = path / name
+                target.write_text(json.dumps(value, indent=2) + "\n")
+                target.chmod(0o600)
+
+    def test_truthful_goenv_reports_off_default_empty_and_custom(self):
+        default = str(Path(self.case.env["HOME"]) / "Library/Application Support/go/env")
+        custom = str(self.case.folder / "custom-go-env")
+        observed = []
+        for value, expected in (("off", ""), (None, default), ("", default), (custom, custom)):
+            with self.subTest(value=value):
+                env = dict(self.case.env)
+                if value is None:
+                    env.pop("GOENV", None)
+                else:
+                    env["GOENV"] = value
+                result = subprocess.run([str(self.case.bin / "go"), "env", "-json"],
+                                        cwd=self.case.repo, env=env, capture_output=True,
+                                        text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                actual = json.loads(result.stdout)["GOENV"]
+                observed.append({"effective": value, "reported": actual, "expected": expected})
+                self.assertEqual(actual, expected)
+        self.assertFalse(any(row.get("argv", [None])[0] == "build" for row in self.calls()))
+        self.record({"observed": observed, "fake_builds": 0})
+
+    def test_goenv_off_install_preserves_disabled_replay(self):
+        self.case.env["GOENV"] = "off"
+        result = cli_receipt_test_fixture.invoke(self.case, "install-native")
+        calls = self.calls()
+        receipt = self.case.repo / ".git/commandem-hook/last-installed-go-receipt.json"
+        self.record({"argv": result.args, "literal_exit": result.returncode,
+                     "stdout": result.stdout, "stderr": result.stderr,
+                     "fake_builds": sum(row.get("argv", [None])[0] == "build" for row in calls),
+                     "receipt_exists": receipt.exists(),
+                     "installed_fake_cli_exists": (self.case.bin / "commandem").exists()})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        value = json.loads(receipt.read_text())
+        self.assertEqual(value["slices"]["arm64"]["inputs"]["build_env"]["GOENV"], "off")
+        env_calls = [row for row in calls if row.get("argv", [None])[0] == "env"]
+        self.assertTrue(env_calls)
+        self.assertTrue(all(row["effective_GOENV"] == "off" and row["reported_GOENV"] == ""
+                            for row in env_calls))
+        self.assertEqual(sum(row.get("argv", [None])[0] == "build" for row in calls), 1)
 
 
 if __name__ == "__main__":

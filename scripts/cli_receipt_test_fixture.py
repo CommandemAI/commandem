@@ -107,7 +107,9 @@ FAKE_GO = r'''#!/usr/bin/env python3
 import hashlib,json,os,pathlib,subprocess,sys
 c=json.loads(pathlib.Path(os.environ['CLI_RECEIPT_FAKE_CONFIG']).read_text())
 a=sys.argv[1:]; r=pathlib.Path(c['repo']); tc=pathlib.Path(c['toolchain']); dep=pathlib.Path(c['modules'])
-version=c.get('toolchain_version','go1.27.2'); call={'tool':'fake-go','argv':a,'GOARCH':os.environ.get('GOARCH') or 'arm64'}
+effective_goenv=os.environ.get('GOENV')
+reported_goenv='' if effective_goenv=='off' else (effective_goenv or str(pathlib.Path(os.environ['HOME'])/'Library/Application Support/go/env'))
+version=c.get('toolchain_version','go1.27.2'); call={'tool':'fake-go','argv':a,'GOARCH':os.environ.get('GOARCH') or 'arm64','effective_GOENV':effective_goenv,'reported_GOENV':reported_goenv}
 if 'launcher_root' in c:
  role='selected' if pathlib.Path(__file__).resolve()==pathlib.Path(c['toolchain'])/'bin/go' else 'launcher'
  mode=os.environ.get('GOTOOLCHAIN') or 'auto'; pinned=os.environ.get('GOROOT')
@@ -124,7 +126,7 @@ else:
  with open(c['calls'],'a') as f: f.write(json.dumps(call)+'\n')
 def git(*v): return subprocess.check_output(['git','--no-optional-locks',*v],cwd=r).decode().strip()
 e={k:os.environ.get(k,'') for k in ('GOAMD64','GOARM64','GOARM','GO386','GOMIPS','GOMIPS64','GOPPC64','GORISCV64','GOWASM','GOEXPERIMENT','GOFLAGS','GOCACHEPROG','GODEBUG','GO111MODULE','GOFIPS140')}
-e.update(GOOS='darwin',GOARCH=os.environ.get('GOARCH') or 'arm64',GOENV='off',GOWORK='off',GOTOOLCHAIN=os.environ.get('GOTOOLCHAIN') or 'auto' if 'launcher_root' in c else 'local',GOVERSION=version,GOROOT=str(tc),GOTOOLDIR=str(tc/'pkg/tool/darwin_arm64'),GOPATH=str(r.parent/'gopath'),GOMODCACHE=str(dep.parent),GOMOD=str(r/'go.mod'),GOBIN='')
+e.update(GOOS='darwin',GOARCH=os.environ.get('GOARCH') or 'arm64',GOENV=reported_goenv,GOWORK='off',GOTOOLCHAIN=os.environ.get('GOTOOLCHAIN') or 'auto' if 'launcher_root' in c else 'local',GOVERSION=version,GOROOT=str(tc),GOTOOLDIR=str(tc/'pkg/tool/darwin_arm64'),GOPATH=str(r.parent/'gopath'),GOMODCACHE=str(dep.parent),GOMOD=str(r/'go.mod'),GOBIN='')
 if a==['env','GOROOT'] and c.get('selection_root_override') is not None: e['GOROOT']=c['selection_root_override']
 if a[0]=='env':
  if '-json' in a: print(json.dumps(e))
@@ -147,6 +149,7 @@ elif a[0]=='build':
  info.update(c.get('metadata',{}))
  path.write_bytes(b'#!/bin/sh\nexit 91\n#FAKE-BUILD-INFO\n'+json.dumps(info,sort_keys=True).encode());path.chmod(0o700)
  if c.get('drift_selected'): (r/'cmd/commandem/main.go').write_text('package main\n// changed during fake build\n')
+ if c.get('drift_external_selected'): (dep/'dependency.go').write_text('package dependency\n// synthetic external selected input changed during fake build\n')
  if c.get('drift_head'):
   (r/'fake-doc.md').write_text('changed head during fake build\n');git('add','fake-doc.md');git('commit','-qm','drift')
 elif a[:3]==['version','-m','-json']:
