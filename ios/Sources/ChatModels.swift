@@ -325,9 +325,13 @@ struct ChatEvent: Codable {
     var capabilities: [String]? = nil
     var userMessageID: String? = nil
     var turnID: String? = nil
+    // Live summaries use the same additive counts as saved messages.
+    var stepCount: Int? = nil
+    var earlierSteps: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case event, text, message, tool, pattern, provider, role, capabilities
+        case stepCount, earlierSteps
         case userMessageID = "user_message_id"
         case turnID = "turn_id"
         case sessionId = "session_id"

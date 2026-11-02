@@ -236,6 +236,13 @@ function ChatTranscript(props: {
         (event) => {
           if (activeRequestRef.current !== requestID) return;
           const kind = typeof event.event === "string" ? event.event : "";
+          const hasOmission = typeof event.earlierSteps === "number" && event.earlierSteps > 0;
+          // Text events first establish their own message. Terminal metadata
+          // must be applied before request ownership is released.
+          if (hasOmission && kind !== "thinking" && kind !== "tool" && kind !== "tool_result" &&
+              kind !== "delta" && kind !== "message" && kind !== "assistant") {
+            setMessages((prev) => applyStreamingActivity(prev, event, requestID));
+          }
           switch (kind) {
             case "thinking":
             case "tool":
@@ -243,12 +250,16 @@ function ChatTranscript(props: {
               setMessages((prev) => applyStreamingActivity(prev, event, requestID));
               break;
             case "delta":
-              if (typeof event.text === "string") appendStreamingDelta(event.text, requestID);
+              if (typeof event.text === "string") {
+                appendStreamingDelta(event.text, requestID);
+                if (hasOmission) setMessages((prev) => applyStreamingActivity(prev, event, requestID));
+              }
               break;
             case "message":
             case "assistant":
               if (event.role === "assistant" && typeof event.text === "string") {
                 finalizeAssistantMessage(event.text, requestID);
+                if (hasOmission) setMessages((prev) => applyStreamingActivity(prev, event, requestID));
               }
               break;
             case "session":

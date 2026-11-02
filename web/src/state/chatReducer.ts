@@ -78,43 +78,59 @@ export function applyStreamingActivity(
   requestID: string,
 ): LiveChatMessage[] {
   if (!ownsRequest(messages, requestID)) return messages.slice();
+  const earlierSteps = typeof event.earlierSteps === "number" &&
+    Number.isInteger(event.earlierSteps) && event.earlierSteps > 0 ? event.earlierSteps : undefined;
+  // Omission metadata is a supplied per-message total, including on the
+  // completed message/result path. Replayed totals replace rather than add.
+  let ownedMessages = messages;
+  if (earlierSteps !== undefined) {
+    const last = messages[messages.length - 1];
+    const next = messages.slice();
+    if (last.role === "assistant") next[next.length - 1] = { ...last, earlierSteps };
+    else next.push({ role: "assistant", text: "", streaming: true, clientRequest: requestID, earlierSteps });
+    ownedMessages = next;
+  }
   const kind = event.event;
-  if (kind !== "thinking" && kind !== "tool" && kind !== "tool_result") return messages.slice();
+  if (kind !== "thinking" && kind !== "tool" && kind !== "tool_result") return ownedMessages.slice();
   const text = typeof event.text === "string" ? event.text : "";
   const tool = typeof event.tool === "string" ? event.tool : "";
   const toolId = typeof event.tool_id === "string" ? event.tool_id : "";
-  if (kind === "thinking" && !text) return messages.slice();
-  if (kind === "tool" && !tool) return messages.slice();
+  const stepCount = typeof event.stepCount === "number" &&
+    Number.isInteger(event.stepCount) && event.stepCount > 0 ? event.stepCount : undefined;
+  if (kind === "thinking" && !text && stepCount === undefined) return ownedMessages.slice();
+  if (kind === "tool" && !tool) return ownedMessages.slice();
   if (kind === "tool_result") {
-    if (!toolId) return messages.slice();
+    if (!toolId) return ownedMessages.slice();
     // A later completed narration does not move a call out of this
     // request. Search only this generation, never the older transcript.
-    for (let row = messages.length - 1; row >= 0; row -= 1) {
-      const message = messages[row];
+    for (let row = ownedMessages.length - 1; row >= 0; row -= 1) {
+      const message = ownedMessages[row];
       if (message.clientRequest !== requestID || message.role !== "assistant") continue;
       const index = message.details?.findIndex((d) => d.kind === "tool" && d.correlationID === toolId) ?? -1;
       if (index < 0) continue;
       const details = message.details!.slice();
       details[index] = { ...details[index], output: text, failed: event.tool_error === true };
-      const next = messages.slice();
+      const next = ownedMessages.slice();
       next[row] = { ...message, details };
       return next;
     }
-    return messages.slice();
+    return ownedMessages.slice();
   }
-  const last = messages[messages.length - 1];
+  const last = ownedMessages[ownedMessages.length - 1];
   const active = last?.role === "assistant" && last.clientRequest === requestID;
   // A turn starts with the existing user row. Do not invent an assistant
   // turn in an idle transcript when a late or unexpected event arrives.
-  if (!active && last?.role !== "user") return messages.slice();
+  if (!active && last?.role !== "user") return ownedMessages.slice();
   const current: LiveChatMessage = active ? last : { role: "assistant", text: "", streaming: true, clientRequest: requestID };
   const details = (current.details ?? []).slice();
   if (kind === "thinking") {
     const previous = details[details.length - 1];
     // Thinking arrives as append deltas. Adjacent chunks are one source
-    // activity; separated equal text stays separate, never global dedup.
-    if (previous?.kind === "thinking") details[details.length - 1] = { ...previous, text: previous.text + text };
-    else details.push({ kind: "thinking", title: "Thinking", text, failed: false });
+    // activity; explicit counted summaries remain their own resident records.
+    // Separated equal text stays separate, never global dedup.
+    if (previous?.kind === "thinking" && stepCount === undefined) details[details.length - 1] = { ...previous, text: previous.text + text };
+    else details.push({ kind: "thinking", title: "Thinking", text, failed: false,
+      ...(stepCount !== undefined ? { stepCount } : {}) });
   } else if (kind === "tool") {
     const detail = { kind: "tool", title: tool,
       text: typeof event.tool_input === "string" ? event.tool_input : "",
@@ -125,7 +141,7 @@ export function applyStreamingActivity(
     if (prior >= 0) details[prior] = { ...details[prior], ...detail };
     else details.push(detail);
   }
-  const next = messages.slice();
+  const next = ownedMessages.slice();
   const updated = { ...current, details };
   if (active) next[next.length - 1] = updated;
   else next.push(updated);

@@ -448,6 +448,7 @@ struct MobileTurnAccumulator: Equatable {
     var text = ""
     var details: [MobileChatDetail] = []
     var usage: MobileChatUsage?
+    var earlierSteps: Int?
     // A completed assistant message is a boundary; its text must survive the
     // next message. Deltas and their authoritative final still share one tail.
     private var completedPrefix = ""
@@ -459,6 +460,8 @@ struct MobileTurnAccumulator: Equatable {
 
     mutating func consume(_ event: ChatEvent) {
         if let value = event.provider, !value.isEmpty { provider = value }
+        // Supplied omission counts are totals, not increments on replay.
+        if let count = event.earlierSteps, count > 0 { earlierSteps = count }
         switch event.event {
         case "delta":
             let chunk = event.text ?? ""
@@ -480,13 +483,15 @@ struct MobileTurnAccumulator: Equatable {
             lastCompletedText = final
         case "thinking":
             let value = event.text ?? ""
-            guard !value.isEmpty else { return }
-            if details.last?.kind == .thinking {
+            let count = event.stepCount.flatMap { $0 > 0 ? $0 : nil }
+            guard !value.isEmpty || count != nil else { return }
+            if details.last?.kind == .thinking && count == nil {
                 details[details.count - 1].text += value
             } else {
                 details.append(.init(kind: .thinking, correlationID: nil,
                                      title: "Thinking", text: value,
-                                     output: nil, filePath: nil, failed: false))
+                                     output: nil, filePath: nil, failed: false,
+                                     stepCount: count))
             }
         case "tool":
             details.append(.init(kind: .tool, correlationID: event.toolId,

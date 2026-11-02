@@ -460,7 +460,8 @@ struct ChatSessionView: View {
                                     role: "assistant",
                                     text: streamText.isEmpty ? "Waiting for \(selectedProvider.label)…" : streamText,
                                     ts: nil, provider: streamTurn.provider,
-                                    details: streamTurn.details, usage: streamTurn.usage),
+                                    details: streamTurn.details, usage: streamTurn.usage,
+                                    earlierSteps: streamTurn.earlierSteps),
                                 fallbackProvider: provider)
                                 .id("streaming")
                         }
@@ -869,10 +870,11 @@ struct ChatSessionView: View {
     }
 
     private func finishAssistantTurn() {
-        if !streamText.isEmpty || !streamTurn.details.isEmpty {
+        if !streamText.isEmpty || !streamTurn.details.isEmpty || streamTurn.earlierSteps != nil {
             messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date(),
                                         provider: streamTurn.provider,
-                                        details: streamTurn.details, usage: streamTurn.usage))
+                                        details: streamTurn.details, usage: streamTurn.usage,
+                                        earlierSteps: streamTurn.earlierSteps))
         }
         streamText = ""
         streamTurn = MobileTurnAccumulator(provider: provider)
@@ -891,10 +893,11 @@ struct ChatSessionView: View {
         streamTask?.cancel()
         streamTask = nil
         pendingApproval = nil
-        if preservePartial && !streamText.isEmpty {
+        if preservePartial && (!streamText.isEmpty || !streamTurn.details.isEmpty || streamTurn.earlierSteps != nil) {
             messages.append(ChatMessage(role: "assistant", text: streamText, ts: Date(),
                                         provider: streamTurn.provider,
-                                        details: streamTurn.details, usage: streamTurn.usage))
+                                        details: streamTurn.details, usage: streamTurn.usage,
+                                        earlierSteps: streamTurn.earlierSteps))
         }
         streaming = false
         streamText = ""
