@@ -36,15 +36,19 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Msg is one persisted conversation turn.
 type Msg struct {
-	Role string `json:"role"`
-	Text string `json:"text"`
-	TS   string `json:"ts"`
+	Role              string                        `json:"role"`
+	Text              string                        `json:"text"`
+	TS                string                        `json:"ts"`
+	Details           []sessiongraph.ActivityDetail `json:"details,omitempty"`
+	EarlierSteps      int                           `json:"earlierSteps,omitempty"`
+	ActivityTruncated bool                          `json:"activityTruncated,omitempty"`
 }
 
 // ToolCall is a model-proposed operation. Arguments is the raw JSON object
@@ -140,8 +144,11 @@ func NewSessionID() string {
 
 // Append persists one turn (atomic line append via the store primitive).
 func Append(workingDir, id, role, text string) error {
-	line, err := json.Marshal(Msg{Role: role, Text: text,
-		TS: time.Now().UTC().Format(time.RFC3339)})
+	return appendMessage(workingDir, id, Msg{Role: role, Text: text, TS: time.Now().UTC().Format(time.RFC3339)})
+}
+
+func appendMessage(workingDir, id string, message Msg) error {
+	line, err := json.Marshal(message)
 	if err != nil {
 		return err
 	}
@@ -175,9 +182,16 @@ func readSessionFile(path, id string) (ListedSession, History, error) {
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		var m Msg
-		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Role == "" || strings.TrimSpace(m.Text) == "" {
+		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Role == "" || (strings.TrimSpace(m.Text) == "" && len(m.Details) == 0 && m.Role != "thinking") {
 			continue // torn trailing lines skip, per the jsonl doctrine
 		}
+		var activity sessiongraph.ActivityWindow
+		for _, detail := range m.Details {
+			activity.Add(detail)
+		}
+		m.Details = activity.Details
+		m.EarlierSteps = max(0, m.EarlierSteps) + activity.EarlierSteps
+		s.MessagesTruncated = s.MessagesTruncated || activity.Truncated || m.ActivityTruncated || m.EarlierSteps > 0
 		s.Messages++
 		if s.Title == "" && m.Role == "user" {
 			title := strings.Join(strings.Fields(m.Text), " ")
@@ -200,7 +214,7 @@ func readSessionFile(path, id string) (ListedSession, History, error) {
 	if err := sc.Err(); err != nil {
 		return ListedSession{}, History{}, err
 	}
-	h := History{Messages: tail, Truncated: s.Messages > historyReplayCap}
+	h := History{Messages: tail, Truncated: s.MessagesTruncated || s.Messages > historyReplayCap}
 	s.MessagesTruncated = h.Truncated
 	return s, h, nil
 }
@@ -399,7 +413,38 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 // RunTurnEvents is the watched phase-413 seam. It streams typed events to the
 // agents package while HandleTool performs the bidirectional permission wait.
 func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
-	emit := func(e Event) { e.Ts = nowRFC(); sink(e) }
+	var activity sessiongraph.ActivityWindow
+	continuingThought := false
+	emit := func(e Event) {
+		switch e.Event {
+		case "thinking":
+			if strings.TrimSpace(e.Text) != "" {
+				if continuingThought && len(activity.Details) > 0 {
+					index := len(activity.Details) - 1
+					text := activity.Details[index].Text + e.Text
+					// Bound one streamed reasoning record without counting chunks.
+					if runes := []rune(text); len(runes) > 8000 {
+						text = string(runes[:8000])
+						activity.Truncated = true
+					}
+					activity.Details[index].Text = text
+				} else {
+					activity.Add(sessiongraph.ActivityDetail{Kind: "thinking", Title: "Reasoning", Text: e.Text})
+				}
+				continuingThought = true
+			}
+		case "tool":
+			activity.Add(sessiongraph.ActivityDetail{Kind: "tool", CorrelationID: e.ToolID, Title: e.Tool, Text: e.ToolInput})
+			continuingThought = false
+		case "tool_result":
+			activity.ToolOutput(e.ToolID, e.Text, e.ToolError)
+			continuingThought = false
+		case "delta", "message":
+			continuingThought = false
+		}
+		e.Ts = nowRFC()
+		sink(e)
+	}
 	if opts.NoSession {
 		opts.NoPersist = true
 	}
@@ -660,7 +705,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 				return err
 			}
 		}
-		if err := Append(opts.WorkingDir, id, "assistant", answer); err != nil {
+		if err := appendMessage(opts.WorkingDir, id, Msg{Role: "assistant", Text: answer, TS: nowRFC(), Details: activity.Details, EarlierSteps: activity.EarlierSteps, ActivityTruncated: activity.Truncated}); err != nil {
 			return err
 		}
 	}

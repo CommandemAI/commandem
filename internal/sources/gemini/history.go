@@ -11,11 +11,17 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 const transcriptBytes = 16 * 1024 * 1024
 
-type HistoryMessage struct{ Role, Text string }
+type HistoryMessage struct {
+	Role, Text   string
+	Details      []sessiongraph.ActivityDetail
+	EarlierSteps int
+}
 type History struct {
 	Messages  []HistoryMessage
 	Truncated bool
@@ -31,9 +37,20 @@ type ListedSession struct {
 	Path              string `json:"path"`
 }
 type diskMessage struct {
-	ID      string          `json:"id"`
-	Type    string          `json:"type"`
-	Content json.RawMessage `json:"content"`
+	ID        string                                  `json:"id"`
+	Type      string                                  `json:"type"`
+	Content   json.RawMessage                         `json:"content"`
+	Thoughts  []struct{ Subject, Description string } `json:"thoughts"`
+	ToolCalls []struct {
+		ID, Name string
+		Args     json.RawMessage `json:"args"`
+		Result   []struct {
+			FunctionResponse struct {
+				ID, Name string
+				Response json.RawMessage
+			} `json:"functionResponse"`
+		} `json:"result"`
+	} `json:"toolCalls"`
 }
 type transcript struct {
 	ID          string
@@ -183,7 +200,7 @@ func displayMessage(m diskMessage) (HistoryMessage, bool) {
 	if role == "user" && isIgnoredGeminiUserContent(trimmed) {
 		return HistoryMessage{}, false
 	}
-	return HistoryMessage{role, text}, true
+	return HistoryMessage{Role: role, Text: text}, true
 }
 func transcriptPaths(workingDir string) ([]string, error) { return transcriptPathsAt("", workingDir) }
 
@@ -284,7 +301,47 @@ func ReadHistoryAt(profileHome, workingDir, id string) (History, error) {
 			return History{}, os.ErrNotExist
 		}
 		h := History{Truncated: t.Truncated}
+		var pending sessiongraph.ActivityWindow
+		flush := func(text string) {
+			h.Messages = append(h.Messages, HistoryMessage{Role: "assistant", Text: text, Details: pending.Details, EarlierSteps: pending.EarlierSteps})
+			h.Truncated = h.Truncated || pending.Truncated
+			pending = sessiongraph.ActivityWindow{}
+		}
 		for _, m := range t.Messages {
+			if m.Type == "gemini" || m.Type == "model" {
+				for _, thought := range m.Thoughts {
+					text := strings.TrimSpace(strings.Join([]string{thought.Subject, thought.Description}, "\n"))
+					pending.Add(sessiongraph.ActivityDetail{Kind: "thinking", Title: "Reasoning", Text: text})
+				}
+				for _, call := range m.ToolCalls {
+					pending.Add(sessiongraph.ActivityDetail{Kind: "tool", CorrelationID: call.ID, Title: call.Name, Text: string(call.Args)})
+					for _, result := range call.Result {
+						response := result.FunctionResponse
+						if response.ID != "" && response.ID != call.ID {
+							continue
+						}
+						if response.Name != "" && response.Name != call.Name {
+							continue
+						}
+						var output struct {
+							Output json.RawMessage `json:"output"`
+							Error  json.RawMessage `json:"error"`
+						}
+						if json.Unmarshal(response.Response, &output) != nil {
+							continue
+						}
+						value, failed := output.Output, false
+						if len(output.Error) > 0 && string(output.Error) != "null" {
+							value, failed = output.Error, true
+						}
+						var text string
+						if json.Unmarshal(value, &text) != nil {
+							text = string(value)
+						}
+						pending.ToolOutput(call.ID, text, failed)
+					}
+				}
+			}
 			d, ok := displayMessage(m)
 			if !ok {
 				continue
@@ -294,7 +351,17 @@ func ReadHistoryAt(profileHome, workingDir, id string) (History, error) {
 				d.Text = string(r[:8000]) + "\n[display truncated]"
 				h.Truncated = true
 			}
-			h.Messages = append(h.Messages, d)
+			if d.Role == "assistant" {
+				flush(d.Text)
+			} else {
+				if len(pending.Details) > 0 {
+					flush("")
+				}
+				h.Messages = append(h.Messages, d)
+			}
+		}
+		if len(pending.Details) > 0 {
+			flush("")
 		}
 		if len(h.Messages) > 120 {
 			h.Messages = h.Messages[len(h.Messages)-120:]

@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
@@ -408,7 +409,7 @@ func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request
 	}
 	page, hasMore, nextBefore := pageWebChatMessages(snapshot.Messages, before, limit)
 	displayTruncated := snapshot.Truncated
-	if provider == "codex" {
+	if provider == "codex" || provider == "gemini" || provider == "local" {
 		var detailTruncated bool
 		page, detailTruncated = foldCodexWebChatMessages(page)
 		displayTruncated = displayTruncated || detailTruncated
@@ -620,15 +621,28 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 		}
 		for _, m := range h.Messages {
 			if text, visible := visibleWebHistoryText(m.Role, m.Text); visible {
-				out = append(out, webChatMessage{Role: m.Role, Text: text})
+				out = append(out, webChatMessage{Role: m.Role, Text: text, Details: savedWebActivity(m.Details), EarlierSteps: m.EarlierSteps})
 			}
 		}
+		return webChatSnapshot{Messages: out, Truncated: h.Truncated}, nil
 	case "local":
 		h, err := localchat.ReadHistory(workingDir, id)
 		if err != nil {
 			return webChatSnapshot{}, err
 		}
+		var pending sessiongraph.ActivityWindow
+		flush := func() {
+			if len(pending.Details) > 0 {
+				out = append(out, webChatMessage{Role: "assistant", Details: savedWebActivity(pending.Details), EarlierSteps: pending.EarlierSteps})
+				h.Truncated = h.Truncated || pending.Truncated
+				pending = sessiongraph.ActivityWindow{}
+			}
+		}
 		for _, m := range h.Messages {
+			if m.Role == "thinking" {
+				pending.Add(sessiongraph.ActivityDetail{Kind: "thinking", Title: "Reasoning", Text: m.Text})
+				continue
+			}
 			text, visible := visibleWebHistoryText(m.Role, m.Text)
 			if !visible {
 				continue
@@ -637,12 +651,40 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 			if m.TS != "" {
 				ts, _ = time.Parse(time.RFC3339, m.TS)
 			}
-			out = append(out, webChatMessage{Role: m.Role, Text: text, TS: ts})
+			details, earlier := m.Details, m.EarlierSteps
+			if m.Role == "assistant" {
+				// New rows retain the true event order; their legacy thinking row
+				// remains for older replay clients but must not be counted twice.
+				if len(details) == 0 {
+					details, earlier = pending.Details, pending.EarlierSteps
+				}
+				h.Truncated = h.Truncated || pending.Truncated
+				pending = sessiongraph.ActivityWindow{}
+			} else {
+				flush()
+			}
+			out = append(out, webChatMessage{Role: m.Role, Text: text, TS: ts, Details: savedWebActivity(details), EarlierSteps: earlier})
 		}
+		flush()
+		return webChatSnapshot{Messages: out, Truncated: h.Truncated}, nil
 	default:
 		return webChatSnapshot{}, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
 	}
-	return webChatSnapshot{Messages: out}, nil
+}
+
+func savedWebActivity(details []sessiongraph.ActivityDetail) []webChatDetail {
+	if len(details) == 0 {
+		return nil
+	}
+	out := make([]webChatDetail, 0, len(details))
+	for _, detail := range details {
+		text, _ := secrets.Redact(detail.Text)
+		output, _ := secrets.Redact(detail.Output)
+		title, _ := secrets.Redact(detail.Title)
+		path, _ := secrets.Redact(detail.FilePath)
+		out = append(out, webChatDetail{Kind: detail.Kind, CorrelationID: detail.CorrelationID, Title: title, Text: text, Output: output, FilePath: path, Failed: detail.Failed, StepCount: detail.StepCount})
+	}
+	return out
 }
 
 type webChatProviderOption = contract.ChatProviderOption
