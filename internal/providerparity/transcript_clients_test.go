@@ -42,7 +42,7 @@ func TestTranscriptClientCoverageCannotBorrowMacDeclaration(t *testing.T) {
 		TranscriptMacOS:          TranscriptFixtureDeclared,
 		TranscriptIOS:            TranscriptFixtureDeclared,
 		TranscriptWeb:            TranscriptFixtureDeclared,
-		TranscriptWindowsPreview: TranscriptCoverageUnknown,
+		TranscriptWindowsPreview: TranscriptFixtureDeclared,
 	} {
 		got, err := ResolveTranscriptClientCoverage(TranscriptCondensing, "codex", client)
 		if err != nil || got.Status != want || got.RuntimeVerified {
@@ -148,9 +148,9 @@ func TestTranscriptClaudeReadableGroupingCoverageIsRouteScoped(t *testing.T) {
 		if entry.RuntimeVerified {
 			t.Fatalf("fixture metadata must not attest runtime: %s/%s", entry.Agent, entry.Client)
 		}
-		if entry.Agent == "codex" && (entry.Client == TranscriptMacOS || entry.Client == TranscriptIOS || entry.Client == TranscriptWeb) {
+		if entry.Agent == "codex" && (entry.Client == TranscriptMacOS || entry.Client == TranscriptIOS || entry.Client == TranscriptWeb || entry.Client == TranscriptWindowsPreview) {
 			if entry.Status != TranscriptFixtureDeclared || entry.CorpusCases != 16 || entry.CorpusSHA256 != corpusSHA {
-				t.Errorf("Codex's three existing declarations changed: %+v", entry)
+				t.Errorf("Codex's projection declarations changed: %+v", entry)
 			}
 			continue
 		}
@@ -212,7 +212,7 @@ func TestTranscriptCoverageCorpusAndEvidenceStayRepositoryScoped(t *testing.T) {
 		}
 		seen[scenario.ID] = true
 	}
-	for _, client := range []TranscriptClient{TranscriptMacOS, TranscriptIOS, TranscriptWeb} {
+	for _, client := range []TranscriptClient{TranscriptMacOS, TranscriptIOS, TranscriptWeb, TranscriptWindowsPreview} {
 		got, _ := ResolveTranscriptClientCoverage(TranscriptCondensing, "codex", client)
 		if got.CorpusSHA256 != hex.EncodeToString(digest[:]) || got.CorpusCases != 16 || got.CorpusCases != len(corpus.Cases) {
 			t.Fatalf("%s corpus declaration drifted: %+v", client, got)
