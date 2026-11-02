@@ -698,7 +698,26 @@ final class CommandemChat {
     // async — a completion landing after the view is gone must still
     // reach the right project's composer. Cleared on send. Owned here
     // so a staged image also survives a tab/project switch.
-    var pendingImages: [String] = []  // base64 PNG
+    // Keep the source-compatible array API; its explicit setter is also the
+    // writeback route for append/remove/inout and projected Binding setters.
+    // The UI draft owner stores the sole array and rotates lifetime on every
+    // replacement, including equal bytes; no writer maintains a second epoch.
+    @ObservationIgnored private let pendingImageDraft = ComposerAttachmentDraftState()
+    var pendingImages: [String] {
+        get { pendingImageDraft.images }
+        set { pendingImageDraft.replace(newValue) }
+    }
+    var pendingImagesMenuEpoch: UUID { pendingImageDraft.epoch }
+
+    /// Read only bounded in-memory ownership. Busy/recall activity does not
+    /// revoke the existing attachment-removal capability of this same draft.
+    func composerAttachmentScope(namespace: String) -> ComposerAttachmentScope {
+        .init(chatObject: ObjectIdentifier(self),
+              namespace: registryPreferenceKey.isEmpty ? namespace : registryPreferenceKey,
+              generation: generation, provider: lastStartArgs?.agent ?? registryAgent,
+              account: lastStartArgs?.account ?? "default",
+              project: lastStartArgs?.project ?? registryProject, session: sessionID)
+    }
 
     // Smart-replies: SHORT tap-to-send suggestions reacting to the agent's LAST
     // message (the analog of a messaging app's suggested responses). Populated

@@ -711,6 +711,25 @@ final class ChatTabBarView: NSStackView {
     func moveToOtherPane(_ id: Int) { onMoveToOtherPaneCallback?(id) }
     func moveAction(for id: Int, offset: Int) -> (() -> Void)? { moveActionCheck(id, offset) }
 
+    /// Capture the exact existing close owner, never the selected position or
+    /// a future callback after this bar is reused. The canonical callback still
+    /// owns last-tab fallback, busy confirmation and draft/file admission.
+    func closeAction(for chip: ChatTabChipView) -> (() -> Void)? {
+        let id = chip.item.id
+        guard chipView(for: id) === chip,
+              let current = items.first(where: { $0.id == id }), closableCheck(current),
+              let callback = onCloseCallback else { return nil }
+        let scope = paneKey
+        let generation = mountGeneration
+        return { [weak self, weak chip] in
+            guard let self, let chip, self.paneKey == scope,
+                  self.mountGeneration == generation, self.chipView(for: id) === chip,
+                  let current = self.items.first(where: { $0.id == id }),
+                  self.closableCheck(current) else { return }
+            callback(id)
+        }
+    }
+
     // MARK: drag / drop
 
     /// Where a drop AT `point` (bar-local coordinates) would land: after
@@ -1137,8 +1156,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         return image
     }
 
-    // MARK: context menu (Move Left / Move Right / Move to Other Pane --
-    // unchanged availability rule, `ChatTabStrip.moveAction`)
+    // MARK: context menu (existing move callbacks and conditional Close)
 
     override func menu(for event: NSEvent) -> NSMenu? {
         // cancelHover() both hides an already-visible card for THIS chip and
@@ -1160,7 +1178,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         }
         let actions = ChatTabContextMenu.actions(
             moveLeft: pendingMoveLeft, moveRight: pendingMoveRight,
-            moveToOtherPane: pendingMoveOther)
+            moveToOtherPane: pendingMoveOther, close: contextCloseAction(in: bar))
         guard !actions.isEmpty else {
             menuOpen = false
             return nil
@@ -1176,11 +1194,25 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             case .moveLeft: selector = #selector(moveLeftTapped)
             case .moveRight: selector = #selector(moveRightTapped)
             case .moveToOtherPane: selector = #selector(moveOtherTapped)
+            case .close:
+                // append keeps this menu's native validation policy. Each
+                // retained item owns its captured callback; a second menu/AX
+                // refresh cannot replace it through a shared pending slot.
+                ContextMenuPresentation.append([.action(action)], to: menu)
+                continue
             }
             let item = menu.addItem(withTitle: action.title, action: selector, keyEquivalent: "")
             item.target = self
         }
         return menu
+    }
+
+    private func contextCloseAction(in bar: ChatTabBarView) -> (() -> Void)? {
+        guard let close = bar.closeAction(for: self) else { return nil }
+        return { [weak self] in
+            self?.cancelHover()
+            close()
+        }
     }
 
     // NSMenuDelegate: the menu this chip vended is actually closing (dismissed,
@@ -1220,7 +1252,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         // callbacks captured when an already-open menu was constructed.
         let choices = ChatTabContextMenu.actions(
             moveLeft: left, moveRight: right,
-            moveToOtherPane: other)
+            moveToOtherPane: other, close: contextCloseAction(in: bar))
         let actions = choices.map { choice in
             NSAccessibilityCustomAction(name: choice.title) {
                 choice.perform()

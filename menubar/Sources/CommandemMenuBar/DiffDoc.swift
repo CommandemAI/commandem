@@ -23,6 +23,49 @@ enum DiffDoc {
 
     static let stageScheme = "commandem-hunk"
 
+    static let hunkContextAttribute = NSAttributedString.Key("commandem.diff.hunkContextTarget")
+    /// Rendered projection index plus captured direction; never raw patch data.
+    @objc(CommandemMenuBarDiffHunkContextTarget)
+    final class HunkContextTarget: NSObject, NSCopying, NSSecureCoding {
+        static var supportsSecureCoding: Bool { true }
+        let index: Int
+        let staged: Bool
+        init(index: Int, staged: Bool) { self.index = index; self.staged = staged; super.init() }
+        required init?(coder: NSCoder) {
+            guard coder.containsValue(forKey: "index"), coder.containsValue(forKey: "staged") else { return nil }
+            let value = coder.decodeInteger(forKey: "index")
+            guard value >= 0 else { return nil }
+            index = value
+            staged = coder.decodeBool(forKey: "staged")
+            super.init()
+        }
+        func encode(with coder: NSCoder) {
+            coder.encode(index, forKey: "index")
+            coder.encode(staged, forKey: "staged")
+        }
+        func copy(with zone: NSZone? = nil) -> Any { self }
+    }
+    enum HunkContextAction: String, ContextMenuActionID {
+        case stage, unstage, discard
+        var menuIdentifier: String { "diff.hunk." + rawValue }
+    }
+    @MainActor
+    static func hunkContextMenu(_ target: HunkContextTarget, available: Bool,
+                                perform: @escaping (HunkContextAction) -> Void) -> NSMenu {
+        let action: HunkContextAction = target.staged ? .unstage : .stage
+        let reason = available ? nil : "This rendered hunk is no longer available."
+        var entries: [ContextMenuEntry<HunkContextAction>] = [
+            .action(ContextMenuAction(id: action, title: target.staged ? "Unstage hunk" : "Stage hunk",
+                disabledReason: reason, action: { perform(action) }))
+        ]
+        if !target.staged {
+            // This selects the owner's existing confirmation, never discards eagerly.
+            entries.append(.action(ContextMenuAction(id: .discard, title: "Discard hunk…",
+                disabledReason: reason, action: { perform(.discard) })))
+        }
+        return ContextMenuPresentation.nativeMenu(entries)
+    }
+
     static func linkURL(action: String, index: Int) -> URL {
         URL(string: "\(stageScheme)://\(action)/\(index)")!
     }
@@ -60,6 +103,7 @@ enum DiffDoc {
                       linkable: Int) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, h) in hunks.enumerated() {
+            let contextStart = out.length
             // Header: file path + summary + action links.
             let head = NSMutableAttributedString()
             head.append(NSAttributedString(
@@ -91,6 +135,10 @@ enum DiffDoc {
                 out.append(NSAttributedString(
                     string: text + "\n",
                     attributes: [.font: bodyFont, .foregroundColor: lineColor(line)]))
+            }
+            if i < linkable {
+                out.addAttribute(hunkContextAttribute, value: HunkContextTarget(index: i, staged: staged),
+                                 range: NSRange(location: contextStart, length: out.length - contextStart))
             }
             out.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 4)]))
         }

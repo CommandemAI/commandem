@@ -215,9 +215,10 @@ struct InboxView: View {
                             InboxRow(item: it, focused: idx == highlight)
                                 .contentShape(Rectangle())
                                 .onTapGesture { highlight = idx }
-                            // Actions live on the FOCUSED row only -- discoverable
-                            // + keyboard-parity, and no eager per-row menu content
-                            // (the render doctrine: a Menu/contextMenu builds eagerly).
+                                .contextMenu { rowMenu(it, at: idx) }
+                            // Inline actions stay on the focused row for keyboard
+                            // parity; each row's secondary menu builds only the same
+                            // finite descriptors, with no query or focus mutation.
                             if idx == highlight {
                                 actionBar(it)
                             }
@@ -236,10 +237,15 @@ struct InboxView: View {
         }
     }
 
-    // Inline, keyboard and lazy menu entry points share the current focused
-    // item's descriptors. Nonfocused rows still construct no menu content.
+    // One canonical dispatch source; each entry point supplies only its UI
+    // currentness check. Focused controls retain their original focus policy.
     private func focusedActions(_ it: CommandemInbox.Item) -> [InboxFocusedAction] {
-        InboxFocusedActions.actions(kind: it.kind, isCurrent: { focusedItem == it }) { id in
+        itemActions(it, isCurrent: { focusedItem == it })
+    }
+
+    private func itemActions(_ it: CommandemInbox.Item,
+                             isCurrent: @escaping () -> Bool) -> [InboxFocusedAction] {
+        InboxFocusedActions.actions(kind: it.kind, isCurrent: isCurrent) { id in
             switch id {
             case .deny: deny(it)
             case .allow: allow(it)
@@ -253,6 +259,23 @@ struct InboxView: View {
 
     private func focusedMenuItems(_ it: CommandemInbox.Item) -> [DeferredMenu.Item] {
         ContextMenuPresentation.deferredItems(focusedActions(it).map { .action($0.action) })
+    }
+
+    private func rowMenu(_ it: CommandemInbox.Item, at capturedIndex: Int) -> some View {
+        // The index is an O(1) currentness receipt, NEVER the dispatch target.
+        // Reorder/removal/changed Item refuses a retained menu; its callbacks
+        // continue to carry only the original immutable Item through itemActions.
+        ForEach(itemActions(it, isCurrent: {
+            items.indices.contains(capturedIndex) && items[capturedIndex] == it
+        }), id: \.action.id) { descriptor in
+            Button(descriptor.action.title,
+                   role: descriptor.destructive ? .destructive : nil,
+                   action: descriptor.action.perform)
+                .disabled(!descriptor.action.isEnabled)
+                // Factory's focused-control wording is not a row-menu reason.
+                .help(descriptor.action.disabledReason == nil ? "" :
+                      "This inbox item is no longer current.")
+        }
     }
 
     private func actionBar(_ it: CommandemInbox.Item) -> some View {

@@ -1134,22 +1134,25 @@ struct FilesPaneView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(statusDesc != nil ? "\(node.name), \(statusDesc!)" : node.name)
-        .contextMenu {
-            ContextMenuItems(entries: FileContextMenu.entries(for: .files) { action in
-                switch action {
-                case .openInVSCode:
-                    openInVSCode(node)
-                case .revealInFinder:
-                    revealInFinder(node)
-                case .copyPath:
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(
-                        "\(workingDir)/\(node.relativePath)", forType: .string)
-                case .copyPathLine, .copyMatchText:
-                    break // Search-only operations are not emitted for file rows.
-                }
-            })
-        }
+        .contextMenu { fileContextMenu(node) }
+    }
+
+    // Tree and filtered rows share the same captured node/owner operations.
+    private func fileContextMenu(_ node: FileNode) -> some View {
+        ContextMenuItems(entries: FileContextMenu.entries(for: .files) { action in
+            switch action {
+            case .openInVSCode:
+                openInVSCode(node)
+            case .revealInFinder:
+                revealInFinder(node)
+            case .copyPath:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(
+                    "\(workingDir)/\(node.relativePath)", forType: .string)
+            case .copyPathLine, .copyMatchText:
+                break // Search-only operations are not emitted for file rows.
+            }
+        })
     }
 
     @ViewBuilder
@@ -1196,6 +1199,7 @@ struct FilesPaneView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(filteredStatusDesc != nil
                     ? "\(node.name), \(filteredStatusDesc!)" : node.name)
+                .contextMenu { fileContextMenu(node) }
             }
         }
     }

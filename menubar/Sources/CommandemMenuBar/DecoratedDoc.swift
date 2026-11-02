@@ -427,6 +427,8 @@ struct DecoratedDocInlineView: NSViewRepresentable {
     /// document has no per-item menu to offer (every existing call site
     /// before this feature).
     var contextMenuAttr: NSAttributedString.Key? = nil
+    /// Bounded presentation ownership; nil preserves ordinary document callers.
+    var contextMenuScope: AnyHashable? = nil
     var contextMenuItems: ((Any) -> [(title: String, action: () -> Void)])? = nil
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -435,12 +437,36 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         var onLink: ((URL) -> Bool)?
         var contextMenuAttr: NSAttributedString.Key?
         var contextMenuItems: ((Any) -> [(title: String, action: () -> Void)])?
-        // Retained for the handler's lifetime -- NSMenuItem.target is weak,
-        // so an unretained MenuHandler would fire into a deallocated object
-        // the moment the menu closure that created it returns. Cleared and
-        // rebuilt on every menu request; DeferredMenu's own Coordinator
-        // follows the identical "handlers.removeAll() then append" pattern.
         private var handlers: [DeferredMenu.MenuHandler] = []
+        private var menuRevision = UUID()
+        private var menuScope: AnyHashable?
+        private var menuDocument: NSAttributedString?
+        private var menuRetired = false
+
+        func configureContextMenu(document: NSAttributedString, scope: AnyHashable?,
+                                  attribute: NSAttributedString.Key?,
+                                  items: ((Any) -> [(title: String, action: () -> Void)])?) {
+            guard !menuRetired else { return }
+            // Keep one reference to the existing immutable document, never a
+            // content copy/hash. Ownership refresh precedes the layout early return.
+            if menuDocument !== document || menuScope != scope || contextMenuAttr != attribute {
+                menuRevision = UUID()
+            }
+            menuDocument = document
+            menuScope = scope
+            contextMenuAttr = attribute
+            contextMenuItems = items
+        }
+
+        func retireContextMenu() {
+            menuRetired = true
+            menuRevision = UUID()
+            menuScope = nil
+            menuDocument = nil
+            contextMenuAttr = nil
+            contextMenuItems = nil
+            handlers.removeAll()
+        }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL else { return false }
@@ -448,19 +474,29 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         }
 
         func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
-            guard let key = contextMenuAttr, let provider = contextMenuItems,
-                  charIndex < (view.textStorage?.length ?? 0),
+            guard !menuRetired, let key = contextMenuAttr, let provider = contextMenuItems,
+                  charIndex >= 0, charIndex < (view.textStorage?.length ?? 0),
                   let value = view.textStorage?.attribute(key, at: charIndex, effectiveRange: nil)
             else { return menu }
             let entries = provider(value)
             guard !entries.isEmpty else { return menu }
+            let revision = menuRevision
+            let scope = menuScope
             handlers.removeAll()
             if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
             for entry in entries.reversed() {
-                let h = DeferredMenu.MenuHandler(entry.action)
+                let h = DeferredMenu.MenuHandler { [weak self, weak view] in
+                    guard let self, let view, !self.menuRetired,
+                          self.menuRevision == revision, self.menuScope == scope,
+                          view.window != nil else { return }
+                    entry.action()
+                }
                 handlers.append(h)
                 let mi = NSMenuItem(title: entry.title, action: #selector(DeferredMenu.MenuHandler.fire),
                                     keyEquivalent: "")
+                // Preserve a real retained target after later requests or
+                // teardown. Its action-time guard, not weak-target loss, refuses.
+                mi.representedObject = h
                 mi.target = h
                 menu.insertItem(mi, at: 0)
             }
@@ -530,8 +566,8 @@ struct DecoratedDocInlineView: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         context.coordinator.onLink = onLink
-        context.coordinator.contextMenuAttr = contextMenuAttr
-        context.coordinator.contextMenuItems = contextMenuItems
+        context.coordinator.configureContextMenu(document: text, scope: contextMenuScope,
+                                                 attribute: contextMenuAttr, items: contextMenuItems)
         // IDENTITY, not a content hash.
         //
         // This was `text.string.hashValue ^ text.length`, which materialises
@@ -551,6 +587,10 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         context.coordinator.key = key
         context.coordinator.heights = [:]
         tv.textStorage?.setAttributedString(text)
+    }
+
+    static func dismantleNSView(_ tv: NSTextView, coordinator: Coordinator) {
+        coordinator.retireContextMenu()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,

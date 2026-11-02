@@ -30,19 +30,24 @@ final class ChatTabContextMenuTests: XCTestCase {
                   moveAction: { _, offset in offset == -1 ? left : right })
     }
 
-    func testFactoryConstructionIsInertAndKeepsOnlyTheExistingFiniteMoveSet() {
+    func testFactoryConstructionIsInertAndKeepsOnlyTheExistingFiniteMoveSet() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         var calls: [String] = []
         let choices = ChatTabContextMenu.actions(moveLeft: { calls.append("left") },
-            moveRight: { calls.append("right") }, moveToOtherPane: { calls.append("other") })
+            moveRight: { calls.append("right") }, moveToOtherPane: { calls.append("other") },
+            close: { calls.append("close") })
         XCTAssertEqual(calls, [], "construction must not perform any canonical operation")
-        XCTAssertEqual(choices.map(\.id), [.moveLeft, .moveRight, .moveToOtherPane])
-        XCTAssertEqual(choices.map(\.title), ["Move Left", "Move Right", "Move to Other Pane"])
+        XCTAssertEqual(choices.map(\.id), [.moveLeft, .moveRight, .moveToOtherPane, .close])
+        XCTAssertEqual(choices.map(\.title), ["Move Left", "Move Right", "Move to Other Pane", "Close"])
         XCTAssertEqual(Set(ChatTabContextMenu.Action.allCases), Set(choices.map(\.id)))
         choices.forEach { $0.perform() }
-        XCTAssertEqual(calls, ["left", "right", "other"], "positive control proves dispatch is observable")
+        XCTAssertEqual(calls, ["left", "right", "other", "close"], "positive control proves dispatch is observable")
     }
 
     func testAbsentAndDisabledCallbacksCannotActButTheEnabledOppositeCan() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         var count = 0
         let absent = ChatTabContextMenu.actions(moveLeft: nil, moveRight: nil, moveToOtherPane: nil,
             disabledReasons: [.moveLeft: "Synthetic unavailable owner"])
@@ -61,6 +66,8 @@ final class ChatTabContextMenuTests: XCTestCase {
     }
 
     func testEqualLabelDescriptorsRetainDistinctSuppliedTargets() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         var calls: [String] = []
         let first = try XCTUnwrap(ChatTabContextMenu.actions(moveLeft: { calls.append("owner-one:17") },
             moveRight: nil, moveToOtherPane: nil).first)
@@ -74,6 +81,8 @@ final class ChatTabContextMenuTests: XCTestCase {
     }
 
     func testNativeMenuAndAXShareTitlesWithoutChangingNativeTargetsOrValidation() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         let bar = ChatTabBarView()
         var calls: [String] = []
         apply(bar, id: 17, left: { calls.append("left") }, right: { calls.append("right") },
@@ -97,6 +106,8 @@ final class ChatTabContextMenuTests: XCTestCase {
     }
 
     func testTwoRealNativeOwnersWithEqualLabelsKeepTheirExactTargets() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         let first = ChatTabBarView(), second = ChatTabBarView()
         var calls: [String] = []
         apply(first, id: 17, left: { calls.append("one:17") }, right: nil, other: nil)
@@ -113,6 +124,8 @@ final class ChatTabContextMenuTests: XCTestCase {
     }
 
     func testNoCanonicalMoveMeansNoMenuOrAXEvenForBusyUnclosableTab() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         let bar = ChatTabBarView()
         var calls = 0
         apply(bar, id: 17, busy: true, left: nil, right: nil, other: nil,
@@ -124,6 +137,8 @@ final class ChatTabContextMenuTests: XCTestCase {
     }
 
     func testAXRefreshDoesNotReplacePendingCallbacksOfAnAlreadyOpenNativeMenu() throws {
+        let isolation = try ChatTabMenuTestIsolation()
+        defer { isolation.restore() }
         let bar = ChatTabBarView()
         var calls: [String] = []
         apply(bar, id: 17, left: { calls.append("native-open-owner") }, right: nil, other: nil)

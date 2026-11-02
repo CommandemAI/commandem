@@ -122,7 +122,7 @@ final class SurfaceContextMenuTests: XCTestCase {
         XCTAssertEqual(entries.count, 4)
         guard case .separator = entries[1] else { return XCTFail("resume remains separated from copy actions") }
         XCTAssertEqual(actions.map(\.id), expected)
-        XCTAssertEqual(actions.map(\.title), ["Resume in Chat", "Copy Session ID", "Copy as JSON"])
+        XCTAssertEqual(actions.map(\.title), ["Resume in Chat", "Copy Session ID", "Copy Summary as JSON"])
         XCTAssertEqual(SessionContextMenu.Action.allCases, expected,
                        "no full-session export, session delete, transcript copy or unsupported other-pane operation")
         let menu = ContextMenuPresentation.nativeMenu(entries)

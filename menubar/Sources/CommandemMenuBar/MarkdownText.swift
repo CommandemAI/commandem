@@ -522,6 +522,46 @@ struct MarkdownText: View {
         @State private var copied = false
         @State private var copyFailed = false
         @State private var expanded = false
+        @State private var codeMenuLifetime = CodeContextMenu.Lifetime()
+        #if DEBUG
+        private var codeMenuTestContext: CodeContextMenu.TestContext?
+        #endif
+
+        init(code: String, language: String?) {
+            self.code = code
+            self.language = language
+        }
+
+        #if DEBUG
+        static func testing(code: String, language: String?,
+                            context: CodeContextMenu.TestContext) -> Self {
+            var view = Self(code: code, language: language)
+            view.codeMenuTestContext = context
+            return view
+        }
+        #endif
+
+        private func codeMenuMount(_ registration: CodeContextMenu.Registration) -> CodeContextMenu.Mount {
+            var mount = CodeContextMenu.Mount(lifetime: codeMenuLifetime, registration: registration)
+            #if DEBUG
+            mount.probe = codeMenuTestContext?.probe
+            mount.builderProbe = codeMenuTestContext?.builderProbe
+            mount.observation = .init(copied: copied, copyFailed: copyFailed, expanded: expanded)
+            #endif
+            return mount
+        }
+
+        private func codeMenu(_ origin: String, registration: CodeContextMenu.Registration) -> AnyView {
+            let entries = codeMenuLifetime.entries(for: registration)
+            #if DEBUG
+            codeMenuTestContext?.builderProbe?.recordBuilder(origin: origin, entries: entries,
+                                                             lifetime: codeMenuLifetime,
+                                                             intendedRegistration: registration)
+            #endif
+            return AnyView(ContextMenuItems(entries: entries))
+        }
+
+        private func expandCode() { expanded = true }
 
         private var lineCount: Int { code.split(separator: "\n", omittingEmptySubsequences: false).count }
 
@@ -536,7 +576,7 @@ struct MarkdownText: View {
         // sibling its HStack + spacer + two buttons re-measured on every
         // candidate width of the ancestor fan-out; overlaid over a reserved
         // strip it is measured once against the block's chosen size.
-        private var headerBar: some View {
+        private func headerBar(_ registration: CodeContextMenu.Registration) -> some View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text((language ?? "code").uppercased())
@@ -545,7 +585,7 @@ struct MarkdownText: View {
                         .kerning(0.6)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Button { expanded = true } label: {
+                    Button { expandCode() } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -567,21 +607,29 @@ struct MarkdownText: View {
                 .background(Color.white.opacity(0.05))
                 Divider().opacity(0.4)
             }
+            .contextMenu { codeMenu("header", registration: registration) }
         }
 
         var body: some View {
-            Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
+            let registration = CodeContextMenu.Registration(copy: copyCode, expand: expandCode)
+            #if DEBUG
+            if let context = codeMenuTestContext, context.probe.collectBodyInputDiagnostics {
+                registration.bodyInputFingerprint = CodeContextMenu.BodyInputFingerprint.boundedSynthetic(code)
+            }
+            #endif
+            return Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
                 // Room for the header's chrome even when the code is a short
                 // one-liner (the overlay cannot widen the block).
                 .frame(minWidth: 170, alignment: .leading)
                 .padding(.top, Self.headerHeight)
                 .themedSurface(.inset, fallback: Color.black.opacity(0.20),
                                in: RoundedRectangle(cornerRadius: Radius.sm))
-                .overlay(alignment: .top) { headerBar }
+                .overlay(alignment: .top) { headerBar(registration) }
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.sm)
                     .strokeBorder(.secondary.opacity(0.15))
             )
+            .background(codeMenuMount(registration).frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true))
             .sheet(isPresented: $expanded) {
                 VStack(spacing: 0) {
                     HStack {
@@ -595,6 +643,7 @@ struct MarkdownText: View {
                         Button("Done") { expanded = false }.keyboardShortcut(.cancelAction)
                     }
                     .padding(10)
+                    .contextMenu { codeMenu("sheetToolbar", registration: registration) }
                     Divider()
                     ScrollView([.horizontal, .vertical]) {
                         Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
@@ -605,10 +654,16 @@ struct MarkdownText: View {
         }
 
         private func copyCode() {
-            NSPasteboard.general.clearContents()
+            let board: NSPasteboard
+            #if DEBUG
+            board = codeMenuTestContext?.pasteboard ?? .general
+            #else
+            board = .general
+            #endif
+            board.clearContents()
             // setString returns false when the write fails -- honor it so the
             // control shows an error mark instead of a checkmark it didn't earn.
-            let ok = NSPasteboard.general.setString(code, forType: .string)
+            let ok = board.setString(code, forType: .string)
             copied = ok
             copyFailed = !ok
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

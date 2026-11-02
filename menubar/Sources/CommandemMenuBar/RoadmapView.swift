@@ -36,6 +36,38 @@ struct RoadmapLoadFence: Equatable {
     }
 }
 
+/// Existing Comments action presentation. Targets are already admitted by the
+/// canonical target builders; no ordinal lookup or thread read happens here.
+enum RoadmapCommentsContextMenu {
+    enum Action: String, ContextMenuActionID {
+        case comments
+        var menuIdentifier: String { "roadmap.context." + rawValue }
+    }
+
+    struct Scope: Hashable {
+        let project: String
+        let kind: LocalCommentTarget.Kind
+    }
+
+    static func entries(target: LocalCommentTarget?, open: @escaping (LocalCommentTarget) -> Void)
+        -> [ContextMenuEntry<Action>] {
+        guard let target else { return [] }
+        return [.action(ContextMenuAction(id: .comments, title: ConversationLanguage.comments) {
+            open(target)
+        })]
+    }
+
+    /// Adapt the shared descriptor to the existing native document provider.
+    /// Its carrier owns native lifetime checks; the supplied callback is canonical.
+    static func items(target: LocalCommentTarget?, open: @escaping (LocalCommentTarget) -> Void)
+        -> [(title: String, action: () -> Void)] {
+        entries(target: target, open: open).compactMap { entry in
+            guard case .action(let action) = entry else { return nil }
+            return (action.title, action.perform)
+        }
+    }
+}
+
 // RoadmapView is the per-project roadmap: an ordered, editable list of missions
 // (the managed [[mission]] block in the project's commandem.toml), an engineering-
 // health strip (the opinionated best-practices surface: tests / lint / pre-commit
@@ -2087,12 +2119,17 @@ struct RoadmapView: View {
                     return true
                 },
                 contextMenuAttr: DocDecor.itemIndexAttr,
+                contextMenuScope: RoadmapCommentsContextMenu.Scope(project: project, kind: .campaign),
                 contextMenuItems: { value in
                     // docs/design-roadmap-pin-sort.md (coordinator review):
                     // the discovery path for Pin on an unpinned campaign.
-                    guard let mi = value as? Int, mi < campaigns.count else { return [] }
+                    guard let mi = value as? Int, campaigns.indices.contains(mi) else { return [] }
                     let pinned = campaigns[mi].pinned ?? false
-                    return [(pinned ? "Unpin" : "Pin", { Task { await togglePinCampaign(mi) } })]
+                    let comments = RoadmapCommentsContextMenu.items(target: campaignCommentTarget(mi)) { target in
+                        guard loadedProject == target.project, loadFence.activeProject == target.project else { return }
+                        openLocalComments(target)
+                    }
+                    return comments + [(pinned ? "Unpin" : "Pin", { Task { await togglePinCampaign(mi) } })]
                 })
             if let del = pendingDeleteCampaign, del < campaigns.count {
                 HStack(spacing: Space.sm) {
@@ -3529,14 +3566,19 @@ struct RoadmapView: View {
                 return true
             },
             contextMenuAttr: DocDecor.itemIndexAttr,
+            contextMenuScope: RoadmapCommentsContextMenu.Scope(project: project, kind: .mission),
             contextMenuItems: { value in
                 // docs/design-roadmap-pin-sort.md (coordinator review): the
                 // discovery path for Pin on an UNPINNED mission, which shows
                 // no always-visible glyph by design -- right-click anywhere
                 // in the card.
-                guard let idx = value as? Int, idx < missions.count else { return [] }
+                guard let idx = value as? Int, missions.indices.contains(idx) else { return [] }
                 let pinned = missions[idx].pinned ?? false
-                return [(pinned ? "Unpin" : "Pin", { Task { await togglePinMission(idx) } })]
+                let comments = RoadmapCommentsContextMenu.items(target: missionCommentTarget(idx)) { target in
+                    guard loadedProject == target.project, loadFence.activeProject == target.project else { return }
+                    openLocalComments(target)
+                }
+                return comments + [(pinned ? "Unpin" : "Pin", { Task { await togglePinMission(idx) } })]
             })
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -3758,7 +3800,7 @@ struct RoadmapView: View {
             }
             if let target = missionCommentTarget(idx) {
                 LocalCommentButton(count: localCommentCounts[target], targetLabel: target.title) {
-                    localCommentTarget = target
+                    openLocalComments(target)
                 }
             }
             supportsChip(idx)
@@ -4216,11 +4258,15 @@ struct RoadmapView: View {
                                   title: missions[index].title)
     }
 
+    private func openLocalComments(_ target: LocalCommentTarget?) {
+        localCommentTarget = target
+    }
+
     private func openLocalComments(kind: LocalCommentTarget.Kind, index: Int) {
         switch kind {
-        case .project: localCommentTarget = projectCommentTarget
-        case .campaign: localCommentTarget = campaignCommentTarget(index)
-        case .mission: localCommentTarget = missionCommentTarget(index)
+        case .project: openLocalComments(projectCommentTarget)
+        case .campaign: openLocalComments(campaignCommentTarget(index))
+        case .mission: openLocalComments(missionCommentTarget(index))
         }
     }
 
