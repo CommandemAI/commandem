@@ -60,6 +60,113 @@ func TestTranscriptClientCoverageCannotBorrowMacDeclaration(t *testing.T) {
 	}
 }
 
+func TestTranscriptClaudeReadableGroupingCoverageIsRouteScoped(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "contract", "fixtures", "transcript_presentation", "v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(data)
+	const corpusSHA = "d9070db232ec40a6d474277eb276383fd94a3cdf9122798aa6790f0c84e49e8d"
+	if hex.EncodeToString(digest[:]) != corpusSHA {
+		t.Fatal("the existing shared corpus must remain unchanged")
+	}
+	var corpus struct {
+		Cases []struct {
+			ID       string `json:"id"`
+			Messages []struct {
+				Details []struct{ Kind, Text string }
+			} `json:"messages"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &corpus); err != nil {
+		t.Fatal(err)
+	}
+	wantCases := map[string][2]int{
+		"real_http_17_detail_kind_sequence": {17, 7},
+		"real_http_29_detail_kind_sequence": {29, 12},
+	}
+	matched := 0
+	for _, scenario := range corpus.Cases {
+		want, selected := wantCases[scenario.ID]
+		if !selected {
+			continue
+		}
+		if len(scenario.Messages) != 1 || len(scenario.Messages[0].Details) != want[0] {
+			t.Fatalf("readable route fixture %s changed its message/detail shape", scenario.ID)
+		}
+		tools, thinking := 0, 0
+		for _, detail := range scenario.Messages[0].Details {
+			switch detail.Kind {
+			case "tool":
+				tools++
+			case "thinking":
+				if strings.TrimSpace(detail.Text) == "" {
+					t.Fatal("readable Claude coverage must not borrow empty-reasoning semantics")
+				}
+				thinking++
+			default:
+				t.Fatalf("undeclared readable detail kind %q", detail.Kind)
+			}
+		}
+		if tools != want[1] || thinking != want[0]-want[1] {
+			t.Fatalf("readable fixture %s tool/thinking counts changed", scenario.ID)
+		}
+		matched++
+	}
+	if matched != 2 {
+		t.Fatal("both existing readable 17/29 mapped cases must be delivered")
+	}
+	for client, consumer := range map[TranscriptClient]string{
+		TranscriptIOS: "ios/Tests/CommandemAPITests.swift",
+		TranscriptWeb: "web/src/components/ChatMessageBubble.test.tsx",
+	} {
+		got, err := ResolveTranscriptClientCoverage(TranscriptCondensing, "claude", client)
+		if err != nil || got.Status != TranscriptFixtureDeclared || got.CorpusCases != 2 || got.CorpusSHA256 != corpusSHA || got.RuntimeVerified {
+			t.Errorf("claude/%s must declare only the two already-fine readable mapped grouping cases, without runtime attestation: %+v, %v", client, got, err)
+		}
+		for _, required := range []string{"contract/fixtures/transcript_presentation/v1.json", "cmd/commandem/web_chat_claude_shared_route_test.go", consumer} {
+			found := false
+			for _, evidence := range got.Evidence {
+				found = found || evidence == required
+			}
+			if !found {
+				t.Errorf("claude/%s lacks repository-scoped route/consumer evidence %s", client, required)
+			}
+		}
+		limits := strings.ToLower(strings.ReplaceAll(strings.Join(got.Limitations, " "), "-", " "))
+		for _, required := range []string{"narration", "live provider", "empty", "encryption"} {
+			if !strings.Contains(limits, required) {
+				t.Errorf("claude/%s must disclose its %s coverage boundary", client, required)
+			}
+		}
+	}
+	entries := TranscriptClientCoverageMatrix()
+	if len(entries) != 42 {
+		t.Fatalf("coverage universe changed: %d cells", len(entries))
+	}
+	for _, entry := range entries {
+		if entry.RuntimeVerified {
+			t.Fatalf("fixture metadata must not attest runtime: %s/%s", entry.Agent, entry.Client)
+		}
+		if entry.Agent == "codex" && (entry.Client == TranscriptMacOS || entry.Client == TranscriptIOS || entry.Client == TranscriptWeb) {
+			if entry.Status != TranscriptFixtureDeclared || entry.CorpusCases != 16 || entry.CorpusSHA256 != corpusSHA {
+				t.Errorf("Codex's three existing declarations changed: %+v", entry)
+			}
+			continue
+		}
+		if entry.Agent == "claude" && (entry.Client == TranscriptIOS || entry.Client == TranscriptWeb) {
+			continue
+		}
+		want := TranscriptCoverageUnknown
+		if entry.Client == TranscriptAndroid || entry.Client == TranscriptSessionsCLI || entry.Client == TranscriptTUI {
+			want = TranscriptNotApplicable
+		}
+		if entry.Status != want || entry.CorpusCases != 0 {
+			t.Errorf("unverified or text-only cell borrowed readable Claude coverage: %+v", entry)
+		}
+	}
+}
+
 func TestTranscriptClientsWithoutStepRendererAreExplicitlyNotApplicable(t *testing.T) {
 	for _, client := range []TranscriptClient{TranscriptAndroid, TranscriptSessionsCLI, TranscriptTUI} {
 		for _, agent := range []string{"claude", "codex", "gemini", "local", "antigravity", "grok"} {
