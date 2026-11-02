@@ -54,18 +54,20 @@ The phone closure instrument's R1 remains **INSTRUMENT_INVALID**. It assumed a d
 
 ## Exact declaration scope
 
-`internal/providerparity/transcript_clients.go` is a source-only sidecar. The table below records the three independently scoped Codex cells as **fixture declared** for the current 16-case count/omission contract. These finite synthetic proofs do not promote other agents or clients by association. These declarations do not certify owner data, live provider behavior, encryption or provenance. All 42 cells retain `RuntimeVerified = false`.
+`internal/providerparity/transcript_clients.go` is a source-only sidecar. The table below records four independently scoped Codex projection test harnesses as **fixture declared** for the current 16-case count/omission contract; Windows is managed-only. These finite synthetic proofs do not promote other agents or clients by association. These declarations do not certify owner data, live provider behavior, encryption or provenance. All 42 cells retain `RuntimeVerified = false`.
 
 D = fixture declared; U = unknown; N/A = no current detail-step renderer.
 
 | Agent | macOS | iOS | Web | Windows preview | Android | Sessions CLI | TUI |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Claude | U | U | U | U | N/A | N/A | N/A |
-| Codex | D | D | D | U | N/A | N/A | N/A |
+| Codex | D | D | D | D | N/A | N/A | N/A |
 | Gemini | U | U | U | U | N/A | N/A | N/A |
 | Local | U | U | U | U | N/A | N/A | N/A |
 | Antigravity | U | U | U | U | N/A | N/A | N/A |
 | Grok | U | U | U | U | N/A | N/A | N/A |
+
+Windows **D** records portable managed projection evidence only: **46 tests**, including the unchanged shared 16-case corpus, run under .NET 10 on macOS. The WinUI view is source-wired to that projection but was not compiled or mounted by this driver. Windows .NET 9 ARM64/x64 build, UI, interaction, Credential Locker, live stream adapter and provider canaries remain **UNVERIFIED**. Earlier Windows native acceptance belongs to its earlier unit, not this grouping increment.
 
 N/A describes the existing text/status surface, not general agent support. Unknown clients/agents cannot borrow the Mac declaration. Gemini ACP is a transport distinction, not a seventh agent; Antigravity/Grok membership establishes no live canary.
 
