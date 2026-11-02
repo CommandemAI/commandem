@@ -16,6 +16,7 @@ internal sealed class ChatReplyView : UserControl
     private readonly StackPanel content = new() { Spacing = 8 };
     private readonly RichTextBlock body = new() { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
     private readonly Button expand = new() { Content = "Show full message" };
+    private readonly TextBlock omission = new() { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
     private readonly StackPanel details = new() { Spacing = 6 };
     private readonly StackPanel choices = new() { Spacing = 5 };
     private readonly List<(DependencyObject Element, string Suffix)> identifiers = [];
@@ -36,6 +37,7 @@ internal sealed class ChatReplyView : UserControl
         expand.Click += (_, _) => { expanded = true; RenderBody(); };
         content.Children.Add(body);
         content.Children.Add(expand);
+        content.Children.Add(omission);
         content.Children.Add(details);
         content.Children.Add(choices);
         Content = content;
@@ -139,26 +141,49 @@ internal sealed class ChatReplyView : UserControl
     private void RenderDetails()
     {
         details.Children.Clear();
-        for (int detailIndex = 0; detailIndex < renderedDetails.Length; detailIndex++)
+        omission.Text = rendered?.EarlierStepsNotice ?? "";
+        omission.Visibility = omission.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Identify(omission, "EarlierSteps");
+        if (rendered is null) return;
+        int groupIndex = 0;
+        foreach (var group in rendered.ActivityGroups)
         {
-            var detail = renderedDetails[detailIndex];
-            string title = string.IsNullOrWhiteSpace(detail.Title) ? detail.Kind == "thinking" ? "Thinking" : "Tool call" : detail.Title;
+            string suffix = "Activity" + groupIndex++;
             var text = new StackPanel { Spacing = 6 };
-            if (detail.Failed) text.Children.Add(Literal("Failed", "Detail" + detailIndex + "Failure"));
-            if (!string.IsNullOrEmpty(detail.Text)) text.Children.Add(Literal(detail.Text, "Detail" + detailIndex + "Text"));
-            if (!string.IsNullOrEmpty(detail.Output)) text.Children.Add(Literal(detail.Output, "Detail" + detailIndex + "Output"));
-            if (!string.IsNullOrEmpty(detail.FilePath)) text.Children.Add(Literal(detail.FilePath, "Detail" + detailIndex + "Path"));
+            if (group.Kind == "reasoning" && group.AllEmpty)
+                text.Children.Add(Literal(group.Label + ". Reasoning text unavailable.", suffix));
+            for (int member = 0; member < group.Details.Count; member++)
+            {
+                var detail = group.Details[member];
+                string detailID = "Detail" + group.SourceIndexes[member];
+                if (group.Kind == "tools") text.Children.Add(Literal(DetailTitle(detail), detailID + "Title"));
+                if (detail.Failed) text.Children.Add(Literal("Failed", detailID + "Failure"));
+                if (!string.IsNullOrEmpty(detail.Text)) text.Children.Add(Literal(detail.Text, detailID + "Text"));
+                if (!string.IsNullOrEmpty(detail.Output)) text.Children.Add(Literal(detail.Output, detailID + "Output"));
+                if (!string.IsNullOrEmpty(detail.FilePath)) text.Children.Add(Literal(detail.FilePath, detailID + "Path"));
+            }
+            // A single readable reasoning record stays visible without a tap.
+            if (group.Kind == "reasoning" && !group.Expandable)
+            {
+                details.Children.Add(text);
+                continue;
+            }
+            string title = group.Kind is "tools" or "reasoning" ? group.Label
+                : DetailTitle(group.Details[0]) + (group.Details[0].Failed ? " (failed)" : "");
             var detailView = new Expander
             {
-                Header = title + (detail.Failed ? " (failed)" : ""), Content = text,
+                Header = title, Content = text,
                 IsExpanded = false, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            Identify(detailView, "Detail" + detailIndex);
+            Identify(detailView, suffix);
             details.Children.Add(detailView);
         }
         details.Visibility = renderedDetails.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private static string DetailTitle(ChatDetail detail) => !string.IsNullOrWhiteSpace(detail.Title) ? detail.Title
+        : detail.Kind == "thinking" ? "Reasoning" : detail.Kind == "tool" ? "Tool call" : "Activity";
 
     private void RenderChoices()
     {
