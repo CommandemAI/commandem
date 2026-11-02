@@ -25780,6 +25780,7 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.task]]
     id = "t-a73bec1a"
     title = "Apply shared grouping to Windows native preview and disclose runtime validation availability"
+    done = true
 
   [[mission.task]]
     id = "t-37468165"
@@ -25802,6 +25803,10 @@ at = "2026-11-02T09:36:33.867064+00:00"
     id = "t-b0ee9e78"
     title = "Make canonical CLI install selection include embedded web/dist changes, with opposed no-install controls"
     done = false
+
+  [[mission.task]]
+    id = "t-9ed931f7"
+    title = "Validate released Windows preview in the existing SSH VM: exact-source build/tests and bounded runtime capture; do not install missing tools"
 
   [[mission.comment]]
     text = "2026-11-01 private Codex checkpoint: shared14-case corpus frozen; fresh macOS reference method PASS, iOS unchanged zero-tap readable singleton PASS with synthetic simulator capture, web183 tests/typecheck/assets PASS and 320px grouped capture reviewed. Earlier semantic REDs and invalid recorder control retained; corrected signal-request control discriminates even when Chrome exits0. Larger17/29 iOS mounted cohort is running; no full qualification, land or live-provider/owner-phone certification. REG docs and attribution deliveries remain separate."
@@ -25851,7 +25856,6 @@ at = "2026-11-02T09:36:33.867064+00:00"
     text = "2026-11-02 live-count propagation DELIVERED at 09fa326a72e4399bd3a1affdb614331c2bc6a055: all10 private gates0; canonical noinstallland0 followed by ONE standard primary nativeCLIinstall0/9.197s and verify-install0/3.293s; ONE ordinary immutablepushGit0/fullGohookPASS, tested=pushed=freshremoteQ. SAME actual-push review2e7f74ac; FINAL live-count-final-push-prep-r1/FINAL.json ef6f016b. App78/currentowner preserved/no relaunch; real-provider live-count emission and phone runtime remain unverified. Canonical web/dist selector omission is tracked separately OPEN t-b0ee9e78; Mission remains now for pending clients."
     at = "2026-11-02T21:46:27Z"
 
-
   [[mission.comment]]
     text = "Gemini/local saved activity PRIVATE source checkpoint on cd32: synthetic saved REST Gemini/local and successful local fake tool-loop persistence convicted missing activity (2 expected failing roots plus 2 plain healthy passes). Source treatment reads Gemini stored thoughts/toolCalls, maps legacy local thinking into assistant details, and saves optional local activity only after successful turns. Shared newest120 content window plus separate unreadable counter and existing HTTP32/160 cap preserve call/output identity and honest omissions. Matching8roots/12executions PASS; nearby Gemini/local packages47roots/129executions PASS; exact web/shared-window and old Codex/generic cap9roots/13executions PASS. No real provider/local-session canary, shared corpus/contract changes, full gates, commit qualification, land or install; older local tools were never persisted and remain unavailable. Evidence gemini-local-saved-activity-r1. Tasks remain pending; separate mis-scoped formatting write attempt retained, primary bytes equal HEAD but original mtime unknown."
     at = "2026-11-02T13:03:45Z"
@@ -25859,6 +25863,15 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "Private Gemini/local follow-through: SAME source review found two leads in f1d. Actual fake local stream/persist/read/REST convicted both: separator chunks saved/served onetwo instead of one two;45calls wrote4323756bytes against unchanged4MiB scanner, causing token-too-long/list omission/REST404. Preserve these own regressions and prior fixture invalid/healthy arms. Corrective source preserves real whitespace within meaningful reasoning, admits actual serialized rows plus newline under same4MiB by dropping oldest whole activity with exact EarlierSteps/ActivityTruncated, and returns a typed content-free size refusal before writing an oversized body. Matching6roots/8executions PASS, actual4131611byte row readable/REST200 with45calls accounted; whitespace-only no invented step, refusal no stored-byte change. Nearby Gemini/local49roots/131executions and exact web/window/Codex-cap9roots/13executions PASS. Private unqualified; tasks remain pending, real-provider canaries/full gates/delivery unrun. Evidence gemini-local-saved-activity-r1/post-review-source-leads-r1."
     at = "2026-11-02T13:27:30Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 Windows preview grouping DELIVERED at 6d7458af1a5042141e5540651a37e756c072512c: portable shared16 projection/46 managed tests, parity16, build/vet/docs PASS. Private fullGo OS exit UNKNOWN after controller loss; complete197PASS+12no-test/zeroFAIL raw and exact source accepted under standing coordinator rule/SAME03976. Normal Go-only land0/CLI producer6d/canonical verify-install0; ONE ordinary immutablepush Git/helper0/fullGoHookPASS/tested=pushed=freshremoteQ/SAME6d2b2. FINAL windows-final-push-prep-r1/FINAL.json SHA588523def6bef04b7ce2de0ef3b573c1409024eee2778ba61a191e4d6eb7d889. Close ONLY t-a73bec1a. Native WinUI/runtime remains UNVERIFIED. Existing SSH read-only probe0 found Arm64 SDK9.0.315/10.0.301, SDK26100/ARM tools/cached dependencies; exact released-source build/tests/smoke remains a separate OPEN follow-up. App78/current owner preserved, no relaunch; selector t-b0ee9e78 remains OPEN."
+    at = "2026-11-02T23:26:37Z"
+
+
+  [[mission.comment]]
+    text = "Owner-approved VM follow-up: \"SSH access to the Windows VM was set up previously and has been used before\". Existing route/key only; after Windows FINAL copy exact released source and build/test/smoke if tools present; stop on missing tools without installation. Read-only packet d9e391b8/root dec7c192 proves toolchain presence only. Task t-9ed931f7 remains OPEN."
+    at = "2026-11-02T23:27:19.926723+00:00"
 [[mission]]
   id = "m-4418f005"
   title = "Account-aware lane scheduling: design account capacity/lane binding + reassignment tooling for the queue and live chat lanes. Owner request (verbatim): \"can we add awareness of agent slots per account across the program and efficiently handle that queue somehow?\" Trigger: 2026-10-30, a coordinator reported 'waiting on' a Codex lane for hours after it silently hit its account usage limit, while a different-account lane with context sat idle; lane addresses also orphaned across an app relaunch. Design doc: docs/design-account-aware-scheduling.md (read-only investigation; maps existing account/limits/announce/handoff/runner infrastructure, designs 4 phases: lane/account binding + honest capacity disclosure, account-aware queue admission, announce reassign for live lanes, Fleet UI + attention folding). No code changed; no implementation yet."
