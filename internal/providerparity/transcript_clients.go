@@ -122,6 +122,25 @@ func ResolveTranscriptClientCoverage(surface Surface, agent string, client Trans
 		}
 		return entry, nil
 	}
+	if agent == "codex" && client == TranscriptWindowsPreview {
+		entry.Status = TranscriptFixtureDeclared
+		entry.CorpusSHA256 = transcriptCorpusSHA256
+		entry.CorpusCases = 16
+		entry.Reason = "The shared 16-case corpus passes through the actual portable managed projection in a 46-test .NET 10/macOS cohort; Windows native/runtime coverage remains unverified."
+		entry.Evidence = []string{
+			"contract/fixtures/transcript_presentation/v1.json",
+			"windows/Commandem.Client/ChatActivity.cs",
+			"windows/Commandem.Client/Presentation.cs",
+			"windows/Commandem.Tests/ChatActivityGroupingTests.cs",
+			"windows/Commandem.WinUI/Views/ChatReplyView.cs",
+			"windows/README.md",
+		}
+		entry.Limitations = append(entry.Limitations,
+			"Portable managed fixture proof only: the WinUI view is source-wired but not compiled or mounted by the .NET 10/macOS driver.",
+			"Windows .NET 9 ARM64/x64 build, UI, interaction, Credential Locker, live stream adapter and provider canary remain UNVERIFIED; earlier native acceptance belongs to earlier units.",
+			"Generic DTO acceptance does not verify another Windows agent route or reconstruct original text/activity interleaving; missing readable text establishes no encryption provenance.")
+		return entry, nil
+	}
 	if agent != "codex" || client != TranscriptMacOS && client != TranscriptIOS && client != TranscriptWeb {
 		return entry, nil
 	}
