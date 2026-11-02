@@ -25170,9 +25170,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-4f745ff5"
     title = "Root-cause RunnerPanelView AX publication gap in ResizableSectionsAdoptionBaselineTests (order-dependent); remove expectation"
 
+  [[mission.task]]
+    id = "t-9a5d877d"
+    title = "Show the News unread count as a separate badge without changing read or tab-selection behavior"
+
   [[mission.comment]]
     text = "Investigation note (coordinator-directed A/B, Phase B follow-up): discovered mid-investigation that a zombie 'git commit -F ...' process (and its pre-commit hook child) from an earlier retry attempt survived for an extended period in the background. Its pre-commit stash-then-restore mechanism (same class as CLAUDE.md's documented Parallel-sessions stash race) repeatedly raced against live foreground edits to ResizableSectionsAdoptionBaselineTests.swift and ProjectNewsDraftContinuityTests.swift, silently reverting verified work multiple times. Killed via explicit PID (ps aux showed git commit + python -mpre_commit hook-impl still running); confirmed no recurrence. Root lesson: never leave a commit-retry loop running in the background while making foreground edits to the same files in the same workbench."
     at = "2026-10-30T04:40:04Z"
+
+  [[mission.comment]]
+    text = "Owner request (verbatim): \"news to have a badge instead of just a number like that\". Untreated actual mounted News matrix established exactly8 missing separate red badges (counts3/120 × widths320/560 × light/dark), with12 targets,4 themed references,4 alpha controls,20 PNGs, native1/0unexpected. AUTHOR_GRADE SHAd28b29d0821a8b8b04b861a1d5fd7f554a2d22c26586461c16672a53cd8088a7; independent actual RED review SHA39da0b67664ba204ca1eba51f1c9b0598fa10826881df777439112387297dc37. Native target/action saved-choice/seen controls held; physical keyboard UNVERIFIED. Style-only native-cell treatment now passes the unchanged two-method matrix (native0, eight positive badges with full-count AX values); full qualification/delivery pending; no versioned-seen/default-tab/dashboard expansion."
+    at = "2026-11-02T06:06:11Z"
 
 [[mission]]
   id = "m-e630d47f"
@@ -25732,6 +25740,7 @@ at = "2026-11-01T17:00:51.982353Z"
   [[mission.task]]
     id = "t-ccf0aaff"
     title = "Preserve completed live iOS narration alongside later answers, retaining cumulative/delta final and tool/usage semantics"
+    done = true
 
   [[mission.comment]]
     text = "2026-11-01 private Codex checkpoint: shared14-case corpus frozen; fresh macOS reference method PASS, iOS unchanged zero-tap readable singleton PASS with synthetic simulator capture, web183 tests/typecheck/assets PASS and 320px grouped capture reviewed. Earlier semantic REDs and invalid recorder control retained; corrected signal-request control discriminates even when Chrome exits0. Larger17/29 iOS mounted cohort is running; no full qualification, land or live-provider/owner-phone certification. REG docs and attribution deliveries remain separate."
@@ -25752,4 +25761,7 @@ at = "2026-11-01T17:00:51.982353Z"
   [[mission.comment]]
     text = "2026-11-01 Claude GROUPING verified already fine for two readable shared17/29 cases through native-shaped saved HTTP, fake live HTTP and actual web/iOS decoder consumers; no real-provider or encrypted/empty provenance certification. Separate iOS content-loss conviction: completed narration M0 was replaced by later answer M1 in the shared accumulator. Exact unchanged nine raw-HTTP cases: untreated native1/6PASS3FAIL/5narration assertions, prefix/tail-only treatment native0/9PASS; full Mac-hosted iOS Foundation218PASS. Local cumulative-final, ACP delta-only and AGY corrected-final compatibility retained; actual provider canaries remain UNVERIFIED. Narration source is PRIVATE, not delivered. Existing exact3ae TestFlight build202611020311 uploaded once after208tests; Apple processing UNKNOWN after one403 status lookup; this build does not contain the narration fix. Owner directive: earlier narration stays and the answer appends; separate correctness unit before News badge."
     at = "2026-11-02T03:36:40Z"
+  [[mission.comment]]
+    text = "Delivered live iOS narration source/CLI Q1f0: Foundation218PASS/exact576input eligibility, unsignedSDK compile0, fullGo/build/vet/docs0, normalGo-onlyland/canonicalverify0/oneimmutablepush, SAMEterminalPASS. FINAL codex-mobile-grouping-20261101/ios-live-narration-fix-r1/FINAL.json SHA11aac874aa52df09ac81334bd6fea6127c37532067b865da8d9adeabc13773ba. App3ae preserved; TestFlight202611020311 remains3ae and EXCLUDESnarrationfix; no newupload/phoneUX/runtime claim."
+    at = "2026-11-02T06:10:10Z"
 # <<< commandem roadmap <<<

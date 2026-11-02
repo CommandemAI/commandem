@@ -4186,10 +4186,22 @@ enum Snapshot {
                 // full-*) is gone from the real app -- News is now the third
                 // top-level RoadmapTab and gets the FULL pane. previewTab
                 // forces it directly; previewNewsUnreadCount exercises the
-                // tab bar's "News N" badge deterministically.
+                // tab bar's separate unread badge deterministically.
                 shot("21q-roadmap-news-tab", into: dir, size: CGSize(width: 560, height: 700)) {
                     RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
                         previewTab: .news, previewNewsUnreadCount: 3,
+                        newsConfiguration: newsRegionManyRowsFixture(executable: executable))
+                        .defaultAppStorage(defaults)
+                }
+                shot("21qa-roadmap-news-badge-zero", into: dir, size: CGSize(width: 560, height: 700)) {
+                    RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
+                        previewTab: .missions, previewNewsUnreadCount: 0,
+                        newsConfiguration: newsRegionManyRowsFixture(executable: executable))
+                        .defaultAppStorage(defaults)
+                }
+                shot("21qb-roadmap-news-badge-99plus", into: dir, size: CGSize(width: 560, height: 700)) {
+                    RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
+                        previewTab: .missions, previewNewsUnreadCount: 120,
                         newsConfiguration: newsRegionManyRowsFixture(executable: executable))
                         .defaultAppStorage(defaults)
                 }
