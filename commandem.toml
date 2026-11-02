@@ -25173,6 +25173,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-9a5d877d"
     title = "Show the News unread count as a separate badge without changing read or tab-selection behavior"
+    done = true
 
   [[mission.comment]]
     text = "Investigation note (coordinator-directed A/B, Phase B follow-up): discovered mid-investigation that a zombie 'git commit -F ...' process (and its pre-commit hook child) from an earlier retry attempt survived for an extended period in the background. Its pre-commit stash-then-restore mechanism (same class as CLAUDE.md's documented Parallel-sessions stash race) repeatedly raced against live foreground edits to ResizableSectionsAdoptionBaselineTests.swift and ProjectNewsDraftContinuityTests.swift, silently reverting verified work multiple times. Killed via explicit PID (ps aux showed git commit + python -mpre_commit hook-impl still running); confirmed no recurrence. Root lesson: never leave a commit-retry loop running in the background while making foreground edits to the same files in the same workbench."
@@ -25181,6 +25182,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner request (verbatim): \"news to have a badge instead of just a number like that\". Untreated actual mounted News matrix established exactly8 missing separate red badges (counts3/120 × widths320/560 × light/dark), with12 targets,4 themed references,4 alpha controls,20 PNGs, native1/0unexpected. AUTHOR_GRADE SHAd28b29d0821a8b8b04b861a1d5fd7f554a2d22c26586461c16672a53cd8088a7; independent actual RED review SHA39da0b67664ba204ca1eba51f1c9b0598fa10826881df777439112387297dc37. Native target/action saved-choice/seen controls held; physical keyboard UNVERIFIED. Style-only native-cell treatment now passes the unchanged two-method matrix (native0, eight positive badges with full-count AX values); full qualification/delivery pending; no versioned-seen/default-tab/dashboard expansion."
     at = "2026-11-02T06:06:11Z"
+
+  [[mission.comment]]
+    text = "Owner request (verbatim): \"news to have a badge instead of just a number like that\". Delivered style-only News badge at 6c161b73f6d5e916eee89012ccd260f95775a658. Eight mounted visual REDs became GREEN with unchanged native target/action, saved-choice and seen behavior; AX announces the full new count. Ordinary full native literal0 (5541 IDs:5407PASS/134SKIP), site/docs/render gates accepted; private full Go OS exit remains UNKNOWN after controller loss, accepted solely by the coordinator-authorized complete raw209-package predicate (197ok+12no-test/zeroFAIL/source unchanged). Subsequent ordinary immutable push hook PASS/Git0 independently tested and pushed exact Q. Actual installed App==producer89, NOTE_EXIT observed, canonical make verify-install=0, owner not relaunched. FINAL evidence/codex-mobile-grouping-20261101/news-final-delivery-r2/FINAL.json SHAd3eee14a6948879569d608f5446eebe8f6bdc2830f160c8baeaf0b812264de27; SAME actual-push review SHAe781beb022e70d94b95c7f067d9458b0c69d4ee82582b7bbd5c218dfab9e3da2. Physical keyboard/VoiceOver/owner UX and badge-hit priority remain unverified; original negatives and corrected visual observation retained. This task alone is done; the Mission stays now and both other tasks stay pending."
+    at = "2026-11-02T10:23:55Z"
 
 [[mission]]
   id = "m-e630d47f"
@@ -25764,4 +25769,21 @@ at = "2026-11-01T17:00:51.982353Z"
   [[mission.comment]]
     text = "Delivered live iOS narration source/CLI Q1f0: Foundation218PASS/exact576input eligibility, unsignedSDK compile0, fullGo/build/vet/docs0, normalGo-onlyland/canonicalverify0/oneimmutablepush, SAMEterminalPASS. FINAL codex-mobile-grouping-20261101/ios-live-narration-fix-r1/FINAL.json SHA11aac874aa52df09ac81334bd6fea6127c37532067b865da8d9adeabc13773ba. App3ae preserved; TestFlight202611020311 remains3ae and EXCLUDESnarrationfix; no newupload/phoneUX/runtime claim."
     at = "2026-11-02T06:10:10Z"
+[[mission]]
+  id = "m-4418f005"
+  title = "Account-aware lane scheduling: design account capacity/lane binding + reassignment tooling for the queue and live chat lanes. Owner request (verbatim): \"can we add awareness of agent slots per account across the program and efficiently handle that queue somehow?\" Trigger: 2026-10-30, a coordinator reported 'waiting on' a Codex lane for hours after it silently hit its account usage limit, while a different-account lane with context sat idle; lane addresses also orphaned across an app relaunch. Design doc: docs/design-account-aware-scheduling.md (read-only investigation; maps existing account/limits/announce/handoff/runner infrastructure, designs 4 phases: lane/account binding + honest capacity disclosure, account-aware queue admission, announce reassign for live lanes, Fleet UI + attention folding). No code changed; no implementation yet."
+  status = "next"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-13e8ce6f"
+    title = "Owner amendment (verbatim, relayed by coordinator 2026-10-31): \"i think tab names should be the customized names for those chat sessions that way i can just do @ tabname (without the space) to query specific agents and i should also be able to view a list of them and their associated projects with current agent/model by typing @ which should also have the different loadout options like the orchestrator and so on.\" Folded into Phase 1 (lane identity) of docs/design-account-aware-scheduling.md: custom tab titles derive a stable @handle (reusing announce name set, collision-disambiguated via announce name ls, surviving relaunch via the existing (project, preferenceKey) binding); composer @handle dispatch reuses the named-mailbox path (announce --to @name + idempotency key) ahead of the existing CommanderSummon/@super in-session delegation, never a second channel; bare @ opens a keyboard-first typeahead (built on the existing ProjectTypeaheadPicker pattern, soak-gated per the render doctrine) listing live lanes (project/agent/model@effort/account/capacity) and loadout options (Commander, @super, agents --templates, persona ls). Design only; no code changed."
+
+  [[mission.task]]
+    id = "t-17705f2d"
+    title = "Owner addition (verbatim, relayed by coordinator 2026-10-31): \"also we should have @ shortcuts for the loadout configs but keep in mind these can vary across projects so there would have to be a relative setting that could be expanded globally.\" Designed under task 942.1 in docs/design-account-aware-scheduling.md (section 4.1.d): a new project-relative @loadout shortcut mechanism (role/persona/agentdef reference) resolved via a direct port of roles.ResolveForTheater's existing manifest > theater > global > built-in precedence (new sibling [shortcuts]/[shortcuts.theater.<name>] tables, a new 'commandem shortcuts [set]' verb mirroring roles' own shape), self-describing per-row source in the @ picker, and an explicit undefined-in-project state that refuses dispatch rather than silently falling through. Design only; no code changed."
+
+  [[mission.comment]]
+    text = "Task 942.1 (the owner's tab-name/@handle/typeahead amendment) is scoped to BUILD AFTER THE WEEKLY QUOTA RESET, per coordinator instruction (2026-10-31) -- do not start implementation before then. This Mission's own status stays \"next\" (design-only so far); the comment is the scheduling note for when build work on 942.1 may begin."
+    at = "2026-10-31T04:36:16Z"
 # <<< commandem roadmap <<<
