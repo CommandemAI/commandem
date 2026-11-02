@@ -17,6 +17,9 @@ public sealed record ChatMessageCard(string Speaker, string Text, bool IsUser)
     public ReplyOptions? Options { get; init; }
     public ChatMessage? Source { get; init; }
     public IReadOnlyList<ChatDetail> Details { get; init; } = [];
+    public IReadOnlyList<ChatActivityGroup> ActivityGroups => ChatActivity.Group(Details);
+    public string? EarlierStepsNotice => Source?.EarlierSteps is > 0
+        ? Source.EarlierSteps + " earlier steps not shown" : null;
 }
 public sealed record TimeLabel(string Text, string? Absolute);
 

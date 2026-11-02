@@ -136,6 +136,29 @@ retain literal output, path and failure state. Long replies have an explicit
 expansion control. This is a Markdown subset; HTML and images are not executed.
 See [the reply behavior record](../docs/windows-reply-presentation.md).
 
+The activity projection now consumes the shared 16-case
+`contract/fixtures/transcript_presentation/v1.json` corpus. Within each message,
+tools share a collapsed group when there are at least two calls; reasoning
+shares a separate group. One readable reasoning record stays visible without a
+tap. Empty reasoning uses a neutral unavailable-text notice with its logical
+step count. Attached output does not add a tool call, unknown detail kinds break
+runs, and distinct equal records keep their source positions. Input, output,
+path and failure fields survive the projection. Main narration/answer text and
+the optional earlier-steps notice remain outside the activity disclosures.
+
+This increment has portable managed source/control validation only. The test
+driver uses .NET 10 on macOS and links the actual client, generated DTOs and
+repository test sources; it excludes WinUI and Credential Locker. It does not
+qualify the Windows .NET 9 build, mounted UI, interaction, live stream adapter or
+provider runtime. The native acceptance records below describe earlier units.
+
+| Agent | Evidence for this Windows increment | Windows native/live runtime |
+| --- | --- | --- |
+| Codex | Shared synthetic corpus, including the recorded 17/29-detail kind sequences and counted reasoning/omission cases | Unverified |
+| Claude | The same provider-independent projection; no Windows Claude route canary | Unverified |
+| Gemini / local | The same projection; Windows saved-history provider routes have not been sampled here | Unverified |
+| AGY / Grok | No Windows provider canary; no support or runtime claim from generic DTO acceptance | Unverified |
+
 Approvals supports decisions, Roadmap is read-only, and Runs and tasks supports
 confirmed stop requests and adding tasks to the queue.
 Session reads and resumed turns use the session's source project, including
