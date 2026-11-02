@@ -9,6 +9,14 @@ struct PaneTextDocument: NSViewRepresentable {
     // File tabs pass Cmd+F through the responder chain. Opted-in documents
     // handle that selector locally, without NSTextFinder's shared pasteboard.
     var onFind: (() -> Void)? = nil
+    /// Opt-in immutable document target carrier. The caller prepares identity
+    /// at render time; the provider only adapts already-rendered metadata.
+    struct ContextMenuConfiguration {
+        let identity: AnyHashable
+        let attribute: NSAttributedString.Key
+        let makeMenu: (Any) -> NSMenu?
+    }
+    var contextMenuConfiguration: ContextMenuConfiguration? = nil
     var onLink: (URL) -> Void = { _ in }
     final class DocumentTextView: NSTextView {
         var localFind: (() -> Void)?
@@ -29,6 +37,107 @@ struct PaneTextDocument: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var selection: NSRange?
         var onLink: (URL) -> Void = { _ in }
+        private var contextMenuConfiguration: ContextMenuConfiguration?
+        private var contextMenuEpoch: UInt64 = 0
+        private var contextMenuRetired = false
+
+        private final class OwnedMenuItem {
+            let originalRepresentedObject: Any?
+            let handler: NSObject?
+            init(original: Any? = nil, handler: NSObject? = nil) {
+                originalRepresentedObject = original
+                self.handler = handler
+            }
+        }
+        private final class MenuHandler: NSObject, NSMenuItemValidation {
+            let admitted: () -> Bool
+            let perform: (NSMenuItem) -> Void
+            init(admitted: @escaping () -> Bool, perform: @escaping (NSMenuItem) -> Void) {
+                self.admitted = admitted
+                self.perform = perform
+                super.init()
+            }
+            @objc func fire(_ sender: NSMenuItem) {
+                guard admitted() else { return }
+                perform(sender)
+            }
+            func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { admitted() }
+        }
+
+        func refreshContextMenu(_ next: ContextMenuConfiguration?, textChanged: Bool) {
+            guard !contextMenuRetired else { return }
+            if textChanged || contextMenuConfiguration?.identity != next?.identity
+                || contextMenuConfiguration?.attribute != next?.attribute {
+                contextMenuEpoch &+= 1
+            }
+            contextMenuConfiguration = next
+        }
+        func retireContextMenu() {
+            contextMenuRetired = true
+            contextMenuEpoch &+= 1
+            contextMenuConfiguration = nil
+        }
+
+        private func isGlyphHit(_ view: NSTextView, event: NSEvent, index: Int) -> Bool {
+            guard let window = view.window, event.windowNumber == window.windowNumber,
+                  let storage = view.textStorage, index >= 0, index < storage.length,
+                  let layout = view.layoutManager, let container = view.textContainer else { return false }
+            let local = view.convert(event.locationInWindow, from: nil)
+            let point = NSPoint(x: local.x - view.textContainerOrigin.x,
+                                y: local.y - view.textContainerOrigin.y)
+            let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: index, length: 1),
+                                          actualCharacterRange: nil)
+            guard glyphs.length > 0, NSMaxRange(glyphs) <= layout.numberOfGlyphs else { return false }
+            let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            return rect.width > 0 && rect.height > 0 && rect.contains(point)
+        }
+
+        func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+            // AppKit supplied this native menu. Retain its responder rows,
+            // validation and Services; only remove our own reused additions.
+            for item in menu.items where item.representedObject is OwnedMenuItem {
+                menu.removeItem(item)
+            }
+            guard !contextMenuRetired, let configuration = contextMenuConfiguration,
+                  isGlyphHit(view, event: event, index: charIndex),
+                  let value = view.textStorage?.attribute(configuration.attribute, at: charIndex, effectiveRange: nil),
+                  let additions = configuration.makeMenu(value), !additions.items.isEmpty,
+                  // This opt-in carrier currently admits a flat bounded list;
+                  // submenu targets must not escape its lifetime guard.
+                  additions.items.allSatisfy({ item in
+                      item.submenu == nil && (item.isSeparatorItem
+                          || (!item.isEnabled && item.action == nil)
+                          || (item.target is NSObject && item.action != nil))
+                  }),
+                  let window = view.window else { return menu }
+            let epoch = contextMenuEpoch
+            let current: () -> Bool = { [weak self, weak view, weak window] in
+                guard let self, let view, let window else { return false }
+                return !self.contextMenuRetired && self.contextMenuEpoch == epoch && view.window === window
+            }
+            if !menu.items.isEmpty, menu.items.last?.isSeparatorItem != true {
+                let separator = NSMenuItem.separator()
+                separator.representedObject = OwnedMenuItem()
+                menu.addItem(separator)
+            }
+            for item in additions.items {
+                additions.removeItem(item)
+                let original = item.representedObject
+                var handler: MenuHandler?
+                if item.isEnabled, let target = item.target as? NSObject, let action = item.action {
+                    handler = MenuHandler(admitted: current) { sender in
+                        guard target.responds(to: action) else { return }
+                        _ = target.perform(action, with: sender)
+                    }
+                    item.target = handler
+                    item.action = #selector(MenuHandler.fire(_:))
+                }
+                item.representedObject = OwnedMenuItem(original: original, handler: handler)
+                menu.addItem(item)
+            }
+            return menu
+        }
+
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL else { return false }
             onLink(url); return true
@@ -56,6 +165,7 @@ struct PaneTextDocument: NSViewRepresentable {
         context.coordinator.onLink = onLink
         view.setAccessibilityIdentifier(identifier)
         let changed = view.textStorage?.isEqual(to: text) != true
+        context.coordinator.refreshContextMenu(contextMenuConfiguration, textChanged: changed)
         if changed { view.textStorage?.setAttributedString(text) }
         if let selection, changed || context.coordinator.selection != selection {
             let range = NSIntersectionRange(selection, NSRange(location: 0, length: view.string.utf16.count))
@@ -70,6 +180,9 @@ struct PaneTextDocument: NSViewRepresentable {
         if onFind != nil {
             view.isAutomaticLinkDetectionEnabled = false
         }
+    }
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.retireContextMenu()
     }
 }
 

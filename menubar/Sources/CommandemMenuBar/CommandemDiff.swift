@@ -67,6 +67,54 @@ final class CommandemDiff: ObservableObject {
 
     private var lastDir: String?
     private var lastCommandemPath: String?
+#if DEBUG
+    /// Per-instance, explicit fixture seam. Never installed by production callers.
+    struct OwnerTestObservation {
+        let mode: Mode
+        let loadedMode: Mode?
+        let loading: Bool
+        let display: String
+        let raw: String
+        let untracked: [String]
+    }
+    @MainActor final class OwnerTestHarness {
+        struct Operation {
+            enum Kind: Equatable { case apply, discard }
+            let kind: Kind
+            let hunk: Hunk
+            let reverse: Bool?
+            let workingDir: String
+            let commandemPath: String?
+        }
+        private(set) var operations: [Operation] = []
+        fileprivate func record(_ operation: Operation) { operations.append(operation) }
+    }
+    private var ownerTestHarness: OwnerTestHarness?
+    fileprivate var isOwnerTestHermetic: Bool {
+        ownerTestHarness != nil && lastDir == nil && lastCommandemPath == nil
+    }
+    @discardableResult
+    func installOwnerTestHarness(_ harness: OwnerTestHarness, observation: OwnerTestObservation) -> Bool {
+        guard ownerTestHarness == nil, lastDir == nil, lastCommandemPath == nil,
+              loadedMode == nil, output.isEmpty, rawOutput.isEmpty, untracked.isEmpty,
+              !loading else { return false }
+        ownerTestHarness = harness
+        return replaceOwnerTestObservation(observation)
+    }
+    @discardableResult
+    func replaceOwnerTestObservation(_ observation: OwnerTestObservation) -> Bool {
+        guard ownerTestHarness != nil, lastDir == nil, lastCommandemPath == nil else { return false }
+        // lastDir remains nil, so the unchanged mode observer cannot refresh.
+        mode = observation.mode
+        loadedMode = observation.loadedMode
+        loading = observation.loading
+        output = observation.display
+        rawOutput = observation.raw
+        untracked = observation.untracked
+        lastError = nil
+        return true
+    }
+#endif
 
     // FSEvents-refresh throttle. A busy working dir (an agent writing files, a
     // build) fires FSEvents continuously; without a floor the diff re-ran
@@ -268,6 +316,13 @@ final class CommandemDiff: ObservableObject {
     // patch to `git apply --cached [--reverse] --recount`. --recount tolerates
     // line-number drift from other already-applied hunks. Refreshes after.
     func applyHunk(_ hunk: Hunk, reverse: Bool, workingDir: String, commandemPath: String?) async {
+#if DEBUG
+        if let ownerTestHarness {
+            ownerTestHarness.record(.init(kind: .apply, hunk: hunk, reverse: reverse,
+                workingDir: workingDir, commandemPath: commandemPath))
+            return
+        }
+#endif
         // --recount tolerates line-number drift from sibling hunks already
         // applied. NOT --unidiff-zero: these are normal context diffs, and
         // that flag disables context matching (verified: plain --recount
@@ -307,6 +362,13 @@ final class CommandemDiff: ObservableObject {
     // discardHunk reverse-applies a hunk to the WORKTREE (no --cached), throwing
     // the change away. Destructive -- the caller confirms first.
     func discardHunk(_ hunk: Hunk, workingDir: String, commandemPath: String?) async {
+#if DEBUG
+        if let ownerTestHarness {
+            ownerTestHarness.record(.init(kind: .discard, hunk: hunk, reverse: nil,
+                workingDir: workingDir, commandemPath: commandemPath))
+            return
+        }
+#endif
         let r = await CommandemExec.captureRaw(binary: "/usr/bin/git",
             args: ["-C", workingDir, "apply", "--reverse", "--recount"],
             cwd: workingDir, stdin: hunk.patch)
@@ -654,6 +716,20 @@ struct HunkStagingView: View {
     let commandemPath: String?
     var query = ""
     var lens: [String] = []
+#if DEBUG
+    /// Reports the actual pending value only after canonical proposeDiscard admits it.
+    var ownerTestPendingObserver: ((CommandemDiff.Hunk, CommandemDiff.Mode) -> Void)? = nil
+    @MainActor
+    static func ownerTesting(diff: CommandemDiff, workingDir: String, commandemPath: String?,
+                             query: String, lens: [String] = [],
+                             pendingObserver: @escaping (CommandemDiff.Hunk, CommandemDiff.Mode) -> Void) -> Self? {
+        guard diff.isOwnerTestHermetic else { return nil }
+        var owner = Self(diff: diff, workingDir: workingDir, commandemPath: commandemPath)
+        owner.query = query; owner.lens = lens
+        owner.ownerTestPendingObserver = pendingObserver
+        return owner
+    }
+#endif
     @State private var confirmDiscard: PendingDiscard? // immutable pending patch/mode
     // Parsed once per diff change, not per body eval: `diff` is @ObservedObject,
     // so body re-runs on every publish (mode toggle, staging in flight), and
@@ -667,6 +743,33 @@ struct HunkStagingView: View {
     private struct PendingDiscard {
         let hunk: CommandemDiff.Hunk
         let mode: CommandemDiff.Mode
+    }
+    /// Native installation identity, prepared in body, with exact scope bytes.
+    private struct HunkContextIdentity: Hashable {
+        let model: ObjectIdentifier
+        let document: ObjectIdentifier
+        let workingDir: [UInt16]
+        let commandemPath: [UInt16]?
+    }
+    private func hunkContextConfiguration(captured: Presentation, ready: Bool)
+        -> PaneTextDocument.ContextMenuConfiguration {
+        .init(identity: AnyHashable(HunkContextIdentity(model: ObjectIdentifier(diff),
+                document: ObjectIdentifier(captured.document.text),
+                workingDir: Array(workingDir.utf16), commandemPath: commandemPath.map { Array($0.utf16) })),
+              attribute: DiffDoc.hunkContextAttribute) { value in
+            guard let target = value as? DiffDoc.HunkContextTarget,
+                  target.index >= 0, target.index < captured.document.shownHunks,
+                  target.staged == (captured.identity?.mode == .staged),
+                  captured.selection.patch(at: target.index) != nil else { return nil }
+            // Opening adapts prepared metadata only. The SAME canonical
+            // stage callback below still reads live provenance on selection.
+            return DiffDoc.hunkContextMenu(target, available: ready) { action in
+                switch action {
+                case .stage, .unstage: stage(target.index, captured: captured)
+                case .discard: proposeDiscard(target.index, captured: captured)
+                }
+            }
+        }
     }
     static let hunkDisplayCap = 60
     // GLOBAL line budget across ALL rendered hunk cards (caught by the
@@ -712,7 +815,8 @@ struct HunkStagingView: View {
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             }
             PaneTextDocument(text: ready ? captured.document.text : NSAttributedString(string:
-                "Hunk actions unavailable: waiting for a diff from the selected mode."), identifier: "diff.find.document") { url in
+                "Hunk actions unavailable: waiting for a diff from the selected mode."), identifier: "diff.find.document",
+                contextMenuConfiguration: hunkContextConfiguration(captured: captured, ready: ready)) { url in
                 guard let hit = DiffDoc.parseLink(url) else { return }
                 if hit.action == "stage" { stage(hit.index, captured: captured) }
                 else if hit.action == "discard" { proposeDiscard(hit.index, captured: captured) }
@@ -752,6 +856,9 @@ struct HunkStagingView: View {
         guard let reverse = captured.identity?.reverse(current: parseKey), !reverse,
               let hunk = captured.selection.patch(at: index), let identity = captured.identity else { return }
         confirmDiscard = PendingDiscard(hunk: hunk, mode: identity.mode)
+#if DEBUG
+        if let pending = confirmDiscard { ownerTestPendingObserver?(pending.hunk, pending.mode) }
+#endif
     }
 
     private func reparse() {
