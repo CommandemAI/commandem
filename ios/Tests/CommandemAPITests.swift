@@ -115,6 +115,107 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertEqual(body["approve"] as? Bool, true)
     }
 
+    func testClaudeSessionSnapshotGroupsSharedReadableActivityAndAcceptsLegacyAnswer() async throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("contract/fixtures/transcript_presentation/v1.json"))
+        let corpus = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let cases = try XCTUnwrap(corpus["cases"] as? [[String: Any]])
+        let api = freshAPI()
+
+        func assertClaudeRequest(session: String) throws {
+            XCTAssertEqual(StubURLProtocol.captured.count, 1, "Each fixture must traverse exactly one actual API request")
+            let captured = try XCTUnwrap(StubURLProtocol.captured.first)
+            XCTAssertEqual(captured.request.httpMethod, "GET")
+            let url = try XCTUnwrap(captured.request.url)
+            XCTAssertEqual(url.host, "stub.test")
+            XCTAssertEqual(url.path, "/api/session")
+            let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            XCTAssertEqual(query.count, 3)
+            XCTAssertEqual(query.filter { $0.name == "project" }.map(\.value), ["claude-route-fixture"])
+            XCTAssertEqual(query.filter { $0.name == "id" }.map(\.value), [session])
+            XCTAssertEqual(query.filter { $0.name == "provider" }.map(\.value), ["claude"])
+        }
+
+        for (caseID, tools, thoughts) in [
+            ("real_http_17_detail_kind_sequence", 7, 10),
+            ("real_http_29_detail_kind_sequence", 12, 17),
+        ] {
+            let scenario = try XCTUnwrap(cases.first { $0["id"] as? String == caseID })
+            let sourceMessages = try XCTUnwrap(scenario["messages"] as? [[String: Any]])
+            XCTAssertEqual(sourceMessages.count, 1)
+            let source = try XCTUnwrap(sourceMessages.first)
+            let sourceDetails = try XCTUnwrap(source["details"] as? [[String: Any]])
+            let answer = try XCTUnwrap(source["text"] as? String)
+            XCTAssertFalse(answer.isEmpty, "The visible answer must be part of the actual wire fixture")
+            let wireDetails: [[String: Any]] = try sourceDetails.map { detail in
+                let kind = try XCTUnwrap(detail["kind"] as? String)
+                var wire: [String: Any] = [
+                    "kind": kind,
+                    "title": detail["title"] as? String ?? (kind == "tool" ? "Tool" : "Thinking"),
+                    "text": try XCTUnwrap(detail["text"] as? String),
+                    "failed": false,
+                ]
+                // Claude's saved adapter exposes call IDs; readable thinking
+                // has no correlation ID. Do not invent provider identities.
+                if kind == "tool" { wire["correlationID"] = try XCTUnwrap(detail["id"] as? String) }
+                if let output = detail["output"] as? String { wire["output"] = output }
+                return wire
+            }
+            let body: [String: Any] = [
+                "project": "claude-route-fixture", "provider": "claude", "id": caseID,
+                "messages": [["role": "assistant", "text": answer, "details": wireDetails]],
+            ]
+            let bodyData = try JSONSerialization.data(withJSONObject: body)
+            StubURLProtocol.reset(body: try XCTUnwrap(String(data: bodyData, encoding: .utf8)))
+            let snapshot = try await api.sessionSnapshot(project: "claude-route-fixture", id: caseID, provider: "claude")
+            try assertClaudeRequest(session: caseID)
+            XCTAssertEqual(snapshot.messages.count, 1)
+            let message = try XCTUnwrap(snapshot.messages.first)
+            XCTAssertEqual(message.role, "assistant")
+            XCTAssertEqual(message.text, answer, "Grouping must leave the answer outside its activity projection")
+            let details = try XCTUnwrap(message.details)
+            XCTAssertEqual(details.count, sourceDetails.count)
+            for (actual, expected) in zip(details, wireDetails) {
+                XCTAssertEqual(actual.kind.rawValue, expected["kind"] as? String)
+                XCTAssertEqual(actual.title, expected["title"] as? String)
+                XCTAssertEqual(actual.text, expected["text"] as? String)
+                XCTAssertEqual(actual.correlationID, expected["correlationID"] as? String)
+                XCTAssertEqual(actual.output, expected["output"] as? String)
+            }
+            let groups = MobileDetailGrouping.group(details)
+            XCTAssertEqual(groups.count, 2, "Normal Claude-shaped interleaving must share the generic grouping")
+            let toolGroups = groups.compactMap { group -> [MobileChatDetail]? in
+                guard case .toolRun(let members) = group else { return nil }
+                return members
+            }
+            let thinkingGroups = groups.compactMap { group -> [MobileChatDetail]? in
+                guard case .thinkingRun(let members) = group else { return nil }
+                return members
+            }
+            let decodedTools = details.filter { $0.kind == .tool }
+            let decodedThinking = details.filter { $0.kind == .thinking }
+            XCTAssertEqual(decodedTools.count, tools)
+            XCTAssertEqual(decodedThinking.count, thoughts)
+            XCTAssertEqual(toolGroups, [decodedTools], "Attached outputs stay on their exact decoded calls")
+            XCTAssertEqual(thinkingGroups, [decodedThinking])
+            XCTAssertEqual(toolGroups.first?.compactMap(\.correlationID), sourceDetails.filter { $0["kind"] as? String == "tool" }.compactMap { $0["id"] as? String })
+            XCTAssertEqual(thinkingGroups.first?.map(\.id), decodedThinking.map(\.id), "Actual model identities and reasoning order survive grouping")
+            XCTAssertEqual(groups.flatMap(\.members).count, details.count, "No extra tool call is fabricated for an attached output")
+        }
+
+        // A legacy response without provider/paging/details/count fields must
+        // still use the same real decoder and preserve its visible answer.
+        StubURLProtocol.reset(body: #"{"project":"claude-route-fixture","id":"legacy","messages":[{"role":"assistant","text":"Legacy synthetic answer"}]}"#)
+        let legacy = try await api.sessionSnapshot(project: "claude-route-fixture", id: "legacy", provider: "claude")
+        try assertClaudeRequest(session: "legacy")
+        XCTAssertEqual(legacy.messages.count, 1)
+        let legacyMessage = try XCTUnwrap(legacy.messages.first)
+        XCTAssertEqual(legacyMessage.text, "Legacy synthetic answer")
+        XCTAssertNil(legacyMessage.details)
+        XCTAssertTrue(MobileDetailGrouping.group(legacyMessage.details ?? []).isEmpty)
+    }
+
     func testSessionSnapshotUsesETagAndHandlesNotModified() async throws {
         let api = freshAPI()
         StubURLProtocol.reset(

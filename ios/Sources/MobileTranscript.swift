@@ -448,16 +448,36 @@ struct MobileTurnAccumulator: Equatable {
     var text = ""
     var details: [MobileChatDetail] = []
     var usage: MobileChatUsage?
+    // A completed assistant message is a boundary; its text must survive the
+    // next message. Deltas and their authoritative final still share one tail.
+    private var completedPrefix = ""
+    private var lastCompletedText: String?
+
+    init(provider: String) {
+        self.provider = provider
+    }
 
     mutating func consume(_ event: ChatEvent) {
         if let value = event.provider, !value.isEmpty { provider = value }
         switch event.event {
         case "delta":
-            text += event.text ?? ""
+            let chunk = event.text ?? ""
+            guard !chunk.isEmpty else { return }
+            if lastCompletedText != nil {
+                completedPrefix = text
+                lastCompletedText = nil
+                text += "\n\n"
+            }
+            text += chunk
         case "assistant", "message":
             guard event.role == nil || event.role == "assistant" else { return }
             let final = event.text ?? ""
-            if !final.isEmpty, text.isEmpty || text != final { text = final }
+            guard !final.isEmpty, lastCompletedText != final else { return }
+            if lastCompletedText != nil { completedPrefix = text }
+            // Replace only this message's streamed tail. Local and ACP-style
+            // delta-only turns retain their existing single-message behavior.
+            text = completedPrefix.isEmpty ? final : completedPrefix + "\n\n" + final
+            lastCompletedText = final
         case "thinking":
             let value = event.text ?? ""
             guard !value.isEmpty else { return }

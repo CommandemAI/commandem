@@ -25707,6 +25707,7 @@ at = "2026-11-01T17:00:51.982353Z"
   [[mission.task]]
     id = "t-a24dbbc9"
     title = "Qualify and deliver Codex grouping across macOS, iOS and web from one shared corpus; report other client limits"
+    done = true
 
   [[mission.task]]
     id = "t-88a58584"
@@ -25724,14 +25725,31 @@ at = "2026-11-01T17:00:51.982353Z"
     id = "t-6f8734d2"
     title = "Declare agent-by-client transcript condensing honestly, keeping AGY and Grok unverified until real canaries"
 
+  [[mission.task]]
+    id = "t-f226df09"
+    title = "Qualify Android transcript grouping after Claude iOS/web and Windows preview; current text/options only, tool/thinking deferred and runtime UNVERIFIED"
+
+  [[mission.task]]
+    id = "t-ccf0aaff"
+    title = "Preserve completed live iOS narration alongside later answers, retaining cumulative/delta final and tool/usage semantics"
+
   [[mission.comment]]
     text = "2026-11-01 private Codex checkpoint: shared14-case corpus frozen; fresh macOS reference method PASS, iOS unchanged zero-tap readable singleton PASS with synthetic simulator capture, web183 tests/typecheck/assets PASS and 320px grouped capture reviewed. Earlier semantic REDs and invalid recorder control retained; corrected signal-request control discriminates even when Chrome exits0. Larger17/29 iOS mounted cohort is running; no full qualification, land or live-provider/owner-phone certification. REG docs and attribution deliveries remain separate."
     at = "2026-11-01T19:52:20Z"
+
   [[mission.comment]]
     text = "2026-11-01 counter-contract follow-through OPEN: retained empty reasoning filled the 120-detail call-admission budget, silently dropping the next tool/output without disclosure. Actual RED controls reproduced the loss; coordinator approved separately counted reasoning (optional stepCount default 1), exact earlierSteps default 0 outside the activity fold, the 120 content-detail reader window and physical HTTP caps 32 per message/160 per page. Original 14 cases stay unchanged; two cases expand the corpus to 16 (d9070db2). Retain earlier iOS 2 expected failures/2 healthy, web 4, Go reader 6 plus mapping 1, Mac 3/1 healthy, and Go R1 22/23 old 15-field guard failure. Current Go mapping has 23 roots+86 subtests=109 PASS; Codex reader 47 roots+26 subtests=73 PASS; five generated targets R2 exit 0; check_contract_clients 40 artifacts exit 0. Mac R3 has 20 methods:18 PASS/2 expected codec failures, codec treatment frozen with matching pending. iOS 29 logic/6 UI remains pending; web 31 direct tests pass but shared-16 full run is pending. Remaining client matching, captures, final qualification and delivery are OPEN; RuntimeVerified remains false and no encryption/owner/live-provider certification is inferred."
     at = "2026-11-01T21:16:43Z"
+
   [[mission.comment]]
     text = "2026-11-01 counted16 focused advance OPEN, not delivery: mapping Go109=23roots+86subtests PASS; Codex reader73=47roots+26subtests PASS; generation5targets R2 and clients40-artifact guard exit0; web193PASS/typecheck/assets0 (root4bc0bb22); Mac exact24methods literal0 (1105822a); iOS29logic+6mounted literal0 (draft9b37061c). Current web capture3scenarios/5PNG passed (7af5fc7c). Root personally viewed5 currentiOS and all5web images; remaining6iOS images are not personally reviewed. Initial resized-image omission-notice absence interpretation was REFUTED by exact original928d39fa showing17earliersteps; correctiona39f4322 preserves the original receipt and requires no newprobe/fix. Keep every prior expectedRED/instrumentnegative/rawfailed run. Codexmac/iOS/web fixture declarations advance only for these finite synthetic proofs; RuntimeVerified staysfalse for all42cells, otheragents unknown/N-A unchanged. Normalprecommit, finalsource binding, fullqualification, independentreview and delivery remain PENDING; no task/MissionDONE or owner/liveprovider certification."
     at = "2026-11-01T21:33:14Z"
 
+  [[mission.comment]]
+    text = "2026-11-01 Codex increment DELIVERED at 3ae9eff41b76a5856852740b208e00458c026d8d: ordinary16gate families0, fullGo197packages, fullnative5538=5404PASS134SKIP0FAIL/all43mobilePASS; web193/iOS29+6/mac412 PNG. ONE normalCLI+App install/exactNOTE_EXIT; installed==actualproducer89/signing6ARM64; canonical verify-install0/noresidual. ONE ordinary immutablepush Git0/fullGohook, chosen=tested=pushed=freshremoteQ,15preservationdomains/SAME82b1 PASS. FINAL codex-mobile-grouping-20261101/FINAL.json SHA650d0b80; no ownerrelaunch/physicalphone/liveprovider/runtimecertification. Otheragenttasks remainOPEN. Android text/options-only/runtimeUNVERIFIED is queued separately after Claude iOS/web and Windows preview per coordinator approval; no frozenCodex scope expansion."
+    at = "2026-11-02T02:30:20Z"
+
+  [[mission.comment]]
+    text = "2026-11-01 Claude GROUPING verified already fine for two readable shared17/29 cases through native-shaped saved HTTP, fake live HTTP and actual web/iOS decoder consumers; no real-provider or encrypted/empty provenance certification. Separate iOS content-loss conviction: completed narration M0 was replaced by later answer M1 in the shared accumulator. Exact unchanged nine raw-HTTP cases: untreated native1/6PASS3FAIL/5narration assertions, prefix/tail-only treatment native0/9PASS; full Mac-hosted iOS Foundation218PASS. Local cumulative-final, ACP delta-only and AGY corrected-final compatibility retained; actual provider canaries remain UNVERIFIED. Narration source is PRIVATE, not delivered. Existing exact3ae TestFlight build202611020311 uploaded once after208tests; Apple processing UNKNOWN after one403 status lookup; this build does not contain the narration fix. Owner directive: earlier narration stays and the answer appends; separate correctness unit before News badge."
+    at = "2026-11-02T03:36:40Z"
 # <<< commandem roadmap <<<

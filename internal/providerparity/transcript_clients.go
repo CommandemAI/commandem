@@ -101,6 +101,27 @@ func ResolveTranscriptClientCoverage(surface Surface, agent string, client Trans
 	if agent == "antigravity" || agent == "grok" {
 		entry.Limitations = append(entry.Limitations, "No real Antigravity/Grok provider canary is established by this declaration.")
 	}
+	if agent == "claude" && (client == TranscriptIOS || client == TranscriptWeb) {
+		entry.Status = TranscriptFixtureDeclared
+		entry.Reason = "Grouping is already fine for the two readable 17/29 mapped fixtures through the saved-history HTTP route and existing client consumers; this declaration requires no grouping product change."
+		entry.CorpusSHA256 = transcriptCorpusSHA256
+		entry.CorpusCases = 2
+		entry.Evidence = []string{
+			"contract/fixtures/transcript_presentation/v1.json",
+			"cmd/commandem/web_chat_claude_shared_route_test.go",
+			"cmd/commandem/web_chat_claude_live_grouping_test.go",
+		}
+		entry.Limitations = append(entry.Limitations,
+			"Narration preservation is a separate live-text accumulator unit; this grouping declaration does not attest that behavior.",
+			"Only readable mapped activity is declared; empty reasoning, counted omissions and encryption provenance are not verified by these two cases.",
+			"No native mounted, physical-device, live provider, account or runtime verification is implied.")
+		if client == TranscriptIOS {
+			entry.Evidence = append(entry.Evidence, "ios/Tests/CommandemAPITests.swift", "ios/Tests/MobileActivityGroupingTests.swift")
+		} else {
+			entry.Evidence = append(entry.Evidence, "web/src/format/chatActivity.test.ts", "web/src/components/ChatMessageBubble.test.tsx", "web/src/state/chatReducer.test.ts")
+		}
+		return entry, nil
+	}
 	if agent != "codex" || client != TranscriptMacOS && client != TranscriptIOS && client != TranscriptWeb {
 		return entry, nil
 	}
