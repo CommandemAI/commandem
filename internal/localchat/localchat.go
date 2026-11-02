@@ -90,6 +90,8 @@ type ListedSession struct {
 }
 
 const (
+	// Writer and reader share this serialized record bound, including newline.
+	historyRecordBytes = 4 * 1024 * 1024
 	// historyReplayCap bounds a resume's replay, like the codex/gemini
 	// adapters bound theirs.
 	historyReplayCap = 200
@@ -148,11 +150,47 @@ func Append(workingDir, id, role, text string) error {
 }
 
 func appendMessage(workingDir, id string, message Msg) error {
-	line, err := json.Marshal(message)
-	if err != nil {
-		return err
+	// Display-rune limits do not bound escaped JSON bytes. Keep the newest
+	// complete activity records and report omissions before publishing a row
+	// that the same saved-history reader must be able to scan.
+	message.Details = append([]sessiongraph.ActivityDetail(nil), message.Details...)
+	for {
+		line, err := json.Marshal(message)
+		if err != nil {
+			return err
+		}
+		if len(line)+1 <= historyRecordBytes {
+			return store.AppendLine(sessionPath(workingDir, id), line, 0o600)
+		}
+		if len(message.Details) == 0 {
+			return &SavedMessageSizeError{SerializedBytes: len(line) + 1, MaxBytes: historyRecordBytes}
+		}
+		// As in the content window, prefer the quiet counter while content
+		// remains. If even that cannot fit, count its logical steps honestly.
+		oldest := 0
+		for index, detail := range message.Details {
+			if detail.Kind != "thinking" || strings.TrimSpace(detail.Text) != "" {
+				oldest = index
+				break
+			}
+		}
+		omitted := message.Details[oldest]
+		steps := 1
+		if omitted.Kind == "thinking" {
+			steps = max(1, omitted.StepCount)
+		}
+		message.EarlierSteps += steps
+		message.ActivityTruncated = true
+		message.Details = append(message.Details[:oldest], message.Details[oldest+1:]...)
 	}
-	return store.AppendLine(sessionPath(workingDir, id), line, 0o600)
+}
+
+// SavedMessageSizeError discloses why persistence refused without retaining
+// source text, tool arguments, session identity or filesystem paths.
+type SavedMessageSizeError struct{ SerializedBytes, MaxBytes int }
+
+func (err *SavedMessageSizeError) Error() string {
+	return fmt.Sprintf("local saved message exceeds %d-byte record limit: serialized bytes including newline=%d", err.MaxBytes, err.SerializedBytes)
 }
 
 // ReadHistory returns a bounded tail of a session. A missing file is an
@@ -179,7 +217,7 @@ func readSessionFile(path, id string) (ListedSession, History, error) {
 	s := ListedSession{ID: id, Provider: "local", Path: path, LastActivity: info.ModTime().UTC()}
 	var tail []Msg
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	sc.Buffer(make([]byte, 0, 64*1024), historyRecordBytes)
 	for sc.Scan() {
 		var m Msg
 		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Role == "" || (strings.TrimSpace(m.Text) == "" && len(m.Details) == 0 && m.Role != "thinking") {
@@ -418,7 +456,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	emit := func(e Event) {
 		switch e.Event {
 		case "thinking":
-			if strings.TrimSpace(e.Text) != "" {
+			if e.Text != "" && (continuingThought || strings.TrimSpace(e.Text) != "") {
 				if continuingThought && len(activity.Details) > 0 {
 					index := len(activity.Details) - 1
 					text := activity.Details[index].Text + e.Text
