@@ -25798,6 +25798,11 @@ at = "2026-11-02T09:36:33.867064+00:00"
     title = "Preserve completed live iOS narration alongside later answers, retaining cumulative/delta final and tool/usage semantics"
     done = true
 
+  [[mission.task]]
+    id = "t-b0ee9e78"
+    title = "Make canonical CLI install selection include embedded web/dist changes, with opposed no-install controls"
+    done = false
+
   [[mission.comment]]
     text = "2026-11-01 private Codex checkpoint: shared14-case corpus frozen; fresh macOS reference method PASS, iOS unchanged zero-tap readable singleton PASS with synthetic simulator capture, web183 tests/typecheck/assets PASS and 320px grouped capture reviewed. Earlier semantic REDs and invalid recorder control retained; corrected signal-request control discriminates even when Chrome exits0. Larger17/29 iOS mounted cohort is running; no full qualification, land or live-provider/owner-phone certification. REG docs and attribution deliveries remain separate."
     at = "2026-11-01T19:52:20Z"
@@ -25837,6 +25842,14 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "2026-11-02 private Windows fixture-declaration advance OPEN: the existing Codex/windows_preview transcript_condensing cell now names only actual shared16 portable-managed projection proof (historical .NET10/macOS46 tests), not native/runtime coverage. Exact public-API metadata RED convicted the missing declaration; opposed other-agent/runtime control passed. Matching internal/providerparity16 methods pass; all41 other cell payloads and legacy provider contract remain unchanged, all42 RuntimeVerified=false. Five Windows implementation/test/README files remain exactfa8 through released78 adoption. Design note changes only the Codex Windows fixture cell and its explicit managed-only scope. Original zero-method GOOS filename instrument-invalid and output-chunk extraction negative retained separately from validRED. Windows .NET9/WinUI/ARM64/x64/Locker/UI/stream/provider canaries remain UNVERIFIED. No taskDONE, actual runtime, fresh fullqualification or delivery claim; final-base adoption/metadata repin/fullgates/install/land/push pending root. Evidence: windows-portable-parity-advance-r1."
     at = "2026-11-02T17:37:19Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 OPEN selector follow-up: the live-count unit changed checked-in web/dist embed bytes but canonical post-commit and land_lane selected NOCLI/NOApp because Go selection covers only cmd/*|internal/*|go.mod|go.sum. Raw no-install LAND is retained; a separate root-authorized ONE normal PRIMARY make install-native at exact09fa closed0/9.197s, then canonical verify-install0/3.2926s proved actual CLI producer09fa, with App78 preserved. This delivered the current unit without fixing the selector. Future acceptance: fake-selector RED for a web/dist-only change that requires CLI refresh, plus healthy unrelated-doc/no-install and App-only decisions; GREEN must update shared canonical and land classification consistently without extra installs, bypass or owner relaunch. No selector code change, implementation, qualification or DONE is claimed. Evidence: live-count-final-push-prep-r1/SELECTOR_FOLLOWUP_NOTE.json and live-count-actual-delivery-prep-r2 actual LAND/install/verify/postcheck."
+    at = "2026-11-02T21:36:32Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 live-count propagation DELIVERED at 09fa326a72e4399bd3a1affdb614331c2bc6a055: all10 private gates0; canonical noinstallland0 followed by ONE standard primary nativeCLIinstall0/9.197s and verify-install0/3.293s; ONE ordinary immutablepushGit0/fullGohookPASS, tested=pushed=freshremoteQ. SAME actual-push review2e7f74ac; FINAL live-count-final-push-prep-r1/FINAL.json ef6f016b. App78/currentowner preserved/no relaunch; real-provider live-count emission and phone runtime remain unverified. Canonical web/dist selector omission is tracked separately OPEN t-b0ee9e78; Mission remains now for pending clients."
+    at = "2026-11-02T21:46:27Z"
 
 [[mission]]
   id = "m-4418f005"
