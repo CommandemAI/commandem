@@ -1,4 +1,4 @@
-/// Session-history row operations only. Copy as JSON retains the existing
+/// Session-history row operations only. Copy Summary as JSON retains the existing
 /// selected summary callback; it does not fetch or export a session transcript.
 /// Session/provider/account identity stays captured by the canonical owner.
 enum SessionContextMenu {
@@ -30,7 +30,7 @@ enum SessionContextMenu {
             row(.resumeInChat, "Resume in Chat"),
             .separator,
             row(.copySessionID, "Copy Session ID"),
-            row(.copySummaryJSON, "Copy as JSON")
+            row(.copySummaryJSON, "Copy Summary as JSON")
         ]
     }
 }
