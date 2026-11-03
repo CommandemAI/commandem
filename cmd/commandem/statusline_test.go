@@ -139,3 +139,24 @@ func TestLoadClaudeRealUsageAbsent(t *testing.T) {
 		t.Errorf("expected nil for empty rate_limits, got %+v", r)
 	}
 }
+
+func TestHarvestedUsageSummaryOmitsAbsentWindows(t *testing.T) {
+	w := func(p float64) *claudeRealWindow { return &claudeRealWindow{UsedPercentage: p} }
+	cases := []struct {
+		name string
+		u    *claudeRealUsage
+		want string
+	}{
+		{"weekly only", &claudeRealUsage{SevenDay: w(33)}, "7d 33%"},
+		{"both", &claudeRealUsage{FiveHour: w(12), SevenDay: w(33)}, "5h 12%, 7d 33%"},
+		{"reported zero stays", &claudeRealUsage{FiveHour: w(0), SevenDay: w(0)}, "5h 0%, 7d 0%"},
+		{"full stays", &claudeRealUsage{SevenDay: w(100)}, "7d 100%"},
+		{"no evidence", &claudeRealUsage{}, "no windows reported"},
+		{"nil", nil, "no windows reported"},
+	}
+	for _, tc := range cases {
+		if got := harvestedUsageSummary(tc.u); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
