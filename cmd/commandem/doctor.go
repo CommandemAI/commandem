@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,6 +121,13 @@ func depsAuditWithSetup(asJSON bool, report setupstate.InventoryReport, reportEr
 	{
 		st, detail, fix := claudeTrainingPosture()
 		checks = append(checks, dep("claude-training", st, false, detail, fix))
+	}
+	// Pinned claude model IDs vs the CLI's own cache. Local read only; the row
+	// is omitted without a cache and never fails the audit.
+	if cat, err := claudesrc.Models(); err == nil {
+		if c, ok := claudeModelPinsDependency(cat.Entries); ok {
+			checks = append(checks, c)
+		}
 	}
 	if p, _ := exec.LookPath("git"); p != "" {
 		checks = append(checks, dep("git", depOK, true, p, ""))
