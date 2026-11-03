@@ -441,6 +441,37 @@ miss.
   everywhere (no fixture, no provider canary). Android, the sessions CLI and
   the TUI have no step renderer. No cell is runtime-verified. See
   docs/design-mobile-transcript-grouping.md.
+- **Intermittent full-run native animation test failures: under
+  investigation, cause not identified** (task t-32ca8987, recorded
+  2026-10-30 to 2026-11-01). Eight Swift test methods failed in full native
+  runs: 19 assertions across the same eight methods in both an unmodified
+  base run and a candidate run, so the failures are not attributable to the
+  candidate. Isolated runs of the same methods passed (72 of 72 on one
+  occasion), and a later unfiltered full native run on 2026-11-01 passed
+  with zero failures (5,528 methods: 5,394 pass, 134 skipped), including all
+  eight. That pass does not show the problem is fixed or explain it. Machine
+  load or test order was suspected, and a display-off hypothesis is being
+  tested; neither is established. The task is open and the tests are NOT
+  quarantined, so a full native run can still fail on them. Treat a failure
+  in those eight methods as unexplained, not as proof of a regression or of
+  flakiness.
+- **Weekly-only Claude accounts are handled by omission, not by
+  recognizing the plan** (as of `c9dcc8bca` on main). Some Claude plans
+  report a 7-day window and no 5-hour window. Today, when no 5-hour window
+  is reported, `usage`, the statusline (`n/a`) and the quota presentation
+  show no 5-hour value instead of a fabricated `0%`. Commandem does not
+  infer or record whether a given account really has no 5-hour window;
+  absence of the data is all it sees, and the commit states that
+  applicability inference and provenance are out of scope. Consequences:
+  a failover destination with no reported `five_hour` window is accepted if
+  its `seven_day` window is reported, fresh, has a live reset and is under
+  the destination ceiling. A missing `seven_day`, a stale window, no live
+  reset or an over-ceiling window still refuses it. So an account that does
+  have a 5-hour window but has not reported it could pass that check
+  without its 5-hour usage being evaluated. Follow-up work to track
+  per-account window shape with evidence (see
+  `docs/design-usage-window-shape.md`, in progress in a separate workbench,
+  not on main) is not shipped.
 
 ## How to use this doc
 
