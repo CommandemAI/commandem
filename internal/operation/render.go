@@ -95,7 +95,7 @@ func Render(pr PlanResult) string {
 
 	if pr.RunsPerWindow > 0 && laneCount > 0 {
 		windows := int(math.Ceil(float64(laneCount) / float64(pr.RunsPerWindow)))
-		fmt.Fprintf(&b, "This plan will likely span ~%d x 5-hour window(s) (%d lane(s) / %d per window).\n", windows, laneCount, pr.RunsPerWindow)
+		fmt.Fprintf(&b, "This plan will likely span ~%d week(s) (%d lane(s) / %d per week; the budget is `--runs-per-week`, a weekly figure on every plan shape).\n", windows, laneCount, pr.RunsPerWindow)
 	}
 
 	// The dry-run trailer is only honest for an un-authorized plan preview --

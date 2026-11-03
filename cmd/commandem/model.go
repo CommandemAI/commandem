@@ -20,6 +20,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -32,6 +34,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/actions"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/codexbin"
 	"github.com/CommandemAI/commandem/internal/llm"
@@ -694,7 +697,16 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		fmt.Fprintln(os.Stderr, "Claude sign-in could not be confirmed.")
 		return 1
 	}
+	noteClaudeIdentityForWindowShape(accountName, status)
 	return emitJSON(status.Report(accountName))
+}
+
+// noteClaudeIdentityForWindowShape feeds the account's plan (verbatim) and a
+// non-secret auth stamp to the window-shape evidence, so a plan change or a
+// re-login starts a new evidence epoch instead of inheriting old absences.
+func noteClaudeIdentityForWindowShape(accountName string, s agentaccount.ClaudeStatusEvidence) {
+	sum := sha256.Sum256([]byte(strings.Join([]string{s.Method, s.Plan, s.BillingKind, s.OrgName}, "\x00")))
+	agents.NoteClaudeAccountIdentity(accountName, s.Plan, hex.EncodeToString(sum[:8]), time.Now())
 }
 
 // claudeBillingKind says which Anthropic meter a signed-in Claude profile

@@ -395,3 +395,41 @@ func TestUsageFleetDemotionCounts(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestUsageFleetClaudeFiveHourRowFollowsWindowShape(t *testing.T) {
+	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	weeklyUsage := &claudeRealUsage{SevenDay: &claudeRealWindow{UsedPercentage: 3, ResetsAt: now.Add(48 * time.Hour).Unix()}}
+	bothUsage := &claudeRealUsage{SevenDay: weeklyUsage.SevenDay, FiveHour: &claudeRealWindow{UsedPercentage: 40, ResetsAt: now.Add(time.Hour).Unix()}}
+	shape := func(five agents.WindowApplicability) agents.WindowShape {
+		return agents.WindowShape{Windows: map[string]agents.WindowVerdict{
+			"five_hour": {State: five, Reason: "absent from 12 consecutive complete observations over 44h"},
+			"seven_day": {State: agents.WindowApplicable}}}
+	}
+	row5h := func(a fleetClaudeAccount) fleetUsageRow {
+		a.Name, a.Written = "default", now.Add(-time.Minute)
+		return foldFleetUsage(fleetUsageInputs{Now: now, ClaudeAccounts: []fleetClaudeAccount{a}})[0]
+	}
+	cases := []struct {
+		name     string
+		acct     fleetClaudeAccount
+		evidence string
+		pctNil   bool
+	}{
+		{"weekly-only proven: not applicable", fleetClaudeAccount{Usage: weeklyUsage, Shape: shape(agents.WindowNotApplicable)}, fleetEvidenceNotApplicable, true},
+		{"weekly-only, no shape evidence: unreported (as before)", fleetClaudeAccount{Usage: weeklyUsage}, fleetEvidenceUnreported, true},
+		{"not seen yet stays unreported", fleetClaudeAccount{Usage: weeklyUsage, Shape: shape(agents.WindowNotSeenYet)}, fleetEvidenceUnreported, true},
+		{"no usage at all, proven weekly-only: not applicable", fleetClaudeAccount{Shape: shape(agents.WindowNotApplicable)}, fleetEvidenceNotApplicable, true},
+		{"reported window beats a stale not-applicable verdict", fleetClaudeAccount{Usage: bothUsage, Shape: shape(agents.WindowNotApplicable)}, fleetEvidenceReported, false},
+	}
+	for _, c := range cases {
+		r := row5h(c.acct)
+		if r.Window != "5h" || r.Evidence != c.evidence || (r.UsedPct == nil) != c.pctNil {
+			t.Errorf("%s: %+v", c.name, r)
+		}
+	}
+	// JSON stays additive: no new field, the existing evidence vocabulary.
+	b, _ := json.Marshal(row5h(cases[0].acct))
+	if !strings.Contains(string(b), `"evidence":"not_applicable"`) || !strings.Contains(string(b), `"used_pct":null`) {
+		t.Fatalf("%s", b)
+	}
+}
