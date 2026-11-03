@@ -41,14 +41,14 @@ func feed(account string, n int, start time.Time, step time.Duration, mk func(in
 
 func TestWindowShapeWeeklyOnlyBecomesNotApplicableOnlyAfterNAndT(t *testing.T) {
 	shapeEnv(t)
-	// N observations but inside one hour: below T, so not_seen_yet.
-	last := feed("default", WindowShapeMinObservations, shapeT0, 5*time.Minute, weekly)
+	// N counted observations over 10 distinct hours but < T: not_seen_yet.
+	last := feed("default", WindowShapeMinObservations, shapeT0, time.Hour, weekly)
 	s := LoadWindowShape("default", last)
 	if s.State(WindowFiveHour) != WindowNotSeenYet || s.State(WindowSevenDay) != WindowApplicable {
 		t.Fatalf("N within <T must not conclude: %+v", s.Windows)
 	}
 	// Keep observing across >=24h: now not applicable. Seven_day stays applicable.
-	last = feed("default", 5, shapeT0.Add(25*time.Hour), time.Hour, weekly)
+	last = feed("default", 2, shapeT0.Add(25*time.Hour), time.Hour, weekly)
 	s = LoadWindowShape("default", last)
 	if s.State(WindowFiveHour) != WindowNotApplicable || s.State(WindowSevenDay) != WindowApplicable {
 		t.Fatalf("weekly-only after N and T: %+v", s.Windows)
@@ -206,5 +206,53 @@ func TestRateLimitEventMalformedWindowIsNotStoredAsZero(t *testing.T) {
 	}
 	if LoadWindowShape("default", time.Now()).Observations != 0 {
 		t.Fatal("a payload with a malformed window counted as a complete observation")
+	}
+}
+
+// Nine distinct payloads in nine minutes plus one a day later used to satisfy
+// N=10 and T=24h. At most two observations per clock hour may count, so N=10
+// needs at least five distinct hours.
+func TestWindowShapeBurstPlusStragglerCannotSatisfyNAndT(t *testing.T) {
+	shapeEnv(t)
+	start := shapeT0.Add(10 * time.Minute)
+	last := feed("default", 9, start, time.Minute, weekly) // minutes 10..18 of one hour
+	ObserveClaudeWindows("default", weekly(50), 0, start.Add(24*time.Hour))
+	last = start.Add(24 * time.Hour)
+	s := LoadWindowShape("default", last)
+	if s.State(WindowFiveHour) == WindowNotApplicable {
+		t.Fatalf("burst + straggler concluded not_applicable: %+v obs=%d", s.Windows, s.Observations)
+	}
+	if s.Observations > 3 {
+		t.Fatalf("observations = %d, want at most 2 for the burst hour + 1", s.Observations)
+	}
+}
+
+func TestWindowShapeNeedsFiveDistinctHours(t *testing.T) {
+	shapeEnv(t)
+	// Two per hour for four hours, then a straggler a day later: 9 counted, N not met.
+	at := shapeT0
+	for h := 0; h < 4; h++ {
+		ObserveClaudeWindows("default", weekly(h*2+1), 0, at.Add(time.Duration(h)*time.Hour))
+		ObserveClaudeWindows("default", weekly(h*2+2), 0, at.Add(time.Duration(h)*time.Hour+5*time.Minute))
+	}
+	ObserveClaudeWindows("default", weekly(40), 0, at.Add(25*time.Hour))
+	if got := LoadWindowShape("default", at.Add(25*time.Hour)); got.State(WindowFiveHour) == WindowNotApplicable {
+		t.Fatalf("9 observations over 4 hours must not satisfy N=10: %+v", got.Windows)
+	}
+	ObserveClaudeWindows("default", weekly(41), 0, at.Add(26*time.Hour)) // fifth hour, 10th counted
+	if got := LoadWindowShape("default", at.Add(26*time.Hour)); got.State(WindowFiveHour) != WindowNotApplicable {
+		t.Fatalf("10 counted over 5 hours and >24h should conclude: %+v obs=%d", got.Windows, got.Observations)
+	}
+}
+
+// A window seen in an observation that is over the hourly cap is still seen.
+func TestWindowShapeCappedObservationStillRecordsPresence(t *testing.T) {
+	shapeEnv(t)
+	at := shapeT0
+	ObserveClaudeWindows("default", weekly(1), 0, at)
+	ObserveClaudeWindows("default", weekly(2), 0, at.Add(2*time.Minute))
+	ObserveClaudeWindows("default", both(3), 0, at.Add(4*time.Minute)) // third in the hour
+	if got := LoadWindowShape("default", at.Add(5*time.Minute)).State(WindowFiveHour); got != WindowApplicable {
+		t.Fatalf("a reported window must register even past the cap: %v", got)
 	}
 }

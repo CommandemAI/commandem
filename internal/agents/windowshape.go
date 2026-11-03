@@ -41,6 +41,11 @@ const (
 	// today's plan; every verdict degrades to unknown.
 	WindowShapeMaxEvidenceAge = 14 * 24 * time.Hour
 
+	// windowShapeMaxPerHour caps how many observations in one clock hour count
+	// toward N, so N=10 needs at least five distinct hours and a burst of
+	// payloads cannot stand in for elapsed time.
+	windowShapeMaxPerHour = 2
+
 	windowShapeMinSpacing  = time.Minute      // two counted observations are at least this far apart
 	windowShapeRepeatAfter = 10 * time.Minute // an identical payload counts again only after this
 )
@@ -111,6 +116,8 @@ type windowShapeRecord struct {
 	Observations    int                           `json:"observations"`
 	LastObservedAt  string                        `json:"last_observed_at,omitempty"`
 	LastFingerprint string                        `json:"last_fingerprint,omitempty"`
+	HourStart       string                        `json:"hour_start,omitempty"`
+	HourCount       int                           `json:"hour_count,omitempty"`
 	Windows         map[string]*windowShapeWindow `json:"windows,omitempty"`
 }
 
@@ -274,6 +281,23 @@ func ObserveClaudeWindows(account string, windows map[string]RateWindowUsage, ma
 				return
 			}
 		}
+		hour := now.UTC().Truncate(time.Hour).Format(time.RFC3339)
+		if rec.HourStart != hour {
+			rec.HourStart, rec.HourCount = hour, 0
+		}
+		if rec.HourCount >= windowShapeMaxPerHour {
+			// Over the hourly cap: not counted toward N, but a window that IS
+			// reported is positive evidence and always registers.
+			for _, k := range windowShapeKeys {
+				if _, present := windows[k]; present {
+					if w := rec.Windows[k]; w != nil {
+						w.LastSeenAt, w.AbsentCount, w.AbsentSince = shapeStamp(now), 0, ""
+					}
+				}
+			}
+			return
+		}
+		rec.HourCount++
 		rec.Observations++
 		rec.LastObservedAt = shapeStamp(now)
 		rec.LastFingerprint = fp
