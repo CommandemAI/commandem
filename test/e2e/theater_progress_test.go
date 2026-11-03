@@ -181,7 +181,7 @@ func TestTheaterProgressLabelsItsScope(t *testing.T) {
 			t.Fatalf("%s: decode err=%v rows=%d\n%s", verb, err, len(decoded.TheaterProgress), out)
 		}
 		r := decoded.TheaterProgress[0]
-		if r.MissionScope == "" || r.CampaignScope == "" || r.ProjectScope != "all registered projects" {
+		if r.MissionScope == "" || r.CampaignScope == "" || r.ProjectScope != "all registered projects except hidden workbench lanes" {
 			t.Errorf("%s: scope labels missing or wrong: %+v", verb, r)
 		}
 	}
@@ -190,7 +190,7 @@ func TestTheaterProgressLabelsItsScope(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("roadmap exit %d: %s", code, stderr)
 	}
-	for _, want := range []string{"Theater progress", "every Mission of each member project", "only Campaigns that declare this theater", "web  Missions 2/4, Campaigns 1/3"} {
+	for _, want := range []string{"Theater progress", "every Mission of each member project", "counts toward each", "hidden workbench lanes", "only Campaigns that declare this theater", "web  Missions 2/4, Campaigns 1/3"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("roadmap text missing %q:\n%s", want, out)
 		}

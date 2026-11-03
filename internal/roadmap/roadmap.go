@@ -190,10 +190,10 @@ type TheaterRollupRow struct {
 
 // Theater row scope labels; see TheaterRollupRow.
 const (
-	TheaterMissionScope  = "every Mission of each member project, including Missions outside this theater's Campaigns"
+	TheaterMissionScope  = "every Mission of each member project, including Missions outside this theater's Campaigns; a project in more than one theater counts toward each, so rows do not sum to a fleet total"
 	TheaterCampaignScope = "only Campaigns that declare this theater"
-	TheaterProjectsAll   = "all registered projects"
-	TheaterProjectsWS    = "active workspace members only"
+	TheaterProjectsAll   = "all registered projects except hidden workbench lanes"
+	TheaterProjectsWS    = "active workspace members only, hidden workbench lanes excluded"
 )
 
 // TheaterRollup is TheaterRollupWithOptions with default visibility

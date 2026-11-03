@@ -964,8 +964,10 @@ commandem op show <id>            # preview: stages, lanes, deps,
                                          #   window count -- no side effects
 commandem op start <id>           # (shipped) the ONE authorization:
                                          #   confirms, validates and persists the
-                                         #   draft as scheduled; dispatches
-                                         #   nothing. Not a dry-run.
+                                         #   draft as scheduled. Without
+                                         #   --execute it dispatches nothing;
+                                         #   with --execute it ALSO begins
+                                         #   dispatching. Not a dry-run.
 commandem op start <id> --execute # confirms ONCE (--yes skips),
                                          #   creates/dispatches GROUP 0's
                                          #   swarm, hands scheduling of every
