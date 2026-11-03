@@ -21,6 +21,11 @@ enum AutoScrollTrace {
         write("follow issued=\(issued) \(note) \(geometry(scroll))")
     }
 
+    static func note(_ text: String) {
+        guard enabled else { return }
+        write("note \(text)")
+    }
+
     private static func geometry(_ scroll: NSScrollView) -> String {
         let doc = scroll.documentView?.bounds.height ?? 0
         let vis = scroll.documentVisibleRect
