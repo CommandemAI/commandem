@@ -226,6 +226,10 @@ func TestSwarmRunPreviewWordingRoleAccountEngine(t *testing.T) {
 	if a["engine"] != "claude" || a["role"] != "other" || a["account"] != "mine" {
 		t.Fatalf("explicit precedence: %v", a)
 	}
+	h, _ := json.Marshal(defPlan(t)["workers"].([]any)[0].(map[string]any)["honoured"])
+	if !strings.Contains(string(h), "routing.account (overridden by worker account)") || strings.Contains(string(h), `"routing.account"`) {
+		t.Fatalf("honoured must say the account is overridden: %s", h)
+	}
 }
 
 // Review blocker 1 at the CLI: an empty parameter must refuse at preview and
