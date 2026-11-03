@@ -200,6 +200,22 @@ miss.
 
 ## Platform support
 
+- **The macOS Overview receiving route does not yet guarantee exact UTF-8
+  project arguments for canonically equivalent Unicode spellings.**
+  (2026-11-03, Mission m-8ec4342f) In an opposed Foundation `Process`
+  sample, an NFC argument remained NFC through assignment and the
+  `arguments` getter, but the actual receiver observed NFD. Direct
+  receiver controls preserved both spellings; the sample identifies a
+  post-getter launch boundary, not a unique implementation function or a
+  guarantee about every Unicode project name. The original mounted Host
+  control failed before its first expected project receipt, with cleanup
+  unresolved; that event did not independently record OS argument bytes.
+  The shared capture and strict returned-project, request, cache and
+  stale-publication fences remain unchanged. A mismatch must refuse;
+  ASCII receiving checks and injected byte-fence checks do not establish
+  Unicode OS-route preservation. This is a recorded limitation, not a
+  renaming recommendation, relaxed identity policy or transport workaround.
+  See the [Overview boundary](../gallery/reference-project.html#project-overview).
 - **Update detection is best-effort, not release provenance.**
   (2026-10-03, Mission 640) The independently authored local RelaunchSupport
   replaces the former private AppRelaunch dependency; no private source was
