@@ -279,6 +279,9 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	}
 	signIn, _ := cmd.Flags().GetBool("sign-in")
 	if signIn {
+		if agentFlag == "claude" {
+			agents.InvalidateClaudeWindowShape(account.Name)
+		}
 		embedded, _ := cmd.Flags().GetBool("embedded")
 		if embedded {
 			return actions.RunProviderSignInAt(agentFlag, account.RuntimeHome(agentFlag))
