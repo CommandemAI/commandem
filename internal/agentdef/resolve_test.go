@@ -294,3 +294,30 @@ func TestParseErrorsDoNotEchoContent(t *testing.T) {
 		t.Fatalf("classification lost: %v", err)
 	}
 }
+
+// Re-review leak: a hostile value must never reach the error text, whatever
+// it contains, in any encoding.
+func TestHostileValueNeverEchoed(t *testing.T) {
+	const secret = "quarantined ( sk-YAMLSECRET"
+	for ext, body := range map[string]string{
+		"toml": "schema = \"commandem.agent\"\nversion = 1\nname = \"R\"\nslug = \"reviewer\"\n[permissions]\nmode = \"" + secret + "\"\npolicy = \"fleet\"\n",
+		"yaml": "schema: commandem.agent\nversion: 1\nname: R\nslug: reviewer\npermissions:\n  mode: \"" + secret + "\"\n  policy: fleet\n",
+		"json": `{"schema":"commandem.agent","version":1,"name":"R","slug":"reviewer","permissions":{"mode":"` + secret + `","policy":"fleet"}}`,
+	} {
+		repo := t.TempDir()
+		dir := filepath.Join(repo, ".commandem", "agents")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "reviewer."+ext), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ResolveReadOnly(Ref{Source: RefProject, Slug: "reviewer"}, repo)
+		if err == nil {
+			t.Fatalf("%s: expected an error", ext)
+		}
+		if strings.Contains(err.Error(), "YAMLSECRET") || strings.Contains(err.Error(), "sk-") {
+			t.Fatalf("%s: value echoed: %v", ext, err)
+		}
+	}
+}
