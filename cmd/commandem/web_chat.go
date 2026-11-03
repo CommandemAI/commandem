@@ -723,7 +723,7 @@ func includeChatDefault(values []string, selected string) []string {
 // TestFlight "model list doesn't update and isn't accurate" report this
 // closes -- continuing a desktop session on ITS OWN effort tier could 400
 // against the unrelated static allowlist below.
-var claudeFallbackModels = []string{"sonnet", "opus", "haiku"}
+var claudeFallbackModels = []string{"sonnet", "opus", "haiku", "fable"}
 
 // xhigh/max are included even in this floor (not just the discovered
 // catalog) because they are durable claude effort-tier NAMES, not a

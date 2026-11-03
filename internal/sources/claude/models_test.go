@@ -136,3 +136,22 @@ func TestModelCatalogCommonEffortsUsesFirstNonEmptyModel(t *testing.T) {
 		t.Fatalf("common efforts = %v, want %v", common, want)
 	}
 }
+
+func TestParseModelCatalogFileKeepsExactIDs(t *testing.T) {
+	raw := `{"fetchedAt":1,"catalog":{"surface":"cc","config":{"models":[
+	{"id":"claude-fable-5-1","name":"Fable 5.1","short_name":"Fable","section":"main","thinking":{"type":"effort","effort_options":[{"id":"low"},{"id":"max"}]}},
+	{"id":"claude-fable-5","name":"Fable 5","short_name":"Fable","section":"overflow"}]}}}`
+	cat, _, err := parseModelCatalogFile([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cat.Models) != 1 || cat.Models[0] != "fable" || len(cat.Entries) != 2 {
+		t.Fatalf("models %v entries %v", cat.Models, cat.Entries)
+	}
+	if e := cat.Entries[0]; e.ID != "claude-fable-5-1" || e.Alias != "fable" || e.Section != "main" || len(e.Efforts) != 2 {
+		t.Fatalf("entry %+v", e)
+	}
+	if cat.Entries[1].Section != "overflow" {
+		t.Fatalf("overflow entry lost: %+v", cat.Entries[1])
+	}
+}

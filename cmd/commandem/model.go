@@ -36,6 +36,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -78,6 +79,45 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		if cat.FetchedAt != "" {
 			fmt.Printf("(codex catalog fetched %s)\n", cat.FetchedAt)
+		}
+		return 0
+	case "claude":
+		// Claude Code publishes no `models` subcommand and `--help` only
+		// names aliases; its own on-disk /model-picker catalog is the one
+		// real list (claude.ModelsAt). Same wire shape as codex plus an
+		// additive `catalog` of exact IDs per alias (main AND overflow).
+		cat, err := claudesrc.ModelsAt(account.Home)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			out := struct {
+				Agent     string                 `json:"agent"`
+				Efforts   map[string][]string    `json:"efforts,omitempty"`
+				Models    []string               `json:"models"`
+				Catalog   []claudesrc.ModelEntry `json:"catalog,omitempty"`
+				FetchedAt string                 `json:"fetched_at,omitempty"`
+				Account   string                 `json:"account,omitempty"`
+			}{Agent: agent, Models: cat.Models, Efforts: cat.Efforts, Catalog: cat.Entries, Account: account.Name}
+			if cat.FetchedAt > 0 {
+				out.FetchedAt = time.UnixMilli(cat.FetchedAt).UTC().Format(time.RFC3339)
+			}
+			if out.Models == nil {
+				out.Models = []string{}
+			}
+			b, _ := json.MarshalIndent(out, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
+		if len(cat.Models) == 0 {
+			fmt.Println("commandem: no claude model catalog found (claude has not fetched its model list yet).")
+			return 0
+		}
+		for _, e := range cat.Entries {
+			if e.Section == "main" {
+				fmt.Printf("%s\t%s\n", e.Alias, e.ID)
+			}
 		}
 		return 0
 	case "local":
@@ -124,7 +164,7 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, local. (claude's chat models are fixed per release; gemini takes a free-form model name in the chat composer.)\n")
+		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, claude, antigravity, local. (gemini takes a free-form model name in the chat composer.)\n")
 		return 1
 	}
 }

@@ -24523,6 +24523,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-6595a816"
     title = "Classify native test-only hook diffs without App install; oppose Tests versus Sources"
 
+  [[mission.task]]
+    id = "t-6add3ea8"
+    title = "Remove the passive headroom chat notice unconditionally; retain actionable usage notices"
+    done = true
+
+  [[mission.task]]
+    id = "t-f00ed524"
+    title = "Skip the native mailbox baseline only for an unset trace arm; preserve explicit 0/1 execution and invalid-value failure"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-26 fake approval baseline qualified one named count-notice RED plus three healthy controls; emission-only matching four PASS with exact audit, actual fake tool execution, denial and unrelated-notice preservation. Broader affected normal run completed 37 test identities with only the GrantRoot full subtest and parent failing because an old combined assertion still requires the removed Full-autonomy notice despite decision=accept. Failure retained, no race run admitted; narrow expectation follow-through next. Full-specific retained history count and one-row facade/interruption lifecycle remain open. No vendor calls, native UI acceptance, main land or delivery claimed."
     at = "2026-10-26T10:19:05Z"
@@ -24558,16 +24568,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-01 latest owner policy supersedes the earlier conditional meter-visibility proposal: owner still sees \"Usage needs your attention\" and directs unconditional removal of the passive .headroom pane notice. The composer Weekly indicator remains the usage surface; .limitResume, .quotaHold and .modelCapacity eligibility/actions stay unchanged. Adopt only existing task t-6add3ea8 from protected keep/codex-mailbox-448-before-busy-20261101; no replacement Mission or duplicate task. Prior visibility R4 remains PARKED/OPEN with actual meter visibility UNKNOWN, partial AX observation and refused captures retained; it is not a product GREEN or mounted visibility proof. Current RED-first four-method eligibility preregistration: codex-headroom-notice-removal-20261101/PREREGISTRATION.md SHAe33b354aade925c3f949cddcab68c5aeec0d217ea16017b7b352cd04ead1d87a. This roadmap adoption keeps the task OPEN: focused sample, source treatment, full qualification and delivery are not asserted here."
     at = "2026-11-01T16:16:21.147956Z"
-
-  [[mission.task]]
-    id = "t-6add3ea8"
-    title = "Remove the passive headroom chat notice unconditionally; retain actionable usage notices"
-    done = true
-
-  [[mission.task]]
-    id = "t-f00ed524"
-    title = "Skip the native mailbox baseline only for an unset trace arm; preserve explicit 0/1 execution and invalid-value failure"
-    done = true
 
   [[mission.comment]]
     text = "2026-11-01 headroom t-6add3ea8 delivered at Q d8bc1dc8f24473ccb77c80eced2045348b6219e6. The passive advisory source is removed unconditionally; limitResume, quotaHold, modelCapacity and the Weekly composer indicator are unchanged. The four-method RED run had one intended absence failure and three healthy passes. Matching cohorts of 11 and 49 methods then passed. The ordinary full native suite completed with 5394 passes, 134 skips and no failures across 5528 methods; no comparison was used. Standard renders prove layout, not a mounted headroom treatment, physical input or a live provider. Normal installation and the ordinary full-Go push passed independent review. Canonical make verify-install exit 2 remains the separately accepted stale-primary-package residual. FINAL: /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-headroom-notice-removal-20261101/FINAL.json SHAff2af4b7dfdfb8068ff3b13249f6caf562f269408bf1dbcf03862ceb3f6645e9."
@@ -24988,6 +24988,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   issue = 0
 
+  [[mission.task]]
+    id = "t-fcf8f543"
+    title = "Resolve the full-suite-only jump-pill hide-again failure with assertions intact"
+
   [[mission.comment]]
     text = "Shipped on agent/claude-jumplatest (workbench, not landed), commit 137fb003d: SIZE fix is resolved -- the pill (CommandemChatPane.swift AppKitTranscriptView overlay) now uses the identical ControlDensityPrefs.scaled(32)/scaled(14) formula as the composer send button, replacing an unscaled 12pt-icon+8pt-padding box. VISIBILITY: one hypothesis (stale pre-resize geometry in Coordinator.reportScrolledUp) tested and REFUTED via RED-first unit tests -- Coordinator.scrolledUp correctly stays true across an append-while-scrolled-up and correctly flips false on a project switch (AppKitTranscriptScrollAnchorTests, 2 new/revised cases, both GREEN). OPEN: a live-snapshot probe (LiveSnapshot.swift's new live-07c-chat-jump-pill state, after fixing two harness bugs -- the debug build's distinct bundle id never saw this machine's commandem.appkitChat=1 default, and an over-broad NSTextView match grabbed the Roadmap pane's scroll view instead of chat's) confirmed a real scroll of the live, on-screen chat transcript (older messages became visible) but the pill still did not render. The Coordinator-level mechanism is unit-verified; the live CommandemChatPane.swift onScrolledUpChanged wiring is NOT exercised by those tests (they construct AppKitTranscriptView directly) and is the prime remaining suspect, alongside a possible live-harness scroll-simulation gap. Next session: instrument chatScrolledUp directly (e.g. a debug print or a RenderWatch tick) during a live scroll to see whether the callback fires at all in the full app."
     at = "2026-10-28T14:57:11Z"
@@ -24995,10 +24999,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Mechanism CONVICTED: CommandemChatPane.swift's onScrolledUpChanged closure\n(`chatScrolledUp = $0`) can fire SYNCHRONOUSLY from inside\nAppKitTranscriptView.updateNSView's own tail call to reportScrolledUp, from\nscrollToLatest's direct call (also from inside updateNSView), and from an\nNSView bounds-changed notification posted during the hosting view's own\nAppKit layout pass -- all \"during a view update\" from SwiftUI's own\nperspective. Direct evidence, not inference: a live-snapshot run with\ntemporary tracing showed the callback firing with true 6/6 times and the\nCoordinator's own scrolledUp flag correctly staying true, while EVERY\nsubsequent overlay body-eval read chatScrolledUp as false (0/106 reads ever\nshowed true) -- and hosting the real ChatPaneView in a new unit test\n(ChatJumpPillPaneWiringTests) reproduced it with SwiftUI's own console\nwarning present verbatim: \"Modifying state during view update, this will\ncause undefined behavior\" at the exact chatScrolledUp=$0 line. Fix: defer\nthe write via DispatchQueue.main.async so it lands outside any in-flight\nview update (the documented remedy for this exact warning); also added an\nexplicit .accessibilityLabel to the pill button (VoiceOver + testability).\nRED verified by temporarily reverting the defer (test fails with the same\nSwiftUI warning plus a clean assertion failure, no harness crash); GREEN\nverified after restoring it. AppKitTranscript.swift is UNCHANGED from main\n(Coordinator-level correctness already proven by\nAppKitTranscriptScrollAnchorTests, untouched). Commits on\nagent/claude-jumpvis; not landed."
     at = "2026-10-29T03:01:18Z"
-
-  [[mission.task]]
-    id = "t-fcf8f543"
-    title = "Resolve the full-suite-only jump-pill hide-again failure with assertions intact"
 
   [[mission.comment]]
     text = "2026-11-02 OPEN follow-up t-fcf8f543: original Q78 full suite failed ChatJumpPillPaneWiringTests/testJumpPillRendersThroughRealPaneWiringWhenScrolledUp at line261 (hide again at bottom); original full5673=5538PASS131SKIP4FAIL/5assertions. All6isolates C1/B1/C2/B2/C3/B3 PASS (3perarm), C1 legacylaunchd and remaining5foreground, recordedload/coldcache/order/inheritedOTHER confounds retained. Exactbasecd32 full5541=5402PASS131SKIP8t32FAIL/19assertions, JumpPillPASS. Authorized one unchangedQ full5673=5534PASS131SKIP8t32FAIL/19identicalassertions, JumpPillPASS/all132U1PASS; no causeconviction/preexisting-flake claim/quarantine/testweakening. U1 delivered via reviewedcomparison0/freshSAMERelease0, actualFINAL fb486e81bc46442f0ab37e1a8ae6c8328756703c6868fcc7b26bb4ee3be0fc4e; investigate full-suite order/load hide-again mechanism with assertions intact."
@@ -25294,8 +25294,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 
   [[mission.task]]
     id = "t-18118480"
-    done = true
     title = "Fix make verify-install to compare the installed App against its exact hook producer rather than a stale primary package; prove stale-primary/exact-producer opposed controls. Coordinator requested after four repeated residuals; no implementation in paging."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-31 real-data follow-through: focused52/52 PASS after causal fold/native-link/divider repairs; original semantic RED, compile-only snapshot error, stale count failure and invalid scroll probes retained under orchestration/evidence/codex-real-thinking-20261031. Go exact-part dedup is preceding fb7187bd6. This is private implementation evidence, not App delivery or paging acceptance. Original screenshot histogram was not matched; fixture preserves an independently verified real kind sequence with surrogate text. Full Go/Swift, Release, docs and visual qualification follow on the committed union."
@@ -25475,6 +25475,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-30 bounded source unit complete after root independent source review: exact retired Approvals row removal matches current16-widget registry; only own reference hash and reviewed identity count/digest changed. Baseline fragmentRED/Inboxhealthy, exact tuple-retention proof, authored/fresh-dist checks, site74+16+8/package/freshness and focused7PASS0FAIL1explicit browserSKIP remain accepted. Root authorizes normal commit of exactly four paths; no installer, browser/native/paid/full-Go, rebase/land/push by this lane. This closes source repair only; root fresh rebase after lowpri, final site/full-Go qualification and land remain pending. Original SOURCE_READY evidence retained."
     at = "2026-10-30T15:25:17Z"
+
 [[mission]]
   id = "m-29ef607a"
   design = "docs/design-chat-tab-fit.md"
@@ -25522,6 +25523,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-01 instrument negative preserved: interaction-opposed-arm-a literal1/16.154s/naturaljoin/PGESRCH/sourceunchanged,18methods22assertions. Preregistered new close healthy-control criterion FAIL because mounted production path also defeats it; old remove-sync B NOTRUN. At container1200x34 and320x34 scrollframe/viewport are0x0 with document.y=-34; direct chip leading/close hit targets are correct, mountedHOST hits container forboth and callbackdelivery strands. Originalfixture add-outsideclip calibration PASS is limited. Root prepares independentadd healthy-control amendment then one-line autoresizing-mask opposed control. Manual-frame vsAutoLayout remains HYPOTHESIS; no productionfix/fullgates/land/install/delivery. All prior negatives and initial resizePASS remain retained."
     at = "2026-11-01T05:10:01.981369Z"
+
   [[mission.comment]]
     text = "2026-11-01 focused-source taskt-d0f04c99 complete only: appkit-green-r2 native0/52.079s/249tests0fail0unexpected (corrects earlier247), naturaljoinedPGESRCH/noerrors/signals/sourceexact. Matched resize-opposed-red-r2 native1/32.603s/9methods1assertion/manualscrollPASS; identicaltestbytes andonlyAppKitsourcechanged. Post-layout geometry reveal movesnarroworigin151 tocontainselectedx318width96 in263viewport; manualscrollremainsorigin0/selected4/no callbacks aftersamewidthreflow. A2/B independent verdict remains SAMPLE_ONLY; alloriginalnegatives/initialresizePASS retained. Pre-spawn0755logparentobserverfailure isINVALID_PRESPAWN/nochild/literalmessageNOT_RECORDED; recoveryretained. Other3taskspending: both-stylebehavior/visualbreadth, frozenunionfullGo/fullSwift/Release/docs/snapshots andnormaldelivery. No fullsuite/installedsuccessclaim."
     at = "2026-11-01T05:28:19.432997Z"
@@ -25549,7 +25551,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-cb45fe99"
     title = "Convict why the Git shim selects CLT SDK, then qualify safe inherited-SDK handling and stderr disclosure with own RED/GREEN without overriding legitimate caller choices"
-    done = false
     state = "pending"
 
   [[mission.comment]]
@@ -25577,6 +25578,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Recorded follow-up only, not an implementation grant. Exact-session sample found one omitted record beyond the existing 8 MiB Codex record cap in a 1604870175-byte archive; a bounded scan of readable turns took 2762.506 ms for one positive query. Searching inside omitted records, chunked matching and any index require a separately reviewed design and coordinator approval. No index or cap increase is justified or shipped by this single uncontrolled timing sample."
   issue = 0
+
 [[mission]]
   id = "m-d9ade80a"
   design = "docs/design-cli-package-boundaries.md"
@@ -25592,7 +25594,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-31 owner released the preregistered cmd-only cache environment experiment: A-D twice/max8, A2 literal cached or STOP; nice15/p2/GOMAX2 with per-run load. Criteria recorded before execution; no package moves. Actual results pending; design-only prior evidence remains bounded. Source and instrumentation bind external execution-r1 CONFIG before calls."
     at = "2026-10-31T05:58:32Z"
-
 
   [[mission.comment]]
     text = "2026-10-31 preregistered cmd-only cache experiment COMPLETE at c80201c1c/cf7: exactly8 calls, all natural0/no signals/timeouts/groupgone. A2/C2/D2 literal cached; A1/B1/B2/C1/D1 executed. Stable repeats reuse; joint fresh HOME/TMP changed input identities and missed; same-package and imported-leaf changes changed test identities and missed. Neither historical causal percentages nor a universal environment-dominance claim is measured. No package moves/runner changes; design/verdict complete privately, independent actual review and ordinary qualification/land/push still pending. Raw/per-run loads and preserved instrument R1 rejection/R2 approval: codex-cli-cache-settings-20261030/execution-r1."
@@ -25621,12 +25622,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Inspect the first independently qualified ordinary native land trace without installer replay"
     done = true
     state = "done"
+
 [[mission]]
   id = "m-ce8fad59"
   title = "Restore composer input recall across paged agent histories"
   status = "done"
   note = "Busy input recall source/artifact follow-up delivered at d2395264: installed actualproducerQ and ordinary immutablepush/freshremoteQ verified. Mounted delegate/fakeIPC RED/GREEN38 proves bounded busy recall/newfollowup semantics; no physicalkeyboard, realprovider or ownerUXacceptance claim. Full native1s/comparison-only and accepted staleprimary canonical2 remain recorded."
   issue = 0
+
+  [[mission.task]]
+    id = "t-38d6a1f2"
+    title = "Allow Up recall while busy without rewinding the active turn"
+    done = true
 
   [[mission.comment]]
     text = "2026-11-01 bounded conviction: actual read-only paged bootstrap has 40 activity rows/0 users, next older page3 users, legacy28; running App RAM unqueried. Actual mounted native Up selector semantic RED with in-tail-user healthy PASS; owned children closed, no signals. Matching core/model/UI sample16/16 PASS, native0, same starvation now reads older inputs and recalls newest. Source remains private/uncommitted; broad mounted controls, final qualification, independent review and delivery pending. Evidence codex-composer-recall-20261101/{mounted-red-r1,mounted-core-green-r1}."
@@ -25641,68 +25648,61 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-01T14:45:42Z"
 
   [[mission.comment]]
-    text = "2026-11-01 busy source/artifact follow-up FINAL: Qd2395264d92d66a286b392f0d98b20aa9d4a501a installed89-entry map equals exact worker producer; ordinary canonicalland/wrapper0,121-record trace with NOTE_EXIT and owned927a lease released (no parsed OS exitstatus). Owned mounted delegate RED35.129s\u2192sameGREEN41.558s/all38PASS17.905s preserves busy runtime, zero recallwrites and nilrewind/newqueuedfollowup. Both candidate and fresh exact57b fullnative runs remain FAILED1/eightmethods/19sameassertions; comparison0 and SAMEfreshRelease0 admitted, T32OPEN/unquarantined/environmental causeUNKNOWN. Ordinary immutablepush literalGit0/fullGo hookPASS, tested=pushed=freshremoteQ, wholeGitinterval542.235s(not separatelyGo time), ownpushleaseclosed and13preservationchecksPASS. Canonicalmake2 is exactlyone attestedseparate invocation against staleprimaryd060, explicitlyaccepted after actualproducerproof; old duplicateautomatic invocation statement corrected, originalnegative retained. SAME finalpushreview ea910435dfa6172ef4d4c61843b1eeeef0b8a0951c89f5ce3011bed63aa0bb96. FINAL /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-composer-recall-20261101/busy-followthrough-r1/FINAL.json SHA8cb559f78c37dc587de11018b1e8ae830379b54002ae05ca2b82cd179b384789; RELEASE SHA73a1185ad10aff3052b2bf774aeae040fff59d45b360a7a08440193fd256a9a7. This marks only t-38d6a1f2 source/artifact delivery DONE, not physicalkey/realprovider/ownerUX acceptance; separateheadroom policy remainsOPEN."
+    text = "2026-11-01 busy source/artifact follow-up FINAL: Qd2395264d92d66a286b392f0d98b20aa9d4a501a installed89-entry map equals exact worker producer; ordinary canonicalland/wrapper0,121-record trace with NOTE_EXIT and owned927a lease released (no parsed OS exitstatus). Owned mounted delegate RED35.129s→sameGREEN41.558s/all38PASS17.905s preserves busy runtime, zero recallwrites and nilrewind/newqueuedfollowup. Both candidate and fresh exact57b fullnative runs remain FAILED1/eightmethods/19sameassertions; comparison0 and SAMEfreshRelease0 admitted, T32OPEN/unquarantined/environmental causeUNKNOWN. Ordinary immutablepush literalGit0/fullGo hookPASS, tested=pushed=freshremoteQ, wholeGitinterval542.235s(not separatelyGo time), ownpushleaseclosed and13preservationchecksPASS. Canonicalmake2 is exactlyone attestedseparate invocation against staleprimaryd060, explicitlyaccepted after actualproducerproof; old duplicateautomatic invocation statement corrected, originalnegative retained. SAME finalpushreview ea910435dfa6172ef4d4c61843b1eeeef0b8a0951c89f5ce3011bed63aa0bb96. FINAL /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-composer-recall-20261101/busy-followthrough-r1/FINAL.json SHA8cb559f78c37dc587de11018b1e8ae830379b54002ae05ca2b82cd179b384789; RELEASE SHA73a1185ad10aff3052b2bf774aeae040fff59d45b360a7a08440193fd256a9a7. This marks only t-38d6a1f2 source/artifact delivery DONE, not physicalkey/realprovider/ownerUX acceptance; separateheadroom policy remainsOPEN."
     at = "2026-11-01T16:32:50.348952Z"
 
-  [[mission.task]]
-    id = "t-38d6a1f2"
-    title = "Allow Up recall while busy without rewinding the active turn"
-    done = true
 [[mission]]
   id = "m-2a1770f2"
+  design = "docs/design-context-menus.md"
   title = "Design relevant contextual menus across macOS surfaces"
   status = "now"
-  campaign = "Nov 5 demo: Project power view"
   note = "Owner requested relevant contextual menus and transcript background/font controls. Original immutable 57b0 source inventory and hierarchy are in docs/design-context-menus.md (approved original SHA ccc91904). On 2026-11-01 owner approved: \"Approve with per-project/per-chat appearance overrides too. approve with everything!\" Full approval includes new features/schemas. Exact additive global defaults and typed sparse overlay schema/default/migration are documented before implementation. Deliver separately qualified U1 existing-capability menus/shared action descriptors/Appearance (All Chats), U2 global font family/line spacing/code wrap/distinct transcript density, U3 typed stable-identity scoped overlays with app-default bypass and isolated reset. Actual native-menu capture t-7d670e64 stays OPEN: existing route authorized, no opened menu witness obtained. Approval is proven by owner message; runtime UX/parity/AX/installed equivalence and delivery remain unverified."
+  campaign = "Nov 5 demo: Project power view"
   issue = 0
-design = "docs/design-context-menus.md"
 
-[[mission.task]]
-id = "t-7d670e61"
-title = "Inventory source menus, inherited defaults and preference ownership with explicit capture limits"
-done = true
+  [[mission.task]]
+    id = "t-7d670e61"
+    title = "Inventory source menus, inherited defaults and preference ownership with explicit capture limits"
+    done = true
 
-[[mission.task]]
-id = "t-7d670e62"
-title = "Owner reviews and approves the per-surface context-menu design"
-done = true
+  [[mission.task]]
+    id = "t-7d670e62"
+    title = "Owner reviews and approves the per-surface context-menu design"
+    done = true
 
-[[mission.task]]
-id = "t-7d670e63"
-title = "Implement only subsequently approved small menu and preference units"
-done = false
+  [[mission.task]]
+    id = "t-7d670e63"
+    title = "Implement only subsequently approved small menu and preference units"
 
-[[mission.task]]
-id = "t-7d670e64"
-title = "Capture actual native context menus through an existing supported route when a no-build menu witness is available"
-done = false
+  [[mission.task]]
+    id = "t-7d670e64"
+    title = "Capture actual native context menus through an existing supported route when a no-build menu witness is available"
 
-[[mission.comment]]
-text = "2026-11-01 source-only design draft ready for owner review: inventory on immutable 57b0 covers custom SwiftUI/AppKit/deferred/Dock/vendor menu declarations and explicit inherited-menu gaps; docs/design-context-menus.md proposes relevant per-surface actions and existing global preference reuse, with new family/spacing/wrap/scope features distinguished. No menu pixels observed: existing-route screenshots remain authorized, but no available no-build route demonstrated opening and including detached menus. Two unchanged existing synthetic Quick Actions/theme-picker component renders are included with SHA provenance as related UI references only; they do not close the native context-menu capture gap. No build, test, source implementation, commit, land, install or relaunch performed. Owner approval and implementation remain OPEN; static/source draft does not claim runtime behavior or release qualification."
-at = "2026-11-01T14:45:43Z"
+  [[mission.task]]
+    id = "t-7d670e65"
+    title = "U1: expose supported existing-capability menus across surfaces through shared action descriptors; keep Appearance (All Chats); qualify and land separately"
+    done = true
 
-[[mission.task]]
-id = "t-7d670e65"
-title = "U1: expose supported existing-capability menus across surfaces through shared action descriptors; keep Appearance (All Chats); qualify and land separately"
-done = true
+  [[mission.task]]
+    id = "t-7d670e66"
+    title = "U2: implement approved global font family, line spacing, code wrap and distinct transcript density with native/SwiftUI parity; qualify and land separately"
 
-[[mission.task]]
-id = "t-7d670e66"
-title = "U2: implement approved global font family, line spacing, code wrap and distinct transcript density with native/SwiftUI parity; qualify and land separately"
-done = false
+  [[mission.task]]
+    id = "t-7d670e67"
+    title = "U3: prove stable typed scope identity and implement sparse project/chat overlays, app-default bypass and isolated reset; qualify and land separately"
 
-[[mission.task]]
-id = "t-7d670e67"
-title = "U3: prove stable typed scope identity and implement sparse project/chat overlays, app-default bypass and isolated reset; qualify and land separately"
-done = false
+  [[mission.comment]]
+    text = "2026-11-01 source-only design draft ready for owner review: inventory on immutable 57b0 covers custom SwiftUI/AppKit/deferred/Dock/vendor menu declarations and explicit inherited-menu gaps; docs/design-context-menus.md proposes relevant per-surface actions and existing global preference reuse, with new family/spacing/wrap/scope features distinguished. No menu pixels observed: existing-route screenshots remain authorized, but no available no-build route demonstrated opening and including detached menus. Two unchanged existing synthetic Quick Actions/theme-picker component renders are included with SHA provenance as related UI references only; they do not close the native context-menu capture gap. No build, test, source implementation, commit, land, install or relaunch performed. Owner approval and implementation remain OPEN; static/source draft does not claim runtime behavior or release qualification."
+    at = "2026-11-01T14:45:43Z"
 
-[[mission.comment]]
-text = "2026-11-01 owner approval recorded from the exact owner message; pre-approval DESIGN_READY.json remains historical. Approved original design/TOML retained externally with SHA proof; additive global keys, defaults, validation, migration and sparse typed overlay inheritance/bypass/reset documented before implementation. U1/U2/U3 tasks added as separate qualified lands. Existing-route capture remains authorized but t-7d670e64 is OPEN; no opened native menu captured and no runtime/build/AX/installed-source or delivery claim. Documentation-only update; no product code, owner preferences, app action, build, tests, commit, land or install performed by this author."
-at = "2026-11-01T15:13:53Z"
+  [[mission.comment]]
+    text = "2026-11-01 owner approval recorded from the exact owner message; pre-approval DESIGN_READY.json remains historical. Approved original design/TOML retained externally with SHA proof; additive global keys, defaults, validation, migration and sparse typed overlay inheritance/bypass/reset documented before implementation. U1/U2/U3 tasks added as separate qualified lands. Existing-route capture remains authorized but t-7d670e64 is OPEN; no opened native menu captured and no runtime/build/AX/installed-source or delivery claim. Documentation-only update; no product code, owner preferences, app action, build, tests, commit, land or install performed by this author."
+    at = "2026-11-01T15:13:53Z"
 
-[[mission.comment]]
-text = "2026-11-01 source-only design correction before delivery: the approved standard line-spacing target remains2pt, but the active native paragraph factory does not set the unused helper's2pt value. Removed the unsupported claim that current native spacing is already2pt; no schema/default/ownerapproval changed. ExistingAPI production attribute/glyph baseline fixtures are prepared and UNRUN; native/SwiftUI parity and any intentional default normalization remain U2 qualification obligations. No product or owner preference change."
-at = "2026-11-01T17:00:51.982353Z"
+  [[mission.comment]]
+    text = "2026-11-01 source-only design correction before delivery: the approved standard line-spacing target remains2pt, but the active native paragraph factory does not set the unused helper's2pt value. Removed the unsupported claim that current native spacing is already2pt; no schema/default/ownerapproval changed. ExistingAPI production attribute/glyph baseline fixtures are prepared and UNRUN; native/SwiftUI parity and any intentional default normalization remain U2 qualification obligations. No product or owner preference change."
+    at = "2026-11-01T17:00:51.982353Z"
+
   [[mission.comment]]
     text = "2026-11-01 private U1 development materially advanced: native transcript missing Appearance menu reproduced with healthy advertised-format selected-copy opposite, unchanged fixture then11PASS; existing file/session shared descriptor sample18PASS; actual closed dictation builder delivered4 fake catalog reads for4 rebuilds RED, same builder then4rebuilds/0additionalreads after1preload GREEN8 including actual Refresh and retained UID opposite. Raw negatives/instrument-invalid fixtures retained in orchestration evidence. No full-suite/Release/AX/live native-menu screenshot/owner UX/final qualification/commit/land/install claim. U1 task remains OPEN; final base and delivery follow coordinator DEFAULTbusy/headroom/mailbox then REGdocs/attribution/U1 ordering."
     at = "2026-11-01T16:14:04.297328Z"
@@ -25718,31 +25718,31 @@ at = "2026-11-01T17:00:51.982353Z"
   [[mission.comment]]
     text = "2026-11-01 U1 bounded attachment fixture diagnostics: original native-button reference Boolfalse still delivered callback1; wrong Bool-based rejection retained. Corrected finite diagnostic native0/17.7198s then independent SwiftUI-reference successor native0/22.45435s, one method/exact11records, same6412 source maps. Both actual row and independent known SwiftUI Button lacked exact labels; SwiftUI callback0 while native NSButton callback1. SAME c48d1bd4 accepts collector validity only; attachment cause UNKNOWN, no S2 or all12 expansion. Static labels match source; no guessed product/traversal fix. Open native-menu capture/U1 remains; no final native qualification/land/owner input or relaunch. Attribution separate CLI-only land at c0e and ordinary push currently ACTIVE, not FINAL."
     at = "2026-11-01T21:03:00Z"
+
   [[mission.comment]]
     text = "2026-11-01 private U1 checkpoint and fresh-base adoption: ordinary WIP bc590295 Git0/225.145827s passed all four applicable hooks (five no-file skips), then normal rebase93654a51 on releasedc0e preserved6389 foreign main tree entries and all79 retained new method sources; SAME actualsource review30aef467 accepted only that bounded source/object result. Three owned untracked development cohorts14methods were archived byte/mode exact before unlink; attachment12 stays restorable/OPEN, no skip/assertion/Package weakening. Qualified real Mission/Campaign sheet healthy2 passed with actual private draft and fake read1/sync0; original oracle negatives retained. First current-base diff native-copy healthy control compiled and reached actual menu/body/native writer, then native1/67.775s with two assertions (one caught error) at a composite isolated-transport guard BEFORE per-format decoding. Which conjunct failed is UNKNOWN; remaining three controls STOPPED/UNRUN. Diagnostic-only receipt is being prepared before the unchanged guard. U1, attachment/tab/code/diff/Comments completion and actual native-menu capture remain OPEN; no full fresh-base/native/Release/UI qualification, land/install/push or owner action is claimed."
     at = "2026-11-01T22:12:48.795745+00:00"
 
-[[mission.comment]]
-text = "2026-11-01 private U1 development: the Roadmap Comments patch now passes the unchanged five existing-menu/lifetime controls and both actual native-menu-to-private-sheet controls (G7 native 0, 66.343s), followed by both same-document project/kind scope controls (native 0, 11.201s). Fake reads are exact and drafts remain private. Untreated missing Comments and stale/dismantled callbacks remain recorded RED. The first G7 attempt stopped during compilation at 120s before any test; the independently reviewed duration-only 600s correction changed no source or assertions. The deliberate missing-row control failed only its missing Comments check and was restored. The separate callback-noop control delivered its marker, no-sheet/read0/draft snapshots and intended guard failure, but also raised an unknown InvalidTransition idle to failed(deinit); it remains INSTRUMENT_INVALID, not a qualified negative. Both controlled files were restored to the accepted Scope2 source; no retry or guessed teardown fix. The Diff exact-format healthy copy and valid-RTF sentinel opposition discriminate selected bytes; opaque formats and encoded metadata remain UNKNOWN. Evidence: orchestration/evidence/codex-context-menu-design-20261101/u1-native-development-r1 and SAME reviews 9847a8e8, b1947fa6, f04dde16, 082e05c3, 1788deb4. U1, real menu capture, attachment, Tab, Code and Diff completion stay OPEN. No full-suite/Release/final qualification or land/install/push/owner action is claimed."
-at = "2026-11-01T23:12:37.255572+00:00"
+  [[mission.comment]]
+    text = "2026-11-01 private U1 development: the Roadmap Comments patch now passes the unchanged five existing-menu/lifetime controls and both actual native-menu-to-private-sheet controls (G7 native 0, 66.343s), followed by both same-document project/kind scope controls (native 0, 11.201s). Fake reads are exact and drafts remain private. Untreated missing Comments and stale/dismantled callbacks remain recorded RED. The first G7 attempt stopped during compilation at 120s before any test; the independently reviewed duration-only 600s correction changed no source or assertions. The deliberate missing-row control failed only its missing Comments check and was restored. The separate callback-noop control delivered its marker, no-sheet/read0/draft snapshots and intended guard failure, but also raised an unknown InvalidTransition idle to failed(deinit); it remains INSTRUMENT_INVALID, not a qualified negative. Both controlled files were restored to the accepted Scope2 source; no retry or guessed teardown fix. The Diff exact-format healthy copy and valid-RTF sentinel opposition discriminate selected bytes; opaque formats and encoded metadata remain UNKNOWN. Evidence: orchestration/evidence/codex-context-menu-design-20261101/u1-native-development-r1 and SAME reviews 9847a8e8, b1947fa6, f04dde16, 082e05c3, 1788deb4. U1, real menu capture, attachment, Tab, Code and Diff completion stay OPEN. No full-suite/Release/final qualification or land/install/push/owner action is claimed."
+    at = "2026-11-01T23:12:37.255572+00:00"
 
-[[mission.comment]]
-text = "2026-11-01 private U1 progress, not delivery: Roadmap G7+scope2, Diff14, Tab15 and Files/Inbox descriptor9 focused contracts passed under SAME reviews. Code eager header builder RED then unchanged GREEN; equal-owner/Expand and real child-removal/retired-host/fresh-remount contracts pass. Original B-current fixture remains INSTRUMENT_INVALID after modelB write/new current registration but publicAX A. Two-line-shape control still fails; display diagnostic was split by XCTest and invalid. New private sidecar transport passes strict complete-record checks (ROOT ee4275e1/SAME 2d86f29a), preserving original native1 and filter-zero-test negative; body-input/render/AX cause remains UNKNOWN. Attachments actual eager builder RED then same GREEN, existing8 PASS; new mounted equal-image epochABA natural1PASS and sole-liveepoch-removal mutant yields one named staleRemove failure/0unexpected (SAME 8cd98095/126957e9), exact guard restored. Next mounted3 is PARTIAL: busy+namespace route PASS; actualchild dismantle delivered, then fresh-observer configure guard HOLD/throw. Diagnostic evidence precedes fixture/product correction. All raw failures/owned invalid fixtures recoverable; archived12/inline input/native-menu capture/U1/U2/U3 remain OPEN. No full-U1 suite/Release/UI qualification, source commit, land, installer, push or owner-app/preference action. Current main3ae native/shared-contract overlap needs whole-adoption before final qualification."
-at = "2026-11-02T02:49:13.088344+00:00"
+  [[mission.comment]]
+    text = "2026-11-01 private U1 progress, not delivery: Roadmap G7+scope2, Diff14, Tab15 and Files/Inbox descriptor9 focused contracts passed under SAME reviews. Code eager header builder RED then unchanged GREEN; equal-owner/Expand and real child-removal/retired-host/fresh-remount contracts pass. Original B-current fixture remains INSTRUMENT_INVALID after modelB write/new current registration but publicAX A. Two-line-shape control still fails; display diagnostic was split by XCTest and invalid. New private sidecar transport passes strict complete-record checks (ROOT ee4275e1/SAME 2d86f29a), preserving original native1 and filter-zero-test negative; body-input/render/AX cause remains UNKNOWN. Attachments actual eager builder RED then same GREEN, existing8 PASS; new mounted equal-image epochABA natural1PASS and sole-liveepoch-removal mutant yields one named staleRemove failure/0unexpected (SAME 8cd98095/126957e9), exact guard restored. Next mounted3 is PARTIAL: busy+namespace route PASS; actualchild dismantle delivered, then fresh-observer configure guard HOLD/throw. Diagnostic evidence precedes fixture/product correction. All raw failures/owned invalid fixtures recoverable; archived12/inline input/native-menu capture/U1/U2/U3 remain OPEN. No full-U1 suite/Release/UI qualification, source commit, land, installer, push or owner-app/preference action. Current main3ae native/shared-contract overlap needs whole-adoption before final qualification."
+    at = "2026-11-02T02:49:13.088344+00:00"
 
-
-[[mission.comment]]
-text = "2026-11-02 private U1 progress, no delivery claim: attachment mounted lifecycle coherent8 passed (native0,5.081692s,SAME442c81af), distinct from scalar7 plus eager-builder1. Real detached/reparented old-observer actions refused before retirement; fresh healthy uses a NEW observer through actual child removal/remount (SAME5b22), not unsupported same-observer refresh. Four ownership fields are current-B checks, not ABA; stop is bare-model generation only. Code raw home alias admission negatives were retained; rejected R1 guard bypass was not adopted. Narrow owned-test R2 requires same private directory identity for both allowed spellings. Fresh A and B references passed and were actually viewed (SAME59660e87/65f897e9). One unchanged original dynamic B1 remained native1 with its two original errors: captured pixels visibly B while public accessibility stayed A before and after capture, actual B input/current token/host/window joins true (SAME4eb75696). Capture may redraw; pre-capture paint and precise AX/cache cause remain UNKNOWN. Exact public-AX-B equality is unsuitable as a necessary HEADER-action setup predicate in this measured fixture; no stale/fresh/ABA semantic pass or product fix is inferred. Root routed the scoped finding before any permanent oracle change; fixture proposal, opposed semantic control, graph binding and temporary-instrument disposition remain pending. Original failures and refuted controls remain immutable. U1/t64 remain OPEN; fresh whole-main adoption, complete final qualification, source commit, land/install/push and owner UX are unclaimed."
-at = "2026-11-02T05:27:39.628053+00:00"
-
+  [[mission.comment]]
+    text = "2026-11-02 private U1 progress, no delivery claim: attachment mounted lifecycle coherent8 passed (native0,5.081692s,SAME442c81af), distinct from scalar7 plus eager-builder1. Real detached/reparented old-observer actions refused before retirement; fresh healthy uses a NEW observer through actual child removal/remount (SAME5b22), not unsupported same-observer refresh. Four ownership fields are current-B checks, not ABA; stop is bare-model generation only. Code raw home alias admission negatives were retained; rejected R1 guard bypass was not adopted. Narrow owned-test R2 requires same private directory identity for both allowed spellings. Fresh A and B references passed and were actually viewed (SAME59660e87/65f897e9). One unchanged original dynamic B1 remained native1 with its two original errors: captured pixels visibly B while public accessibility stayed A before and after capture, actual B input/current token/host/window joins true (SAME4eb75696). Capture may redraw; pre-capture paint and precise AX/cache cause remain UNKNOWN. Exact public-AX-B equality is unsuitable as a necessary HEADER-action setup predicate in this measured fixture; no stale/fresh/ABA semantic pass or product fix is inferred. Root routed the scoped finding before any permanent oracle change; fixture proposal, opposed semantic control, graph binding and temporary-instrument disposition remain pending. Original failures and refuted controls remain immutable. U1/t64 remain OPEN; fresh whole-main adoption, complete final qualification, source commit, land/install/push and owner UX are unclaimed."
+    at = "2026-11-02T05:27:39.628053+00:00"
 
   [[mission.comment]]
     text = "2026-11-02 U1 private development: shared existing actions and canonical callbacks now have a current 132-method focused cohort (native0, no skips or omitted/extra methods), including both retained native-superclass controls. Code header readiness uses bounded actual input/current registration/host/window after the measured dynamic AX-text mismatch; all semantic stale-B/ABA and fresh exact-copy assertions remain. The opposed action-time admission omission produced the intended sole stale-B failure and the production guard was restored. Actual child graph removal, retired-host reparent refusal and fresh remount, equal-code destination isolation and Expand state passed together before and after diagnostic cleanup; permanent Code6 also passed together. SAME reviews accept those bounded results and exact owned TEMP archival: three invalid experimental fixtures and one two-method bitmap helper have verified backups before removal, with all other source and raw index bytes/identity preserved. Original failures, images and source snapshots remain external. Body AX/cache cause and opened-menu capture t64 remain open; no owner popup/UX or full U1 delivery is claimed. Next: normal source commit, whole current-main adoption, reviewed docs and fresh full qualification. U1 remains in progress; U2/U3 remain separate authorized units."
     at = "2026-11-02T06:47:42.559923+00:00"
 
-[[mission.comment]]
-text = "2026-11-02 U1 interruption checkpoint and U2 source-only preparation: retained full-Swift raw output totals 5670 tests (5539 PASS, 131 SKIP, 0 FAIL), but the original native child exit is UNKNOWN after its controller was lost. Strict refusal remains; raw completion is not a full-Swift gate PASS, no exit is fabricated, and no failure or skip is quarantined. The latest serialization requires actual News FINAL, then DEFAULT’s one account-scheduling design/Mission-extraction/News-close-out docs/TOML FINAL, and only then REG fresh whole-main adoption, a newly bound source S and qualification Q, and new complete gates using the reviewed existing durable SUPERVISE actual-child wait path. Frozen Qa1 and prospective NewsQ2 are historical inputs, not final adoption or qualification. U2 preparation is external and source-only: selected global model/schema with thirteen proposed model/Foundation methods; six-method first-mount Settings storage fixture; concrete renderer font attributes, spacing/density/layout-cache candidates; font owner/routes/bridge and publisher-opposition fixtures; and two finite actual-owner code-wrap baseline methods. Narrow renderer table-role/spacing, baseline-assembly and wrap actor/scroll-delivery source concerns have reviewed dispositions, but current-state/resolved-font caller injection, compilation, actual layout/parity, first-sample admission and runtime controls remain UNBOUND. The separate font argument-order hunk is source-only; FONT1 true-publication continuation and FONT3 terminal false-publication reentry remain SOURCE_HOLD with actual publisher controls UNRUN. True code wrapping, continuation/gutter mapping, native code-local no-wrap and SwiftUI selected-body copy remain HOLD; flags/bounds/canonical Copy do not prove those contracts. Existing owner approval remains exactly as already stored in this Mission note; this records no new approval. U1/U2/U3 and native-menu capture tasks remain OPEN, with all existing task IDs, done values and Mission status preserved. This one-comment proposal may be appended only after the future actual rebase onto released main containing both News and DEFAULT’s subsequent docs FINAL, to the actual-main-plus-own-joined Mission under the new source S, preserving every future foreign raw block; no commit, land, install, delivery or gate authority is supplied."
-at = "2026-11-02T09:36:33.867064+00:00"
+  [[mission.comment]]
+    text = "2026-11-02 U1 interruption checkpoint and U2 source-only preparation: retained full-Swift raw output totals 5670 tests (5539 PASS, 131 SKIP, 0 FAIL), but the original native child exit is UNKNOWN after its controller was lost. Strict refusal remains; raw completion is not a full-Swift gate PASS, no exit is fabricated, and no failure or skip is quarantined. The latest serialization requires actual News FINAL, then DEFAULT’s one account-scheduling design/Mission-extraction/News-close-out docs/TOML FINAL, and only then REG fresh whole-main adoption, a newly bound source S and qualification Q, and new complete gates using the reviewed existing durable SUPERVISE actual-child wait path. Frozen Qa1 and prospective NewsQ2 are historical inputs, not final adoption or qualification. U2 preparation is external and source-only: selected global model/schema with thirteen proposed model/Foundation methods; six-method first-mount Settings storage fixture; concrete renderer font attributes, spacing/density/layout-cache candidates; font owner/routes/bridge and publisher-opposition fixtures; and two finite actual-owner code-wrap baseline methods. Narrow renderer table-role/spacing, baseline-assembly and wrap actor/scroll-delivery source concerns have reviewed dispositions, but current-state/resolved-font caller injection, compilation, actual layout/parity, first-sample admission and runtime controls remain UNBOUND. The separate font argument-order hunk is source-only; FONT1 true-publication continuation and FONT3 terminal false-publication reentry remain SOURCE_HOLD with actual publisher controls UNRUN. True code wrapping, continuation/gutter mapping, native code-local no-wrap and SwiftUI selected-body copy remain HOLD; flags/bounds/canonical Copy do not prove those contracts. Existing owner approval remains exactly as already stored in this Mission note; this records no new approval. U1/U2/U3 and native-menu capture tasks remain OPEN, with all existing task IDs, done values and Mission status preserved. This one-comment proposal may be appended only after the future actual rebase onto released main containing both News and DEFAULT’s subsequent docs FINAL, to the actual-main-plus-own-joined Mission under the new source S, preserving every future foreign raw block; no commit, land, install, delivery or gate authority is supplied."
+    at = "2026-11-02T09:36:33.867064+00:00"
+
   [[mission.comment]]
     text = "2026-11-02 U1 delivered at 78f424528a1373c2cc5a1918da45eefcbc22ecb5. Trigger: owner requested relevant per-surface context menus and approved the full design. Shared action descriptors now route supported existing actions/preferences, Appearance (All Chats), currentness/lifetime checks and bounded eager menu construction. Required132 methods PASS; operative full native remains literal1 with exactly the same8 t32 methods/19assertions as exactcd32 baseline, accepted ONLY by reviewed comparison0 and fresh SAME Release0. Original Q JumpPill failure and both failed operative full-native runs retained; no quarantine/causefixed claim. ONE normal cold land/App worker0/exact32177NOTE_EXIT/100trace; installed==actualproducer89/fullQ/24checks and separate ONE canonical make verify-install0. ONE ordinary immutable push literalGit/helper0/fullGoHookPASS/chosen=tested=pushed=freshliveQ/wholeGit549.891s; independent final90a0885d PASS/15preservationdomains. ActualFINAL /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-context-menu-design-20261101/u1-actual-cold-delivery-r1/FINAL.json SHA fb486e81bc46442f0ab37e1a8ae6c8328756703c6868fcc7b26bb4ee3be0fc4e. No ownerrelaunch/physicalkey/rightclick/provider UX claim; nativepopup capture t-7d670e64 OPEN. Snapshotcontent-poor fixtures remain bounded by priorNews identicalpixels, Terminalprocessless. U2/U3/broadtask remainOPEN; t32UNKNOWN/unquarantined. Close ONLY existing t-7d670e65 in the next qualified DEFAULT source union."
     at = "2026-11-02T16:27:33Z"
@@ -25766,18 +25766,17 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.task]]
     id = "t-548fa202"
     title = "Bind CLI, real-binary, privacy seam, help and reference controls to reviewed source"
-    done = false
 
   [[mission.task]]
     id = "t-548fa203"
     title = "Fresh-adopt urgent recall and mailbox finals, qualify and deliver through ordinary land and push"
-    done = false
+
 [[mission]]
   id = "m-7c6227f8"
   title = "Group transcript activity consistently across agents and rendering clients"
   status = "now"
-  campaign = "Nov 5 demo: Project power view"
   note = "Owner: mobile Codex shows excessive separate thinking and action dropdowns, \"like 10 of them in a row\". Scope expansion: \"is it just fixing this for codex? what about the other supported mediums\". Real Codex GET /api/session delivered 17/29 interleaved activity details; web maps each detail to a disclosure, iOS thinking interrupts tool grouping. One shared contract fixture will bind clients; exact within-record summary dedup and empty reasoning preservation are source-convicted prerequisites. Deliver Codex first after REG close-out and mailbox union; then Claude, Windows preview, Gemini/local stored activity, and honest unverified AGY/Grok rows. No paid turns or owner relaunch."
+  campaign = "Nov 5 demo: Project power view"
   issue = 0
 
   [[mission.task]]
@@ -25796,8 +25795,8 @@ at = "2026-11-02T09:36:33.867064+00:00"
 
   [[mission.task]]
     id = "t-37468165"
-    done = true
     title = "Retain Gemini and local saved-history activity for mobile grouping"
+    done = true
 
   [[mission.task]]
     id = "t-6f8734d2"
@@ -25815,7 +25814,6 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.task]]
     id = "t-b0ee9e78"
     title = "Make canonical CLI install selection include embedded web/dist changes, with opposed no-install controls"
-    done = false
 
   [[mission.task]]
     id = "t-9ed931f7"
@@ -25881,7 +25879,6 @@ at = "2026-11-02T09:36:33.867064+00:00"
     text = "2026-11-02 Windows preview grouping DELIVERED at 6d7458af1a5042141e5540651a37e756c072512c: portable shared16 projection/46 managed tests, parity16, build/vet/docs PASS. Private fullGo OS exit UNKNOWN after controller loss; complete197PASS+12no-test/zeroFAIL raw and exact source accepted under standing coordinator rule/SAME03976. Normal Go-only land0/CLI producer6d/canonical verify-install0; ONE ordinary immutablepush Git/helper0/fullGoHookPASS/tested=pushed=freshremoteQ/SAME6d2b2. FINAL windows-final-push-prep-r1/FINAL.json SHA588523def6bef04b7ce2de0ef3b573c1409024eee2778ba61a191e4d6eb7d889. Close ONLY t-a73bec1a. Native WinUI/runtime remains UNVERIFIED. Existing SSH read-only probe0 found Arm64 SDK9.0.315/10.0.301, SDK26100/ARM tools/cached dependencies; exact released-source build/tests/smoke remains a separate OPEN follow-up. App78/current owner preserved, no relaunch; selector t-b0ee9e78 remains OPEN."
     at = "2026-11-02T23:26:37Z"
 
-
   [[mission.comment]]
     text = "Owner-approved VM follow-up: \"SSH access to the Windows VM was set up previously and has been used before\". Existing route/key only; after Windows FINAL copy exact released source and build/test/smoke if tools present; stop on missing tools without installation. Read-only packet d9e391b8/root dec7c192 proves toolchain presence only. Task t-9ed931f7 remains OPEN."
     at = "2026-11-02T23:27:19.926723+00:00"
@@ -25911,6 +25908,7 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "Task 942.1 (the owner's tab-name/@handle/typeahead amendment) is scoped to BUILD AFTER THE WEEKLY QUOTA RESET, per coordinator instruction (2026-10-31) -- do not start implementation before then. This Mission's own status stays \"next\" (design-only so far); the comment is the scheduling note for when build work on 942.1 may begin."
     at = "2026-10-31T04:36:16Z"
+
 [[mission]]
   id = "m-ac98476b"
   title = "Diagnose full-suite process-observation failures without weakening guard assertions"
@@ -25932,13 +25930,14 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "2026-11-02 Historical proposal1527d176 before R2 terminal: Frozen U1 Q78f fullGoR1 native1/694.381s with three named failures. R2foreground fullGo currentlyACTIVE/unknown; no full-suite-only classification yet. Failure scopes source/modes unchanged exactbase toQ. All causesUNKNOWN. PrimaryApple XNU zero-member/filter EPERM path is a source lead only; runningkernel/originalPGmembership unbound. No flake/quarantine/no assertedfix. Additive terminal correction: Proposal1527 retains old R2ACTIVE wording as historical draft. Actual authorized foreground GoR2 subsequently PASSED native0/534.174748792s,197ok+12notest. R1three failures remain full-suite-only observations/causeUNKNOWN; no causal fix, retry-to-green policy or quarantine. Carry this additive factual correction, never rewrite the original evidence. Actual Go R2 review SHA b7df364f24a683d1cf1ef019efb59922b2c7ea683d4021ec4998bf198ac84ea7."
     at = "2026-11-02T16:27:35Z"
+
 [[mission]]
   id = "m-8ec4342f"
   design = "docs/design-project-dashboard.md"
   title = "Build a per-project dashboard with agent tracking and honest source state"
   status = "now"
-  campaign = "Nov 5 demo: Project power view"
   note = "Owner request, verbatim: \"i want news to have a badge instead of just a number like that. i think what we're missing is a more interactive and dynamic roadmap view that shows what agents are doing, maybe like an agent tracker with # of slots and their current and last task... it's like we have project news but we just separated it from having a centralized view. i'm thinking like we have the command center for all projects but i want some kinda centralized power view for each project basically like a dashboard when it comes to info and usefulness. right now, i'm not seeing that from the current roadmap view\"\n\n2026-11-01 DESIGN ONLY: source inventory confirms Roadmap splits Missions/Campaigns/News, News uses bare picker count, and live lanes/runs/receipts/Inbox/health are separate. Proposed one per-project document-backed Overview joins existing Go sources with explicit source state, account/slot unknowns, current and last task/receipt, Now/Next, inline News and needs-you. The unlanded m-4418f005 phase 1 is a dependency, not a shipped account binding. News IDs can repeat and snapshot ID is not a cursor; stronger exposure/seen semantics require a separately reviewed versioned observation token. docs/design-project-dashboard.md is prepared for owner review; all product/badge implementation, builds, gates, commit, land, push and install remain unrun and unapproved in this unit."
+  campaign = "Nov 5 demo: Project power view"
   issue = 0
 
   [[mission.task]]
@@ -25948,12 +25947,16 @@ at = "2026-11-02T09:36:33.867064+00:00"
 
   [[mission.task]]
     id = "t-89327f85"
-    done = true
     title = "Phase 1: deliver truthful bounded project-dashboard Go projection, exact-project and explicit-run joins, source-state and UNKNOWN account slots controls"
+    done = true
 
   [[mission.task]]
     id = "t-dd2abaf3"
     title = "Phase 2: mount the Overview document, preserve saved tab choices and anchors, prove generation fences and bounded visible refresh work"
+
+  [[mission.task]]
+    id = "t-96b86456"
+    title = "Preserve exact UTF-8 project arguments at the macOS process boundary"
 
   [[mission.comment]]
     text = "2026-11-02 OWNER APPROVED implementation and Overview default only for projects with no saved choice. Dashboard/planning is top priority for Thursday 2026-11-05 demo. Phase 1 implements a bounded truthful read-only Go model with source status, explicit identity joins and account slots UNKNOWN; Phase 2 mounts one Overview document. Existing style-only News badge is shipped; stronger seen semantics remain separate. Phase 1 RED-first tests and qualification pending; no demo-ready or delivery claim."
@@ -25970,11 +25973,18 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "2026-11-02 Phase1 DELIVERED at ea3566769e89f79339c746ed31d0b45451e099f3: five current private ordinary gates literal0; SAME final qualification1925adf7. Frozen schema v1 and commandem projects dashboard PROJECT --json retain exact-project/explicit-run joins, current versus recorded/completed tasks, source-state UNKNOWNs, account slots unavailable, and 256-byte descriptive task previews with original UTF-8 bytecount suffix; no new wire keys. Actual canonical land0/CLI-only install and canonical verify0 are separately bound. ONE ordinary immutable push FINAL /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-project-dashboard-20261102/final-push-prep-r2/FINAL.json 2ef1449f30270e32bd0279d540faf99734558eb9672fa38f89449866fd57c34d, tested=pushed=freshremoteQ, SAME actual-push review fb4ba2bd6a97be80aeabc491a4077cf67139f2e0111a1f0ffe46c32f66ebcfcf. No App/relaunch/phase2Overview/provider/liveness/capacity/ownerUX claim. t-89327f85 DONE; t-dd2abaf3 remains OPEN."
     at = "2026-11-03T08:34:26Z"
-  [[mission.task]]
-    id = "t-96b86456"
-    title = "Preserve exact UTF-8 project arguments at the macOS process boundary"
 
   [[mission.comment]]
     text = "Trigger: Phase 2 Overview requires exact project identity at its fixed CLI receiving boundary.\n\nEvidence: the original Unicode Host sample failed before the expected first-A record; cleanup remained UNKNOWN. A separate opposed Process sample kept NFC bytes through native input, arguments assignment and getter, while the actual receiver observed NFD; direct receiver controls preserved NFC and NFD, and NFD stayed stable. This convicts the measured post-getter launch boundary, not a unique internal function, all Unicode, or the exact original Host event, whose records did not independently capture OS argv. The SDK documents a fileSystemRepresentation conversion but does not promise a particular normalization form.\n\nDisposition: coordinator RECORD_LIMITATION is approved. Keep the shared Foundation receiving implementation and every strict returned-project/request/cache/generation/stale-publication fence. Do not introduce a shim, shell/rawspawn bypass, project renaming recommendation, quarantine or assertion waiver. Original Host failure and unresolved cleanup remain. No owner leak or cross-project cache disclosure is convicted.\n\nSeparate controls: existing injected controller and loader byte-fence tests retain their canonical-equivalence opponents and exact healthy cases. Separately proposed ASCII mounted receiving/visibility controls measure the real receiving route and Root callback lifecycle without certifying Unicode argv preservation. They are not claimed PASS by this draft. Track remaining exact-Unicode capture support and any future mechanism change in its own reviewed, preregistered unit; preserve caps, deadlines, cancellation and owned physical closure before acceptance.\n\nEvidence: see the relative, hash-bound refs alongside this draft. Task ID and actual comment timestamp remain unallocated for root's normal roadmap verbs after source adoption. No task or Mission was created or changed here."
     at = "2026-11-03T08:52:10Z"
+
+[[mission]]
+  id = "m-1228321c"
+  title = "Claude model catalog: Fable, exact IDs, claude discovery"
+  status = "done"
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: clis --catalog declared only sonnet/opus/haiku, no discover_cmd, no Fable. Evidence (claude 2.1.317, help/cache only, no prompts): --model help names aliases fable/opus/sonnet; --effort accepts low,medium,high,xhigh,max (NO ultra); no models subcommand; CLI's own cache/model-catalog/*-cc.json lists exact IDs (main: opus-5-5, fable-5-1, sonnet-5-5, haiku-5-5). Change: fable alias + exact-ID pins in agentspec, discover_cmd 'model --agent claude --json' reading that cache (additive catalog[] of exact ids), llm.Resolve fable, web_chat floor. ultra NOT added. Follow-ups: surface per-turn resolved model from stream-json init/result; Swift picker consumption of catalog[]."
+    at = "2026-11-03T20:17:05Z"
 # <<< commandem roadmap <<<
