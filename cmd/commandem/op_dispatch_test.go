@@ -326,6 +326,14 @@ depends_on = ["proja@m-0000000a"]
 	if n := opCallCount(t, countDir); n != 1 {
 		t.Fatalf("fake claude was called %d time(s), want exactly 1 (proja only) -- stage 1 must never dispatch on proja's unfinished work", n)
 	}
+	completionCache, completionCacheErr := operation.Open().Load(id)
+	if completionCacheErr != nil || len(completionCache.Stages) != 2 {
+		t.Fatal("INVALID_FAILED_COMPLETION_CACHE_READ")
+	}
+	if completionCache.Status != operation.StatusDegraded || completionCache.Stages[0].Status != operation.StageDegraded || completionCache.Stages[1].Status != operation.StagePending {
+		t.Errorf("FAILED_INTEGRATION_CACHE_WAS_NOT_DEGRADED: operation=%s parent=%s child=%s", completionCache.Status, completionCache.Stages[0].Status, completionCache.Stages[1].Status)
+	}
+
 }
 
 func opShowOperation(t *testing.T, id string) operation.Operation {
@@ -589,6 +597,14 @@ status = "now"
 		t.Fatal("file-a.txt must NOT be on trunk while AutoIntegrate is off")
 	}
 
+	completionCache, completionCacheErr := operation.Open().Load(id)
+	if completionCacheErr != nil || len(completionCache.Stages) != 1 || completionCache.AutoIntegrate {
+		t.Fatal("INVALID_MANUAL_COMPLETION_CACHE_READ")
+	}
+	if completionCache.Status != operation.StatusDegraded || completionCache.Stages[0].Status != operation.StageAwaitingReview {
+		t.Errorf("MANUAL_REVIEW_CACHE_WAS_FORCED_TERMINAL: operation=%s stage=%s", completionCache.Status, completionCache.Stages[0].Status)
+	}
+
 	// The manual escape valve: an explicit, owner-typed `op integrate
 	// --execute` lands it anyway, because the evidence already supports it.
 	code, out = execVerbStdout(t, "op", "integrate", id, "--execute", "--json")
@@ -602,6 +618,14 @@ status = "now"
 	if final.Status != operation.StatusFinished {
 		t.Fatalf("status after manual integrate = %s, want finished: %+v", final.Status, final)
 	}
+	completionCache, completionCacheErr = operation.Open().Load(id)
+	if completionCacheErr != nil || len(completionCache.Stages) != 1 || completionCache.AutoIntegrate {
+		t.Fatal("INVALID_MANUAL_INTEGRATION_CACHE_READ")
+	}
+	if completionCache.Status != operation.StatusFinished || completionCache.Stages[0].Status != operation.StageDone {
+		t.Errorf("EXPLICIT_MANUAL_INTEGRATION_CACHE_NOT_FINISHED: operation=%s stage=%s", completionCache.Status, completionCache.Stages[0].Status)
+	}
+
 }
 
 // TestOpStartAndOpIntegrateRefusedInUnattendedRun extends the existing

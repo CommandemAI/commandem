@@ -295,11 +295,15 @@ type Lane struct {
 	// StudyIntents preserves only the reviewed explicit reference/phase.
 	StudyIntents []StudyIntent `json:"study_intents,omitempty"`
 
-	// The fields below are the DISPATCH OUTCOME (P3), written once after the
-	// lane's run.Run.Func completes. A lane with State==LaneDispatched and an
-	// empty Branch produced no change. It still requires Mission outcome
-	// evidence before completion can advance a dependent stage; a clean
-	// sentinel alone does not establish that the Mission is complete.
+	// RunID and State identify an admitted dispatch: the Operation-only
+	// publisher may save them after its queue record and limit policy are
+	// durable, before worktree creation or provider entry. Admission does not
+	// prove that a provider entered, produced a change, or completed a turn.
+	// Branch, DiffStat, Reason and Err are saved when dispatch returns,
+	// including a pre-provider refusal. An empty Branch is meaningful as a
+	// no-change outcome only with the returned dispatch evidence. Mission outcome
+	// proof is still required before completion can advance a dependent
+	// stage; a clean sentinel alone does not establish Mission completion.
 	Branch   string    `json:"branch,omitempty"`   // the branch the dispatch left in the project's repo, if any
 	DiffStat string    `json:"diffstat,omitempty"` // short diffstat of Branch vs trunk at dispatch time
 	Reason   string    `json:"reason,omitempty"`   // the autopilot stop reason ("sentinel", "max-turns", "error", ...)
