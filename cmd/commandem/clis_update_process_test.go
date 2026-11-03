@@ -102,12 +102,37 @@ func TestCLIUpdateProcessActualDeadlineAndCancellation(t *testing.T) {
 			var deadlineCancel context.CancelFunc
 			want := "update_cancelled"
 			if kind == "deadline" {
-				ctx, deadlineCancel = context.WithTimeout(ctx, 300*time.Millisecond)
+				// The helper is a cold-started test binary; under machine load
+				// (observed load average 55) it can need more than the old 300ms to
+				// reach wait, which made the deadline fire before the precondition.
+				ctx, deadlineCancel = context.WithTimeout(ctx, 3*time.Second)
 				defer deadlineCancel()
 				want = "update_timed_out"
 			} else {
-				timer := time.AfterFunc(300*time.Millisecond, cancel)
-				defer timer.Stop()
+				// Cancel only once the helper has proven it reached wait (marker
+				// written), so a slow cold start cannot cancel it before the
+				// treatment is delivered. The 30s bound only prevents a hang when the
+				// helper never starts; the marker assertion below then fails.
+				stop := make(chan struct{})
+				defer close(stop)
+				go func() {
+					limit := time.After(30 * time.Second)
+					for {
+						if data, err := os.ReadFile(marker); err == nil && len(data) > 0 {
+							time.Sleep(100 * time.Millisecond)
+							cancel()
+							return
+						}
+						select {
+						case <-stop:
+							return
+						case <-limit:
+							cancel()
+							return
+						case <-time.After(5 * time.Millisecond):
+						}
+					}
+				}()
 			}
 			defer cancel()
 			got := runCLIUpdateProcess(ctx, "codex", cliUpdatePeerArgs(t, "wait", marker))
