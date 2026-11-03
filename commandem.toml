@@ -26002,4 +26002,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Trigger: fresh installs carried only 4 opt-in modules; load-bearing prose (options chips, workbench, roadmap check, board) lived only in the owner's directives.md. Change: 10 table-driven bundled modules (7 default on, causal/validate-sample/lanes off), duplicate-heading suppression with disclosure, existing saved configs keep bundled modules off. Tests: internal/brief unit tests + test/e2e/brief_modules_test.go."
   issue = 0
+
+[[mission]]
+  id = "m-b5e071fb"
+  title = "Operator notes reach busy Codex lanes; @name sender header; mailbox prune lock narrowed"
+  status = "next"
+  note = "Trigger: notes shown delivered never reached Codex model input; named store busy refusals. Evidence: lane rollout has notes until first @name note (plain next-turn line) 20:01Z then none; proxy FIFO holds later steers behind a plain line; prune held .mailbox.lck across a full scan (29.9s vs 4.9ms in test). Fix: busy steer-capable lane takes named mail as steer, receipt on accepted_mid_turn; prune scans unlocked; sender @name stamped Go-side. Open: DEFAULT delivery labels, legacy post-selection tracing, claude e2e control."
+  issue = 0
 # <<< commandem roadmap <<<
