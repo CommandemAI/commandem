@@ -1470,6 +1470,12 @@ func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 		fmt.Println(line)
 	}
 	fmt.Printf("\n%d project(s) with active work; %d/%d Missions done overall.\n", active, totalDone, totalMissions)
+	if theaters, err := roadmap.TheaterRollupWithOptions(opts); err == nil && len(theaters) > 0 {
+		fmt.Printf("\nTheater progress (Missions: %s; Campaigns: %s; scope: %s):\n", roadmap.TheaterMissionScope, roadmap.TheaterCampaignScope, theaters[0].ProjectScope)
+		for _, t := range theaters {
+			fmt.Printf("  %s  Missions %d/%d, Campaigns %d/%d  (%s)\n", t.Theater, t.MissionsDone, t.MissionsTotal, t.CampaignsDone, t.CampaignsTotal, strings.Join(t.Projects, ", "))
+		}
+	}
 	return 0
 }
 

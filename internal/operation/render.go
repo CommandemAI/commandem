@@ -25,6 +25,9 @@ func Render(pr PlanResult) string {
 		theaterNote = fmt.Sprintf("; theater %s", c.Theater)
 	}
 	fmt.Fprintf(&b, "%s (%s%s; %d lane(s) in %d stage(s))\n", displayName(c), c.Status, theaterNote, laneCount, len(c.Stages))
+	if c.Theater != "" {
+		fmt.Fprintf(&b, "Scope: only [op]-opted-in Missions whose own Campaign declares theater %s. The theater progress in `roadmap`/`week` counts every Mission of the member projects, so its totals are larger.\n", c.Theater)
+	}
 	if laneCount == 0 {
 		b.WriteString("\nNo candidates survived into this plan.\n")
 	}

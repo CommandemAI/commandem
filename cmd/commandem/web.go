@@ -1091,6 +1091,7 @@ func roadmapTheaterProgressToContract(t roadmap.TheaterRollupRow) contract.Roadm
 		Theater: t.Theater, Projects: t.Projects,
 		MissionsDone: t.MissionsDone, MissionsTotal: t.MissionsTotal,
 		CampaignsDone: t.CampaignsDone, CampaignsTotal: t.CampaignsTotal,
+		MissionScope: t.MissionScope, CampaignScope: t.CampaignScope, ProjectScope: t.ProjectScope,
 	}
 }
 
