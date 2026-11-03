@@ -155,7 +155,16 @@ are additive-only; a reader ignores unknown keys.
   failover destination check (`destinationHasHeadroom`) tolerates an absent window
   only if it is listed there; otherwise the destination is unknown and refused.
   The producer (`nearlimit.go`) lists a window only when the shape verdict is
-  `not_applicable` and the window is absent from the signal. Codex destinations
+  `not_applicable` and the window is absent from the signal, and stamps
+  `not_applicable_as_of` with the shape's last complete observation (counted or
+  not). The check honors the claim only if that time is within 6 hours of the
+  signal's `observed_at` (`NotApplicableMaxSkew`); undated or older evidence is
+  unknown and the destination is refused. Reason: weekly-only evidence, then a
+  plan upgrade, then a usage cache written by a path that never records shape
+  (and lacks five_hour) must not look weekly-only. Refusal is the safe failure;
+  an idle destination regains fresh evidence on its next use. The signal revision
+  hash includes the claim list (not its as-of time) and is byte-identical to
+  earlier builds for any signal without a claim. Codex destinations
   never carry the list, so a Codex signal missing a window is refused.
 - `quotaFromStall` considers `five_hour` and `seven_day`, ignores a cached window
   whose verdict is `not_applicable`, and waits on the later reset if both are

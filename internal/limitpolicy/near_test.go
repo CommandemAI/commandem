@@ -125,7 +125,7 @@ func TestEvaluateNearDestinationEvaluatesReportedWindows(t *testing.T) {
 		}}
 	dest := func(windows map[string]UsageWindow, age time.Duration) UsageSignal {
 		return UsageSignal{Identity: "claude@weekly", Revision: "dst", Provenance: "provider_rpc", Bound: true,
-			ObservedAt: now.Add(-age), Windows: windows, NotApplicable: []string{"five_hour"}}
+			ObservedAt: now.Add(-age), Windows: windows, NotApplicable: []string{"five_hour"}, NotApplicableAsOf: now.Add(-age)}
 	}
 	// Every destination here carries window-shape evidence that five_hour is
 	// not applicable; the same signal WITHOUT that evidence is refused in
@@ -184,7 +184,7 @@ func TestDestinationMissingFiveHourNeedsNotApplicableEvidence(t *testing.T) {
 			"seven_day": {UsedPct: 50, ResetAt: now.Add(24 * time.Hour)}}}
 	dest := func(notApplicable []string) UsageSignal {
 		return UsageSignal{Identity: "claude@spare", Revision: "dst", Provenance: "p", Bound: true,
-			ObservedAt: now.Add(-time.Minute), NotApplicable: notApplicable,
+			ObservedAt: now.Add(-time.Minute), NotApplicable: notApplicable, NotApplicableAsOf: now.Add(-time.Minute),
 			Windows: map[string]UsageWindow{"seven_day": {UsedPct: 10, ResetAt: now.Add(24 * time.Hour)}}}
 	}
 	rule := nearRule(t, "prepare")
@@ -200,6 +200,40 @@ func TestDestinationMissingFiveHourNeedsNotApplicableEvidence(t *testing.T) {
 	for _, c := range cases {
 		if got := EvaluateNear(rule, source, []UsageSignal{dest(c.na)}, now); got.State != c.want {
 			t.Errorf("%s: state = %q (%s), want %q", c.name, got.State, got.Reason, c.want)
+		}
+	}
+}
+
+// not_applicable excuses an absent window only while the shape evidence is
+// fresh relative to the signal. Weekly-only evidence, then a plan upgrade, then
+// a cache written by a path that lacks five_hour must not look weekly-only.
+func TestDestinationNotApplicableNeedsFreshShapeEvidence(t *testing.T) {
+	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	source := UsageSignal{Identity: "claude@primary", Revision: "src", Provenance: "p", Bound: true,
+		ObservedAt: now.Add(-time.Minute), Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 95, ResetAt: now.Add(time.Hour)},
+			"seven_day": {UsedPct: 50, ResetAt: now.Add(24 * time.Hour)}}}
+	observed := now.Add(-time.Minute)
+	dest := func(asOf time.Time) UsageSignal {
+		return UsageSignal{Identity: "claude@spare", Revision: "dst", Provenance: "p", Bound: true,
+			ObservedAt: observed, NotApplicable: []string{"five_hour"}, NotApplicableAsOf: asOf,
+			Windows: map[string]UsageWindow{"seven_day": {UsedPct: 10, ResetAt: now.Add(24 * time.Hour)}}}
+	}
+	rule := nearRule(t, "prepare")
+	cases := []struct {
+		name string
+		asOf time.Time
+		want string
+	}{
+		{"evidence minutes old accepted", observed.Add(-10 * time.Minute), "prepared"},
+		{"evidence exactly 6h old accepted", observed.Add(-6 * time.Hour), "prepared"},
+		{"evidence older than 6h refused", observed.Add(-6*time.Hour - time.Second), "unavailable"},
+		{"evidence days old refused", observed.Add(-72 * time.Hour), "unavailable"},
+		{"undated evidence refused", time.Time{}, "unavailable"},
+	}
+	for _, c := range cases {
+		if got := EvaluateNear(rule, source, []UsageSignal{dest(c.asOf)}, now); got.State != c.want {
+			t.Errorf("%s: state = %q, want %q", c.name, got.State, c.want)
 		}
 	}
 }
