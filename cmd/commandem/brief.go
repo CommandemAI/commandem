@@ -165,6 +165,13 @@ func cmdBrief(cmd *cobra.Command, args []string) int {
 		}
 	}
 
+	// Disclose bundled modules suppressed because directives.md already has
+	// the same heading (once per run; the prose is global, so it is the same
+	// for every project).
+	for _, sk := range brief.LoadModuleConfig().SkippedFor(directives) {
+		fmt.Printf("  note      module %q skipped: directives.md already has %q\n", sk.ID, "## "+sk.Heading)
+	}
+
 	// Per-project group membership, so each member's block can append
 	// its group's directives after the global ones.
 	gmap, _ := registry.GroupMap()

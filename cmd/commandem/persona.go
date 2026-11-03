@@ -177,7 +177,7 @@ func personaApply(p persona.Persona, dryRun, yes bool) int {
 	}
 
 	// 1) Directive modules.
-	if err := brief.SaveModuleConfig(p.Modules); err != nil {
+	if err := brief.SaveModuleConfig(brief.LoadModuleConfig().WithCore(p.Modules)); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: save directives: %v\n", err)
 		return 1
 	}
