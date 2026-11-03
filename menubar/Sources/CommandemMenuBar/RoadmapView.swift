@@ -946,6 +946,8 @@ struct RoadmapGlanceView: View {
     /// Hermetic snapshot seam, mirroring RoadmapView's.
     var preview: RoadmapPreview? = nil
     var newsConfiguration: ProjectNewsViewConfiguration? = nil
+    // Explicit attached-window fixture policy; production keeps orderedWindow.
+    var dashboardVisibilityPolicy: ProjectNewsVisibilityPolicy = .orderedWindow
     /// Hermetic layout persistence injection; live callers use the shared store.
     var sectionsStore: ResizableSectionsStore? = nil
     /// A fixed, non-resizable height for the glance's compact news strip
@@ -1255,6 +1257,8 @@ struct RoadmapView: View {
     // their own key. nil (fixtures) never responds.
     var findPaneKey: String? = nil
     var newsConfiguration: ProjectNewsViewConfiguration? = nil
+    // Explicit attached-window fixture policy; production keeps orderedWindow.
+    var dashboardVisibilityPolicy: ProjectNewsVisibilityPolicy = .orderedWindow
     /// Hermetic layout persistence injection; live callers use the shared store.
     var sectionsStore: ResizableSectionsStore? = nil
     @State private var missionQuery = ""
@@ -1511,8 +1515,14 @@ struct RoadmapView: View {
     // above, so this does not add a new class of render-storm exposure) and
     // written ONLY through selectTab -- never on render.
     @AppStorage(RoadmapTabPrefs.perProjectKey) private var roadmapTabByProjectRaw = ""
-    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.missions.rawValue
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.overview.rawValue
     @State private var selectedTab: RoadmapTab = .missions
+    // One owner survives Overview/Missions/News and project switches. A hidden
+    // request must close at the receiving boundary before a replacement starts.
+    @StateObject private var dashboardController = ProjectDashboardLoading.Controller(
+        loader: ProjectDashboardLoading.loader())
+    @State private var dashboardMountID = UUID()
+    @State private var dashboardWindowVisible = false
     // Sort menu (docs/design-roadmap-pin-sort.md): persisted per-project via
     // RoadmapSortPrefs (a dynamic key, so not @AppStorage directly -- see
     // that enum's doc comment), loaded/reset in beginProject alongside the
@@ -1600,6 +1610,34 @@ struct RoadmapView: View {
             // same reason -- there is no longer a "roadmap.full"/
             // "roadmap.glance" native split to drag.
             content
+        }
+        .background(ProjectNewsVisibilityProbe(policy: dashboardVisibilityPolicy,
+            onVisibility: { visible in
+                dashboardWindowVisible = visible
+                synchronizeDashboardContext()
+            }, onDismantle: {
+                dashboardWindowVisible = false
+                dashboardController.deactivate()
+            }).frame(width: 0, height: 0))
+        .onAppear { synchronizeDashboardContext() }
+        .onChange(of: Data(project.utf8)) { _, _ in synchronizeDashboardContext() }
+        .onChange(of: selectedTab) { _, _ in synchronizeDashboardContext() }
+        .onChange(of: model.commandemPath.map { Data($0.utf8) }) { _, _ in synchronizeDashboardContext() }
+        .onChange(of: model.lastUpdated) { _, observedUpdate in
+            #if DEBUG
+            // Finite, opt-in receipt from this actual callback; no project or payload text.
+            if ProjectNewsLifecycleTrace.isEnabled {
+                let epoch = observedUpdate.map { String($0.timeIntervalSince1970.bitPattern, radix: 16) } ?? "none"
+                ProjectNewsLifecycleTrace.record("dashboard.invalidate.observe", owner: dashboardController,
+                    detail: "model=\(ObjectIdentifier(model).hashValue) epoch=\(epoch) visible=\(dashboardWindowVisible) overview=\(selectedTab == .overview) preview=\(preview != nil)")
+            }
+            #endif
+            guard preview == nil, selectedTab == .overview, dashboardWindowVisible else { return }
+            dashboardController.invalidate()
+        }
+        .onDisappear {
+            dashboardWindowVisible = false
+            dashboardController.deactivate()
         }
         // The manifest watcher (see RoadmapManifestWatch), and the chat
         // reference mailbox.
@@ -1706,6 +1744,41 @@ struct RoadmapView: View {
         }
     }
 
+    /// Lifecycle only: no preferences lookup, source join or target authority.
+    /// configure precedes visibility, and hide keeps a cancelled request's slot
+    /// occupied until the receiver reports physical cleanup.
+    private func synchronizeDashboardContext() {
+        guard preview == nil else {
+            dashboardController.setVisible(false)
+            dashboardController.configure(nil)
+            return
+        }
+        guard selectedTab == .overview else {
+            dashboardController.setVisible(false)
+            return
+        }
+        guard let executable = model.commandemPath, !executable.isEmpty else {
+            dashboardController.setVisible(false)
+            dashboardController.configure(nil)
+            return
+        }
+        dashboardController.configure(.init(project: project, executable: executable,
+                                             mountID: dashboardMountID))
+        dashboardController.setVisible(dashboardWindowVisible)
+    }
+
+    private var dashboardPage: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            roadmapTabBar.padding(.horizontal, Space.sm).padding(.top, Space.sm)
+            ProjectDashboardRegion(project: project, controller: dashboardController,
+                findPaneKey: findPaneKey,
+                onOpenMissions: { selectTab(.missions) },
+                onOpenNews: { selectTab(.news) })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     // MARK: header
 
     private var header: some View {
@@ -1737,7 +1810,11 @@ struct RoadmapView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if loadedProject != project || loading {
+        // Overview source facts are independent of a roadmap manifest and of
+        // the legacy detailed-roadmap loader. Missing is not an empty dashboard.
+        if selectedTab == .overview {
+            dashboardPage
+        } else if loadedProject != project || loading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if noManifest {
             noManifestView
@@ -5392,7 +5469,7 @@ private struct RoadmapNewsSegmentedPicker: NSViewRepresentable {
         control.segmentStyle = .automatic
         control.target = context.coordinator
         control.action = #selector(Coordinator.selected(_:))
-        control.setAccessibilityLabel("Roadmap tab: Missions, Campaigns, or News")
+        control.setAccessibilityLabel("Roadmap tab: Overview, Missions, Campaigns, or News")
         return control
     }
 

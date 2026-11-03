@@ -152,6 +152,17 @@ final class NewsBadgeAXLifecycleTests: XCTestCase {
                         "normal \(label) selected value must remain NSNumber")
         }
     }
+    private func productNormalInventory(_ nodes: [Node], selected: Int, kind: String) throws {
+        let tabs = RoadmapTab.allCases
+        try require(radios(nodes).count == tabs.count, kind,
+                    "exactly \(tabs.count) normal product radio children required")
+        for (index, tab) in tabs.enumerated() {
+            let value = try segment(tab.label, in: nodes, kind: kind)
+            try require(value.number == (index == selected ? 1 : 0), kind,
+                        "normal \(tab.label) selected value must remain NSNumber")
+        }
+    }
+
     private var recordSequence = 0
 
     private func record(_ stage: String, _ value: [String: Any]) throws {
@@ -286,11 +297,18 @@ final class NewsBadgeAXLifecycleTests: XCTestCase {
     }
 
     private func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(views) }
+    // Product tab ordinals follow the enum used by the actual native picker.
+    private func index(of tab: RoadmapTab) -> Int {
+        RoadmapTab.allCases.firstIndex(of: tab)!
+    }
+
     private func picker(_ mount: Mount) throws -> NSSegmentedControl {
-        let matches = views(mount.host).compactMap { $0 as? NSSegmentedControl }.filter {
-            !$0.isHiddenOrHasHiddenAncestor && $0.segmentCount == 3
-                && $0.label(forSegment: 0) == "Missions"
-                && $0.label(forSegment: 1) == "Campaigns" && $0.label(forSegment: 2) == "News"
+        let tabs = RoadmapTab.allCases
+        let matches = views(mount.host).compactMap { $0 as? NSSegmentedControl }.filter { control in
+            !control.isHiddenOrHasHiddenAncestor && control.segmentCount == tabs.count
+                && tabs.enumerated().allSatisfy { index, tab in
+                    control.label(forSegment: index) == tab.label
+                }
         }
         try require(matches.count == 1, "INSTRUMENT_INVALID", "one actual Roadmap native control required")
         let control = matches[0]
@@ -374,11 +392,11 @@ final class NewsBadgeAXLifecycleTests: XCTestCase {
                     ? "OBSERVER_ORDINARY_FALLBACK_ONLY_NOT_NATIVE_TRAVERSAL" : "EXPLICIT_RETURNED_INVENTORY_ONLY"])
             try require(control.selectedSegment == selected, "PRODUCT_ASSERTION",
                         "actual native selectedSegment does not match expected tab")
-            try normalInventory(value.ordinary, selected: selected, kind: "PRODUCT_ASSERTION")
+            try productNormalInventory(value.ordinary, selected: selected, kind: "PRODUCT_ASSERTION")
             if health.navigation {
                 try require(value.navigationMode != "EXPLICIT_EMPTY_UNQUALIFIED", "PRODUCT_ASSERTION",
                             "target explicit navigation unexpectedly empty")
-                try normalInventory(value.navigation, selected: selected, kind: "PRODUCT_ASSERTION")
+                try productNormalInventory(value.navigation, selected: selected, kind: "PRODUCT_ASSERTION")
             }
             if count > 0 {
                 try require(badge.count == 1, "PRODUCT_ASSERTION", "one positive staticText badge required")
@@ -428,34 +446,35 @@ final class NewsBadgeAXLifecycleTests: XCTestCase {
         func saved(_ project: String) -> RoadmapTab? {
             RoadmapTabPrefs.parse(defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? "")[project]
         }
-        func action(_ index: Int, project: String) throws {
+        func action(_ tab: RoadmapTab, project: String) throws {
+            let index = self.index(of: tab)
             let control = try picker(mount)
             control.selectedSegment = index
             try require(control.sendAction(control.action, to: control.target), "INSTRUMENT_INVALID", "native action refused")
             try mount.paint()
             try refreshAfterIntentionalBoundary("native-action-index-\(index)", before: control)
-            try require(saved(project) == (index == 1 ? .campaigns : .news),
+            try require(saved(project) == tab,
                         "PRODUCT_ASSERTION", "intentional action wrote wrong current-project choice")
             try inspect("native-action-index-\(index)-generation-\(generation)", count: driver.count, selected: index)
         }
         try require(ProjectNewsLastRead.get(projectA) == nil, "PRODUCT_ASSERTION", "initial paint marked News viewed")
-        try inspect("initial-3", count: 3, selected: 0)
-        try action(1, project: projectA)
-        try action(2, project: projectA)
+        try inspect("initial-3", count: 3, selected: index(of: .missions))
+        try action(.campaigns, project: projectA)
+        try action(.news, project: projectA)
         let seenA = ProjectNewsLastRead.get(projectA)
         try require(seenA != nil, "PRODUCT_ASSERTION", "intentional News action failed to mark viewed")
         let storedA = defaults.string(forKey: RoadmapTabPrefs.perProjectKey)
         driver.count = 120
         mount.resize(320)
         try mount.paint()
-        try inspect("updated-120-narrow", count: 120, selected: 2)
+        try inspect("updated-120-narrow", count: 120, selected: index(of: .news))
         driver.count = 0
         mount.resize(560)
         try mount.paint()
-        try inspect("updated-zero-wide", count: 0, selected: 2)
+        try inspect("updated-zero-wide", count: 0, selected: index(of: .news))
         driver.count = 3
         try mount.paint()
-        try inspect("updated-3-wide", count: 3, selected: 2)
+        try inspect("updated-3-wide", count: 3, selected: index(of: .news))
         try require(ProjectNewsLastRead.get(projectA) == seenA
                     && defaults.string(forKey: RoadmapTabPrefs.perProjectKey) == storedA,
                     "PRODUCT_ASSERTION", "count or resize changed saved choice/seen marker")
@@ -463,15 +482,17 @@ final class NewsBadgeAXLifecycleTests: XCTestCase {
         driver.project = projectB
         try mount.paint()
         try refreshAfterIntentionalBoundary("project-a-to-b", before: beforeProjectTransition)
-        try inspect("project-b-initial", count: 3, selected: 0)
+        try inspect("project-b-initial", count: 3, selected: index(of: .missions))
         try require(saved(projectB) == nil && ProjectNewsLastRead.get(projectB) == nil,
                     "PRODUCT_ASSERTION", "project update wrote choice/seen without native action")
-        try action(1, project: projectB)
-        try action(2, project: projectB)
-        try inspect("project-b-news-action", count: 3, selected: 2)
+        try action(.campaigns, project: projectB)
+        try action(.news, project: projectB)
+        try inspect("project-b-news-action", count: 3, selected: index(of: .news))
         try require(saved(projectA) == .news && ProjectNewsLastRead.get(projectA) == seenA
                     && ProjectNewsLastRead.get(projectB) != nil,
                     "PRODUCT_ASSERTION", "coordinator used stale project binding")
+        // Capture the actual label while this owned native control is mounted.
+        let actualMountedControlLabel = trackedControl.accessibilityLabel()
         mount.detach()
         // Detached receiver has no qualified screen geometry. Do not invoke
         // accessibilityHitTest; retained value/frame assertions remain valid.
@@ -495,5 +516,22 @@ final class NewsBadgeAXLifecycleTests: XCTestCase {
             "nativeVoiceOverTraversal": "UNVERIFIED"])
         try require(unqualified.isEmpty, "INSTRUMENT_UNQUALIFIED",
                     "native API reference did not qualify: \(unqualified.sorted())")
+        // Literal controls calibrate the predicate without changing production.
+        // The actual product assertion comes only after lifecycle qualification.
+        let rawSyntheticLabel = "Roadmap tab: Missions, Campaigns, or News"
+        let fixedSyntheticLabel = "Roadmap tab: Overview, Missions, Campaigns, or News"
+        try record("overview-control-label", [
+            "actualMountedControlLabel": actualMountedControlLabel as Any? ?? NSNull(),
+            "actualContainsLiteralOverview": actualMountedControlLabel?.contains("Overview") == true,
+            "rawSyntheticLabel": rawSyntheticLabel,
+            "rawSyntheticContainsLiteralOverview": rawSyntheticLabel.contains("Overview"),
+            "fixedSyntheticLabel": fixedSyntheticLabel,
+            "fixedSyntheticContainsLiteralOverview": fixedSyntheticLabel.contains("Overview"),
+            "syntheticLabelsAreNativeEvidence": false,
+            "existingLifecycleQualifiedBeforeAssertion": true])
+        try require(!rawSyntheticLabel.contains("Overview") && fixedSyntheticLabel.contains("Overview"),
+                    "INSTRUMENT_INVALID", "literal Overview predicate controls did not discriminate")
+        XCTAssertTrue(actualMountedControlLabel?.contains("Overview") == true,
+                      "Actual native Roadmap control accessibility label must include literal Overview")
     }
 }

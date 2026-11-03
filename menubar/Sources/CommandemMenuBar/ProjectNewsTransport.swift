@@ -102,6 +102,36 @@ enum ProjectNewsTransport {
         }
     }
 
+    /// Dashboard-only additive read. The caller supplies one exact project,
+    /// never arbitrary argv; News keeps its existing validation and arguments.
+    /// This shares the real receiving admission, caps, deadline and descriptor
+    /// closure with News instead of treating Task cancellation as child exit.
+    static func readProjectDashboard(executable: String, project: String) async -> Result {
+        await readProjectDashboard(executable: executable, project: project,
+                                   configuration: Configuration())
+    }
+
+    static func readProjectDashboard(executable: String, project: String,
+                                     configuration: Configuration) async -> Result {
+        guard executable.hasPrefix("/"), !executable.contains("\0"),
+              !project.isEmpty, !project.contains("\0"),
+              configuration.duration.isFinite, configuration.duration > 0,
+              (1...stdoutLimit).contains(configuration.stdoutCap),
+              (1...stderrLimit).contains(configuration.stderrCap) else {
+            return .refused(.invalidRequest)
+        }
+        guard !Task.isCancelled else { return .refused(.cancelled) }
+        guard let lease = configuration.admission.acquire() else { return .refused(.busy) }
+        let operation = Capture(executable: executable,
+            arguments: ["projects", "dashboard", project, "--json"],
+            configuration: configuration, lease: lease)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { operation.start($0) }
+        } onCancel: {
+            operation.cancel()
+        }
+    }
+
     private final class Capture: @unchecked Sendable {
         let queue = DispatchQueue(label: "commandem.project-news.capture")
         let executable: String

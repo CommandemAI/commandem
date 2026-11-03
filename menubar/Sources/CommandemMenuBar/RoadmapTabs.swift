@@ -9,7 +9,7 @@ import SwiftUI
 /// newer value it doesn't recognize falls back to the global default
 /// (RoadmapTabPrefs.resolve), never crashes or silently picks the wrong tab.
 enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
-    case missions, campaigns
+    case overview, missions, campaigns
     // The follow-up this file's own doc comment anticipated (Mission:
     // m-6719091c, "Project news" committee audit): News is now the third
     // top-level tab rather than its own ResizableSections split, so the
@@ -20,6 +20,7 @@ enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
 
     var label: String {
         switch self {
+        case .overview: return "Overview"
         case .missions: return "Missions"
         case .campaigns: return "Campaigns"
         case .news: return "News"
@@ -28,6 +29,7 @@ enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
 
     var systemImage: String {
         switch self {
+        case .overview: return "square.grid.2x2"
         case .missions: return "checklist"
         case .campaigns: return "flag.checkered"
         case .news: return "newspaper"
@@ -92,13 +94,13 @@ enum RoadmapTabPrefs {
 
     /// Resolves the effective tab for `project`: its own remembered choice if
     /// one exists and is recognized, else the global default (itself
-    /// defaulting to `.missions` if that preference is empty/unrecognized --
+    /// defaulting to `.overview` if that preference is empty/unrecognized --
     /// a stale/invalid preference value never hard-fails this, matching the
     /// `recall_scope` precedent in CLAUDE.md: "a hand-edited, invalid
     /// preference value degrades to the default rather than erroring").
     static func resolve(project: String, mapRaw: String, defaultRaw: String) -> RoadmapTab {
         if let tab = parse(mapRaw)[project] { return tab }
-        return RoadmapTab(rawValue: defaultRaw) ?? .missions
+        return RoadmapTab(rawValue: defaultRaw) ?? .overview
     }
 
     /// Returns the map with `project` set to `tab`, serialized. Callers write

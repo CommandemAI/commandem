@@ -1535,6 +1535,21 @@ enum Snapshot {
         }
     }
 
+    /// Six passive synthetic Region shots, not a Roadmap/root routing proof.
+    static func renderProjectDashboardSamples(into dir: String) {
+        let samples: [ProjectDashboardSnapshotFixtures.Sample]
+        do { samples = try ProjectDashboardSnapshotFixtures.makeSamples() }
+        catch {
+            FileHandle.standardError.write(Data("commandem-snapshot: dashboard fixture did not settle; required images were not rendered.\n".utf8))
+            preconditionFailure("Synthetic dashboard snapshot fixture did not settle")
+        }
+        defer { samples.forEach { $0.retire() } }
+        for sample in samples {
+            FileHandle.standardError.write(Data("commandem-snapshot: rendering \(sample.name) (synthetic Region only).\n".utf8))
+            shot(sample.name, into: dir, size: sample.size) { sample.view }
+        }
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
@@ -1547,6 +1562,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
+        renderProjectDashboardSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

@@ -59,7 +59,7 @@ final class RoadmapTabPrefsTests: XCTestCase {
         XCTAssertEqual(RoadmapTabPrefs.parse(raw), ["Commandem": .news])
     }
 
-    // MARK: resolve -- per-project choice, then global default, then .missions
+    // MARK: resolve -- per-project choice, then global default, then .overview
 
     func testResolveUsesPerProjectChoiceWhenPresent() {
         let mapRaw = RoadmapTabPrefs.serialize(["Commandem": .campaigns])
@@ -75,10 +75,10 @@ final class RoadmapTabPrefsTests: XCTestCase {
         XCTAssertEqual(tab, .campaigns, "falls through to the global default, not .missions")
     }
 
-    func testResolveFallsBackToMissionsWhenEverythingIsEmptyOrInvalid() {
-        XCTAssertEqual(RoadmapTabPrefs.resolve(project: "Commandem", mapRaw: "", defaultRaw: ""), .missions)
+    func testResolveFallsBackToOverviewWhenEverythingIsEmptyOrInvalid() {
+        XCTAssertEqual(RoadmapTabPrefs.resolve(project: "Commandem", mapRaw: "", defaultRaw: ""), .overview)
         XCTAssertEqual(RoadmapTabPrefs.resolve(project: "Commandem", mapRaw: "garbage", defaultRaw: "garbage"),
-                       .missions)
+                       .overview)
     }
 
     /// Same "unknown value degrades to default" behavior, but at the
