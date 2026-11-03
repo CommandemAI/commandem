@@ -356,6 +356,13 @@ miss.
   correctness.** An optional tool with no credentials shows a real nudge;
   one that's simply absent shows a quiet "skipped" -- neither is a
   guarantee the tool actually works end to end.
+- **Transcript step grouping is declared only for tested agent/client
+  pairs.** Codex (macOS, iOS, web, Windows preview managed projection) and
+  Claude readable cases (iOS, web) are fixture-declared; every other
+  agent/client pair is unknown, and Antigravity and Grok are unverified
+  everywhere (no fixture, no provider canary). Android, the sessions CLI and
+  the TUI have no step renderer. No cell is runtime-verified. See
+  docs/design-mobile-transcript-grouping.md.
 
 ## How to use this doc
 

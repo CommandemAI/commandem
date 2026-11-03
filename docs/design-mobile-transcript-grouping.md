@@ -70,14 +70,24 @@ D = fixture declared; U = unknown; N/A = no current detail-step renderer.
 
 | Agent | macOS | iOS | Web | Windows preview | Android | Sessions CLI | TUI |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude | U | U | U | U | N/A | N/A | N/A |
+| Claude | U | D | D | U | N/A | N/A | N/A |
 | Codex | D | D | D | D | N/A | N/A | N/A |
 | Gemini | U | U | U | U | N/A | N/A | N/A |
 | Local | U | U | U | U | N/A | N/A | N/A |
 | Antigravity | U | U | U | U | N/A | N/A | N/A |
 | Grok | U | U | U | U | N/A | N/A | N/A |
 
+Claude iOS and web **D** is narrower than Codex: it covers only the two readable mapped 17/29-detail cases of the 16-case corpus, through the saved-history HTTP route and the existing client consumers (`cmd/commandem/web_chat_claude_shared_route_test.go`, `web_chat_claude_live_grouping_test.go`, plus the web and iOS test files named in `transcript_clients.go`). Empty reasoning, counted omissions and encryption provenance are not covered for Claude, and live narration preservation is a separate unit. Claude on macOS and Windows stays **U** here.
+
 Windows **D** records portable managed projection evidence only: **46 tests**, including the unchanged shared 16-case corpus, run under .NET 10 on macOS. The WinUI view is source-wired to that projection but was not compiled or mounted by this driver. Windows .NET 9 ARM64/x64 build, UI, interaction, Credential Locker, live stream adapter and provider canaries remain **UNVERIFIED**. Earlier Windows native acceptance belongs to its earlier unit, not this grouping increment.
+
+### What condenses, by code (not by declaration)
+
+- **Grouping logic is agent-neutral.** The macOS fold (`TranscriptDoc.toolRunHeads`), web (`web/src/format/chatActivity.ts`), iOS (`MobileTranscript.swift`) and Windows managed projection read normalized `ChatEvent`/detail rows and contain no per-agent branch. Whether an agent condenses on a client therefore depends only on whether that agent's adapter emits `thinking`/`tool` events, or saved-history details, that reach the client.
+- **macOS fold fixtures** (`ChatTranscriptCondensingParityTests`) feed Claude-, Codex-, Gemini- and Local-shaped event sequences through the real receive pipeline and assert the same fold. That is the older `transcript_condensing` provider-parity claim; it is not the 16-case count/omission corpus, which is why the macOS column above is U for every agent but Codex.
+- **Gemini and Local** have bounded saved-history activity (see the adapter checkpoint above) but no agent-by-client declaration advanced from it.
+- **Antigravity and Grok are UNVERIFIED on every client.** Antigravity's adapter (`internal/agents/antigravity.go`) emits `tool` events and Grok runs through the shared ACP engine (`grokacp.go`, experimental, interactive-only), so rows may reach the neutral renderers, but neither appears in the macOS fold fixtures, the shared corpus or any mobile test, and no real provider canary has been run. Nothing here may be read as AGY or Grok condensing; `TestTranscriptCoverageNamesTransportAndCanaryLimits` pins the canary limitation.
+- **Android, the sessions CLI and the TUI** have no detail-step renderer (N/A), for every agent.
 
 N/A describes the existing text/status surface, not general agent support. Unknown clients/agents cannot borrow the Mac declaration. Gemini ACP is a transport distinction, not a seventh agent; Antigravity/Grok membership establishes no live canary.
 
