@@ -2,10 +2,13 @@ package agentdef
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"github.com/BurntSushi/toml"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // RefSource names where a definition reference resolves from.
@@ -105,6 +108,18 @@ func LoadLibraryReadOnly(slug string, version int) (*Definition, []byte, int, er
 		if err != nil {
 			return nil, nil, 0, err
 		}
+		all, err := libraryNumbers(dir, true)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if len(all) > 0 && (len(nums) == 0 || all[len(all)-1] > nums[len(nums)-1]) {
+			newest := all[len(all)-1]
+			hint := "repair or remove the quarantined file"
+			if len(nums) > 0 {
+				hint = fmt.Sprintf("pin the readable version explicitly with library:%s@%d, or repair the quarantined file", slug, nums[len(nums)-1])
+			}
+			return nil, nil, 0, fmt.Errorf("%w: library %s version v%d is quarantined (v%d.toml.corrupt) and newer than any readable version; %s", ErrCorrupt, slug, newest, newest, hint)
+		}
 		if len(nums) == 0 {
 			return nil, nil, 0, fmt.Errorf("%w: %s", ErrNotFound, slug)
 		}
@@ -143,7 +158,7 @@ func ResolveReadOnly(ref Ref, workingDir string) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("unknown definition source %q", ref.Source)
 	}
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, sanitizeLoadError(ref, workingDir, err)
 	}
 	if def.Version > CurrentVersion {
 		return Snapshot{}, fmt.Errorf("%w: %s is v%d, this build supports v%d", ErrNewerSchema, ref, def.Version, CurrentVersion)
@@ -155,4 +170,35 @@ func ResolveReadOnly(ref Ref, workingDir string) (Snapshot, error) {
 		SHA256:         fmt.Sprintf("%x", sha256.Sum256(data)),
 		SchemaVersion:  def.Version,
 	}}, nil
+}
+
+// sanitizeLoadError keeps a load failure classifiable (errors.Is still sees
+// ErrCorrupt, ErrNotFound, ErrNewerSchema) but never echoes file content: a
+// parser's quoted fragment of a definition could carry a secret. Parse
+// errors report the file and line only; other failures report the ref and
+// point at `agents --validate` for detail.
+func sanitizeLoadError(ref Ref, workingDir string, err error) error {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNewerSchema) || strings.Contains(err.Error(), "quarantined (") {
+		return err
+	}
+	var perr toml.ParseError
+	if errors.As(err, &perr) {
+		path := "definition " + ref.String()
+		if ref.Source == RefProject {
+			path = filepath.Join(OpenProject(workingDir).Dir(), ref.Slug+".toml")
+		} else if dir, derr := OpenLibrary().directory(ref.Slug); derr == nil {
+			v := ref.Version
+			if v == 0 {
+				if nums, _ := libraryNumbers(dir, false); len(nums) > 0 {
+					v = nums[len(nums)-1]
+				}
+			}
+			path = filepath.Join(dir, fmt.Sprintf("v%d.toml", v))
+		}
+		return fmt.Errorf("%w: %s: TOML syntax error at line %d (content withheld)", ErrCorrupt, path, perr.Position.Line)
+	}
+	if errors.Is(err, ErrCorrupt) {
+		return fmt.Errorf("%w: definition %s is not valid TOML (content withheld)", ErrCorrupt, ref)
+	}
+	return fmt.Errorf("definition %s could not be loaded or is invalid (details withheld; run `commandem agents <project> --validate %s` for the validator's report)", ref, ref.Slug)
 }

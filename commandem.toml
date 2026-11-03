@@ -26077,4 +26077,8 @@ done = true
   status = "next"
   note = "Design doc docs/design-swarm-agent-teams.md (2026-11-03). Trigger: owner queued 'swarm templates assign Agent Builder definitions per worker'. Evidence: no dispatch path reads a definition (grep internal/agentdef consumers), template worker rows carry only role/agent/model/effort/account/verify. Plan: 11 small units, red-first. Open: 8 owner decisions in section 12. Unverified: real claude flag composition, antigravity/local floors."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-03 preview units U1-U4 built (not landed): definition key, read-only resolver, pure Project, swarm run preview + execute refusal. Review fixes: empty definition slot refused, role/account shown, conditional wording, engine never guessed, quarantined-newer library refused, content-free load errors, codex effort claims narrowed to minimal..high (xhigh/max/ultra unverifiable without a model call). Execution (U5+), S0 spike and the paid canary remain unapproved."
+    at = "2026-11-03T23:30:13Z"
 # <<< commandem roadmap <<<

@@ -25,6 +25,10 @@ type swarmTemplateApplied struct {
 	Engine string `json:"engine,omitempty"`
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Role and Account are shown because an account chosen by definition
+	// content selects spend (design 4.1).
+	Role    string `json:"role,omitempty"`
+	Account string `json:"account,omitempty"`
 }
 
 type swarmTemplateWorkerDefinition struct {
@@ -37,7 +41,7 @@ type swarmTemplateWorkerDefinition struct {
 // swarmTemplateResolveDefinition resolves one worker's definition read-only
 // and projects it. ref is the worker's own definition, else the template
 // default; "" means the worker has none.
-func swarmTemplateResolveDefinition(index int, ref string, c registry.ProjectConfig, route swarmtemplate.Routing) (*swarmTemplateWorkerDefinition, error) {
+func swarmTemplateResolveDefinition(index int, ref string, c registry.ProjectConfig, route, explicit swarmtemplate.Routing) (*swarmTemplateWorkerDefinition, error) {
 	if ref == "" {
 		return nil, nil
 	}
@@ -49,18 +53,36 @@ func swarmTemplateResolveDefinition(index int, ref string, c registry.ProjectCon
 	if err != nil {
 		return nil, fmt.Errorf("template worker %d (%s) definition %s: %w", index+1, c.Name, ref, err)
 	}
+	// Real dispatch resolves an unnamed engine through role and preference
+	// logic that preview does not run, so nothing is guessed here.
 	engine := strings.TrimSpace(route.Agent)
 	if engine == "" {
 		engine = string(snap.Definition.Routing.Engine)
 	}
+	out := &swarmTemplateWorkerDefinition{Pin: snap.Pin}
 	if engine == "" {
-		engine = "claude"
+		out.Applied = swarmTemplateApplied{Role: first(explicit.Role, snap.Definition.Routing.Role, route.Role), Account: first(explicit.Account, snap.Definition.Routing.Account, route.Account)}
+		out.Unhonoured = []agentdef.UnhonouredField{{Field: "routing.engine", Class: agentdef.ClassSafety, Reason: "engine not determined: set the worker's agent or the definition's routing.engine; preview does not guess, so per-engine honouring was not evaluated"}}
+		return out, nil
 	}
 	applied := agentdef.Project(snap.Definition, engine, agentdef.ProjectContext{ExplicitAgent: route.Agent, ExplicitModel: route.Model, ExplicitEffort: route.Effort})
 	if applied.Conflict != "" {
 		return nil, fmt.Errorf("template worker %d (%s) definition %s conflicts with the declared routing (declared agent %q, definition engine %q): %s", index+1, c.Name, ref, route.Agent, string(snap.Definition.Routing.Engine), applied.Conflict)
 	}
-	return &swarmTemplateWorkerDefinition{Pin: snap.Pin, Applied: swarmTemplateApplied{Engine: applied.Engine, Model: applied.Model, Effort: applied.Effort}, Honoured: applied.Honoured, Unhonoured: applied.Unhonoured}, nil
+	out.Applied = swarmTemplateApplied{Engine: applied.Engine, Model: applied.Model, Effort: applied.Effort, Role: first(explicit.Role, applied.Role, route.Role), Account: first(explicit.Account, applied.Account, route.Account)}
+	out.Honoured, out.Unhonoured = applied.Honoured, applied.Unhonoured
+	return out, nil
+}
+
+// first returns the first non-empty value: worker's own field, then the
+// definition's, then the template routing default (design 4.1).
+func first(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 const swarmTemplateDefinitionNotBuilt = "definition execution is not built yet"
@@ -139,15 +161,24 @@ func swarmTemplatePrintDefinition(out io.Writer, w swarmTemplatePreviewWorker) {
 	}
 	fmt.Fprintf(out, "   definition  %s  sha256 %s  (%s)\n", w.Definition.Ref, w.Definition.SHA256, kind)
 	if a := w.Applied; a != nil {
-		fmt.Fprintf(out, "   applied     engine=%s model=%s effort=%s\n", a.Engine, a.Model, a.Effort)
+		parts := []string{"engine not determined"}
+		if a.Engine != "" {
+			parts = []string{"engine=" + a.Engine}
+		}
+		for _, kv := range [][2]string{{"model", a.Model}, {"effort", a.Effort}, {"role", a.Role}, {"account", a.Account}} {
+			if kv[1] != "" {
+				parts = append(parts, kv[0]+"="+kv[1])
+			}
+		}
+		fmt.Fprintf(out, "   would apply (not executable in this release): %s\n", strings.Join(parts, " "))
 	}
 	if len(w.Honoured) > 0 {
-		fmt.Fprintf(out, "   honoured    %s\n", strings.Join(w.Honoured, ", "))
+		fmt.Fprintf(out, "   would honour  %s\n", strings.Join(w.Honoured, ", "))
 	}
 	for _, u := range w.Unhonoured {
-		label := "quality, will proceed"
+		label := "quality"
 		if u.Class == agentdef.ClassSafety {
-			label = "SAFETY, execution refused"
+			label = "SAFETY, would refuse execution"
 		}
 		fmt.Fprintf(out, "   UNHONOURED (%s): %s: %s\n", label, u.Field, u.Reason)
 	}

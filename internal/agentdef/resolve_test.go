@@ -256,3 +256,41 @@ func TestSymlinkedDirsRefused(t *testing.T) {
 		t.Fatal("symlinked library slug dir accepted")
 	}
 }
+
+// Review item 4: an unpinned library ref must not silently skip a newer
+// quarantined version.
+func TestLibraryUnpinnedRefusesNewerQuarantined(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	lib := OpenLibrary()
+	if _, err := lib.SaveLibrary("reviewer", []byte(coreFixture)); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(lib.Dir(), "reviewer")
+	if err := os.WriteFile(filepath.Join(dir, "v2.toml.corrupt"), []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err := LoadLibraryReadOnly("reviewer", 0)
+	if err == nil || !strings.Contains(err.Error(), "v2") || !strings.Contains(err.Error(), "library:reviewer@1") {
+		t.Fatalf("want refusal naming v2 and the pin, got %v", err)
+	}
+	if _, _, v, err := LoadLibraryReadOnly("reviewer", 1); err != nil || v != 1 {
+		t.Fatalf("explicit pin must still work: %v %d", err, v)
+	}
+}
+
+// Review item 6: parse errors never echo file content.
+func TestParseErrorsDoNotEchoContent(t *testing.T) {
+	repo := t.TempDir()
+	writeProjectDef(t, repo, "reviewer", "name = \"x\"\nskills = [\"sk-SECRETFRAGMENT\" sk]\n")
+	_, err := ResolveReadOnly(Ref{Source: RefProject, Slug: "reviewer"}, repo)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "SECRETFRAGMENT") || strings.Contains(msg, "found") || !strings.Contains(msg, "line 2") || !strings.Contains(msg, "reviewer.toml") {
+		t.Fatalf("error must give path and line only: %s", msg)
+	}
+	if !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("classification lost: %v", err)
+	}
+}

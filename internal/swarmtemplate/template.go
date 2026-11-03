@@ -129,6 +129,25 @@ func Parse(data []byte) (*Template, error) {
 	if len(t.Workers) > 0 && (md.IsDefined("targets") || md.IsDefined("task")) {
 		return nil, fmt.Errorf("template must use either worker tables or targets and task, never both")
 	}
+	// A declared definition key must carry a value. TOML cannot tell an
+	// absent key from definition = "" after decode, so count the keys.
+	declared, filled := 0, 0
+	for _, key := range md.Keys() {
+		if len(key) == 2 && (key[0] == "worker" || key[0] == "routing") && key[1] == "definition" {
+			declared++
+		}
+	}
+	if t.Routing.Definition != "" {
+		filled++
+	}
+	for _, w := range t.Workers {
+		if w.Definition != "" {
+			filled++
+		}
+	}
+	if declared != filled {
+		return nil, fmt.Errorf("definition slot is empty: a declared definition key has no value (remove the key to run without a definition)")
+	}
 	if err := validate(&t); err != nil {
 		return nil, err
 	}

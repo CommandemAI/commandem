@@ -165,3 +165,32 @@ definition = "library:x"
 		}
 	}
 }
+
+// Review blocker 1: a declared definition slot that is empty (literally or
+// after parameter substitution) must refuse, never silently drop the
+// definition.
+func TestEmptyDefinitionSlotRefused(t *testing.T) {
+	for name, src := range map[string]string{
+		"literal worker":   "name='x'\n[[worker]]\nproject='A'\ntask='t'\ndefinition=''\n",
+		"literal routing":  "name='x'\n[routing]\ndefinition=''\n[[worker]]\nproject='A'\ntask='t'\n",
+		"worker param":     "name='x'\n[params]\nd={default=''}\n[[worker]]\nproject='A'\ntask='t'\ndefinition='{{d}}'\n",
+		"routing param":    "name='x'\n[params]\nd={default=''}\n[routing]\ndefinition='{{d}}'\n[[worker]]\nproject='A'\ntask='t'\n",
+		"mixed per worker": "name='x'\n[params]\nd={default=''}\n[[worker]]\nproject='A'\ntask='t'\ndefinition='project:ok'\n[[worker]]\nproject='B'\ntask='t'\ndefinition='{{d}}'\n",
+	} {
+		tpl, err := Parse([]byte(src))
+		if err == nil {
+			_, err = Render(tpl, nil)
+		}
+		if err == nil || !strings.Contains(err.Error(), "definition slot is empty") {
+			t.Fatalf("%s: want 'definition slot is empty', got %v", name, err)
+		}
+	}
+	// A filled parameter still works.
+	tpl, err := Parse([]byte("name='x'\n[params]\nd={default='project:ok'}\n[[worker]]\nproject='A'\ntask='t'\ndefinition='{{d}}'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := Render(tpl, nil); err != nil || p.WorkerDefinition(0) != "project:ok" {
+		t.Fatalf("%v %v", p, err)
+	}
+}

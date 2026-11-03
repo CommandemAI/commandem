@@ -79,3 +79,37 @@ func TestSwarmTemplateDefinitionPreviewAndExecuteRefusal(t *testing.T) {
 		t.Fatal("refused execute spawned a provider or check")
 	}
 }
+
+// Review blocker: an empty parameter used to turn a declared definition into
+// "no definition" and --execute started the worker. It must refuse at preview
+// and execute, leaving no run record, swarm record or worktree.
+func TestSwarmTemplateEmptyDefinitionParamRefusedE2E(t *testing.T) {
+	t.Parallel()
+	c, env, support, marker := swarmTemplateE2EFixture(t)
+	src := filepath.Join(c.home, "empty.toml")
+	swarmTemplateE2EWrite(t, src, "name='empty'\n[params]\nd={default=''}\n[caps]\nmax_turns=1\nfanout=1\nmax_budget_usd=1\nverify='true'\n[[worker]]\nproject='Fixture'\ntask='Audit it'\ndefinition='{{d}}'\n")
+	run := func(args ...string) (string, string, int) {
+		return c.runEnv(env, append([]string{"swarm"}, args...)...)
+	}
+	if out, se, code := run("template", "save", "empty", "--file", src, "--json"); code != 0 {
+		t.Fatal(code, out, se)
+	}
+	before := swarmTemplateE2ETree(t, c.home)
+	for _, args := range [][]string{{"run", "empty", "--json"}, {"run", "empty", "--execute", "--yes", "--json"}} {
+		out, se, code := run(args...)
+		if code == 0 || out != "" || !strings.Contains(se, "definition slot is empty") {
+			t.Fatalf("%v must refuse: code=%d out=%q err=%q", args, code, out, se)
+		}
+	}
+	if after := swarmTemplateE2ETree(t, c.home); !reflect.DeepEqual(before, after) {
+		t.Fatal("refusal left state behind")
+	}
+	for _, rel := range []string{"swarms", "agents.json"} {
+		if _, err := os.Stat(filepath.Join(support, rel)); err == nil {
+			t.Fatalf("%s exists after refusal", rel)
+		}
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a provider or check ran")
+	}
+}

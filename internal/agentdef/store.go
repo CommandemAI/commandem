@@ -688,7 +688,7 @@ func parseStoredTOML(data []byte) (Definition, error) {
 	}
 	var generic map[string]any
 	if _, err := toml.Decode(string(data), &generic); err != nil {
-		return Definition{}, fmt.Errorf("%w: %v", ErrCorrupt, err)
+		return Definition{}, fmt.Errorf("%w: %w", ErrCorrupt, err)
 	}
 	var def Definition
 	if _, err := toml.Decode(string(data), &def); err != nil {
