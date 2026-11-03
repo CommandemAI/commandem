@@ -8,6 +8,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/Scarcrux/commandem/internal/agentdef"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/recipe"
@@ -280,6 +281,12 @@ type swarmTemplatePreviewWorker struct {
 	Routing       swarmtemplate.Routing `json:"routing"`
 	Verify        string                `json:"verify,omitempty"`
 	RoutingStatus string                `json:"routing_status"`
+	// Definition fields are set only when the worker resolves an Agent Builder
+	// definition; all omitempty so a template without one is byte-identical.
+	Definition *agentdef.DefinitionPin    `json:"definition,omitempty"`
+	Applied    *swarmTemplateApplied      `json:"applied,omitempty"`
+	Honoured   []string                   `json:"honoured,omitempty"`
+	Unhonoured []agentdef.UnhonouredField `json:"unhonoured,omitempty"`
 }
 type swarmTemplatePreview struct {
 	Source             swarm.TemplateRef            `json:"source"`
@@ -290,6 +297,8 @@ type swarmTemplatePreview struct {
 	Workers            []swarmTemplatePreviewWorker `json:"workers"`
 	ExecutionAvailable bool                         `json:"execution_available"`
 	ExecutionBoundary  string                       `json:"execution_boundary"`
+	PlanRevision       string                       `json:"plan_revision,omitempty"`
+	ExecutionBlockers  []string                     `json:"execution_blockers,omitempty"`
 }
 
 func swarmTemplateRun(cmd *cobra.Command, args []string) int {
@@ -351,6 +360,14 @@ func swarmTemplateRun(cmd *cobra.Command, args []string) int {
 	fmt.Fprintf(cmd.OutOrStdout(), "Template %s v%d (%s) - preview only; %s\nDeclared routing is unvalidated; no providers or checks were invoked.\nDeclared caps: turns=%d budget_usd=%g fanout=%d\n", result.Source.Name, result.Source.Version, result.Source.Revision, result.ExecutionBoundary, result.Caps.MaxTurns, result.Caps.MaxBudgetUSD, result.Caps.Fanout)
 	for i, w := range result.Workers {
 		fmt.Fprintf(cmd.OutOrStdout(), "%d. %s [routing: %s] %s\n", i+1, w.Project, w.RoutingStatus, w.Task)
+		swarmTemplatePrintDefinition(cmd.OutOrStdout(), w)
+	}
+	if result.PlanRevision != "" {
+		fmt.Fprintf(cmd.OutOrStdout(), "plan_revision: %s\n", result.PlanRevision)
+		fmt.Fprintf(cmd.OutOrStdout(), "Execution: BLOCKED (%s)\n", result.ExecutionBoundary)
+		for _, b := range result.ExecutionBlockers {
+			fmt.Fprintf(cmd.OutOrStdout(), "  safety-class unhonoured: %s\n", b)
+		}
 	}
 	return 0
 }
@@ -392,9 +409,18 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 		}
 		return matches[0], nil
 	}
-	appendWorker := func(c registry.ProjectConfig, task string, r swarmtemplate.Routing, verify string) {
+	appendWorker := func(c registry.ProjectConfig, task string, r swarmtemplate.Routing, verify, defRef string) error {
+		def, err := swarmTemplateResolveDefinition(len(result.Workers), defRef, c, r)
+		if err != nil {
+			return err
+		}
 		compiled.assignments = append(compiled.assignments, projectAssignment{proj: c, task: task, route: &initialWorkerRoute{role: r.Role, agent: r.Agent, account: r.Account, model: r.Model, effort: r.Effort, verify: verify}})
 		result.Workers = append(result.Workers, swarmTemplatePreviewWorker{Project: c.Name, Task: task, Routing: r, Verify: verify, RoutingStatus: "unvalidated"})
+		if def != nil {
+			last := &result.Workers[len(result.Workers)-1]
+			last.Definition, last.Applied, last.Honoured, last.Unhonoured = &def.Pin, &def.Applied, def.Honoured, def.Unhonoured
+		}
+		return nil
 	}
 	if len(p.Workers) > 0 {
 		for i, w := range p.Workers {
@@ -419,7 +445,13 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if w.Verify != "" {
 				verify = w.Verify
 			}
-			appendWorker(c, task, route, verify)
+			defRef := p.Routing.Definition
+			if w.Definition != "" {
+				defRef = w.Definition
+			}
+			if err := appendWorker(c, task, route, verify, defRef); err != nil {
+				return compiled, err
+			}
 		}
 	} else {
 		selected := []registry.ProjectConfig{}
@@ -490,9 +522,12 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if err != nil {
 				return compiled, err
 			}
-			appendWorker(c, task, p.Routing, p.Caps.Verify)
+			if err := appendWorker(c, task, p.Routing, p.Caps.Verify, p.Routing.Definition); err != nil {
+				return compiled, err
+			}
 		}
 	}
+	swarmTemplateFinishDefinitions(&result)
 	return compiled, nil
 }
 
@@ -532,6 +567,16 @@ type swarmTemplateExecution struct {
 
 func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) int {
 	p := compiled.preview
+	// Non-negotiable: a resolved definition is never silently ignored at
+	// execution. Refuse before policy pin, health checks, prompts, run records,
+	// swarm records or worktrees exist.
+	if swarmTemplateHasDefinition(p) {
+		msg := "swarm run --execute refused: " + swarmTemplateDefinitionNotBuilt + " (preview shows what each definition would do)"
+		if len(p.ExecutionBlockers) > 0 {
+			msg += "; additionally " + fmt.Sprint(len(p.ExecutionBlockers)) + " safety-class field(s) cannot be honoured: " + strings.Join(p.ExecutionBlockers, "; ")
+		}
+		return swarmError(cmd, errors.New(msg))
+	}
 	if !p.ExecutionAvailable {
 		return swarmError(cmd, fmt.Errorf("template Loadout execution is unsupported"))
 	}
