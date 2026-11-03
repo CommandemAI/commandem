@@ -10,9 +10,12 @@ import (
 // unknown result nor expiration is absence. A present result preserves the
 // caller's existing cleanup/refusal; no retry follows known presence.
 //
-// The caller's command context and a maximum 100ms budget bound checkpoints,
-// not OS scheduling or the duration of a probe syscall. No probe result observed
-// after cancellation/expiration can admit the group as absent.
+// The caller's command context bounds believability: no probe result observed
+// after that context is canceled or past its deadline can admit the group as
+// absent. A maximum 100ms budget bounds only how long retrying continues, not
+// OS scheduling or a probe syscall; each retry wake-up (even one delayed past
+// the budget by a scheduler stall) gets one probe before the budget is
+// consulted, so a stall cannot turn an unprobed group into a refusal.
 func guardGroupAfterWait(ctx context.Context, pid int, initial string, bound time.Duration, probe func(int) string) string {
 	if ctx == nil || pid <= 0 || probe == nil {
 		return "unknown"
@@ -33,25 +36,36 @@ func guardGroupAfterWait(ctx context.Context, pid int, initial string, bound tim
 	bounded, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	for {
-		if !guardPostWaitBudgetLive(bounded) {
+		// The command context (not the retry budget) gates whether a probe
+		// result is believable: after cancellation the caller reports
+		// command_canceled and no absence may be admitted.
+		if !guardPostWaitBudgetLive(ctx) {
 			return "unknown"
 		}
 		state := probe(pid)
-		if !guardPostWaitBudgetLive(bounded) {
+		if !guardPostWaitBudgetLive(ctx) {
 			return "unknown"
 		}
 		switch state {
 		case "absent", "present":
+			// A completed ESRCH/present observation is a fact about the group
+			// at probe time. The 100ms budget limits how long we keep
+			// RETRYING, so a scheduler stall that expires it mid-probe or
+			// mid-wait must not discard what the probe already saw.
 			return state
 		case "unknown":
 		default:
+			return "unknown"
+		}
+		// Budget spent only after a probe in this iteration returned unknown:
+		// every wake-up (including one delayed by a stall) gets a probe first.
+		if !guardPostWaitBudgetLive(bounded) {
 			return "unknown"
 		}
 		timer := time.NewTimer(time.Millisecond)
 		select {
 		case <-bounded.Done():
 			timer.Stop()
-			return "unknown"
 		case <-timer.C:
 		}
 	}

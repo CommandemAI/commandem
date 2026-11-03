@@ -396,6 +396,11 @@ func (r *executeReservation) release() string {
 	return ""
 }
 
+// executeGroupProbe is the owned-group observation for engine commands. It is a
+// variable only so tests can inject a deterministic scheduler stall; production
+// always uses the real probe.
+var executeGroupProbe = guardGroupState
+
 type executeScratch struct {
 	container, directory, gitDir string
 	outer, inner                 os.FileInfo
@@ -671,9 +676,9 @@ func (r *realExecuteRunner) run(parent context.Context, s executeCommand) execut
 	out := executeReply{started: true, pid: cmd.Process.Pid}
 	waitErr := cmd.Wait()
 	out.waited = true
-	group := guardGroupState(out.pid)
+	group := executeGroupProbe(out.pid)
 	if group == "unknown" {
-		group = guardGroupAfterWait(ctx, out.pid, group, 100*time.Millisecond, guardGroupState)
+		group = guardGroupAfterWait(ctx, out.pid, group, 100*time.Millisecond, executeGroupProbe)
 	}
 	if group != "absent" {
 		_ = terminateGuardGroup(out.pid)
