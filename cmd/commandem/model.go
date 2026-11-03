@@ -94,10 +94,13 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		if jsonOut {
 			out := struct {
-				Agent                string                                   `json:"agent"`
-				Efforts              map[string][]string                      `json:"efforts,omitempty"`
-				Models               []string                                 `json:"models"`
-				Catalog              []claudesrc.ModelEntry                   `json:"catalog,omitempty"`
+				Agent   string                 `json:"agent"`
+				Efforts map[string][]string    `json:"efforts,omitempty"`
+				Models  []string               `json:"models"`
+				Catalog []claudesrc.ModelEntry `json:"catalog,omitempty"`
+				// Additive: "available" when the CLI's cache listed models,
+				// else "empty" (cache missing or unreadable).
+				CatalogStatus        string                                   `json:"catalog_status"`
 				AliasTargets         map[string]claudesrc.ModelAliasTarget    `json:"alias_targets,omitempty"`
 				ProviderAliasTargets map[string]claudesrc.ProviderAliasTarget `json:"provider_alias_targets,omitempty"`
 				FetchedAt            string                                   `json:"fetched_at,omitempty"`
@@ -109,6 +112,10 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 			}
 			if out.Models == nil {
 				out.Models = []string{}
+			}
+			out.CatalogStatus = "empty"
+			if len(out.Models) > 0 || len(out.Catalog) > 0 {
+				out.CatalogStatus = "available"
 			}
 			b, _ := json.MarshalIndent(out, "", "  ")
 			fmt.Println(string(b))
