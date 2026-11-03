@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if handled, code := tryProjectsDashboard(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if handled, code := tryDoctorAttribution(os.Args[1:]); handled {
 		os.Exit(code)
 	}
