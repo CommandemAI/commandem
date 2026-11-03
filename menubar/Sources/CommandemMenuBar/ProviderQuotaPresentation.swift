@@ -149,13 +149,18 @@ enum ClaudeQuotaPresentation {
     static func windows(usage: CommandemUsage.Report?,
                         rateLimit: CommandemChat.RateLimit?) -> [ProviderQuotaWindow] {
         let staleOverride = usage?.real?.isStale ?? false
+        let fiveLive = lightWindow(type: "five_hour", cached: usage?.windows, live: rateLimit)
+        let weekly = window(tag: "7d", title: "Weekly (7d)", exact: usage?.real?.sevenDay?.usedPercentage,
+                            live: lightWindow(type: "seven_day", cached: usage?.windows, live: rateLimit),
+                            staleOverride: staleOverride)
+        // A weekly-only plan reports no 5h window. With no 5h evidence at all
+        // (no exact percentage and no live/cached limit event) there is no row:
+        // an "unavailable" Session row would fabricate a window.
+        guard usage?.real?.fiveHour != nil || fiveLive != nil else { return [weekly] }
         return [
             window(tag: "5h", title: "Session (5h)", exact: usage?.real?.fiveHour?.usedPercentage,
-                   live: lightWindow(type: "five_hour", cached: usage?.windows, live: rateLimit),
-                   staleOverride: staleOverride),
-            window(tag: "7d", title: "Weekly (7d)", exact: usage?.real?.sevenDay?.usedPercentage,
-                   live: lightWindow(type: "seven_day", cached: usage?.windows, live: rateLimit),
-                   staleOverride: staleOverride),
+                   live: fiveLive, staleOverride: staleOverride),
+            weekly,
         ]
     }
 

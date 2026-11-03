@@ -214,6 +214,15 @@ func writeClaudeUsageCacheForAccount(in statusLineInput, account string) error {
 // formatStatusLine renders the compact line shown in Claude Code's status
 // bar: "<model> · 5h:N% · 7d:N% · $cost". Each segment is omitted when its
 // data is absent, so it degrades cleanly for non-subscribers / cold start.
+// windowToken renders a template window token: a reported percentage
+// (including a genuine 0%) or "n/a" when the window is not reported.
+func windowToken(p *float64) string {
+	if p == nil {
+		return "n/a"
+	}
+	return fmt.Sprintf("%.0f%%", *p)
+}
+
 func formatStatusLine(in statusLineInput) string {
 	out := ""
 	if name := in.Model.DisplayName; name != "" {
@@ -223,21 +232,30 @@ func formatStatusLine(in statusLineInput) string {
 	}
 
 	var rl struct {
-		FiveHour struct {
-			UsedPercentage float64 `json:"used_percentage"`
+		FiveHour *struct {
+			UsedPercentage *float64 `json:"used_percentage"`
 		} `json:"five_hour"`
-		SevenDay struct {
-			UsedPercentage float64 `json:"used_percentage"`
+		SevenDay *struct {
+			UsedPercentage *float64 `json:"used_percentage"`
 		} `json:"seven_day"`
 	}
 	if len(in.RateLimits) > 0 {
 		_ = json.Unmarshal(in.RateLimits, &rl)
 	}
-	if rl.FiveHour.UsedPercentage > 0 {
-		out = appendSeg(out, fmt.Sprintf("5h:%.0f%%", rl.FiveHour.UsedPercentage))
+	// five/seven are nil when the window (or its percentage) is not reported:
+	// absent is neither 0% nor 100% (a weekly-only plan has no 5h window).
+	var five, seven *float64
+	if rl.FiveHour != nil {
+		five = rl.FiveHour.UsedPercentage
 	}
-	if rl.SevenDay.UsedPercentage > 0 {
-		out = appendSeg(out, fmt.Sprintf("7d:%.0f%%", rl.SevenDay.UsedPercentage))
+	if rl.SevenDay != nil {
+		seven = rl.SevenDay.UsedPercentage
+	}
+	if five != nil && *five > 0 {
+		out = appendSeg(out, fmt.Sprintf("5h:%.0f%%", *five))
+	}
+	if seven != nil && *seven > 0 {
+		out = appendSeg(out, fmt.Sprintf("7d:%.0f%%", *seven))
 	}
 	if in.Cost.TotalCostUSD > 0 {
 		out = appendSeg(out, fmt.Sprintf("$%.2f", in.Cost.TotalCostUSD))
@@ -259,8 +277,8 @@ func formatStatusLine(in statusLineInput) string {
 		}
 		r := strings.NewReplacer(
 			"{model}", model,
-			"{5h}", fmt.Sprintf("%.0f%%", rl.FiveHour.UsedPercentage),
-			"{7d}", fmt.Sprintf("%.0f%%", rl.SevenDay.UsedPercentage),
+			"{5h}", windowToken(five),
+			"{7d}", windowToken(seven),
 			"{cost}", fmt.Sprintf("$%.2f", in.Cost.TotalCostUSD),
 		)
 		if t := strings.TrimSpace(r.Replace(tpl)); t != "" {
