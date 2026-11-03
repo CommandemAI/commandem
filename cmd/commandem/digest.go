@@ -34,6 +34,9 @@ type digestProject struct {
 	MissionsDone  int    `json:"missions_done,omitempty"`
 	MissionsTotal int    `json:"missions_total,omitempty"`
 	Deploys       int    `json:"deploys,omitempty"`
+	// DiffstatPartial marks that the files/insertions/deletions totals are a
+	// lower bound: the diffstat deadline ended before every commit was read.
+	DiffstatPartial bool `json:"diffstat_partial,omitempty"`
 }
 
 type digestReport struct {
@@ -53,6 +56,8 @@ type digestReport struct {
 	RoadmapDone   int `json:"roadmap_missions_done"`
 	RoadmapTotal  int `json:"roadmap_missions_total"`
 	RoadmapActive int `json:"roadmap_active"`
+	// PartialProjects names projects whose diffstat is a lower bound.
+	PartialProjects []string `json:"partial_projects,omitempty"`
 }
 
 // accumulateDigestTotals folds one already-built digestProject row into the

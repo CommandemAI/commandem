@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -153,6 +154,17 @@ func gatherBriefMeContext(period string) (*briefMeContext, error) {
 
 // gatherDigestJSON runs the digest logic internally and returns the JSON.
 func gatherDigestJSON(period string) json.RawMessage {
+	return gatherDigestJSONCtx(context.Background(), period)
+}
+
+// digestParallelism bounds the per-project git fan-out.
+const digestParallelism = 8
+
+// gatherDigestJSONCtx is gatherDigestJSON with a deadline on the diffstat
+// work. Projects run concurrently (they were serial, so one slow repo plus
+// the rest summed); a project whose diffstat did not finish in time is
+// reported as diffstat_partial instead of silently under-counted.
+func gatherDigestJSONCtx(ctx context.Context, period string) json.RawMessage {
 	since, err := parsePeriod(period)
 	if err != nil {
 		return nil
@@ -170,40 +182,61 @@ func gatherDigestJSON(period string) json.RawMessage {
 		Until:             now,
 		HiddenWorkbenches: hidden,
 	}
-	for _, c := range configs {
-		commits, latestMsg, filesChanged, ins, del := gitDigest(c.WorkingDir, since)
-		if commits == 0 {
+	type row struct {
+		dp     digestProject
+		active bool
+	}
+	rows := make([]row, len(configs))
+	sem := make(chan struct{}, digestParallelism)
+	var wg sync.WaitGroup
+	for i, c := range configs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, c registry.ProjectConfig) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			commits, latestMsg, filesChanged, ins, del, partial := gitDigestBounded(ctx, c.WorkingDir, since)
+			if commits == 0 {
+				return
+			}
+			stamps := gitCommitTimestamps(c.WorkingDir, since)
+			sessions := clusterSessions(stamps)
+			hours := totalDuration(sessions).Hours()
+			nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
+			rows[i] = row{active: true, dp: digestProject{
+				Name:            c.Name,
+				Commits:         commits,
+				LatestMessage:   latestMsg,
+				FilesChanged:    filesChanged,
+				Insertions:      ins,
+				Deletions:       del,
+				EstimatedH:      hours,
+				RoadmapNow:      nowMission,
+				MissionsDone:    pDone,
+				MissionsTotal:   pTotal,
+				Deploys:         deploysSince(c.Name, since),
+				DiffstatPartial: partial,
+			}}
+		}(i, c)
+	}
+	wg.Wait()
+	for _, r := range rows {
+		if !r.active {
 			// Not listed in the week widget's project rows (kept quiet by
 			// design, same as before); still counted so idle_count isn't
 			// silently zero while idle projects exist.
 			rep.IdleCount++
 			continue
 		}
-		stamps := gitCommitTimestamps(c.WorkingDir, since)
-		sessions := clusterSessions(stamps)
-		hours := totalDuration(sessions).Hours()
-		nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
-		deploys := deploysSince(c.Name, since)
-
-		dp := digestProject{
-			Name:          c.Name,
-			Commits:       commits,
-			LatestMessage: latestMsg,
-			FilesChanged:  filesChanged,
-			Insertions:    ins,
-			Deletions:     del,
-			EstimatedH:    hours,
-			RoadmapNow:    nowMission,
-			MissionsDone:  pDone,
-			MissionsTotal: pTotal,
-			Deploys:       deploys,
+		rep.Projects = append(rep.Projects, r.dp)
+		if r.dp.DiffstatPartial {
+			rep.PartialProjects = append(rep.PartialProjects, r.dp.Name)
 		}
-		rep.Projects = append(rep.Projects, dp)
 		// Fold this row's rollup into the report header fields -- the step
 		// that was previously missing entirely, leaving digest.total_commits/
 		// active_count at 0 while digest.projects held real per-project data
 		// (the "0 active projects - 0 commits" demo bug).
-		accumulateDigestTotals(&rep, dp)
+		accumulateDigestTotals(&rep, r.dp)
 	}
 
 	data, err := json.Marshal(rep)
