@@ -71,6 +71,15 @@ func swarmTemplateResolveDefinition(index int, ref string, c registry.ProjectCon
 	}
 	out.Applied = swarmTemplateApplied{Engine: applied.Engine, Model: applied.Model, Effort: applied.Effort, Role: first(explicit.Role, applied.Role, route.Role), Account: first(explicit.Account, applied.Account, route.Account)}
 	out.Honoured, out.Unhonoured = applied.Honoured, applied.Unhonoured
+	// The worker's own value outranks the definition's; say so in the list.
+	for i, h := range out.Honoured {
+		switch {
+		case h == "routing.account" && explicit.Account != "":
+			out.Honoured[i] = "routing.account (overridden by worker account)"
+		case h == "routing.role" && explicit.Role != "":
+			out.Honoured[i] = "routing.role (overridden by worker role)"
+		}
+	}
 	return out, nil
 }
 

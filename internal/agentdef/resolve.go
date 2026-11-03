@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 )
 
 // RefSource names where a definition reference resolves from.
@@ -59,6 +58,10 @@ func (r Ref) String() string {
 	}
 	return fmt.Sprintf("%s:%s", r.Source, r.Slug)
 }
+
+// ErrQuarantinedNewer marks the one self-authored library error whose text may
+// pass through the sanitizer. Classification is by identity, never by text.
+var ErrQuarantinedNewer = errors.New("newer quarantined library version")
 
 // DefinitionPin records exactly which bytes a reference resolved to.
 type DefinitionPin struct {
@@ -118,7 +121,7 @@ func LoadLibraryReadOnly(slug string, version int) (*Definition, []byte, int, er
 			if len(nums) > 0 {
 				hint = fmt.Sprintf("pin the readable version explicitly with library:%s@%d, or repair the quarantined file", slug, nums[len(nums)-1])
 			}
-			return nil, nil, 0, fmt.Errorf("%w: library %s version v%d is quarantined (v%d.toml.corrupt) and newer than any readable version; %s", ErrCorrupt, slug, newest, newest, hint)
+			return nil, nil, 0, fmt.Errorf("%w: %w: library %s version v%d is quarantined (v%d.toml.corrupt) and newer than any readable version; %s", ErrCorrupt, ErrQuarantinedNewer, slug, newest, newest, hint)
 		}
 		if len(nums) == 0 {
 			return nil, nil, 0, fmt.Errorf("%w: %s", ErrNotFound, slug)
@@ -178,7 +181,7 @@ func ResolveReadOnly(ref Ref, workingDir string) (Snapshot, error) {
 // errors report the file and line only; other failures report the ref and
 // point at `agents --validate` for detail.
 func sanitizeLoadError(ref Ref, workingDir string, err error) error {
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNewerSchema) || strings.Contains(err.Error(), "quarantined (") {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNewerSchema) || errors.Is(err, ErrQuarantinedNewer) {
 		return err
 	}
 	var perr toml.ParseError
