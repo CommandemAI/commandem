@@ -20,6 +20,10 @@ Every section retains its own source state and observation age. A failed or unav
 
 The summary is bounded. Its totals and coverage indicators disclose when more records exist; open the detailed destination for the rest. Account slots remain Unknown until account scheduling supplies actual bindings and configured limits.
 
+Task display fields (`current_task`, `recorded_task` and the last completed task) retain a prefix of at most 256 UTF-8 bytes. A shortened field ends with ` … [preview; N UTF-8 bytes total]`, where N is the original stored text's UTF-8 byte count. Short fields and Unknown/null values are unchanged. This is a display preview; the complete stored task and all exact lane, run, session, provider, model and account identities remain unchanged. A queued run's recorded task still does not become a current executing task.
+
+The notice is part of the displayed value and must remain visible in Overview, even when other task text is line-limited. Bounding task previews keeps long prompts from hiding every tracker row. It does not raise the eight-row, 64 KiB encoded section or 512 KiB response budgets. Oversized identity or other unsupported source data can still make a section explicitly unavailable.
+
 ## Overview delivery
 
 The native Overview will use one selectable document with bounded sections for Needs you, Agent tracker, Now/Next, Project News and Health. Existing saved project tab choices remain respected. A project without a saved choice adopts Overview. Existing explicit global preferences are treated as saved choices.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -123,6 +124,25 @@ func text(s string) *string {
 	x := s
 	return &x
 }
+
+// TaskPreviewByteLimit bounds descriptive text only. Join/routing identities
+// remain exact, and the original source stores are never modified.
+const TaskPreviewByteLimit = 256
+
+// displayTaskPreview returns a UTF-8-safe stored-text prefix with an explicit
+// original byte count. It does not infer a title, current phase, or completion.
+// The marker is part of the display value and must remain visible in clients.
+func displayTaskPreview(s string) string {
+	if len(s) <= TaskPreviewByteLimit {
+		return s
+	}
+	cut := TaskPreviewByteLimit
+	for cut > 0 && !utf8.ValidString(s[:cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s … [preview; %d UTF-8 bytes total]", s[:cut], len(s))
+}
+
 func unavailable(reason string) Source { return Source{Status: "unavailable", Reason: reason} }
 func section[T any](source Source, rows []T, limit int) Section[T] {
 	if rows == nil {
@@ -293,12 +313,12 @@ func attachRun(row *TrackerRow, r agents.AgentRun, in Inputs) {
 	row.Agent = text(r.Agent)
 	row.Model = text(r.Model)
 	row.Account = text(r.Account)
-	row.RecordedTask = text(r.Task)
+	row.RecordedTask = text(displayTaskPreview(r.Task))
 	if row.Kind == "run" {
 		row.State = string(r.Phase)
 	}
 	if r.Phase == agents.Planning || r.Phase == agents.Executing {
-		row.CurrentTask = text(r.Task)
+		row.CurrentTask = text(displayTaskPreview(r.Task))
 	}
 	if !available(in.ReceiptSource) || r.RunID == "" {
 		return
@@ -315,7 +335,7 @@ func attachRun(row *TrackerRow, r agents.AgentRun, in Inputs) {
 		}
 
 		if row.LastCompleted == nil || receipt.FinishedAt.After(row.LastCompleted.FinishedAt) {
-			row.LastCompleted = &LastCompleted{RunID: r.RunID, Task: receipt.Task, Reason: receipt.Reason, FinishedAt: receipt.FinishedAt}
+			row.LastCompleted = &LastCompleted{RunID: r.RunID, Task: displayTaskPreview(receipt.Task), Reason: receipt.Reason, FinishedAt: receipt.FinishedAt}
 		}
 	}
 }
