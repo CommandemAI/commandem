@@ -103,7 +103,7 @@ func TestProjectTable(t *testing.T) {
 	// effort per engine.
 	cases = append(cases,
 		tc{name: "claude/effort", engine: "claude", mut: func(d *Definition) { d.Model.Effort = "max" }, check: honoured("model.effort")},
-		tc{name: "codex/effort", engine: "codex", mut: func(d *Definition) { d.Model.Effort = "xhigh" }, check: honoured("model.effort")},
+		tc{name: "codex/effort", engine: "codex", mut: func(d *Definition) { d.Model.Effort = "high" }, check: honoured("model.effort")},
 		tc{name: "gemini/effort", engine: "gemini", mut: func(d *Definition) { d.Model.Effort = "high" }, check: quality("model.effort")},
 		tc{name: "local/effort", engine: "local", mut: func(d *Definition) { d.Model.Effort = "high" }, check: quality("model.effort")},
 		tc{name: "antigravity/effort high", engine: "antigravity", mut: func(d *Definition) { d.Model.Effort = "high" }, check: honoured("model.effort")},
@@ -175,7 +175,9 @@ func TestProjectEngineConflictAndOverrides(t *testing.T) {
 // deny floor or a web lift, for any input, including definitions Validate
 // rejects.
 func TestProjectCannotExpressFloorRemovalOrWebLift(t *testing.T) {
-	allowed := map[string]bool{"Engine": true, "Model": true, "Effort": true, "Honoured": true, "Unhonoured": true, "Conflict": true}
+	// Role/Account reviewed 2026-11-03: plain strings naming a role and a
+	// Profile; neither can carry a deny-set change or a web lift.
+	allowed := map[string]bool{"Engine": true, "Model": true, "Effort": true, "Role": true, "Account": true, "Honoured": true, "Unhonoured": true, "Conflict": true}
 	at := reflect.TypeOf(Applied{})
 	for i := 0; i < at.NumField(); i++ {
 		if !allowed[at.Field(i).Name] {
@@ -246,6 +248,41 @@ func TestProjectCannotExpressFloorRemovalOrWebLift(t *testing.T) {
 			if strings.Contains(l, "allow_web") || strings.Contains(l, "webfetch") || strings.Contains(l, "disallowed") {
 				t.Fatalf("output %q mentions a web lift or deny channel", s)
 			}
+		}
+	}
+}
+
+// Review items 2, 5, 8.
+func TestProjectReviewFollowups(t *testing.T) {
+	d := baseDef()
+	d.Routing.Role = "auditor"
+	d.Routing.Account = "work"
+	a := Project(d, "claude", ProjectContext{})
+	if a.Role != "auditor" || a.Account != "work" {
+		t.Fatalf("Applied must carry role/account: %+v", a)
+	}
+	for field, mut := range map[string]func(*Definition){
+		"properties.schedule":     func(d *Definition) { d.Properties.Schedule = &Schedule{Cron: "* * * * *", Mode: "x"} },
+		"properties.artifact":     func(d *Definition) { d.Properties.Artifact = &Artifact{Kind: "file", Path: "a"} },
+		"properties.outcome.goal": func(d *Definition) { d.Properties.Outcome = &Outcome{Goal: "ship"} },
+	} {
+		d := baseDef()
+		mut(d)
+		if u, ok := unhon(Project(d, "claude", ProjectContext{}), field); !ok || u.Class != ClassQuality {
+			t.Fatalf("%s must be quality unhonoured", field)
+		}
+	}
+	d = baseDef()
+	d.Permissions.Mode = ""
+	if u, ok := unhon(Project(d, "claude", ProjectContext{}), "permissions.mode"); !ok || u.Class != ClassSafety || !strings.Contains(u.Reason, "Fix:") {
+		t.Fatalf("empty mode must behave like ask: %+v", u)
+	}
+	for effort, want := range map[string]bool{"minimal": true, "low": true, "high": true, "xhigh": false, "max": false, "ultra": false} {
+		d := baseDef()
+		d.Model.Effort = effort
+		a := Project(d, "codex", ProjectContext{})
+		if hon(a, "model.effort") != want {
+			t.Fatalf("codex effort %q honoured=%v want %v", effort, !want, want)
 		}
 	}
 }

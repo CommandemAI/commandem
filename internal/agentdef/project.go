@@ -44,9 +44,12 @@ type ProjectContext struct{ ExplicitAgent, ExplicitModel, ExplicitEffort string 
 // informational.
 type Applied struct {
 	Engine, Model, Effort string
-	Honoured              []string
-	Unhonoured            []UnhonouredField
-	Conflict              string
+	// Role and Account are what the definition names. An account selects
+	// spend, so it is always reported (design 4.1).
+	Role, Account string
+	Honoured      []string
+	Unhonoured    []UnhonouredField
+	Conflict      string
 }
 
 // Project computes how def applies to a worker dispatched on engine.
@@ -111,8 +114,15 @@ func Project(def *Definition, engine string, ctx ProjectContext) Applied {
 	if effort != "" {
 		ok := false
 		switch engine {
-		case "claude", "codex":
+		case "claude":
 			ok = effort == "low" || effort == "medium" || effort == "high" || effort == "xhigh" || effort == "max"
+		case "codex":
+			// The code disagrees with itself about xhigh/max/ultra on codex
+			// (agentproxy.go says Claude-only; chat.go and roles.ValidEffort
+			// accept them "depending on model"), and the installed codex CLI
+			// does not validate model_reasoning_effort at config load, so
+			// only the vendor's core scale is claimed.
+			ok = effort == "minimal" || effort == "low" || effort == "medium" || effort == "high"
 		case "antigravity":
 			ok = effort == "low" || effort == "medium" || effort == "high"
 		}
@@ -120,7 +130,11 @@ func Project(def *Definition, engine string, ctx ProjectContext) Applied {
 			a.Effort = effort
 			a.Honoured = append(a.Honoured, effortNote)
 		} else {
-			quality("model.effort", fmt.Sprintf("engine %s does not accept effort %q", engine, effort))
+			reason := fmt.Sprintf("engine %s does not accept effort %q", engine, effort)
+			if engine == "codex" {
+				reason = fmt.Sprintf("codex effort %q is model-dependent and could not be verified without a model call; only minimal, low, medium and high are claimed", effort)
+			}
+			quality("model.effort", reason)
 		}
 	}
 	if def.Model.Speed != "" {
@@ -130,9 +144,11 @@ func Project(def *Definition, engine string, ctx ProjectContext) Applied {
 		quality("model.inference_geo", "no dispatch consumer for model.inference_geo")
 	}
 	if def.Routing.Role != "" {
+		a.Role = def.Routing.Role
 		a.Honoured = append(a.Honoured, "routing.role")
 	}
 	if def.Routing.Account != "" {
+		a.Account = def.Routing.Account
 		a.Honoured = append(a.Honoured, "routing.account")
 	}
 	if strings.TrimSpace(def.System) != "" {
@@ -162,6 +178,7 @@ func Project(def *Definition, engine string, ctx ProjectContext) Applied {
 	case PermissionAsk:
 		safety("permissions.mode", "mode ask cannot run in an unattended swarm worker (no human to ask). Fix: set permissions.mode to \"edit\" in the definition, or use a different definition")
 	case "":
+		safety("permissions.mode", "no permission mode is set, which is treated like ask: an unattended swarm worker has no human to ask. Fix: set permissions.mode to \"edit\" in the definition")
 	default:
 		safety("permissions.mode", fmt.Sprintf("unknown permission mode %q", def.Permissions.Mode))
 	}
@@ -186,6 +203,15 @@ func Project(def *Definition, engine string, ctx ProjectContext) Applied {
 	// Quality class.
 	if len(def.Skills) > 0 {
 		quality("skills", "skills are not applied to swarm workers in v1")
+	}
+	if def.Properties.Schedule != nil {
+		quality("properties.schedule", "schedules never execute for swarm workers")
+	}
+	if def.Properties.Artifact != nil {
+		quality("properties.artifact", "artifact declarations are not applied to swarm workers")
+	}
+	if o := def.Properties.Outcome; o != nil && o.Goal != "" {
+		quality("properties.outcome.goal", "the outcome goal is not applied; the worker goal is the template task")
 	}
 	if o := def.Properties.Outcome; o != nil && o.Gate != "" {
 		quality("properties.outcome.gate", "swarm verification is the template's verify command; an outcome gate is a different contract")

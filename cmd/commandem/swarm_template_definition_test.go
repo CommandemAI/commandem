@@ -108,7 +108,7 @@ func TestSwarmRunPreviewShowsDefinition(t *testing.T) {
 		t.Fatalf("unhonoured classes: %v", w["unhonoured"])
 	}
 	text := templateCLIOK(t, "run", "teamed")
-	for _, want := range []string{"plan_revision:", "project:auditor", "honoured", "UNHONOURED (SAFETY", "UNHONOURED (quality", "Execution: BLOCKED"} {
+	for _, want := range []string{"plan_revision:", "project:auditor", "would honour", "would apply (not executable in this release)", "UNHONOURED (SAFETY", "UNHONOURED (quality", "Execution: BLOCKED"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("human form lacks %q:\n%s", want, text)
 		}
@@ -181,3 +181,63 @@ func TestSwarmRunExecuteRefusesDefinition(t *testing.T) {
 }
 
 var _ = json.Marshal
+
+const defLooseTOML = `schema = "commandem.agent"
+version = 1
+name = "Loose"
+slug = "loose"
+system = "x"
+
+[routing]
+role = "auditor"
+account = "paid-work"
+
+[permissions]
+mode = "edit"
+policy = "fleet"
+`
+
+// Review items 2 and 3: role/account are visible, wording does not imply
+// execution exists, and an undetermined engine is never guessed.
+func TestSwarmRunPreviewWordingRoleAccountEngine(t *testing.T) {
+	f := defFixture(t, "definition='project:loose'\n")
+	templateCLIWrite(t, filepath.Join(f.projects["Alpha"], ".commandem", "agents", "loose.toml"), defLooseTOML)
+	text := templateCLIOK(t, "run", "teamed")
+	for _, bad := range []string{"will proceed", "execution refused"} {
+		if strings.Contains(text, bad) {
+			t.Fatalf("wording implies execution exists (%q):\n%s", bad, text)
+		}
+	}
+	for _, want := range []string{"engine not determined", "role=auditor", "account=paid-work"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "engine=claude") {
+		t.Fatalf("engine was guessed:\n%s", text)
+	}
+	a := defPlan(t)["workers"].([]any)[0].(map[string]any)["applied"].(map[string]any)
+	if a["role"] != "auditor" || a["account"] != "paid-work" || a["engine"] != nil {
+		t.Fatalf("applied: %v", a)
+	}
+	// A worker's own explicit role/account outrank the definition's.
+	templateCLISave(t, "teamed", defTemplate("definition='project:loose'\nagent='claude'\nrole='other'\naccount='mine'\n"))
+	a = defPlan(t)["workers"].([]any)[0].(map[string]any)["applied"].(map[string]any)
+	if a["engine"] != "claude" || a["role"] != "other" || a["account"] != "mine" {
+		t.Fatalf("explicit precedence: %v", a)
+	}
+}
+
+// Review blocker 1 at the CLI: an empty parameter must refuse at preview and
+// at execute, leaving the tree untouched.
+func TestSwarmRunEmptyDefinitionParamRefused(t *testing.T) {
+	f := defFixture(t, "definition='{{d}}'\n")
+	templateCLISave(t, "teamed", "name='teamed'\n[params]\nd={default=''}\n[caps]\nmax_turns=3\nverify='true'\n[[worker]]\nproject='Alpha'\ntask='Audit it'\ndefinition='{{d}}'\n")
+	before := templateCLITree(t, f.root)
+	for _, args := range [][]string{{"run", "teamed", "--json"}, {"run", "teamed", "--execute", "--yes", "--json"}} {
+		if se := templateCLIFail(t, args...); !strings.Contains(se, "definition slot is empty") {
+			t.Fatalf("%v: %s", args, se)
+		}
+	}
+	templateCLIUnchanged(t, f, before)
+}

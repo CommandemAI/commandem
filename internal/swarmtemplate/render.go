@@ -91,6 +91,16 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 			*s = sub(*s)
 		}
 	}
+	// A definition declared in the source that renders empty must not become
+	// "no definition": that would silently run the worker without it.
+	if t.Routing.Definition != "" && p.Routing.Definition == "" {
+		return nil, fmt.Errorf("definition slot is empty: routing.definition rendered to an empty value")
+	}
+	for i := range p.Workers {
+		if t.Workers[i].Definition != "" && p.Workers[i].Definition == "" {
+			return nil, fmt.Errorf("definition slot is empty: worker %d definition rendered to an empty value", i+1)
+		}
+	}
 	nums := make([]float64, 3)
 	for i, cap := range []struct {
 		name    string
