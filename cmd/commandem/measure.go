@@ -593,6 +593,15 @@ func buildMeasureCostRows() (rows []measureCostRow, blockTokens, blockPlainToken
 		{"finish-honestly module", mc.FinishHonestly.Enabled, brief.ModuleConfig{FinishHonestly: brief.FinishModule{Enabled: true, Tests: mc.FinishHonestly.Tests}}.Render()},
 		{"commit-hygiene module", mc.CommitHygiene.Enabled, brief.ModuleConfig{CommitHygiene: brief.Toggle{Enabled: true}}.Render()},
 	}
+	for _, st := range mc.States()[4:] {
+		only := brief.ModuleConfig{}
+		_ = only.SetEnabled(st.ID, true)
+		mods = append(mods, struct {
+			name    string
+			enabled bool
+			render  string
+		}{st.ID + " module", st.Enabled, only.Render()})
+	}
 	for _, m := range mods {
 		rows = append(rows, measureCostRow{Artifact: m.name, Kind: "directive",
 			Tokens: ctxeval.EstTokens(m.render), Enabled: m.enabled, When: "every-session"})
