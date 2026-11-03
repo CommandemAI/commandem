@@ -136,7 +136,7 @@ func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 func TestOversizedSummaryCannotExceedReceiverBudget(t *testing.T) {
 	in := fixtureInputs()
 	large := strings.Repeat("界", 400000)
-	in.Runs = []agents.AgentRun{{Project: "target", RunID: "r", Task: large, Phase: agents.Executing}}
+	in.Runs = []agents.AgentRun{{Project: "target", RunID: large, Task: "small", Phase: agents.Executing}}
 	in.News = []activity.Event{{Project: "target", Title: large}}
 	in.Snapshot = &project.Project{Name: "target", WorkingDir: "/fixture/target", LastAction: large}
 	d := Build(in)
