@@ -49,6 +49,10 @@ or chat turn, recorded by `agents.ObserveClaudeWindows`. It counts only if all h
 4. Every `five_hour`/`seven_day` entry present carries a reset time.
 5. It is not a near-duplicate: at least 1 minute after the previously counted
    observation, and an identical payload counts again only after 10 minutes.
+6. Its clock hour (UTC) has counted fewer than 2 observations. At most 2
+   observations per clock hour count toward N, so N=10 needs at least five
+   distinct hours. An over-cap payload is not counted, but a window it reports
+   still registers as seen (presence is always positive evidence).
 
 Not evidence, never counted: empty/null/missing maps; the statusLine `{}`
 overwrite; replayed history; the headline `rate_type`; the plan string; another
@@ -83,7 +87,10 @@ Justification, and its limits:
   snapshots all lacking it is not.
 - T guards against bursts. One agent session can emit many events in minutes, all
   reflecting one server-side moment. Requiring 24h forces observations from
-  separate turns, sessions and, usually, separate usage states.
+  separate turns, sessions and, usually, separate usage states. T alone was
+  defeated by nine payloads in nine minutes plus one 24 hours later (confirmed by
+  review and by a failing test), which is why the per-hour cap in section 2 exists:
+  it makes N a count of distinct hours, not of payloads.
 - For the owner's account the bar is met within about a day of ordinary use: the
   post-change log averages ~49 events/day and the longest quiet gap was 14h, so N
   and T are both reached by the second day. A rarely used account takes longer,
