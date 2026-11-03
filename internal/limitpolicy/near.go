@@ -137,15 +137,30 @@ func crossedThreshold(thresholds map[string]int, signal UsageSignal, now time.Ti
 	return "", 0, false
 }
 
+// destinationHasHeadroom evaluates the windows a destination actually
+// reports. The five_hour window is the one that may legitimately be absent
+// (a weekly-only plan has none): absent is neither 0%, 100% nor blocking.
+// Every other threshold window (seven_day) stays required, so a signal that
+// omits it is unknown and refused, as are stale or malformed (no live reset)
+// windows and any reported window above the destination ceiling. At least one
+// window must be evaluated, so absence alone never implies capacity.
 func destinationHasHeadroom(rule Resolved, signal UsageSignal, now time.Time) bool {
+	evaluated := 0
 	for _, window := range sortedThresholds(rule.Near.Thresholds) {
 		usage, ok := signal.Windows[window]
-		if !ok || usage.ResetAt.IsZero() || !usage.ResetAt.After(now) ||
+		if !ok {
+			if window == string(FiveHour) {
+				continue
+			}
+			return false
+		}
+		if usage.ResetAt.IsZero() || !usage.ResetAt.After(now) ||
 			usage.UsedPct > float64(rule.Near.DestinationMaxUsedPct) {
 			return false
 		}
+		evaluated++
 	}
-	return true
+	return evaluated > 0
 }
 
 func cloneUsageSignal(signal UsageSignal) UsageSignal {

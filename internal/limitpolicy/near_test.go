@@ -115,3 +115,57 @@ func TestEvaluateNearRejectsMissingResetEvidence(t *testing.T) {
 		t.Fatalf("missing destination reset became headroom evidence: %+v", got)
 	}
 }
+
+func TestEvaluateNearDestinationEvaluatesReportedWindows(t *testing.T) {
+	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	source := UsageSignal{Identity: "claude@primary", Revision: "src", Provenance: "provider_event", Bound: true,
+		ObservedAt: now, Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 95, ResetAt: now.Add(time.Hour)},
+			"seven_day": {UsedPct: 50, ResetAt: now.Add(time.Hour)},
+		}}
+	dest := func(windows map[string]UsageWindow, age time.Duration) UsageSignal {
+		return UsageSignal{Identity: "claude@weekly", Revision: "dst", Provenance: "provider_rpc", Bound: true,
+			ObservedAt: now.Add(-age), Windows: windows}
+	}
+	future := now.Add(24 * time.Hour)
+	cases := []struct {
+		name   string
+		dest   UsageSignal
+		wantOK bool
+	}{
+		{"weekly-only at zero is accepted", dest(map[string]UsageWindow{"seven_day": {UsedPct: 0, ResetAt: future}}, 0), true},
+		{"weekly-only mid use is accepted", dest(map[string]UsageWindow{"seven_day": {UsedPct: 60, ResetAt: future}}, 0), true},
+		{"both windows with headroom accepted", dest(map[string]UsageWindow{
+			"five_hour": {UsedPct: 10, ResetAt: future}, "seven_day": {UsedPct: 10, ResetAt: future}}, 0), true},
+		{"weekly-only exhausted refused", dest(map[string]UsageWindow{"seven_day": {UsedPct: 100, ResetAt: future}}, 0), false},
+		{"weekly over ceiling refused", dest(map[string]UsageWindow{"seven_day": {UsedPct: 81, ResetAt: future}}, 0), false},
+		{"five-hour exhausted still refuses despite weekly headroom", dest(map[string]UsageWindow{
+			"five_hour": {UsedPct: 99, ResetAt: future}, "seven_day": {UsedPct: 10, ResetAt: future}}, 0), false},
+		{"no evidence refused", dest(map[string]UsageWindow{}, 0), false},
+		{"unrelated window only refused", dest(map[string]UsageWindow{"seven_day_opus": {UsedPct: 1, ResetAt: future}}, 0), false},
+		{"malformed weekly (no reset) refused", dest(map[string]UsageWindow{"seven_day": {UsedPct: 0}}, 0), false},
+		{"expired weekly reset refused", dest(map[string]UsageWindow{"seven_day": {UsedPct: 0, ResetAt: now.Add(-time.Minute)}}, 0), false},
+		{"stale weekly-only refused", dest(map[string]UsageWindow{"seven_day": {UsedPct: 0, ResetAt: future}}, 10*time.Minute), false},
+	}
+	for _, tc := range cases {
+		got := EvaluateNear(nearRule(t, "failover"), source, []UsageSignal{tc.dest}, now)
+		if tc.wantOK {
+			if got.State != "ready_to_failover" || got.DestinationIdentity != "claude@weekly" {
+				t.Errorf("%s: decision = %+v", tc.name, got)
+			}
+		} else if got.State != "unavailable" || got.DestinationIdentity != "" {
+			t.Errorf("%s: decision = %+v", tc.name, got)
+		}
+	}
+}
+
+func TestEvaluateNearDestinationMissingWeeklyStillUnknown(t *testing.T) {
+	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	source := UsageSignal{Identity: "s", Revision: "s", Provenance: "p", Bound: true, ObservedAt: now,
+		Windows: map[string]UsageWindow{"seven_day": {UsedPct: 99, ResetAt: now.Add(time.Hour)}}}
+	fiveOnly := UsageSignal{Identity: "d", Revision: "d", Provenance: "p", Bound: true, ObservedAt: now,
+		Windows: map[string]UsageWindow{"five_hour": {UsedPct: 1, ResetAt: now.Add(time.Hour)}}}
+	if got := EvaluateNear(nearRule(t, "failover"), source, []UsageSignal{fiveOnly}, now); got.State != "unavailable" {
+		t.Fatalf("a destination with no weekly window is unknown, got %+v", got)
+	}
+}

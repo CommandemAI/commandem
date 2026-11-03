@@ -571,14 +571,12 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		if err := agents.HarvestRealUsageForAccount(context.Background(), 45*time.Second,
 			claudeAccount, claudeAccountHome); err == nil {
 			if u := loadClaudeRealUsageForAccount(claudeAccount); u != nil && !jsonOut {
-				fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
-					pctOf(u.FiveHour), pctOf(u.SevenDay))
+				fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (%s)\n", harvestedUsageSummary(u))
 			}
 		} else if u, err := refreshClaudeUsageForAccount(45*time.Second, claudeAccount, claudeAccountHome); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: usage refresh failed: %v\n", err)
 		} else if !jsonOut {
-			fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
-				pctOf(u.FiveHour), pctOf(u.SevenDay))
+			fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (%s)\n", harvestedUsageSummary(u))
 		}
 	} else {
 		// Opportunistic auto-refresh (opt-in pref): when the exact % is stale,

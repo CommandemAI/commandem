@@ -30,6 +30,7 @@ package main
 // five_hour + seven_day used_percentage into claude_usage.json.
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -49,6 +50,23 @@ func pctOf(w *claudeRealWindow) float64 {
 		return 0
 	}
 	return w.UsedPercentage
+}
+
+// harvestedUsageSummary renders only the windows a report actually carries.
+// An absent window (a weekly-only plan has no 5h window) is omitted, never
+// printed as 0%; a genuinely reported 0% still prints.
+func harvestedUsageSummary(u *claudeRealUsage) string {
+	var parts []string
+	if u != nil && u.FiveHour != nil {
+		parts = append(parts, fmt.Sprintf("5h %.0f%%", u.FiveHour.UsedPercentage))
+	}
+	if u != nil && u.SevenDay != nil {
+		parts = append(parts, fmt.Sprintf("7d %.0f%%", u.SevenDay.UsedPercentage))
+	}
+	if len(parts) == 0 {
+		return "no windows reported"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // usageProbeDir is the dedicated cwd for the harvest session: empty (no

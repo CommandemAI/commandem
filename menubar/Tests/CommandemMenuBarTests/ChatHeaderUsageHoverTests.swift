@@ -30,6 +30,29 @@ final class ChatHeaderUsageHoverTests: XCTestCase {
         return try JSONDecoder().decode(CommandemUsage.Report.self, from: Data(raw.utf8))
     }
 
+    /// Weekly-only plan: no five_hour window is reported, so there must be no
+    /// "Session (5h)" row at all (not an "unavailable" phantom). Both-window
+    /// and zero/full values keep their rows.
+    func testWeeklyOnlyClaudeReportHasNoPhantomSessionRow() throws {
+        let capturedAt = ISO8601DateFormatter().string(from: Date())
+        let weeklyOnly = try JSONDecoder().decode(CommandemUsage.Report.self, from: Data("""
+        {"total":{},"projects":[],"claude":{"captured_at":"\(capturedAt)","seven_day":{"used_percentage":0}}}
+        """.utf8))
+        let tags = ClaudeQuotaPresentation.windows(usage: weeklyOnly, rateLimit: nil).map(\.tag)
+        XCTAssertEqual(tags, ["7d"])
+        let help = ClaudeQuotaPresentation.help(usage: weeklyOnly, rateLimit: nil, promptTokens: 0,
+                                                outputTokens: 0, tokenUsageReported: false)
+        XCTAssertFalse(help.contains("Session (5h)"), help)
+        XCTAssertTrue(help.contains("Weekly (7d): 0% used"), help)
+
+        XCTAssertEqual(ClaudeQuotaPresentation.windows(usage: nil, rateLimit: nil).map(\.tag), ["7d"])
+        let both = try claudeUsageFixture(fiveHour: 0, sevenDay: 100)
+        XCTAssertEqual(ClaudeQuotaPresentation.windows(usage: both, rateLimit: nil).map(\.tag), ["5h", "7d"])
+        // A live five_hour limit event is 5h evidence even with no exact percentage.
+        let live = CommandemChat.RateLimit(status: "allowed", type: "five_hour", resetsAt: nil, overage: false)
+        XCTAssertEqual(ClaudeQuotaPresentation.windows(usage: weeklyOnly, rateLimit: live).map(\.tag), ["5h", "7d"])
+    }
+
     func testClaudeHoverTextCarriesBothQuotaWindows() throws {
         let usage = try claudeUsageFixture(fiveHour: 42, sevenDay: 10)
         let text = ChatHeaderTelemetry.quotaOrTokensHoverText(
