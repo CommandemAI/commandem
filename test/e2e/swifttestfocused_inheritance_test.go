@@ -96,7 +96,16 @@ func inheritanceHook(t *testing.T, root string, fakeBad string, changed ...strin
 		}
 		t.Fatalf("hook exceeded finite bound\nstdout: %s\nstderr: %s", out.String(), errb.String())
 	}
-	if groupErr := syscall.Kill(-cmd.Process.Pid, 0); !errors.Is(groupErr, syscall.ESRCH) {
+	// Darwin can report EPERM for a reaped group for a few hundred
+	// microseconds (measured ~0.4% of waits with 16 concurrent spawners, always
+	// ESRCH within 0.4ms). Only a group that stays present for the whole bound
+	// is a leak.
+	groupErr := syscall.Kill(-cmd.Process.Pid, 0)
+	for deadline := time.Now().Add(2 * time.Second); !errors.Is(groupErr, syscall.ESRCH) && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+		groupErr = syscall.Kill(-cmd.Process.Pid, 0)
+	}
+	if !errors.Is(groupErr, syscall.ESRCH) {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		t.Fatalf("hook left an owned process group: %v", groupErr)
 	}

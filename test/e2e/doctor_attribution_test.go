@@ -36,6 +36,16 @@ func attributionShellLiteral(s string) string {
 func newAttributionBinaryFixture(t *testing.T) attributionBinaryFixture {
 	t.Helper()
 	c := newCLI(t)
+	// The attribution settings store deliberately refuses any path with a
+	// symlinked component (O_NOFOLLOW chain walk). On macOS an unset or default
+	// TMPDIR is /var/folders/..., and /var is a symlink to /private/var, so a
+	// non-canonical home made every fixture settings_unavailable. The product
+	// refusal is correct; the fixture must hand it a canonical path.
+	canonical, err := filepath.EvalSymlinks(c.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.home = canonical
 	f := attributionBinaryFixture{c: c, state: filepath.Join(c.home, "selected-support"), tools: filepath.Join(c.home, "fixture-tools"), settings: filepath.Join(c.home, ".claude", "settings.json"), versionLog: filepath.Join(c.home, "version-delivery.log"), unexpectedLog: filepath.Join(c.home, "unexpected-delivery.log")}
 	attributionBinaryWrite(t, f.versionLog, nil, 0600)
 	attributionBinaryWrite(t, f.unexpectedLog, nil, 0600)
