@@ -143,6 +143,14 @@ func (r quotaSignalReader) read(ctx context.Context, row roleRow, now time.Time,
 			converted[window] = limitpolicy.UsageWindow{UsedPct: float64(usage.UsedPercentage), ResetAt: reset}
 		}
 		signal := limitpolicy.UsageSignal{Identity: identity, ObservedAt: capturedAt, Provenance: "claude_profile_event", Bound: true, Windows: converted}
+		// A window may be absent only where account-bound evidence says the
+		// account has none; a partial or failed signal stays unknown.
+		shape := agents.LoadWindowShape(row.Account, now)
+		for _, w := range []string{agents.WindowFiveHour, agents.WindowSevenDay} {
+			if _, present := converted[w]; !present && shape.State(w) == agents.WindowNotApplicable {
+				signal.NotApplicable = append(signal.NotApplicable, w)
+			}
+		}
 		signal.Revision = quotaSignalRevision(signal)
 		return signal
 	case "codex":
@@ -199,7 +207,8 @@ func quotaSignalRevision(signal limitpolicy.UsageSignal) string {
 		ObservedAt time.Time
 		Provenance string
 		Windows    map[string]limitpolicy.UsageWindow
-	}{signal.Identity, signal.ObservedAt.UTC(), signal.Provenance, signal.Windows})
+		NA         []string
+	}{signal.Identity, signal.ObservedAt.UTC(), signal.Provenance, signal.Windows, signal.NotApplicable})
 	sum := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(sum[:])
 }

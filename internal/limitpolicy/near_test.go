@@ -125,8 +125,11 @@ func TestEvaluateNearDestinationEvaluatesReportedWindows(t *testing.T) {
 		}}
 	dest := func(windows map[string]UsageWindow, age time.Duration) UsageSignal {
 		return UsageSignal{Identity: "claude@weekly", Revision: "dst", Provenance: "provider_rpc", Bound: true,
-			ObservedAt: now.Add(-age), Windows: windows}
+			ObservedAt: now.Add(-age), Windows: windows, NotApplicable: []string{"five_hour"}}
 	}
+	// Every destination here carries window-shape evidence that five_hour is
+	// not applicable; the same signal WITHOUT that evidence is refused in
+	// TestDestinationMissingFiveHourNeedsNotApplicableEvidence.
 	future := now.Add(24 * time.Hour)
 	cases := []struct {
 		name   string
@@ -167,5 +170,36 @@ func TestEvaluateNearDestinationMissingWeeklyStillUnknown(t *testing.T) {
 		Windows: map[string]UsageWindow{"five_hour": {UsedPct: 1, ResetAt: now.Add(time.Hour)}}}
 	if got := EvaluateNear(nearRule(t, "failover"), source, []UsageSignal{fiveOnly}, now); got.State != "unavailable" {
 		t.Fatalf("a destination with no weekly window is unknown, got %+v", got)
+	}
+}
+
+// A destination that omits five_hour is accepted ONLY when the producer
+// vouches (from account-bound window-shape evidence) that the account has no
+// such window. Partial signal on a normal plan, or no evidence, is unknown.
+func TestDestinationMissingFiveHourNeedsNotApplicableEvidence(t *testing.T) {
+	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	source := UsageSignal{Identity: "claude@primary", Revision: "src", Provenance: "p", Bound: true,
+		ObservedAt: now.Add(-time.Minute), Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 95, ResetAt: now.Add(time.Hour)},
+			"seven_day": {UsedPct: 50, ResetAt: now.Add(24 * time.Hour)}}}
+	dest := func(notApplicable []string) UsageSignal {
+		return UsageSignal{Identity: "claude@spare", Revision: "dst", Provenance: "p", Bound: true,
+			ObservedAt: now.Add(-time.Minute), NotApplicable: notApplicable,
+			Windows: map[string]UsageWindow{"seven_day": {UsedPct: 10, ResetAt: now.Add(24 * time.Hour)}}}
+	}
+	rule := nearRule(t, "prepare")
+	cases := []struct {
+		name string
+		na   []string
+		want string
+	}{
+		{"known weekly-only accepted", []string{"five_hour"}, "prepared"},
+		{"normal plan partial signal refused", nil, "unavailable"},
+		{"not-applicable for another window does not excuse five_hour", []string{"seven_day"}, "unavailable"},
+	}
+	for _, c := range cases {
+		if got := EvaluateNear(rule, source, []UsageSignal{dest(c.na)}, now); got.State != c.want {
+			t.Errorf("%s: state = %q (%s), want %q", c.name, got.State, got.Reason, c.want)
+		}
 	}
 }

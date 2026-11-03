@@ -50,6 +50,9 @@ type fleetClaudeAccount struct {
 	Name    string
 	Usage   *claudeRealUsage
 	Written time.Time
+	// Shape is the account-bound window-shape evidence (agents.LoadWindowShape).
+	// The zero value says nothing, so a row keeps today's "unreported".
+	Shape agents.WindowShape
 }
 type fleetCodexAccount struct {
 	Name   string
@@ -172,13 +175,29 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 	for _, account := range claudeAccounts {
 		for _, window := range []string{"5h", "7d"} {
 			r := fleetUsageRow{Provider: "claude", Account: account.Name, Kind: "subscription", Window: window, Evidence: fleetEvidenceUnreported, Source: "account usage cache; no current window captured"}
-			if account.Usage == nil {
+			shapeKey := agents.WindowFiveHour
+			if window == "7d" {
+				shapeKey = agents.WindowSevenDay
+			}
+			var w *claudeRealWindow
+			if account.Usage != nil {
+				w = account.Usage.FiveHour
+				if window == "7d" {
+					w = account.Usage.SevenDay
+				}
+			}
+			// A window the account provably does not have is not "unreported":
+			// it is not applicable (no percentage, no quota block). A reported
+			// window always wins over the shape verdict.
+			if w == nil && account.Shape.State(shapeKey) == agents.WindowNotApplicable {
+				r.Evidence = fleetEvidenceNotApplicable
+				r.Source = "this account has no " + window + " window: " + account.Shape.Windows[shapeKey].Reason
 				rows = append(rows, r)
 				continue
 			}
-			w := account.Usage.FiveHour
-			if window == "7d" {
-				w = account.Usage.SevenDay
+			if account.Usage == nil {
+				rows = append(rows, r)
+				continue
 			}
 			r.AsOf = account.Usage.CapturedAt
 			r.Freshness = fleetAge(in.Now, account.Written)
@@ -392,6 +411,7 @@ func readFleetUsageContext(ctx context.Context, now time.Time) fleetUsageReport 
 		path := claudeUsageCachePathForAccount(profile.Name)
 		claudeAccounts = append(claudeAccounts, fleetClaudeAccount{
 			Name: profile.Name, Usage: loadClaudeRealUsageForAccount(profile.Name), Written: fleetModTime(path),
+			Shape: agents.LoadWindowShape(profile.Name, now),
 		})
 	}
 	codexAccounts := readCodexFleetAccounts(ctx, fleetProfiles("codex"))
