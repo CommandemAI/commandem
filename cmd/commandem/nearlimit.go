@@ -149,6 +149,7 @@ func (r quotaSignalReader) read(ctx context.Context, row roleRow, now time.Time,
 		for _, w := range []string{agents.WindowFiveHour, agents.WindowSevenDay} {
 			if _, present := converted[w]; !present && shape.State(w) == agents.WindowNotApplicable {
 				signal.NotApplicable = append(signal.NotApplicable, w)
+				signal.NotApplicableAsOf = shape.LastCompleteAt
 			}
 		}
 		signal.Revision = quotaSignalRevision(signal)
@@ -207,7 +208,10 @@ func quotaSignalRevision(signal limitpolicy.UsageSignal) string {
 		ObservedAt time.Time
 		Provenance string
 		Windows    map[string]limitpolicy.UsageWindow
-		NA         []string
+		// omitempty keeps the hash byte-identical to earlier builds for every
+		// signal without a not-applicable claim; the as-of time is freshness,
+		// not identity, and is deliberately excluded.
+		NA []string `json:",omitempty"`
 	}{signal.Identity, signal.ObservedAt.UTC(), signal.Provenance, signal.Windows, signal.NotApplicable})
 	sum := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(sum[:])

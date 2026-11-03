@@ -82,10 +82,12 @@ type WindowVerdict struct {
 // WindowShape is the account's read-side answer. Plan is the CLI's string,
 // verbatim, and never decides a verdict.
 type WindowShape struct {
-	Account      string                   `json:"account"`
-	Plan         string                   `json:"plan,omitempty"`
-	Observations int                      `json:"observations"`
-	Windows      map[string]WindowVerdict `json:"windows"`
+	Account      string `json:"account"`
+	Plan         string `json:"plan,omitempty"`
+	Observations int    `json:"observations"`
+	// LastCompleteAt is the newest complete observation, counted or not.
+	LastCompleteAt time.Time                `json:"last_complete_at,omitempty"`
+	Windows        map[string]WindowVerdict `json:"windows"`
 }
 
 // State returns the verdict for a window; absent shape data is unknown.
@@ -114,6 +116,7 @@ type windowShapeRecord struct {
 	Identity        windowShapeIdentity           `json:"identity"`
 	EpochStartedAt  string                        `json:"epoch_started_at,omitempty"`
 	Observations    int                           `json:"observations"`
+	LastCompleteAt  string                        `json:"last_complete_at,omitempty"`
 	LastObservedAt  string                        `json:"last_observed_at,omitempty"`
 	LastFingerprint string                        `json:"last_fingerprint,omitempty"`
 	HourStart       string                        `json:"hour_start,omitempty"`
@@ -275,6 +278,7 @@ func ObserveClaudeWindows(account string, windows map[string]RateWindowUsage, ma
 		if cli != "" {
 			rec.Identity.CLI = cli
 		}
+		rec.LastCompleteAt = shapeStamp(now)
 		if last, err := time.Parse(time.RFC3339, rec.LastObservedAt); err == nil {
 			gap := now.Sub(last)
 			if gap < windowShapeMinSpacing || (fp == rec.LastFingerprint && gap < windowShapeRepeatAfter) {
@@ -364,6 +368,9 @@ func LoadWindowShape(account string, now time.Time) WindowShape {
 		return unknown("no usable window evidence for this account (" + st + ")")
 	}
 	shape.Plan, shape.Observations = rec.Identity.Plan, rec.Observations
+	if t, err := time.Parse(time.RFC3339, rec.LastCompleteAt); err == nil {
+		shape.LastCompleteAt = t
+	}
 	if cli := windowShapeCLIFingerprint(); rec.Identity.CLI != "" && cli != "" && cli != rec.Identity.CLI {
 		return unknown("claude CLI changed since the evidence was recorded")
 	}
