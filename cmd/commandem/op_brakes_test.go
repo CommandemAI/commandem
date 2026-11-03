@@ -222,6 +222,24 @@ func TestOpSchedulerBrakesBetweenIntegratedStages(t *testing.T) {
 			if len(final.Stages) != 2 || final.Stages[0].Integration == nil || final.Stages[0].Integration.Status != "passed" || final.Stages[0].Lanes[0].State != operation.LaneIntegrated {
 				t.Fatalf("brake lost already-integrated parent evidence: %+v", final)
 			}
+			completionCache, completionCacheErr := operation.Open().Load(fixture.id)
+			if completionCacheErr != nil || len(completionCache.Stages) != 2 {
+				t.Fatal("INVALID_BRAKE_COMPLETION_CACHE_READ")
+			}
+			wantCacheStatus := map[string]operation.Status{
+				"healthy_opposite": operation.StatusFinished,
+				"pause":            operation.StatusPaused,
+				"stop":             operation.StatusStopped,
+				"operation_kill":   operation.StatusStopped,
+				"machine_kill":     operation.StatusScheduled,
+			}[action]
+			wantChildCache := operation.StagePending
+			if action == "healthy_opposite" {
+				wantChildCache = operation.StageDone
+			}
+			if completionCache.Status != wantCacheStatus || completionCache.Stages[0].Status != operation.StageDone || completionCache.Stages[1].Status != wantChildCache {
+				t.Errorf("BRAKE_COMPLETION_CACHE_DISAGREES_WITH_DELIVERED_CONTROL: action=%s operation=%s parent=%s child=%s", action, completionCache.Status, completionCache.Stages[0].Status, completionCache.Stages[1].Status)
+			}
 			if action == "healthy_opposite" {
 				if final.Status != operation.StatusFinished || final.Stages[1].Lanes[0].State != operation.LaneIntegrated || opCallCount(t, fixture.calls) != 2 {
 					t.Fatalf("unbraked opposite did not run and integrate both stages: %+v", final)

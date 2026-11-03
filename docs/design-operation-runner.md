@@ -125,6 +125,46 @@ is the manual escape valve out of `awaiting_review`. `op adjust` is a
 deliberately minimal `--drop-lane`/`--add-lane` on a still-pending
 lane/stage.
 
+**Admitted-run publication follow-up (implementation source).** The foreground
+scheduler and integration barrier above remain synchronous. After an exact
+lane's queue-visible `AgentRun` and its selected limit policy are durable, an
+Operation-only admission callback saves that lane's `RunID`/dispatched state
+and the stage's first admission timestamp under the operation store's lock,
+before creating its worker worktree or entering the provider. The update
+matches the existing operation, stage, lane, Mission and authorization binding;
+it reloads fresh state and retains sibling lanes and owner control intent.
+An exact duplicate admission is idempotent; conflicting bindings or a failed
+publication refuse that worker before provider entry and flow through the
+existing terminal result/receipt path. Generic non-Operation dispatch keeps
+its absent-callback behavior.
+
+“Executing” here means admitted in the queue, not observed provider entry,
+liveness, completed work or an integrated Mission. The agent and operation
+stores remain separate: a crash between queue durability and publication can
+leave a queue record without the corresponding operation binding. This change
+adds no cross-store transaction or new crash-recovery guarantee. Existing
+budget/turn limits and stage brakes are unchanged; admission publication is
+not a new operation-wide budget guarantee. Runtime qualification and delivery
+are tracked separately by `m-1d558e10` / `t-2839e151`; source presence alone does
+not establish either.
+
+**Completion-cache follow-through (source proposal, unqualified).** Admission
+publishes running caches; the proposed completion update refreshes both
+`Stage.Status` and `Operation.Status` after integration has saved its actual
+verdict and landed lane states. An ordinary execution exit also refreshes the
+caches for paths that never integrate, such as an authorized all-skipped plan
+or a pause/stop boundary. Each refresh uses the store's locked, freshly loaded
+record, retaining sibling lanes and current owner control flags rather than
+writing back an older scheduler snapshot. Section 3.3 still governs: durable
+lane/run bindings, timestamps, integration facts and control intent determine
+the derived status; the cached strings are not substitute evidence. A provider
+finishing alone cannot publish `done`/`finished` before integration, and `draft`
+remains the authorization barrier. Failed or awaiting-review integration and
+paused/stopped work follow the existing derivation, never a forced `finished`.
+A cache-write failure reports an error; an early failure without persisted
+terminal facts is not relabeled completion. This is source intent pending RED
+and matching qualification, not a runtime, UI, crash-recovery or budget claim.
+
 **Honest, recorded scope reductions versus this document's fuller design**
 (none affect the guardrails a lane runs under):
 

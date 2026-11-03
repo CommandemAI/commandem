@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -89,7 +90,12 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 		// as a per-assignment initialWorkerRoute override rather than one
 		// shared acrossRunOpts.missionRef for the whole stage (lanes in one
 		// stage can belong to different Missions).
-		route := &initialWorkerRoute{missionRef: lane.MissionRef, frozen: lane.AuthorizedRoute, gate: lane.GateContract}
+		expected := lane
+		route := &initialWorkerRoute{missionRef: lane.MissionRef, frozen: lane.AuthorizedRoute, gate: lane.GateContract,
+			onAdmittedRun: func(admitted fleetRunAdmission) error {
+				return opPublishAdmittedRun(o.ID, stageIdx, expected, admitted)
+			},
+		}
 		assignments = append(assignments, projectAssignment{proj: proj, task: lane.Task, route: route})
 	}
 	if len(assignments) == 0 {
@@ -118,6 +124,67 @@ func opDispatchStage(ctx context.Context, o *operation.Operation, stageIdx int) 
 		// Running it twice (once mid-turn, once post-hoc) would buy nothing.
 	})
 	return lanes, results, err
+}
+
+// opPublishAdmittedRun publishes one exact, already-durable worker before
+// provider entry. Update reloads under the operation lock, so concurrent lanes
+// merge their own bindings without overwriting siblings or fresh control flags.
+func opPublishAdmittedRun(operationID string, stageIdx int, expected operation.Lane, admitted fleetRunAdmission) error {
+	if admitted.RunID == "" || admitted.Phase != agents.Executing || admitted.StartedAt.IsZero() ||
+		admitted.Project != expected.Project || admitted.MissionRef != expected.MissionRef {
+		return fmt.Errorf("op %s stage %d lane %s: invalid admitted run identity", operationID, stageIdx, expected.ID)
+	}
+	return operation.Open().Update(operationID, func(op *operation.Operation) error {
+		if op.Status == operation.StatusDraft || op.Status.Terminal() {
+			return fmt.Errorf("op %s: no longer authorized for active dispatch", op.ID)
+		}
+		if stageIdx < 0 || stageIdx >= len(op.Stages) {
+			return fmt.Errorf("op %s: stage %d no longer exists", op.ID, stageIdx)
+		}
+		stage := &op.Stages[stageIdx]
+		for li := range stage.Lanes {
+			lane := &stage.Lanes[li]
+			if lane.ID != expected.ID {
+				continue
+			}
+			if lane.Project != expected.Project || lane.MissionRef != expected.MissionRef ||
+				lane.Task != expected.Task || lane.RouteRevision != expected.RouteRevision {
+				return fmt.Errorf("op %s stage %d lane %s: admitted lane binding changed", op.ID, stageIdx, expected.ID)
+			}
+			currentRoute, expectedRoute := "", ""
+			if lane.AuthorizedRoute != nil {
+				currentRoute = lane.AuthorizedRoute.Revision
+			}
+			if expected.AuthorizedRoute != nil {
+				expectedRoute = expected.AuthorizedRoute.Revision
+			}
+			currentGate, expectedGate := "", ""
+			if lane.GateContract != nil {
+				currentGate = lane.GateContract.Revision
+			}
+			if expected.GateContract != nil {
+				expectedGate = expected.GateContract.Revision
+			}
+			if currentRoute != expectedRoute || currentGate != expectedGate {
+				return fmt.Errorf("op %s stage %d lane %s: admitted authorization binding changed", op.ID, stageIdx, expected.ID)
+			}
+			if lane.State == operation.LaneDispatched && lane.RunID == admitted.RunID {
+				return nil // exact duplicate publication is harmless, never a new run.
+			}
+			if lane.State != operation.LanePlanned || lane.RunID != "" {
+				return fmt.Errorf("op %s stage %d lane %s: admitted run conflicts with saved lane", op.ID, stageIdx, expected.ID)
+			}
+			lane.State, lane.RunID = operation.LaneDispatched, admitted.RunID
+			if stage.DispatchedAt == nil {
+				started := admitted.StartedAt
+				stage.DispatchedAt = &started
+			}
+			stage.Status = operation.DeriveStageStatus(stage)
+			op.Status = operation.Derive(op, admitted.StartedAt)
+			return nil
+		}
+		return fmt.Errorf("op %s stage %d lane %s: admitted lane no longer exists", op.ID, stageIdx, expected.ID)
+	})
 }
 
 // opIsCompletionReason reports whether reason is a genuine, DECLARED

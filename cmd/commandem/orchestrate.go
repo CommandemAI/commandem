@@ -1035,6 +1035,15 @@ type projectAssignment struct {
 	route *initialWorkerRoute
 }
 
+// fleetRunAdmission is a detached identity snapshot of a queue-visible worker
+// after its run and limit policy have both been persisted. It does not claim
+// that the provider has entered or that any work has completed.
+type fleetRunAdmission struct {
+	RunID, Project, MissionRef string
+	Phase                      agents.Phase
+	StartedAt                  time.Time
+}
+
 // initialWorkerRoute changes only declared initial-worker routing. Empty fields
 // inherit shared options; nil keeps every established caller unchanged.
 type initialWorkerRoute struct {
@@ -1048,6 +1057,8 @@ type initialWorkerRoute struct {
 	// so each lane in a stage carries its OWN operation.Lane.MissionRef
 	// rather than one shared value for the whole fan-out.
 	missionRef string
+	// onAdmittedRun is operation-only publication; nil preserves generic workers.
+	onAdmittedRun func(fleetRunAdmission) error
 }
 
 func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (acrossRunOpts, error) {
@@ -1059,6 +1070,9 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 	}
 	if route.gate != nil {
 		opts.gate = route.gate
+	}
+	if route.onAdmittedRun != nil {
+		opts.onAdmittedRun = route.onAdmittedRun
 	}
 	if route.role != "" && !roles.Role(route.role).Valid() {
 		return opts, fmt.Errorf("invalid initial worker role %q", route.role)
@@ -1082,6 +1096,8 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 // callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
 // plan).
 type acrossRunOpts struct {
+	// onAdmittedRun is installed per operation assignment, never globally.
+	onAdmittedRun func(fleetRunAdmission) error
 	// Operation-only, captured at authorization. Other callers leave these nil.
 	frozenRoute *operation.AuthorizedRoute
 	gate        *gatecontract.GateContract
@@ -1341,6 +1357,21 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("pin limit rule: %v", err)}
 		}
 		res := func() orchestrate.SubResult {
+			// Operation publication must succeed before worktree/provider entry.
+			// Keep this inside the result closure so failures still pass through
+			// the ordinary finishFleetRun and receipt path below.
+			if o.onAdmittedRun != nil {
+				admitted := fleetRunAdmission{
+					RunID: rec.RunID, Project: rec.Project, MissionRef: rec.MissionRef,
+					Phase: rec.Phase, StartedAt: rec.StartedAt,
+				}
+				if err := o.onAdmittedRun(admitted); err != nil {
+					return orchestrate.SubResult{
+						Reason: "error", Err: fmt.Sprintf("publish admitted operation run: %v", err),
+						RunID: rec.RunID, Account: rec.Account, FallbackAccount: rec.FallbackAccount,
+					}
+				}
+			}
 			wtMu.Lock()
 			w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
 			wtMu.Unlock()

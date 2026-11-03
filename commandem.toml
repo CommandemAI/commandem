@@ -22136,6 +22136,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "P4 synergy #2 Swift half (claude-th-progress-ui): render theater_progress on Home/Week"
     done = true
 
+  [[mission.task]]
+    id = "t-2839e151"
+    title = "Publish exact admitted Operation lane/run state before provider entry"
+
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
     at = "2026-10-14T22:51:55Z"
@@ -22255,6 +22259,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Theater synergy #2 Swift half (claude-th-progress-ui): WeekView decodes the additive week --json/roadmap --json theater_progress array (CommandemWeek.TheaterProgress + a lossy TheaterProgressWire wrapper, decodeLossyArray-backed so one malformed theater row drops only that row). Renders a compact 'Theaters' card (one equatable TheaterProgressRow per theater: progress bar, missions/campaigns done-total) right under the Week summary, hidden entirely when no theater is declared. Tapping a row's Plan button writes the exact AppStorage key (commandem.plan.theater) RoadmapBoardView's own theater rail already reads and opens the Plan board pre-filtered -- reused the existing seam rather than inventing a second one. Also extended the versioned /api/roadmap contract (internal/contract.RoadmapTheaterProgress mirrors roadmap.TheaterRollupRow, wired in handleRoadmap, regenerated schema/TS/Kotlin/C# via make generate-contract-* + check_contract_clients.py) since the web/mobile client reads the same endpoint. Evidence: 3 new decode tests (present/absent/malformed-dropped) + 2 model tests in WeekViewTests.swift; go: TestWebRoadmapTheaterProgressField proven RED (reverted the handler wiring, asserted the failure) then GREEN after restoring it, TestWebRoadmapTheaterProgressOmittedWithoutTheaters, TestRoadmapTypesMirrorRoadmapPackage/RoadmapTheaterProgress subtest; a new off-screen snapshot case (06d3-week-theaters) with the three real theaters (products, public-launches, web-presence). Deferred: Home widget rendering (the widget-layout catalog registration is a larger, separate unit than this task's scope; Week was the clean seam). gofmt/go vet clean; go build/test green for internal/contract, cmd/commandem (focused), internal/roadmap, test/e2e -run TheaterProgress."
     at = "2026-10-29T19:15:05Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 private planning-demo sample convicted in-flight Operation publication lag: actual fake provider entered and blocked with queue AgentRun Executing while saved Operation lacked its exact running lane/run binding. Expanded unchanged-product sample had 3 intended failed methods/4 assertions and 2 healthy passes, native1, full6500 source and Git exact; SAME a647925f. A deterministic unreadable private record also allowed provider entry without a dispatch error. Reviewed two-file treatment d396f37f is now applied privately but uncompiled/unrun: exact per-assignment admitted-run callback through locked fresh operation.Store.Update, before worktree/provider, with ordinary finish/receipt on refusal. Track this as a new OPEN task; original production incident is not reproduced. Existing t-b7732e5f remains DONE and t-ed715462 remains OPEN. Overview Phase2 has delivery priority; no fix, full qualification or delivery claim."
+    at = "2026-11-03T03:43:46Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 private in-flight publication treatment now has matching development proof: exact10 parent roots/17 total Go IDs/15 leaves all PASS, native0/19.078957s; full6501 source/Git exact, no signals or retry, SAME8061b3c8. Original unchanged-product fixed5 remains native1 with 3 intended failed methods/4 assertions and 2 healthy passes (SAMEa647925f). Actual blocked-provider lane/run visibility, both admitted lanes in one stored read, write-refusal provider absence/self-describing result, synthetic duplicate/conflict preservation, existing nil-hook generic dispatch and between-stage brake controls passed. Failed AgentRun identity/account is source-backed rather than separately inspected by the write-refusal test. Separate-store crash windows and budget policy are unchanged. Two reviewed comment/doc timing hunks were applied after that tested source snapshot; final fresh-base Go/race/docs qualification and delivery are still pending behind Overview Phase2. Keep t-2839e151 OPEN; no owner operation/provider or production incident reproduced."
+    at = "2026-11-03T04:02:21Z"
+
+  [[mission.comment]]
+    text = "2026-11-03 coordinator added a same-unit completion gate for the private in-flight Operation publication unit: fresh persisted lifecycle Finished and stage Done plus typed show/status/report readbacks must agree after a real outcome-gated fake integration, retaining exact lane/run/project witnesses. Existing matching17 PASS is historical and narrower; no completion-cache evidence or full qualification is inferred. The cleared R2 completion RED test is materialized only, UNRUN. Completion-cache product fix remains external/unapplied until actual RED convicts. Keep t-2839e151 OPEN; no heavy gates or land before Overview Phase2 FINAL."
+    at = "2026-11-03T06:08:27Z"
+
+  [[mission.comment]]
+    text = "2026-11-03 completion-cache progress for OPEN t-2839e151: untreated 155b762f produced exactly four running-cache failures after the real gated private integration while the existing outcome healthy control passed (literal native1; SAME e57330a7). The reviewed four-path treatment refreshes derived stage and operation caches from fresh durable facts under the existing lock at integration and ordinary execute completion. Post-treatment matching passed all 21 exact IDs (14 parent roots plus 7 child cases), literal native0, with full source/Git and process closure verified. The unchanged completion test and current brake/crash/manual assertions are focused private evidence; historical publication17 remains narrower. This is progress only: t-2839e151 stays OPEN, no Mission/task DONE or full-unit qualification/delivery claim; budget policy and production provider/owner behavior remain unverified."
+    at = "2026-11-03T06:58:44Z"
 
 [[mission]]
   id = "m-9a41596e"

@@ -210,6 +210,10 @@ func opPersistIntegration(operationID string, stageIdx int, merged *operation.In
 			endedAt := now
 			stage.EndedAt = &endedAt
 		}
+		// Admission publishes running caches; integration must settle both from
+		// these newly persisted facts and the control flags reloaded by Update.
+		stage.Status = operation.DeriveStageStatus(stage)
+		op.Status = operation.Derive(op, now)
 		op.AppendEvent(operation.Event{At: now, Kind: operation.EventStageIntegrated, StageIndex: &stageIdx,
 			Detail: fmt.Sprintf("integration %s (%d landed, %d conflicted)", merged.Status, len(merged.Landed), len(merged.Conflicted)), Actor: "scheduler"})
 		return nil

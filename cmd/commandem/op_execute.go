@@ -128,6 +128,19 @@ func opDispatchExecuteWithSignalContext(cmd *cobra.Command, o *operation.Operati
 		// stage is now ready, or whether this one needs the owner.
 	}
 
+	// No-dispatch exits (all skipped, pause or stop) may never integrate.
+	// Refresh only derived caches under the lock against the latest record;
+	// never save the loop's older snapshot over concurrent control changes.
+	if err := operation.Open().Update(o.ID, func(latest *operation.Operation) error {
+		now := time.Now()
+		for i := range latest.Stages {
+			latest.Stages[i].Status = operation.DeriveStageStatus(&latest.Stages[i])
+		}
+		latest.Status = operation.Derive(latest, now)
+		return nil
+	}); err != nil {
+		return opError(cmd, fmt.Errorf("refresh operation completion status: %w", err))
+	}
 	final, err := operation.Open().Load(o.ID)
 	if err != nil {
 		return opError(cmd, err)
