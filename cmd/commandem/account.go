@@ -12,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
@@ -55,8 +56,14 @@ func cmdLegacyClaudeAccount(args []string, asJSON, console bool) int {
 	case "status", "":
 		return claudeAuthAt("status", asJSON, "")
 	case "logout":
-		return claudeAuthAt("logout", false, "")
+		code := claudeAuthAt("logout", false, "")
+		if code == 0 {
+			agents.InvalidateClaudeWindowShape(agentaccount.DefaultName)
+		}
+		return code
 	case "login":
+		// A new login may be a different plan; old window evidence ends here.
+		agents.InvalidateClaudeWindowShape(agentaccount.DefaultName)
 		if console {
 			return openProviderSignIn("claude", "", actions.SignInOptions{Console: true})
 		}
@@ -194,6 +201,9 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1
 		}
+		if agent == "claude" {
+			agents.InvalidateClaudeWindowShape(name)
+		}
 		fmt.Printf("commandem: forgot %s account %q; its credential directory was preserved.\n", agent, name)
 		return 0
 	case "status", "login", "logout":
@@ -207,6 +217,9 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			return 1
 		}
 		if sub == "login" {
+			if agent == "claude" {
+				agents.InvalidateClaudeWindowShape(p.Name)
+			}
 			console, _ := cmd.Flags().GetBool("console")
 			return openProviderSignIn(agent, p.RuntimeHome(agent), actions.SignInOptions{Console: console})
 		}
@@ -222,7 +235,11 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			}
 			return 0
 		case "claude":
-			return claudeAuthAt("logout", false, p.RuntimeHome(agent))
+			code := claudeAuthAt("logout", false, p.RuntimeHome(agent))
+			if code == 0 {
+				agents.InvalidateClaudeWindowShape(p.Name)
+			}
+			return code
 		default:
 			fmt.Fprintln(os.Stderr, "commandem: Gemini logout is interactive; launch this profile and use its /auth or /logout command")
 			return 2

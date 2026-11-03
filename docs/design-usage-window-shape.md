@@ -118,8 +118,16 @@ Evidence belongs to an epoch identified by the account plus
 - Re-authentication: the auth stamp is a hash of method, plan, billing kind and
   shareable org name from the same call. A change starts a new epoch. A re-login to
   a different login with identical stamp fields is not detectable from these;
-  `InvalidateClaudeWindowShape(account)` exists for sign-in/sign-out surfaces to
-  call, and wiring those is open.
+  `InvalidateClaudeWindowShape(account)` is called (test-pinned) by `account login`
+  (legacy and `--agent claude`, before the hand-off), `account logout` (after the
+  CLI succeeds; a failed logout keeps evidence), `account --agent claude remove`,
+  and `model --agent claude --sign-in`. Paths it cannot reach: a login or logout
+  performed outside Commandem (`claude auth login` in a plain terminal, `/login`
+  inside a claude session), an expired or revoked token, and credentials swapped on
+  disk. Those are caught only by the next `--check-account`, which compares the
+  plan and auth stamp, and by the 6-hour freshness bound in section 7. The
+  `account login` legacy non-console path and `model --sign-in` are invalidated
+  but not covered by a test, because they open Terminal.app.
 - CLI version change: the fingerprint is the resolved binary's path, size and mtime
   (no subprocess in the hot path). A reinstall or upgrade changes it. Readers answer
   `unknown` immediately on mismatch; the next write starts the new epoch.
@@ -200,7 +208,6 @@ Go / elsewhere:
 
 - Record the interactive statusLine `rate_limits` as a second input (needs its own
   empty-object handling).
-- Call `InvalidateClaudeWindowShape` from sign-in/sign-out and `account` removal.
 - Codex window shape is not modeled; Codex destinations stay strict.
 - Research scripts under `scripts/capstone/` (false zeros on a missing five_hour).
 - Wording that assumes 5 hours: `quotaerror.go` maps a bare "session limit" to
