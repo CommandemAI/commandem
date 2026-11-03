@@ -1096,7 +1096,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "c-bb8ecbdb"
   title = "Ship v1.0 (public open-source release)"
   why = "DECISION (2026-09-11, reversing the 2026-09-06 friends-and-family call): this IS a public open-source release. The channel is OSS via GitHub (as the main Positioning section always said). The repo stays PRIVATE until ready -- flipping it public needs the owner explicit go-ahead, and the API key is rotated before any public announce. Trust matters (it runs agents on users machines) and so do correctness + easy install; the public-audience pressure is back on."
-  status = "done"
+  status = "now"
 
 [[campaign]]
   id = "c-fd7e6904"
@@ -1114,7 +1114,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "c-675e004c"
   title = "Make unattended execution provably safe"
   why = "Safe unattended execution IS the pitch and it's the biggest real gap: the non-overridable denylist is claude-only (codex/gemini can opt into full-access) and self-documented as evadable by name. Done = one runtime-agnostic guardrail floor across claude/codex/gemini + real sandbox/network isolation for no-human runs + prompt-injection scanning on issue/PR ingestion, so the floor holds by construction, not by name."
-  status = "done"
+  status = "later"
 
 [[campaign]]
   id = "c-fe6e651a"
@@ -1161,6 +1161,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "c-a94211d3"
   title = "Superior on every surface (2026-10-14 plan)"
   why = "Owner, 2026-10-14: make Commandem far superior to Paseo and improve the web, Android, iOS and macOS clients, with Windows later. Evidence: Paseo source analysis (docs/paseo-analysis-2026-10-13.md), mobile competitive snapshot, whole-app UX audit, 4-month owner feedback ledger, and four 2026-10-14 plans in docs/plans/ plus docs/design-web-client.md. Strategy: win where power developers with sprawl and a trust problem feel it (measured guardrails, fleet-wide attention, cross-project memory, one policy across agents, receipts), stay native on Mac and iOS, ship one mobile-first web client for the web, Android and first-class Windows use, and close parity gaps only where they block adoption."
+  status = "now"
+
+[[campaign]]
+  id = "c-a888a56c"
+  title = "Nov 5 demo: Project power view"
+  why = "Group the three owner-approved Missions for the November 5 project demo; checkpoint dates remain scoped Mission comments."
   status = "now"
 
 [[mission]]
@@ -25646,6 +25652,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-2a1770f2"
   title = "Design relevant contextual menus across macOS surfaces"
   status = "now"
+  campaign = "Nov 5 demo: Project power view"
   note = "Owner requested relevant contextual menus and transcript background/font controls. Original immutable 57b0 source inventory and hierarchy are in docs/design-context-menus.md (approved original SHA ccc91904). On 2026-11-01 owner approved: \"Approve with per-project/per-chat appearance overrides too. approve with everything!\" Full approval includes new features/schemas. Exact additive global defaults and typed sparse overlay schema/default/migration are documented before implementation. Deliver separately qualified U1 existing-capability menus/shared action descriptors/Appearance (All Chats), U2 global font family/line spacing/code wrap/distinct transcript density, U3 typed stable-identity scoped overlays with app-default bypass and isolated reset. Actual native-menu capture t-7d670e64 stays OPEN: existing route authorized, no opened menu witness obtained. Approval is proven by owner message; runtime UX/parity/AX/installed equivalence and delivery remain unverified."
   issue = 0
 design = "docs/design-context-menus.md"
@@ -25740,6 +25747,10 @@ at = "2026-11-02T09:36:33.867064+00:00"
     text = "2026-11-02 U1 delivered at 78f424528a1373c2cc5a1918da45eefcbc22ecb5. Trigger: owner requested relevant per-surface context menus and approved the full design. Shared action descriptors now route supported existing actions/preferences, Appearance (All Chats), currentness/lifetime checks and bounded eager menu construction. Required132 methods PASS; operative full native remains literal1 with exactly the same8 t32 methods/19assertions as exactcd32 baseline, accepted ONLY by reviewed comparison0 and fresh SAME Release0. Original Q JumpPill failure and both failed operative full-native runs retained; no quarantine/causefixed claim. ONE normal cold land/App worker0/exact32177NOTE_EXIT/100trace; installed==actualproducer89/fullQ/24checks and separate ONE canonical make verify-install0. ONE ordinary immutable push literalGit/helper0/fullGoHookPASS/chosen=tested=pushed=freshliveQ/wholeGit549.891s; independent final90a0885d PASS/15preservationdomains. ActualFINAL /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-context-menu-design-20261101/u1-actual-cold-delivery-r1/FINAL.json SHA fb486e81bc46442f0ab37e1a8ae6c8328756703c6868fcc7b26bb4ee3be0fc4e. No ownerrelaunch/physicalkey/rightclick/provider UX claim; nativepopup capture t-7d670e64 OPEN. Snapshotcontent-poor fixtures remain bounded by priorNews identicalpixels, Terminalprocessless. U2/U3/broadtask remainOPEN; t32UNKNOWN/unquarantined. Close ONLY existing t-7d670e65 in the next qualified DEFAULT source union."
     at = "2026-11-02T16:27:33Z"
 
+  [[mission.comment]]
+    text = "2026-11-03 demo checkpoint: Review and rehearse released U1 menus; no U2/U3 completion promise."
+    at = "2026-11-03T08:34:21Z"
+
 [[mission]]
   id = "m-b02073b2"
   title = "Inspect and control documented code attribution settings"
@@ -25765,6 +25776,7 @@ at = "2026-11-02T09:36:33.867064+00:00"
   id = "m-7c6227f8"
   title = "Group transcript activity consistently across agents and rendering clients"
   status = "now"
+  campaign = "Nov 5 demo: Project power view"
   note = "Owner: mobile Codex shows excessive separate thinking and action dropdowns, \"like 10 of them in a row\". Scope expansion: \"is it just fixing this for codex? what about the other supported mediums\". Real Codex GET /api/session delivered 17/29 interleaved activity details; web maps each detail to a disclosure, iOS thinking interrupts tool grouping. One shared contract fixture will bind clients; exact within-record summary dedup and empty reasoning preservation are source-convicted prerequisites. Deliver Codex first after REG close-out and mailbox union; then Claude, Windows preview, Gemini/local stored activity, and honest unverified AGY/Grok rows. No paid turns or owner relaunch."
   issue = 0
 
@@ -25878,6 +25890,10 @@ at = "2026-11-02T09:36:33.867064+00:00"
     text = "2026-11-02 ACTUAL FINAL: Gemini/local saved-history activity delivered at8518c1d307030757b59924aec542689a5c778fe4. Five private ordinary gates passed; canonical Go-only CLI land/install closed0 and make verify-install0, no residual. ONE ordinary immutable push Git/helper0 with fullGo hook PASS; main/origin/freshremote match8518. SAME delivery35b0db7b and finalpush90f3d866 independently verified14preservationdomains, old AppU1==actualproducer89/signing/6ARM64/guides/index/CLI/owner preserved; no owner relaunch. WholeGit651.6126s is not Go-only timing. Saved source shapes and focused controls prove bounded Gemini/local history activity; real provider/native UX remains UNVERIFIED. Original buildR1 guard failure, stale R1 capture sources, root supplement refusal and server bypass notice retained. Task only DONE; selector taskt-b0ee9e78 remains explicitly OPEN; no other parity promotion."
     at = "2026-11-03T00:57:32Z"
 
+  [[mission.comment]]
+    text = "2026-11-04 demo checkpoint: Review released transcript grouping/narration on verified clients; no blanket platformPASS."
+    at = "2026-11-03T08:34:22Z"
+
 [[mission]]
   id = "m-4418f005"
   title = "Account-aware lane scheduling: design account capacity/lane binding + reassignment tooling for the queue and live chat lanes. Owner request (verbatim): \"can we add awareness of agent slots per account across the program and efficiently handle that queue somehow?\" Trigger: 2026-10-30, a coordinator reported 'waiting on' a Codex lane for hours after it silently hit its account usage limit, while a different-account lane with context sat idle; lane addresses also orphaned across an app relaunch. Design doc: docs/design-account-aware-scheduling.md (read-only investigation; maps existing account/limits/announce/handoff/runner infrastructure, designs 4 phases: lane/account binding + honest capacity disclosure, account-aware queue admission, announce reassign for live lanes, Fleet UI + attention folding). No code changed; no implementation yet."
@@ -25921,6 +25937,7 @@ at = "2026-11-02T09:36:33.867064+00:00"
   design = "docs/design-project-dashboard.md"
   title = "Build a per-project dashboard with agent tracking and honest source state"
   status = "now"
+  campaign = "Nov 5 demo: Project power view"
   note = "Owner request, verbatim: \"i want news to have a badge instead of just a number like that. i think what we're missing is a more interactive and dynamic roadmap view that shows what agents are doing, maybe like an agent tracker with # of slots and their current and last task... it's like we have project news but we just separated it from having a centralized view. i'm thinking like we have the command center for all projects but i want some kinda centralized power view for each project basically like a dashboard when it comes to info and usefulness. right now, i'm not seeing that from the current roadmap view\"\n\n2026-11-01 DESIGN ONLY: source inventory confirms Roadmap splits Missions/Campaigns/News, News uses bare picker count, and live lanes/runs/receipts/Inbox/health are separate. Proposed one per-project document-backed Overview joins existing Go sources with explicit source state, account/slot unknowns, current and last task/receipt, Now/Next, inline News and needs-you. The unlanded m-4418f005 phase 1 is a dependency, not a shipped account binding. News IDs can repeat and snapshot ID is not a cursor; stronger exposure/seen semantics require a separately reviewed versioned observation token. docs/design-project-dashboard.md is prepared for owner review; all product/badge implementation, builds, gates, commit, land, push and install remain unrun and unapproved in this unit."
   issue = 0
 
@@ -25931,6 +25948,7 @@ at = "2026-11-02T09:36:33.867064+00:00"
 
   [[mission.task]]
     id = "t-89327f85"
+    done = true
     title = "Phase 1: deliver truthful bounded project-dashboard Go projection, exact-project and explicit-run joins, source-state and UNKNOWN account slots controls"
 
   [[mission.task]]
@@ -25945,4 +25963,18 @@ at = "2026-11-02T09:36:33.867064+00:00"
     text = "2026-11-02 Planning demo audit completed read-only at primary8518 with direct real registry and one permitted live-window capture. Evidence: orchestration/evidence/codex-planning-demo-audit-20261102/DEMO_READINESS.md. Dense93NOW/31NEXT and empty current-week commitments are data/setup gaps, not fabricated runtime failures. Fresh capture confirms native News badge4 and absent Overview. Mission66 publication remains owner-deferred after Nov5. No planning state or operation was started. Phase1 REDs convict missing command, startup cleanup mutation and encoded output overflow; independent dispatch collision remains under source correction/review. No full qualification/delivery claim."
     at = "2026-11-03T00:54:05Z"
 
+  [[mission.comment]]
+    text = "2026-11-05 demo checkpoint: Dashboard demo checkpoint: Phase1 released; nativeOverview onlyif qualified/delivered."
+    at = "2026-11-03T08:34:23Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 Phase1 DELIVERED at ea3566769e89f79339c746ed31d0b45451e099f3: five current private ordinary gates literal0; SAME final qualification1925adf7. Frozen schema v1 and commandem projects dashboard PROJECT --json retain exact-project/explicit-run joins, current versus recorded/completed tasks, source-state UNKNOWNs, account slots unavailable, and 256-byte descriptive task previews with original UTF-8 bytecount suffix; no new wire keys. Actual canonical land0/CLI-only install and canonical verify0 are separately bound. ONE ordinary immutable push FINAL /Users/scarcrux/Library/Application Support/commandem/orchestration/evidence/codex-project-dashboard-20261102/final-push-prep-r2/FINAL.json 2ef1449f30270e32bd0279d540faf99734558eb9672fa38f89449866fd57c34d, tested=pushed=freshremoteQ, SAME actual-push review fb4ba2bd6a97be80aeabc491a4077cf67139f2e0111a1f0ffe46c32f66ebcfcf. No App/relaunch/phase2Overview/provider/liveness/capacity/ownerUX claim. t-89327f85 DONE; t-dd2abaf3 remains OPEN."
+    at = "2026-11-03T08:34:26Z"
+  [[mission.task]]
+    id = "t-96b86456"
+    title = "Preserve exact UTF-8 project arguments at the macOS process boundary"
+
+  [[mission.comment]]
+    text = "Trigger: Phase 2 Overview requires exact project identity at its fixed CLI receiving boundary.\n\nEvidence: the original Unicode Host sample failed before the expected first-A record; cleanup remained UNKNOWN. A separate opposed Process sample kept NFC bytes through native input, arguments assignment and getter, while the actual receiver observed NFD; direct receiver controls preserved NFC and NFD, and NFD stayed stable. This convicts the measured post-getter launch boundary, not a unique internal function, all Unicode, or the exact original Host event, whose records did not independently capture OS argv. The SDK documents a fileSystemRepresentation conversion but does not promise a particular normalization form.\n\nDisposition: coordinator RECORD_LIMITATION is approved. Keep the shared Foundation receiving implementation and every strict returned-project/request/cache/generation/stale-publication fence. Do not introduce a shim, shell/rawspawn bypass, project renaming recommendation, quarantine or assertion waiver. Original Host failure and unresolved cleanup remain. No owner leak or cross-project cache disclosure is convicted.\n\nSeparate controls: existing injected controller and loader byte-fence tests retain their canonical-equivalence opponents and exact healthy cases. Separately proposed ASCII mounted receiving/visibility controls measure the real receiving route and Root callback lifecycle without certifying Unicode argv preservation. They are not claimed PASS by this draft. Track remaining exact-Unicode capture support and any future mechanism change in its own reviewed, preregistered unit; preserve caps, deadlines, cancellation and owned physical closure before acceptance.\n\nEvidence: see the relative, hash-bound refs alongside this draft. Task ID and actual comment timestamp remain unallocated for root's normal roadmap verbs after source adoption. No task or Mission was created or changed here."
+    at = "2026-11-03T08:52:10Z"
 # <<< commandem roadmap <<<
