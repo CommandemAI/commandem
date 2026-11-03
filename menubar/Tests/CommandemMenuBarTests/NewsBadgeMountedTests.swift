@@ -64,12 +64,19 @@ final class NewsBadgeMountedTests: XCTestCase {
         [root] + root.subviews.flatMap(views)
     }
 
+    // Product tab ordinals follow the enum used by the actual native picker.
+    private func index(of tab: RoadmapTab) -> Int {
+        RoadmapTab.allCases.firstIndex(of: tab)!
+    }
+
     private func picker(_ mount: Mount) throws -> NSSegmentedControl {
-        let candidates = views(mount.host).compactMap { $0 as? NSSegmentedControl }.filter {
-            !$0.isHiddenOrHasHiddenAncestor && $0.segmentCount == 3
-                && $0.label(forSegment: 0) == "Missions"
-                && $0.label(forSegment: 1) == "Campaigns"
-                && ($0.label(forSegment: 2)?.hasPrefix("News") ?? false)
+        let tabs = RoadmapTab.allCases
+        let candidates = views(mount.host).compactMap { $0 as? NSSegmentedControl }.filter { control in
+            !control.isHiddenOrHasHiddenAncestor && control.segmentCount == tabs.count
+                && tabs.enumerated().allSatisfy { index, tab in
+                    tab == .news ? (control.label(forSegment: index)?.hasPrefix(tab.label) ?? false)
+                        : control.label(forSegment: index) == tab.label
+                }
         }
         try require(candidates.count == 1, "one actual visible Roadmap native Picker required")
         let control = candidates[0]
@@ -82,7 +89,7 @@ final class NewsBadgeMountedTests: XCTestCase {
     }
 
     private func newsRectangle(_ control: NSSegmentedControl, mount: Mount) throws -> NSRect {
-        let label = control.label(forSegment: 2)
+        let label = control.label(forSegment: index(of: .news))
         var queue: [Any] = control.accessibilityChildren() ?? []
         var seen = Set<ObjectIdentifier>()
         var frames: [NSRect] = []
@@ -244,7 +251,7 @@ final class NewsBadgeMountedTests: XCTestCase {
             visited += 1
             let role = ax.accessibilityRole()?.rawValue ?? ""
             if role == NSAccessibility.Role.radioButton.rawValue,
-               ax.accessibilityLabel() == control.label(forSegment: 2) {
+               ax.accessibilityLabel() == control.label(forSegment: index(of: .news)) {
                 normal.append((ax.accessibilityLabel() ?? "", (ax.accessibilityValue() as? NSNumber)?.intValue, role))
             }
             if role == NSAccessibility.Role.staticText.rawValue {
@@ -259,21 +266,21 @@ final class NewsBadgeMountedTests: XCTestCase {
 
     private func localSelectionChecks(_ mount: Mount, defaults: UserDefaults, project: String) throws {
         var control = try picker(mount)
-        control.selectedSegment = 1
+        control.selectedSegment = index(of: .campaigns)
         try require(control.sendAction(control.action, to: control.target), "native selection target/action refused")
         mount.settle()
         control = try picker(mount)
-        try require(control.selectedSegment == 1, "Campaigns native selection did not persist")
+        try require(control.selectedSegment == index(of: .campaigns), "Campaigns native selection did not persist")
         let stored = defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
         try require(RoadmapTabPrefs.parse(stored)[project] == .campaigns,
                     "native action did not write the existing saved-choice map")
         // Explicit native target/action compatibility. The offscreen synthetic
         // key probe did not establish keyboard handling; physical keys remain UNVERIFIED.
-        control.selectedSegment = 2
+        control.selectedSegment = index(of: .news)
         try require(control.sendAction(control.action, to: control.target), "native News target/action refused")
         mount.settle()
         let selected = try picker(mount)
-        try require(selected.selectedSegment == 2, "native News action did not persist selection")
+        try require(selected.selectedSegment == index(of: .news), "native News action did not persist selection")
         let after = defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
         try require(RoadmapTabPrefs.parse(after)[project] == .news,
                     "native News action did not use the existing saved-choice path")
@@ -319,9 +326,9 @@ final class NewsBadgeMountedTests: XCTestCase {
                     }
                     let control = try picker(mount)
                     try requireAppearance(mount, control: control)
-                    let label = control.label(forSegment: 2) ?? ""
+                    let label = control.label(forSegment: index(of: .news)) ?? ""
                     try require(label == "News" || label == "News \(count)", "unexpected actual News native label")
-                    try require(control.selectedSegment == 0, "synthetic fixture must start on Missions")
+                    try require(control.selectedSegment == index(of: .missions), "synthetic fixture must start on Missions")
                     try require(ProjectNewsLastRead.get(project) == nil, "render alone marked News viewed")
                     let segment = try newsRectangle(control, mount: mount)
                     let ax = try newsAccessibility(control, mount: mount)
@@ -358,7 +365,7 @@ final class NewsBadgeMountedTests: XCTestCase {
             if value.pixels.red > 8 {
                 XCTAssertEqual(value.label, "News", "The badge replaces the inline numeric suffix")
                 XCTAssertEqual(value.ax.label, "News")
-                XCTAssertEqual(value.ax.value, value.selected == 2 ? 1 : 0, "Native radio selected value stays numeric")
+                XCTAssertEqual(value.ax.value, value.selected == index(of: .news) ? 1 : 0, "Native radio selected value stays numeric")
                 XCTAssertEqual(value.ax.badges.count, 1, "Exactly one native staticText badge is exposed")
                 if value.ax.badges.count == 1 {
                     let badge = value.ax.badges[0]
