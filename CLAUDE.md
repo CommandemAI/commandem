@@ -1644,7 +1644,21 @@ section above or in `commandem <verb> -h`.
   with health's `claudemd_brief` check so the two never drift; `onboard`
   configure the standard directive MODULES (privacy/secrets/finish/commit
   -- opt-in, parameterized fleet rules brief renders above your
-  directives.md prose; `--enable/--disable/--set/--preview`); `persona`
+  directives.md prose; `--enable/--disable/--set/--preview`). BUNDLED
+  WORKFLOW MODULES (`internal/brief/modules_extra.go`, product-owned text
+  that updates with the app, ids usable with `--enable/--disable`): ON for
+  a fresh install -- `ask-options` (```options / ```options-multi chips),
+  `workbench`, `roadmap`, `board` (scope board posts), `no-publish`,
+  `background-wait`, `rename-folder`; OFF by default -- `causal`,
+  `validate-sample`, `lanes` (includes the plain-language operator-note
+  bullet). EXISTING INSTALLS: a saved `directives-config.toml` that does
+  not mention a bundled module leaves it OFF (upgrading never silently
+  rewrites every project's CLAUDE.md); `onboard --enable <id>` opts in and
+  saves every key. DUPLICATES: a bundled module whose `## ` heading
+  (case/space-insensitive, fenced code ignored) already exists in
+  directives.md is skipped, and `brief` and `onboard --preview` print a
+  `module "<id>" skipped` note. Personas bundle only the original four
+  modules and leave bundled ones alone; `persona`
   SECURITY PERSONAS -- named postures bundling the directive modules + the
   policy floor + the autonomy tier into one "security level" (built-ins:
   regulated/FL, balanced, oss, solo; `ls`/`show <name>`/`apply <name>`
