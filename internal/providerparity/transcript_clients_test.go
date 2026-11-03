@@ -297,3 +297,44 @@ func TestTranscriptCoverageDoesNotChangeLegacyContract(t *testing.T) {
 		}
 	}
 }
+
+// TestTranscriptDesignDocTableMatchesCoverageMatrix keeps the written
+// agent-by-client declaration honest: the table in the design note must agree
+// cell for cell with ResolveTranscriptClientCoverage, so a promotion (or a
+// stale unknown) cannot exist in only one place. Antigravity and Grok must
+// read U everywhere a step renderer exists.
+func TestTranscriptDesignDocTableMatchesCoverageMatrix(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "design-mobile-transcript-grouping.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients := []TranscriptClient{TranscriptMacOS, TranscriptIOS, TranscriptWeb, TranscriptWindowsPreview, TranscriptAndroid, TranscriptSessionsCLI, TranscriptTUI}
+	names := map[string]string{"Claude": "claude", "Codex": "codex", "Gemini": "gemini", "Local": "local", "Antigravity": "antigravity", "Grok": "grok"}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		if len(cells) != len(clients)+1 {
+			continue
+		}
+		agent, ok := names[strings.TrimSpace(cells[0])]
+		if !ok {
+			continue
+		}
+		seen[agent] = true
+		for i, client := range clients {
+			entry, err := ResolveTranscriptClientCoverage(TranscriptCondensing, agent, client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[TranscriptCoverageStatus]string{
+				TranscriptFixtureDeclared: "D", TranscriptCoverageUnknown: "U", TranscriptNotApplicable: "N/A",
+			}[entry.Status]
+			if got := strings.TrimSpace(cells[i+1]); got != want {
+				t.Errorf("doc table %s/%s = %q, matrix says %q", agent, client, got, want)
+			}
+		}
+	}
+	if len(seen) != len(names) {
+		t.Fatalf("doc table rows found for %v, want all six agents", seen)
+	}
+}
