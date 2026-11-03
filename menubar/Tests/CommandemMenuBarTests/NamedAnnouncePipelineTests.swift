@@ -157,7 +157,7 @@ final class NamedAnnouncePipelineTests: XCTestCase {
             guard let data = try? Data(contentsOf: recordURL),
                   let terminal = try? JSONDecoder().decode(NamedAnnounceRecord.self, from: data)
             else { return false }
-            return terminal.outcome == .delivered && terminal.recipient_address == targetAddress
+            return terminal.outcome == .uncertain && terminal.recipient_address == targetAddress
                 && terminal.message == nil && terminal.options == nil
         }, object: nil)
         await AnnounceWatch.tick()
@@ -172,8 +172,19 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         XCTAssertEqual(lines.count, 1)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: received) as? [String: Any])
         XCTAssertEqual(payload["text"] as? String, "⟳ commandem automatic v1: operator_note\n\n" + expected)
-        XCTAssertNil(payload["type"])
-        let terminalBytes = try Data(contentsOf: recordURL)
+        // The target is mid-turn, so the note is a steer and the durable record
+        // stays claimed (uncertain) until the provider accepts it into the turn.
+        XCTAssertEqual(payload["type"] as? String, "steer")
+        let steerID = try XCTUnwrap(payload["id"] as? String)
+        var terminalBytes = try Data(contentsOf: recordURL)
+        XCTAssertEqual(try JSONDecoder().decode(NamedAnnounceRecord.self, from: terminalBytes).outcome, .uncertain)
+        target.handle(Data(#"{"event":"accepted_mid_turn","user_message_id":"\#(steerID)"}"#.utf8))
+        let confirmed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (try? JSONDecoder().decode(NamedAnnounceRecord.self,
+                from: Data(contentsOf: recordURL)))?.outcome == .delivered
+        }, object: nil)
+        await fulfillment(of: [confirmed], timeout: 3)
+        terminalBytes = try Data(contentsOf: recordURL)
         let terminal = try JSONDecoder().decode(NamedAnnounceRecord.self, from: terminalBytes)
         XCTAssertEqual(terminal.outcome, .delivered)
         XCTAssertEqual(terminal.recipient_address, targetAddress)

@@ -84,6 +84,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	}
 	to, from = normalizeAnnounceAddress(to), normalizeAnnounceAddress(from)
 	fromProject := ""
+	fromName := ""
 	if inferredSender {
 		address := normalizeAnnounceAddress(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 		if address != "" {
@@ -101,10 +102,15 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			// project's main chat, not a workbench lane that may not even
 			// be live by the time someone replies.
 			fromProject, _ = normalizeWorkbenchSender(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PROJECT")))
+			// The sender tab's permanent @name (announce name ls), resolved
+			// here so the app only renders it. COMMANDEM_CHAT_PREFERENCE_KEY
+			// is exported by the app at proxy spawn; an older app omits it and
+			// the note keeps naming the exact address.
+			fromName = announce.NameForPreferenceKey(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY")))
 		}
 	}
 	if strings.HasPrefix(to, "@") {
-		return cmdAnnounceNamed(cmd, args, to, from, fromProject)
+		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName)
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
@@ -208,6 +214,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			To:          to,
 			From:        from,
 			FromProject: fromProject,
+			FromName:    fromName,
 			Options:     options,
 		}
 		if err := announce.Write(rec); err != nil {

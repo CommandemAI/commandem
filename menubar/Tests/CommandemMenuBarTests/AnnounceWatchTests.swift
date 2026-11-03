@@ -261,6 +261,33 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertTrue(text.contains("commandem announce --to claude --draft --yes -- Commandem"), text)
     }
 
+    // Item 2 (2026-11-03): instance addresses change on every relaunch, so a
+    // sender tab with a permanent @name is shown by that name and replied to
+    // through the named mailbox; the exact address stays in the hint tail.
+    func testComposedNoteShowsPermanentSenderNameInHeaderAndReplyHint() {
+        let address = "claude@11111111-1111-4111-8111-111111111111"
+        let rec = AnnounceRecord(id: "n", project: "Commandem", message: "status?",
+                                 draft: nil, created_at: nil, to: "codex", from: address,
+                                 from_project: "Commandem", from_name: "commandem-side")
+        let text = AnnounceWatch.composed(rec)
+        XCTAssertTrue(text.hasPrefix("[operator from @commandem-side] status?"), text)
+        XCTAssertTrue(text.contains("commandem announce --to @commandem-side --yes -- Commandem"), text)
+        XCTAssertFalse(text.contains("--to " + address), "the reply must not target a relaunch-fragile address")
+        XCTAssertTrue(text.contains(address), "the exact address stays available for diagnostics")
+    }
+
+    func testUnnamedSenderAndMalformedNameFallBackToTheExactAddress() {
+        let address = "claude@11111111-1111-4111-8111-111111111111"
+        for name in [nil, "", "Bad Name", "@x", "../etc"] as [String?] {
+            let rec = AnnounceRecord(id: "u", project: "Commandem", message: "status?",
+                                     draft: nil, created_at: nil, to: "codex", from: address,
+                                     from_name: name)
+            let text = AnnounceWatch.composed(rec)
+            XCTAssertTrue(text.hasPrefix("[operator from \(address)] status?"), text)
+            XCTAssertTrue(text.contains("--to " + address), text)
+        }
+    }
+
     func testUnaddressedNoteKeepsTheClassicMarker() {
         let rec = AnnounceRecord(id: "b", project: "P", message: "hold pushes",
                                  draft: nil, created_at: nil)

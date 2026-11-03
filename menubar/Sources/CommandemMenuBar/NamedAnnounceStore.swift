@@ -14,6 +14,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     var message: String?
     let from: String?
     let from_project: String?
+    // Sender tab's permanent @name (additive; stamped Go-side at stage time).
+    var from_name: String? = nil
     var options: [String]?
     let created_at: String
     let expires_at: String
@@ -58,7 +60,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
               let created = createdDate, let expiry = expiryDate,
               expiry.timeIntervalSince(created) == 7 * 24 * 60 * 60,
               from.map({ Self.lane($0, exact: false) }) ?? true,
-              from_project.map({ Self.text($0, max: 512) }) ?? true else { return false }
+              from_project.map({ Self.text($0, max: 512) }) ?? true,
+              from_name.map({ AnnounceWatch.permanentName($0) != nil }) ?? true else { return false }
         switch outcome {
         case .stored:
             guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -167,21 +170,39 @@ enum NamedAnnounceStore {
     // enqueue into a permanent capacity refusal. Stored records, including
     // those past TTL, are never deleted here: drain must clear their body and
     // record the actual expiry outcome first. No lock spans chat dispatch.
-    static func pruneHistory(directory: URL = dir,
+    //
+    // LOCK SCOPE (2026-11-03, evidence: `announce --to @name` refused with
+    // "named store is busy ... held the lock across ~122-127 attempts over
+    // 5.0s" three times under ordinary load while exact-address sends, which
+    // never touch this lock, succeeded). Mechanism: this ran twice per 3s
+    // drain tick on a background-QoS task and held `.mailbox.lck` for the
+    // WHOLE directory scan (open, size-check, decode and validate up to 1024
+    // records) even when nothing needed removing, which is almost always. A
+    // CPU-starved background holder keeps the flock while descheduled, so the
+    // CLI's bounded wait expired. Fix: do the scan unlocked and take the lock
+    // only to delete the (usually zero, never many) records past the
+    // retention cap, re-reading each one under the lock first. Terminal
+    // records are immutable, so the unlocked scan cannot pick a record that
+    // later changes; a record that raced away is simply skipped next tick.
+    static func pruneHistory(directory: URL = dir, alwaysLock: Bool = false,
                              lockObservations: MailboxLockObservation.Recorder = .process,
                        lockSystemCalls: LockSystemCalls = .system) throws {
         let descriptor = try openDirectory(directory)
         defer { Darwin.close(descriptor) }
-        let lock = try exclusiveLock(directory: descriptor, operation: .pruneHistory, recorder: lockObservations,
-                                     systemCalls: lockSystemCalls)
-        defer { lock.release() }
         let terminal = try readRecords(in: descriptor).filter { $0.outcome != .stored }.sorted {
             let left = $0.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
             let right = $1.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
             return left == right ? $0.id > $1.id : left > right
         }
+        let excess = Array(terminal.dropFirst(maxHistory))
+        // `alwaysLock` is a test seam: lock-contention controls need the lock
+        // path exercised even on a directory with nothing to remove.
+        guard !excess.isEmpty || alwaysLock else { return }
+        let lock = try exclusiveLock(directory: descriptor, operation: .pruneHistory, recorder: lockObservations,
+                                     systemCalls: lockSystemCalls)
+        defer { lock.release() }
         var removed = false
-        for record in terminal.dropFirst(maxHistory) {
+        for record in excess {
             // ID/filename/body/state were validated by the bounded reader.
             // Re-read under the shared CLI/native lock immediately before
             // deletion so a cooperative writer cannot turn it into pending.

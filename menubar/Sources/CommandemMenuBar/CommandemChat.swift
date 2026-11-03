@@ -2345,6 +2345,13 @@ final class CommandemChat {
         let laneAddress = agent + "@" + announceLaneID
         env["COMMANDEM_CHAT_ADDRESS"] = laneAddress
         env["COMMANDEM_CHAT_PROJECT"] = project
+        // The tab's durable identity, so `commandem announce` can stamp the
+        // sender's permanent @name (announce name ls) into the note it stages.
+        if registryPreferenceKey.isEmpty {
+            env.removeValue(forKey: "COMMANDEM_CHAT_PREFERENCE_KEY")
+        } else {
+            env["COMMANDEM_CHAT_PREFERENCE_KEY"] = registryPreferenceKey
+        }
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
@@ -3715,6 +3722,23 @@ final class CommandemChat {
     // it uncertain. Policy/approval decisions remain with the proxy.
     @ObservationIgnored private var namedAnnounceReadyGeneration: Int?
 
+    /// Provider confirmations for operator notes written to a lane that was
+    /// mid-turn, keyed by the exact bubble id the proxy echoes back. Resolved
+    /// true by `accepted_mid_turn` (the text is in the running turn) and false
+    /// by `steer_queued` / `steer_failed` (not in this turn).
+    @ObservationIgnored private var providerConfirmations: [UUID: @MainActor @Sendable (Bool) -> Void] = [:]
+
+    /// Whether a note written to this lane right now is known to reach the
+    /// provider's input at write time. An idle lane starts the turn; a claude
+    /// proxy takes mid-turn stdin into the running turn. Anything else that is
+    /// busy (Codex steer or its next-turn queue) needs the proxy's
+    /// acknowledgement.
+    var operatorNoteConfirmsAtWrite: Bool { !busy || capabilityProvider == "claude" }
+
+    func resolveProviderConfirmation(_ id: UUID, _ confirmed: Bool) {
+        if let callback = providerConfirmations.removeValue(forKey: id) { callback(confirmed) }
+    }
+
     var canAcceptNamedAnnounce: Bool {
         connected && !loading && namedAnnounceReadyGeneration == generation
             && process?.isRunning == true && stdin != nil
@@ -3728,7 +3752,14 @@ final class CommandemChat {
                            completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         guard canAcceptNamedAnnounce else { completion(false); return }
         beginTurnEvidence(auto: false, automaticReason: automaticReason)
-        send(text, wire: text, tierRouted: true, automaticReason: automaticReason, transportReceipt: completion)
+        // 2026-11-03: this used to pass `wire: text`, which disabled Codex
+        // steering, so a note to a lane mid-turn went out as a plain line. The
+        // proxy keeps a plain line for the NEXT turn and (FIFO) holds every
+        // later steer behind it, so on a multi-hour turn the body never
+        // reached the model while the receipt said delivered. A busy
+        // steering-capable lane now takes it as a steer, and the receipt
+        // (completion) fires only when the provider confirms.
+        send(text, tierRouted: true, automaticReason: automaticReason, transportReceipt: completion)
     }
 
     /// Retire our exited proxy before an explicit queued request starts another.
@@ -3933,19 +3964,31 @@ final class CommandemChat {
         let fh = stdin  // strong capture keeps the handle alive for the write
         let bridgeWriteProbe = matrixBridgeWriteProbe
         writeScheduled = true
+        // A mid-turn Codex steer is confirmed by the proxy's accepted_mid_turn
+        // for this exact bubble, not by the pipe write. Register before the
+        // write so a fast acknowledgement cannot beat the registration. Any
+        // other busy non-claude send waits in the proxy's next-turn queue and
+        // is NOT confirmed (its receipt stays false); an idle or claude lane
+        // starts or joins the turn at write time.
+        let steered = payload["type"] as? String == "steer"
+        let confirmation = transportReceipt
+        let confirmsAtWrite = !steered && (!wasBusy || capabilityProvider == "claude")
+        if steered, let confirmation { providerConfirmations[bubble.id] = confirmation }
+        let bubbleID = bubble.id
         stdinQueue.async {
             bridgeWriteProbe?("write_attempted")
             do {
                 try fh.write(contentsOf: data)
                 bridgeWriteProbe?("write_succeeded")
                 Task { @MainActor [weak self] in
-                    transportReceipt?(true)
+                    if !steered { confirmation?(confirmsAtWrite) }
                     self?.finishMatrixBridgeWrite(
                         bubble.id, writtenAt: Date(), generation: writeGeneration)
                 }
             } catch {
                 Task { @MainActor [weak self] in
-                    transportReceipt?(false)
+                    if steered { self?.providerConfirmations.removeValue(forKey: bubbleID) }
+                    confirmation?(false)
                     self?.lastError = "send failed: \(error.localizedDescription)"
                     self?.busy = false
                     self?.resetMatrixBridgeWrite(bubble.id, generation: writeGeneration)
@@ -5100,6 +5143,7 @@ final class CommandemChat {
         if let i = index {
             messages[i].queued = false
             messages[i].steering = true
+            resolveProviderConfirmation(messages[i].id, true)
         }
     }
 
@@ -5111,6 +5155,7 @@ final class CommandemChat {
         // that queue auto-drains on ready/quota release and could send twice.
         messages[index].queued = false
         messages[index].steering = false
+        resolveProviderConfirmation(id, false)
         noteHeld(id)
         let reason = explanation ?? "Steering delivery is unknown. Check the reply before resending this correction."
         notice = reason
@@ -5991,6 +6036,12 @@ final class CommandemChat {
             // positional. An old proxy never emits Codex acceptance, so
             // that bubble retains its queued treatment.
             markDeliveredMidTurn(messageID: ev.userMessageID)
+        case "steer_queued":
+            // The provider declined to take this correction into the running
+            // turn; the proxy keeps it for the NEXT turn. Not delivered yet.
+            if let raw = ev.userMessageID, let id = UUID(uuidString: raw) {
+                resolveProviderConfirmation(id, false)
+            }
         case "steer_failed":
             holdUnconfirmedSteering(messageID: ev.userMessageID, explanation: ev.message)
         case "sidecar_start":

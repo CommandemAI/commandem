@@ -49,7 +49,7 @@ func TestMain(m *testing.M) {
 	// outright with "go: executable file not found in $PATH" if this guard
 	// did not also cover it -- confirmed RED before adding
 	// COMMANDEM_E2E_GROK_FIXTURE here).
-	if os.Getenv("COMMANDEM_E2E_STEERING_PROVIDER") == "1" || os.Getenv("COMMANDEM_E2E_GROK_FIXTURE") == "1" {
+	if os.Getenv("COMMANDEM_E2E_STEERING_PROVIDER") == "1" || os.Getenv("COMMANDEM_E2E_NOTE_PROVIDER") == "1" || os.Getenv("COMMANDEM_E2E_GROK_FIXTURE") == "1" {
 		os.Exit(m.Run())
 	}
 	// Scrub GIT_* from the test process before anything runs. pre-commit
