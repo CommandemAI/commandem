@@ -26070,4 +26070,11 @@ done = true
   status = "next"
   note = "Trigger: notes shown delivered never reached Codex model input; named store busy refusals. Evidence: lane rollout has notes until first @name note (plain next-turn line) 20:01Z then none; proxy FIFO holds later steers behind a plain line; prune held .mailbox.lck across a full scan (29.9s vs 4.9ms in test). Fix: busy steer-capable lane takes named mail as steer, receipt on accepted_mid_turn; prune scans unlocked; sender @name stamped Go-side. Open: DEFAULT delivery labels, legacy post-selection tracing, claude e2e control."
   issue = 0
+
+[[mission]]
+  id = "m-5736adda"
+  title = "Swarm agent teams: per-worker Agent Builder definitions (design)"
+  status = "next"
+  note = "Design doc docs/design-swarm-agent-teams.md (2026-11-03). Trigger: owner queued 'swarm templates assign Agent Builder definitions per worker'. Evidence: no dispatch path reads a definition (grep internal/agentdef consumers), template worker rows carry only role/agent/model/effort/account/verify. Plan: 11 small units, red-first. Open: 8 owner decisions in section 12. Unverified: real claude flag composition, antigravity/local floors."
+  issue = 0
 # <<< commandem roadmap <<<
