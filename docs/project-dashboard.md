@@ -31,3 +31,7 @@ The native Overview will use one selectable document with bounded sections for N
 Overview reuses the existing stream for coalesced refreshes rather than introducing a polling loop per section. Hidden views release their subscription. Unresolved or unauthorized lane actions explain why they are unavailable; they do not route to another lane or send to a whole project.
 
 The already-shipped style-only News badge retains its existing timestamp-based seen behavior. This model does not claim the stronger published-and-exposed seen semantics from the design.
+
+## Needs you and task titles (Overview polish)
+
+Needs you is read from stored evidence only: pending approvals with a live owner (read without pruning), plus this project's plans awaiting approval, failed runs in the last 48 hours and finished runs holding a branch to merge. Unreadable approvals or runs make the section unavailable and name which one; they never read as clear. A clear result still says that pull-request reviews, reminders and roadmap-sync conflicts are checked in Inbox, because this read does not cover them. Task previews skip a leading ENVIRONMENT-style preamble (the first line starting with TASK, GOAL or OBJECTIVE after it), are redacted by the shared secret masker, and stay bounded; the byte count still names the whole stored text.

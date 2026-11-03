@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -28,6 +29,15 @@ type Paths struct {
 	Lanes    string
 	Runs     string
 	Receipts string
+}
+
+// approvalsDir is the support dir's approvals/ sibling of the snapshot file
+// (every Paths member lives in one support dir); read, never pruned.
+func (p Paths) approvalsDir() string {
+	if p.Snapshot == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(p.Snapshot), "approvals")
 }
 
 func InspectionPaths() Paths {
@@ -117,6 +127,15 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 			in.RunSource = unavailable("Saved run count exceeds 8192; no partial run projection returned.")
 		} else {
 			in.Runs = stored.Runs
+		}
+	}
+	in.ApprovalSource = Source{Status: "unavailable", Reason: "Approvals directory unavailable."}
+	if dir := paths.approvalsDir(); dir != "" {
+		if entries, err := approvals.ListReadOnly(dir); err != nil {
+			in.ApprovalSource = Source{Status: "invalid", Reason: "Saved approvals cannot be read."}
+		} else {
+			in.Approvals = entries
+			in.ApprovalSource = Source{Status: "available", Reason: "Pending approvals with a live owner; nothing pruned."}
 		}
 	}
 	data, s := readBounded(paths.Receipts)

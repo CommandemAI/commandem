@@ -5,15 +5,19 @@ package projectdashboard
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/secrets"
 )
 
 type Source struct {
@@ -25,6 +29,16 @@ type Section[T any] struct {
 	Source
 	Rows    []T  `json:"rows"`
 	HasMore bool `json:"has_more"`
+}
+
+// NeedsItem is one thing waiting on the owner, from stored evidence only.
+// Kinds mirror the Inbox vocabulary (approval, plan, run, blocked, killed).
+type NeedsItem struct {
+	Kind    string     `json:"kind"`
+	Title   string     `json:"title"`
+	Detail  string     `json:"detail,omitempty"`
+	Ref     string     `json:"ref"`
+	Created *time.Time `json:"created,omitempty"`
 }
 type Identity struct {
 	Name       string `json:"name"`
@@ -92,7 +106,7 @@ type Dashboard struct {
 	AccountSlots  Slots                   `json:"account_slots"`
 	Missions      Section[Mission]        `json:"missions"`
 	News          Section[activity.Event] `json:"news"`
-	NeedsYou      Section[struct{}]       `json:"needs_you"`
+	NeedsYou      Section[NeedsItem]      `json:"needs_you"`
 	Health        Health                  `json:"health"`
 	Usage         Section[struct{}]       `json:"usage"`
 	Limits        []string                `json:"limits"`
@@ -115,6 +129,10 @@ type Inputs struct {
 	SnapshotSource Source
 	News           []activity.Event
 	NewsSource     Source
+	// Approvals are the project's pending interactive tool approvals as read
+	// without pruning (approvals.ListReadOnly). Needs-you joins them with runs.
+	Approvals      []contract.ApprovalEntry
+	ApprovalSource Source
 }
 
 func text(s string) *string {
@@ -129,18 +147,59 @@ func text(s string) *string {
 // remain exact, and the original source stores are never modified.
 const TaskPreviewByteLimit = 256
 
-// displayTaskPreview returns a UTF-8-safe stored-text prefix with an explicit
-// original byte count. It does not infer a title, current phase, or completion.
-// The marker is part of the display value and must remain visible in clients.
-func displayTaskPreview(s string) string {
-	if len(s) <= TaskPreviewByteLimit {
+var (
+	preambleHead = regexp.MustCompile(`(?i)^\s*(environment|preamble|setup|rules)\b`)
+	taskMarker   = regexp.MustCompile(`(?mi)^(task|goal|objective|your task)\b[^\n:]{0,48}:`)
+)
+
+// taskBody skips a leading agent-prompt preamble (an "ENVIRONMENT ..." rules
+// block) so the title is the real task. The marker is a line that starts with
+// TASK/GOAL/OBJECTIVE (optionally with an id, e.g. "TASK WIN-1:") after the
+// preamble header; with no such line the stored text is returned unchanged.
+func taskBody(s string) string {
+	if !preambleHead.MatchString(s) {
 		return s
 	}
-	cut := TaskPreviewByteLimit
-	for cut > 0 && !utf8.ValidString(s[:cut]) {
+	first := strings.IndexByte(s, '\n')
+	if first < 0 {
+		return s
+	}
+	loc := taskMarker.FindStringIndex(s[first+1:])
+	if loc == nil {
+		return s
+	}
+	return s[first+1+loc[0]:]
+}
+
+// redactBound caps text handed to the redactor so a huge task cannot make the
+// regexp pass expensive, cutting on a rune boundary.
+func redactBound(s string) string {
+	const max = 4096
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return fmt.Sprintf("%s … [preview; %d UTF-8 bytes total]", s[:cut], len(s))
+	return s[:cut]
+}
+
+// displayTaskPreview returns a UTF-8-safe, redacted stored-text prefix with an
+// explicit original byte count. A leading ENVIRONMENT-style preamble is
+// skipped so the visible task is the real one; the count still names the whole
+// stored text. It does not infer a title, current phase, or completion.
+// The marker is part of the display value and must remain visible in clients.
+func displayTaskPreview(s string) string {
+	body := secrets.Apply(redactBound(taskBody(s)))
+	if len(body) <= TaskPreviewByteLimit {
+		return body
+	}
+	cut := TaskPreviewByteLimit
+	for cut > 0 && !utf8.ValidString(body[:cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s … [preview; %d UTF-8 bytes total]", body[:cut], len(s))
 }
 
 func unavailable(reason string) Source { return Source{Status: "unavailable", Reason: reason} }
@@ -290,7 +349,7 @@ func Build(in Inputs) Dashboard {
 	}
 	sort.SliceStable(news, func(i, j int) bool { return news[i].TS.After(news[j].TS) })
 	d.News = section(in.NewsSource, news, 5)
-	d.NeedsYou = section[struct{}](unavailable("No safely bounded canonical project Inbox reader; open Inbox for authoritative review."), nil, 3)
+	d.NeedsYou = needsYou(in)
 	d.Usage = section[struct{}](unavailable("No account-bound saved usage evidence; no provider probe was made."), nil, 5)
 	d.Health = Health{Source: in.SnapshotSource}
 	if available(in.SnapshotSource) && in.Snapshot != nil && in.Snapshot.Name == in.Identity.Name && in.Snapshot.WorkingDir == in.Identity.WorkingDir {
@@ -355,4 +414,78 @@ func Encode(d Dashboard) ([]byte, error) {
 		return nil, fmt.Errorf("dashboard exceeds the 512 KiB encoded response budget")
 	}
 	return append(b, '\n'), nil
+}
+
+// needsYouWindow matches `commandem inbox`'s default 48h look-back for
+// finished/failed runs.
+const needsYouWindow = 48 * time.Hour
+
+func needsYou(in Inputs) Section[NeedsItem] {
+	const cover = " Pull-request reviews, reminders and roadmap-sync conflicts are checked in Inbox."
+	var down []string
+	if !available(in.ApprovalSource) {
+		down = append(down, "approvals")
+	}
+	if !available(in.RunSource) {
+		down = append(down, "runs")
+	}
+	if len(down) > 0 {
+		return section[NeedsItem](unavailable("Could not read saved "+strings.Join(down, " and ")+"; this is not an all-clear. Open Inbox to check."), nil, 3)
+	}
+	cutoff := in.Now.Add(-needsYouWindow)
+	var items []NeedsItem
+	for _, e := range in.Approvals {
+		if e.Project != in.Identity.Name {
+			continue
+		}
+		title := e.Tool
+		if p := strings.TrimSpace(e.Preview); p != "" {
+			title += ": " + displayTaskPreview(p)
+		}
+		c := e.CreatedAt
+		items = append(items, NeedsItem{Kind: "approval", Title: title, Ref: e.ID, Created: timePtr(c)})
+	}
+	for _, r := range in.Runs {
+		if r.Project != in.Identity.Name {
+			continue
+		}
+		recent := r.EndedAt.IsZero() || !r.EndedAt.Before(cutoff)
+		switch {
+		case r.Phase == agents.AwaitingApproval:
+			items = append(items, NeedsItem{Kind: "plan", Title: displayTaskPreview(r.Task), Detail: "plan awaiting your approval", Ref: r.RunID, Created: timePtr(r.EnqueuedAt)})
+		case r.Phase == agents.Failed && recent:
+			items = append(items, NeedsItem{Kind: "run", Title: displayTaskPreview(r.Task), Detail: "failed: " + displayTaskPreview(r.Err), Ref: r.RunID, Created: timePtr(r.EndedAt)})
+		case r.Phase == agents.Done && r.WorktreeBranch != "" && recent:
+			items = append(items, NeedsItem{Kind: "run", Title: displayTaskPreview(r.Task), Detail: "branch " + r.WorktreeBranch + " is ready to merge", Ref: r.RunID, Created: timePtr(r.EndedAt)})
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		rank := func(k string) int {
+			switch k {
+			case "approval":
+				return 0
+			case "plan":
+				return 1
+			}
+			return 2
+		}
+		if rank(items[i].Kind) != rank(items[j].Kind) {
+			return rank(items[i].Kind) < rank(items[j].Kind)
+		}
+		a, b := items[i].Created, items[j].Created
+		return a != nil && b != nil && a.After(*b)
+	})
+	src := Source{Status: "available", AsOf: in.RunSource.AsOf}
+	if len(items) == 0 {
+		src.Reason = "Nothing is waiting on you from approvals, plans or runs." + cover
+	} else {
+		src.Reason = "Saved approvals, plans and runs that need you." + cover
+	}
+	return section(src, items, 3)
+}
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
