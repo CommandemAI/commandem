@@ -57,6 +57,12 @@ final class SnapshotTests: XCTestCase {
         // individually (see the comment in Snapshot.swift).
         var expected = [
             "23g-operation-plan-preview.png",
+            "21-dashboard-region-no-manifest-wide-light.png",
+            "21-dashboard-region-no-manifest-narrow-dark.png",
+            "21-dashboard-region-unknown-wide-dark.png",
+            "21-dashboard-region-unknown-narrow-light.png",
+            "21-dashboard-region-stale-wide-light.png",
+            "21-dashboard-region-stale-narrow-dark.png",
             "resizable-roadmap-full-700.png",
             "resizable-roadmap-full-1100.png",
             "resizable-roadmap-glance-700.png",

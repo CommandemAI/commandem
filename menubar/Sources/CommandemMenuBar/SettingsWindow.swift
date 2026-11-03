@@ -327,7 +327,7 @@ struct SettingsWindowView: View {
     // The per-project Roadmap pane's Missions/Campaigns tab (owner,
     // 2026-10-29): a project with no remembered choice (RoadmapTabPrefs'
     // per-project map lives in RoadmapView, not here) falls back to this.
-    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.missions.rawValue
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.overview.rawValue
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
     // default: .env / dotfiles / ignored config visible). CommandemFiles +
     // SidebarFileBrowser read this same key.
