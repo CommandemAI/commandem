@@ -40,6 +40,10 @@ type UsageSignal struct {
 	Provenance string                 `json:"provenance"`
 	Bound      bool                   `json:"bound"`
 	Windows    map[string]UsageWindow `json:"windows"`
+	// NotApplicable names windows the producer has account-bound evidence
+	// the account does not have (agents.LoadWindowShape). Only such a window
+	// may be absent from Windows; otherwise absence is unknown.
+	NotApplicable []string `json:"not_applicable,omitempty"`
 }
 
 type NearDecision struct {
@@ -137,11 +141,21 @@ func crossedThreshold(thresholds map[string]int, signal UsageSignal, now time.Ti
 	return "", 0, false
 }
 
+func (s UsageSignal) notApplicable(window string) bool {
+	for _, w := range s.NotApplicable {
+		if w == window {
+			return true
+		}
+	}
+	return false
+}
+
 // destinationHasHeadroom evaluates the windows a destination actually
-// reports. The five_hour window is the one that may legitimately be absent
-// (a weekly-only plan has none): absent is neither 0%, 100% nor blocking.
-// Every other threshold window (seven_day) stays required, so a signal that
-// omits it is unknown and refused, as are stale or malformed (no live reset)
+// reports. A window may be absent ONLY when the signal carries account-bound
+// evidence that the account has no such window (NotApplicable, e.g. five_hour
+// on a weekly-only plan). Any other absence is a partial or failed signal:
+// unknown, refused. Absent is never 0% or 100%. Unevidenced windows stay
+// required, so a signal that omits one is unknown and refused, as are stale or malformed (no live reset)
 // windows and any reported window above the destination ceiling. At least one
 // window must be evaluated, so absence alone never implies capacity.
 func destinationHasHeadroom(rule Resolved, signal UsageSignal, now time.Time) bool {
@@ -149,7 +163,7 @@ func destinationHasHeadroom(rule Resolved, signal UsageSignal, now time.Time) bo
 	for _, window := range sortedThresholds(rule.Near.Thresholds) {
 		usage, ok := signal.Windows[window]
 		if !ok {
-			if window == string(FiveHour) {
+			if signal.notApplicable(window) {
 				continue
 			}
 			return false

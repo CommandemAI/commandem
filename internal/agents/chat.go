@@ -14,8 +14,6 @@ package agents
 // even for an embedded chat.
 
 import (
-	"math"
-
 	"bufio"
 	"bytes"
 	"context"
@@ -1559,10 +1557,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 				// commandem drives claude headlessly and the statusLine only
 				// fires in an interactive terminal (the harvest had gone ten
 				// days stale for exactly that reason).
-				UnifiedWindows map[string]struct {
-					Utilization float64 `json:"utilization"`
-					ResetsAt    int64   `json:"resetsAt"`
-				} `json:"unifiedWindows"`
+				UnifiedWindows map[string]UnifiedWindowWire `json:"unifiedWindows"`
 			} `json:"rate_limit_info"`
 		}
 		if json.Unmarshal(raw, &rl) != nil || rl.Info.Status == "" {
@@ -1577,14 +1572,12 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 		// opening an interactive claude. Best-effort: a write failure must
 		// never break a turn.
 		if len(rl.Info.UnifiedWindows) > 0 && account != "history-replay" {
-			w := make(map[string]RateWindowUsage, len(rl.Info.UnifiedWindows))
-			for k, v := range rl.Info.UnifiedWindows {
-				w[k] = RateWindowUsage{
-					UsedPercentage: int(math.Round(v.Utilization * 100)),
-					ResetsAt:       v.ResetsAt,
-				}
-			}
+			// A window without a utilization is dropped, not stored as 0%
+			// (ParseUnifiedWindows), and the same payload feeds the
+			// account-bound window-shape evidence (windowshape.go).
+			w, malformed := ParseUnifiedWindows(rl.Info.UnifiedWindows)
 			PersistRealUsageForAccount(w, account)
+			ObserveClaudeWindows(account, w, malformed, time.Now())
 		}
 		return []ChatEvent{{
 			Event: "ratelimit", Ts: ts,

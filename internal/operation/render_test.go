@@ -46,3 +46,17 @@ func TestRenderEmptyPlan(t *testing.T) {
 		t.Fatalf("Render() of an empty plan missing the empty-plan note:\n%s", out)
 	}
 }
+
+// RunsPerWindow is fed by --runs-per-week. It used to render as "x 5-hour
+// window(s)", a wrong unit that also names a window weekly-only plans lack.
+func TestRenderRunsPerWindowIsAWeeklyFigure(t *testing.T) {
+	a := Candidate{Project: "alpha", MissionRef: ref("alpha", "0000000a"), Title: "A", Tier: TierNow}
+	b := Candidate{Project: "beta", MissionRef: ref("beta", "0000000b"), Title: "B", Tier: TierNow}
+	out := Render(Plan(PlanInput{Name: "w", Week: "2026-W45", Candidates: []Candidate{a, b}, RunsPerWindow: 1, Now: t0}))
+	if !strings.Contains(out, "~2 week(s) (2 lane(s) / 1 per week") {
+		t.Fatalf("missing weekly estimate:\n%s", out)
+	}
+	if strings.Contains(out, "5-hour") {
+		t.Fatalf("estimate still names a 5-hour window:\n%s", out)
+	}
+}

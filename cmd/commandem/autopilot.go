@@ -467,7 +467,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// CLI failed to report (see quotaFromStall); let the wait path
 			// park it instead of failing the run.
 			if usage, capturedAt, ok := agents.LoadRealUsage(binding.Account); ok {
-				err = quotaFromStall(err, binding.Account, usage, capturedAt, time.Now())
+				err = quotaFromStall(err, binding.Account, usage, capturedAt, time.Now(), agents.LoadWindowShape(binding.Account, time.Now()))
 			}
 		}
 		return result, session, cost, err

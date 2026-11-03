@@ -21,7 +21,7 @@ import (
 // while that window reads >= 99% with a future reset is treated as the
 // exhaustion it almost certainly is; a stall at ordinary usage stays a
 // stall. Pure; unit-tested.
-func quotaFromStall(err error, account string, usage map[string]agents.RateWindowUsage, capturedAt, now time.Time) error {
+func quotaFromStall(err error, account string, usage map[string]agents.RateWindowUsage, capturedAt, now time.Time, shape agents.WindowShape) error {
 	if err == nil || !isStallKill(err) {
 		return err
 	}
@@ -31,14 +31,33 @@ func quotaFromStall(err error, account string, usage map[string]agents.RateWindo
 	if capturedAt.IsZero() || now.Sub(capturedAt) > maxUsageAge {
 		return err
 	}
-	w, ok := usage["five_hour"]
-	if !ok || w.UsedPercentage < 99 || w.ResetsAt <= now.Unix() {
+	// Any window the account actually has can be the one that hung the turn:
+	// five_hour on a plan that has it, seven_day on every plan. A cached window
+	// the shape evidence says the account does NOT have is a ghost and cannot
+	// vouch for anything. When two are exhausted the later reset is the one
+	// that must be waited out.
+	var bestKey string
+	var best agents.RateWindowUsage
+	for _, key := range []string{agents.WindowFiveHour, agents.WindowSevenDay} {
+		w, ok := usage[key]
+		if !ok || w.UsedPercentage < 99 || w.ResetsAt <= now.Unix() || shape.State(key) == agents.WindowNotApplicable {
+			continue
+		}
+		if bestKey == "" || w.ResetsAt > best.ResetsAt {
+			bestKey, best = key, w
+		}
+	}
+	if bestKey == "" {
 		return err
 	}
-	reset := time.Unix(w.ResetsAt, 0).UTC().Format(time.RFC3339)
+	reset := time.Unix(best.ResetsAt, 0).UTC().Format(time.RFC3339)
+	label := "session limit"
+	if bestKey == agents.WindowSevenDay {
+		label = "7-day usage limit"
+	}
 	return agents.ClassifyQuotaError("claude", account, fmt.Errorf(
-		"%v; session limit: the five_hour window is %d%% used; resets at %s",
-		err, w.UsedPercentage, reset))
+		"%v; %s: the %s window is %d%% used; resets at %s",
+		err, label, bestKey, best.UsedPercentage, reset))
 }
 
 // maxUsageAge bounds how old a usage reading may be to reclassify a stall.
