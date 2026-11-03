@@ -53,6 +53,9 @@ type Routing struct {
 	Effort  string `toml:"effort,omitempty" json:"effort,omitempty"`
 	Account string `toml:"account,omitempty" json:"account,omitempty"`
 	Loadout string `toml:"loadout,omitempty" json:"loadout,omitempty"`
+	// Definition is a default agent-definition reference for workers that set
+	// none. Raw string, grammar-checked locally; never resolved here (no I/O).
+	Definition string `toml:"definition,omitempty" json:"definition,omitempty"`
 }
 
 type Worker struct {
@@ -64,6 +67,9 @@ type Worker struct {
 	Effort  string `toml:"effort,omitempty" json:"effort,omitempty"`
 	Account string `toml:"account,omitempty" json:"account,omitempty"`
 	Verify  string `toml:"verify,omitempty" json:"verify,omitempty"`
+	// Definition references an agent definition ("project:<slug>" or
+	// "library:<slug>[@N]"). Raw string; resolution belongs to other packages.
+	Definition string `toml:"definition,omitempty" json:"definition,omitempty"`
 }
 
 type Template struct {
@@ -79,6 +85,11 @@ type Template struct {
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// definitionRE is the reference grammar from the Teams preview contract. It is
+// deliberately local: this package must not import internal/agentdef. The
+// "project:x@2" combination is allowed by the regexp and refused separately.
+var definitionRE = regexp.MustCompile(`^(project|library):[a-z0-9-]+(@[1-9][0-9]*)?$`)
 var paramRE = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // placeholderRE matches only identifier-shaped placeholders (letters,
@@ -172,6 +183,9 @@ func validate(t *Template) error {
 			return fmt.Errorf("template requires targets")
 		}
 	}
+	if err := validateDefinitions(t, true); err != nil {
+		return err
+	}
 	for _, cap := range []struct {
 		name    string
 		value   any
@@ -183,6 +197,47 @@ func validate(t *Template) error {
 		if _, err := number(cap.name, cap.value, cap.integer); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// checkDefinition validates one reference. A value still holding a placeholder
+// is checked after substitution (Render), like parameterized caps.
+func checkDefinition(where, ref string, deferPlaceholders bool) error {
+	if ref == "" {
+		return nil
+	}
+	if deferPlaceholders && placeholderRE.MatchString(ref) {
+		return nil
+	}
+	if !definitionRE.MatchString(ref) {
+		return fmt.Errorf("%s: invalid definition reference %q (want project:<slug> or library:<slug>[@N])", where, ref)
+	}
+	if strings.HasPrefix(ref, "project:") && strings.Contains(ref, "@") {
+		return fmt.Errorf("%s: project definitions cannot be version-pinned: %q", where, ref)
+	}
+	return nil
+}
+
+func validateDefinitions(t *Template, deferPlaceholders bool) error {
+	if err := checkDefinition("routing", t.Routing.Definition, deferPlaceholders); err != nil {
+		return err
+	}
+	any := t.Routing.Definition != ""
+	for i, w := range t.Workers {
+		if err := checkDefinition(fmt.Sprintf("worker %d", i+1), w.Definition, deferPlaceholders); err != nil {
+			return err
+		}
+		any = any || w.Definition != ""
+	}
+	if !any {
+		return nil
+	}
+	if t.Routing.Loadout != "" {
+		return fmt.Errorf("definition cannot be combined with routing.loadout (loadout execution is unsupported)")
+	}
+	if t.Task.Decompose {
+		return fmt.Errorf("definition cannot be combined with task.decompose")
 	}
 	return nil
 }
