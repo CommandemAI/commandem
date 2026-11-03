@@ -25,7 +25,8 @@ enum NamedAnnounceWatch {
     static func composed(_ record: NamedAnnounceRecord) -> String {
         let legacy = AnnounceRecord(id: record.id, project: record.project, message: record.message ?? "",
                                    draft: nil, created_at: record.created_at, from: record.from,
-                                   options: record.options, from_project: record.from_project)
+                                   options: record.options, from_project: record.from_project,
+                                   from_name: record.from_name)
         return AnnounceWatch.composed(legacy)
             + "\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"
     }

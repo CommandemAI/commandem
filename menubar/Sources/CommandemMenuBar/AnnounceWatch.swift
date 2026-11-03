@@ -107,7 +107,12 @@ enum AnnounceWatch {
     /// its own chat, where Claude could never see it).
     static func composed(_ rec: AnnounceRecord, availableAgents: [String]? = nil) -> String {
         let from = (rec.from ?? "").trimmingCharacters(in: .whitespaces)
-        var text = from.isEmpty ? marked(rec.message) : "[operator from \(from)] " + rec.message
+        // Exact instance addresses change on every relaunch; the permanent
+        // name does not. Prefer it in the header and the reply hint when the
+        // sender's tab has one, and keep the exact address in the hint tail.
+        let name = permanentName(rec.from_name)
+        let label = name.map { "@" + $0 } ?? from
+        var text = from.isEmpty ? marked(rec.message) : "[operator from \(label)] " + rec.message
         let opts = (rec.options ?? []).filter { !$0.isEmpty }
         if !opts.isEmpty {
             text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
@@ -116,15 +121,29 @@ enum AnnounceWatch {
             let provider = normalizedAddress(from).components(separatedBy: "@")[0]
             if (availableAgents ?? ChatAgentPrefs.all).contains(where: { normalizedAddress($0) == provider }) {
                 let project = rec.from_project?.isEmpty == false ? rec.from_project! : rec.project
-                // Exact instance addresses cannot survive a vanished lane or
-                // relaunch. Never turn an absent exact target into another pane.
-                let draft = from.contains("@") ? "" : " --draft"
-                text += "\n\n(To reply to \(from) only: commandem announce --to \(shellArgument(from))\(draft) --yes -- \(shellArgument(project)) \"<your reply>\")"
+                if let name {
+                    // The named mailbox survives relaunches and offline tabs
+                    // (a note waits for the tab), so it is the reliable route.
+                    text += "\n\n(To reply to @\(name) only: commandem announce --to @\(name) --yes -- \(shellArgument(project)) \"<your reply>\"; its current lane address is \(from))"
+                } else {
+                    // Exact instance addresses cannot survive a vanished lane or
+                    // relaunch. Never turn an absent exact target into another pane.
+                    let draft = from.contains("@") ? "" : " --draft"
+                    text += "\n\n(To reply to \(from) only: commandem announce --to \(shellArgument(from))\(draft) --yes -- \(shellArgument(project)) \"<your reply>\")"
+                }
             } else {
                 text += "\n\n(Sender label \(from) is not a chat address; coordinate through the project board.)"
             }
         }
         return text
+    }
+
+    /// A stamped sender name is trusted only when it has the registry's own
+    /// shape, so a malformed record can never inject text into the header.
+    static func permanentName(_ value: String?) -> String? {
+        guard let value, value.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil
+        else { return nil }
+        return value
     }
 
     // Keep ordinary commands readable while preserving argument boundaries
@@ -278,6 +297,9 @@ struct AnnounceRecord: Codable {
     var from: String? = nil
     var options: [String]? = nil
     var from_project: String? = nil
+    // The sender tab's permanent @name (without the @), stamped Go-side at
+    // stage time. Display only; routing always keys on `from`.
+    var from_name: String? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }

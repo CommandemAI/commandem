@@ -439,3 +439,26 @@ func namedLockWithRuntime(path string, scope mailboxLockScope, rt *mailboxLockRu
 	}
 	return release, nil
 }
+
+// NameForPreferenceKey returns the permanent lane name bound to the exact
+// tab preference key, or "" when the tab has none (or the registry cannot be
+// read: a name is a display nicety, so a read failure degrades to the exact
+// address rather than blocking a send). The lookup is a read-only inspection
+// and never takes the names lock. Several names on one tab resolve to the
+// alphabetically first, so the header is stable across calls.
+func NameForPreferenceKey(preferenceKey string) string {
+	if preferenceKey == "" {
+		return ""
+	}
+	bindings, err := ListNames()
+	if err != nil {
+		return ""
+	}
+	best := ""
+	for _, b := range bindings {
+		if b.PreferenceKey == preferenceKey && (best == "" || b.Name < best) {
+			best = b.Name
+		}
+	}
+	return best
+}
