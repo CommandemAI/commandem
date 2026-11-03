@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -144,7 +145,9 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 		reminders:       collectReminders,
 		usage:           readFleetUsage,
 		digest: func() json.RawMessage {
-			return gatherDigestJSON("7d")
+			ctx, cancel := context.WithTimeout(context.Background(), weekDigestBudget)
+			defer cancel()
+			return gatherDigestJSONCtx(ctx, "7d")
 		},
 		receipts: func() []weekReceipt {
 			receipts, _ := agents.RecentReceipts(0)
@@ -411,6 +414,18 @@ func isoWeekID(now time.Time) string {
 	return fmt.Sprintf("%04d-W%02d", year, week)
 }
 
+// weekCollectorDeadline bounds each Week section. The desktop app gives the
+// whole call 35 s; sections finishing inside this return normally, the rest
+// are marked unavailable. A var so tests can shrink it.
+var weekCollectorDeadline = 22 * time.Second
+
+// weekDigestBudget bounds the digest's diffstat work, inside the section
+// deadline above so a partial digest still arrives (flagged) rather than lost.
+const weekDigestBudget = 14 * time.Second
+
+// weekInboxPRBudget bounds the gh PR fan-out inside the inbox section.
+var weekInboxPRBudget = 10 * time.Second
+
 func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) weekSnapshot {
 	snapshot := weekSnapshot{
 		SchemaVersion: weekSchemaVersion,
@@ -422,67 +437,117 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	run := func(name string, collect func()) {
+	// run gathers one section under weekCollectorDeadline. A collector computes
+	// off to the side and returns an apply func; apply runs under mu only if the
+	// collector finished in time. A late collector therefore can never mutate
+	// the snapshot after it was returned, and an overdue section is reported as
+	// unavailable in source_errors (and its source_ms is the deadline) instead
+	// of failing the whole call or being shown as fresh.
+	run := func(name string, collect func() func()) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			started := time.Now()
-			collect()
-			mu.Lock()
-			snapshot.SourceMS[name] = time.Since(started).Milliseconds()
-			mu.Unlock()
+			done := make(chan func(), 1)
+			go func() { done <- collect() }()
+			timer := time.NewTimer(weekCollectorDeadline)
+			defer timer.Stop()
+			select {
+			case apply := <-done:
+				mu.Lock()
+				if apply != nil {
+					apply()
+				}
+				snapshot.SourceMS[name] = time.Since(started).Milliseconds()
+				mu.Unlock()
+			case <-timer.C:
+				mu.Lock()
+				snapshot.SourceMS[name] = time.Since(started).Milliseconds()
+				snapshot.SourceErrors[name] = fmt.Sprintf("timed out after %s; section unavailable, not fresh data", weekCollectorDeadline.Round(time.Millisecond))
+				mu.Unlock()
+			}
 		}()
 	}
 
-	run("inbox", func() { snapshot.NeedsYou = collectors.inbox(ctx, now.Add(-48*time.Hour)) })
-	run("roadmap", func() { snapshot.Candidates = collectors.roadmap() })
-	run("reminders", func() { snapshot.Reminders = collectors.reminders(now) })
-	run("usage", func() { snapshot.Usage = collectors.usage(now) })
-	run("digest", func() { snapshot.Digest = collectors.digest() })
-	run("receipts", func() { snapshot.Finished = collectors.receipts() })
-	run("committed", func() {
-		committed, err := collectors.committed()
-		snapshot.Committed = committed
-		if err != nil {
-			mu.Lock()
-			snapshot.SourceErrors["committed"] = err.Error()
-			mu.Unlock()
+	run("inbox", func() func() {
+		// Per-leg timing so a slow inbox names its leg (inbox.prs, ...).
+		legs := map[string]int64{}
+		var legMu sync.Mutex
+		var partialNote string
+		timed := context.WithValue(ctx, inboxTimingKey{}, func(name string, elapsed time.Duration) {
+			legMu.Lock()
+			legs[name] = elapsed.Milliseconds()
+			legMu.Unlock()
+		})
+		timed = context.WithValue(timed, inboxPRBudgetKey{}, weekInboxPRBudget)
+		timed = context.WithValue(timed, inboxPartialKey{}, func(note string) {
+			legMu.Lock()
+			partialNote = note
+			legMu.Unlock()
+		})
+		items := collectors.inbox(timed, now.Add(-48*time.Hour))
+		return func() {
+			snapshot.NeedsYou = items
+			legMu.Lock()
+			if partialNote != "" {
+				snapshot.SourceErrors["inbox"] = partialNote
+			}
+			legMu.Unlock()
+			legMu.Lock()
+			for name, ms := range legs {
+				snapshot.SourceMS["inbox."+name] = ms
+			}
+			legMu.Unlock()
 		}
 	})
-	run("carryover", func() {
+	run("roadmap", func() func() { v := collectors.roadmap(); return func() { snapshot.Candidates = v } })
+	run("reminders", func() func() { v := collectors.reminders(now); return func() { snapshot.Reminders = v } })
+	run("usage", func() func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
+	run("digest", func() func() { v := collectors.digest(); return func() { snapshot.Digest = v } })
+	run("receipts", func() func() { v := collectors.receipts(); return func() { snapshot.Finished = v } })
+	run("committed", func() func() {
+		committed, err := collectors.committed()
+		return func() {
+			snapshot.Committed = committed
+			if err != nil {
+				snapshot.SourceErrors["committed"] = err.Error()
+			}
+		}
+	})
+	run("carryover", func() func() {
 		carryover, err := collectors.carryover()
-		snapshot.Carryover = carryover
-		if err != nil {
-			mu.Lock()
-			snapshot.SourceErrors["carryover"] = err.Error()
-			mu.Unlock()
+		return func() {
+			snapshot.Carryover = carryover
+			if err != nil {
+				snapshot.SourceErrors["carryover"] = err.Error()
+			}
 		}
 	})
 	if collectors.experiments != nil {
-		run("experiments", func() {
+		run("experiments", func() func() {
 			links, err := collectors.experiments()
-			snapshot.Experiments = links.Experiments
-			snapshot.ExperimentCampaigns = links.Campaigns
-			snapshot.ExperimentSourceErrors = links.SourceErrors
-			snapshot.ExperimentRepositoryAliases = links.RepositoryAliases
-			if err == nil && len(links.SourceErrors) > 0 {
-				err = fmt.Errorf("%d experiment source(s) unavailable", len(links.SourceErrors))
-			}
-			if err != nil {
-				mu.Lock()
-				snapshot.SourceErrors["experiments"] = err.Error()
-				mu.Unlock()
+			return func() {
+				snapshot.Experiments = links.Experiments
+				snapshot.ExperimentCampaigns = links.Campaigns
+				snapshot.ExperimentSourceErrors = links.SourceErrors
+				snapshot.ExperimentRepositoryAliases = links.RepositoryAliases
+				if err == nil && len(links.SourceErrors) > 0 {
+					err = fmt.Errorf("%d experiment source(s) unavailable", len(links.SourceErrors))
+				}
+				if err != nil {
+					snapshot.SourceErrors["experiments"] = err.Error()
+				}
 			}
 		})
 	}
 	if collectors.theaterProgress != nil {
-		run("theater_progress", func() {
+		run("theater_progress", func() func() {
 			progress, err := collectors.theaterProgress()
-			snapshot.TheaterProgress = progress
-			if err != nil {
-				mu.Lock()
-				snapshot.SourceErrors["theater_progress"] = err.Error()
-				mu.Unlock()
+			return func() {
+				snapshot.TheaterProgress = progress
+				if err != nil {
+					snapshot.SourceErrors["theater_progress"] = err.Error()
+				}
 			}
 		})
 	}
@@ -520,6 +585,16 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	}
 	if snapshot.Digest == nil {
 		snapshot.Digest = json.RawMessage(`{}`)
+	}
+	// A digest whose diffstat ran out of time is a lower bound, not fresh
+	// data: say so beside every other source error.
+	var digestNote struct {
+		Partial []string `json:"partial_projects"`
+	}
+	if json.Unmarshal(snapshot.Digest, &digestNote) == nil && len(digestNote.Partial) > 0 {
+		if _, timedOut := snapshot.SourceErrors["digest"]; !timedOut {
+			snapshot.SourceErrors["digest"] = "diffstat incomplete (lower bound) for: " + strings.Join(digestNote.Partial, ", ")
+		}
 	}
 
 	// Every source owns its slice while gathering. Sort only after joining so

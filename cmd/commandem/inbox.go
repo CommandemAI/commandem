@@ -385,6 +385,14 @@ func collapseKilledItems(items []inboxItem) []inboxItem {
 // Other inbox callers collect exactly the same data without emitting timings.
 type inboxTimingKey struct{}
 
+// inboxPRBudgetKey optionally bounds the gh PR fan-out (a time.Duration).
+// The fan-out is one or two network `gh` calls per registered project and
+// measured 21 s at load 70 (2026-11-03), most of week --json. When the budget
+// ends the PRs gathered so far are kept and inboxPartialKey (a func(string))
+// is told, so the caller can say the review list is incomplete.
+type inboxPRBudgetKey struct{}
+type inboxPartialKey struct{}
+
 func recordInboxElapsed(ctx context.Context, name string, started time.Time) {
 	if observe, ok := ctx.Value(inboxTimingKey{}).(func(string, time.Duration)); ok {
 		observe(name, time.Since(started))
@@ -431,7 +439,18 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	recordInboxElapsed(ctx, "owned_reminders", started)
 	if !noPRs {
 		started = time.Now()
-		items = append(items, inboxReviews(ctx)...)
+		prCtx := ctx
+		if budget, ok := ctx.Value(inboxPRBudgetKey{}).(time.Duration); ok && budget > 0 {
+			var cancel context.CancelFunc
+			prCtx, cancel = context.WithTimeout(ctx, budget)
+			defer cancel()
+		}
+		items = append(items, inboxReviews(prCtx)...)
+		if prCtx != ctx && prCtx.Err() != nil && ctx.Err() == nil {
+			if note, ok := ctx.Value(inboxPartialKey{}).(func(string)); ok {
+				note("PR review items incomplete: gh did not finish within the budget")
+			}
+		}
 		recordInboxElapsed(ctx, "prs", started)
 	}
 
