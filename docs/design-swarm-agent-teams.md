@@ -610,8 +610,9 @@ overrides; (6) plan binding required for non-interactive runs and optional at
 the interactive prompt; (7) claude first, codex second, others preview-only;
 (8) task preamble now, revisit after spike S0.
 
-Build timing: the preview units (U1-U4) start after the 2026-11-05 demo, with
-parallel agents: U1, U2 and U3 side by side, then U4 once they land. Execution
+Build timing (owner, revised the same day): build the preview units (U1-U4) now,
+for delivery on 2026-11-04, with parallel Sonnet agents: U1, U2 and U3 side by
+side, then U4. Execution
 units (U5 onward) and the paid canary stay unapproved.
 
 ## 13. Not verified in this pass
