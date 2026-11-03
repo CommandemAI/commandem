@@ -189,13 +189,17 @@ command -v commandem >/dev/null 2>&1 && commandem post-commit >/dev/null 2>&1 &
 
 # In a `case`, * spans '/' too, so cmd/* matches cmd/commandem/foo.go and
 # menubar/*.swift matches menubar/Sources/.../Foo.swift.
+# web/assets.go go:embeds web/dist (the built web client), so those bytes are
+# part of the CLI binary: a web/dist-only change must refresh ~/go/bin/commandem
+# or the running `commandem web` serves the old client (2026-11-02). web/src and
+# web/gen are build inputs that are never embedded, so they stay unselected.
 go_changed=0
 swift_changed=0
 hooks_changed=0
 while IFS= read -r f; do
     [ -z "$f" ] && continue
     case "$f" in
-        cmd/*|internal/*|go.mod|go.sum) go_changed=1 ;;
+        cmd/*|internal/*|go.mod|go.sum|web/assets.go|web/dist/*) go_changed=1 ;;
         menubar/*.swift|menubar/Package.swift|menubar/build.sh|menubar/Resources/*) swift_changed=1 ;;
     esac
     # Installed hooks are COPIES (`make hooks` -- see its Makefile target):
