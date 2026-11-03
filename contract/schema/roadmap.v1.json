@@ -195,17 +195,26 @@
     "theater_progress": {
       "items": {
         "properties": {
+          "campaign_scope": {
+            "type": "string"
+          },
           "campaigns_done": {
             "type": "integer"
           },
           "campaigns_total": {
             "type": "integer"
           },
+          "mission_scope": {
+            "type": "string"
+          },
           "missions_done": {
             "type": "integer"
           },
           "missions_total": {
             "type": "integer"
+          },
+          "project_scope": {
+            "type": "string"
           },
           "projects": {
             "items": {

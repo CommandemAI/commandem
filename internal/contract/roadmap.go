@@ -95,6 +95,11 @@ type RoadmapTheaterProgress struct {
 	MissionsTotal  int      `json:"missions_total"`
 	CampaignsDone  int      `json:"campaigns_done"`
 	CampaignsTotal int      `json:"campaigns_total"`
+	// Scope labels (additive): which denominator each count uses. See
+	// internal/roadmap.TheaterRollupRow.
+	MissionScope  string `json:"mission_scope,omitempty"`
+	CampaignScope string `json:"campaign_scope,omitempty"`
+	ProjectScope  string `json:"project_scope,omitempty"`
 }
 
 // RoadmapResponse is the body of GET /api/roadmap.

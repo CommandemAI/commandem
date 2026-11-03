@@ -181,3 +181,26 @@ campaign = "MobileCamp"
 		t.Errorf("web campaigns = %d/%d, want 0/1", web.CampaignsDone, web.CampaignsTotal)
 	}
 }
+
+// TestTheaterRollupLabelsItsCountScopes: Mission counts are whole member
+// projects, Campaign counts are theater-declaring only. The row must carry
+// labels saying so, and a workspace-restricted rollup must say that too.
+func TestTheaterRollupLabelsItsCountScopes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	mkProject(t, "Alpha", "[[campaign]]\nid = \"c-a\"\ntitle = \"L\"\nstatus = \"now\"\ntheater = \"Web\"\n\n[[mission]]\nid = \"m-a\"\ntitle = \"x\"\nstatus = \"done\"\ncampaign = \"L\"\n")
+	rows, err := TheaterRollup()
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows=%v err=%v", rows, err)
+	}
+	r := rows[0]
+	if r.MissionScope != TheaterMissionScope || r.CampaignScope != TheaterCampaignScope || r.ProjectScope != TheaterProjectsAll {
+		t.Fatalf("labels = %+v", r)
+	}
+	ws, err := TheaterRollupWithOptions(Options{ProjectNames: map[string]bool{"Alpha": true}})
+	if err != nil || len(ws) != 1 || ws[0].ProjectScope != TheaterProjectsWS {
+		t.Fatalf("workspace rollup labels = %+v err=%v", ws, err)
+	}
+	if r.MissionsDone != 1 || r.MissionsTotal != 1 || r.CampaignsTotal != 1 {
+		t.Fatalf("counts changed: %+v", r)
+	}
+}

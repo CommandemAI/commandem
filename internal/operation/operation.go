@@ -344,7 +344,7 @@ type Operation struct {
 	Theater        string     `json:"theater,omitempty"`
 	Status         Status     `json:"status"` // derived cache; see Derive
 	Stages         []Stage    `json:"stages"`
-	TotalBudgetUSD float64    `json:"total_budget_usd,omitempty"` // 0 = no operation-wide cap
+	TotalBudgetUSD float64    `json:"total_budget_usd,omitempty"` // planning figure only, NOT enforced (never summed or checked at dispatch); 0 = none declared
 	SpentUSD       float64    `json:"spent_usd"`                  // running sum, updated at stage close (P2+)
 	Caps           Caps       `json:"caps"`                       // default per-lane caps; stages may override (P2+)
 	AutoIntegrate  bool       `json:"auto_integrate"`

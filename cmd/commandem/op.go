@@ -118,6 +118,19 @@ func opUsage(cmd *cobra.Command, action string) int {
 	return 2
 }
 
+// opBudgetDescription words the operation-wide budget for the authorization
+// prompt. TotalBudgetUSD is a PLANNING figure only: no code sums lane spend
+// into it (Operation.SpentUSD is never written) or holds a stage at it (the
+// budget_near_cap event is never emitted). Only the per-lane turn/USD caps
+// are enforced, so the prompt must not read as a spending ceiling. Zero means
+// no figure was declared, never "$0.00 allowed".
+func opBudgetDescription(totalBudgetUSD float64) string {
+	if totalBudgetUSD > 0 {
+		return fmt.Sprintf("planning budget $%.2f, an estimate and not an enforced cap; per-run caps still apply to each lane", totalBudgetUSD)
+	}
+	return "no operation budget declared; per-run caps still apply to each lane"
+}
+
 // opPlan proposes a draft Operation from the real registry (eligibility +
 // roadmap + tag filter, opsource.go) and the real claude weekly-headroom
 // quota signal. Dry-run by default: it prints the preview and touches no
@@ -474,7 +487,7 @@ func opStart(cmd *cobra.Command, args []string) int {
 					}
 				}
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), up to $%.2f)?", o.ID, o.LaneCount(), len(o.Stages), o.TotalBudgetUSD)
+			fmt.Fprintf(cmd.OutOrStdout(), "Authorize %s (%d lane(s) in %d stage(s), %s)?", o.ID, o.LaneCount(), len(o.Stages), opBudgetDescription(o.TotalBudgetUSD))
 			if execute {
 				fmt.Fprint(cmd.OutOrStdout(), " This validates the plan AND BEGINS DISPATCHING it now. A landed stage fast-forwards each project's trunk in its primary checkout, which fires that repo's post-merge hook (e.g. `make install`).")
 			} else {

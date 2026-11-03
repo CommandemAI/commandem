@@ -14,7 +14,7 @@ Flags:
       --all                        op ls: list every operation.
       --auto-integrate             op start: force AUTO-MERGE for this operation even if the global op_auto_integrate preference is "manual" (frozen at authorization only -- refused on an already-authorized op; widening must happen at a fresh op start).
       --avg-cost float             op plan: assumed $/lane for the batch-cost estimate (flat-plan heuristic, same default saturate uses). (default 0.5)
-      --budget float               op plan: operation-wide USD cap (0 = none).
+      --budget float               op plan: operation-wide USD budget (0 = none). A planning estimate recorded on the plan, NOT an enforced cap: nothing sums spend across lanes or halts dispatch at this figure. Per-run turn and USD caps still apply to each lane.
       --detach                     op start --execute: run the dispatch+integrate loop in the background on THIS machine, decoupled from this terminal (survives an app quit/relaunch, like autopilot/orchestrate/conduct's --detach). Requires --yes. Refused together with --node -- a remote dispatch always forces this automatically on the NODE, never on the machine making the request.
       --drop-lane string           op adjust: mark a still-pending lane id skipped.
       --execute                    op start: authorize AND dispatch now, rather than only persisting the draft as scheduled. op integrate: actually run the integrator (default previews only). A landed stage fast-forward-merges in the project's PRIMARY checkout, which fires that repo's post-merge hook (e.g. make install); a stacking merge in the scratch worktree also fires post-commit memory capture.

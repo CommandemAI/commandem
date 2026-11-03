@@ -64,10 +64,13 @@ export interface CommandemApiRoadmapV1 {
       }[]
     | null;
   theater_progress?: {
+    campaign_scope?: string;
     campaigns_done: number;
     campaigns_total: number;
+    mission_scope?: string;
     missions_done: number;
     missions_total: number;
+    project_scope?: string;
     projects: string[] | null;
     theater: string;
     [k: string]: unknown;
