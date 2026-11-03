@@ -127,6 +127,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
     }
 
+    /// Hard bound on `followInFlight`: glide duration (0.18s) + slack, measured
+    /// from scheduling. Test seams below let a test shorten it and simulate a
+    /// glide whose completion never fires.
+    static let glideDuration: CFAbsoluteTime = 0.18
+    nonisolated(unsafe) static var followInFlightSlack: CFAbsoluteTime = 0.5
+    nonisolated(unsafe) static var suppressGlideCompletionForTests = false
+    static var followInFlightDeadline: CFAbsoluteTime { glideDuration + followInFlightSlack }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         var key: Int = 0
         var hasPainted = false
@@ -140,6 +148,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// drops the follow (and its generation bump cancels the pending one).
         /// Counted as "at bottom" by the next update's decision.
         var followInFlight = false
+        /// When the in-flight follow was scheduled. The flag is bounded by
+        /// `followInFlightDeadline` from this instant, so a glide whose
+        /// completion never fires cannot make it stick.
+        var followScheduledAt: CFAbsoluteTime = 0
         /// Expansion state lives HERE, not in SwiftUI @State: it is per text
         /// view, it must survive a content refresh, and routing it through a
         /// SwiftUI binding would re-render the pane on every disclosure.
@@ -719,6 +731,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }()
         // A follow still in flight means the reader WAS at the bottom and the
         // viewport is only mid-catch-up; see Coordinator.followInFlight.
+        if c.followInFlight,
+           CFAbsoluteTimeGetCurrent() - c.followScheduledAt > Self.followInFlightDeadline {
+            c.followInFlight = false
+            AutoScrollTrace.note("followInFlight expired without glide completion")
+        }
         let wasAtBottom = geometricallyAtBottom || c.followInFlight
         AutoScrollTrace.decision(trigger: firstPaintTrigger(c: c, navigationChanged: navigationChanged,
                                                             previous: previousMessages),
@@ -769,6 +786,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             //   animation for its own sake, and Reduce Motion collapses it
             //   back to the jump.
             c.followInFlight = true
+            c.followScheduledAt = CFAbsoluteTimeGetCurrent()
             DispatchQueue.main.async {
                 guard generation == c.followGeneration,
                       firstPaint || (ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: wasAtBottom)
@@ -796,6 +814,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                         scroll.contentView.animator().setBoundsOrigin(target)
                     } completionHandler: {
                         // Only the newest follow may release the flag.
+                        if Self.suppressGlideCompletionForTests { return }
                         if generation == c.followGeneration { c.followInFlight = false }
                     }
                     scroll.reflectScrolledClipView(scroll.contentView)

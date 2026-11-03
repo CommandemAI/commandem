@@ -121,4 +121,32 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             XCTAssertGreaterThan(distance(scroll), 200, "scrolled-up reader must not be yanked")
         }
     }
+
+    /// The glide completion never fires: the flag must still expire, and a
+    /// genuine scroll-up afterwards must stay put.
+    func testFlagCannotStickWhenGlideCompletionNeverFires() throws {
+        AppKitTranscriptView.suppressGlideCompletionForTests = true
+        AppKitTranscriptView.followInFlightSlack = 0.05
+        defer {
+            AppKitTranscriptView.suppressGlideCompletionForTests = false
+            AppKitTranscriptView.followInFlightSlack = 0.5
+        }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            hosting.rootView = view(base + messages(2, start: 40))
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 0.6)                // follow done, flag would be stuck; deadline passed
+            XCTAssertLessThan(abs(distance(scroll)), 24)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: 600))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            pump(hosting, 0.2)
+            hosting.rootView = view(base + messages(3, start: 40))
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 1.0)
+            XCTAssertGreaterThan(distance(scroll), 200,
+                                 "an expired in-flight flag must not pull a scrolled-up reader down")
+        }
+    }
 }
