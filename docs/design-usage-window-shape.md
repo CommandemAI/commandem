@@ -176,7 +176,13 @@ are additive-only; a reader ignores unknown keys.
   never carry the list, so a Codex signal missing a window is refused.
 - `quotaFromStall` considers `five_hour` and `seven_day`, ignores a cached window
   whose verdict is `not_applicable`, and waits on the later reset if both are
-  exhausted.
+  exhausted. The result is a typed quota error that keeps the stall text, handed
+  to the existing wait policy: with the default 6-hour `wait_max` a multi-day
+  weekly reset is NOT parked (the run fails typed as a seven_day exhaustion, which
+  failover can act on); only a reset inside the ceiling parks, once
+  (`TestStallAtWeeklyLimitHonorsTheWaitCeiling`). An owner who sets `wait_max`
+  above the reset parks a weekly hang for that long, exactly as for a real
+  weekly refusal; the stall inference cannot tell them apart at 99%.
 - `op plan`: `RunsPerWindow` is fed by `--runs-per-week`; the estimate now says
   weeks, not "5-hour windows".
 
