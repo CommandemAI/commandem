@@ -338,7 +338,7 @@ func rawResolve(model string) (Provider, error) {
 	switch strings.ToLower(model) {
 	case "", "claude":
 		return claudeProvider{}, nil
-	case "haiku", "sonnet", "opus":
+	case "haiku", "sonnet", "opus", "fable":
 		return claudeProvider{model: strings.ToLower(model)}, nil
 	case "gemini":
 		return geminiProvider{}, nil
@@ -487,7 +487,7 @@ func (p claudeProvider) CostPerMillionTokens() float64 {
 	switch model {
 	case "haiku":
 		return 0.8
-	case "opus":
+	case "opus", "fable": // fable priced as the top tier: a router heuristic, not billing
 		return 15.0
 	default: // sonnet / default
 		return 3.0

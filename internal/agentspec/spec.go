@@ -64,7 +64,25 @@ var builtins = []Spec{
 				{ID: "sonnet", Label: "sonnet"},
 				{ID: "opus", Label: "opus"},
 				{ID: "haiku", Label: "haiku"},
+				{ID: "fable", Label: "fable"},
+				// Exact pins, declaration version 2026-11-03. Each ID was
+				// read from Claude Code 2.1.317's own model catalog cache
+				// (cache/model-catalog/*-cc.json); none is guessed. The
+				// aliases above are what `claude --model` documents
+				// ('fable', 'opus', 'sonnet'; haiku is also a catalog alias).
+				// Live resolution: `commandem model --agent claude --json`.
+				{ID: "claude-fable-5-1", Label: "Fable 5.1"},
+				{ID: "claude-opus-5-5", Label: "Opus 5.5"},
+				{ID: "claude-sonnet-5-5", Label: "Sonnet 5.5"},
+				{ID: "claude-haiku-5-5", Label: "Haiku 5.5"},
+				{ID: "claude-sonnet-5", Label: "Sonnet 5"},
+				{ID: "claude-haiku-4-5-20251001", Label: "Haiku 4.5"},
 			},
+			// Claude Code has no `models` subcommand; its own catalog cache is
+			// the one real list, read by the Go-owned `model --agent claude`.
+			DiscoverCmd: []string{"model", "--agent", "claude", "--json"},
+			// `claude --help` (2.1.317): --effort (low, medium, high, xhigh, max).
+			// `ultra` is NOT accepted, so it is deliberately absent.
 			EffortLevels: []string{"low", "medium", "high", "xhigh", "max"},
 		},
 	},

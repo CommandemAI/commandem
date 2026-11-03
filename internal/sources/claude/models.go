@@ -35,6 +35,20 @@ type ModelCatalog struct {
 	Models []string
 	// Efforts maps a short name to its distinct effort-tier ids.
 	Efforts map[string][]string
+	// Entries is every catalog row (main AND overflow) with the exact model
+	// ID the alias resolves to, in catalog order. Additive: Models/Efforts
+	// keep their main-section-only meaning. The IDs are the CLI's own
+	// published catalog, never guessed.
+	Entries []ModelEntry
+}
+
+// ModelEntry is one row of Claude Code's own model catalog.
+type ModelEntry struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name,omitempty"`
+	Alias   string   `json:"alias"`
+	Section string   `json:"section"`
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 // ModelsAt reads the catalog from one explicit Claude config root (empty
@@ -88,6 +102,8 @@ type rawModelCatalogFile struct {
 		Surface string `json:"surface"`
 		Config  struct {
 			Models []struct {
+				ID        string `json:"id"`
+				Name      string `json:"name"`
 				ShortName string `json:"short_name"`
 				Section   string `json:"section"`
 				Thinking  struct {
@@ -114,6 +130,18 @@ func parseModelCatalogFile(data []byte) (ModelCatalog, int64, error) {
 	out := ModelCatalog{FetchedAt: raw.FetchedAt, Efforts: map[string][]string{}}
 	seen := map[string]bool{}
 	for _, m := range raw.Catalog.Config.Models {
+		if id := strings.TrimSpace(m.ID); id != "" {
+			entry := ModelEntry{ID: id, Name: strings.TrimSpace(m.Name),
+				Alias: strings.ToLower(strings.TrimSpace(m.ShortName)), Section: m.Section}
+			if m.Thinking.Type == "effort" {
+				for _, opt := range m.Thinking.EffortOptions {
+					if opt.ID != "" {
+						entry.Efforts = append(entry.Efforts, opt.ID)
+					}
+				}
+			}
+			out.Entries = append(out.Entries, entry)
+		}
 		// "overflow" entries are prior-generation models Claude Code still
 		// lists under a "more" affordance; "main" is the current-generation
 		// set the phone's picker and the session-adoption matcher need.

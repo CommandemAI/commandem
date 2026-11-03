@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -128,6 +129,9 @@ func TestClaudeMetadataMatchesExistingGoFallbacks(t *testing.T) {
 	claude, _ := Lookup("claude")
 	var got []string
 	for _, model := range claude.Models.Static {
+		if strings.HasPrefix(model.ID, "claude-") {
+			continue // exact pins, checked in TestClaudeExactPinsAndEfforts
+		}
 		if model.ID != model.Label {
 			t.Fatal("raw Go fallback IDs must not invent versioned display labels")
 		}
@@ -261,4 +265,26 @@ func stringLiteral(t *testing.T, expression ast.Expr) string {
 		t.Fatal(err)
 	}
 	return value
+}
+
+func TestClaudeExactPinsAndEfforts(t *testing.T) {
+	claude, _ := Lookup("claude")
+	ids := map[string]string{}
+	for _, m := range claude.Models.Static {
+		ids[m.ID] = m.Label
+	}
+	for _, alias := range []string{"sonnet", "opus", "haiku", "fable"} {
+		if _, ok := ids[alias]; !ok {
+			t.Fatalf("alias %q missing", alias)
+		}
+	}
+	if ids["claude-fable-5-1"] != "Fable 5.1" || ids["claude-haiku-4-5-20251001"] != "Haiku 4.5" {
+		t.Fatalf("exact pins missing or mislabeled: %v", ids)
+	}
+	if !slices.Equal(claude.Models.DiscoverCmd, []string{"model", "--agent", "claude", "--json"}) {
+		t.Fatalf("claude discovery argv %v", claude.Models.DiscoverCmd)
+	}
+	if slices.Contains(claude.Models.EffortLevels, "ultra") {
+		t.Fatal("claude 2.1.317 --effort accepts low..max only; ultra is not supported")
+	}
 }
