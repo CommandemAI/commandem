@@ -2027,7 +2027,7 @@
         "kind": "preference",
         "key": "roadmapDefaultTabRaw",
         "storage": "RoadmapTabPrefs.defaultTabKey",
-        "initializer": "RoadmapTab.missions.rawValue",
+        "initializer": "RoadmapTab.overview.rawValue",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-216"
