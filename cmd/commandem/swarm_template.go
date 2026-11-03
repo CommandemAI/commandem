@@ -409,8 +409,8 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 		}
 		return matches[0], nil
 	}
-	appendWorker := func(c registry.ProjectConfig, task string, r swarmtemplate.Routing, verify, defRef string) error {
-		def, err := swarmTemplateResolveDefinition(len(result.Workers), defRef, c, r)
+	appendWorker := func(c registry.ProjectConfig, task string, r, explicit swarmtemplate.Routing, verify, defRef string) error {
+		def, err := swarmTemplateResolveDefinition(len(result.Workers), defRef, c, r, explicit)
 		if err != nil {
 			return err
 		}
@@ -449,7 +449,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if w.Definition != "" {
 				defRef = w.Definition
 			}
-			if err := appendWorker(c, task, route, verify, defRef); err != nil {
+			if err := appendWorker(c, task, route, swarmtemplate.Routing{Role: w.Role, Agent: w.Agent, Model: w.Model, Effort: w.Effort, Account: w.Account}, verify, defRef); err != nil {
 				return compiled, err
 			}
 		}
@@ -522,7 +522,7 @@ func swarmTemplateCompilePlan(p *swarmtemplate.Plan, v swarmtemplate.Version) (c
 			if err != nil {
 				return compiled, err
 			}
-			if err := appendWorker(c, task, p.Routing, p.Caps.Verify, p.Routing.Definition); err != nil {
+			if err := appendWorker(c, task, p.Routing, swarmtemplate.Routing{}, p.Caps.Verify, p.Routing.Definition); err != nil {
 				return compiled, err
 			}
 		}
