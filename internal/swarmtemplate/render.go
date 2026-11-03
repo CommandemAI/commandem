@@ -82,12 +82,12 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	p.Task.Recipe = sub(p.Task.Recipe)
 	p.Task.Text = sub(p.Task.Text)
 	p.Task.Input = sub(p.Task.Input)
-	for _, s := range []*string{&p.Routing.Role, &p.Routing.Agent, &p.Routing.Model, &p.Routing.Effort, &p.Routing.Account, &p.Routing.Loadout} {
+	for _, s := range []*string{&p.Routing.Role, &p.Routing.Agent, &p.Routing.Model, &p.Routing.Effort, &p.Routing.Account, &p.Routing.Loadout, &p.Routing.Definition} {
 		*s = sub(*s)
 	}
 	for i := range p.Workers {
 		w := &p.Workers[i]
-		for _, s := range []*string{&w.Project, &w.Task, &w.Role, &w.Agent, &w.Model, &w.Effort, &w.Account, &w.Verify} {
+		for _, s := range []*string{&w.Project, &w.Task, &w.Role, &w.Agent, &w.Model, &w.Effort, &w.Account, &w.Verify, &w.Definition} {
 			*s = sub(*s)
 		}
 	}
@@ -119,11 +119,27 @@ func Render(t *Template, params map[string]string) (*Plan, error) {
 	check.Targets = p.Targets
 	check.Task = p.Task
 	check.Workers = p.Workers
+	check.Routing = p.Routing
+	if err := validateDefinitions(&check, false); err != nil {
+		return nil, fmt.Errorf("rendered template: %w", err)
+	}
 	if err := validate(&check); err != nil {
 		return nil, fmt.Errorf("rendered template: %w", err)
 	}
 	p.captureReadOnlyTaskSource(t)
 	return p, nil
+}
+
+// WorkerDefinition returns worker i's effective definition reference: its own,
+// else the routing default, else "". Out-of-range i yields "". Pure; no I/O.
+func (p *Plan) WorkerDefinition(i int) string {
+	if p == nil || i < 0 || i >= len(p.Workers) {
+		return ""
+	}
+	if d := p.Workers[i].Definition; d != "" {
+		return d
+	}
+	return p.Routing.Definition
 }
 
 // TaskFor uses the existing recipe engine with the destination project's
