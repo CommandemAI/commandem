@@ -659,12 +659,13 @@ commandem op plan                 # dry-run: PREVIEW an operation for the
 commandem op plan --stage         # write the previewed plan as a NEW
                                      #   operation record (status `draft`);
                                      #   nothing runs
-commandem op plan --week 2026-W43 # plan a different week (rare; mostly
-                                     #   for `--stage`ing ahead)
-commandem op plan --budget 40     # cap the proposed operation's total
-                                     #   budget (USD, default: unset = the
-                                     #   sum of a conservative per-lane
-                                     #   estimate x the headroom-sized count)
+commandem op plan --window 2026-W43 # plan a different window (rare; mostly
+                                     #   for `--stage`ing ahead; shipped flag
+                                     #   is --window, not --week)
+commandem op plan --budget 40     # record a planning budget (USD, default:
+                                     #   unset = none declared). SHIPPED AS AN
+                                     #   ESTIMATE ONLY: nothing sums spend into
+                                     #   it or stops dispatch at it (see 5.5)
 commandem op plan --fanout 4      # per-stage concurrency (default 3,
                                      #   same bounded-fanout ceiling every
                                      #   other fan-out verb shares)
@@ -823,6 +824,16 @@ against overspend.
 
 ### 5.5 Operation-wide budget ceiling (closing swarm's own deferred item)
 
+> **SHIPPED STATE (verified 2026-11-03): NOT ENFORCED.** The paragraph below
+> is the design intent. In current code `Operation.TotalBudgetUSD` is only
+> recorded by `op plan --budget` and echoed in `op plan --json`'s
+> `sizing.operation_budget_usd` and the `op start` prompt. `Operation.SpentUSD`
+> is never written, the scheduler never compares anything to the total, and
+> `budget_near_cap` is declared but never emitted (no `--raise-budget` flag
+> exists). Only the per-lane turn/USD caps (`Caps`, `--max-budget-usd` per
+> run) are enforced, and nothing bounds the aggregate. Treat the figure as a
+> planning estimate; CLI wording says so.
+
 Swarm's design explicitly deferred a swarm-wide total budget ("Caps are per
 worker. The report shows the total, and a total cap is a follow-up.") A
 multi-day, lower-supervision operation makes that follow-up overdue: `Operation
@@ -951,8 +962,10 @@ the conversation, not a hidden field) finds it.
 commandem op show <id>            # preview: stages, lanes, deps,
                                          #   budgets, accounts, estimated
                                          #   window count -- no side effects
-commandem op start <id>           # DRY-RUN (default): prints exactly
-                                         #   what --execute would do
+commandem op start <id>           # (shipped) the ONE authorization:
+                                         #   confirms, validates and persists the
+                                         #   draft as scheduled; dispatches
+                                         #   nothing. Not a dry-run.
 commandem op start <id> --execute # confirms ONCE (--yes skips),
                                          #   creates/dispatches GROUP 0's
                                          #   swarm, hands scheduling of every

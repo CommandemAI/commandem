@@ -179,7 +179,22 @@ type TheaterRollupRow struct {
 	MissionsTotal  int      `json:"missions_total"`
 	CampaignsDone  int      `json:"campaigns_done"`
 	CampaignsTotal int      `json:"campaigns_total"`
+	// Scope labels (additive). The counts above have DIFFERENT denominators
+	// and differ from the Plan drill-down, which lists only Missions whose own
+	// Campaign declares the theater. These say which is which so two views
+	// of one theater cannot read as contradictory.
+	MissionScope  string `json:"mission_scope,omitempty"`
+	CampaignScope string `json:"campaign_scope,omitempty"`
+	ProjectScope  string `json:"project_scope,omitempty"`
 }
+
+// Theater row scope labels; see TheaterRollupRow.
+const (
+	TheaterMissionScope  = "every Mission of each member project, including Missions outside this theater's Campaigns"
+	TheaterCampaignScope = "only Campaigns that declare this theater"
+	TheaterProjectsAll   = "all registered projects"
+	TheaterProjectsWS    = "active workspace members only"
+)
 
 // TheaterRollup is TheaterRollupWithOptions with default visibility
 // (workbench lanes hidden, every registered project in scope) -- the
@@ -256,8 +271,13 @@ func TheaterRollupWithOptions(opts Options) ([]TheaterRollupRow, error) {
 		return nil, nil
 	}
 
+	projectScope := TheaterProjectsAll
+	if len(opts.ProjectNames) > 0 {
+		projectScope = TheaterProjectsWS
+	}
 	out := make([]TheaterRollupRow, 0, len(byTheater))
 	for _, tr := range byTheater {
+		tr.MissionScope, tr.CampaignScope, tr.ProjectScope = TheaterMissionScope, TheaterCampaignScope, projectScope
 		sort.Strings(tr.Projects)
 		out = append(out, *tr)
 	}

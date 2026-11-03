@@ -192,4 +192,13 @@ public sealed record RoadmapTheaterProgress
 
     [JsonPropertyName("campaigns_total")]
     public int CampaignsTotal { get; init; }
+
+    [JsonPropertyName("mission_scope")]
+    public string? MissionScope { get; init; }
+
+    [JsonPropertyName("campaign_scope")]
+    public string? CampaignScope { get; init; }
+
+    [JsonPropertyName("project_scope")]
+    public string? ProjectScope { get; init; }
 }

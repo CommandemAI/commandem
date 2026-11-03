@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -151,5 +152,47 @@ func TestRoadmapJSONOmitsTheaterProgressWithoutTheaters(t *testing.T) {
 	}
 	if _, ok := decoded["theater_progress"]; ok {
 		t.Fatalf("theater_progress must be omitted with no theaters declared, got %s", decoded["theater_progress"])
+	}
+}
+
+// TestTheaterProgressLabelsItsScope: the same theater is counted three ways
+// (whole member-project Missions in roadmap/week, theater-declaring Campaigns
+// only for Campaign counts, Campaign-scoped Missions in Plan), so every
+// projection must say which scope it used. Counts stay unchanged.
+func TestTheaterProgressLabelsItsScope(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	setUpTheaterProjects(t, c)
+
+	for _, verb := range []string{"roadmap", "week"} {
+		out, stderr, code := c.run(verb, "--json")
+		if code != 0 {
+			t.Fatalf("%s --json exit %d: %s", verb, code, stderr)
+		}
+		var decoded struct {
+			TheaterProgress []struct {
+				Theater       string `json:"theater"`
+				MissionScope  string `json:"mission_scope"`
+				CampaignScope string `json:"campaign_scope"`
+				ProjectScope  string `json:"project_scope"`
+			} `json:"theater_progress"`
+		}
+		if err := json.Unmarshal([]byte(out), &decoded); err != nil || len(decoded.TheaterProgress) != 1 {
+			t.Fatalf("%s: decode err=%v rows=%d\n%s", verb, err, len(decoded.TheaterProgress), out)
+		}
+		r := decoded.TheaterProgress[0]
+		if r.MissionScope == "" || r.CampaignScope == "" || r.ProjectScope != "all registered projects" {
+			t.Errorf("%s: scope labels missing or wrong: %+v", verb, r)
+		}
+	}
+
+	out, stderr, code := c.run("roadmap")
+	if code != 0 {
+		t.Fatalf("roadmap exit %d: %s", code, stderr)
+	}
+	for _, want := range []string{"Theater progress", "every Mission of each member project", "only Campaigns that declare this theater", "web  Missions 2/4, Campaigns 1/3"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("roadmap text missing %q:\n%s", want, out)
+		}
 	}
 }

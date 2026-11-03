@@ -60,3 +60,16 @@ func TestRenderRunsPerWindowIsAWeeklyFigure(t *testing.T) {
 		t.Fatalf("estimate still names a 5-hour window:\n%s", out)
 	}
 }
+
+// A theater-scoped plan must say its scope: it lists only opted-in Missions
+// of theater-declaring Campaigns, unlike the whole-project theater totals.
+func TestRenderTheaterPlanStatesScope(t *testing.T) {
+	pr := PlanResult{Operation: &Operation{Name: "n", Theater: "web", Status: StatusDraft}}
+	out := Render(pr)
+	if !strings.Contains(out, "Scope: only [op]-opted-in Missions whose own Campaign declares theater web") {
+		t.Fatalf("theater plan did not state its scope:\n%s", out)
+	}
+	if strings.Contains(Render(PlanResult{Operation: &Operation{Name: "n", Status: StatusDraft}}), "Scope:") {
+		t.Fatal("unscoped plan must not claim a theater scope")
+	}
+}
