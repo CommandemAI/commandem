@@ -256,3 +256,16 @@ func TestWindowShapeCappedObservationStillRecordsPresence(t *testing.T) {
 		t.Fatalf("a reported window must register even past the cap: %v", got)
 	}
 }
+
+// LastCompleteAt tracks every complete observation, counted or not, so the
+// destination freshness check does not lag the cache by the hourly cap.
+func TestWindowShapeLastCompleteAtAdvancesOnUncountedObservations(t *testing.T) {
+	shapeEnv(t)
+	for i := 0; i < 4; i++ { // 2 counted, 2 capped, all in one hour
+		ObserveClaudeWindows("default", weekly(i+1), 0, shapeT0.Add(time.Duration(i)*2*time.Minute))
+	}
+	s := LoadWindowShape("default", shapeT0.Add(10*time.Minute))
+	if want := shapeT0.Add(6 * time.Minute); !s.LastCompleteAt.Equal(want) || s.Observations != 2 {
+		t.Fatalf("LastCompleteAt = %v (want %v), observations = %d", s.LastCompleteAt, want, s.Observations)
+	}
+}

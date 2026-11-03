@@ -44,7 +44,16 @@ type UsageSignal struct {
 	// the account does not have (agents.LoadWindowShape). Only such a window
 	// may be absent from Windows; otherwise absence is unknown.
 	NotApplicable []string `json:"not_applicable,omitempty"`
+	// NotApplicableAsOf is when that evidence was last refreshed by a complete
+	// observation. It must be within NotApplicableMaxSkew of ObservedAt, or the
+	// verdict may describe a plan the account no longer has.
+	NotApplicableAsOf time.Time `json:"not_applicable_as_of,omitempty"`
 }
+
+// NotApplicableMaxSkew bounds how far the shape evidence may lag the signal it
+// excuses. Past it the absent window is unknown and the destination is refused
+// (the safe failure; an idle destination regains fresh evidence on next use).
+const NotApplicableMaxSkew = 6 * time.Hour
 
 type NearDecision struct {
 	Action                    NearAction  `json:"action"`
@@ -142,6 +151,16 @@ func crossedThreshold(thresholds map[string]int, signal UsageSignal, now time.Ti
 }
 
 func (s UsageSignal) notApplicable(window string) bool {
+	if s.NotApplicableAsOf.IsZero() {
+		return false
+	}
+	skew := s.ObservedAt.Sub(s.NotApplicableAsOf)
+	if skew < 0 {
+		skew = -skew
+	}
+	if skew > NotApplicableMaxSkew {
+		return false
+	}
 	for _, w := range s.NotApplicable {
 		if w == window {
 			return true
