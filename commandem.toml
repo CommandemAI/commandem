@@ -25987,4 +25987,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: clis --catalog declared only sonnet/opus/haiku, no discover_cmd, no Fable. Evidence (claude 2.1.317, help/cache only, no prompts): --model help names aliases fable/opus/sonnet; --effort accepts low,medium,high,xhigh,max (NO ultra); no models subcommand; CLI's own cache/model-catalog/*-cc.json lists exact IDs (main: opus-5-5, fable-5-1, sonnet-5-5, haiku-5-5). Change: fable alias + exact-ID pins in agentspec, discover_cmd 'model --agent claude --json' reading that cache (additive catalog[] of exact ids), llm.Resolve fable, web_chat floor. ultra NOT added. Follow-ups: surface per-turn resolved model from stream-json init/result; Swift picker consumption of catalog[]."
     at = "2026-11-03T20:17:05Z"
+
+[[mission]]
+  id = "m-eefcda37"
+  title = "Bundle useful standing directives as brief modules"
+  status = "done"
+  note = "Trigger: fresh installs carried only 4 opt-in modules; load-bearing prose (options chips, workbench, roadmap check, board) lived only in the owner's directives.md. Change: 10 table-driven bundled modules (7 default on, causal/validate-sample/lanes off), duplicate-heading suppression with disclosure, existing saved configs keep bundled modules off. Tests: internal/brief unit tests + test/e2e/brief_modules_test.go."
+  issue = 0
 # <<< commandem roadmap <<<

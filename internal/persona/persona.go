@@ -125,7 +125,7 @@ func (p Persona) Matches(mods brief.ModuleConfig, floorLifted bool, autonomy, fl
 	if floorMode == "" {
 		floorMode = "hard"
 	}
-	return p.Modules == mods && p.FloorLifted == floorLifted &&
+	return p.Modules.Core() == mods.Core() && p.FloorLifted == floorLifted &&
 		p.Autonomy == autonomy && p.EffectiveFloorMode() == floorMode
 }
 

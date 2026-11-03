@@ -2,7 +2,7 @@ package main
 
 // `commandem onboard` configures the STANDARD directive modules -- the opt-in,
 // parameterized fleet rules (privacy / secrets / finish-honestly / commit
-// hygiene) that render above your directives.md prose and propagate through
+// hygiene, plus bundled workflow modules such as ask-options and workbench) that render above your directives.md prose and propagate through
 // `commandem brief` into every project's CLAUDE.md. It edits the machine-managed
 // module config; run `commandem brief` afterward to preview + propagate.
 //
@@ -71,7 +71,15 @@ func cmdOnboard(cmd *cobra.Command, _ []string) int {
 	}
 
 	if preview {
-		txt := cfg.Render()
+		// Read-only: never scaffold directives.md from a preview.
+		prose := ""
+		if b, err := os.ReadFile(brief.DirectivesPath()); err == nil {
+			prose = string(b)
+		}
+		for _, sk := range cfg.SkippedFor(prose) {
+			fmt.Fprintf(os.Stderr, "commandem: note: module %q skipped: directives.md already has %q\n", sk.ID, "## "+sk.Heading)
+		}
+		txt := cfg.RenderFor(prose)
 		if strings.TrimSpace(txt) == "" {
 			fmt.Println("(no modules enabled -- brief propagates only your directives.md prose)")
 			return 0
@@ -95,7 +103,7 @@ func cmdOnboard(cmd *cobra.Command, _ []string) int {
 		if s.Enabled {
 			mark = "[x]"
 		}
-		line := fmt.Sprintf("  %s %-8s %s", mark, s.ID, s.Title)
+		line := fmt.Sprintf("  %s %-15s %s", mark, s.ID, s.Title)
 		if len(s.Params) > 0 {
 			keys := make([]string, 0, len(s.Params))
 			for k := range s.Params {
@@ -118,6 +126,7 @@ func cmdOnboard(cmd *cobra.Command, _ []string) int {
 	fmt.Println("  Toggle:  commandem onboard --enable|--disable <id>")
 	fmt.Println("  Params:  commandem onboard --set privacy.pseudonym=<name>  |  --set finish.tests=local|remote")
 	fmt.Println("  Preview: commandem onboard --preview")
+	fmt.Println("  A saved config that predates a bundled module leaves it off; a fresh install turns the default set on.")
 	if mutated {
 		fmt.Println("\n  Saved. Run `commandem brief` to preview, then `commandem brief --apply` to propagate.")
 	}

@@ -31,6 +31,19 @@ type ModuleConfig struct {
 	Secrets        Toggle        `toml:"secrets"`
 	FinishHonestly FinishModule  `toml:"finish_honestly"`
 	CommitHygiene  Toggle        `toml:"commit_hygiene"`
+
+	// Bundled workflow modules (modules_extra.go). Additive: a config file
+	// written before these existed simply lacks the keys.
+	AskOptions     Toggle `toml:"ask_options"`
+	Workbench      Toggle `toml:"workbench"`
+	RoadmapCurrent Toggle `toml:"roadmap_current"`
+	BoardScope     Toggle `toml:"board_scope"`
+	NoPublish      Toggle `toml:"no_publish"`
+	BackgroundWait Toggle `toml:"background_wait"`
+	RenameFolder   Toggle `toml:"rename_folder"`
+	Causal         Toggle `toml:"causal"`
+	ValidateSample Toggle `toml:"validate_sample"`
+	Lanes          Toggle `toml:"lanes"`
 }
 
 // Toggle is a plain on/off module.
@@ -59,12 +72,30 @@ type FinishModule struct {
 // modules on, finish-honestly on with LOCAL tests, commit-hygiene off (opt-in,
 // since it feels heavy in throwaway/course repos). Every choice is editable.
 func DefaultModuleConfig() ModuleConfig {
-	return ModuleConfig{
+	c := ModuleConfig{
 		Privacy:        PrivacyModule{Enabled: true, Pseudonym: ""},
 		Secrets:        Toggle{Enabled: true},
 		FinishHonestly: FinishModule{Enabled: true, Tests: "local"},
 		CommitHygiene:  Toggle{Enabled: false},
 	}
+	for _, m := range extraModules {
+		m.get(&c).Enabled = m.DefaultOn
+	}
+	return c
+}
+
+// existingInstallConfig is the starting point when a saved config file exists:
+// the original four keep their long-standing defaults, but bundled modules
+// start OFF so a file written before they existed is not silently expanded
+// (which would rewrite every project's CLAUDE.md on the next brief). A key
+// present in the file overrides this, so any module the user has toggled
+// through `onboard` (which saves every key) is honored exactly.
+func existingInstallConfig() ModuleConfig {
+	c := DefaultModuleConfig()
+	for _, m := range extraModules {
+		m.get(&c).Enabled = false
+	}
+	return c
 }
 
 // LoadModuleConfig reads the config, returning the default set when absent so a
@@ -76,7 +107,7 @@ func LoadModuleConfig() ModuleConfig {
 	if err != nil {
 		return DefaultModuleConfig()
 	}
-	c := DefaultModuleConfig()
+	c := existingInstallConfig()
 	if _, err := toml.Decode(string(b), &c); err != nil {
 		_, _ = store.QuarantineCorrupt(p)
 		return DefaultModuleConfig()
@@ -97,7 +128,10 @@ func SaveModuleConfig(c ModuleConfig) error {
 
 // Render assembles the markdown for every ENABLED module, in a stable order.
 // Empty when nothing is enabled (brief then propagates only the user's prose).
-func (c ModuleConfig) Render() string {
+func (c ModuleConfig) Render() string { return c.RenderFor("") }
+
+// renderCore renders the four original modules (unchanged text and order).
+func (c ModuleConfig) renderCore() []string {
 	var parts []string
 
 	if c.Privacy.Enabled {
@@ -148,13 +182,19 @@ func (c ModuleConfig) Render() string {
 			"`BREAKING CHANGE:` footer -- never leave a broken public API unmarked.")
 	}
 
-	return strings.Join(parts, "\n\n")
+	return parts
 }
 
 // --- generic accessors for the `onboard` verb (list/enable/disable/set) ------
 
 // ModuleIDs are the stable identifiers the CLI accepts, in display order.
-var ModuleIDs = []string{"privacy", "secrets", "finish", "commit"}
+var ModuleIDs = func() []string {
+	ids := []string{"privacy", "secrets", "finish", "commit"}
+	for _, m := range extraModules {
+		ids = append(ids, m.ID)
+	}
+	return ids
+}()
 
 // ModuleState is one module's UI-facing state (for `onboard --list [--json]`).
 type ModuleState struct {
@@ -166,7 +206,7 @@ type ModuleState struct {
 
 // States returns every module's current state for display.
 func (c ModuleConfig) States() []ModuleState {
-	return []ModuleState{
+	out := []ModuleState{
 		{ID: "privacy", Title: "Identity & privacy", Enabled: c.Privacy.Enabled,
 			Params: map[string]string{
 				"pseudonym":  c.Privacy.Pseudonym,
@@ -177,6 +217,10 @@ func (c ModuleConfig) States() []ModuleState {
 			Params: map[string]string{"tests": defaultStr(c.FinishHonestly.Tests, "local")}},
 		{ID: "commit", Title: "Commit hygiene", Enabled: c.CommitHygiene.Enabled},
 	}
+	for _, m := range extraModules {
+		out = append(out, ModuleState{ID: m.ID, Title: m.Heading, Enabled: m.get(&c).Enabled})
+	}
+	return out
 }
 
 func defaultStr(v, def string) string {
@@ -198,6 +242,10 @@ func (c *ModuleConfig) SetEnabled(id string, on bool) error {
 	case "commit":
 		c.CommitHygiene.Enabled = on
 	default:
+		if m, ok := extraByID(id); ok {
+			m.get(c).Enabled = on
+			return nil
+		}
 		return fmt.Errorf("unknown module %q (one of: %s)", id, strings.Join(ModuleIDs, ", "))
 	}
 	return nil

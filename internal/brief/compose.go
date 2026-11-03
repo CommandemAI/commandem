@@ -317,7 +317,7 @@ type ComposeInput struct {
 // into every briefed repo).
 func Compose(in ComposeInput) string {
 	var parts []string
-	if std := strings.TrimSpace(in.Modules.Render()); std != "" {
+	if std := strings.TrimSpace(in.Modules.RenderFor(in.Directives)); std != "" {
 		parts = append(parts, std)
 	}
 	if p := strings.TrimSpace(FilterDirectives(StripLeadingComment(in.Directives), in.Facts)); p != "" {
