@@ -465,3 +465,51 @@ func TestPostCommitMidOperationGuard(t *testing.T) {
 		})
 	}
 }
+
+// TestPostCommitDryRunSelectsCLIForEmbeddedWebBytes pins the CLI-install
+// selection for files the Go binary EMBEDS but that are not Go sources.
+// Trigger (2026-11-02): a unit that changed only web/dist/app.js selected no
+// CLI install from post-commit or land (post-merge delegates here), so the
+// running `commandem web` kept serving the old client. web/assets.go embeds
+// web/dist, so those bytes are part of the binary. Opposed controls: web/src
+// and web/gen (build inputs, never embedded), docs, and an App-only change
+// must not select a CLI install.
+func TestPostCommitDryRunSelectsCLIForEmbeddedWebBytes(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	work := newHooksReinstallRepo(t, home, "webdistproj", false)
+
+	decide := func(path, body, msg string) string {
+		t.Helper()
+		full := filepath.Join(work, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeF(t, full, body)
+		mustHookGit(t, home, work, "add", "-A")
+		_, errb, code := hookGit(t, home, work, []string{"COMMANDEM_HOOK_DRYRUN=1"}, "commit", "-q", "-m", msg)
+		if code != 0 {
+			t.Fatalf("dryrun commit refused (exit %d): %s", code, errb)
+		}
+		return errb
+	}
+
+	for _, c := range []struct {
+		path, body string
+		wantCLI    bool
+	}{
+		{"web/src/app.tsx", "src\n", false},
+		{"web/gen/main.go", "package main\n", false},
+		{"docs/note.md", "doc\n", false},
+		{"menubar/Sources/X.swift", "// x\n", false},
+		{"web/dist/app.js", "// built\n", true},
+		{"web/dist/app.css.gz", "gz\n", true},
+		{"web/assets.go", "package web\n", true},
+	} {
+		errb := decide(c.path, c.body, "chore: "+c.path)
+		got := strings.Contains(errb, "go_changed=1") && strings.Contains(errb, "would run: make install-native")
+		if got != c.wantCLI {
+			t.Errorf("%s: CLI install selected=%v, want %v\n%s", c.path, got, c.wantCLI, errb)
+		}
+	}
+}
