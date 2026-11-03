@@ -25819,6 +25819,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-9ed931f7"
     title = "Validate released Windows preview in the existing SSH VM: exact-source build/tests and bounded runtime capture; do not install missing tools"
 
+  [[mission.task]]
+    id = "t-2c856316"
+    title = "Fix intermittent atBottomOnly auto-scroll miss: followInFlight counts as at-bottom (AppKitTranscript.updateNSView); red-first AppKitTranscriptFollowInFlightTests; trace COMMANDEM_TRACE_AUTOSCROLL=1. Open: live soak not run; fold/tab-switch classes not convicted"
+
   [[mission.comment]]
     text = "2026-11-01 private Codex checkpoint: shared14-case corpus frozen; fresh macOS reference method PASS, iOS unchanged zero-tap readable singleton PASS with synthetic simulator capture, web183 tests/typecheck/assets PASS and 320px grouped capture reviewed. Earlier semantic REDs and invalid recorder control retained; corrected signal-request control discriminates even when Chrome exits0. Larger17/29 iOS mounted cohort is running; no full qualification, land or live-provider/owner-phone certification. REG docs and attribution deliveries remain separate."
     at = "2026-11-01T19:52:20Z"

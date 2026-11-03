@@ -132,6 +132,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var hasPainted = false
         var presentationIdentity: ChatTranscriptPresentationIdentity?
         var followGeneration = 0
+        /// True from the moment an activity follow is scheduled until its glide
+        /// lands (or is superseded/refused). The follow is an async hop plus a
+        /// 0.18s glide, so for that window the document has ALREADY grown while
+        /// the viewport has not caught up; geometry alone then reads a reader
+        /// who is following as "scrolled up" and the next streaming update
+        /// drops the follow (and its generation bump cancels the pending one).
+        /// Counted as "at bottom" by the next update's decision.
+        var followInFlight = false
         /// Expansion state lives HERE, not in SwiftUI @State: it is per text
         /// view, it must survive a content refresh, and routing it through a
         /// SwiftUI binding would re-render the pane on every disclosure.
@@ -639,6 +647,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // navigation still paints its ordinary tail and opens at latest.
             c.pinnedStart = nil
             c.paintedStart = nil
+            c.followInFlight = false
         }
         // Jump-to-latest wiring, handled BEFORE the key guard so a pill tap
         // (token bump) or a callback change is honored even when the document
@@ -703,11 +712,18 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
         // Was the user pinned to the bottom BEFORE this content landed? Read
         // from geometry, which is the authoritative answer and needs no state.
-        let wasAtBottom: Bool = {
+        let geometricallyAtBottom: Bool = {
             guard let doc = scroll.documentView else { return true }
             let visible = scroll.documentVisibleRect
             return visible.maxY >= doc.bounds.height - 24
         }()
+        // A follow still in flight means the reader WAS at the bottom and the
+        // viewport is only mid-catch-up; see Coordinator.followInFlight.
+        let wasAtBottom = geometricallyAtBottom || c.followInFlight
+        AutoScrollTrace.decision(trigger: firstPaintTrigger(c: c, navigationChanged: navigationChanged,
+                                                            previous: previousMessages),
+                                 scroll: scroll, geometricallyAtBottom: geometricallyAtBottom,
+                                 followInFlight: c.followInFlight, mode: autoScrollMode)
 
         // A style/marker/permission rebuild is not new transcript activity.
         // Compare the cached message array so resizing or changing appearance
@@ -752,11 +768,18 @@ struct AppKitTranscriptView: NSViewRepresentable {
             //   settled message reads as twitching. 0.18s is motion, not
             //   animation for its own sake, and Reduce Motion collapses it
             //   back to the jump.
+            c.followInFlight = true
             DispatchQueue.main.async {
                 guard generation == c.followGeneration,
                       firstPaint || (ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: wasAtBottom)
                                     && !TranscriptDoc.hasPendingOptionSelection),
-                      let doc = scroll.documentView else { return }
+                      let doc = scroll.documentView else {
+                    // Superseded by a newer update (which owns the flag now) or
+                    // refused by policy; only a refusal releases it.
+                    if generation == c.followGeneration { c.followInFlight = false }
+                    AutoScrollTrace.follow(issued: false, scroll: scroll, note: "hop-dropped")
+                    return
+                }
                 if let tv2 = doc as? NSTextView, let lm = tv2.layoutManager,
                    let tc = tv2.textContainer {
                     lm.ensureLayout(for: tc)
@@ -765,17 +788,30 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                     scroll.contentView.scroll(to: target)
                     scroll.reflectScrolledClipView(scroll.contentView)
+                    if generation == c.followGeneration { c.followInFlight = false }
                 } else {
                     NSAnimationContext.runAnimationGroup { ctx in
                         ctx.duration = 0.18
                         ctx.allowsImplicitAnimation = true
                         scroll.contentView.animator().setBoundsOrigin(target)
+                    } completionHandler: {
+                        // Only the newest follow may release the flag.
+                        if generation == c.followGeneration { c.followInFlight = false }
                     }
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
+                AutoScrollTrace.follow(issued: true, scroll: scroll, note: "target=\(Int(target.y))")
                 c.reportScrolledUp(scroll) // new content landed at the bottom -> hide the pill
             }
         }
+    }
+
+    private func firstPaintTrigger(c: Coordinator, navigationChanged: Bool,
+                                   previous: [CommandemChat.ChatMessage]) -> String {
+        if navigationChanged || !c.hasPainted { return "open" }
+        if previous.count != messages.count { return "append" }
+        if previous != messages { return "stream-growth" }
+        return "rebuild"
     }
 
     /// Scroll a found message into view, once per target. Cheap and exact:
