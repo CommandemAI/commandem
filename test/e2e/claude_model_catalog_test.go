@@ -107,3 +107,18 @@ func TestModelAgentClaudeMissingCacheIsEmptyNotError(t *testing.T) {
 		t.Fatalf("want explicit empty list: %s", out)
 	}
 }
+
+func TestModelAgentClaudeJSONReportsCatalogStatus(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, _, code := c.run("model", "--agent", "claude", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var got struct {
+		Status string `json:"catalog_status"`
+	}
+	if json.Unmarshal([]byte(out), &got) != nil || got.Status != "empty" {
+		t.Fatalf("missing cache want catalog_status empty: %s", out)
+	}
+}
