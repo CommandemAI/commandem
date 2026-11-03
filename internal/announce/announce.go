@@ -68,6 +68,10 @@ type Record struct {
 	From string `json:"from,omitempty"`
 	// FromProject returns replies to the sender when targeting another project.
 	FromProject string `json:"from_project,omitempty"`
+	// FromName is the sender tab's permanent @name (without the @), stamped
+	// by the CLI at stage time when the sender's tab has a binding. Additive
+	// and display-only: delivery still keys on From, never on the name.
+	FromName string `json:"from_name,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`

@@ -118,6 +118,20 @@ final class NamedAnnounceWatchTests: XCTestCase {
         XCTAssertTrue(text.contains("Lane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"))
     }
 
+    func testComposedNamedNoteUsesStampedSenderName() {
+        var named = note(from: addressA)
+        named.from_name = "commandem-side"
+        let text = NamedAnnounceWatch.composed(named)
+        XCTAssertTrue(text.hasPrefix("[operator from @commandem-side]"), text)
+        XCTAssertTrue(text.contains("--to @commandem-side"), text)
+        XCTAssertTrue(text.contains(addressA), "exact address kept for diagnostics")
+        XCTAssertTrue(named.valid())
+        named.from_name = "Bad Name"
+        XCTAssertFalse(named.valid(), "a malformed stamped name must invalidate the record")
+        XCTAssertTrue(NamedAnnounceWatch.composed(note(from: addressA)).hasPrefix("[operator from " + addressA + "]"),
+                      "unnamed sender keeps the exact address")
+    }
+
     func testOfflinePendingSurvivesThenReplacementReceivesOnceAcrossFreshDrain() async throws {
         let dir = try directory()
         let record = note()

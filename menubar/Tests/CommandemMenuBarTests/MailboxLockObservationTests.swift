@@ -45,10 +45,10 @@ final class MailboxLockObservationTests: XCTestCase {
         XCTAssertTrue(MailboxLockObservation.Runtime.enabled(environment: ["COMMANDEM_TRACE_MAILBOX_LOCKS": "1"]))
         let capture = Capture()
         let directory = try directory()
-        try NamedAnnounceStore.pruneHistory(directory: directory,
+        try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true,
                                            lockObservations: recorder(capture, enabled: false))
         XCTAssertTrue(capture.data.isEmpty)
-        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: recorder(capture))
+        try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: recorder(capture))
         XCTAssertEqual(capture.data.count, 1, "positive control must exercise the production store seam")
     }
 
@@ -121,7 +121,7 @@ final class MailboxLockObservationTests: XCTestCase {
         XCTAssertEqual(flock(holder, LOCK_EX | LOCK_NB), 0)
         let capture = Capture()
         let recorder = recorder(capture)
-        XCTAssertThrowsError(try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: recorder)) {
+        XCTAssertThrowsError(try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: recorder)) {
             guard case NamedAnnounceStore.Refusal.busy = $0 else { return XCTFail("unchanged busy refusal required") }
         }
         let busy = try decoded(XCTUnwrap(capture.data.first))
@@ -129,7 +129,7 @@ final class MailboxLockObservationTests: XCTestCase {
         XCTAssertEqual(busy.attempts, 1)
         XCTAssertNil(busy.hold_ns)
         XCTAssertEqual(flock(holder, LOCK_UN), 0)
-        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: recorder)
+        try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: recorder)
         XCTAssertEqual(try decoded(XCTUnwrap(capture.data.last)).acquire, .acquired)
     }
 
@@ -144,7 +144,7 @@ final class MailboxLockObservationTests: XCTestCase {
             capture.boundary(acquired)
             capture.append(data)
         })
-        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: recorder)
+        try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: recorder)
         XCTAssertEqual(capture.boundaryResults, [true], "red if publishing moves inside the critical section")
         let text = String(decoding: try XCTUnwrap(capture.data.first), as: UTF8.self)
         XCTAssertFalse(text.contains(directory.path))
@@ -348,6 +348,52 @@ final class MailboxLockObservationIntegrationTests: XCTestCase {
         }
     }
 
+    // 2026-11-03: `announce --to @name` refused ("named store is busy ... held
+    // across ~122-127 attempts over 5.0s") because the drain's history prune
+    // held .mailbox.lck for its whole directory scan on every 3s tick, even
+    // with nothing to remove. The steady-state tick must not take the lock,
+    // and a real prune may hold it only for the deletions.
+    func testSteadyStatePruneTakesNoLockAndRemovalHoldsOnlyTheDeletes() throws {
+        let directory = try directory(), now = Date()
+        let realClock = MailboxLockObservation.Runtime(
+            enabled: true, pid: getpid(), now: { DispatchTime.now().uptimeNanoseconds },
+            wallNow: { Date() }, write: { _ in })
+        let holds = HoldCapture()
+        let observer = MailboxLockObservation.Recorder(runtime: .init(
+            enabled: true, pid: getpid(), now: realClock.now, wallNow: realClock.wallNow,
+            write: { holds.add($0) }))
+        for index in 0..<NamedAnnounceStore.maxHistory {
+            _ = try stage(record("history-\(index)", now: now, outcome: .delivered,
+                                 resolved: now.addingTimeInterval(-3500 + Double(index))), in: directory)
+        }
+        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: observer)
+        XCTAssertEqual(holds.count, 0, "PRUNE_STEADY_STATE_MUST_NOT_LOCK: nothing to remove means no lock")
+        // Three over the cap: the lock is taken, only for the three deletes.
+        for index in NamedAnnounceStore.maxHistory..<(NamedAnnounceStore.maxHistory + 3) {
+            _ = try stage(record("history-\(index)", now: now, outcome: .delivered,
+                                 resolved: now.addingTimeInterval(-3500 + Double(index))), in: directory)
+        }
+        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: observer)
+        XCTAssertEqual(holds.count, 1)
+        let hold = try XCTUnwrap(holds.lastHoldNanoseconds)
+        print("MAILBOX_PRUNE_HOLD_NS removal_of_3_over_\(NamedAnnounceStore.maxHistory)=\(hold)")
+        XCTAssertLessThan(hold, 250_000_000, "the critical section is a few unlinks, not a directory scan")
+    }
+
+    private final class HoldCapture: @unchecked Sendable {
+        private let mutex = NSLock()
+        private var records: [MailboxLockObservation.Record] = []
+        var count: Int { mutex.lock(); defer { mutex.unlock() }; return records.count }
+        var lastHoldNanoseconds: UInt64? { mutex.lock(); defer { mutex.unlock() }; return records.last?.hold_ns }
+        func add(_ line: Data) {
+            let prefix = Data("commandem-mailbox-lock: ".utf8)
+            guard line.starts(with: prefix),
+                  let record = try? JSONDecoder().decode(MailboxLockObservation.Record.self,
+                                                        from: line.dropFirst(prefix.count)) else { return }
+            mutex.lock(); records.append(record); mutex.unlock()
+        }
+    }
+
     func testRealBusyIsOneShotAndReleasedHolderAdmitsSameOperation() throws {
         let directory = try directory(), state = State()
         let path = directory.appendingPathComponent(".mailbox.lck").path
@@ -356,7 +402,7 @@ final class MailboxLockObservationIntegrationTests: XCTestCase {
         defer { _ = flock(holder, LOCK_UN); Darwin.close(holder) }
         guard flock(holder, LOCK_EX | LOCK_NB) == 0 else { throw NamedAnnounceStore.Refusal.io }
         let observer = recorder(state), calls = syscalls(state)
-        XCTAssertThrowsError(try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: observer,
+        XCTAssertThrowsError(try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: observer,
                                                                 lockSystemCalls: calls)) {
             guard case NamedAnnounceStore.Refusal.busy = $0 else { return XCTFail("original busy refusal changed") }
         }
@@ -369,7 +415,7 @@ final class MailboxLockObservationIntegrationTests: XCTestCase {
         XCTAssertNil(busy.acquired_at)
         XCTAssertNil(busy.released_at)
         XCTAssertEqual(flock(holder, LOCK_UN), 0)
-        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: observer, lockSystemCalls: calls)
+        try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: observer, lockSystemCalls: calls)
         XCTAssertEqual(state.attempts, 2)
         XCTAssertEqual(try rows(state).map(\.acquire), [.busy, .acquired])
     }
@@ -388,7 +434,7 @@ final class MailboxLockObservationIntegrationTests: XCTestCase {
             if other >= 0 { _ = flock(other, LOCK_UN); Darwin.close(other) }
             state.append(data)
         })
-        try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: observer,
+        try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: observer,
                                            lockSystemCalls: syscalls(state))
         XCTAssertEqual(state.events, ["flock_ex", "flock_un", "close", "sink", "descriptor_closed", "other_acquired"])
         XCTAssertEqual(try rows(state).count, 1)
@@ -483,7 +529,7 @@ final class MailboxLockObservationIntegrationTests: XCTestCase {
                 Darwin.close(file)
             }
             let observer = recorder(state)
-            XCTAssertThrowsError(try NamedAnnounceStore.pruneHistory(directory: directory, lockObservations: observer,
+            XCTAssertThrowsError(try NamedAnnounceStore.pruneHistory(directory: directory, alwaysLock: true, lockObservations: observer,
                                                                     lockSystemCalls: syscalls(state))) {
                 if symlink {
                     guard case NamedAnnounceStore.Refusal.unsafeFile = $0 else { return XCTFail("original open refusal changed") }

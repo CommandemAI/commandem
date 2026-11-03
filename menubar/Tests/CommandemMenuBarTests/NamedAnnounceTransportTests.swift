@@ -88,18 +88,26 @@ final class NamedAnnounceTransportTests: XCTestCase {
             if child.isRunning { child.terminate() }
             child.waitUntilExit()
         }
-        chat.busy = true // Named mail promises the next turn, even on a steering-capable busy lane.
+        // A steering-capable lane that is mid-turn must take named mail as a
+        // steer. A plain line is held for the NEXT turn (hours away on a long
+        // Codex turn) and blocks every later steer behind it; the receipt
+        // used to say delivered anyway (2026-11-03 body loss).
+        chat.busy = true
         XCTAssertTrue(chat.canAcceptNamedAnnounce)
         chat.sendNamedAnnounce("[operator] synthetic named note") {
             receipts.append($0)
             accepted.fulfill()
         }
-        await fulfillment(of: [accepted, exited], timeout: 3)
-        XCTAssertEqual(receipts, [true])
+        await fulfillment(of: [exited], timeout: 3)
+        XCTAssertEqual(receipts, [], "a pipe write alone must not acknowledge a mid-turn steer")
         XCTAssertFalse(child.isRunning)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any])
         XCTAssertEqual(payload["text"] as? String, "⟳ commandem automatic v1: operator_note\n\n[operator] synthetic named note")
-        XCTAssertNil(payload["type"], "NAMED_NEXT_TURN_MUST_NOT_STEER: named mail is queued input, never a current-turn control")
+        XCTAssertEqual(payload["type"] as? String, "steer", "NAMED_BUSY_CODEX_MUST_STEER")
+        let steerID = try XCTUnwrap(payload["id"] as? String)
+        chat.handle(Data(#"{"event":"accepted_mid_turn","user_message_id":"\#(steerID)"}"#.utf8))
+        await fulfillment(of: [accepted], timeout: 3)
+        XCTAssertEqual(receipts, [true], "the provider's acceptance into the running turn is the receipt")
         XCTAssertEqual(chat.messages.filter { $0.role == "user" }.count, 1)
         InteractionEventJournal.flushForTesting()
         let journalText = (try? String(contentsOf: journal, encoding: .utf8)) ?? ""
@@ -112,6 +120,41 @@ final class NamedAnnounceTransportTests: XCTestCase {
         XCTAssertEqual(submitted.count, 1, "NAMED_SUBMITTED_EVIDENCE_MISSING")
         if let first = eligible.first, let last = submitted.first {
             XCTAssertEqual(first["event_id"] as? String, last["event_id"] as? String)
+        }
+    }
+
+    func testQueuedSteerNeverAcknowledgesAndIdleWriteDoes() async throws {
+        for busy in [true, false] {
+            let input = Pipe()
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/usr/bin/head")
+            child.arguments = ["-n", "1"]
+            child.standardInput = input
+            child.standardOutput = FileHandle.nullDevice
+            child.standardError = FileHandle.nullDevice
+            let exited = expectation(description: "receiver exited busy=\(busy)")
+            child.terminationHandler = { _ in exited.fulfill() }
+            try child.run()
+            let chat = CommandemChat()
+            chat.testSeedTransportCapableProcess(child, transportDir: root.path, stdin: input.fileHandleForWriting)
+            chat.handle(Data(#"{"event":"hello","provider":"codex","capabilities":["steer"]}"#.utf8))
+            chat.connected = true
+            chat.handle(Data(#"{"event":"ready"}"#.utf8))
+            chat.busy = busy
+            var receipts: [Bool] = []
+            chat.sendNamedAnnounce("[operator] note") { receipts.append($0) }
+            await fulfillment(of: [exited], timeout: 3)
+            try await Task.sleep(nanoseconds: 100_000_000)
+            if busy {
+                XCTAssertEqual(receipts, [])
+                let id = try XCTUnwrap(chat.messages.last(where: { $0.role == "user" })?.id.uuidString)
+                chat.handle(Data(#"{"event":"steer_queued","user_message_id":"\#(id)"}"#.utf8))
+                XCTAssertEqual(receipts, [false], "a declined steer is queued for a later turn, not delivered")
+            } else {
+                XCTAssertEqual(receipts, [true], "an idle lane starts the turn at write time")
+            }
+            chat.stop()
+            try? input.fileHandleForWriting.close()
         }
     }
 
