@@ -25784,6 +25784,7 @@ at = "2026-11-02T09:36:33.867064+00:00"
 
   [[mission.task]]
     id = "t-37468165"
+    done = true
     title = "Retain Gemini and local saved-history activity for mobile grouping"
 
   [[mission.task]]
@@ -25872,6 +25873,11 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "Owner-approved VM follow-up: \"SSH access to the Windows VM was set up previously and has been used before\". Existing route/key only; after Windows FINAL copy exact released source and build/test/smoke if tools present; stop on missing tools without installation. Read-only packet d9e391b8/root dec7c192 proves toolchain presence only. Task t-9ed931f7 remains OPEN."
     at = "2026-11-02T23:27:19.926723+00:00"
+
+  [[mission.comment]]
+    text = "2026-11-02 ACTUAL FINAL: Gemini/local saved-history activity delivered at8518c1d307030757b59924aec542689a5c778fe4. Five private ordinary gates passed; canonical Go-only CLI land/install closed0 and make verify-install0, no residual. ONE ordinary immutable push Git/helper0 with fullGo hook PASS; main/origin/freshremote match8518. SAME delivery35b0db7b and finalpush90f3d866 independently verified14preservationdomains, old AppU1==actualproducer89/signing/6ARM64/guides/index/CLI/owner preserved; no owner relaunch. WholeGit651.6126s is not Go-only timing. Saved source shapes and focused controls prove bounded Gemini/local history activity; real provider/native UX remains UNVERIFIED. Original buildR1 guard failure, stale R1 capture sources, root supplement refusal and server bypass notice retained. Task only DONE; selector taskt-b0ee9e78 remains explicitly OPEN; no other parity promotion."
+    at = "2026-11-03T00:57:32Z"
+
 [[mission]]
   id = "m-4418f005"
   title = "Account-aware lane scheduling: design account capacity/lane binding + reassignment tooling for the queue and live chat lanes. Owner request (verbatim): \"can we add awareness of agent slots per account across the program and efficiently handle that queue somehow?\" Trigger: 2026-10-30, a coordinator reported 'waiting on' a Codex lane for hours after it silently hit its account usage limit, while a different-account lane with context sat idle; lane addresses also orphaned across an app relaunch. Design doc: docs/design-account-aware-scheduling.md (read-only investigation; maps existing account/limits/announce/handoff/runner infrastructure, designs 4 phases: lane/account binding + honest capacity disclosure, account-aware queue admission, announce reassign for live lanes, Fleet UI + attention folding). No code changed; no implementation yet."
@@ -25910,4 +25916,33 @@ at = "2026-11-02T09:36:33.867064+00:00"
   [[mission.comment]]
     text = "2026-11-02 Historical proposal1527d176 before R2 terminal: Frozen U1 Q78f fullGoR1 native1/694.381s with three named failures. R2foreground fullGo currentlyACTIVE/unknown; no full-suite-only classification yet. Failure scopes source/modes unchanged exactbase toQ. All causesUNKNOWN. PrimaryApple XNU zero-member/filter EPERM path is a source lead only; runningkernel/originalPGmembership unbound. No flake/quarantine/no assertedfix. Additive terminal correction: Proposal1527 retains old R2ACTIVE wording as historical draft. Actual authorized foreground GoR2 subsequently PASSED native0/534.174748792s,197ok+12notest. R1three failures remain full-suite-only observations/causeUNKNOWN; no causal fix, retry-to-green policy or quarantine. Carry this additive factual correction, never rewrite the original evidence. Actual Go R2 review SHA b7df364f24a683d1cf1ef019efb59922b2c7ea683d4021ec4998bf198ac84ea7."
     at = "2026-11-02T16:27:35Z"
+[[mission]]
+  id = "m-8ec4342f"
+  design = "docs/design-project-dashboard.md"
+  title = "Build a per-project dashboard with agent tracking and honest source state"
+  status = "now"
+  note = "Owner request, verbatim: \"i want news to have a badge instead of just a number like that. i think what we're missing is a more interactive and dynamic roadmap view that shows what agents are doing, maybe like an agent tracker with # of slots and their current and last task... it's like we have project news but we just separated it from having a centralized view. i'm thinking like we have the command center for all projects but i want some kinda centralized power view for each project basically like a dashboard when it comes to info and usefulness. right now, i'm not seeing that from the current roadmap view\"\n\n2026-11-01 DESIGN ONLY: source inventory confirms Roadmap splits Missions/Campaigns/News, News uses bare picker count, and live lanes/runs/receipts/Inbox/health are separate. Proposed one per-project document-backed Overview joins existing Go sources with explicit source state, account/slot unknowns, current and last task/receipt, Now/Next, inline News and needs-you. The unlanded m-4418f005 phase 1 is a dependency, not a shipped account binding. News IDs can repeat and snapshot ID is not a cursor; stronger exposure/seen semantics require a separately reviewed versioned observation token. docs/design-project-dashboard.md is prepared for owner review; all product/badge implementation, builds, gates, commit, land, push and install remain unrun and unapproved in this unit."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-c62b351f"
+    title = "Review and approve the per-project Overview, News badge scope and seen-contract design before product implementation"
+    done = true
+
+  [[mission.task]]
+    id = "t-89327f85"
+    title = "Phase 1: deliver truthful bounded project-dashboard Go projection, exact-project and explicit-run joins, source-state and UNKNOWN account slots controls"
+
+  [[mission.task]]
+    id = "t-dd2abaf3"
+    title = "Phase 2: mount the Overview document, preserve saved tab choices and anchors, prove generation fences and bounded visible refresh work"
+
+  [[mission.comment]]
+    text = "2026-11-02 OWNER APPROVED implementation and Overview default only for projects with no saved choice. Dashboard/planning is top priority for Thursday 2026-11-05 demo. Phase 1 implements a bounded truthful read-only Go model with source status, explicit identity joins and account slots UNKNOWN; Phase 2 mounts one Overview document. Existing style-only News badge is shipped; stronger seen semantics remain separate. Phase 1 RED-first tests and qualification pending; no demo-ready or delivery claim."
+    at = "2026-11-03T00:18:28Z"
+
+  [[mission.comment]]
+    text = "2026-11-02 Planning demo audit completed read-only at primary8518 with direct real registry and one permitted live-window capture. Evidence: orchestration/evidence/codex-planning-demo-audit-20261102/DEMO_READINESS.md. Dense93NOW/31NEXT and empty current-week commitments are data/setup gaps, not fabricated runtime failures. Fresh capture confirms native News badge4 and absent Overview. Mission66 publication remains owner-deferred after Nov5. No planning state or operation was started. Phase1 REDs convict missing command, startup cleanup mutation and encoded output overflow; independent dispatch collision remains under source correction/review. No full qualification/delivery claim."
+    at = "2026-11-03T00:54:05Z"
+
 # <<< commandem roadmap <<<

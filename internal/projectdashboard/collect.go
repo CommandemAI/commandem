@@ -1,0 +1,181 @@
+package projectdashboard
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+const sourceByteLimit = 8 << 20
+
+// Paths is explicit so fixture collectors never consult the owner's store.
+// InspectionPath intentionally avoids normal startup's support migration.
+type Paths struct {
+	Snapshot string
+	Lanes    string
+	Runs     string
+	Receipts string
+}
+
+func InspectionPaths() Paths {
+	return Paths{Snapshot: support.InspectionPath("snapshot-cache.json"), Lanes: support.InspectionPath("chat_processes.json"), Runs: support.InspectionPath("agents.json"), Receipts: support.InspectionPath("receipts.jsonl")}
+}
+func readBounded(path string) ([]byte, Source) {
+	if path == "" {
+		return nil, unavailable("Storage path unavailable.")
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, Source{Status: "missing", Reason: "No saved observation exists."}
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > sourceByteLimit {
+		return nil, Source{Status: "invalid", Reason: "Saved source is unreadable, non-regular, or exceeds the 8 MiB read bound."}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, Source{Status: "invalid", Reason: "Saved source cannot be opened."}
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, Source{Status: "invalid", Reason: "Opened source is not a regular file."}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, sourceByteLimit+1))
+	if err != nil || len(data) > sourceByteLimit {
+		return nil, Source{Status: "invalid", Reason: "Saved source cannot be read within the 8 MiB bound."}
+	}
+	at := fi.ModTime().UTC()
+	return data, Source{Status: "available", AsOf: &at, Reason: "Saved local observation; no live probe performed."}
+}
+func readJSON(path string, into any) Source {
+	data, s := readBounded(path)
+	if s.Status != "available" {
+		return s
+	}
+	if !utf8.Valid(data) || len(bytes.TrimSpace(data)) == 0 || bytes.TrimSpace(data)[0] != '{' || json.Unmarshal(data, into) != nil {
+		return Source{Status: "invalid", Reason: "Saved JSON source is invalid; original bytes were left untouched."}
+	}
+	return s
+}
+
+// Collect reads existing typed stored shapes; it never calls quarantine,
+// reconciliation, provider quota RPC, queue/fleet fanout, health checks or fixes.
+func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now time.Time) Dashboard {
+	in := Inputs{Identity: Identity{Name: cfg.Name, WorkingDir: cfg.WorkingDir}, Now: now}
+	var cached cache.Entry
+	in.SnapshotSource = readJSON(paths.Snapshot, &cached)
+	if available(in.SnapshotSource) {
+		if cached.SchemaVersion > cache.CurrentSchemaVersion {
+			in.SnapshotSource = unavailable("Saved snapshot schema is newer than this reader.")
+		} else {
+			if !cached.Timestamp.IsZero() {
+				at := cached.Timestamp.UTC()
+				in.SnapshotSource.AsOf = &at
+				if now.Sub(at) > 30*time.Second {
+					in.SnapshotSource.Status = "stale"
+				}
+			}
+			for _, p := range cached.Projects {
+				if p.Name == cfg.Name && p.WorkingDir == cfg.WorkingDir {
+					p := p
+					in.Snapshot = &p
+					break
+				}
+			}
+		}
+	}
+	in.Lanes, _ = chatlanes.Read(paths.Lanes)
+	in.LaneSource = Source{Status: in.Lanes.SourceStatus, Reason: "Stored lane ledger only; processes and delivery are unverified."}
+	if fi, e := os.Stat(paths.Lanes); e == nil {
+		at := fi.ModTime().UTC()
+		in.LaneSource.AsOf = &at
+	}
+	// The store envelope is the documented agents.json v2 shape; record fields
+	// reuse AgentRun, never the mutating/reconciling agents.LoadStore API.
+	var stored struct {
+		SchemaVersion int               `json:"schema_version"`
+		Runs          []agents.AgentRun `json:"runs"`
+	}
+	in.RunSource = readJSON(paths.Runs, &stored)
+	if available(in.RunSource) {
+		if stored.SchemaVersion > 2 {
+			in.RunSource = unavailable("Saved run schema is newer than this reader.")
+		} else if len(stored.Runs) > 8192 {
+			in.RunSource = unavailable("Saved run count exceeds 8192; no partial run projection returned.")
+		} else {
+			in.Runs = stored.Runs
+		}
+	}
+	data, s := readBounded(paths.Receipts)
+	in.ReceiptSource = s
+	if available(s) {
+		valid := true
+		lines := bytes.Split(bytes.TrimSpace(data), []byte{'\n'})
+		if len(lines) > 8192 {
+			valid = false
+		}
+		if len(data) == 0 {
+			lines = nil
+		}
+		for _, line := range lines {
+			var r agents.Receipt
+			if len(line) > 256<<10 || json.Unmarshal(line, &r) != nil {
+				valid = false
+				break
+			}
+			in.Receipts = append(in.Receipts, r)
+		}
+		if !valid {
+			in.Receipts = nil
+			in.ReceiptSource = Source{Status: "invalid", Reason: "Receipt source exceeds record bounds or contains invalid JSON; no partial receipt projection returned."}
+		}
+	}
+	// Reuse the canonical read-only manifest decoder and task state vocabulary.
+	// The ordinary loader has no writes; admission rejects absent/special/large
+	// sources first. It is not a descriptor-bound filesystem race guarantee.
+	manifest := registry.ManifestPath(cfg.WorkingDir)
+	_, in.MissionSource = readBounded(manifest)
+	if available(in.MissionSource) {
+		m, err := registry.LoadManifest(cfg.WorkingDir)
+		if err != nil {
+			in.MissionSource = Source{Status: "invalid", Reason: "Project manifest cannot be decoded."}
+		} else {
+			in.Missions = m.Missions
+		}
+	}
+	// GatherProject is already exact-project, byte/record bounded and performs
+	// local Git reads only. Its legacy support.Path call must not migrate state
+	// on this read-only route: refuse that collector when inspection selected
+	// the retired polaris directory rather than the canonical/explicit root.
+	in.NewsSource = unavailable("Activity source unavailable without a support migration; no migration performed.")
+	supportRoot := support.InspectionPath()
+	if filepath.Base(supportRoot) != "polaris" && supportRoot != "" {
+		newsCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		events, err := activity.GatherProject(newsCtx, cfg, 50)
+		if err != nil {
+			in.NewsSource = unavailable("Exact-project activity read failed or exceeded its bounded collection; no partial news returned.")
+		} else {
+			in.News = events
+			in.NewsSource = Source{Status: "available", Reason: "Exact-project bounded retained activity; no lifetime total or unread acknowledgement."}
+			if len(events) > 0 {
+				at := events[0].TS
+				in.NewsSource.AsOf = &at
+			}
+		}
+	}
+	return Build(in)
+}

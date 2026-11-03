@@ -108,6 +108,9 @@ func newRootCmd() *cobra.Command {
 				c.Flags().String("role", "", "Task role (super|worker|research|trivial); overrides complexity demotion.")
 			}
 		}
+		if c.Name() == "projects" {
+			c.AddCommand(projectDashboardCommand())
+		}
 		root.AddCommand(c)
 	}
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
