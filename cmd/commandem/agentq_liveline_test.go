@@ -74,3 +74,71 @@ func TestRunLiveLineNeverBorrowsSiblingSession(t *testing.T) {
 		t.Errorf("traversal id: %q", got)
 	}
 }
+
+// A first-turn run that has just recorded its session (via the in-flight
+// observer) shows ITS OWN line, for both an in-place and a worktree run,
+// while a newer sibling's text in the same directory is still refused. The
+// recorder writes once and cannot resurrect a killed run.
+func TestInFlightRunRecordsSessionAndShowsOwnLine(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	resetLiveCache()
+	defer resetLiveCache()
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj, wt := "/fake/inflight-proj", "/fake/inflight-worktree"
+	now := time.Now()
+	for _, wd := range []string{proj, wt} {
+		dir := filepath.Join(home, ".claude", "projects", claudesrc.EncodePath(wd))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeSession(t, dir, "sibling-"+filepath.Base(wd), "SIBLING-TEXT", now.Add(-time.Second))
+		writeSession(t, dir, "own-"+filepath.Base(wd), "RUN-OWN-TEXT", now.Add(-time.Minute))
+	}
+
+	for name, c := range map[string]struct {
+		dir      string
+		isolated bool
+	}{"in place": {proj, false}, "worktree": {wt, true}} {
+		run := &agents.AgentRun{RunID: "run-" + filepath.Base(c.dir), Project: "p", Phase: agents.Executing}
+		if err := store.PutRun(run); err != nil {
+			t.Fatal(err)
+		}
+		if got := runLiveLine(run, proj); got != "" {
+			t.Fatalf("%s: before the session is known the line must be empty, got %q", name, got)
+		}
+		rec := sessionRecorder(store, run, c.dir, c.isolated)
+		rec("own-" + filepath.Base(c.dir))
+		rec("own-" + filepath.Base(c.dir)) // idempotent: no second write needed
+
+		reloaded, _ := agents.LoadStore()
+		got := reloaded.GetRun(run.RunID)
+		if got == nil || got.SessionID != "own-"+filepath.Base(c.dir) {
+			t.Fatalf("%s: session not persisted in flight: %+v", name, got)
+		}
+		resetLiveCache()
+		line := runLiveLine(got, proj)
+		if !strings.Contains(line, "RUN-OWN-TEXT") || strings.Contains(line, "SIBLING") {
+			t.Errorf("%s: live line = %q, want the run's own text only", name, line)
+		}
+	}
+
+	// A run killed by another process is not resurrected by a late observer.
+	killed := &agents.AgentRun{RunID: "run-killed", Project: "p", Phase: agents.Executing}
+	_ = store.PutRun(killed)
+	other, _ := agents.LoadStore()
+	k := *other.GetRun("run-killed")
+	k.Phase = agents.Killed
+	if err := other.PutRun(&k); err != nil {
+		t.Fatal(err)
+	}
+	sessionRecorder(store, killed, proj, false)("late")
+	again, _ := agents.LoadStore()
+	if again.GetRun("run-killed").Phase != agents.Killed {
+		t.Errorf("late session write resurrected a killed run")
+	}
+}

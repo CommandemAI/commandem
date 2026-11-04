@@ -743,6 +743,13 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			}, logFailover)
 	}
 	quotaResumePhase := agents.Executing
+	if rec != nil && agentStore != nil {
+		innerTurn := turn
+		record := sessionRecorder(agentStore, rec, runDir, wt != nil)
+		turn = func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+			return innerTurn(agents.WithSessionObserver(ctx, record), task, resumeID)
+		}
+	}
 	turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
 		ShouldStop: func() bool { return agents.StopRequested() || (rec != nil && runHalted(rec.RunID)) },
 		OnWait: func(resetAt, window, source string) error {

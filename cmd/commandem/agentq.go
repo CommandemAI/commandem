@@ -1661,5 +1661,26 @@ func runLiveLine(r *agents.AgentRun, workingDir string) string {
 	default:
 		return ""
 	}
+	if r.WorktreePath != "" {
+		workingDir = r.WorktreePath // Claude keys transcripts by the cwd it ran in
+	}
 	return liveActivityPlain(workingDir, r.SessionID)
+}
+
+// sessionRecorder returns the in-flight session observer for a run: ONE store
+// write when the id first appears (the stream's init event), not per event.
+// It goes through PutRun, so a run another process already moved to a
+// terminal phase is never resurrected (ErrTerminalRun is the benign race).
+// isolated records the worktree path so the live line can find the session.
+func sessionRecorder(store *agents.Store, run *agents.AgentRun, dir string, isolated bool) func(string) {
+	return func(id string) {
+		if store == nil || run == nil || id == "" || id == run.SessionID {
+			return
+		}
+		run.SessionID = id
+		if isolated {
+			run.WorktreePath = dir
+		}
+		_ = store.PutRun(run) // best-effort hint; terminal-phase refusal is expected
+	}
 }

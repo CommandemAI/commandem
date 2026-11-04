@@ -245,6 +245,10 @@ type AgentRun struct {
 	StartedAt      time.Time `json:"started_at,omitempty"`
 	EndedAt        time.Time `json:"ended_at,omitempty"`
 	WorktreeBranch string    `json:"worktree_branch,omitempty"`
+	// WorktreePath is the isolated directory the run executes in (set only
+	// for a worktree run, while in flight). Claude keys transcripts by cwd, so
+	// this is what locates the run's own session file. Additive/omitempty.
+	WorktreePath string `json:"worktree_path,omitempty"`
 	// VerifyCmd is an optional shell command gating completion (same
 	// semantics as autopilot --verify). Set at enqueue time; the runner
 	// runs it after auto-execute and marks the run Failed if it exits
