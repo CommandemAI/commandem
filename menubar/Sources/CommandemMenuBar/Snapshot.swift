@@ -1621,11 +1621,14 @@ enum Snapshot {
             NextWaitingWalker.line(index: 2, total: 7, reason: "waiting on your approval: Bash: go test ./... (3m)"),
             NextWaitingWalker.line(index: 4, total: 7, reason: "stopped mid-job: the agent finished a step and nothing moved (idle 12m)"),
             NextWaitingWalker.line(index: 7, total: 7, reason: "session went quiet; cause unknown (idle 41m)"),
+            NextWaitingWalker.lineFor(index: 3, total: 7, reason: "plan waiting for your approval: tidy the build",
+                                      failed: []) + NextWaitingDestination.reviewTab.toastSuffix,
+            NextWaitingWalker.lineFor(index: 0, total: 0, reason: "", failed: ["approvals", "runs"]),
             NextWaitingWalker.line(index: 0, total: 0, reason: ""),
         ]
         FileHandle.standardError.write(Data("commandem-snapshot: rendering 23h-next-waiting-line (synthetic).\n".utf8))
         for (suffix, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
-            shot("23h-next-waiting-line-\(suffix)", into: dir, size: CGSize(width: 680, height: 260)) {
+            shot("23h-next-waiting-line-\(suffix)", into: dir, size: CGSize(width: 760, height: 360)) {
                 VStack(alignment: .leading, spacing: 14) { ForEach(lines, id: \.self) { StatusToastView(message: $0) } }
                     .padding(.horizontal, 20)
                     .preferredColorScheme(scheme)

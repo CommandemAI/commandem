@@ -4208,6 +4208,12 @@ struct CommandemWindowView: View {
             // Selecting a project does not close the Needs You overlay (only Home
             // closes on selection), and re-selecting the current project fires
             // no onChange at all, so the walker closes both overlays itself.
+            // A walked PR opens the Reviews sheet on that PR ("project#number").
+            case let c where c.hasPrefix("reviewsFocus:"):
+                initialReviewID = String(c.dropFirst("reviewsFocus:".count))
+                needsYouActive = false
+                homeActive = false
+                showReviews = true
             case let c where c.hasPrefix("nextWaitingProject:"):
                 let name = String(c.dropFirst("nextWaitingProject:".count))
                 if model.projects.contains(where: { $0.name == name }) {
