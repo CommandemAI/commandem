@@ -278,7 +278,7 @@ func TestDaemonOwnedCleanupProductionWiring(t *testing.T) {
 				}
 				return true
 			})
-			for _, name := range []string{"runOwnedReminderWatcher", "ownedReminderNotificationSender", "runNotifyWatcher", "os.Executable", "buildWebServer"} {
+			for _, name := range []string{"runOwnedReminderWatcher", "ownedReminderNotificationSender", "runNotifyWatcherGated", "os.Executable", "buildWebServer"} {
 				if !found[name] {
 					t.Errorf("actual initializer missing %s", name)
 				}

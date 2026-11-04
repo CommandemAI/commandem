@@ -62,6 +62,12 @@ enum NotifKind: String, CaseIterable {
     // no match and fell back to `.run`, so a sync conflict rendered with a
     // completed-run's label/icon/tint/action instead of its own.
     case conflict
+    // deployFailed mirrors internal/notifications.KindDeployFailed: a NEW failed
+    // `commandem deploy` receipt (deploy_command exited nonzero, forced or not).
+    // Raised from the stream's `deploy_failed` event, not the inbox, so it has
+    // no feed row; it exists as its own kind so it can be told apart from a
+    // generic attention entry and allowed to interrupt.
+    case deployFailed = "deploy_failed"
 }
 
 struct NotificationDenialRow: Identifiable, Equatable {
@@ -445,11 +451,13 @@ final class NotificationCenterStore {
         for item in candidates {
             let scope = item.project.isEmpty ? "" : " · \(item.project)"
             let body = item.detail.isEmpty ? item.title : "\(item.title)\n\(item.detail)"
+            let target = NotificationDestination.destination(for: item)
             NotificationManager.shared.post(
                 kind: item.kind,
                 title: item.kind.settingsTitle + scope,
                 body: body,
                 identifier: "commandem-feed:\(Self.observationKey(item))",
+                destination: target?.destination, reference: target?.reference,
                 project: item.project)
         }
     }
@@ -776,6 +784,8 @@ struct NotificationCenterView: View {
             case .reminder:
                 Button("Open project") { openNotificationProject(it) }
                 Button("Dismiss") { dismissReminder(it) }.buttonStyle(.borderedProminent)
+            case .deployFailed:
+                Button("Open project") { openNotificationProject(it) }.buttonStyle(.borderedProminent)
             case .conflict:
                 if it.project.isEmpty {
                     Button("List conflicts") { openConflict(it) }.buttonStyle(.borderedProminent)
@@ -834,6 +844,7 @@ struct NotificationCenterView: View {
         case .directiveSync: syncDirectives(it)
         case .reminder: dismissReminder(it)
         case .conflict: openConflict(it)
+        case .deployFailed: openNotificationProject(it)
         }
     }
 
@@ -1356,6 +1367,7 @@ struct NotifRow: View, Equatable {
         case .directiveSync: return "DIRECTIVE SYNC"
         case .reminder: return "REMINDER"
         case .conflict: return "CONFLICT"
+        case .deployFailed: return "DEPLOY FAILED"
         }
     }
 
@@ -1375,6 +1387,7 @@ struct NotifRow: View, Equatable {
         case .directiveSync: return "arrow.triangle.2.circlepath"
         case .reminder: return "bell.fill"
         case .conflict: return "arrow.triangle.branch"
+        case .deployFailed: return "shippingbox.fill"
         }
     }
 
@@ -1382,7 +1395,7 @@ struct NotifRow: View, Equatable {
     // amber for plans/killed/blocked, blue for review/finished/update.
     private var tint: Color {
         switch item.kind {
-        case .approval, .attention: return StatusPalette.bad
+        case .approval, .attention, .deployFailed: return StatusPalette.bad
         // reminder joins the plan/killed/blocked amber tier: urgencyReminder
         // (65, cmd/commandem/inbox.go) sits between plan (70) and blocked
         // (68) above it and review (60) below -- a due, owner-authored

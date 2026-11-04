@@ -189,3 +189,23 @@ func TestVAPIDLazyAndStable(t *testing.T) {
 		t.Error("VAPID keys did not persist to disk")
 	}
 }
+
+// Owner decision 2026-11-04: with the default `interrupts=approvals` only a
+// pending approval is pushed; `all` restores every reason.
+func TestPushMayInterruptOnlyApprovalsByDefault(t *testing.T) {
+	if !pushMayInterrupt(rules.ReasonApprovals, false) {
+		t.Error("approvals must always be pushed")
+	}
+	for _, reason := range []rules.Reason{
+		rules.ReasonStalled, rules.ReasonMonitorDown, rules.ReasonReview,
+		rules.ReasonError, rules.ReasonFailingChecks, rules.ReasonFinishedRun,
+		rules.ReasonKilled, rules.ReasonNone,
+	} {
+		if pushMayInterrupt(reason, false) {
+			t.Errorf("%q must not be pushed by default", reason)
+		}
+		if !pushMayInterrupt(reason, true) {
+			t.Errorf("%q must be pushed under interrupts=all", reason)
+		}
+	}
+}

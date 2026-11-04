@@ -97,4 +97,15 @@ final class ProgressWatchTests: XCTestCase {
                                   model: nil, out_tokens: nil, started_at: nil, live: nil)
         XCTAssertNil(absent.startedDate)
     }
+
+    // A2: the run-finished notification used to carry no destination, so a
+    // click went nowhere. It must carry the run id and the run destination.
+    func testFinishedNotificationCarriesRunIDAndDestination() throws {
+        let env = #"{"runs":[{"run_id":"r-42","project":"P","task":"t","phase":"done"}]}"#
+        let run = try XCTUnwrap(ProgressWatch.decodeRuns(env)?.first)
+        let note = ProgressWatch.finishedNotification(for: run)
+        XCTAssertEqual(note.destination, NotificationDestination.run)
+        XCTAssertEqual(note.reference, "r-42")
+        XCTAssertEqual(note.body, "P agent run finished (done)")
+    }
 }

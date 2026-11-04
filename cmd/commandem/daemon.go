@@ -205,12 +205,12 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		if notify {
 			interval := notifyInterval
 			g.Go(func() error {
-				runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(gctx), time.Now)
+				runOwnedReminderWatcher(gctx, interval, agentreminders.Default(), ownedReminderOwnership, quietUnlessInterruptsAll(ownedReminderNotificationSender(gctx)), time.Now)
 				return nil
 			})
 			g.Go(func() error {
 				log.Infof("daemon: notification watcher started (interval=%s)", interval)
-				code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
+				code := runNotifyWatcherGated(gctx, interval, snapshot.Fetch, sendNotification, prefInterruptGate)
 				if code != 0 {
 					return fmt.Errorf("notify watcher exited with code %d", code)
 				}

@@ -213,6 +213,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         guard Self.usable, nativeSubmissionAuthorized else {
+            // osascript cannot be passive: it always shows a banner. A quiet
+            // kind therefore never takes the fallback (owner decision
+            // 2026-11-04); it is simply not posted natively, and stays in the
+            // feed and badges.
+            if presentation.passive {
+                NotificationEvidence.record(identifier: requestID, kind: kind,
+                                            stage: "suppressed", surface: "native",
+                                            outcome: "passive_unavailable",
+                                            project: project, attempt: attempt)
+                return
+            }
             Self.osascriptFallback(title: title, body: body,
                                     playsSound: presentation.playsSound)
             NotificationEvidence.record(identifier: requestID, kind: kind,
@@ -224,7 +235,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let content = Self.content(title: title, body: body, destination: destination,
                                    reference: reference, project: project,
                                    playsSound: presentation.playsSound, kind: kind,
-                                   attempt: attempt)
+                                   attempt: attempt, passive: presentation.passive)
         let req = UNNotificationRequest(identifier: requestID,
                                         content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
@@ -234,6 +245,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                             stage: "failed", surface: "native",
                                             outcome: "failed", failureClass: "submission",
                                             project: project, attempt: attempt)
+                guard !presentation.passive else { return }
                 Self.osascriptFallback(title: title, body: body,
                                         playsSound: presentation.playsSound)
                 NotificationEvidence.record(identifier: requestID, kind: kind,
@@ -264,9 +276,20 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         NotificationEvidence.record(identifier: notification.request.identifier,
                                     kind: kind, stage: "presented", surface: "native",
                                     project: info["project"] as? String, attempt: attempt)
+        handler(Self.presentationOptions(
+            passive: notification.request.content.interruptionLevel == .passive,
+            hasSound: notification.request.content.sound != nil))
+    }
+
+    /// Foreground presentation. A passive (quiet) notification is added to
+    /// Notification Center's list with no banner and no sound even while
+    /// Commandem is frontmost; only an interrupting one banners.
+    static func presentationOptions(passive: Bool, hasSound: Bool)
+        -> UNNotificationPresentationOptions {
+        if passive { return [.list] }
         var options: UNNotificationPresentationOptions = [.banner]
-        if notification.request.content.sound != nil { options.insert(.sound) }
-        handler(options)
+        if hasSound { options.insert(.sound) }
+        return options
     }
 
     struct ResponseEffects {
@@ -276,6 +299,15 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             NotificationCenter.default.post(
                 name: .commandemOpenApproval, object: nil,
                 userInfo: ["reference": reference, "project": project])
+        }
+        /// Every non-approval destination (see NotificationDestination). The
+        /// default applies it through `model.pendingWindowCommand` and then
+        /// summons the window, so no new modifier lands on the window body.
+        var openRoute: (NotificationDestination.Route) -> Void = { route in
+            Task { @MainActor in
+                NotificationRouteApplier.apply(route, model: SnapshotDelegate.dockModel)
+                NotificationCenter.default.post(name: .commandemSummon, object: nil)
+            }
         }
         var activate: () -> Void = { NSApp.activate(ignoringOtherApps: true) }
     }
@@ -310,9 +342,16 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 identifier: identifier, kind: kind, stage: "opened", surface: "native",
                 action: "default", project: project, attempt: attempt, privacyMode: privacyMode))
         }
-        if info["destination"] as? String == "approval" {
-            effects.openApproval(info["reference"] as? String ?? "",
-                                 info["project"] as? String ?? "")
+        switch NotificationDestination.route(
+            destination: info["destination"] as? String,
+            reference: info["reference"] as? String,
+            project: info["project"] as? String) {
+        case .approval(let reference, let project):
+            effects.openApproval(reference, project)
+        case .none:
+            break
+        case let route:
+            effects.openRoute(route)
         }
         effects.activate()
     }
@@ -320,12 +359,15 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static func content(title: String, body: String, destination: String? = nil,
                         reference: String? = nil, project: String? = nil,
                         playsSound: Bool = true, kind: NotifKind = .system,
-                        attempt: Int = 1)
+                        attempt: Int = 1, passive: Bool = false)
         -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = playsSound ? .default : nil
+        content.sound = playsSound && !passive ? .default : nil
+        // Passive: delivered to Notification Center without lighting the screen,
+        // banner or sound. Needs no entitlement (unlike timeSensitive/critical).
+        content.interruptionLevel = passive ? .passive : .active
         content.categoryIdentifier = evidenceCategory
         var info: [String: String] = ["commandem_kind": kind.rawValue,
                                       "commandem_attempt": String(attempt)]
