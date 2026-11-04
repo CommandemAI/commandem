@@ -416,7 +416,8 @@ final class ProjectGroupChipBarView: NSStackView {
                 // A real section header (macOS 14+), not a disabled item.
                 menu.addItem(NSMenuItem.sectionHeader(title: header))
             }
-            let title = entry.roadmapSub == .news && newsUnread > 0 ? "\(entry.title) \(newsUnread)" : entry.title
+            let title = entry.roadmapSub == .news
+                ? ProjectNewsBadge.label(entry.title, count: newsUnread) : entry.title
             let item = menu.addItem(withTitle: title, action: #selector(pickTabFromMenu(_:)),
                                     keyEquivalent: "")
             item.target = self
@@ -595,12 +596,21 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     private let roadmapSub: RoadmapTab
     private let newsUnread: Int
     private var displayTitle: String {
-        guard isActive && group.tabs.count > 1 else {
-            return newsUnread > 0 ? "\(group.title) \(newsUnread)" : group.title
+        Self.title(group: group, activeTab: activeTab, roadmapSub: roadmapSub, newsUnread: newsUnread)
+    }
+
+    /// The chip's visible text: the selected member's own name (the remembered
+    /// sub-tab for Roadmap), or the group's name when none of its tabs is
+    /// selected; the unread News count is appended either way.
+    static func title(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab,
+                      roadmapSub: RoadmapTab, newsUnread: Int) -> String {
+        let name: String
+        if group.isActive(activeTab) && group.tabs.count > 1 {
+            name = activeTab == .roadmap ? roadmapSub.label : activeTab.displayName
+        } else {
+            name = group.title
         }
-        // The Roadmap tab is named by its sub-tab (never "Roadmap").
-        let name = activeTab == .roadmap ? roadmapSub.label : activeTab.displayName
-        return newsUnread > 0 ? "\(name) \(newsUnread)" : name
+        return ProjectNewsBadge.label(name, count: newsUnread)
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,
