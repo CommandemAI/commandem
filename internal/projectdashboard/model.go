@@ -421,7 +421,7 @@ func Encode(d Dashboard) ([]byte, error) {
 const needsYouWindow = 48 * time.Hour
 
 func needsYou(in Inputs) Section[NeedsItem] {
-	const cover = " Pull-request reviews, reminders and roadmap-sync conflicts are checked in Inbox."
+	const cover = " PR reviews, reminders and sync conflicts are in Inbox."
 	var down []string
 	if !available(in.ApprovalSource) {
 		down = append(down, "approvals")
@@ -479,7 +479,7 @@ func needsYou(in Inputs) Section[NeedsItem] {
 	if len(items) == 0 {
 		src.Reason = "Nothing is waiting on you from approvals, plans or runs." + cover
 	} else {
-		src.Reason = "Saved approvals, plans and runs that need you." + cover
+		src.Reason = "Approvals, plans and runs." + cover
 	}
 	return section(src, items, 3)
 }
