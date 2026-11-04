@@ -186,8 +186,9 @@ func spotlightPollInterval(folder time.Duration) time.Duration {
 	return folder
 }
 
-// onNewScreenshot is the opt-in affordance: always notify + print the
-// analyze command; only spend claude quota when --analyze is set.
+// onNewScreenshot is the opt-in affordance: notify (through the outbox) and
+// print the analyze command; only spend claude quota when --analyze is set.
+// With `screenshot_sources = off` detection never runs, so nothing arrives here.
 func onNewScreenshot(ctx context.Context, path string, auto bool, model string) {
 	base := filepath.Base(path)
 	_ = outboxSender(outbox.KindScreenshot, "")("screenshot", "new: "+base)

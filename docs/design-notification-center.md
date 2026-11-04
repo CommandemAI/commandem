@@ -527,6 +527,5 @@ Bounds: a quiet note older than 15 minutes is posted quietly (collapsed per
 kind); an alert-level note older than 24 hours likewise; older than 7 days is
 claimed and dropped; a note trimmed by the 1000-line cap before the app ran is
 lost. An explicit per-kind "Off" in Settings mutes a quiet note; with the
-banner master switch off an alert is posted quietly. There is no `screenshot`
-preference on this branch; `agent/claude-screenshots` adds
+banner master switch off an alert is posted quietly. The screenshot path obeys
 `screenshot_sources = off`, which stops detection before any note is written.
