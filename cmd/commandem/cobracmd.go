@@ -193,7 +193,7 @@ var verbGroupID = map[string]string{
 	"release": "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "launch": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "debrief": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -668,6 +668,22 @@ func subcommands() []*cobra.Command {
 				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).")
 			}, cmdEnqueue)),
+		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
+			func(fs *pflag.FlagSet) {
+				fs.String("mission", "", "The Mission to launch (<project>@m-xxxxxxxx, or m-xxxxxxxx). Required.")
+				fs.String("via", "enqueue", "Existing path to delegate to: enqueue (stages a plan-only run) or autopilot (runs unattended now).")
+				fs.String("agent", "", "Agent override (empty = role binding).")
+				fs.String("model", "", "Model override (empty = role binding).")
+				fs.String("effort", "", "Reasoning effort (empty = role binding).")
+				fs.String("account", "", "Named provider Profile (validated).")
+				fs.Int("max-turns", 25, "With --via autopilot: hard cap on continuation turns.")
+				fs.Float64("max-budget-usd", 10.0, "With --via autopilot: cumulative cost cap (0 = no cap).")
+				fs.Bool("worktree", false, "With --via autopilot: isolate the run in a throwaway git worktree.")
+				fs.Bool("sandbox", false, "With --via autopilot: full OS confinement (claude, macOS only).")
+				fs.Bool("json", false, "Emit the preview as a JSON object under the key launch.")
+				fs.Bool("execute", false, "Delegate to the chosen path. Needs --revision from a preview. Refused inside an unattended run or a plugin.")
+				fs.String("revision", "", "With --execute: the revision a preview printed. If anything changed since, the launch is refused and the changed sections are named.")
+			}, cmdLaunch)),
 		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
 			func(fs *pflag.FlagSet) {
 				fs.String("run", "", "Failed or killed local AgentRun id to retry.")

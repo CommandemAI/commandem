@@ -245,7 +245,10 @@ func agentSelfGate(args []string) (bool, int) {
 	// listing (frequent/saved/scripts/context) and --render/--save (which
 	// only read or write a prompt template, never run anything) stay allowed.
 	quickRunEffect := verb == "quick" && (argsHaveFlag(args, "run") || argsHaveFlag(args, "pin") || argsHaveFlag(args, "unpin"))
-	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	// launch --execute starts an agent run through enqueue/autopilot; the bare
+	// preview writes and spends nothing and stays allowed.
+	launchExecute := verb == "launch" && argsHaveFlag(args, "execute")
+	if verb == "" || (!agentSelfVerbs[verb] && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -258,7 +261,7 @@ func agentSelfGate(args []string) (bool, int) {
 // (the on-thesis interaction) while denying the dispatch that spends quota and
 // runs agents across the fleet.
 var pluginExecuteGatedVerbs = map[string]bool{
-	"conduct": true, "orchestrate": true, "recipe": true,
+	"conduct": true, "orchestrate": true, "recipe": true, "launch": true,
 }
 
 // pluginFleetGate enforces the plugin<->fleet contract. When COMMANDEM_PLUGIN=1

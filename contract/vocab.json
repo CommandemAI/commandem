@@ -276,5 +276,21 @@
   "debrief_evidence_states": ["recorded", "incomplete", "unknown"],
   "debrief_stopped_by": ["goal", "gate", "turn_cap", "budget_cap", "kill", "error", "unknown"],
   "debrief_tristate": ["yes", "no", "unknown"],
-  "debrief_next_ids": ["mark_done", "retry", "new_task", "park", "merge", "discard", "replay"]
+  "debrief_next_ids": ["mark_done", "retry", "new_task", "park", "merge", "discard", "replay"],
+  "launch_enforced_by": [
+    "kernel_sandbox",
+    "agent_sandbox",
+    "deny_list",
+    "run_cap",
+    "none",
+    "unknown"
+  ],
+  "launch_done_states": [
+    "gate",
+    "no_gate"
+  ],
+  "launch_history_states": [
+    "known",
+    "none"
+  ]
 }

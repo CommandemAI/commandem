@@ -11,6 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/debrief"
 	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/launch"
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -34,6 +35,9 @@ type wireVocab struct {
 	StreamEvents      []string `json:"stream_events"`
 	ChatLaneStates    []string `json:"chat_lane_states"`
 	ChatPrivacyPhases []string `json:"chat_privacy_phases"`
+	LaunchEnforcedBy  []string `json:"launch_enforced_by"`
+	LaunchDoneStates  []string `json:"launch_done_states"`
+	LaunchHistory     []string `json:"launch_history_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -100,6 +104,12 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		string(agents.ChatPrivacyPhaseStartup), string(agents.ChatPrivacyPhaseTurn),
 		string(agents.ChatPrivacyPhaseSteer), string(agents.ChatPrivacyPhaseContinuation),
 	}, v.ChatPrivacyPhases)
+
+	assertSetEqual(t, "launch_enforced_by", []string{
+		launch.KernelSandbox, launch.AgentSandbox, launch.DenyList, launch.RunCap, launch.None, launch.Unknown,
+	}, v.LaunchEnforcedBy)
+	assertSetEqual(t, "launch_done_states", []string{launch.DoneGate, launch.DoneNoGate}, v.LaunchDoneStates)
+	assertSetEqual(t, "launch_history_states", []string{launch.HistoryKnown, launch.HistoryNone}, v.LaunchHistory)
 
 	assertSetEqual(t, "stream_events", []string{
 		stream.EventHello, stream.EventSnapshot, stream.EventAttentionEnter,

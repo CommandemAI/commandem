@@ -44,6 +44,17 @@ func opLoadGateCatalog(project registry.ProjectConfig) ([]gatecontract.GateContr
 // Mission-ID convention. Project defaults and unrelated sole files do not
 // establish Mission completion. No authored or preflight fields are written.
 func opMissionGate(contracts []gatecontract.GateContract, project, missionRef string, now time.Time) (*gatecontract.GateContract, error) {
+	resolved, err := opMissionGateSelect(contracts, project, missionRef)
+	if err != nil || resolved == nil {
+		return nil, err
+	}
+	return opMissionGateReady(*resolved, missionRef, now)
+}
+
+// opMissionGateSelect is the selection half of opMissionGate: attachment
+// lookup, validation and revision, with NO readiness judgement. `launch`
+// reuses it to inspect a gate read-only; nil, nil means no gate attaches.
+func opMissionGateSelect(contracts []gatecontract.GateContract, project, missionRef string) (*gatecontract.GateContract, error) {
 	ref, ok := roadmap.ParseRef(missionRef)
 	if !ok || ref.ID == "" || ref.Project != project || ref.String() != missionRef {
 		return nil, fmt.Errorf("op gate needs an exact durable MissionRef for %s: %q", project, missionRef)
@@ -85,6 +96,12 @@ func opMissionGate(contracts []gatecontract.GateContract, project, missionRef st
 	if err != nil {
 		return nil, fmt.Errorf("op gate %q for %s: %w", contract.ID, missionRef, err)
 	}
+	return &resolved, nil
+}
+
+// opMissionGateReady is the readiness half of opMissionGate.
+func opMissionGateReady(resolved gatecontract.GateContract, missionRef string, now time.Time) (*gatecontract.GateContract, error) {
+	contract := resolved
 	if ready := resolved.Readiness(now, opGateMaxAge); ready != gatecontract.ReadinessPreflighted {
 		err := fmt.Errorf("op gate %q for %s is %s; review and preflight the contract, then replan", contract.ID, missionRef, ready)
 		// gatecontract.ReadinessStale alone is marked distinctly (opGateStaleError):
