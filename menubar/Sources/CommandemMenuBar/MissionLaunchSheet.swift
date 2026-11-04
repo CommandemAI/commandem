@@ -50,6 +50,8 @@ struct MissionLaunchSheet: View {
         .frame(width: 640, height: 700)
         // Debounced refetch whenever WHO or a cap changes (and once on open).
         .task(id: model.inputs) {
+            await model.resolveLoadout()
+            if Task.isCancelled { return }
             if model.preview != nil { try? await Task.sleep(nanoseconds: 450_000_000) }
             if Task.isCancelled { return }
             await model.refresh()
@@ -75,6 +77,18 @@ struct MissionLaunchSheet: View {
     }
 
     private var footer: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            if model.launchedOutput == nil, model.preview?.launchBlock == nil {
+                Text(MissionLaunchText.queueStatement)
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("mission-launch.queue-statement")
+            }
+            footerButtons
+        }
+        .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
+    }
+
+    private var footerButtons: some View {
         HStack(spacing: Space.sm) {
             if let why = model.launchBlockedReason, model.launchedOutput == nil {
                 Text(why).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -94,7 +108,6 @@ struct MissionLaunchSheet: View {
                 .help(model.launchBlockedReason ?? "Launches exactly the card shown here")
             }
         }
-        .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
     }
 
     // MARK: facts
@@ -262,7 +275,7 @@ struct MissionLaunchSheet: View {
 
     private func launchedBanner(_ out: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Queued. Nothing runs until it's approved.").font(.callout.weight(.semibold))
+            Text("Queued. Nothing executes until you approve it, unless an auto-execute runner is on.").font(.callout.weight(.semibold))
             Text(MissionLaunchText.capped(out, 800)).font(.caption).foregroundStyle(.secondary)
             Text("Review and approve it from the queue.").font(.caption).foregroundStyle(.secondary)
         }
@@ -310,9 +323,9 @@ struct MissionLaunchHost: View {
 
     init(project: String, missionID: String?, commandemPath: String?,
          missionTitle: String, onClose: @escaping () -> Void) {
+        // No disk read here: the Loadout is resolved in the sheet's .task.
         _model = State(initialValue: MissionLaunchModel(
-            project: project, missionID: missionID, commandemPath: commandemPath,
-            loadout: MissionLaunchModel.activeLoadout(project: project)))
+            project: project, missionID: missionID, commandemPath: commandemPath))
         self.missionTitle = missionTitle
         self.onClose = onClose
     }

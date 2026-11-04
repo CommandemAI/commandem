@@ -464,6 +464,26 @@ enum MissionLaunchText {
         }
     }
 
+    enum LaunchOutcome: Equatable { case queued, notStarted, unknown }
+
+    /// What a finished `launch --execute` tells us about whether a run was
+    /// queued. Only a timeout, a kill or an unrecognised exit stays unknown:
+    /// commandem's own refusals say "Nothing was started.", a spawn failure
+    /// never ran anything, and exit 1/2 are the verb's refusal and usage codes.
+    static func outcome(_ r: CommandemExec.Result) -> LaunchOutcome {
+        if r.ok { return .queued }
+        if (r.stderr + "\n" + r.output).contains("Nothing was started") { return .notStarted }
+        if r.output.hasPrefix("spawn failed:") || r.output == "commandem path not resolved yet." { return .notStarted }
+        if r.exitCode == -1 { return .unknown }   // capture timeout or kill
+        if r.exitCode == 1 || r.exitCode == 2 { return .notStarted }
+        return .unknown
+    }
+
+    /// By the button. What `enqueue` does: it stages a run and executes nothing;
+    /// the runner plans it read-only and a person approves it. An auto-execute
+    /// runner is the one thing that skips that approval, so it is named.
+    static let queueStatement = "Queues a plan-only run. Nothing executes until you approve it, unless an auto-execute runner is on."
+
     /// Said under every limit enforced by a run cap. Never a promise.
     static let runCapCaveat = "A run cap can overshoot by up to one turn, and it does not apply when a turn's cost is unknown."
 
@@ -503,7 +523,9 @@ enum MissionLaunchText {
         var title: String {
             switch self {
             case .canTouch: return "Can touch"
-            case .cannot: return "Cannot"
+            // Not "Cannot": a deny list or an unknown mechanism promises less than
+            // that word does. The pill on each row carries the strength.
+            case .cannot: return "Limits"
             case .stopsAt: return "Stops at"
             case .other: return "Other limits"
             }
@@ -622,11 +644,18 @@ final class MissionLaunchModel {
         var changes: [String]
     }
 
+    /// One command run: argv and a timeout in. Injected so the failure paths
+    /// (stale revision, refusal, timeout) are testable without a binary.
+    typealias Exec = (_ args: [String], _ timeout: TimeInterval) async -> CommandemExec.Result
+
     let project: String
     let missionID: String?
     let commandemPath: String?
     /// False in snapshot/probe use: the card is rendered from a given state.
     private let fetchEnabled: Bool
+    private let exec: Exec
+    /// The Loadout is read once, off the render path, when the sheet opens.
+    private var loadoutResolved: Bool
 
     var inputs: MissionLaunchInputs
     private(set) var loadoutName: String?
@@ -646,13 +675,18 @@ final class MissionLaunchModel {
     private var generation = 0
 
     init(project: String, missionID: String?, commandemPath: String?,
-         loadout: WorkMode? = nil, fetchEnabled: Bool = true) {
+         loadout: WorkMode? = nil, fetchEnabled: Bool = true, exec: Exec? = nil) {
         self.project = project
         self.missionID = missionID
         self.commandemPath = commandemPath
         self.fetchEnabled = fetchEnabled
+        self.exec = exec ?? { args, timeout in
+            await CommandemExec.capture(commandemPath: commandemPath, args, timeout: timeout)
+        }
         self.inputs = loadout.map(MissionLaunchInputs.from(loadout:)) ?? MissionLaunchInputs()
         self.loadoutName = loadout?.name
+        // A given Loadout (or a test's injected exec) means there is nothing to read.
+        self.loadoutResolved = loadout != nil || exec != nil
     }
 
     /// Snapshot/probe seam: a card in a fixed state, nothing fetched.
@@ -663,6 +697,10 @@ final class MissionLaunchModel {
         self.missionID = missionID
         self.commandemPath = nil
         self.fetchEnabled = false
+        self.exec = { _, _ in
+            CommandemExec.Result(ok: false, output: "", stderr: "fixture: nothing is run", exitCode: -1)
+        }
+        self.loadoutResolved = true
         self.inputs = inputs
         self.loadoutName = loadoutName
         self.preview = preview
@@ -671,9 +709,23 @@ final class MissionLaunchModel {
     }
 
     /// The active Loadout for a project, read once when the sheet opens.
-    static func activeLoadout(project: String) -> WorkMode? {
+    nonisolated static func activeLoadout(project: String) -> WorkMode? {
         guard let id = WorkModeStore.activeID(project: project), !id.isEmpty else { return nil }
         return WorkModeStore.all().first(where: { $0.id == id })
+    }
+
+    /// Reads the active Loadout once, OFF the main actor, and adopts it only if
+    /// the person has not already changed the fields. Called from the sheet's
+    /// .task, never from a view init or body.
+    func resolveLoadout() async {
+        guard !loadoutResolved else { return }
+        loadoutResolved = true
+        let project = self.project
+        let found = await Task.detached { Self.activeLoadout(project: project) }.value
+        if let found, inputs == MissionLaunchInputs() {
+            inputs = MissionLaunchInputs.from(loadout: found)
+            loadoutName = found.name
+        }
     }
 
     var inputsMatchPreview: Bool { previewInputs == inputs }
@@ -708,10 +760,8 @@ final class MissionLaunchModel {
         let mine = generation
         let asked = inputs
         loading = true
-        let r = await CommandemExec.capture(
-            commandemPath: commandemPath,
-            MissionLaunchArgs.preview(project: project, mission: missionID, inputs: asked),
-            timeout: 45)
+        let r = await exec(
+            MissionLaunchArgs.preview(project: project, mission: missionID, inputs: asked), 45)
         guard mine == generation else { return }
         loading = false
         // A failed refresh must never leave an older preview launchable.
@@ -742,33 +792,35 @@ final class MissionLaunchModel {
         guard canLaunch, let missionID, let p = preview, let revision = p.revision else { return }
         launching = true
         notice = nil
-        let r = await CommandemExec.capture(
-            commandemPath: commandemPath,
+        let r = await exec(
             MissionLaunchArgs.execute(project: project, mission: missionID, inputs: inputs, revision: revision),
-            timeout: 120)
+            120)
         launching = false
-        if r.ok {
-            // enqueue STAGES a run; nothing executes until it is approved.
+        switch MissionLaunchText.outcome(r) {
+        case .queued:
+            // enqueue STAGES a plan-only run; it executes only when approved
+            // (or by an auto-execute runner, if one is on).
             launchedOutput = r.output.isEmpty ? "(commandem printed nothing)" : r.output
             return
-        }
-        let said = (r.stderr.isEmpty ? r.output : r.stderr)
-        // Go says "Nothing was started." only when it refused before dispatch.
-        // Any other failure (a timeout, a crash) may have queued the run.
-        guard said.contains("Nothing was started") else {
+        case .unknown:
+            // A timeout or kill: the run may already be queued.
             outcomeUnknown = true
+            let said = (r.stderr.isEmpty ? r.output : r.stderr)
             notice = Notice(
                 headline: "The outcome is unknown. The run may already be queued.",
                 detail: said.isEmpty ? "commandem gave no reason (it may have timed out)." : said,
                 changes: ["Check the queue (commandem queue) before launching again. Launch stays off until you confirm."])
             return
+        case .notStarted:
+            break
         }
+        let said = (r.stderr.isEmpty ? r.output : r.stderr)
         let changed = said.contains("changed since the preview")
         notice = Notice(
             headline: changed
                 ? "Nothing was queued. This launch changed after the card was built."
                 : "Nothing was queued. The launch was refused.",
-            detail: said,
+            detail: said.isEmpty ? "No reason was given." : said,
             changes: [])
         await refresh(explainChange: true)
         // If the preview did not move, the empty list is itself the answer.

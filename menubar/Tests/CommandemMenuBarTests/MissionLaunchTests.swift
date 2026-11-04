@@ -285,6 +285,147 @@ final class MissionLaunchTests: XCTestCase {
         XCTAssertEqual(LaunchHistoryState(wire: "unknown"), .unknown("unknown"))
     }
 
+    // MARK: the launch() failure paths, through an injected exec seam
+
+    private final class Calls {
+        var all: [[String]] = []
+        var executes: [[String]] { all.filter { $0.contains("--execute") } }
+        var previews: [[String]] { all.filter { !$0.contains("--execute") } }
+    }
+
+    private func scripted(previews: [String], execute: CommandemExec.Result)
+        -> (MissionLaunchModel, Calls) {
+        let calls = Calls()
+        var queue = previews
+        let m = MissionLaunchModel(project: "Commandem", missionID: "m-1", commandemPath: nil,
+                                   exec: { args, _ in
+            calls.all.append(args)
+            if args.contains("--execute") { return execute }
+            let next = queue.isEmpty ? "" : queue.removeFirst()
+            return CommandemExec.Result(ok: true, output: next, stderr: "", exitCode: 0)
+        })
+        return (m, calls)
+    }
+
+    private static let gateChanged = MissionLaunchFixtures.gate
+        .replacingOccurrences(of: "\"value\": \"25\"", with: "\"value\": \"40\"")
+        .replacingOccurrences(of: "9f3c1a77e0b2", with: "aaaa11112222")
+
+    private static func res(_ ok: Bool, out: String = "", err: String = "", code: Int32) -> CommandemExec.Result {
+        CommandemExec.Result(ok: ok, output: out, stderr: err, exitCode: code)
+    }
+
+    /// A stale revision: the verb refuses, the card shows what changed, NOTHING
+    /// is retried, and Launch is offered again only for the refreshed preview.
+    func testStaleRevisionShowsTheChangeStartsNothingAndReEnablesAfterRefresh() async {
+        let (m, calls) = scripted(
+            previews: [MissionLaunchFixtures.gate, Self.gateChanged],
+            execute: Self.res(false, err: "commandem: the launch changed since the preview you reviewed: limits differ(s). Re-run the preview, read it again, and pass its new --revision. Nothing was started.", code: 2))
+        await m.refresh()
+        XCTAssertTrue(m.canLaunch)
+        await m.launch()
+        XCTAssertEqual(calls.executes.count, 1, "exactly one attempt, never a retry")
+        XCTAssertTrue(calls.executes[0].contains("9f3c1a77e0b2"), "the reviewed revision was sent")
+        XCTAssertTrue(m.notice?.headline.contains("Nothing was queued") ?? false)
+        XCTAssertTrue((m.notice?.changes ?? []).joined().contains("Turns changed"), "\(m.notice?.changes ?? [])")
+        XCTAssertNil(m.launchedOutput)
+        XCTAssertFalse(m.outcomeUnknown)
+        XCTAssertEqual(m.preview?.revision, "aaaa11112222", "the card refreshed to the new facts")
+        XCTAssertTrue(m.canLaunch, "re-enabled, for the refreshed preview only")
+    }
+
+    func testNotLaunchableIsNeverSentAndAServerRefusalLeavesItBlocked() async {
+        // Blocked preview: launch() must not call execute at all.
+        let (blocked, bcalls) = scripted(previews: [MissionLaunchFixtures.blocked],
+                                         execute: Self.res(true, out: "should not run", code: 0))
+        await blocked.refresh()
+        await blocked.launch()
+        XCTAssertTrue(bcalls.executes.isEmpty, "a blocked launch sends nothing")
+        // The binary refuses at execute time (the preview said launchable).
+        let (m, calls) = scripted(
+            previews: [MissionLaunchFixtures.gate, MissionLaunchFixtures.blocked],
+            execute: Self.res(false, err: "commandem: this launch would not run: a codex run with no gate. Nothing was started.", code: 2))
+        await m.refresh()
+        await m.launch()
+        XCTAssertEqual(calls.executes.count, 1)
+        XCTAssertTrue(m.notice?.headline.contains("Nothing was queued") ?? false)
+        XCTAssertFalse(m.canLaunch)
+        XCTAssertTrue(m.launchBlockedReason?.contains("Cannot launch") ?? false)
+    }
+
+    /// A real timeout: the run may be queued. Launch stays off, with no refresh,
+    /// until the person says they checked the queue.
+    func testTimeoutIsUnknownAndHoldsLaunchUntilTheQueueIsChecked() async {
+        let (m, calls) = scripted(
+            previews: [MissionLaunchFixtures.gate],
+            execute: Self.res(false, err: "Subprocess exceeded its capture timeout.", code: -1))
+        await m.refresh()
+        await m.launch()
+        XCTAssertTrue(m.outcomeUnknown)
+        XCTAssertTrue(m.notice?.headline.contains("outcome is unknown") ?? false)
+        XCTAssertEqual(calls.previews.count, 1, "no refresh after an unknown outcome")
+        XCTAssertFalse(m.canLaunch)
+        XCTAssertTrue(m.launchBlockedReason?.contains("may have been queued") ?? false)
+        m.confirmQueueChecked()
+        XCTAssertFalse(m.outcomeUnknown)
+        XCTAssertNil(m.notice)
+        XCTAssertTrue(m.canLaunch)
+    }
+
+    func testSuccessfulQueueShowsOutputAndOffersNoSecondLaunch() async {
+        let (m, calls) = scripted(previews: [MissionLaunchFixtures.gate],
+                                  execute: Self.res(true, out: "queued run-abc123 on Commandem", code: 0))
+        await m.refresh()
+        await m.launch()
+        XCTAssertEqual(m.launchedOutput, "queued run-abc123 on Commandem")
+        XCTAssertNil(m.notice)
+        XCTAssertFalse(m.canLaunch)
+        await m.launch()
+        XCTAssertEqual(calls.executes.count, 1, "a second launch is not possible")
+    }
+
+    func testSpawnFailureAndUnattendedRefusalAreNotStartedButAKillIsUnknown() async {
+        let spawn = scripted(previews: [MissionLaunchFixtures.gate],
+                             execute: Self.res(false, out: "spawn failed: no such file", code: -1))
+        await spawn.0.refresh(); await spawn.0.launch()
+        XCTAssertFalse(spawn.0.outcomeUnknown, "a process that never spawned queued nothing")
+        XCTAssertTrue(spawn.0.notice?.headline.contains("Nothing was queued") ?? false)
+
+        let unattended = scripted(previews: [MissionLaunchFixtures.gate],
+                                  execute: Self.res(false, err: "commandem: `launch --execute` is refused inside an unattended agent run or a plugin: starting work is a human act. Run it yourself. Nothing was started.", code: 1))
+        await unattended.0.refresh(); await unattended.0.launch()
+        XCTAssertFalse(unattended.0.outcomeUnknown)
+
+        let killed = scripted(previews: [MissionLaunchFixtures.gate],
+                              execute: Self.res(false, err: "", code: 137))
+        await killed.0.refresh(); await killed.0.launch()
+        XCTAssertTrue(killed.0.outcomeUnknown)
+    }
+
+    func testOutcomeClassification() {
+        typealias O = MissionLaunchText.LaunchOutcome
+        XCTAssertEqual(MissionLaunchText.outcome(Self.res(true, code: 0)), O.queued)
+        XCTAssertEqual(MissionLaunchText.outcome(Self.res(false, err: "x. Nothing was started.", code: 3)), O.notStarted)
+        XCTAssertEqual(MissionLaunchText.outcome(Self.res(false, out: "commandem path not resolved yet.", code: -1)), O.notStarted)
+        XCTAssertEqual(MissionLaunchText.outcome(Self.res(false, err: "Subprocess exceeded its capture timeout.", code: -1)), O.unknown)
+        XCTAssertEqual(MissionLaunchText.outcome(Self.res(false, code: 9)), O.unknown)
+        XCTAssertEqual(MissionLaunchText.outcome(Self.res(false, err: "usage", code: 2)), O.notStarted)
+    }
+
+    func testLoadoutIsNotReadWhenTheModelIsBuilt() {
+        // Building the model (what the host does in init) must not read the
+        // Loadout; it is resolved later, in the sheet's .task.
+        let m = MissionLaunchModel(project: "Commandem", missionID: "m-1", commandemPath: nil)
+        XCTAssertNil(m.loadoutName)
+        XCTAssertEqual(m.inputs, MissionLaunchInputs())
+    }
+
+    func testCannotSectionIsRetitled() {
+        XCTAssertEqual(MissionLaunchText.Group.cannot.title, "Limits")
+        XCTAssertTrue(MissionLaunchText.queueStatement.contains("unless an auto-execute runner is on"))
+        XCTAssertTrue(MissionLaunchText.queueStatement.contains("plan-only"))
+    }
+
     // MARK: probe: the sheet renders every section and settles
 
     /// HONEST SCOPE: this proves only that the sheet lays out, paints a

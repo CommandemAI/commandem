@@ -197,8 +197,14 @@ func TestLaunchExecuteRefusedUnderUnattendedAndPluginGates(t *testing.T) {
 			// Defense in depth: the verb itself also refuses, even when a
 			// caller skips the top-level gate.
 			calls := recordDispatch(t, true)
-			if code, _ := execVerb(t, "launch", project, "--mission", launchMissionID, "--execute", "--revision", l.Revision); code == 0 {
+			code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--execute", "--revision", l.Revision)
+			if code == 0 {
 				t.Fatal("verb accepted --execute under the gate")
+			}
+			// The app reads this phrase to know no run was queued (a refusal
+			// without it would be reported as an unknown outcome).
+			if !strings.Contains(out, "Nothing was started") {
+				t.Fatalf("refusal must say nothing was started, got %q", out)
 			}
 			if len(*calls) != 0 || len(queuedRuns(t)) != 0 {
 				t.Fatal("work started under the gate")
