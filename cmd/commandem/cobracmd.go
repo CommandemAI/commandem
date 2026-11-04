@@ -194,7 +194,7 @@ var verbGroupID = map[string]string{
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "swarm": "agent", "op": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "deployment": "agent", "a2a": "agent", "cap": "agent",
-	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "nudge": "agent",
+	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "debrief": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit":        "agent",
@@ -976,6 +976,10 @@ func subcommands() []*cobra.Command {
 				fs.String("group-by", "", "With --receipts: comma list of role,agent,account,model,effort to group into a summary table instead of the flat list.")
 				fs.String("period", "", "With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time.")
 			}, cmdQueue),
+		leafCobra("debrief <run-id>", "Read-only Debrief of one local run: what was asked, how it ended, gate (none reads unverified), changes, cost, Mission and honest next steps.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit {\"debrief\": {...}} (schema_version 1, additive).")
+			}, cmdDebrief),
 		leafCobra("evidence <run-id>", "Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.",
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Atomically write the JSON bundle to this path with mode 0600 (default: stdout).")

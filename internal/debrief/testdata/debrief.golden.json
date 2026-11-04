@@ -1,0 +1,165 @@
+{
+  "debrief": {
+    "schema_version": 1,
+    "run_id": "r-1",
+    "project": "Demo",
+    "kind": "",
+    "mission_ref": "Demo@m-aaaaaaaa",
+    "asked_for": {
+      "task": "Add the widget",
+      "mission_title": "Ship it"
+    },
+    "who": {
+      "agent": "claude",
+      "model": "sonnet",
+      "effort": "",
+      "account": ""
+    },
+    "started_at": "2026-11-04T11:50:00Z",
+    "ended_at": "2026-11-04T11:55:00Z",
+    "duration_seconds": 300,
+    "result": {
+      "phase": "failed",
+      "reason": "max-turns",
+      "stopped_by": "turn_cap"
+    },
+    "gate": {
+      "state": "failed",
+      "source": "outcome_gate",
+      "name": "g",
+      "evidence": "claim tests rejected: go test passes: 2 failing",
+      "evidence_age_seconds": 360
+    },
+    "changes": {
+      "state": "known",
+      "branch": "agent/x",
+      "files": 2,
+      "insertions": 13,
+      "deletions": 2,
+      "left_dirty": "no",
+      "touched_rules": [
+        ".commandem/gates/g.json"
+      ]
+    },
+    "cost": {
+      "state": "reported",
+      "usd": 3.5,
+      "turns": 4
+    },
+    "mission": {
+      "status": "now",
+      "changed_during_run": "unknown",
+      "changed_to": "",
+      "backed_by_gate": "unknown",
+      "note": "status changes are not timestamped; a roadmap edit made outside the run's own branch cannot be detected"
+    },
+    "evidence": {
+      "state": "recorded",
+      "missing": []
+    },
+    "failure_summary": [
+      "Run failed (reason: max-turns)",
+      "Recorded error: verify gate rejected the run",
+      "Gate g did not pass: claim tests rejected: go test passes: 2 failing",
+      "The run's diff touches 1 rule file(s), see touched_rules"
+    ],
+    "next": [
+      {
+        "id": "mark_done",
+        "label": "Mark Mission done",
+        "argv": [
+          "commandem",
+          "roadmap",
+          "Demo",
+          "--set",
+          "1",
+          "--status",
+          "done"
+        ],
+        "side_effects": "Sets the Mission status to done in commandem.toml. This Mission is linked to GitHub issue #42, which roadmap sync will close (it also runs automatically after roadmap edits). No passing gate backs this run (failed).",
+        "available": true,
+        "unavailable_reason": "",
+        "surface": "cli"
+      },
+      {
+        "id": "retry",
+        "label": "Retry with the same settings",
+        "argv": [
+          "commandem",
+          "retry",
+          "--run",
+          "r-1"
+        ],
+        "side_effects": "Stages a NEW queued run copying this run's task and settings. Nothing starts until the runner. The brief cannot be changed.",
+        "available": true,
+        "unavailable_reason": "",
+        "surface": "cli"
+      },
+      {
+        "id": "new_task",
+        "label": "Stage a new task with a tighter brief",
+        "argv": [
+          "commandem",
+          "enqueue",
+          "Demo",
+          "\u003cnew task text\u003e",
+          "--mission",
+          "Demo@m-aaaaaaaa"
+        ],
+        "side_effects": "Stages a queued run for the project; nothing starts until the runner.",
+        "available": true,
+        "unavailable_reason": "",
+        "surface": "cli",
+        "needs_input": "task"
+      },
+      {
+        "id": "park",
+        "label": "Park the Mission (later)",
+        "argv": [
+          "commandem",
+          "roadmap",
+          "Demo",
+          "--set",
+          "1",
+          "--status",
+          "later"
+        ],
+        "side_effects": "Sets the Mission status to later in commandem.toml. It does not close a linked GitHub issue.",
+        "available": true,
+        "unavailable_reason": "",
+        "surface": "cli"
+      },
+      {
+        "id": "merge",
+        "label": "Review and merge the branch",
+        "argv": [],
+        "side_effects": "Opens Branch Review in the app; a merge lands the branch in the project's main checkout and fires that repo's post-merge hook.",
+        "available": false,
+        "unavailable_reason": "only a finished run's branch is offered for merge",
+        "surface": "app"
+      },
+      {
+        "id": "discard",
+        "label": "Discard the branch",
+        "argv": [],
+        "side_effects": "Opens Branch Review in the app; discarding deletes the branch and its commits.",
+        "available": true,
+        "unavailable_reason": "",
+        "surface": "app"
+      },
+      {
+        "id": "replay",
+        "label": "Replay what happened",
+        "argv": [
+          "commandem",
+          "replay",
+          "r-1"
+        ],
+        "side_effects": "Read-only.",
+        "available": true,
+        "unavailable_reason": "",
+        "surface": "cli"
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/debrief"
 	"github.com/CommandemAI/commandem/internal/health"
 	"github.com/CommandemAI/commandem/internal/missionstep"
 	"github.com/CommandemAI/commandem/internal/monitor"
@@ -386,4 +387,31 @@ func TestMissionStepVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "mission_steps", missionstep.Steps(), v.MissionSteps)
 	assertSetEqual(t, "mission_trust", missionstep.Trusts(), v.MissionTrust)
 	assertSetEqual(t, "mission_verify_sources", missionstep.Sources(), v.MissionVerifySources)
+}
+
+// TestDebriefVocabMatchesContract pins internal/debrief's closed vocabularies
+// (the enums Swift/web/iOS compare) against contract/vocab.json.
+func TestDebriefVocabMatchesContract(t *testing.T) {
+	var v map[string][]string
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	v = map[string][]string{}
+	for k, m := range raw {
+		var arr []string
+		if json.Unmarshal(m, &arr) == nil {
+			v[k] = arr
+		}
+	}
+	assertSetEqual(t, "debrief_gate_states", debrief.GateStates, v["debrief_gate_states"])
+	assertSetEqual(t, "debrief_gate_sources", debrief.GateSources, v["debrief_gate_sources"])
+	assertSetEqual(t, "debrief_change_states", debrief.ChangeStates, v["debrief_change_states"])
+	assertSetEqual(t, "debrief_evidence_states", debrief.EvidenceStates, v["debrief_evidence_states"])
+	assertSetEqual(t, "debrief_stopped_by", debrief.StoppedByValues, v["debrief_stopped_by"])
+	assertSetEqual(t, "debrief_next_ids", debrief.NextIDs, v["debrief_next_ids"])
 }
