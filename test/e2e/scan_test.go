@@ -168,6 +168,9 @@ func TestScanOnly_RegistersExactlyTheSelection(t *testing.T) {
 // caller that checks only the exit code (the common case) must never read
 // "0" as "every selection was registered."
 func TestScanOnlyJSON_ExitCodeReflectsPerItemFailures(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission-denial control requires an unprivileged user (root writes into a mode-0555 directory)")
+	}
 	t.Parallel()
 	c := newCLI(t)
 	root := filepath.Join(c.home, "ScanRootFail")

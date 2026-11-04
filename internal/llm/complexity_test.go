@@ -60,6 +60,7 @@ func TestRouteLocalLeanPromotesLocalOnHigh(t *testing.T) {
 	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434/v1")
 	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "qwen2.5-coder:32b") // infers high
 	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "")                   // rely on inference
+	t.Setenv("COMMANDEM_SYSTEM_RAM_GB", "128")                 // test tiers independently of host RAM (a 16 GB host caps a ~20 GB model to low)
 	p, why, err := Route(RoutePref{Quality: "high"})
 	if err != nil {
 		t.Fatalf("high route errored: %v", err)

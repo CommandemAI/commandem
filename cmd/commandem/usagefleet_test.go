@@ -246,6 +246,11 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("ANTHROPIC_ADMIN_KEY", "")
 	t.Setenv("ANTHROPIC_API_KEY", "")
+	// Hermetic against ambient AWS credentials (cloud runners and containers
+	// often export them), which would add the aws bedrock row.
+	for _, k := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_PROFILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_SHARED_CREDENTIALS_FILE"} {
+		t.Setenv(k, "")
+	}
 	code, beforeCommand := execVerb(t, "usage", "--json")
 	if code != 0 {
 		t.Fatal(beforeCommand)

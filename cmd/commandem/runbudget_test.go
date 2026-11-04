@@ -9,7 +9,19 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/sandbox"
 )
+
+// requireRunnerPlanSandbox skips a runner-path test where the plan turn's OS
+// write confinement cannot be enforced. The runner plans under write
+// confinement and fails closed without macOS sandbox-exec, so the budget
+// accounting these tests assert is never reached on such a platform.
+func requireRunnerPlanSandbox(t *testing.T) {
+	t.Helper()
+	if !sandbox.Available() {
+		t.Skip("runner plan turns need OS write confinement (macOS sandbox-exec); without it the plan fails closed before budget accounting")
+	}
+}
 
 // budgetFakeClaude logs every invocation's argv and reports `cost` per turn. If
 // the --max-budget-usd it was handed is below its cost it behaves like claude
@@ -135,6 +147,7 @@ func TestRunBudgetStopsAtTheCapAndNamesItOnTheReceipt(t *testing.T) {
 // The runner path: the PLAN turn counts toward the cap, and the execute turn
 // is handed only the remainder.
 func TestRunBudgetRunnerChargesPlanThenExecuteRemainder(t *testing.T) {
+	requireRunnerPlanSandbox(t)
 	roleFixture(t, "")
 	bin, log := budgetFakeClaude(t, "0.4")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
@@ -158,6 +171,7 @@ func TestRunBudgetRunnerChargesPlanThenExecuteRemainder(t *testing.T) {
 }
 
 func TestRunBudgetRunnerStopsWhenPlanExhaustsTheCap(t *testing.T) {
+	requireRunnerPlanSandbox(t)
 	roleFixture(t, "")
 	bin, log := budgetFakeClaude(t, "0.4")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
@@ -234,6 +248,7 @@ func TestRetryPreservesTheRunCapWithAFreshLedger(t *testing.T) {
 // THE central failure: a provider that reports no cost must not leave a capped
 // run unbounded. The plan turn reports nothing, so the execute turn is refused.
 func TestRunBudgetZeroCostFakeClaudeFailsClosedOnTheRunner(t *testing.T) {
+	requireRunnerPlanSandbox(t)
 	roleFixture(t, "")
 	bin, log := budgetFakeClaude(t, "0")
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)

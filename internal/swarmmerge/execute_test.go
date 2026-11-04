@@ -23,6 +23,9 @@ type engineFixture struct {
 
 func newEngineFixture(t *testing.T) *engineFixture {
 	t.Helper()
+	if why := systemGitFilterSkipReason(); why != "" {
+		t.Skip(why)
+	}
 	r := newGuardRepo(t)
 	r.write("base.txt", "base")
 	base := r.commit()

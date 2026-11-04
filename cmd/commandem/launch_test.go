@@ -444,6 +444,9 @@ func TestLaunchNamesFailoverAgentAndBlocksUnverifiableEnqueue(t *testing.T) {
 }
 
 func TestLaunchUnreadableReceiptsAreUnknownNotNone(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission-denial control requires an unprivileged user (root reads a mode-0 receipts file)")
+	}
 	project, ref, _ := launchFixture(t)
 	if err := agents.AppendReceipt(agents.Receipt{Project: project, Task: "t", Kind: "autopilot", Reason: "verified", MissionRef: ref}); err != nil {
 		t.Fatal(err)
