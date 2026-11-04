@@ -26155,4 +26155,23 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner-approved 2026-11-03. Trigger: W45 demo commitments carried Nov 3/4/5 only as comment text. Evidence: weekCommitment has no date; Mission.Due exists, tasks have no due field. Mechanism: week --json gains additive checkpoints[] (upcoming|due_today|overdue|done) derived from committed+carryover Mission due; no new store, no write path. Set dates with roadmap --set N --due. Private, unlanded."
   issue = 0
+
+[[mission]]
+  id = "m-90ae4d67"
+  title = "Follow-ups from the Linux test PR and the cap-broker working-directory fix"
+  status = "next"
+  note = "Trigger: PR #1 (Linux test failures) and the cap-broker fix 2f44bff29 (brokered commands now run in the approved work directory). Open follow-ups, not done: three items below."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-87f53fa9"
+    title = "git -C <dir> inside a brokered command can still leave the approved directory under a cap: decide whether the broker should refuse -C/--git-dir/--work-tree escapes"
+
+  [[mission.task]]
+    id = "t-8edc9050"
+    title = "Toolchain: move to go1.27.3 (found by the Linux session); verify go.mod, CI and the install receipt"
+
+  [[mission.task]]
+    id = "t-51492c16"
+    title = "Reference pages: 320 px viewport overflows on two reference pages; find the pages and fix the layout"
 # <<< commandem roadmap <<<
