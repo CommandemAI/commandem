@@ -96,7 +96,7 @@ func (g branchGit) runWithGroupProbe(parent context.Context, limit int64, probe 
 	r.read = stdout.read
 	group := probe(r.pid)
 	if group == "unknown" {
-		group = guardGroupAfterWait(ctx, r.pid, group, 100*time.Millisecond, probe)
+		group = guardGroupAfterWait(ctx, r.pid, group, guardGroupRetryDeadline, probe)
 	}
 	if group != "absent" {
 		_ = terminateGuardGroup(r.pid)

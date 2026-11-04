@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 type executeCommand struct {
@@ -29,6 +28,10 @@ type executeReply struct {
 	started, waited, exitKnown, truncated bool
 	exit, pid                             int
 	reason                                string
+	// groupDetail is set only with reason owned_group_not_absent. It is
+	// diagnostic text (present vs unresolved, probes, elapsed, errno) and never
+	// an input to a decision.
+	groupDetail string
 }
 type executeRunner interface {
 	run(context.Context, executeCommand) executeReply
@@ -37,6 +40,7 @@ type executeAdapter struct {
 	request                 ExecuteRequest
 	runner                  executeRunner
 	metadataLeft, humanLeft int64
+	groupRefusal            string
 	env                     []string
 	binary                  string
 	identities              map[string]os.FileInfo
@@ -91,6 +95,7 @@ func (a *executeAdapter) metadata(ctx context.Context, kind, dir string, args ..
 		return executeReply{reason: "metadata_total_limit"}
 	}
 	r := a.runner.run(ctx, executeCommand{kind, dir, args, limit})
+	a.noteGroupRefusal(kind, args, r)
 	a.metadataLeft -= r.read
 	if r.reason == "" && (!r.started || !r.waited || !r.exitKnown) {
 		r.reason = "observation_incomplete"
@@ -98,8 +103,23 @@ func (a *executeAdapter) metadata(ctx context.Context, kind, dir string, args ..
 	}
 	return r
 }
+
+// noteGroupRefusal remembers which command's owned group was not observed
+// absent, so the outcome can say so. Only the kind and git subcommand name are
+// kept (no paths or payloads). The first refusal wins.
+func (a *executeAdapter) noteGroupRefusal(kind string, args []string, r executeReply) {
+	if r.reason != "owned_group_not_absent" || a.groupRefusal != "" {
+		return
+	}
+	sub := ""
+	if kind != "gate" && len(args) > 0 {
+		sub = ":" + args[0]
+	}
+	a.groupRefusal = "command=" + kind + sub + " pid=" + strconv.Itoa(r.pid) + " group=" + r.groupDetail
+}
 func (a *executeAdapter) human(ctx context.Context, kind, dir string, args ...string) executeReply {
 	r := a.runner.run(ctx, executeCommand{kind, dir, args, a.humanLeft})
+	a.noteGroupRefusal(kind, args, r)
 	a.humanLeft -= int64(len(r.output))
 	return r
 }
@@ -677,8 +697,9 @@ func (r *realExecuteRunner) run(parent context.Context, s executeCommand) execut
 	waitErr := cmd.Wait()
 	out.waited = true
 	group := executeGroupProbe(out.pid)
+	observed := groupObservation{initial: group, final: group}
 	if group == "unknown" {
-		group = guardGroupAfterWait(ctx, out.pid, group, 100*time.Millisecond, executeGroupProbe)
+		group, observed = guardGroupObserveAfterWait(ctx, out.pid, group, guardGroupRetryDeadline, executeGroupProbe)
 	}
 	if group != "absent" {
 		_ = terminateGuardGroup(out.pid)
@@ -711,6 +732,7 @@ func (r *realExecuteRunner) run(parent context.Context, s executeCommand) execut
 		out.reason = "command_wait_invalid"
 	case group != "absent":
 		out.reason = "owned_group_not_absent"
+		out.groupDetail = observed.describe()
 	}
 	if out.reason != "" && metadata {
 		out.data = nil

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 )
 
 // guardGit accepts a closed set of object-reading commands. No shell or caller
@@ -81,7 +80,7 @@ func (g guardGit) runWithGroupProbe(parent context.Context, limit int64, probe f
 	// A present or unresolved group blocks; terminate only this established group.
 	group := probe(pid)
 	if group == "unknown" {
-		group = guardGroupAfterWait(ctx, pid, group, 100*time.Millisecond, probe)
+		group = guardGroupAfterWait(ctx, pid, group, guardGroupRetryDeadline, probe)
 	}
 	if group != "absent" {
 		_ = terminateGuardGroup(pid)

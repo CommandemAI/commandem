@@ -47,9 +47,12 @@ type GateObservation struct {
 	Truncated     bool   `json:"truncated"`
 }
 type ExecuteOutcome struct {
-	WorkerID         string          `json:"worker_id"`
-	State            string          `json:"state"`
-	Reason           string          `json:"reason,omitempty"`
+	WorkerID string `json:"worker_id"`
+	State    string `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+	// ReasonDetail names the evidence behind owned_group_not_absent (which
+	// command, present vs unresolved, probes, elapsed, errno). Diagnostic only.
+	ReasonDetail     string          `json:"reason_detail,omitempty"`
 	BaseOID          string          `json:"base_oid,omitempty"`
 	TestedOID        string          `json:"tested_oid,omitempty"`
 	ObservedTrunkOID string          `json:"observed_trunk_oid,omitempty"`
@@ -65,11 +68,15 @@ type ExecuteOutcome struct {
 	Cleanup          string          `json:"cleanup"`
 }
 type ExecuteResult struct {
-	Outcomes         []ExecuteOutcome `json:"outcomes"`
-	Reason           string           `json:"reason"`
-	Reservation      string           `json:"reservation"`
-	ObservedTrunkOID string           `json:"observed_trunk_oid,omitempty"`
-	Limitations      []string         `json:"limitations"`
+	Outcomes []ExecuteOutcome `json:"outcomes"`
+	Reason   string           `json:"reason"`
+	// ReasonDetail is set whenever a command refused on its owned group, even if
+	// the caller renamed the reason (e.g. trunk_ref_invalid): which
+	// command, present vs unresolved, probes, elapsed, errno).
+	ReasonDetail     string   `json:"reason_detail,omitempty"`
+	Reservation      string   `json:"reservation"`
+	ObservedTrunkOID string   `json:"observed_trunk_oid,omitempty"`
+	Limitations      []string `json:"limitations"`
 }
 
 type executeLimits struct {
@@ -94,8 +101,12 @@ func executeUsing(ctx context.Context, request ExecuteRequest, runner executeRun
 		"normal hook outcome is unknown without an independent receipt, even when Git exits zero",
 		"Start/AST/OS scheduling are not hard wall-clock bounds; escaped descendants are outside owned-group cleanup",
 	}}
+	var adapterRef *executeAdapter
 	fail := func(reason string) (ExecuteResult, error) {
 		result.Reason = reason
+		if adapterRef != nil && adapterRef.groupRefusal != "" {
+			result.ReasonDetail = adapterRef.groupRefusal
+		}
 		return result, errors.New("swarm merge: " + reason)
 	}
 	if !guardPlatformSupported() {
@@ -115,6 +126,7 @@ func executeUsing(ctx context.Context, request ExecuteRequest, runner executeRun
 	ctx, cancel := context.WithTimeout(ctx, swarmExecuteLimits.total)
 	defer cancel()
 	adapter, reason := newExecuteAdapter(frozen, runner)
+	adapterRef = adapter
 	if reason != "" {
 		return fail(reason)
 	}
@@ -299,6 +311,9 @@ func executeUsing(ctx context.Context, request ExecuteRequest, runner executeRun
 				}
 				stop = true
 			}
+		}
+		if out.Reason == "owned_group_not_absent" {
+			out.ReasonDetail = adapter.groupRefusal
 		}
 		result.Outcomes = append(result.Outcomes, out)
 		if stop {
