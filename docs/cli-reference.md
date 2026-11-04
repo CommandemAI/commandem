@@ -204,8 +204,10 @@ Unified review inbox: ONE urgency-ranked list of everything fleet-wide that need
 
 | flag | meaning |
 |---|---|
+| `--after` | With --next: the id of the item you were last on; the item after it is returned, wrapping to the first. |
 | `--json` | Emit machine-readable JSON. |
 | `--kind` | Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict. |
+| `--next` | Navigation only: print the next item waiting on you, in Home order, as "2 of 7: why". --json adds every row, per-source status (a failed source is named, never read as empty) and muted_count. Nothing is approved, dismissed or run. |
 | `--no-prs` | Skip the GitHub PR fan-out (no network; approvals + runs only). |
 | `--since` | Recency window for finished runs (Go duration; default 48h). |
 | `--swarm` | Filter to one swarm's runs/items; id, id prefix or name. |

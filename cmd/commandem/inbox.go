@@ -396,12 +396,29 @@ func recordInboxElapsed(ctx context.Context, name string, started time.Time) {
 // newest then project). Read-only; shared by the verb and the MCP tool. Pass a
 // non-nil ctx (the PR fan-out honors it); noPRs skips the gh fan-out.
 func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool) []inboxItem {
+	items, _ := gatherInboxStatus(ctx, cutoff, kind, noPRs)
+	return items
+}
+
+// gatherInboxStatus is gatherInbox plus the read errors of the two local
+// stores that used to fail silently (approvals, runs), keyed by source name.
+// The ranking is identical; only the error is no longer swallowed.
+func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs bool) ([]inboxItem, map[string]error) {
+	errs := map[string]error{}
 	var items []inboxItem
 	started := time.Now()
-	items = append(items, inboxApprovals()...)
+	ap, err := inboxApprovalsErr()
+	if err != nil {
+		errs["approvals"] = err
+	}
+	items = append(items, ap...)
 	recordInboxElapsed(ctx, "approvals", started)
 	started = time.Now()
-	items = append(items, inboxRuns(cutoff)...)
+	runs, err := inboxRunsErr(cutoff)
+	if err != nil {
+		errs["runs"] = err
+	}
+	items = append(items, runs...)
 	recordInboxElapsed(ctx, "runs", started)
 	started = time.Now()
 	items = append(items, inboxRemoteRuns(ctx, cutoff)...)
@@ -433,7 +450,7 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 
 	sortInboxItems(items)
 	recordInboxElapsed(ctx, "finish", started)
-	return items
+	return items, errs
 }
 
 // inboxByKind counts items per kind (the JSON `by_kind` map + the text footer).
@@ -485,9 +502,16 @@ func reviewQueueTotal(ctx context.Context) int {
 }
 
 func inboxApprovals() []inboxItem {
+	items, _ := inboxApprovalsErr()
+	return items
+}
+
+// inboxApprovalsErr is inboxApprovals that reports WHY it is empty: a failed
+// read must not look like "no approvals" to a caller that can tell the user.
+func inboxApprovalsErr() ([]inboxItem, error) {
 	entries, err := approvals.List()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var items []inboxItem
 	for _, e := range entries {
@@ -505,13 +529,19 @@ func inboxApprovals() []inboxItem {
 			Episode: notifications.EpisodeKey(notifications.KindApproval, e.Project, e.ID),
 		})
 	}
-	return items
+	return items, nil
 }
 
 func inboxRuns(cutoff time.Time) []inboxItem {
+	items, _ := inboxRunsErr(cutoff)
+	return items
+}
+
+// inboxRunsErr is inboxRuns that reports a failed store load.
+func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 	store, err := agents.LoadStore()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var items []inboxItem
 	for _, r := range store.ListRuns() {
@@ -639,7 +669,7 @@ func inboxRuns(cutoff time.Time) []inboxItem {
 			})
 		}
 	}
-	return items
+	return items, nil
 }
 
 // inboxRemoteRuns folds every registered fleet surface's runs -- an Outpost
