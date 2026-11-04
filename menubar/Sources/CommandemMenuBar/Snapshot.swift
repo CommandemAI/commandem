@@ -4825,7 +4825,9 @@ enum Snapshot {
                              ("no-gate", DebriefFixture.noGate),
                              ("failed", DebriefFixture.failed),
                              ("evidence-incomplete", DebriefFixture.evidenceIncomplete),
-                             ("touched-rules", DebriefFixture.touchedRules)] {
+                             ("touched-rules", DebriefFixture.touchedRules),
+                             ("real-vacuous-verified", DebriefFixture.realVacuousVerified),
+                             ("real-blocked", DebriefFixture.realBlocked)] {
             guard let fixture = DebriefFixture.decoded(json) else { continue }
             for (suffix, dark) in [("light", false), ("dark", true)] {
                 trace("27c-debrief-\(name)-\(suffix)")

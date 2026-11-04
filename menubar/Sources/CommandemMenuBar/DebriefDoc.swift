@@ -116,12 +116,13 @@ struct DebriefData: Decodable, Equatable {
         var state: String?
         var usd: Double?
         var turns: Int?
+        var note: String?
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             state = c.lossy(String.self, .state); usd = c.lossy(Double.self, .usd)
-            turns = c.lossy(Int.self, .turns)
+            turns = c.lossy(Int.self, .turns); note = c.lossy(String.self, .note)
         }
-        enum CodingKeys: String, CodingKey { case state, usd, turns }
+        enum CodingKeys: String, CodingKey { case state, usd, turns, note }
     }
     struct Mission: Decodable, Equatable {
         var status: String?, changed_during_run: String?, changed_to: String?, backed_by_gate: String?
@@ -258,28 +259,29 @@ enum DebriefDoc {
     }
 
     /// none, unknown and vacuous all read "Unverified": none of them confirms the work.
-    static func gateReading(_ g: DebriefData.Gate?) -> (title: String, detail: String, tone: Tone) {
+    static func gateReading(_ g: DebriefData.Gate?) -> (title: String, detail: String, tone: Tone, bold: Bool) {
         let name = (g?.name).flatMap { $0.isEmpty ? nil : $0 }
         switch g?.state {
         case "passed":
-            // Green only for a passed outcome gate; any other passing check is neutral.
+            // Green and bold "Passed" only for a passed outcome gate; any other passing check is
+            // the run's own check, neutral and quiet.
             if g?.source != "outcome_gate" {
-                return ("Passed", "The run's own check passed, not a task-specific gate.", .neutral)
+                return ("Passed its own check", "The run's own check passed, not a task-specific gate.", .neutral, false)
             }
-            return ("Passed", name.map { "Gate \($0) passed." } ?? "The check passed.", .good)
+            return ("Passed", name.map { "Gate \($0) passed." } ?? "The check passed.", .good, true)
         case "failed":
-            return ("Failed", name.map { "Gate \($0) failed." } ?? "The check failed.", .bad)
+            return ("Failed", name.map { "Gate \($0) failed." } ?? "The check failed.", .bad, true)
         case "vacuous":
             return ("Unverified (vacuous)",
-                    "Vacuous: the check would pass with nothing built, so it proves nothing about this work.", .warn)
+                    "Vacuous: the check would pass with nothing built, so it proves nothing about this work.", .warn, true)
         case "none":
-            return ("Unverified", "No gate checked this run. Nothing here confirms the work.", .warn)
+            return ("Unverified", "No gate checked this run. Nothing here confirms the work.", .warn, true)
         case "unknown":
-            return ("Unverified", "Whether anything checked this run was not recorded.", .warn)
+            return ("Unverified (unknown)", "Whether anything checked this run was not recorded.", .warn, true)
         case nil:
-            return ("Unverified", "Gate information is missing from this record.", .warn)
+            return ("Unverified", "Gate information is missing from this record.", .warn, true)
         default:
-            return ("Unverified (\(unknownLabel(g?.state)))", "This build does not recognise that gate state.", .warn)
+            return ("Unverified (unknown)", "This build does not recognise the gate state \(unknownLabel(g?.state)).", .warn, true)
         }
     }
 
@@ -337,12 +339,27 @@ enum DebriefDoc {
         }
     }
 
-    static func resultReading(_ r: DebriefData.Result?) -> (text: String, tone: Tone) {
+    /// Receipt-vocabulary reasons (`verified`, `blocked`, `error`, ...) are never printed raw.
+    /// `verified` and `done` say nothing the gate section does not, so they print nothing.
+    static func reasonText(_ reason: String?, phase: String?) -> String? {
+        guard let reason, !reason.isEmpty else { return nil }
+        switch reason {
+        case "verified", "done", "sentinel", "blocked": return nil
+        case "error": return "an error"
+        case "max-turns": return "the turn cap was reached"
+        case "budget": return "the budget cap was reached"
+        case "quota_exhausted": return "the provider quota ran out"
+        case "verify-failed": return "its own check kept failing"
+        case "stopped": return "it was stopped"
+        default: return phase == "failed" ? cap(reason, lineCap) : nil
+        }
+    }
+
+    static func resultReading(_ r: DebriefData.Result?, gate: DebriefData.Gate? = nil) -> (text: String, tone: Tone) {
         let phase = (r?.phase).flatMap { $0.isEmpty ? nil : $0 }
-        let by = stoppedBy(r?.stopped_by)
-        let reason = (r?.reason).flatMap { $0.isEmpty ? nil : $0 }
-        let head: String
-        let tone: Tone
+        let stop = r?.stopped_by
+        var head: String
+        var tone: Tone
         switch phase {
         case "done": head = "Done"; tone = .neutral // green is reserved for a passed outcome gate
         case "failed": head = "Failed"; tone = .bad
@@ -350,11 +367,22 @@ enum DebriefDoc {
         case nil: head = "Unknown"; tone = .warn
         default: head = phase!.capitalized; tone = .neutral
         }
-        let stop = r?.stopped_by
-        var text = (stop == nil || stop == "" || stop == "unknown")
-            ? "\(head). Stop reason not recorded."
-            : "\(head). Stopped by: \(by)."
-        if let reason { text += " Reason: \(cap(reason, lineCap))" }
+        if r?.reason == "blocked" { head = "Blocked, did not finish"; tone = .warn }
+        var stopLine: String
+        switch stop {
+        case nil, "", "unknown": stopLine = "Stop reason not recorded."
+        case "gate":
+            if phase == "failed" {
+                stopLine = "Stopped when its own check failed."
+            } else {
+                stopLine = "Stopped when its own check passed."
+                if gate?.state == "vacuous" { stopLine += " That check passes without the work too." }
+            }
+        default: stopLine = "Stopped by: \(stoppedBy(stop))."
+        }
+        if r?.reason == "blocked" && (stop == nil || stop == "" || stop == "unknown") { stopLine = "" }
+        var text = stopLine.isEmpty ? "\(head)." : "\(head). \(stopLine)"
+        if let why = reasonText(r?.reason, phase: phase) { text += " Because \(why)." }
         return (text, tone)
     }
 
@@ -392,6 +420,21 @@ enum DebriefDoc {
         }
     }
 
+    /// Plain-language load failure. Never raw CLI prose, never blank.
+    static func loadErrorText(stderr: String, exitCode: Int32, runID: String) -> String {
+        let low = stderr.lowercased()
+        if low.contains("capture timeout") {
+            return "The Debrief did not load within 20 seconds. Retry, or check that commandem is responding."
+        }
+        if low.contains("not found") || low.contains("no run") || low.contains("unknown run") {
+            return "No Debrief exists for run \(runID). It may be an older run, or one from another machine."
+        }
+        if low.contains("unknown command") || low.contains("unknown verb") {
+            return "This commandem build has no Debrief command. Update commandem and retry."
+        }
+        return "The Debrief could not be loaded (the command failed). Retry."
+    }
+
     /// Non-nil when the loaded record is not the one requested.
     static func mismatch(_ d: DebriefData, requested: String) -> String? {
         guard let id = d.run_id, !id.isEmpty, id != requested else { return nil }
@@ -414,12 +457,12 @@ enum DebriefDoc {
         }
 
         out += heading("Result")
-        let r = resultReading(d.result)
+        let r = resultReading(d.result, gate: d.gate)
         out += body(r.text, tone: r.tone)
 
         out += heading("Gate")
         let g = gateReading(d.gate)
-        out += body(g.title, tone: g.tone, bold: true)
+        out += body(g.title, tone: g.tone, bold: g.bold)
         out += note(g.detail)
         if let src = gateSourceLabel(d.gate?.source) { out += note(src) }
         if let ev = d.gate?.evidence, !ev.isEmpty { out += note("Evidence: \(cap(ev, lineCap))") }
@@ -448,6 +491,7 @@ enum DebriefDoc {
 
         out += heading("Cost")
         out += body(costReading(d.cost))
+        if let n = d.cost?.note, !n.isEmpty { out += note(cap(n, lineCap)) }
 
         if d.evidence?.state != "recorded" {
             out += heading("Evidence")

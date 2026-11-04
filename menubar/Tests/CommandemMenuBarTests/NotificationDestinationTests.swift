@@ -11,10 +11,10 @@ final class NotificationDestinationTests: XCTestCase {
 
     func testFinishedRunOpensRunReportsFilteredToTheRunNotTheInbox() {
         XCTAssertEqual(NotificationDestination.finishedRunRoute(runID: "r-1"),
-                       .runReport(runID: "r-1"))
+                       .debrief(runID: "r-1"))
         XCTAssertEqual(NotificationDestination.route(
             destination: NotificationDestination.run, reference: "r-1", project: "P"),
-                       .runReport(runID: "r-1"))
+                       .debrief(runID: "r-1"))
         // No run id means no item, never a guess at the inbox.
         XCTAssertEqual(NotificationDestination.route(
             destination: NotificationDestination.run, reference: "", project: "P"), .none)
@@ -72,6 +72,17 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(n.body, "api deploy failed (v3), forced past the readiness gate")
         XCTAssertEqual(n.identifier, "commandem-deploy:api:production:2026-11-04T01:00:00Z")
         XCTAssertTrue(CommandemStream.handledEvents.contains("deploy_failed"))
+    }
+
+    func testApplierOpensTheDebriefThroughOpenDebrief() {
+        let model = CommandemModel()
+        NotificationRouteApplier.apply(.debrief(runID: "r-9"), model: model)
+        XCTAssertEqual(model.pendingWindowCommand, "debrief")
+        XCTAssertEqual(model.pendingDebriefRunID, "r-9")
+        // an id that could parse as a flag is refused, nothing is queued
+        let other = CommandemModel()
+        NotificationRouteApplier.apply(.debrief(runID: "--help"), model: other)
+        XCTAssertNil(other.pendingDebriefRunID)
     }
 
     func testApplierRoutesRunReportsThroughPendingWindowCommand() {
@@ -133,7 +144,7 @@ final class NotificationDestinationTests: XCTestCase {
         NotificationManager.handleResponse(
             identifier: "x", actionIdentifier: UNNotificationDefaultActionIdentifier,
             info: info, effects: effects, completion: {})
-        XCTAssertEqual(routes, [.runReport(runID: "r-7")])
+        XCTAssertEqual(routes, [.debrief(runID: "r-7")])
         XCTAssertEqual(approvals, 0)
         XCTAssertEqual(activations, 1)
     }

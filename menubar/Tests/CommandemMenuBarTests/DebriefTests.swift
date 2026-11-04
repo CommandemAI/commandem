@@ -174,6 +174,29 @@ final class DebriefTests: XCTestCase {
         if case .unavailable = DebriefDoc.route(for: notRunnable, branch: nil) {} else { XCTFail("runnable=false must not run") }
     }
 
+    func testPassedOwnCheckIsNotBold() throws {
+        let g = try DebriefData.Gate(from: Self.decoder(#"{"state":"passed","source":"verify_command"}"#))
+        XCTAssertFalse(DebriefDoc.gateReading(g).bold)
+        let og = try DebriefData.Gate(from: Self.decoder(#"{"state":"passed","source":"outcome_gate"}"#))
+        XCTAssertTrue(DebriefDoc.gateReading(og).bold)
+    }
+
+    func testReceiptReasonsAreNeverPrintedRaw() {
+        for raw in ["verified", "blocked", "done", "sentinel"] {
+            XCTAssertNil(DebriefDoc.reasonText(raw, phase: "done"), raw)
+        }
+        XCTAssertEqual(DebriefDoc.reasonText("max-turns", phase: "failed"), "the turn cap was reached")
+        // an unrecognised reason is shown only when the run failed
+        XCTAssertNil(DebriefDoc.reasonText("weird_new_reason", phase: "done"))
+        XCTAssertEqual(DebriefDoc.reasonText("weird_new_reason", phase: "failed"), "weird_new_reason")
+    }
+
+    func testLoadErrorTextIsPlain() {
+        XCTAssertTrue(DebriefDoc.loadErrorText(stderr: "Subprocess exceeded its capture timeout.", exitCode: -1, runID: "r").contains("did not load"))
+        XCTAssertTrue(DebriefDoc.loadErrorText(stderr: "commandem: run r-1 not found", exitCode: 1, runID: "r-1").contains("No Debrief exists for run r-1"))
+        XCTAssertFalse(DebriefDoc.loadErrorText(stderr: "panic: boom\ngoroutine 1", exitCode: 2, runID: "r").contains("panic"))
+    }
+
     func testUntilCommandAndVerifyPassWording() throws {
         XCTAssertTrue(DebriefDoc.gateSourceLabel("until_command")!.contains("--until"))
         let g = try DebriefData.Gate(from: Self.decoder(#"{"state":"passed","source":"verify_command"}"#))
@@ -258,6 +281,8 @@ final class DebriefTests: XCTestCase {
         for _ in 0..<4 { url.deleteLastPathComponent() }
         url.appendPathComponent("contract/vocab.json")
         let obj = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+        // After the rebase onto unit 6 the real lists exist: do not silently fall back.
+        XCTAssertNotNil(obj["debrief_gate_states"], "contract/vocab.json lost its debrief_* lists")
         func list(_ k: String, _ fallback: [String]) -> [String] { (obj[k] as? [String]) ?? fallback }
         for g in list("debrief_gate_states", ["passed", "failed", "vacuous", "none", "unknown"]) {
             let gate = try DebriefData.Gate(from: Self.decoder("{\"state\":\"\(g)\"}"))

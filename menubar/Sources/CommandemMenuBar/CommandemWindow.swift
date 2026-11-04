@@ -4249,8 +4249,10 @@ struct CommandemWindowView: View {
                 replayCompareRunID = model.pendingReplayCompareID
                 model.pendingReplayRunID = nil
                 model.pendingReplayCompareID = nil
+            case "debriefLiveClose" where LiveSnapshot.enabled: showReceipts = false
             case "debrief":
-                if let id = model.pendingDebriefRunID { openReceipts(debrief: id) // never filter the list behind a Debrief }
+                // Never filter the list behind a Debrief.
+                if let id = model.pendingDebriefRunID { openReceipts(debrief: id) }
                 model.pendingDebriefRunID = nil
             case "context":
                 contextOwner = model.pendingContextOwner

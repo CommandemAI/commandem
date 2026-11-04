@@ -1621,6 +1621,37 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "agentBuilderLiveClose"
             await settle(0.4)
 
+            // DEBRIEF (work loop unit 7): opened through the REAL path -- the same
+            // CommandemModel.openDebrief a finished-run notification now calls ->
+            // pendingWindowCommand -> Run Reports sheet -> nested Debrief sheet.
+            // The nested sheet is what SwiftUI sometimes ignores when it is true
+            // on first render, so wait for TWO non-main windows. The data comes from
+            // a fixture (DebriefView.liveFixtureLoader) so the owner's runs are untouched.
+            DebriefView.liveFixtureLoader = { _ in DebriefFixture.decoded(DebriefFixture.realVacuousVerified) }
+            let windowBeforeDebrief = mainWindow()
+            model.openDebrief(runID: "r-real")
+            var waitedForDebrief = 0.0
+            var debriefWindow: NSWindow? = nil
+            var sawDebriefSheet = false
+            while waitedForDebrief < 10.0 {
+                await settle(0.3)
+                waitedForDebrief += 0.3
+                let others = NSApp.windows.filter { $0.isVisible && $0 !== windowBeforeDebrief
+                    && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
+                if others.count >= 2 {
+                    debriefWindow = others.first { $0.isKeyWindow } ?? others.last
+                    sawDebriefSheet = true
+                    break
+                }
+            }
+            log("debrief sheet: sawNestedSheet=\(sawDebriefSheet) after \(waitedForDebrief)s")
+            await settle(0.6)
+            if !sawDebriefSheet { record("live-10b-debrief", source: "none", fraction: 0) }
+            capture("live-10b-debrief", window: debriefWindow)
+            model.pendingWindowCommand = "debriefLiveClose"
+            await settle(0.6)
+            DebriefView.liveFixtureLoader = nil
+
             // Inbox super-pane (titled "Needs You" from the owner's
             // 2026-10-28 Option C merge until the 2026-10-29 rename back
             // to "Inbox" -- replaces the former dedicated Notifications

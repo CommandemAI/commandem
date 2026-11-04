@@ -79,5 +79,313 @@ enum DebriefFixture {
         evidence: #"{"state":"recorded","missing":[]}"#,
         failure: "[]", nextJSON: next(merge: true))
 
+    /// CAPTURED from a real `commandem debrief --json` (free text redacted, project renamed).
+    static let realVacuousVerified = #"""
+{
+ "debrief": {
+  "schema_version": 1,
+  "run_id": "r-real",
+  "project": "Example",
+  "kind": "autopilot",
+  "mission_ref": "",
+  "asked_for": {
+   "task": "(task text redacted)",
+   "mission_title": ""
+  },
+  "who": {
+   "agent": "example-agent",
+   "model": "gpt-6-astra",
+   "effort": "medium",
+   "account": "default"
+  },
+  "started_at": "2026-10-13T10:47:12Z",
+  "ended_at": "2026-10-13T10:50:50Z",
+  "duration_seconds": 225,
+  "result": {
+   "phase": "done",
+   "reason": "verified",
+   "stopped_by": "gate"
+  },
+  "gate": {
+   "state": "vacuous",
+   "source": "verify_command",
+   "name": "verify check",
+   "evidence": "it accepted a run with no real change; the verify check passed on a branch with no changes",
+   "evidence_age_seconds": 1916665
+  },
+  "changes": {
+   "state": "unknown",
+   "branch": "",
+   "files": 0,
+   "insertions": 0,
+   "deletions": 0,
+   "left_dirty": "unknown",
+   "touched_rules": [],
+   "touched_rules_truncated": false,
+   "base_note": ""
+  },
+  "cost": {
+   "state": "not_reported",
+   "usd": 0,
+   "turns": 1,
+   "cap_usd": 0,
+   "unreported_turns": 0,
+   "note": ""
+  },
+  "mission": {
+   "status": "",
+   "changed_during_run": "unknown",
+   "changed_to": "",
+   "backed_by_gate": "unknown",
+   "note": "run is not linked to a Mission"
+  },
+  "evidence": {
+   "state": "recorded",
+   "missing": []
+  },
+  "failure_summary": [
+   "Gate passed, but on a branch with no changes, so it did not check this work"
+  ],
+  "next": [
+   {
+    "id": "mark_done",
+    "label": "Mark Mission done",
+    "argv": [],
+    "side_effects": "Sets the Mission status to done in commandem.toml. A Mission with a linked GitHub issue closes that issue when roadmap sync next runs (it also runs automatically after roadmap edits). No passing gate backs this run (vacuous).",
+    "available": false,
+    "unavailable_reason": "run is not linked to a Mission",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "retry",
+    "label": "Retry with the same settings",
+    "argv": [],
+    "side_effects": "Stages a NEW queued run copying this run's task and settings. The Mission link is dropped. Nothing starts until the runner. The brief cannot be changed.",
+    "available": false,
+    "unavailable_reason": "only failed or killed runs can be retried",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "new_task",
+    "label": "Stage a new task with a tighter brief",
+    "argv": [
+     "commandem",
+     "enqueue",
+     "--",
+     "Example"
+    ],
+    "side_effects": "Stages a queued run for the project; nothing starts until the runner. Not directly runnable: argv is the command without the task text, which a person must write and append as the last argument.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "needs_input": "task text, appended as the last argument",
+    "runnable": false
+   },
+   {
+    "id": "park",
+    "label": "Park the Mission (later)",
+    "argv": [],
+    "side_effects": "Sets the Mission status to later in commandem.toml. It does not close a linked GitHub issue.",
+    "available": false,
+    "unavailable_reason": "run is not linked to a Mission",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "merge",
+    "label": "Review and merge the branch",
+    "argv": [],
+    "side_effects": "Opens Branch Review in the app; a merge lands the branch in the project's main checkout and fires that repo's post-merge hook.",
+    "available": false,
+    "unavailable_reason": "this run has no isolated branch",
+    "surface": "app",
+    "runnable": false
+   },
+   {
+    "id": "discard",
+    "label": "Discard the branch",
+    "argv": [],
+    "side_effects": "Opens Branch Review in the app; discarding deletes the branch and its commits.",
+    "available": false,
+    "unavailable_reason": "this run has no isolated branch",
+    "surface": "app",
+    "runnable": false
+   },
+   {
+    "id": "replay",
+    "label": "Replay what happened",
+    "argv": [
+     "commandem",
+     "replay",
+     "r-real"
+    ],
+    "side_effects": "Read-only.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "runnable": true
+   }
+  ]
+ }
+}
+"""#
+
+    /// CAPTURED from a real `commandem debrief --json` (free text redacted, project renamed).
+    static let realBlocked = #"""
+{
+ "debrief": {
+  "schema_version": 1,
+  "run_id": "r-real",
+  "project": "Example",
+  "kind": "autopilot",
+  "mission_ref": "",
+  "asked_for": {
+   "task": "(task text redacted)",
+   "mission_title": ""
+  },
+  "who": {
+   "agent": "example-agent",
+   "model": "",
+   "effort": "",
+   "account": "default"
+  },
+  "started_at": "2026-10-11T18:54:42Z",
+  "ended_at": "2026-10-11T18:57:19Z",
+  "duration_seconds": 155,
+  "result": {
+   "phase": "done",
+   "reason": "blocked",
+   "stopped_by": "unknown"
+  },
+  "gate": {
+   "state": "unknown",
+   "source": "unknown",
+   "name": "",
+   "evidence": "the record does not show whether a verify check was configured",
+   "evidence_age_seconds": 0
+  },
+  "changes": {
+   "state": "unknown",
+   "branch": "",
+   "files": 0,
+   "insertions": 0,
+   "deletions": 0,
+   "left_dirty": "unknown",
+   "touched_rules": [],
+   "touched_rules_truncated": false,
+   "base_note": ""
+  },
+  "cost": {
+   "state": "not_reported",
+   "usd": 0,
+   "turns": 1,
+   "cap_usd": 0,
+   "unreported_turns": 0,
+   "note": ""
+  },
+  "mission": {
+   "status": "",
+   "changed_during_run": "unknown",
+   "changed_to": "",
+   "backed_by_gate": "unknown",
+   "note": "run is not linked to a Mission"
+  },
+  "evidence": {
+   "state": "recorded",
+   "missing": []
+  },
+  "failure_summary": [
+   "The agent declared the goal blocked: (agent message redacted)",
+   "Gate result inconclusive: the record does not show whether a verify check was configured"
+  ],
+  "next": [
+   {
+    "id": "mark_done",
+    "label": "Mark Mission done",
+    "argv": [],
+    "side_effects": "Sets the Mission status to done in commandem.toml. A Mission with a linked GitHub issue closes that issue when roadmap sync next runs (it also runs automatically after roadmap edits). No passing gate backs this run (unknown).",
+    "available": false,
+    "unavailable_reason": "run is not linked to a Mission",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "retry",
+    "label": "Retry with the same settings",
+    "argv": [],
+    "side_effects": "Stages a NEW queued run copying this run's task and settings. The Mission link is dropped. Nothing starts until the runner. The brief cannot be changed.",
+    "available": false,
+    "unavailable_reason": "only failed or killed runs can be retried",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "new_task",
+    "label": "Stage a new task with a tighter brief",
+    "argv": [
+     "commandem",
+     "enqueue",
+     "--",
+     "Example"
+    ],
+    "side_effects": "Stages a queued run for the project; nothing starts until the runner. Not directly runnable: argv is the command without the task text, which a person must write and append as the last argument.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "needs_input": "task text, appended as the last argument",
+    "runnable": false
+   },
+   {
+    "id": "park",
+    "label": "Park the Mission (later)",
+    "argv": [],
+    "side_effects": "Sets the Mission status to later in commandem.toml. It does not close a linked GitHub issue.",
+    "available": false,
+    "unavailable_reason": "run is not linked to a Mission",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "merge",
+    "label": "Review and merge the branch",
+    "argv": [],
+    "side_effects": "Opens Branch Review in the app; a merge lands the branch in the project's main checkout and fires that repo's post-merge hook.",
+    "available": false,
+    "unavailable_reason": "this run has no isolated branch",
+    "surface": "app",
+    "runnable": false
+   },
+   {
+    "id": "discard",
+    "label": "Discard the branch",
+    "argv": [],
+    "side_effects": "Opens Branch Review in the app; discarding deletes the branch and its commits.",
+    "available": false,
+    "unavailable_reason": "this run has no isolated branch",
+    "surface": "app",
+    "runnable": false
+   },
+   {
+    "id": "replay",
+    "label": "Replay what happened",
+    "argv": [
+     "commandem",
+     "replay",
+     "r-real"
+    ],
+    "side_effects": "Read-only.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "runnable": true
+   }
+  ]
+ }
+}
+"""#
+
+
     static func decoded(_ json: String) -> DebriefData? { DebriefDoc.decode(Data(json.utf8)) }
 }
