@@ -12,7 +12,7 @@ import (
 // The revision carries one short digest per section so that a refused
 // --execute can name WHAT changed even though a preview writes nothing and
 // the earlier facts are gone.
-var sections = []string{"target", "goal", "done_means", "limits", "who", "history", "notes", "argv"}
+var sections = []string{"target", "goal", "done_means", "limits", "who", "notes", "argv"}
 
 const (
 	partHex    = 6  // hex chars kept per section digest
@@ -27,7 +27,7 @@ func sectionValues(l Launch) []any {
 			MissionRef    string
 			Via           string
 		}{l.SchemaVersion, l.Project, l.MissionRef, l.Via},
-		l.Goal, l.DoneMeans, l.Limits, l.Who, l.History, l.Notes, l.Argv,
+		l.Goal, l.DoneMeans, l.Limits, l.Who, l.Notes, l.Argv,
 	}
 }
 
@@ -45,8 +45,10 @@ func digests(l Launch) []string {
 // Revision is a sha256-derived token over every fact in the preview (all but
 // the revision itself): the first 16 hex of the sha256 of the section
 // digests, a dash, then a 6-hex digest per section in wire order. Any change
-// to any fact changes it. History is included on purpose: if a run finished
-// since the preview, the reader is shown fresh numbers before launching.
+// to any authorized fact changes it. History is deliberately EXCLUDED: it is
+// context, not something the person authorized, and on a busy fleet a run
+// finishing between preview and execute would force constant re-previews,
+// which teaches people to click through.
 func Revision(l Launch) string {
 	ds := digests(l)
 	overall := sha256.Sum256([]byte(strings.Join(ds, "")))
