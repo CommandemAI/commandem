@@ -539,7 +539,8 @@ extension ChatPaneView {
                                 commandemPath: model.commandemPath,
                                 draft: $draft, composerFocusNonce: $composerFocusNonce,
                                 isPresented: $quickActionsOpen,
-                                onNotice: { model.flash($0) })
+                                onNotice: { model.flash($0) },
+                                agent: chatAgent, profile: agentAccount)
             composerCommandControl
             loadoutHeaderControl()
             Spacer(minLength: 8)

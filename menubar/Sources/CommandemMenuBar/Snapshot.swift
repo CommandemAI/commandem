@@ -1661,6 +1661,59 @@ enum Snapshot {
                 .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
         }
 
+        // Quick Actions states added with the cached-first open: stale rows
+        // with a quiet note and a failed-refresh line, a Pinned section
+        // (including an unavailable pin), and the empty-cache Loading state.
+        func quickFixture(pinned: [QuickPinnedItem]?, cache: String?) -> QuickActionsPayload {
+            QuickActionsPayload(
+                project: "Data Pipeline",
+                frequent: QuickActionsSection(status: "ok", reason: nil, items: [
+                    QuickFrequentItem(text: "run the full test suite before committing", reason: "asked 4 times", score: 0.9,
+                                      wireID: "freq:3fa9c1d20b7e", pinned: true),
+                    QuickFrequentItem(text: "explain why the parser is slow", reason: "recent", score: 0.6,
+                                      wireID: "freq:a1b2c3d4e5f6", pinned: false),
+                ]),
+                saved: QuickActionsSection(status: "ok", reason: nil, items: [
+                    QuickSavedItem(name: "review-diff", title: "Review Uncommitted Changes",
+                                   description: "Review the uncommitted changes.", builtin: true, needsInput: false,
+                                   wireID: "saved:review-diff", pinned: false),
+                ]),
+                scripts: QuickActionsSection(status: "ok", reason: nil, items: [
+                    QuickScriptItem(id: "check", name: "check", kind: "manifest", command: "go test ./...",
+                                    description: "Run this project's check_command.", outward: false, pinned: false),
+                ]),
+                context: QuickActionsSection(status: "ok", reason: nil, items: []),
+                cache: cache, stale: cache == "cached" ? true : nil,
+                pinned: pinned.map { QuickActionsSection(status: "ok", reason: nil, items: $0) })
+        }
+        let fixturePins = [
+            QuickPinnedItem(id: "freq:3fa9c1d20b7e", section: "frequent",
+                            title: "run the full test suite before committing", text: "run the full test suite before committing"),
+            QuickPinnedItem(id: "saved:old-template", section: "saved", title: "old-template",
+                            available: false, reason: "target no longer exists"),
+        ]
+        trace("00k2-quick-actions-stale")
+        shot("00k2-quick-actions-stale", into: dir, size: CGSize(width: 380, height: 430)) {
+            QuickActionsBrowsingView(
+                payload: { var p = quickFixture(pinned: fixturePins, cache: "cached")
+                    p.ageSeconds = 184; p.headChanged = true
+                    p.pinned?.recovered = true; p.pinned?.reason = "pin file was corrupt"
+                    return p }(),
+                isLoading: false, loadError: nil, canSaveDraft: false,
+                staleLabel: "Updated 3m ago", note: "Couldn't refresh. Showing earlier results.")
+                .frame(width: 340).padding(12)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+        trace("00k3-quick-actions-loading")
+        shot("00k3-quick-actions-loading", into: dir, size: CGSize(width: 380, height: 200)) {
+            var empty = quickFixture(pinned: [fixturePins[0]], cache: "empty")
+            empty.frequent = QuickActionsSection(status: "unavailable", reason: "no cache yet", items: [])
+            return QuickActionsBrowsingView(
+                payload: empty, isLoading: true, loadError: nil, canSaveDraft: false, showsLoading: true)
+                .frame(width: 340).padding(12)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         trace("00c-tray-notification-dot")
         shot("00c-tray-notification-dot", into: dir, size: CGSize(width: 150, height: 54)) {
             HStack(spacing: 22) {
