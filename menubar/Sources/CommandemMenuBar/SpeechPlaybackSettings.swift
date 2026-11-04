@@ -147,9 +147,28 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
-        isSpeaking = false
-        isPaused = false
-        spokenPreview = ""
+        // @Published sends on every assignment, equal value or not. Writing
+        // nothing when nothing changed keeps an idle stop() from invalidating
+        // every observing view (and from raising AppKit's "layout requested
+        // while layout in progress" when called from a teardown path).
+        if isSpeaking { isSpeaking = false }
+        if isPaused { isPaused = false }
+        if !spokenPreview.isEmpty { spokenPreview = "" }
+    }
+
+    /// Stop for a view-teardown path (`.onDisappear`). SwiftUI can run a
+    /// disappear action inside AppKit's layout pass, where a synchronous
+    /// @Published write raises "layout requested while layout in progress"
+    /// and SIGTRAPs. Nothing speaking means nothing to do; otherwise the stop
+    /// runs on the next main-queue turn, and only if the same utterance is
+    /// still current, so it cannot cancel speech started in the meantime.
+    func stopDeferred() {
+        guard isSpeaking || isPaused || currentUtterance != nil else { return }
+        let target = currentUtterance
+        Task { @MainActor [weak self] in
+            guard let self, self.currentUtterance === target else { return }
+            self.stop()
+        }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
@@ -461,8 +480,9 @@ struct SpeechPlaybackSettingsSection: View {
         }
         .onAppear { catalogSession.start() }
         .onDisappear {
-            catalogSession.stop()
-            player.stop()
+            // Both write @Published state; defer past any layout pass in flight.
+            catalogSession.stopDeferred()
+            player.stopDeferred()
         }
     }
 
