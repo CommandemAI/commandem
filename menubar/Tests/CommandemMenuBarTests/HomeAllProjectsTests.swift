@@ -428,6 +428,23 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertTrue(feed.contains("Show classic widgets"))
     }
 
+    func testHeaderAndWorkingNowShareOneDefinitionOfWorking() throws {
+        let vitals = try source("HomeVitals.swift")
+        let overview = try source("OverviewDialog.swift")
+        XCTAssertTrue(vitals.contains("HomeWorkingNowCard.workingChats().count"),
+                      "the header counts the same chats the Working now card lists")
+        XCTAssertFalse(overview.contains("activeChats"),
+                       "isRunning (a live claude process) is not what Working now lists")
+        XCTAssertFalse(vitals.contains("live\")"), "the header names what it counts: working")
+    }
+
+    func testTheQueueReadStartsBeforeTheOpenTimeReads() throws {
+        let feed = try source("HomeCommandCenter.swift")
+        let first = try XCTUnwrap(feed.range(of: "async let firstQueueRead: Void = pollFast()"))
+        let usage = try XCTUnwrap(feed.range(of: "await refreshUsage()\n            await refreshDue()"))
+        XCTAssertLessThan(first.lowerBound, usage.lowerBound)
+    }
+
     func testFailedReadsAreMarkedNotSwallowed() throws {
         let stuck = try source("HomeStuckSessionsPanel.swift")
         XCTAssertTrue(stuck.contains("failedRead = true"))
