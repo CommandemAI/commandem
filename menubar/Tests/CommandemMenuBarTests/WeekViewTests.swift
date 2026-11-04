@@ -118,6 +118,57 @@ final class WeekViewTests: XCTestCase {
         XCTAssertNil(snapshot.digest.active_count)
     }
 
+    private func baseSnapshot(extra: String, errors: String = "{}") throws -> CommandemWeek.Snapshot {
+        let json = #"""
+        {"schema_version":1,"week":"2026-W45","generated_at":"2026-11-04T12:00:00Z",
+         "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
+         "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},"source_errors":\#(errors)\#(extra)}
+        """#
+        return try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(json.utf8))
+    }
+
+    // Week serves PRs from a cache; the Needs-you count is partial (shown with a
+    // "+") whenever that cache is missing or old, and a malformed status block
+    // never breaks the decode.
+    func testPRStatusMakesNeedsYouPartialAndNeverBreaksDecode() throws {
+        let notChecked = try baseSnapshot(extra: #","pr_reviews":{"state":"not_checked","note":"PR reviews not checked yet","checked_projects":0}"#)
+        XCTAssertTrue(notChecked.needsYouPartial)
+        XCTAssertEqual(notChecked.prStatus?.note, "PR reviews not checked yet")
+        let stale = try baseSnapshot(extra: #","pr_reviews":{"state":"stale","note":"PR reviews as of 2h ago","failed_projects":["Cardem"]}"#)
+        XCTAssertTrue(stale.needsYouPartial)
+        XCTAssertEqual(stale.prStatus?.failedProjects, ["Cardem"])
+        let current = try baseSnapshot(extra: #","pr_reviews":{"state":"current","note":"PR reviews checked just now"}"#)
+        XCTAssertFalse(current.needsYouPartial)
+        XCTAssertFalse(try baseSnapshot(extra: "").needsYouPartial, "an older core has no PR status; not partial")
+        let garbled = try baseSnapshot(extra: #","pr_reviews":"nonsense""#)
+        XCTAssertNil(garbled.prStatus, "an unreadable status is absent, not a failed decode")
+    }
+
+    // One malformed checkpoint drops only itself, and is counted.
+    func testCheckpointsDecodeLossily() throws {
+        let s = try baseSnapshot(extra: #","checkpoints":[{"ref":"P@m-11111111","project":"P","mission":1,"title":"A","due":"2026-11-05","state":"upcoming","days":1},{"ref":7},{"ref":"P@m-22222222","project":"P","mission":2,"title":"B","due":"2026-11-06","state":"upcoming","days":2}]"#)
+        XCTAssertEqual(s.checkpointList.count, 2)
+        XCTAssertEqual(s.checkpointsDropped, 1)
+    }
+
+    // The unavailable line names a plain noun and says whether the source ran
+    // out of time or failed to load; a checkpoints failure has its own line.
+    func testUnavailableWordingDistinguishesTimeoutFromLoadFailure() throws {
+        let s = try baseSnapshot(extra: "", errors: #"{"usage":"timed out after 22s; section unavailable, not fresh data","committed":"decode Week state: invalid character","checkpoints":"committed did not load; checkpoints section unavailable"}"#)
+        XCTAssertEqual(s.unavailability("usage"), .timedOut)
+        XCTAssertEqual(s.unavailability("committed"), .failed)
+        XCTAssertEqual(s.unavailability("checkpoints"), .timedOut)
+        XCTAssertTrue(s.isUnavailable("checkpoints"))
+        let timeout = CommandemWeek.unavailableText("usage", s.unavailability("usage"))
+        XCTAssertEqual(timeout, "Capacity did not finish in time. This is not an empty result.")
+        let failed = CommandemWeek.unavailableText("committed", s.unavailability("committed"))
+        XCTAssertEqual(failed, "Committed Missions could not be read. This is not an empty result.")
+        XCTAssertTrue(CommandemWeek.unavailableText("checkpoints", nil).hasPrefix("Checkpoints "))
+        for key in ["inbox", "roadmap", "receipts", "digest", "carryover"] {
+            XCTAssertFalse(CommandemWeek.unavailableText(key, .failed).contains(key), "raw key leaked for \(key)")
+        }
+    }
+
     // Theater synergy #2's Swift half (task claude-th-progress-ui): three
     // decode cases per the design -- present, absent, and a malformed row
     // dropped rather than failing the whole Week decode.

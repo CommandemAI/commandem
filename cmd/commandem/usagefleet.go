@@ -72,17 +72,20 @@ type fleetUsageReport struct {
 	Rows           []fleetUsageRow `json:"rows"`
 }
 type fleetUsageInputs struct {
-	Now                           time.Time
-	ClaudeAccounts                []fleetClaudeAccount
-	CodexAccounts                 []fleetCodexAccount
-	GeminiAccounts                []fleetGeminiAccount
-	ReceiptsWritten               time.Time
-	GeminiExhausted               bool
-	GeminiObserved                time.Time
-	Receipts                      []agents.Receipt
-	ReceiptsError                 bool
-	TokenCost                     *float64
-	TokenCostAt                   time.Time
+	Now             time.Time
+	ClaudeAccounts  []fleetClaudeAccount
+	CodexAccounts   []fleetCodexAccount
+	GeminiAccounts  []fleetGeminiAccount
+	ReceiptsWritten time.Time
+	GeminiExhausted bool
+	GeminiObserved  time.Time
+	Receipts        []agents.Receipt
+	ReceiptsError   bool
+	TokenCost       *float64
+	TokenCostAt     time.Time
+	// TokenCostUnavailable is non-empty when the estimate could not be shown
+	// (cache older than 30 min or never computed): an explicit row says so.
+	TokenCostUnavailable          string
 	AnthropicAPIKey, OpenAIAPIKey bool
 	AWSConfigured                 bool
 }
@@ -299,6 +302,9 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 	if in.TokenCost != nil {
 		rows = append(rows, fleetUsageRow{Provider: "claude", Kind: "estimate", Window: "7d", Evidence: fleetEvidenceEstimated, AmountUSD: in.TokenCost, AsOf: fleetStamp(in.TokenCostAt), Freshness: fleetAge(in.Now, in.TokenCostAt), Source: "list-price value of the last 7 days of claude transcripts (commandem tokens); NOT a bill on a subscription plan; cached up to 30 min"})
 	}
+	if in.TokenCost == nil && in.TokenCostUnavailable != "" {
+		rows = append(rows, fleetUsageRow{Provider: "claude", Kind: "estimate", Window: "7d", Evidence: fleetEvidenceUnavailable, Source: "estimate unavailable (" + in.TokenCostUnavailable + "); `commandem usage --fleet` refreshes it"})
+	}
 	// API rows only where an API key is configured: on a subscription-only
 	// machine an empty "anthropic api" row is noise, not honesty.
 	if in.AnthropicAPIKey {
@@ -444,7 +450,7 @@ func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) flee
 	}
 	exhausted, at := agents.GeminiQuotaObservation()
 	in := fleetUsageInputs{Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
-	in.TokenCost, in.TokenCostAt = fleetTokenEstimateMode(now, cacheOnly)
+	in.TokenCost, in.TokenCostAt, in.TokenCostUnavailable = fleetTokenEstimateMode(now, cacheOnly)
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
 	demotions, escalations := agents.RoleRoutingCounts(now, "")
@@ -471,31 +477,39 @@ type fleetTokenCache struct {
 var fleetTokenCacheRefresh = false
 
 func fleetTokenEstimate(now time.Time) (*float64, time.Time) {
-	return fleetTokenEstimateMode(now, false)
+	v, at, _ := fleetTokenEstimateMode(now, false)
+	return v, at
 }
 
 // fleetTokenEstimateMode: cacheOnly returns (nil, zero) instead of recomputing
 // when the cache is missing or stale, so no estimate is ever shown unlabeled.
-func fleetTokenEstimateMode(now time.Time, cacheOnly bool) (*float64, time.Time) {
+func fleetTokenEstimateMode(now time.Time, cacheOnly bool) (*float64, time.Time, string) {
 	path := support.Path("usage_fleet_tokens.json")
+	stale := ""
 	if !fleetTokenCacheRefresh {
 		if b, err := os.ReadFile(path); err == nil {
 			var c fleetTokenCache
-			if json.Unmarshal(b, &c) == nil && now.Sub(c.ComputedAt) < fleetTokenCacheTTL {
-				if c.Turns == 0 {
-					return nil, c.ComputedAt
+			if json.Unmarshal(b, &c) == nil {
+				if now.Sub(c.ComputedAt) < fleetTokenCacheTTL {
+					if c.Turns == 0 {
+						return nil, c.ComputedAt, ""
+					}
+					v := c.CostUSD
+					return &v, c.ComputedAt, ""
 				}
-				v := c.CostUSD
-				return &v, c.ComputedAt
+				stale = "cache older than 30 min"
 			}
 		}
 	}
 	if cacheOnly {
-		return nil, time.Time{}
+		if stale == "" {
+			stale = "not computed yet"
+		}
+		return nil, time.Time{}, stale
 	}
 	configs, err := registry.Load()
 	if err != nil {
-		return nil, time.Time{}
+		return nil, time.Time{}, "registry unreadable"
 	}
 	var projects []tokens.Project
 	for _, c := range configs {
@@ -507,10 +521,10 @@ func fleetTokenEstimateMode(now time.Time, cacheOnly bool) (*float64, time.Time)
 		_ = store.WriteAtomic(path, b, 0o600)
 	}
 	if rep.Total.Turns == 0 {
-		return nil, now
+		return nil, now, ""
 	}
 	v := rep.Total.CostUSD
-	return &v, now
+	return &v, now, ""
 }
 func printFleetUsage(rep fleetUsageReport, now time.Time) {
 	for _, r := range rep.ByRole {
