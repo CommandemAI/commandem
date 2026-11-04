@@ -106,16 +106,94 @@ const (
 	quickContextPreviewCap = 4096
 )
 
-// quickSensitive reports whether the project's [privacy] classification
-// forbids persisting prompt text outside the transcripts (confidential or
-// restricted -- the same pair registry.MemorySharedOrDefault treats as
-// privacy-sensitive). Returns the classification name for the disclosure.
+// quickSensitive reports whether the project is confidential or restricted
+// (the same pair registry.MemorySharedOrDefault treats as privacy-sensitive),
+// returning the class for disclosure. The classification is
+// privacy.ProjectPolicy.EffectiveClassification (internal/privacy/project.go;
+// an empty value means "internal"). It is read from BOTH the registry copy
+// (cfg.Privacy, which registry.Load fills from the registered toml) and the
+// project's committed in-repo manifest (the file `commandem privacy show`
+// reads), and the stricter wins, so reclassifying in either place takes
+// effect on the next call. Nothing is inherited from a parent folder or a
+// base project: a workbench is its own registry entry with its own manifest.
 func quickSensitive(cfg *registry.ProjectConfig) (string, bool) {
-	switch c := cfg.Privacy.EffectiveClassification(); c {
-	case privacydata.ClassificationConfidential, privacydata.ClassificationRestricted:
-		return string(c), true
+	rank := func(c privacydata.Classification) int {
+		switch c {
+		case privacydata.ClassificationRestricted:
+			return 2
+		case privacydata.ClassificationConfidential:
+			return 1
+		}
+		return 0
+	}
+	best := cfg.Privacy.EffectiveClassification()
+	if m, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+		if c := m.Privacy.EffectiveClassification(); rank(c) > rank(best) {
+			best = c
+		}
+	}
+	if rank(best) > 0 {
+		return string(best), true
 	}
 	return "", false
+}
+
+// quickEnforcePrivacy removes persisted prompt text and repository content
+// for a project found sensitive NOW: its cache files and its Frequent pins.
+func quickEnforcePrivacy(cfg *registry.ProjectConfig) {
+	if _, sensitive := quickSensitive(cfg); !sensitive {
+		return
+	}
+	_, _ = quick.PurgeCacheContent(quickCacheDir(), cfg.Name)
+	_, _ = quick.PurgeFrequentPins(quickPinsPath(), cfg.Name)
+}
+
+// quickGitHead returns the short HEAD commit read straight from .git files
+// (no git subprocess), or "" if it cannot be determined.
+func quickGitHead(dir string) string {
+	gd := filepath.Join(dir, ".git")
+	if b, err := os.ReadFile(gd); err == nil && strings.HasPrefix(string(b), "gitdir:") {
+		gd = strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))
+		if !filepath.IsAbs(gd) {
+			gd = filepath.Join(dir, gd)
+		}
+	}
+	hb, err := os.ReadFile(filepath.Join(gd, "HEAD"))
+	if err != nil {
+		return ""
+	}
+	h := strings.TrimSpace(string(hb))
+	if !strings.HasPrefix(h, "ref: ") {
+		return quickShortSHA(h)
+	}
+	ref := strings.TrimPrefix(h, "ref: ")
+	common := gd
+	if cb, err := os.ReadFile(filepath.Join(gd, "commondir")); err == nil {
+		common = strings.TrimSpace(string(cb))
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(gd, common)
+		}
+	}
+	for _, base := range []string{gd, common} {
+		if b, err := os.ReadFile(filepath.Join(base, ref)); err == nil {
+			return quickShortSHA(strings.TrimSpace(string(b)))
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(common, "packed-refs")); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(line); len(f) == 2 && f[1] == ref {
+				return quickShortSHA(f[0])
+			}
+		}
+	}
+	return ""
+}
+
+func quickShortSHA(s string) string {
+	if len(s) >= 7 {
+		return s[:7]
+	}
+	return ""
 }
 
 func quickMS(since time.Time) int64 { return time.Since(since).Milliseconds() }
@@ -126,19 +204,37 @@ func quickMS(since time.Time) int64 { return time.Since(since).Milliseconds() }
 func quickList(cfg *registry.ProjectConfig, jsonOut, cached bool, agent, profile string) int {
 	begin := time.Now()
 	ms := &quick.SourceMS{}
-	cachePath := quick.CachePath(quickCacheDir(), cfg.Name, agent, profile)
+	wh := quick.WorkdirHash(cfg.WorkingDir)
+	cachePath := quick.CachePath(quickCacheDir(), cfg.Name, wh, agent, profile)
+	class, sensitive := quickSensitive(cfg)
+	if sensitive {
+		// Classification is checked on EVERY call, including --cached, so a
+		// project reclassified after caching stops serving (and storing) it.
+		quickEnforcePrivacy(cfg)
+	}
 
 	var q quick.Quick
 	if cached {
 		t0 := time.Now()
-		cf, _ := quick.ReadCache(cachePath)
+		cf, _ := quick.ReadCache(cachePath, wh)
 		ms.CacheRead = quickMS(t0)
 		if cf != nil {
 			q = cf.Quick
+			if sensitive {
+				q = quick.WithholdSensitive(q, class)
+			}
 			q.Project = cfg.Name
 			q.Cache = "cached"
 			q.CachedAt = cf.CachedAt.UTC().Format(time.RFC3339)
 			q.Stale = true
+			age := int64(time.Since(cf.CachedAt).Seconds())
+			q.AgeSeconds = &age
+			q.CachedHead = cf.Head
+			q.Head = quickGitHead(cfg.WorkingDir)
+			if cf.Head != "" && q.Head != "" {
+				changed := cf.Head != q.Head
+				q.HeadChanged = &changed
+			}
 		} else {
 			const why = "no cache yet; run without --cached"
 			q = quick.Quick{
@@ -168,18 +264,28 @@ func quickList(cfg *registry.ProjectConfig, jsonOut, cached bool, agent, profile
 		// Refresh the cache. Content is what quick already returns (redacted);
 		// a sensitive project's prompt text is withheld from the file.
 		toCache := q
-		if class, sensitive := quickSensitive(cfg); sensitive {
-			toCache = quick.WithholdFrequent(q, class)
+		if sensitive {
+			toCache = quick.WithholdSensitive(q, class)
 		}
 		if q.Frequent.Status != quick.StatusUnavailable || toCache.Frequent.Status == quick.StatusUnavailable {
-			_ = quick.WriteCache(cachePath, toCache, time.Now())
+			_ = quick.WriteCache(cachePath, cfg.Name, wh, quickGitHead(cfg.WorkingDir), toCache, time.Now())
 		}
 	}
 
 	// Pins resolve live in both modes (pin file + cheap recipe/manifest reads;
 	// no transcripts), so they show even with an empty cache.
 	t := time.Now()
-	pins, _ := quick.ListPins(quickPinsPath(), cfg.Name)
+	pl, _ := quick.ListPins(quickPinsPath(), cfg.Name, wh)
+	pins := pl.Pins
+	if sensitive {
+		kept := pins[:0:0]
+		for _, p := range pins {
+			if p.Section != "frequent" && p.Text == "" {
+				kept = append(kept, p)
+			}
+		}
+		pins = kept
+	}
 	var savedAll quick.SavedSection
 	var scriptsAll quick.ScriptsSection
 	needSaved, needScripts := false, false
@@ -194,6 +300,13 @@ func quickList(cfg *registry.ProjectConfig, jsonOut, cached bool, agent, profile
 		scriptsAll = quickBuildScripts(cfg, listPlugins())
 	}
 	pinned := quick.ResolvePins(pins, savedAll, scriptsAll)
+	pinned.Recovered, pinned.Rejected = pl.Recovered, pl.Rejected
+	switch {
+	case pl.Recovered:
+		pinned.Reason = "pin file was corrupt: quarantined to quick_pins.json.corrupt and pins were reset"
+	case pl.Rejected:
+		pinned.Reason = "stored pins belong to a different folder that used this project name and were ignored"
+	}
 	ids := map[string]bool{}
 	for _, p := range pins {
 		ids[p.ID] = true
@@ -608,7 +721,7 @@ func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool) int {
 	}
 	path := quickPinsPath()
 	if unpin {
-		removed, err := quick.RemovePin(path, cfg.Name, id)
+		removed, err := quick.RemovePin(path, cfg.Name, quick.WorkdirHash(cfg.WorkingDir), id)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -632,7 +745,7 @@ func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool) int {
 			return 1
 		}
 		text := ""
-		if cf, _ := quick.ReadCache(quick.CachePath(quickCacheDir(), cfg.Name, "", "")); cf != nil {
+		if cf, _ := quick.ReadCache(quick.CachePath(quickCacheDir(), cfg.Name, quick.WorkdirHash(cfg.WorkingDir), "", ""), quick.WorkdirHash(cfg.WorkingDir)); cf != nil {
 			for _, it := range cf.Quick.Frequent.Items {
 				if it.ID == id {
 					text = it.Text
@@ -677,7 +790,7 @@ func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool) int {
 		}
 	}
 	pin.PinnedAt = time.Now().UTC()
-	if err := quick.AddPin(path, cfg.Name, pin); err != nil {
+	if err := quick.AddPin(path, cfg.Name, quick.WorkdirHash(cfg.WorkingDir), pin); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}

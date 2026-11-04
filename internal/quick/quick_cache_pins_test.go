@@ -59,52 +59,79 @@ func TestIDsStable(t *testing.T) {
 func TestPinsRoundTripAndCeilingAndCorrupt(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "quick_pins.json")
-	if err := AddPin(path, "proj", Pin{ID: "saved:x", Section: "saved", Title: "x"}); err != nil {
+	const h = "aaaaaaaaaaaa"
+	if err := AddPin(path, "proj", h, Pin{ID: "saved:x", Section: "saved", Title: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := AddPin(path, "proj", Pin{ID: "saved:x", Section: "saved", Title: "x"}); err != nil {
+	if err := AddPin(path, "proj", h, Pin{ID: "saved:x", Section: "saved", Title: "x"}); err != nil {
 		t.Fatal(err) // idempotent
 	}
-	if err := AddPin(path, "proj", Pin{ID: "freq:abc", Section: "frequent", Title: "t", Text: "t"}); err != nil {
+	if err := AddPin(path, "proj", h, Pin{ID: "freq:abc", Section: "frequent", Title: "t", Text: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	pins, err := ListPins(path, "proj")
-	if err != nil || len(pins) != 2 || pins[0].ID != "saved:x" {
-		t.Fatalf("pins=%+v err=%v", pins, err)
+	pl, err := ListPins(path, "proj", h)
+	if err != nil || len(pl.Pins) != 2 || pl.Pins[0].ID != "saved:x" {
+		t.Fatalf("pins=%+v err=%v", pl, err)
 	}
 	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v", fi.Mode().Perm())
 	}
-	if removed, err := RemovePin(path, "proj", "saved:x"); err != nil || !removed {
+	if removed, err := RemovePin(path, "proj", h, "saved:x"); err != nil || !removed {
 		t.Fatalf("remove: %v %v", removed, err)
 	}
-	if removed, _ := RemovePin(path, "proj", "saved:x"); removed {
+	if removed, _ := RemovePin(path, "proj", h, "saved:x"); removed {
 		t.Fatal("second remove must report not removed")
 	}
 
-	// Newer schema: reads tolerate, writes refuse and leave bytes alone.
-	future := `{"schema_version":99,"projects":{"proj":[{"id":"freq:z","section":"frequent","title":"z"}]}}`
+	future := `{"schema_version":99,"projects":{"proj":{"workdir_hash":"aaaaaaaaaaaa","pins":[{"id":"freq:z","section":"frequent","title":"z"}]}}}`
 	os.WriteFile(path, []byte(future), 0o600)
-	if pins, err := ListPins(path, "proj"); err != nil || len(pins) != 1 {
-		t.Fatalf("future read: %v %v", pins, err)
+	if pl, err := ListPins(path, "proj", h); err != nil || len(pl.Pins) != 1 {
+		t.Fatalf("future read: %v %v", pl, err)
 	}
-	if err := AddPin(path, "proj", Pin{ID: "saved:y", Section: "saved"}); err == nil {
+	if err := AddPin(path, "proj", h, Pin{ID: "saved:y", Section: "saved"}); err == nil {
 		t.Fatal("write over newer schema must be refused")
 	}
 	if b, _ := os.ReadFile(path); string(b) != future {
 		t.Fatal("newer-schema file was modified")
 	}
 
-	// Corrupt: quarantined, reads empty, then writable.
 	os.WriteFile(path, []byte("{not json"), 0o600)
-	if pins, err := ListPins(path, "proj"); err != nil || len(pins) != 0 {
-		t.Fatalf("corrupt read: %v %v", pins, err)
+	pl, err = ListPins(path, "proj", h)
+	if err != nil || len(pl.Pins) != 0 || !pl.Recovered {
+		t.Fatalf("corrupt read must report Recovered: %+v %v", pl, err)
 	}
 	if _, err := os.Stat(path + ".corrupt"); err != nil {
 		t.Fatalf("corrupt bytes not quarantined: %v", err)
 	}
-	if err := AddPin(path, "proj", Pin{ID: "saved:y", Section: "saved"}); err != nil {
+	if err := AddPin(path, "proj", h, Pin{ID: "saved:y", Section: "saved"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPinsRejectedForReusedNameDifferentFolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "quick_pins.json")
+	AddPin(path, "proj", "folderA", Pin{ID: "freq:a", Section: "frequent", Title: "secret A", Text: "secret A"})
+	pl, _ := ListPins(path, "proj", "folderB")
+	if len(pl.Pins) != 0 || !pl.Rejected {
+		t.Fatalf("other folder must not see the pins: %+v", pl)
+	}
+	// Writing from the new folder replaces, never merges.
+	AddPin(path, "proj", "folderB", Pin{ID: "saved:b", Section: "saved"})
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "secret A") {
+		t.Fatal("old folder's pin text survived a write from the new folder")
+	}
+}
+
+func TestPurgeFrequentPinsKeepsOthers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "quick_pins.json")
+	AddPin(path, "p", "h", Pin{ID: "freq:a", Section: "frequent", Title: "t", Text: "t"})
+	AddPin(path, "p", "h", Pin{ID: "check", Section: "scripts", Title: "check"})
+	if n, err := PurgeFrequentPins(path, "p"); err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	pl, _ := ListPins(path, "p", "h")
+	if len(pl.Pins) != 1 || pl.Pins[0].ID != "check" {
+		t.Fatalf("%+v", pl)
 	}
 }
 
@@ -185,28 +212,33 @@ func TestBoostFrequentBoundedNotFilter(t *testing.T) {
 
 func TestCacheRoundTripKeyingCorruptAndCeiling(t *testing.T) {
 	dir := t.TempDir()
-	p1 := CachePath(dir, "Proj", "claude", "work")
-	p2 := CachePath(dir, "Proj", "claude", "")
-	p3 := CachePath(dir, "Proj/../x", "claude", "work")
-	if p1 == p2 || p1 == p3 || filepath.Dir(p3) != filepath.Dir(p1) {
-		t.Fatalf("keys: %s %s %s", p1, p2, p3)
+	const h = "aaaaaaaaaaaa"
+	p1 := CachePath(dir, "Proj", h, "claude", "work")
+	p2 := CachePath(dir, "Proj", h, "claude", "")
+	p3 := CachePath(dir, "Proj/../x", h, "claude", "work")
+	p4 := CachePath(dir, "Proj", "bbbbbbbbbbbb", "claude", "work")
+	if p1 == p2 || p1 == p3 || p1 == p4 || filepath.Dir(p3) != filepath.Dir(p1) {
+		t.Fatalf("keys: %s %s %s %s", p1, p2, p3, p4)
 	}
-	if c, err := ReadCache(p1); c != nil || err != nil {
+	if c, err := ReadCache(p1, h); c != nil || err != nil {
 		t.Fatalf("absent: %v %v", c, err)
 	}
 	q := Quick{Project: "Proj", Frequent: FrequentSection{Section: OK(), Items: []FrequentItem{{ID: "freq:a", Text: "hi"}}}}
-	if err := WriteCache(p1, q, time.Unix(1000, 0)); err != nil {
+	if err := WriteCache(p1, "Proj", h, "abc1234", q, time.Unix(1000, 0)); err != nil {
 		t.Fatal(err)
 	}
 	if fi, _ := os.Stat(p1); fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", fi.Mode().Perm())
 	}
-	c, err := ReadCache(p1)
-	if err != nil || c == nil || c.Quick.Frequent.Items[0].Text != "hi" || c.CachedAt.Unix() != 1000 {
+	c, err := ReadCache(p1, h)
+	if err != nil || c == nil || c.Quick.Frequent.Items[0].Text != "hi" || c.CachedAt.Unix() != 1000 || c.Head != "abc1234" {
 		t.Fatalf("%+v %v", c, err)
 	}
+	if c, _ := ReadCache(p1, "bbbbbbbbbbbb"); c != nil {
+		t.Fatal("a cache written for another folder must be rejected")
+	}
 	os.WriteFile(p1, []byte("garbage"), 0o600)
-	if c, err := ReadCache(p1); c != nil || err != nil {
+	if c, err := ReadCache(p1, h); c != nil || err != nil {
 		t.Fatalf("corrupt must read as empty: %v %v", c, err)
 	}
 	if _, err := os.Stat(p1 + ".corrupt"); err != nil {
@@ -214,10 +246,10 @@ func TestCacheRoundTripKeyingCorruptAndCeiling(t *testing.T) {
 	}
 	future := `{"schema_version":99}`
 	os.WriteFile(p1, []byte(future), 0o600)
-	if c, err := ReadCache(p1); c != nil || err != nil {
+	if c, err := ReadCache(p1, h); c != nil || err != nil {
 		t.Fatalf("future must read as empty: %v %v", c, err)
 	}
-	if err := WriteCache(p1, q, time.Now()); err == nil {
+	if err := WriteCache(p1, "Proj", h, "", q, time.Now()); err == nil {
 		t.Fatal("must refuse to overwrite a newer-schema cache")
 	}
 	if b, _ := os.ReadFile(p1); string(b) != future {
@@ -225,13 +257,34 @@ func TestCacheRoundTripKeyingCorruptAndCeiling(t *testing.T) {
 	}
 }
 
-func TestRestrictedClassificationWithholdsFrequentFromCache(t *testing.T) {
-	q := Quick{Frequent: FrequentSection{Section: OK(), Items: []FrequentItem{{ID: "freq:a", Text: "secret plan"}}}}
-	w := WithholdFrequent(q, "restricted")
+func TestPurgeCacheByProject(t *testing.T) {
+	dir := t.TempDir()
+	q := Quick{}
+	WriteCache(CachePath(dir, "A", "h", "", ""), "A", "h", "", q, time.Now())
+	WriteCache(CachePath(dir, "A", "h", "codex", "w"), "A", "h", "", q, time.Now())
+	WriteCache(CachePath(dir, "B", "h", "", ""), "B", "h", "", q, time.Now())
+	if n, err := PurgeCache(dir, "A"); err != nil || n != 2 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if e, _ := os.ReadDir(dir); len(e) != 1 {
+		t.Fatalf("B must survive: %v", e)
+	}
+}
+
+func TestWithholdSensitiveDropsPromptsAndContext(t *testing.T) {
+	q := Quick{
+		Frequent: FrequentSection{Section: OK(), Items: []FrequentItem{{ID: "freq:a", Text: "secret plan"}}},
+		Context:  ContextSection{Section: OK(), Items: []ContextItem{{Key: "diff", Preview: "secret diff"}}},
+		Saved:    SavedSection{Section: OK(), Items: []SavedItem{{ID: "saved:x"}}},
+	}
+	w := WithholdSensitive(q, "restricted")
 	if len(w.Frequent.Items) != 0 || w.Frequent.Status != StatusUnavailable || !strings.Contains(w.Frequent.Reason, "restricted") {
 		t.Fatalf("%+v", w.Frequent)
 	}
-	if len(q.Frequent.Items) != 1 {
-		t.Fatal("must not mutate the input")
+	if len(w.Context.Items) != 0 || w.Context.Status != StatusUnavailable {
+		t.Fatalf("%+v", w.Context)
+	}
+	if len(w.Saved.Items) != 1 || len(q.Frequent.Items) != 1 || len(q.Context.Items) != 1 {
+		t.Fatal("saved must be kept and input must not be mutated")
 	}
 }
