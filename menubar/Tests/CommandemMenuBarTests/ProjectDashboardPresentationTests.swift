@@ -85,6 +85,64 @@ final class ProjectDashboardPresentationTests: XCTestCase {
         XCTAssertTrue(try blocks(input, .tracker).allSatisfy { $0.action == nil }, "Even all-true Go capability hints are not routes")
     }
 
+    func testIdenticalTasklessLanesCollapseToOneHonestLine() throws {
+        var value = raw()
+        let identical = (0..<4).map { row("empty-\($0)", agent: "claude", state: "unknown") }
+        value["tracker"] = section(identical + [row("with-task", task: "Ship the thing", agent: "claude", state: "unknown")],
+                                   status: "available")
+        let input = try presentation(value)
+        let rows = try blocks(input, .tracker).dropFirst()
+        XCTAssertEqual(rows.count, 2, "four task-less claude lanes become one line; the lane with a task stays")
+        let collapsed = try XCTUnwrap(rows.first { $0.text.contains("no task recorded") })
+        XCTAssertEqual(collapsed.text, "4 Claude lanes · state unknown · no task recorded")
+        XCTAssertTrue(rows.contains { $0.text.hasPrefix("Ship the thing") }, "a lane with a task is never merged")
+        XCTAssertTrue(collapsed.text.contains("unknown"), "unknown stays visible, never implied healthy or idle")
+        XCTAssertFalse(collapsed.text.contains("idle")); XCTAssertFalse(collapsed.text.contains("healthy"))
+    }
+
+    func testSingleTasklessLaneKeepsTodaysLineAndIdentity() throws {
+        var value = raw()
+        value["tracker"] = section([row("only", agent: "claude", state: "unknown")], status: "available")
+        let rows = try blocks(try presentation(value), .tracker).dropFirst()
+        XCTAssertEqual(rows.map(\.text), ["Lane · claude · unknown · no task recorded"])
+    }
+
+    func testTasklessLanesWithDistinctAgentsOrStatesStaySeparate() throws {
+        var value = raw()
+        value["tracker"] = section([row("a1", agent: "claude", state: "unknown"), row("a2", agent: "claude", state: "unknown"),
+                                    row("b1", agent: "codex", state: "unknown"), row("b2", agent: "codex", state: "unknown"),
+                                    row("c1", agent: "claude", state: "busy"), row("d1", agent: "claude", state: "idle")],
+                                   status: "available")
+        let texts = try blocks(try presentation(value), .tracker).dropFirst().map(\.text)
+        XCTAssertEqual(texts, ["2 Claude lanes · state unknown · no task recorded",
+                               "2 Codex lanes · state unknown · no task recorded",
+                               "Lane · claude · busy · no task recorded",
+                               "Lane · claude · idle · no task recorded"])
+    }
+
+    func testStalledAndBlockedTasklessLanesStaySeparateFromUnknownAndGroupsWarn() throws {
+        var value = raw()
+        value["tracker"] = section([row("u1", agent: "claude", state: "unknown"), row("u2", agent: "claude", state: "unknown"),
+                                    row("s1", agent: "claude", state: "stalled"), row("s2", agent: "claude", state: "stalled"),
+                                    row("b1", agent: "claude", state: "blocked")], status: "available")
+        let rows = Array(try blocks(try presentation(value), .tracker).dropFirst())
+        XCTAssertEqual(rows.map(\.text), ["2 Claude lanes · state unknown · no task recorded",
+                                          "2 Claude lanes · state stalled · no task recorded",
+                                          "Lane · claude · blocked · no task recorded"])
+        XCTAssertEqual(rows[0].role, .secondary, "unknown stays visible but is not painted as a problem")
+        XCTAssertEqual(rows[1].role, .warning, "a collapsed stalled group must not look like a quiet row")
+    }
+
+    func testCollapsedRowsStillCountAgainstTheRowCapAndKeepFirstLaneAnchor() throws {
+        var value = raw()
+        value["tracker"] = section((0..<12).map { row("empty-\($0)", agent: "claude", state: "unknown") }, status: "available", more: true)
+        let input = try presentation(value)
+        let all = try blocks(input, .tracker)
+        XCTAssertTrue(all.dropFirst().first?.text.hasPrefix("7 Claude lanes") == true, "only the 7 rows inside the cap are counted")
+        XCTAssertTrue(all[0].text.contains("Showing 7 of 12+"), "coverage keeps counting records, not display lines")
+        XCTAssertLessThanOrEqual(all.count, Doc.Section.tracker.limit)
+    }
+
     func testMissionOrderRawProgressAndQualifiedDuplicateIdentityRemainLiteral() throws {
         var value = raw()
         value["missions"] = section([
@@ -135,7 +193,7 @@ final class ProjectDashboardPresentationTests: XCTestCase {
 
     func testLocalCapsGoHasMoreAndOnlyCallerSuppliedNavigationAreDisclosed() throws {
         var value = raw()
-        value["tracker"] = section((0..<12).map { row("synthetic-lane-\($0)") }, status: "available", more: true)
+        value["tracker"] = section((0..<12).map { row("synthetic-lane-\($0)", task: "Saved task \($0)") }, status: "available", more: true)
         value["missions"] = section((0..<8).map { ["id": "m-synthetic-\($0)", "title": "Saved item \($0)", "status": "next", "done": 0, "total": 1] }, status: "available", more: true)
         let nav = Doc.Action(id: .init("supplied-safe-open-news"), title: "Open News", enabled: true, unavailableReason: nil)
         let input = try presentation(value, navigation: [.news: nav])
