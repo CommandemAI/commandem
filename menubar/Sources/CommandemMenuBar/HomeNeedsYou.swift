@@ -116,7 +116,7 @@ struct NeedsYouItem: Identifiable, Equatable {
             switch self {
             case .approval: return "Review approvals"
             case .plan: return "Review plans"
-            case .failedRun, .finishedRun: return "Open run reports"
+            case .failedRun, .finishedRun: return "Open debrief"
             case .review: return "Open reviews"
             case .stalled, .blocked: return "Open chat"
             case .conflict: return "Open roadmap"
@@ -289,6 +289,8 @@ enum NeedsYouBuilder {
 /// then this is the only place that maps a row to an item.
 enum NeedsYouRoute: Equatable {
     case windowCommand(String)
+    /// The run's Debrief page (a finished or failed run row).
+    case debrief(runID: String)
     case project(String)
     case projectTab(String, ProjectDetailView.Tab)
     case adoptSession(project: String, session: String, agent: String)
@@ -298,7 +300,11 @@ enum NeedsYouRoute: Equatable {
         switch item.kind {
         case .approval: return .windowCommand("approvals")
         case .plan, .reminder: return .windowCommand("inbox")
-        case .failedRun, .finishedRun: return .windowCommand("receipts")
+        case .failedRun, .finishedRun:
+            // The Debrief of this run; a row with no usable run id can only
+            // open the Run Reports list.
+            if let id = item.ref, DebriefDoc.isValidRunID(id) { return .debrief(runID: id) }
+            return .windowCommand("receipts")
         case .blocked: return .projectTab(item.project, .chat)
         case .conflict: return .projectTab(item.project, .roadmap)
         case .review:
@@ -580,6 +586,7 @@ struct NeedsYouPanel: View {
     private func apply(_ route: NeedsYouRoute) {
         switch route {
         case .windowCommand(let c): model.pendingWindowCommand = c
+        case .debrief(let id): model.openDebrief(runID: id)
         case .project(let p): onSelect(p)
         case .projectTab(let p, let tab):
             ChatRegistry.shared.viewState(for: p).tab = tab
