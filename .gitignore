@@ -115,3 +115,4 @@ windows/**/obj/
 
 # Local Swift wire-package build products.
 contract/.build/
+!/internal/launch/

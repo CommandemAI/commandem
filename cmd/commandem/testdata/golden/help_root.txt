@@ -115,6 +115,7 @@ Agent runtime:
   hooks                  Install, inspect, or remove Commandem token tiering for raw Claude sessions.
   issue                  Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
+  launch                 Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.
   measure                Measure whether injected context (directives, recipes, memory seeds, or this project's full brief) changes agent behavior: with/without A/B, deterministic checkers.
   model                  Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).
   nudge                  Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.
