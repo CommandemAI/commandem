@@ -434,9 +434,9 @@ struct TheaterProgressRow: View, Equatable {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(theater.missions_done)/\(theater.missions_total) missions")
+                Text("\(theater.missions_done)/\(theater.missions_total) project missions")
                     .font(.caption2).foregroundStyle(.secondary)
-                Text("\(theater.campaigns_done)/\(theater.campaigns_total) campaigns")
+                Text("\(theater.campaigns_done)/\(theater.campaigns_total) theater campaigns")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Button("Plan") { onOpen(theater.theater) }.controlSize(.small)
@@ -644,7 +644,7 @@ struct WeekView: View {
     private func theaterProgressSection(_ rows: [CommandemWeek.TheaterProgress]) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Theaters", count: rows.count, icon: "theatermasks",
-                          subtitle: "Cross-project Mission/Campaign progress by theater")
+                          subtitle: "Missions: all of each member project's. Campaigns: only those declaring the theater.")
             ForEach(rows) { row in
                 TheaterProgressRow(theater: row, onOpen: onOpenTheater)
             }

@@ -67,12 +67,27 @@ final class OperationPlanDocumentTests: XCTestCase {
                          "Gate: none returned", "Deferred Missions", "quota_deferred", "run cap is zero"] {
             XCTAssertTrue(string.contains(expected), expected)
         }
+        XCTAssertTrue(string.contains("No planning estimate set. Per-lane limits below still apply."))
+        XCTAssertFalse(string.contains("Planning estimate: USD"))
+        XCTAssertFalse(string.contains("operation-wide cap"), "the operation total is an estimate, not an enforced cap")
         XCTAssertFalse(string.contains("unlimited capacity available"))
         XCTAssertFalse(string.contains("authorized route"))
         result.document.enumerateAttributes(in: NSRange(location: 0, length: result.document.length)) { attributes, _, _ in
             XCTAssertNil(attributes[.link])
             XCTAssertNotNil(attributes[.font])
         }
+    }
+
+    func testSetBudgetIsLabelledAPlanningEstimateWithMoneyFormatting() throws {
+        let set = try decode(changingPlan(fixture()) { plan in
+            var sizing = plan["sizing"] as! [String: Any]
+            sizing["operation_budget_usd"] = 12.5
+            plan["sizing"] = sizing
+        })
+        let string = set.document.string
+        XCTAssertTrue(string.contains("Planning estimate: USD 12.50, not enforced."))
+        XCTAssertFalse(string.contains("No planning estimate set"))
+        XCTAssertFalse(string.contains("operation-wide cap"))
     }
 
     func testSaveUsesFreshReturnedDraftAndRequiresActualStagedResponse() throws {

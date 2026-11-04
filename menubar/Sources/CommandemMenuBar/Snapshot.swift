@@ -4662,6 +4662,21 @@ enum Snapshot {
         if let priorGroupByTheater { UserDefaults.standard.set(priorGroupByTheater, forKey: "commandem.plan.groupByTheater") }
         else { UserDefaults.standard.removeObject(forKey: "commandem.plan.groupByTheater") }
 
+        // Theater drill-down: filter set to "Clients" while the second card
+        // declares "clients" (mixed case). The rail must show ONE entry with
+        // both cards counted, and the scope note under the theater list.
+        trace("23l-plan-theater-filter")
+        let priorTheaterFilter = UserDefaults.standard.object(forKey: "commandem.plan.theater") as? String
+        UserDefaults.standard.set("Clients", forKey: "commandem.plan.theater")
+        var mixedCaseCards = boardCards
+        if let i = mixedCaseCards.firstIndex(where: { $0.title == "Roadmap PM board" }) { mixedCaseCards[i].theater = "Clients" }
+        shot("23l-plan-theater-filter", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: mixedCaseCards,
+                             previewCampaigns: [], previewTasks: boardTasks)
+        }
+        if let priorTheaterFilter { UserDefaults.standard.set(priorTheaterFilter, forKey: "commandem.plan.theater") }
+        else { UserDefaults.standard.removeObject(forKey: "commandem.plan.theater") }
+
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [
             .init(project: "api", workingDir: "", number: 128, title: "Fix the retry race in the worker pool",

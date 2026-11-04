@@ -570,8 +570,21 @@ enum CommandemRoadmapBoard {
     /// sorted case-insensitively -- the Plan board rail's "THEATERS" filter
     /// list. Pure, like `groupedByTheater` below.
     static func knownTheaters(_ cards: [Mission]) -> [String] {
-        let values = cards.compactMap { $0.theater }.filter { !$0.isEmpty }
-        return Array(Set(values)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        // Case-folded like Go's registry.KnownTheaters: "Web" and "web" are
+        // one theater (first-seen casing kept), not two rail entries.
+        var seen: [String: String] = [:]
+        for t in cards.compactMap({ $0.theater }) where !t.isEmpty {
+            let key = theaterKey(t)
+            if seen[key] == nil { seen[key] = t }
+        }
+        return seen.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Case-insensitive theater identity, matching the Go side's folding.
+    static func theaterKey(_ t: String) -> String { t.lowercased() }
+    static func sameTheater(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return false }
+        return theaterKey(a) == theaterKey(b)
     }
 
     /// Groups the given cards (already scope/search-filtered by the caller)
@@ -582,8 +595,12 @@ enum CommandemRoadmapBoard {
     /// above, so the grouping/ordering is testable without rendering a View.
     static func groupedByTheater(_ cards: [Mission]) -> [TheaterGroup] {
         var byTheater: [String: [Mission]] = [:]
+        var firstLabel: [String: String] = [:]
         for c in cards {
-            let label = (c.theater?.isEmpty == false) ? c.theater! : noTheaterLabel
+            let raw = (c.theater?.isEmpty == false) ? c.theater! : noTheaterLabel
+            // Fold case so "Web" and "web" share one group (first-seen label).
+            let label = raw == noTheaterLabel ? raw : (firstLabel[theaterKey(raw)] ?? raw)
+            firstLabel[theaterKey(raw)] = label
             byTheater[label, default: []].append(c)
         }
         let themed = byTheater.keys.filter { $0 != noTheaterLabel }
