@@ -59,9 +59,16 @@ func Render(d Debrief) string {
 		w("Touched its own rules%s: %s", more, strings.Join(d.Changes.TouchedRules, ", "))
 	}
 	if d.Cost.State == "reported" {
-		w("Cost:      $%.2f over %d turn(s)", d.Cost.USD, d.Cost.Turns)
+		capNote := ""
+		if d.Cost.CapUSD > 0 {
+			capNote = fmt.Sprintf(" (cap $%.2f)", d.Cost.CapUSD)
+		}
+		w("Cost:      $%.2f total%s over %d turn(s)", d.Cost.USD, capNote, d.Cost.Turns)
 	} else {
 		w("Cost:      not reported (%d turn(s))", d.Cost.Turns)
+	}
+	if d.Cost.Note != "" {
+		w("  (%s)", d.Cost.Note)
 	}
 	if d.MissionRef != "" {
 		w("Mission status: %s; changed during run: %s%s; backed by gate: %s",

@@ -46,7 +46,10 @@
     "cost": {
       "state": "reported",
       "usd": 3.5,
-      "turns": 4
+      "turns": 4,
+      "cap_usd": 0,
+      "unreported_turns": 0,
+      "note": ""
     },
     "mission": {
       "status": "now",
@@ -95,7 +98,7 @@
           "--run",
           "r-1"
         ],
-        "side_effects": "Stages a NEW queued run copying this run's task and settings. It does not carry the Mission link over. Nothing starts until the runner. The brief cannot be changed.",
+        "side_effects": "Stages a NEW queued run copying this run's task and settings. The Mission link is dropped. Nothing starts until the runner. The brief cannot be changed.",
         "available": true,
         "unavailable_reason": "",
         "surface": "cli",
