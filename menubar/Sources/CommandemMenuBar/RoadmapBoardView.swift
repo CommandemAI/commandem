@@ -2264,7 +2264,7 @@ private struct BoardColumn: View {
     }
 }
 
-private struct BoardCard: View {
+struct BoardCard: View {
     let card: CommandemRoadmapBoard.Mission
     // The mission's checklist (empty when the mission has none) + the toggle
     // action, which shells `roadmap <p> --set N --toggle-task T` upstream.
@@ -2275,7 +2275,21 @@ private struct BoardCard: View {
     var onTogglePin: () -> Void = {}
     var operationSelected = false
     var onOperationSelection: ((Bool) -> Void)? = nil
+    // WIDTH COMES FROM THE COLUMN, never from the card's own content.
+    // Trigger: the integrator's 980pt render of 23-roadmap-board.png showed
+    // the Now column's card wider than its column (title cut at "Roadmap P",
+    // the #142 chip clipped, task rows cut mid-word). Mechanism: the chip
+    // row was an HStack of fixedSize() chips whose summed ideal width
+    // exceeded the ~105pt column, and a flexible frame reports a child that
+    // is wider than the proposal at the CHILD's width, so the card (and the
+    // LazyVStack above it) grew past the column and the column clipped it.
+    // Fix: ClampedWidthLayout pins the card to the proposed width, the chip
+    // row wraps (FlowLayout, each chip stays whole), and the title and task
+    // rows truncate at the tail inside the card.
     var body: some View {
+        ClampedWidthLayout { cardContent }
+    }
+    private var cardContent: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 if let onOperationSelection {
@@ -2287,7 +2301,9 @@ private struct BoardCard: View {
                         .help("Pinned")
                 }
                 Text(card.title).font(.callout).fontWeight(.medium)
+                    .lineLimit(3).truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             // A card is NARROW, so every chip declares lineLimit(1) + fixedSize
             // and the project name is the one element allowed to truncate. Left
@@ -2309,7 +2325,7 @@ private struct BoardCard: View {
             // to "c…" or a date wrapped across three lines -- both shipped
             // before this pass. A card has vertical room; it has no horizontal
             // room.
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6) {
                 if let total = card.tasksTotal, total > 0 {
                     Label("\(card.tasksDone ?? 0)/\(total)", systemImage: "checklist")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -2345,7 +2361,6 @@ private struct BoardCard: View {
                     Text(estimate).font(.caption2.monospaced()).foregroundStyle(.secondary)
                         .lineLimit(1).fixedSize().help("Shared planning estimate")
                 }
-                Spacer(minLength: 0)
             }
             if let note = card.note, !note.isEmpty {
                 Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
@@ -2377,8 +2392,9 @@ private struct BoardCard: View {
                                 Text(tasks[t].title).font(.caption2)
                                     .strikethrough(done)
                                     .foregroundStyle(done ? .secondary : .primary)
-                                    .lineLimit(1)
+                                    .lineLimit(1).truncationMode(.tail)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.borderless)
                         .help(done ? "Mark not done" : "Mark done")
@@ -2645,5 +2661,23 @@ enum PlanBoardSteps {
     static func help(_ step: MissionStepJSON?) -> String {
         guard let step else { return "No step evidence computed for this Mission" }
         return step.why.isEmpty ? "Step: \(step.step)" : step.why
+    }
+}
+
+/// Proposes its own proposed width to its one child and reports exactly that
+/// width, so a child whose ideal width is larger (a fixedSize chip, a long
+/// unbreakable word) can never widen the container. Used by BoardCard so a
+/// card's width always comes from its column.
+struct ClampedWidthLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        if let w = proposal.width, w.isFinite { return CGSize(width: w, height: size.height) }
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }

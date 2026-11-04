@@ -4395,6 +4395,31 @@ enum Snapshot {
                              previewGateEntries: ["commandem\tm-12345678": planGate])
         }
 
+        // Board card width regression (Mission m-3e8cf49c): the Now column's
+        // card used to grow wider than its column at the 980pt minimum and
+        // clip its title, #142 chip and task rows. Light at 980pt, plus the
+        // EMBEDDED board (no minimum width) at a narrow pane width in both
+        // schemes, so the card is checked where the columns are tightest.
+        trace("23-roadmap-board-light")
+        shot("23-roadmap-board-light", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewPlanMode: "Board",
+                             previewCapacity: planCapacity,
+                             previewTasks: boardTasks,
+                             previewGateEntries: ["commandem\tm-12345678": planGate])
+                .preferredColorScheme(.light)
+        }
+        for (suffix, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
+            shot("23-roadmap-board-narrow-\(suffix)", into: dir, size: CGSize(width: 480, height: 520)) {
+                RoadmapBoardView(model: m, embedded: true, previewCards: boardCards,
+                                 previewPlanMode: "Board",
+                                 previewCapacity: planCapacity,
+                                 previewTasks: boardTasks,
+                                 previewGateEntries: ["commandem\tm-12345678": planGate])
+                    .preferredColorScheme(scheme)
+            }
+        }
+
         // The published gallery/shots/23-plan-current.png: the Plan
         // workspace's default Table tab (docs/website-screenshot-audit-
         // 2026-10-12.md names this gap -- "a second, dedicated case should be
