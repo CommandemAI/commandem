@@ -10,15 +10,21 @@ enum AutoScrollTrace {
     private static let maxBytes = 128 * 1024
 
     static func decision(trigger: String, scroll: NSScrollView, geometricallyAtBottom: Bool,
-                         followInFlight: Bool, mode: ChatAutoScrollMode) {
+                         followInFlight: Bool, pinned: Bool, mode: ChatAutoScrollMode) {
         guard enabled else { return }
         write("decide trigger=\(trigger) mode=\(mode.rawValue) \(geometry(scroll)) "
-              + "geomAtBottom=\(geometricallyAtBottom) followInFlight=\(followInFlight) threshold=24")
+              + "geomAtBottom=\(geometricallyAtBottom) followInFlight=\(followInFlight) pinned=\(pinned) threshold=24")
     }
 
     static func follow(issued: Bool, scroll: NSScrollView, note: String) {
         guard enabled else { return }
         write("follow issued=\(issued) \(note) \(geometry(scroll))")
+    }
+
+    /// Every pin change names its reason, so a recurrence names itself.
+    static func pin(_ pinned: Bool, reason: String) {
+        guard enabled else { return }
+        write("pin pinned=\(pinned) reason=\(reason)")
     }
 
     static func note(_ text: String) {

@@ -110,8 +110,7 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             let base = messages(40)
             let (window, hosting, scroll) = try mount(view(base))
             defer { window.contentView = nil }
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: 600))
-            scroll.reflectScrolledClipView(scroll.contentView)
+            UserScrollForTests.scroll(scroll, to: 600)
             pump(hosting, 0.3)
             hosting.rootView = view(base + messages(2, start: 40))
             hosting.layoutSubtreeIfNeeded()
@@ -139,8 +138,7 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             hosting.layoutSubtreeIfNeeded()
             pump(hosting, 0.6)                // follow done, flag would be stuck; deadline passed
             XCTAssertLessThan(abs(distance(scroll)), 24)
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: 600))
-            scroll.reflectScrolledClipView(scroll.contentView)
+            UserScrollForTests.scroll(scroll, to: 600)
             pump(hosting, 0.2)
             hosting.rootView = view(base + messages(3, start: 40))
             hosting.layoutSubtreeIfNeeded()
@@ -148,5 +146,233 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             XCTAssertGreaterThan(distance(scroll), 200,
                                  "an expired in-flight flag must not pull a scrolled-up reader down")
         }
+    }
+
+    // MARK: - Explicit pinned-to-latest intent (coordinator design change)
+
+    /// A user scroll through the REAL user-input path the transcript listens
+    /// to: keyboard paging on the hit-tested text view (synchronous, unlike a
+    /// synthetic wheel event, which AppKit applies unpredictably outside a
+    /// live window). dy > 0 pages UP, dy < 0 pages DOWN, in units of ~a page.
+    private func wheel(_ scroll: NSScrollView, _ hosting: NSView, dy: Int32) throws {
+        let tv = try XCTUnwrap(scroll.documentView as? TranscriptTextView)
+        let before = scroll.contentView.bounds.origin.y
+        let pages = max(1, Int(abs(dy)) / 400)
+        for _ in 0..<(dy > 0 ? min(pages, 3) : 40) {
+            if dy > 0 { tv.scrollPageUp(nil) } else { tv.scrollPageDown(nil) }
+            hosting.layoutSubtreeIfNeeded()
+            if dy < 0 && distance(scroll) < 1 { break }
+        }
+        let after = scroll.contentView.bounds.origin.y
+        XCTAssertNotEqual(before, after, "SETUP_INVALID: paging did not move the viewport")
+        if dy > 0 { XCTAssertLessThan(after, before, "SETUP_INVALID: paging did not move up") }
+    }
+
+    /// A real wheel event delivered to the hit-tested view. AppKit applies a
+    /// synthetic event unpredictably outside a live window, so skip (loudly)
+    /// rather than assert if it does not move the viewport at all.
+    func testWheelEventOnTheTextViewUnpins() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            let tv = try XCTUnwrap(scroll.documentView as? TranscriptTextView)
+            let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                           wheel1: 800, wheel2: 0, wheel3: 0))
+            let before = scroll.contentView.bounds.origin.y
+            tv.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
+            pump(hosting, 0.3)
+            guard scroll.contentView.bounds.origin.y < before - 10 else {
+                throw XCTSkip("synthetic wheel event did not move the viewport in this environment")
+            }
+            var n = 0
+            stream(hosting, base: base, n: &n, count: 4, gap: 0.1)
+            XCTAssertGreaterThan(distance(scroll), 300, "a wheel scroll up must unpin (distance \(distance(scroll)))")
+        }
+    }
+
+    private func stream(_ hosting: NSHostingView<AppKitTranscriptView>, base: [Message], n: inout Int,
+                        count: Int, gap: TimeInterval, repeatBody: Int = 12) {
+        for _ in 0..<count {
+            n += 1
+            hosting.rootView = view(base + messages(n, start: 40, repeatBody: repeatBody))
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, gap)
+        }
+    }
+
+    /// (a) The glide animation never commits at all. Not scrolled up, repeated
+    /// appends: the follow itself must still END at the bottom.
+    func testFollowEndsAtBottomEvenWhenTheGlideNeverCommits() throws {
+        AppKitTranscriptView.simulateDeadGlideForTests = true
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer {
+            AppKitTranscriptView.simulateDeadGlideForTests = false
+            AppKitTranscriptView.treatWindowAsVisibleForTests = false
+        }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            var n = 0
+            for round in 1...4 {
+                // Gap longer than the in-flight deadline so geometry alone
+                // would read the stranded viewport as "scrolled up".
+                stream(hosting, base: base, n: &n, count: 1, gap: 1.0)
+                XCTAssertLessThan(abs(distance(scroll)), 24,
+                                  "round \(round): a follow whose glide never committed must still end at the bottom (distance \(distance(scroll)))")
+            }
+        }
+    }
+
+    /// (b) Review finding: rapid streaming (faster than the glide), then the
+    /// reader scrolls up with a real wheel event. They must stay put.
+    func testReaderWhoScrollsUpDuringRapidStreamingIsReleased() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            var n = 2
+            stream(hosting, base: base, n: &n, count: 12, gap: 0.05)
+            XCTAssertLessThan(abs(distance(scroll)), 400, "precondition: reader followed the stream")
+            try wheel(scroll, hosting, dy: 800)
+            stream(hosting, base: base, n: &n, count: 12, gap: 0.05)
+            pump(hosting, 0.5)
+            XCTAssertGreaterThan(distance(scroll), 400,
+                                 "a reader who scrolled up mid-stream must stay put (distance \(distance(scroll)))")
+        }
+    }
+
+    /// (b2) The user scrolls up while a follow is queued/gliding; the pending
+    /// hop and glide must not yank them back.
+    func testScrollUpWhileFollowIsInFlightIsNotUndone() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            var n = 2
+            stream(hosting, base: base, n: &n, count: 1, gap: 0)    // hop queued, not yet run
+            try wheel(scroll, hosting, dy: 800)
+            pump(hosting, 0.8)
+            XCTAssertGreaterThan(distance(scroll), 400, "queued follow yanked a reader who just scrolled up")
+            var m = n
+            stream(hosting, base: base, n: &m, count: 1, gap: 0.05)
+            try wheel(scroll, hosting, dy: 300)
+            let y = scroll.contentView.bounds.origin.y
+            pump(hosting, 0.6)                                      // glide of that append mid-flight
+            XCTAssertEqual(scroll.contentView.bounds.origin.y, y, accuracy: 2,
+                           "a glide in flight must not override the user's scroll")
+        }
+    }
+
+    /// (c) Scrolling back to the bottom re-pins.
+    func testReturningToTheBottomRePins() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            var n = 2
+            try wheel(scroll, hosting, dy: 800)
+            stream(hosting, base: base, n: &n, count: 3, gap: 0.1)
+            XCTAssertGreaterThan(distance(scroll), 400, "precondition: held while scrolled up")
+            try wheel(scroll, hosting, dy: -100_000)               // back to the very bottom
+            XCTAssertLessThan(abs(distance(scroll)), 24, "precondition: wheel reached the bottom")
+            stream(hosting, base: base, n: &n, count: 3, gap: 0.1)
+            pump(hosting, 0.8)
+            XCTAssertLessThan(abs(distance(scroll)), 24, "reaching the bottom again must re-pin (distance \(distance(scroll)))")
+        }
+    }
+
+    /// (d) One append far larger than the old 24pt threshold still follows.
+    func testSingleHugeAppendFollows() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            hosting.rootView = view(base + messages(60, start: 40, repeatBody: 40))
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 1.0)
+            XCTAssertLessThan(abs(distance(scroll)), 24, "a huge single append must follow (distance \(distance(scroll)))")
+        }
+    }
+
+    /// (e) Rebuilding the document in place (the "Show full message" fold
+    /// toggle) does not change the pinned intent either way.
+    func testFoldRebuildKeepsPinnedIntent() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            var base = messages(40)
+            base.append(Message(role: "assistant", text: String(repeating: "Folded long body line. ", count: 700)))
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            let coordinator = try XCTUnwrap(scroll.documentView as? NSTextView).delegate as? AppKitTranscriptView.Coordinator
+            let c = try XCTUnwrap(coordinator)
+            // Pinned reader: expand the folded message, then more content arrives.
+            c.expanded.insert(base.last!.id)
+            c.rebuild?()
+            hosting.layoutSubtreeIfNeeded()
+            var n = 0
+            @MainActor func grow() { n += 1; hosting.rootView = view(base + messages(n, start: 100, repeatBody: 12)); hosting.layoutSubtreeIfNeeded(); pump(hosting, 0.8) }
+            grow()
+            XCTAssertLessThan(abs(distance(scroll)), 24, "pinned reader must still follow after a fold rebuild (distance \(distance(scroll)))")
+            // Scrolled-up reader: a fold rebuild must not pin them.
+            try wheel(scroll, hosting, dy: 800)
+            c.expanded.remove(base.last!.id)
+            c.rebuild?()
+            hosting.layoutSubtreeIfNeeded()
+            grow()
+            XCTAssertGreaterThan(distance(scroll), 400, "a fold rebuild must not re-pin a scrolled-up reader")
+        }
+    }
+
+    /// (e2) Switching conversation (navigation) opens at latest and pinned.
+    func testNavigationReopensAtLatestAndPinned() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            func identity(_ n: Int) -> ChatTranscriptPresentationIdentity {
+                ChatTranscriptPresentationIdentity(project: "P", provider: "claude", selection: .auto, reloadNonce: n)
+            }
+            func v(_ m: [Message], _ n: Int) -> AppKitTranscriptView {
+                AppKitTranscriptView(messages: m, presentationIdentity: identity(n), fontSizeName: "100",
+                                     fontDesignName: "System", newMarker: nil, windowBase: 60)
+            }
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(v(base, 0))
+            defer { window.contentView = nil }
+            try wheel(scroll, hosting, dy: 800)
+            hosting.rootView = v(messages(50, start: 200), 1)       // tab switch
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 0.8)
+            XCTAssertLessThan(abs(distance(scroll)), 24, "a new presentation opens at latest")
+            hosting.rootView = v(messages(52, start: 200), 1)
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 0.8)
+            XCTAssertLessThan(abs(distance(scroll)), 24, "and is pinned afterwards")
+        }
+    }
+}
+
+/// A user-initiated scroll as the scroll view reports it: bracketed by the
+/// live-scroll notifications. (Plain `contentView.scroll(to:)` is a
+/// PROGRAMMATIC move and, by design, never changes the pinned intent.)
+@MainActor
+enum UserScrollForTests {
+    static func scroll(_ scroll: NSScrollView, to y: CGFloat) {
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
     }
 }
