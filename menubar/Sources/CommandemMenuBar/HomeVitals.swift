@@ -379,7 +379,10 @@ struct HomeChipsRow: View {
 
 struct HomeHeaderLine: View {
     let model: CommandemModel
-    let liveAgents: Int
+    /// Running fleet runs (the Working now card lists these).
+    let runningRuns: Int
+    /// Snapshot seam: replaces the working-chat count. nil in the real app.
+    var workingChatsOverride: Int? = nil
     let quota: HomeQuotaState
 
     var body: some View {
@@ -393,7 +396,9 @@ struct HomeHeaderLine: View {
                 .help(bearMood(model).label)
                 .accessibilityHidden(true)
             Text("Commandem").font(.headline)
-            Text("\(model.projects.count) repos · \(liveAgents) live")
+            // "working" = exactly what the Working now card lists: running runs
+            // plus chats that are replying or awaiting an approval.
+            Text("\(model.projects.count) repos · \(runningRuns + (workingChatsOverride ?? HomeWorkingNowCard.workingChats().count)) working")
                 .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
             Spacer(minLength: Space.sm)
             HStack(spacing: 5) {
@@ -517,9 +522,14 @@ struct HomeWorkingNowCard: View {
     static let runCap = 8
     static let chatCap = 5
 
-    private func workingChats() -> [(id: String, project: String, chat: CommandemChat)] {
+    /// The ONE definition of "a chat that is working": replying, or stopped at
+    /// an approval. The header's count and this card's list both use it (the
+    /// header used to count `isRunning`, a live claude process, which misses a
+    /// resume-per-turn agent mid-turn and counts an idle connected claude).
+    static func workingChats() -> [(id: String, project: String, chat: CommandemChat)] {
         ChatRegistry.shared.allChats().filter { $0.chat.busy || $0.chat.pendingConfirm != nil }
     }
+    private func workingChats() -> [(id: String, project: String, chat: CommandemChat)] { Self.workingChats() }
 
     var body: some View {
         let _ = RenderWatch.tick("HomeWorkingNowCard")
