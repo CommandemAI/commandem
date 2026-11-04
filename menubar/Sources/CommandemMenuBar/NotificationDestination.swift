@@ -25,14 +25,13 @@ enum NotificationDestination {
 
     // MARK: - Finished-run seam
 
-    /// THE SEAM for the finished-run destination. Unit 7 adds a Debrief page;
-    /// switching a finished run's click target to it is a change to this one
-    /// function (return a debrief route, and add its `case` to `Route` and the
-    /// applier). Today a finished run opens Run Reports filtered to the run.
+    /// THE SEAM for the finished-run destination. A finished run now opens its
+    /// Debrief page (unit 7); `.runReport` (Run Reports filtered to the run) stays
+    /// as a route for other callers.
     /// Run Reports, not the inbox, because a non-worktree run never appears in
     /// the inbox (`inbox.go` leaves it out on purpose).
     static func finishedRunRoute(runID: String) -> Route {
-        runID.isEmpty ? .none : .runReport(runID: runID)
+        runID.isEmpty ? .none : .debrief(runID: runID)
     }
 
     /// SEAM for a failed deploy's click target. Today: the project (its
@@ -47,6 +46,7 @@ enum NotificationDestination {
     enum Route: Equatable {
         case approval(reference: String, project: String)
         case runReport(runID: String)
+        case debrief(runID: String)
         case project(String)
         case projectTab(String, Tab)
         case windowCommand(String)
@@ -112,6 +112,9 @@ enum NotificationRouteApplier {
     static func apply(_ route: NotificationDestination.Route, model: CommandemModel?) {
         guard let model else { return }
         switch route {
+        case .debrief(let runID):
+            // Invalid ids are refused inside openDebrief (an id reaches argv).
+            model.openDebrief(runID: runID)
         case .runReport(let runID):
             model.pendingReceiptsRunID = runID
             model.pendingWindowCommand = "receipts"

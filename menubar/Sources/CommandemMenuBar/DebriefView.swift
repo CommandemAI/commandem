@@ -140,6 +140,9 @@ pending.map { "Run: \($0.choice.label ?? $0.choice.id)?" } ?? "",
             if let loadError {
                 Text(loadError).font(.caption).foregroundStyle(StatusPalette.bad)
                     .textSelection(.enabled)
+                Button("Retry") { Task { await load() } }
+                    .disabled(loading)
+                    .accessibilityIdentifier("debrief.retry")
             } else if data == nil {
                 Text(loading ? "Loading…" : "No Debrief loaded.").font(.caption).foregroundStyle(.secondary)
             } else if choices.isEmpty {
@@ -206,12 +209,22 @@ pending.map { "Run: \($0.choice.label ?? $0.choice.id)?" } ?? "",
 
     // MARK: Load
 
+    /// LiveSnapshot-only seam: when set, a Debrief load is answered from a fixture
+    /// instead of shelling the CLI, so the assembled-window harness can prove the
+    /// real open path (palette/URL -> Run Reports -> nested Debrief sheet) without
+    /// touching the owner's data. nil in production.
+    @MainActor static var liveFixtureLoader: ((String) -> DebriefData?)?
+
     private func load(keepNotice: Bool = false) async {
         guard validID else { return }
+        if let fixture = Self.liveFixtureLoader?(runID) {
+            loadError = nil; data = fixture; document = DebriefDoc.docText(fixture); loading = false
+            return
+        }
         loading = true
         if !keepNotice { notice = "" }
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["debrief", runID, "--json"])
+                                            ["debrief", runID, "--json"], timeout: 20)
         loading = false
         if let decoded = DebriefDoc.decode(Data(r.output.utf8)) {
             if let why = DebriefDoc.mismatch(decoded, requested: runID) {
@@ -223,8 +236,8 @@ pending.map { "Run: \($0.choice.label ?? $0.choice.id)?" } ?? "",
             data = decoded
             document = DebriefDoc.docText(decoded)
         } else {
-            let msg = r.combined.trimmingCharacters(in: .whitespacesAndNewlines)
-            loadError = msg.isEmpty ? "The Debrief for this run could not be loaded." : DebriefDoc.cap(msg, 600)
+            loadError = DebriefDoc.loadErrorText(stderr: r.stderr.isEmpty ? r.output : r.stderr,
+                                                 exitCode: r.exitCode, runID: runID)
             // Stale facts with live Next buttons would mislead: drop them.
             data = nil
             document = AttributedString("The Debrief could not be loaded.")
