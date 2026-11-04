@@ -1317,8 +1317,10 @@ enum ChatTabFallbackPrefs {
     enum Mode: String, CaseIterable {
         case roadmap, chat
 
-        var tab: ProjectDetailView.Tab { self == .roadmap ? .roadmap : .chat }
-        var label: String { self == .roadmap ? "Show Roadmap" : "Stay on Chat" }
+        // The stored value stays `roadmap` (persisted); it now lands on
+        // the project Overview, which took over the old Roadmap home.
+        var tab: ProjectDetailView.Tab { self == .roadmap ? .overview : .chat }
+        var label: String { self == .roadmap ? "Show Overview" : "Stay on Chat" }
     }
 
     static func mode(in defaults: UserDefaults = TestPrefsOverride.defaults) -> Mode {
@@ -1466,10 +1468,27 @@ final class ProjectViewState: ObservableObject {
                            savedPaneTab: String?, legacyGlobalTab: String?)
         -> ProjectDetailView.Tab {
         if isSecondary {
-            return savedPaneTab.flatMap(ProjectDetailView.Tab.init(rawValue:)) ?? .roadmap
+            return savedPaneTab.flatMap(ProjectDetailView.Tab.init(rawValue:)) ?? .overview
         }
         let saved = projectDefault ?? savedPaneTab ?? legacyGlobalTab
         return ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
+    }
+
+    /// A restored Roadmap tab whose remembered sub-tab is one the Roadmap no
+    /// longer has (the old Overview sub-tab) opens the top-level Overview
+    /// instead. Only a RESTORE does this: explicit navigation to Roadmap (a
+    /// mission link, the Missions menu row) sets the tab directly and, for a
+    /// stored retired value, the Roadmap view itself resolves to Missions.
+    static func restoringRetiredSubTab(_ tab: ProjectDetailView.Tab, project: String)
+        -> ProjectDetailView.Tab {
+        guard tab == .roadmap else { return tab }
+        let defaults = TestPrefsOverride.defaults
+        let raw = defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
+        // A project with no entry of its own falls back to the GLOBAL default,
+        // exactly as RoadmapTabPrefs.resolve does for the Roadmap pane itself.
+        let remembered = RoadmapTabPrefs.rawSubTab(for: project, mapRaw: raw)
+            ?? defaults.string(forKey: RoadmapTabPrefs.defaultTabKey)
+        return remembered.map(RoadmapTabPrefs.opensOverview) == true ? .overview : tab
     }
 
     init(project: String, prefKey: String? = nil) {
@@ -1480,12 +1499,13 @@ final class ProjectViewState: ObservableObject {
         // only) > per-(project, pane) last-used memory > the legacy global
         // "last tab" (one-time migration) > .chat.
         let isSecondary = pk != project
-        self.tab = Self.initialTab(
+        self.tab = Self.restoringRetiredSubTab(Self.initialTab(
             isSecondary: isSecondary,
             projectDefault: isSecondary ? nil : ProjectDefaultViewPrefs.tab(for: project)?.rawValue,
             savedPaneTab: ChatTabPrefs.tab(forKey: pk),
             legacyGlobalTab: isSecondary ? nil
-                : TestPrefsOverride.defaults.string(forKey: "commandem.lastTab"))
+                : TestPrefsOverride.defaults.string(forKey: "commandem.lastTab")),
+            project: project)
         let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
         self.chatMode = ChatModePrefs.mode(for: pk, agent: agent)
         self.chatModel = ChatModelPrefs.model(for: project, agent: agent, preferenceKey: pk)

@@ -52,9 +52,14 @@ enum ProjectGroupDragPasteboard {
 /// one path for a menu action and a drag to share, never two.
 struct ProjectGroupBarHost: View {
     let chat: CommandemChat
+    var project: String? = nil
     @Binding var tab: ProjectDetailView.Tab
 
     @AppStorage(TabLayoutPrefs.hiddenKey) private var hiddenRaw = ""
+    // The Roadmap tab's remembered sub-tab names the Project chip while Roadmap
+    // is selected (Missions / Campaigns / News, never "Roadmap").
+    @AppStorage(RoadmapTabPrefs.perProjectKey) private var roadmapMapRaw = ""
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultRaw = RoadmapTab.missions.rawValue
     @AppStorage(TabLayoutPrefs.orderKey) private var orderRaw = ""
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
@@ -87,6 +92,11 @@ struct ProjectGroupBarHost: View {
         TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
     }
 
+    private var roadmapSub: RoadmapTab {
+        guard let project else { return .missions }
+        return RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapMapRaw, defaultRaw: roadmapDefaultRaw)
+    }
+
     var body: some View {
         let _ = themeGen  // re-applies the bar's chip colors on a theme change
         // OVERFLOW HANDLING (owner 2026-08-28, unchanged from the pre-Phase-2
@@ -99,9 +109,23 @@ struct ProjectGroupBarHost: View {
                 allGroups: ProjectTabBar.groups, visibleGroups: visibleGroups, activeTab: tab,
                 hiddenRaw: hiddenRaw, orderRaw: orderRaw, iconsOnly: tabBarIconsOnly,
                 iconPointSize: iconPointSize, iconSizeRaw: tabIconSizeRaw, accent: accent,
+                roadmapSub: roadmapSub,
+                newsUnread: project.map { ProjectNewsUnreadStore.count(for: $0) } ?? 0,
                 style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
                 dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode), chat: chat,
                 onSelectTab: { tab = $0 },
+                onPickRoadmapSub: { sub in
+                    // Remember the sub-tab for this project (the same one
+                    // write path RoadmapView.selectTab uses), then open the
+                    // Roadmap tab, whose view resolves it on load.
+                    if let project {
+                        let defaults = TestPrefsOverride.defaults
+                        let raw = defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
+                        defaults.set(RoadmapTabPrefs.updating(raw, project: project, tab: sub),
+                                     forKey: RoadmapTabPrefs.perProjectKey)
+                    }
+                    tab = .roadmap
+                },
                 onReorder: { title, before in
                     orderRaw = TabLayoutPrefs.reorderingGroup(title, before: before, in: orderRaw,
                                                               groups: ProjectTabBar.groups)
@@ -129,10 +153,13 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
     let iconPointSize: CGFloat
     let iconSizeRaw: String
     let accent: NSColor
+    let roadmapSub: RoadmapTab
+    let newsUnread: Int
     let style: ToolbarChromeStyle
     let dark: Bool
     let chat: CommandemChat
     let onSelectTab: (ProjectDetailView.Tab) -> Void
+    let onPickRoadmapSub: (RoadmapTab) -> Void
     let onReorder: (_ title: String, _ beforeTitle: String?) -> Void
     let onToggleHidden: (ProjectTabBar.Tab) -> Void
     let onMoveGroup: (_ title: String, _ delta: Int) -> Void
@@ -143,6 +170,9 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
     func makeNSView(context: Context) -> ProjectGroupChipBarView { ProjectGroupChipBarView() }
 
     func updateNSView(_ bar: ProjectGroupChipBarView, context: Context) {
+        bar.onPickRoadmapSub = onPickRoadmapSub
+        bar.roadmapSub = roadmapSub
+        bar.newsUnread = newsUnread
         bar.apply(allGroups: allGroups, visibleGroups: visibleGroups, activeTab: activeTab,
                   hiddenRaw: hiddenRaw, iconsOnly: iconsOnly, iconPointSize: iconPointSize,
                   iconSizeRaw: iconSizeRaw, accent: accent, style: style, dark: dark, chat: chat,
@@ -180,6 +210,11 @@ final class ProjectGroupChipBarView: NSStackView {
     private weak var chatForDot: CommandemChat?
 
     private var onSelectTabCallback: ((ProjectDetailView.Tab) -> Void)?
+    var onPickRoadmapSub: ((RoadmapTab) -> Void)?
+    /// The remembered Roadmap sub-tab and the unread News count, set by the
+    /// representable before each `apply` so both signature and chips see them.
+    var roadmapSub: RoadmapTab = .missions
+    var newsUnread = 0
     private var onReorderCallback: ((String, String?) -> Void)?
     private var onToggleHiddenCallback: ((ProjectTabBar.Tab) -> Void)?
     private var onMoveGroupCallback: ((String, Int) -> Void)?
@@ -225,6 +260,8 @@ final class ProjectGroupChipBarView: NSStackView {
         let iconSizeRaw: String
         let accent: NSColor
         let dark: Bool
+        let roadmapSub: String
+        let newsUnread: Int
     }
     private var lastSignature: Signature?
 
@@ -271,7 +308,8 @@ final class ProjectGroupChipBarView: NSStackView {
 
         let signature = Signature(titles: visibleGroups.map(\.title),
             tabRawsPerGroup: visibleGroups.map { $0.tabs.map(\.rawValue) }, activeTab: activeTab.rawValue,
-            iconsOnly: iconsOnly, iconSizeRaw: iconSizeRaw, accent: accent, dark: dark)
+            iconsOnly: iconsOnly, iconSizeRaw: iconSizeRaw, accent: accent, dark: dark,
+            roadmapSub: roadmapSub.rawValue, newsUnread: newsUnread)
         let structuralChanged = signature != lastSignature
         let styleChanged = style != lastStyle
         self.visibleGroups = visibleGroups
@@ -328,7 +366,8 @@ final class ProjectGroupChipBarView: NSStackView {
         for group in visibleGroups {
             let chip = ProjectGroupChipView(group: group, activeTab: activeTab, iconsOnly: iconsOnly,
                 iconPointSize: iconPointSize, accent: accent, style: style,
-                liveDotChat: group.tabs.contains(.chat) ? chatForDot : nil)
+                liveDotChat: group.tabs.contains(.chat) ? chatForDot : nil,
+                roadmapSub: roadmapSub, newsUnread: group.tabs.contains(.roadmap) ? newsUnread : 0)
             chip.bar = self
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.barHeight).isActive = true
@@ -355,21 +394,49 @@ final class ProjectGroupChipBarView: NSStackView {
     /// A multi-tab group's left-click-without-drag menu -- the same content
     /// (each member, a checkmark on the active one) the old SwiftUI `Menu`
     /// showed.
+    /// The menu currently tracking, kept only so the live-snapshot harness can
+    /// dismiss it after photographing it (an NSMenu blocks its caller).
+    weak var presentedMenu: NSMenu?
+
+    /// Harness entry (LiveSnapshot): open the pull-down of the group with this
+    /// title, exactly as a click would. Returns false when no such chip exists.
+    @discardableResult
+    func openGroupMenuForHarness(titled title: String) -> Bool {
+        guard let chip = chipViews.first(where: { $0.group.title == title }),
+              chip.group.tabs.count > 1 else { return false }
+        openGroupMenu(for: chip.group, in: chip)
+        return true
+    }
+
     func openGroupMenu(for group: ProjectTabBar.Group, in view: NSView) {
         let menu = NSMenu()
-        for t in group.tabs {
-            let item = menu.addItem(withTitle: t.displayName, action: #selector(pickTabFromMenu(_:)),
+        presentedMenu = menu
+        for entry in group.menuEntries {
+            if let header = entry.sectionHeader {
+                // A real section header (macOS 14+), not a disabled item.
+                menu.addItem(NSMenuItem.sectionHeader(title: header))
+            }
+            let title = entry.roadmapSub == .news && newsUnread > 0 ? "\(entry.title) \(newsUnread)" : entry.title
+            let item = menu.addItem(withTitle: title, action: #selector(pickTabFromMenu(_:)),
                                     keyEquivalent: "")
             item.target = self
-            item.representedObject = t.rawValue
-            item.state = (t == activeTab) ? .on : .off
+            item.representedObject = entry.roadmapSub.map { "\(entry.tab.rawValue)|\($0.rawValue)" }
+                ?? entry.tab.rawValue
+            // Tick the active row. A Roadmap-derived row is active only on its own sub-tab.
+            item.state = (entry.tab == activeTab && (entry.roadmapSub == nil || entry.roadmapSub == roadmapSub)) ? .on : .off
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height), in: view)
     }
 
     @objc private func pickTabFromMenu(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let t = ProjectDetailView.Tab(rawValue: raw) else { return }
+        guard let raw = sender.representedObject as? String else { return }
+        let parts = raw.split(separator: "|").map(String.init)
+        if parts.count == 2, parts[0] == ProjectDetailView.Tab.roadmap.rawValue,
+           let sub = RoadmapTab(rawValue: parts[1]) {
+            onPickRoadmapSub?(sub)
+            return
+        }
+        guard let t = ProjectDetailView.Tab(rawValue: raw) else { return }
         onSelectTabCallback?(t)
     }
 
@@ -524,19 +591,29 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     private var dragging = false
     private var pressCounted = false
 
-    private var isActive: Bool { group.tabs.contains(activeTab) }
+    private var isActive: Bool { group.isActive(activeTab) }
+    private let roadmapSub: RoadmapTab
+    private let newsUnread: Int
     private var displayTitle: String {
-        isActive && group.tabs.count > 1 ? activeTab.displayName : group.title
+        guard isActive && group.tabs.count > 1 else {
+            return newsUnread > 0 ? "\(group.title) \(newsUnread)" : group.title
+        }
+        // The Roadmap tab is named by its sub-tab (never "Roadmap").
+        let name = activeTab == .roadmap ? roadmapSub.label : activeTab.displayName
+        return newsUnread > 0 ? "\(name) \(newsUnread)" : name
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,
-         iconPointSize: CGFloat, accent: NSColor, style: ToolbarChromeStyle, liveDotChat: CommandemChat?) {
+         iconPointSize: CGFloat, accent: NSColor, style: ToolbarChromeStyle, liveDotChat: CommandemChat?,
+         roadmapSub: RoadmapTab = .missions, newsUnread: Int = 0) {
         self.group = group
         self.activeTab = activeTab
+        self.roadmapSub = roadmapSub
+        self.newsUnread = newsUnread
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        let active = group.tabs.contains(activeTab)
+        let active = group.isActive(activeTab)
         layer?.cornerRadius = Radius.sm
         layer?.backgroundColor = ToolbarChromeChip.fill(selected: active, style: style, accent: accent).cgColor
         if let border = ToolbarChromeChip.border(selected: active, style: style, accent: accent) {

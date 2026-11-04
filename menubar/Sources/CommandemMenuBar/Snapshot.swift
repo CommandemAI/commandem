@@ -4215,6 +4215,22 @@ enum Snapshot {
                         newsConfiguration: newsRegionManyRowsFixture(executable: executable))
                         .defaultAppStorage(defaults)
                 }
+                // Toolbar restructure: the Overview TAB renders the dashboard
+                // alone (no Roadmap header or sub-tab switch); a Roadmap whose
+                // saved sub-tab is the retired "overview" opens Missions.
+                shot("21r-overview-tab-surface", into: dir, size: CGSize(width: 560, height: 700)) {
+                    RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
+                        newsConfiguration: newsRegionManyRowsFixture(executable: executable),
+                        surface: .overview)
+                        .defaultAppStorage(defaults)
+                }
+                shot("21s-roadmap-legacy-overview-resolves-missions", into: dir, size: CGSize(width: 560, height: 700)) {
+                    RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
+                        previewTab: RoadmapTab(rawValue: "overview")?.resolvedForRoadmap,
+                        previewNewsUnreadCount: 3,
+                        newsConfiguration: newsRegionManyRowsFixture(executable: executable))
+                        .defaultAppStorage(defaults)
+                }
                 shot("21qa-roadmap-news-badge-zero", into: dir, size: CGSize(width: 560, height: 700)) {
                     RoadmapView(project: "Commandem", model: resizedModel, preview: rmPreview,
                         previewTab: .missions, previewNewsUnreadCount: 0,
@@ -6763,6 +6779,29 @@ enum Snapshot {
         trace("59e-project-tab-bar-active-in-group")
         shot("59e-project-tab-bar-active-in-group", into: dir, size: CGSize(width: 640, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.log))
+        }
+        // Toolbar restructure: the four groups (Chat, Project, Code, Terminal)
+        // at 900pt, first with Overview selected, then with a Monitor pane
+        // (Config) selected, where the Project chip shows the pane's own name.
+        trace("59d2-project-tab-bar-overview")
+        shot("59d2-project-tab-bar-overview", into: dir, size: CGSize(width: 900, height: 40)) {
+            ProjectTabBar(chat: CommandemChat(), tab: .constant(.overview))
+        }
+        trace("59e2-project-tab-bar-strip-tab")
+        shot("59e2-project-tab-bar-strip-tab", into: dir, size: CGSize(width: 900, height: 40)) {
+            ProjectTabBar(chat: CommandemChat(), tab: .constant(.config))
+        }
+        // Section strips, one per section, to LOOK at fit. Monitor is the longest
+        // (five entries); it is rendered wide, at 560 and at a narrow 420.
+        for (name, width, entry) in [("monitor-760", 760.0, ProjectNavStrip.Entry.tab(.log)),
+                                      ("monitor-560", 560.0, .tab(.actions)),
+                                      ("monitor-420", 420.0, .tab(.config)),
+                                      ("plan-420", 420.0, .roadmap(.campaigns)),
+                                      ("review-420", 420.0, .roadmap(.news))] {
+            trace("59e3-nav-strip-\(name)")
+            shot("59e3-nav-strip-\(name)", into: dir, size: CGSize(width: width, height: 36)) {
+                ProjectNavStrip(selected: entry, newsBadge: 3, select: { _ in })
+            }
         }
         // 59f-59i: TOOLBAR STYLE (owner decision 2026-10-15, after
         // docs/toolbar-style-mockups.html -- mirrored at

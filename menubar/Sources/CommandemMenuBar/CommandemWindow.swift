@@ -1197,7 +1197,7 @@ struct CommandemWindowView: View {
     // defaultSecondPane="diff" pref keeps its review split, and a Diff tab
     // the user picks after the one-time migration persists normally.
     static func pinDefaultTab(hasManifest: Bool) -> ProjectDetailView.Tab {
-        hasManifest ? .roadmap : .chat
+        hasManifest ? .overview : .chat
     }
 
     // pinSecondPane opens `sel` in the second pane on the pin-default tab.
@@ -4902,7 +4902,7 @@ struct CommandemWindowView: View {
         switch content {
         case .project(let project):
             view.secondary = .init(state: chatRegistry.viewState(for: project, secondary: true))
-            if secondaryContent == nil { view.secondary?.tab = ProjectDetailView.Tab.roadmap.rawValue }
+            if secondaryContent == nil { view.secondary?.tab = ProjectDetailView.Tab.overview.rawValue }
         case .file:
             view.secondaryFile = content?.encoded
         case .image:
@@ -4976,7 +4976,9 @@ struct CommandemWindowView: View {
                 @MainActor func restore(_ pane: SavedProjectPane, secondary: Bool) {
                     let state = chatRegistry.viewState(for: pane.project, secondary: secondary)
                     pane.chat?.apply(to: state)
-                    state.tab = ProjectDetailView.Tab(rawValue: pane.tab)!
+                    // A saved view's tab string is validated on load, but never
+                    // force-unwrap a persisted raw value: unknown means Chat.
+                    state.tab = ProjectDetailView.Tab(rawValue: pane.tab) ?? .chat
                     pane.restoreTabs(paneKey: state.prefKey, automatic: automatic)
                 }
                 restore(view.primary, secondary: false)
@@ -5922,13 +5924,30 @@ struct ProjectDetailView: View {
              roadmap = "Roadmap",
              board = "Board",
              notes = "Notes",
-             links = "Links"
+             links = "Links",
+             // Additive (toolbar restructure): the project home, formerly
+             // Roadmap's Overview sub-tab. Appended LAST so no existing case's
+             // index (and so no default shortcut) moves; raw values unchanged.
+             overview = "Overview"
 
         /// Visible product language is separate from the persisted raw value.
         /// `graph = "Graph"` remains a compatibility identifier for existing
         /// tab preferences, shortcuts, and window restoration.
+        /// The one place the Control panel's display title lives (raw value
+        /// stays "Actions"); the owner may rename it.
+        static let controlTitle = "Control"
+
         var displayName: String {
-            self == .graph ? ProductWorkspace.matrix.title : rawValue
+            switch self {
+            case .graph: return ProductWorkspace.matrix.title
+            // Display names only: "Board" and "Shell" stay the persisted raw
+            // values (tab<RawValue> shortcut keys, saved panes, saved views).
+            case .board: return "Messages"
+            case .shell: return "Terminal"
+            case .activity: return "Checks"
+            case .actions: return Self.controlTitle
+            default: return rawValue
+            }
         }
     }
     // Bumped after Set up so the callout re-checks for the manifest.
@@ -6387,7 +6406,7 @@ struct ProjectDetailView: View {
                     .lineLimit(1).layoutPriority(1)
                     .help(project.workingDir)
                     .accessibilityValue(project.workingDir)
-                ProjectTabBar(chat: activeChat, tab: $state.tab)
+                ProjectTabBar(chat: activeChat, project: project.name, tab: $state.tab)
                 Spacer()
                 LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
                                    targetLabel: project.name) {
@@ -6593,6 +6612,13 @@ struct ProjectDetailView: View {
             // does NOT carry .id — it persists across project switches,
             // re-binding to the registry's chat/state for the new project
             // instead of being torn down. That's the freeze fix.
+            if let entry = ProjectNavStrip.entry(for: state.tab) {
+                ProjectNavStrip(selected: entry, select: { picked in
+                    if let sub = picked.roadmapSub { RoadmapTabPrefs.remember(sub, project: project.name) }
+                    state.tab = picked.projectTab
+                }).equatable()
+                Divider()
+            }
             switch state.tab {
             case .chat:
                 let tabs = chatTabs
@@ -6708,7 +6734,18 @@ struct ProjectDetailView: View {
                              previewTab: previewRoadmapTab,
                              findPaneKey: ChatRegistry.storageKey(for: project.name,
                                                                   secondary: secondaryChat),
-                             newsConfiguration: previewNews)
+                             newsConfiguration: previewNews,
+                             openProjectTab: { state.tab = $0 })
+                    .id(project.name)
+            case .overview:
+                RoadmapView(project: project.name, model: model,
+                            preview: previewRoadmap, previewSelect: previewRoadmapSelect,
+                            previewTab: previewRoadmapTab,
+                            findPaneKey: ChatRegistry.storageKey(for: project.name,
+                                                                 secondary: secondaryChat),
+                            newsConfiguration: previewNews,
+                            surface: .overview,
+                            openProjectTab: { state.tab = $0 })
                     .id(project.name)
             case .board:
                 BoardPaneView(project: project.name, model: model,
@@ -6889,6 +6926,7 @@ enum SidebarClickAction {
         case "shell": return .shell
         case "actions": return .actions
         case "roadmap": return .roadmap
+        case "overview": return .overview
         default: return nil // "open" + forward-compat unknowns
         }
     }

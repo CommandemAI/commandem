@@ -31,11 +31,35 @@ enum TabLayoutPrefs {
         return v
     }
 
+    /// The saved group order with any RETIRED group title translated forward
+    /// (docs/design-toolbar-restructure.md). Roadmap, Board, Overview, Comms,
+    /// Messages, Activity, Insights, Actions, More and Manage all fold into
+    /// "Project". The first appearance of each new title wins,
+    /// so the user's own relative order is kept. An order using only the
+    /// current titles, or titles this build has never heard of, is returned as
+    /// is. The pref string itself is never rewritten here.
+    static func orderList(_ raw: String, known: Set<String> = []) -> [String] {
+        let saved = list(raw)
+        let retired: [String: String] = [
+            "Roadmap": "Project", "Board": "Project", "Overview": "Project", "Comms": "Project",
+            "Messages": "Project", "Activity": "Project", "Insights": "Project", "Actions": "Project",
+            "More": "Project", "Manage": "Project"]
+        // A title some current group actually uses is never translated.
+        func mapped(_ t: String) -> String { known.contains(t) ? t : (retired[t] ?? t) }
+        guard saved.contains(where: { mapped($0) != $0 }) else { return saved }
+        var out: [String] = []
+        for title in saved {
+            let mapped = mapped(title)
+            if !out.contains(mapped) { out.append(mapped) }
+        }
+        return out
+    }
+
     /// ordered re-sorts `groups` by the saved title order; titles absent from
     /// the pref keep their default relative position, appended after the
     /// ordered ones only when the pref names at least one title. Pure, tested.
     static func ordered<T>(_ groups: [T], titles: (T) -> String, orderRaw: String) -> [T] {
-        let want = list(orderRaw)
+        let want = orderList(orderRaw, known: Set(groups.map(titles)))
         guard !want.isEmpty else { return groups }
         var byTitle: [String: T] = [:]
         for g in groups { byTitle[titles(g)] = g }
@@ -53,6 +77,10 @@ enum TabLayoutPrefs {
 
 struct ProjectTabBar: View {
     var chat: CommandemChat
+    /// The project this bar belongs to: the Missions/Campaigns menu rows
+    /// remember their sub-tab for it. nil in fixtures (the rows then just
+    /// open the Roadmap tab).
+    var project: String? = nil
     @Binding var tab: ProjectDetailView.Tab
 
     // The @AppStorage reads (hidden tabs, group order, icons-only, icon
@@ -73,30 +101,90 @@ struct ProjectTabBar: View {
         let title: String
         let icon: String
         let tabs: [Tab]
+        /// Labelled menu sections (real `NSMenuItem.sectionHeader` rows; an
+        /// empty section title draws no header). No sections means one flat,
+        /// unlabelled list of `tabs`.
+        var sections: [Section] = []
+
+        struct Section: Equatable {
+            let title: String
+            let items: [Item]
+            /// A menu section built from the strip's own entry list.
+            static func section(_ s: ProjectNavStrip.Section) -> Section {
+                Section(title: s.title, items: s.entries.map {
+                    Item($0.title, $0.projectTab, sub: $0.roadmapSub)
+                })
+            }
+        }
+        struct Item: Equatable {
+            let title: String
+            let tab: Tab
+            /// Roadmap is one tab with sub-tabs; Missions, Campaigns and News
+            /// are rows that open `.roadmap` after remembering the sub-tab.
+            let roadmapSub: RoadmapTab?
+            init(_ title: String, _ tab: Tab, sub: RoadmapTab? = nil) {
+                self.title = title; self.tab = tab; self.roadmapSub = sub
+            }
+        }
+
+
+        init(title: String, icon: String, tabs: [Tab], sections: [Section] = []) {
+            self.title = title; self.icon = icon; self.tabs = tabs; self.sections = sections
+        }
+
+        /// A group whose members are exactly its sections' tabs (first
+        /// appearance wins, so Roadmap's Missions/Campaigns/News count once).
+        static func sectioned(title: String, icon: String, sections: [Section]) -> Group {
+            var tabs: [Tab] = []
+            for item in sections.flatMap(\.items) where !tabs.contains(item.tab) { tabs.append(item.tab) }
+            return Group(title: title, icon: icon, tabs: tabs, sections: sections)
+        }
+
+        func isActive(_ tab: Tab) -> Bool { tabs.contains(tab) }
+
+        /// The pull-down's rows, in order. `sectionHeader` is set on the first
+        /// row of each labelled section.
+        struct MenuEntry: Equatable {
+            let title: String
+            let tab: Tab
+            let roadmapSub: RoadmapTab?
+            let sectionHeader: String?
+        }
+
+        var menuEntries: [MenuEntry] {
+            if sections.isEmpty {
+                return tabs.map { MenuEntry(title: $0.displayName, tab: $0, roadmapSub: nil, sectionHeader: nil) }
+            }
+            var out: [MenuEntry] = []
+            for section in sections {
+                for (i, item) in section.items.enumerated() {
+                    out.append(MenuEntry(title: item.title, tab: item.tab, roadmapSub: item.roadmapSub,
+                                         sectionHeader: i == 0 && !section.title.isEmpty ? section.title : nil))
+                }
+            }
+            return out
+        }
     }
 
     // Logical groups. Single-tab groups render as plain buttons; multi-tab
     // groups as pull-down menus.
+    /// FINAL v2 structure (owner 2026-11-04, docs/design-toolbar-restructure.md):
+    /// four groups. Project is the default home.
     static let groups: [Group] = [
         Group(title: "Chat", icon: "bubble.left.and.bubble.right",
               tabs: [.chat]),
+        // FINAL v3 (owner 2026-11-04, the work loop): Overview with no header,
+        // then Plan (before), Monitor (during), Review (after). Each section is
+        // built from ProjectNavStrip.Section.entries, the same list the strip
+        // shows, so menu and strip cannot drift.
+        Group.sectioned(title: "Project", icon: "list.bullet.rectangle", sections: [
+            .init(title: "", items: [.init("Overview", .overview)]),
+            .section(.plan), .section(.monitor), .section(.review),
+        ]),
         Group(title: "Code", icon: "chevron.left.forwardslash.chevron.right",
               tabs: [.files, .search, .diff]),
-        // Terminal gets its OWN top-level group (owner: "it seems buried") --
-        // it was the 4th item in the Code pull-down, two clicks deep with no
-        // terminal label. Now it's a first-class button with a terminal glyph.
         Group(title: "Terminal", icon: "terminal",
               tabs: [.shell]),
-        Group(title: "Activity", icon: "clock",
-              tabs: [.activity, .log, .history, .graph]),
-        Group(title: "Insights", icon: "chart.bar",
-              tabs: [.stats, .config, .notes, .links]),
-        Group(title: "Actions", icon: "bolt",
-              tabs: [.actions]),
-        Group(title: "Roadmap", icon: "map",
-              tabs: [.roadmap]),
-        Group(title: "Board", icon: "envelope",
-              tabs: [.board]),
     ]
 
     // body now DELEGATES to the AppKit-hosted bar
@@ -113,7 +201,7 @@ struct ProjectTabBar: View {
     // recognizer sees the mouseUp first" fragility class Phase 1 removed
     // from the chat strip (see the design doc).
     var body: some View {
-        ProjectGroupBarHost(chat: chat, tab: $tab)
+        ProjectGroupBarHost(chat: chat, project: project, tab: $tab)
     }
 
     // (buttonTitle is gone: it read chat.busy/streaming/thinking in THIS
@@ -138,7 +226,12 @@ extension TabLayoutPrefs {
         let filtered = ordered(groups, titles: { $0.title }, orderRaw: orderRaw)
             .compactMap { g -> ProjectTabBar.Group? in
                 let tabs = g.tabs.filter { !hidden.contains($0.rawValue) }
-                return tabs.isEmpty ? nil : ProjectTabBar.Group(title: g.title, icon: g.icon, tabs: tabs)
+                guard !tabs.isEmpty else { return nil }
+                let sections = g.sections.compactMap { section -> ProjectTabBar.Group.Section? in
+                    let items = section.items.filter { !hidden.contains($0.tab.rawValue) }
+                    return items.isEmpty ? nil : ProjectTabBar.Group.Section(title: section.title, items: items)
+                }
+                return ProjectTabBar.Group(title: g.title, icon: g.icon, tabs: tabs, sections: sections)
             }
         return filtered.isEmpty ? groups : filtered
     }
@@ -164,11 +257,12 @@ extension TabLayoutPrefs {
     /// default the first time it's used. Pure, returns the new raw string.
     static func movingGroup(_ title: String, by delta: Int, in orderRaw: String,
                              groups: [ProjectTabBar.Group]) -> String {
-        var order = list(orderRaw)
+        var order = orderList(orderRaw, known: Set(groups.map(\.title)))
         if order.isEmpty { order = groups.map(\.title) }
-        guard let idx = order.firstIndex(of: title) else {
-            return movingGroup(title, by: delta, in: (order + [title]).joined(separator: "\n"), groups: groups)
-        }
+        // A title absent from the saved order joins at the end (no recursion:
+        // a title that translation could keep dropping would never terminate).
+        if !order.contains(title) { order.append(title) }
+        guard let idx = order.firstIndex(of: title) else { return orderRaw }
         let to = idx + delta
         guard to >= 0, to < order.count else { return orderRaw }
         order.swapAt(idx, to)
@@ -194,7 +288,7 @@ extension TabLayoutPrefs {
     static func reorderingGroup(_ title: String, before beforeTitle: String?, in orderRaw: String,
                                  groups: [ProjectTabBar.Group]) -> String {
         guard beforeTitle != title else { return orderRaw }
-        var order = list(orderRaw)
+        var order = orderList(orderRaw, known: Set(groups.map(\.title)))
         if order.isEmpty { order = groups.map(\.title) }
         guard let from = order.firstIndex(of: title) else { return orderRaw }
         order.remove(at: from)

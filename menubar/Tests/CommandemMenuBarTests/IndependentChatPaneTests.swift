@@ -27,7 +27,7 @@ final class IndependentChatPaneTests: XCTestCase {
     func testSecondaryProjectTabUsesItsOwnMemoryOrRoadmap() {
         XCTAssertEqual(ProjectViewState.initialTab(
             isSecondary: true, projectDefault: nil, savedPaneTab: nil,
-            legacyGlobalTab: ProjectDetailView.Tab.chat.rawValue), .roadmap,
+            legacyGlobalTab: ProjectDetailView.Tab.chat.rawValue), .overview,
             "a new secondary project must ignore global tab history and open the roadmap with toolbar")
         XCTAssertEqual(ProjectViewState.initialTab(
             isSecondary: true, projectDefault: nil,

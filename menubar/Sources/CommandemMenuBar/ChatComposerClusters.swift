@@ -552,6 +552,9 @@ struct ComposerControlsCluster: View, Equatable {
     let sessions: [CommandemSessions.SessionInfo]
     let sessionLabel: String
     var chatAgent: String = "claude"
+    /// Opens the History view for this pane (the session-list icon's History
+    /// entry). A closure, so it is excluded from == like `model`.
+    var onOpenHistory: (() -> Void)? = nil
     /// Composer redesign narrow-width collapse: a smaller truncation cap on
     /// the merged mode pill's label at a narrow strip width.
     var compact: Bool = false
@@ -769,6 +772,10 @@ struct ComposerControlsCluster: View, Equatable {
                     items.append(.init(title:
                         "\(sessions.count - Self.menuSessionCap) older sessions -- open the History tab"))
                 }
+            }
+            if let onOpenHistory {
+                items.append(.separator)
+                items.append(.init(title: "History…") { onOpenHistory() })
             }
             return items
         }

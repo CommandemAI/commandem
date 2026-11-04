@@ -18,6 +18,20 @@ enum RoadmapTab: String, CaseIterable, Identifiable, Equatable {
 
     var id: String { rawValue }
 
+    /// The tabs the Roadmap pane offers. `.overview` is NOT one of them any
+    /// more: it became the project's top-level Overview tab (toolbar
+    /// restructure, docs/design-toolbar-restructure.md). The case stays in the
+    /// enum because its raw value is persisted ("overview" in saved maps and
+    /// the global default) and is the in-pane mode the Overview tab renders;
+    /// `allCases` is deliberately the visible set so every picker and segmented
+    /// control drops it. Use `resolvedForRoadmap` before treating a stored
+    /// value as a Roadmap sub-tab.
+    static var allCases: [RoadmapTab] { [.missions, .campaigns, .news] }
+
+    /// A stored "overview" now means Missions under Roadmap. Every other value
+    /// is unchanged.
+    var resolvedForRoadmap: RoadmapTab { self == .overview ? .missions : self }
+
     var label: String {
         switch self {
         case .overview: return "Overview"
@@ -76,12 +90,32 @@ enum RoadmapTabPrefs {
         if !raw.isEmpty, let data = raw.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
             for (project, rawTab) in decoded {
-                if let tab = RoadmapTab(rawValue: rawTab) { parsed[project] = tab }
+                if let tab = RoadmapTab(rawValue: rawTab) { parsed[project] = tab.resolvedForRoadmap }
             }
         }
         if parsedCache.count > 8 { parsedCache.removeAll(keepingCapacity: true) }
         parsedCache[raw] = parsed
         return parsed
+    }
+
+    /// The stored string for `project`, whether or not this build recognizes
+    /// it. Used only to spot a retired sub-tab at restore time.
+    static func rawSubTab(for project: String, mapRaw: String) -> String? {
+        guard !mapRaw.isEmpty, let data = mapRaw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return nil }
+        return decoded[project]
+    }
+
+    /// Sub-tab values that now live in the top-level Overview: only the retired
+    /// "overview" sub-tab. News is still a Roadmap sub-tab (Project > Monitor).
+    static func opensOverview(_ raw: String) -> Bool { raw == "overview" }
+
+    /// Remember `tab` as `project`'s Roadmap sub-tab in the live defaults.
+    /// Called only on an explicit user action (a menu row or the nav strip).
+    static func remember(_ tab: RoadmapTab, project: String) {
+        let defaults = TestPrefsOverride.defaults
+        let raw = defaults.string(forKey: perProjectKey) ?? ""
+        defaults.set(updating(raw, project: project, tab: tab), forKey: perProjectKey)
     }
 
     static func serialize(_ map: [String: RoadmapTab]) -> String {
@@ -94,13 +128,13 @@ enum RoadmapTabPrefs {
 
     /// Resolves the effective tab for `project`: its own remembered choice if
     /// one exists and is recognized, else the global default (itself
-    /// defaulting to `.overview` if that preference is empty/unrecognized --
+    /// defaulting to `.missions` if that preference is empty/unrecognized --
     /// a stale/invalid preference value never hard-fails this, matching the
     /// `recall_scope` precedent in CLAUDE.md: "a hand-edited, invalid
     /// preference value degrades to the default rather than erroring").
     static func resolve(project: String, mapRaw: String, defaultRaw: String) -> RoadmapTab {
         if let tab = parse(mapRaw)[project] { return tab }
-        return RoadmapTab(rawValue: defaultRaw) ?? .overview
+        return (RoadmapTab(rawValue: defaultRaw) ?? .missions).resolvedForRoadmap
     }
 
     /// Returns the map with `project` set to `tab`, serialized. Callers write

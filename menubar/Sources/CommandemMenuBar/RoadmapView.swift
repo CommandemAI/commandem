@@ -1257,6 +1257,15 @@ struct RoadmapView: View {
     // their own key. nil (fixtures) never responds.
     var findPaneKey: String? = nil
     var newsConfiguration: ProjectNewsViewConfiguration? = nil
+    // Which top-level project tab this instance is. `.overview` renders only
+    // the project dashboard (no Roadmap header or sub-tab switch) and its
+    // Missions/News links switch the PROJECT tab to Roadmap via `openProjectTab`
+    // after remembering the sub-tab. Default `.roadmap` is the unchanged pane.
+    var surface: Surface = .roadmap
+    enum Surface { case roadmap, overview }
+    // Switches the hosting project's top-level tab (ProjectDetailView.state.tab).
+    // nil in fixtures, where an Overview link is then a no-op.
+    var openProjectTab: ((ProjectDetailView.Tab) -> Void)? = nil
     // Explicit attached-window fixture policy; production keeps orderedWindow.
     var dashboardVisibilityPolicy: ProjectNewsVisibilityPolicy = .orderedWindow
     /// Hermetic layout persistence injection; live callers use the shared store.
@@ -1515,8 +1524,14 @@ struct RoadmapView: View {
     // above, so this does not add a new class of render-storm exposure) and
     // written ONLY through selectTab -- never on render.
     @AppStorage(RoadmapTabPrefs.perProjectKey) private var roadmapTabByProjectRaw = ""
-    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.overview.rawValue
-    @State private var selectedTab: RoadmapTab = .missions
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.missions.rawValue
+    // Backed by an optional so the first frame already knows the surface: the
+    // Overview surface starts on .overview, never on a Missions frame.
+    @State private var selectedTabStorage: RoadmapTab? = nil
+    private var selectedTab: RoadmapTab {
+        get { selectedTabStorage ?? (surface == .overview ? .overview : .missions) }
+        nonmutating set { selectedTabStorage = newValue }
+    }
     // One owner survives Overview/Missions/News and project switches. A hidden
     // request must close at the receiving boundary before a replacement starts.
     @StateObject private var dashboardController = ProjectDashboardLoading.Controller(
@@ -1597,8 +1612,22 @@ struct RoadmapView: View {
     var body: some View {
         let _ = RenderWatch.tick("RoadmapView")
         VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
+            // The section strip replaces the old Missions | Campaigns | News
+            // segmented picker: Plan strip on Missions/Campaigns, Review strip
+            // on News. Switching a sub-tab goes through selectTab (persisted).
+            if surface == .roadmap, let entry = ProjectNavStrip.entry(for: .roadmap, roadmapSub: selectedTab) {
+                // Without a project toolbar to switch (the companion pane) only
+                // the three Roadmap sub-tabs are offered, so they stay switchable.
+                ProjectNavStrip(selected: entry, newsBadge: badgeCount(for: .news),
+                                roadmapOnly: openProjectTab == nil, select: { picked in
+                    if let sub = picked.roadmapSub { selectTab(sub) } else { openProjectTab?(picked.projectTab) }
+                }).equatable()
+                Divider()
+            }
+            if surface == .roadmap {
+                header
+                Divider()
+            }
             // The news/roadmap ResizableSections split that used to live
             // here is GONE (Mission: m-6719091c, Phase B): News is now the
             // third top-level tab (see `content`'s switch over
@@ -1619,7 +1648,12 @@ struct RoadmapView: View {
                 dashboardWindowVisible = false
                 dashboardController.deactivate()
             }).frame(width: 0, height: 0))
-        .onAppear { synchronizeDashboardContext() }
+        .onAppear {
+            // The Overview surface never shows a Roadmap sub-tab; start on it
+            // so the first frame is the dashboard, not a Missions spinner.
+            if surface == .overview, selectedTab != .overview { selectedTab = .overview }
+            synchronizeDashboardContext()
+        }
         .onChange(of: Data(project.utf8)) { _, _ in synchronizeDashboardContext() }
         .onChange(of: selectedTab) { _, _ in synchronizeDashboardContext() }
         .onChange(of: model.commandemPath.map { Data($0.utf8) }) { _, _ in synchronizeDashboardContext() }
@@ -1712,7 +1746,7 @@ struct RoadmapView: View {
         // callers no Binding into a view's own @State.
         .onChange(of: previewTab) { _, newValue in
             guard preview != nil else { return }
-            selectTab(newValue ?? .missions)
+            selectTab(newValue ?? (surface == .overview ? .overview : .missions))
         }
         .task(id: project) {
             let request = beginProject(project)
@@ -1724,7 +1758,7 @@ struct RoadmapView: View {
                                        failing: preview.failing)
                 if let dc = preview.docContent { doc = RoadmapDoc(path: "ROADMAP.md", content: dc) }
                 selectedOpen = previewSelect
-                selectedTab = previewTab ?? .missions
+                selectedTab = previewTab ?? (surface == .overview ? .overview : .missions)
                 loadedProject = project
                 loading = false
                 return
@@ -1769,11 +1803,10 @@ struct RoadmapView: View {
 
     private var dashboardPage: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            roadmapTabBar.padding(.horizontal, Space.sm).padding(.top, Space.sm)
             ProjectDashboardRegion(project: project, controller: dashboardController,
                 findPaneKey: findPaneKey,
-                onOpenMissions: { selectTab(.missions) },
-                onOpenNews: { selectTab(.news) })
+                onOpenMissions: { openRoadmapTab(.missions) },
+                onOpenNews: { openRoadmapTab(.news) })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1931,7 +1964,6 @@ struct RoadmapView: View {
         if Self.section("banner") { nextActionBanner }
         if Self.section("health"), let health { healthStrip(health) }
         if Self.section("suggest") { suggestionPanel }
-        if Self.section("tabs") { roadmapTabBar }
     }
 
     /// The News tab's page (Mission: m-6719091c, Phase B). Deliberately NOT
@@ -2079,19 +2111,6 @@ struct RoadmapView: View {
     private func badgeCount(for tab: RoadmapTab) -> Int {
         guard tab == .news else { return 0 }
         return previewNewsUnreadCount ?? newsUnreadCount
-    }
-
-    /// The Missions | Campaigns | News segmented switch (BoardPaneView's
-    /// Messages/History picker is the precedent for this shape: a labelsHidden
-    /// segmented Picker, bound-width so it doesn't stretch across the pane).
-    private var roadmapTabBar: some View {
-        HStack {
-            RoadmapNewsSegmentedPicker(
-                selection: Binding(get: { selectedTab }, set: { selectTab($0) }),
-                unreadCount: badgeCount(for: .news))
-                .frame(maxWidth: 320)
-            Spacer()
-        }
     }
 
     // MARK: proactive next action (with one-tap dispatch to chat)
@@ -4386,6 +4405,7 @@ struct RoadmapView: View {
         }
         let count = ProjectNewsBadge.unreadCount(rows, since: ProjectNewsLastRead.get(project))
         if count != newsUnreadCount { newsUnreadCount = count }
+        ProjectNewsUnreadStore.set(count, for: project)
     }
 
     private func reload(useCache: Bool = false,
@@ -4532,13 +4552,17 @@ struct RoadmapView: View {
         editDone = false
         docExpanded = false
         sortMode = RoadmapSortPrefs.get(project)
-        selectedTab = RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapTabByProjectRaw,
-                                              defaultRaw: roadmapDefaultTabRaw)
+        selectedTab = surface == .overview ? .overview
+            : RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapTabByProjectRaw,
+                                      defaultRaw: roadmapDefaultTabRaw)
         // Landing directly on News (a remembered per-project/global choice)
         // counts as viewing it, same as an explicit tap -- see selectTab's
         // own doc comment for why THIS assignment is the one exception to
         // "only selectTab writes the marker."
-        if selectedTab == .news { ProjectNewsLastRead.markViewed(project) }
+        if selectedTab == .news {
+            ProjectNewsLastRead.markViewed(project)
+            ProjectNewsUnreadStore.set(0, for: project)
+        }
         dataGen &+= 1
         return request
     }
@@ -4557,13 +4581,29 @@ struct RoadmapView: View {
     /// exists to avoid). The optimistic `newsUnreadCount = 0` keeps the tab
     /// label's badge from flashing a stale count for one frame while the
     /// next background refresh catches up.
+    /// Overview link target: remember `tab` as this project's Roadmap sub-tab,
+    /// then switch the project to the Roadmap tab, whose own view resolves it
+    /// in beginProject (which also marks News viewed). The remembered value is
+    /// written only on this explicit action, like selectTab.
+    private func openRoadmapTab(_ tab: RoadmapTab) {
+        roadmapTabByProjectRaw = RoadmapTabPrefs.updating(roadmapTabByProjectRaw, project: project, tab: tab)
+        openProjectTab?(.roadmap)
+    }
+
     private func selectTab(_ tab: RoadmapTab) {
+        // On the Overview surface a Mission/News link leaves Overview: remember
+        // the sub-tab and switch the PROJECT tab, never the in-pane mode.
+        if surface == .overview, tab != .overview {
+            openRoadmapTab(tab)
+            return
+        }
         guard tab != selectedTab else { return }
         selectedTab = tab
         roadmapTabByProjectRaw = RoadmapTabPrefs.updating(roadmapTabByProjectRaw, project: project, tab: tab)
         if tab == .news {
             ProjectNewsLastRead.markViewed(project)
             newsUnreadCount = 0
+            ProjectNewsUnreadStore.set(0, for: project)
         }
     }
 
@@ -5450,204 +5490,5 @@ private struct MissionCardBackground: View {
         // rect rather than just the drawn (translucent) pixels.
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
-    }
-}
-
-// Style-only native leaf. State and seen/default-tab behavior remain in
-// RoadmapView; this bridge sends only intentional native selection actions.
-private struct RoadmapNewsSegmentedPicker: NSViewRepresentable {
-    @Binding var selection: RoadmapTab
-    let unreadCount: Int
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> RoadmapNewsNativeControl {
-        let control = RoadmapNewsNativeControl(frame: .zero)
-        control.cell = RoadmapNewsSegmentedCell()
-        control.segmentCount = RoadmapTab.allCases.count
-        control.trackingMode = .selectOne
-        control.segmentStyle = .automatic
-        control.target = context.coordinator
-        control.action = #selector(Coordinator.selected(_:))
-        control.setAccessibilityLabel("Roadmap tab: Overview, Missions, Campaigns, or News")
-        return control
-    }
-
-    func updateNSView(_ control: RoadmapNewsNativeControl, context: Context) {
-        context.coordinator.parent = self
-        control.setUnreadCount(unreadCount)
-        let tabs = RoadmapTab.allCases
-        for (index, tab) in tabs.enumerated() {
-            control.setLabel(tab.label, forSegment: index)
-        }
-        if let index = tabs.firstIndex(of: selection), control.selectedSegment != index {
-            control.selectedSegment = index
-        }
-        if let cell = control.cell as? RoadmapNewsSegmentedCell,
-           let newsIndex = tabs.firstIndex(of: .news) {
-            cell.newsIndex = newsIndex
-            cell.unreadCount = max(0, unreadCount)
-            let font = control.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
-            let textWidth = (RoadmapTab.news.label as NSString).size(withAttributes: [.font: font]).width
-            // Native width API reserves room; no AX/native-tree geometry read.
-            let reserve = unreadCount > 0 ? cell.badgeWidth + cell.badgeGap : 0
-            control.setWidth(ceil(textWidth + reserve + 20), forSegment: newsIndex)
-        }
-        control.setAccessibilityHelp(unreadCount > 0
-            ? "News, \(unreadCount) unread updates"
-            : "News, no unread updates")
-        control.invalidateIntrinsicContentSize()
-        control.needsDisplay = true
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: RoadmapNewsNativeControl,
-                     context: Context) -> CGSize? {
-        let natural = nsView.intrinsicContentSize
-        return CGSize(width: min(320, proposal.width ?? natural.width), height: natural.height)
-    }
-
-    final class Coordinator: NSObject {
-        var parent: RoadmapNewsSegmentedPicker
-        init(_ parent: RoadmapNewsSegmentedPicker) { self.parent = parent }
-        @objc func selected(_ sender: NSSegmentedControl) {
-            let tabs = RoadmapTab.allCases
-            guard tabs.indices.contains(sender.selectedSegment) else { return }
-            let next = tabs[sender.selectedSegment]
-            if parent.selection != next { parent.selection = next }
-        }
-    }
-}
-
-private final class RoadmapNewsSegmentedCell: NSSegmentedCell {
-    var newsIndex = 2
-    var unreadCount = 0
-    let badgeGap: CGFloat = 5
-    private var badgeFont: NSFont {
-        let base = NSFont.systemFont(ofSize: 9, weight: .bold)
-        guard let descriptor = base.fontDescriptor.withDesign(.rounded) else { return base }
-        return NSFont(descriptor: descriptor, size: 9) ?? base
-    }
-    var badgeWidth: CGFloat {
-        max(16, ceil((NotificationBadgeIcon.label(for: unreadCount) as NSString)
-            .size(withAttributes: [.font: badgeFont]).width) + 8)
-    }
-
-    override func drawSegment(_ segment: Int, inFrame frame: NSRect, with controlView: NSView) {
-        if segment == newsIndex {
-            (controlView as? RoadmapNewsNativeControl)?.clearBadgePaint()
-        }
-        guard segment == newsIndex, unreadCount > 0 else {
-            super.drawSegment(segment, inFrame: frame, with: controlView)
-            return
-        }
-        // AppKit supplies a segment CONTENT rect; the native bezel is separate.
-        // Matching mounted proof must establish this callback and enough room.
-        let width = badgeWidth
-        let countLabel = NotificationBadgeIcon.label(for: unreadCount) as NSString
-        let countSize = countLabel.size(withAttributes: [.font: badgeFont])
-        let height = max(CGFloat(16), ceil(countSize.height) + 2)
-        let nativeFont = font ?? (controlView as? NSControl)?.font
-            ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let nativeLabel = (label(forSegment: segment) ?? "") as NSString
-        let labelWidth = ceil(nativeLabel.size(withAttributes: [.font: nativeFont]).width)
-        let measured = [frame.minX, frame.minY, frame.width, frame.height,
-                        width, height, labelWidth, badgeGap]
-        guard measured.allSatisfy({ $0.isFinite }), !frame.isEmpty,
-              labelWidth > 0, width > 0, height > 0,
-              frame.width >= labelWidth + badgeGap + width,
-              frame.height >= height else {
-            // No actual content room: preserve native News; expose no fake badge.
-            super.drawSegment(segment, inFrame: frame, with: controlView)
-            return
-        }
-        var labelFrame = frame
-        labelFrame.size.width = frame.width - width - badgeGap
-        super.drawSegment(segment, inFrame: labelFrame, with: controlView)
-        let badgeFrame = NSRect(x: frame.maxX - width, y: frame.midY - height / 2,
-                                width: width, height: height)
-        NSColor.systemRed.setFill()
-        NSBezierPath(roundedRect: badgeFrame, xRadius: height / 2, yRadius: height / 2).fill()
-        let label = NotificationBadgeIcon.label(for: unreadCount) as NSString
-        let attributes: [NSAttributedString.Key: Any] = [.font: badgeFont, .foregroundColor: NSColor.white]
-        let size = label.size(withAttributes: attributes)
-        label.draw(at: NSPoint(x: badgeFrame.midX - size.width / 2,
-                               y: badgeFrame.midY - size.height / 2), withAttributes: attributes)
-        (controlView as? RoadmapNewsNativeControl)?.recordBadgePaint(badgeFrame, in: frame, count: unreadCount)
-    }
-}
-
-// The painted badge is static text, not a fourth interactive segment.
-// All geometry originates from this control's cell drawing callback.
-private final class RoadmapNewsNativeControl: NSSegmentedControl {
-    private struct BadgePaint {
-        let rect: NSRect
-        let contentRect: NSRect
-        let bounds: NSRect
-        let count: Int
-    }
-    private var unreadCount = 0
-    private var badgePaint: BadgePaint?
-    private lazy var badgeElement: BadgeElement = {
-        let element = BadgeElement()
-        element.owner = self
-        element.setAccessibilityElement(true)
-        element.setAccessibilityRole(.staticText)
-        return element
-    }()
-
-    func setUnreadCount(_ count: Int) {
-        let next = max(0, count)
-        guard next != unreadCount else { return }
-        unreadCount = next
-        clearBadgePaint()
-    }
-
-    func clearBadgePaint() { badgePaint = nil }
-
-    func recordBadgePaint(_ rect: NSRect, in contentRect: NSRect, count: Int) {
-        let coordinates = [rect.minX, rect.minY, rect.width, rect.height,
-                           contentRect.minX, contentRect.minY, contentRect.width, contentRect.height]
-        guard coordinates.allSatisfy({ $0.isFinite }), count == unreadCount, count > 0,
-              !rect.isEmpty, !contentRect.isEmpty, contentRect.contains(rect),
-              bounds.contains(rect) else {
-            clearBadgePaint()
-            return
-        }
-        badgePaint = BadgePaint(rect: rect, contentRect: contentRect, bounds: bounds, count: count)
-    }
-
-    private var eligibleBadgePaint: BadgePaint? {
-        guard window != nil, !isHiddenOrHasHiddenAncestor, unreadCount > 0,
-              let paint = badgePaint, paint.count == unreadCount, paint.bounds == bounds,
-              !paint.rect.isEmpty, paint.contentRect.contains(paint.rect),
-              bounds.contains(paint.rect) else { return nil }
-        return paint
-    }
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        clearBadgePaint()
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        var children = super.accessibilityChildren() ?? []
-        if eligibleBadgePaint != nil { children.append(badgeElement) }
-        return children
-    }
-
-    private final class BadgeElement: NSAccessibilityElement, NSAccessibilityElementProtocol {
-        weak var owner: RoadmapNewsNativeControl?
-        override func accessibilityParent() -> Any? { owner }
-        override func accessibilityIdentifier() -> String { "roadmap.news.unread-badge" }
-        override func accessibilityLabel() -> String? { nil }
-        override func accessibilityValue() -> Any? {
-            guard let count = owner?.eligibleBadgePaint?.count else { return nil }
-            return "News, \(count) new"
-        }
-        override func accessibilityFrame() -> NSRect {
-            guard let owner, let paint = owner.eligibleBadgePaint else { return .zero }
-            return NSAccessibility.screenRect(fromView: owner, rect: paint.rect)
-        }
-        override func isAccessibilityFocused() -> Bool { false }
     }
 }

@@ -825,7 +825,13 @@ struct ChatPaneView: View {
                     }
                     ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                             sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },
-                                            sessionLabel: sessionLabel, chatAgent: chatAgent, compact: compact)
+                                            sessionLabel: sessionLabel, chatAgent: chatAgent,
+                                            onOpenHistory: {
+                                                let key = chat.registryPreferenceKey.isEmpty
+                                                    ? project : chat.registryPreferenceKey
+                                                ChatRegistry.shared.viewState(project: project, key: key).tab = .history
+                                            },
+                                            compact: compact)
                         .equatable()
                     Spacer(minLength: 6)
                     if !compact {
