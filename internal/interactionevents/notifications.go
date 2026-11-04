@@ -101,10 +101,19 @@ type NotificationMetrics struct {
 	// Acted counts every acted row, dismissals included, so it is NOT "the
 	// notification led to the item". Its meaning is unchanged; Dismissed and
 	// ActedOnItem split it, and LedToItemRate is the share that reached the item.
-	Acted                 int            `json:"acted"`
-	Dismissed             int            `json:"dismissed"`
-	ActedOnItem           int            `json:"acted_on_item"`
+	Acted       int `json:"acted"`
+	Dismissed   int `json:"dismissed"`
+	ActedOnItem int `json:"acted_on_item"`
+	// Shown counts distinct ids with a submitted or presented row. That is a
+	// record that the notification was handed to a surface, not proof anyone
+	// saw it. ShownOpenable excludes ids shown only on surfaces that can never
+	// report an open (osascript, notify-send); ShownUnopenable is the rest.
+	// LedToItem and LedToItemRate use ShownOpenable, so CLI-heavy use does not
+	// read as a true 0%. OrphanLed counts ids opened or acted on with no shown row.
 	Shown                 int            `json:"shown"`
+	ShownOpenable         int            `json:"shown_openable"`
+	ShownUnopenable       int            `json:"shown_unopenable"`
+	OrphanLed             int            `json:"orphan_led"`
 	LedToItem             int            `json:"led_to_item"`
 	LedToItemRate         float64        `json:"led_to_item_rate"`
 	Cleared               int            `json:"cleared"`
@@ -121,6 +130,13 @@ type NotificationMetrics struct {
 
 const notificationStaleAfter = 24 * time.Hour
 
+// surfaceReportsOpen is false for fire-and-forget shell-outs: osascript
+// attributes the banner to Script Editor and notify-send has no callback, so
+// neither can ever record an open or action.
+func surfaceReportsOpen(surface string) bool {
+	return surface != "osascript" && surface != "notify_send"
+}
+
 func notificationAttemptKey(event Event) string {
 	return fmt.Sprintf("%s\x00%d", event.NotificationID, event.Attempt)
 }
@@ -136,6 +152,7 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 	openedIDs := map[string]bool{}
 	actedIDs := map[string]bool{}
 	shownIDs := map[string]bool{}
+	openableIDs := map[string]bool{}
 	ledIDs := map[string]bool{}
 	latestSubmitted := map[string]time.Time{}
 	acceptedNativeSubmissions := map[string]time.Time{}
@@ -171,6 +188,9 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 			metrics.Submitted++
 			submittedIDs[event.NotificationID] = true
 			shownIDs[event.NotificationID] = true
+			if surfaceReportsOpen(event.Surface) {
+				openableIDs[event.NotificationID] = true
+			}
 			latestSubmitted[attemptKey] = event.ObservedAt
 			if event.Surface == "native" && event.Outcome == "accepted" {
 				acceptedNativeSubmissions[attemptKey] = event.ObservedAt
@@ -179,6 +199,9 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 			metrics.Presented++
 			presentedIDs[event.NotificationID] = true
 			shownIDs[event.NotificationID] = true
+			if surfaceReportsOpen(event.Surface) {
+				openableIDs[event.NotificationID] = true
+			}
 			latestPresented[attemptKey] = event.ObservedAt
 		case "opened":
 			metrics.Opened++
@@ -251,13 +274,18 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 	// or presented; suppressed ones never did), the share opened or acted on
 	// the item. Orphan opens/actions with no shown row are not counted.
 	metrics.Shown = len(shownIDs)
+	metrics.ShownOpenable = len(openableIDs)
+	metrics.ShownUnopenable = metrics.Shown - metrics.ShownOpenable
 	for id := range ledIDs {
-		if shownIDs[id] {
+		switch {
+		case openableIDs[id]:
 			metrics.LedToItem++
+		case !shownIDs[id]:
+			metrics.OrphanLed++
 		}
 	}
-	if metrics.Shown > 0 {
-		metrics.LedToItemRate = float64(metrics.LedToItem) / float64(metrics.Shown)
+	if metrics.ShownOpenable > 0 {
+		metrics.LedToItemRate = float64(metrics.LedToItem) / float64(metrics.ShownOpenable)
 	}
 	sort.Slice(submissionToOpen, func(i, j int) bool { return submissionToOpen[i] < submissionToOpen[j] })
 	sort.Slice(presentationToAction, func(i, j int) bool { return presentationToAction[i] < presentationToAction[j] })
