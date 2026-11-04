@@ -326,10 +326,19 @@ final class QuickActionsCache {
 
 // MARK: - Loader model (all I/O injected, so tests use a fake runner)
 
+/// One `commandem` invocation's result. `unknownFlag` is true ONLY when the
+/// binary rejected a flag it does not know (an old commandem); any other
+/// failure (busy, transient, timeout) leaves it false so it never disables
+/// features for the view's life.
+struct QuickRunOutput: Sendable {
+    var data: Data?
+    var unknownFlag = false
+}
+
 @MainActor @Observable
 final class QuickActionsModel {
-    /// Runs `commandem <args>`; returns stdout on exit 0, nil otherwise.
-    typealias Runner = @Sendable ([String]) async -> Data?
+    /// Runs `commandem <args>`.
+    typealias Runner = @Sendable ([String]) async -> QuickRunOutput
 
     var payload: QuickActionsPayload?
     var isLoading = false
@@ -342,14 +351,22 @@ final class QuickActionsModel {
     @ObservationIgnored var runner: Runner
     @ObservationIgnored var cache: QuickActionsCache
     @ObservationIgnored var now: () -> Date
-    /// Set once `--cached` fails on this binary (an old commandem): full
-    /// call falls back to the original flag-free form.
+    /// Set only when the binary REJECTS a flag as unknown (an old commandem):
+    /// the full call then falls back to the original flag-free form. A model
+    /// is rebuilt with the view, which resets it.
     @ObservationIgnored private(set) var legacyBinary = false
     @ObservationIgnored private var project = ""
     @ObservationIgnored private var key = ""
     @ObservationIgnored private var flags: [String] = []
+    /// Bumped by every open(): a result from an older open is ignored.
+    @ObservationIgnored private var generation = 0
+    /// Bumped by every pin toggle. `pinOverrides` remembers the user's latest
+    /// pin state and the epoch it was made at, so a refresh that STARTED
+    /// before the pin cannot undo it in the view or the cache.
+    @ObservationIgnored private var pinEpoch = 0
+    @ObservationIgnored private var pinOverrides: [String: (pinned: Bool, epoch: Int, original: QuickPinnedItem?)] = [:]
 
-    init(runner: @escaping Runner = { _ in nil }, cache: QuickActionsCache? = nil,
+    init(runner: @escaping Runner = { _ in QuickRunOutput() }, cache: QuickActionsCache? = nil,
          now: @escaping () -> Date = Date.init) {
         self.runner = runner
         self.cache = cache ?? QuickActionsCache.shared
@@ -367,9 +384,22 @@ final class QuickActionsModel {
         return (try? JSONDecoder().decode(QuickActionsEnvelope.self, from: data))?.quick
     }
 
+    /// Re-applies every pin the user made AFTER a read began, so the older
+    /// read cannot overwrite it.
+    private func reconciled(_ p: QuickActionsPayload, readStartedAtEpoch start: Int) -> QuickActionsPayload {
+        var out = p
+        for (id, o) in pinOverrides where o.epoch > start && out.pinned != nil {
+            out = out.applyingPin(id: id, pinned: o.pinned, original: o.original)
+        }
+        return out
+    }
+
     func open(project: String, agent: String, profile: String) async {
         let newKey = QuickActionsCache.key(project: project, agent: agent, profile: profile)
         if newKey != key { payload = nil; selectedID = nil }
+        generation += 1
+        let gen = generation
+        let startEpoch = pinEpoch
         self.project = project
         key = newKey
         flags = []
@@ -377,33 +407,45 @@ final class QuickActionsModel {
         if !profile.isEmpty { flags += ["--profile", profile] }
         note = nil
         loadError = nil
-        if let hit = cache.cached(key: newKey) {
+        if let hit = cache.cached(key: newKey, now: now()) {
             swapPayload(hit)
             staleLabel = nil
             return
         }
         isLoading = true
-        defer { isLoading = false }
+        defer { if gen == generation { isLoading = false } }
 
+        // Whatever is on screen from an earlier open is NOT trusted on reopen:
+        // it may hold prompt text or Context that the CLI has since withheld
+        // (reclassified project) or that went stale. It is replaced by the
+        // cached read below, or dropped.
+        var cachedPayload: QuickActionsPayload?
         if !legacyBinary {
-            let data = await runner(["quick", project] + flags + ["--cached", "--json"])
-            if let cached = Self.decode(data) {
-                if key == newKey {
-                    // A newer cached read never replaces rows already on screen.
-                    if payload == nil { swapPayload(cached) }
-                    staleLabel = quickActionsUpdatedLabel(cachedAt: cached.cachedAt, now: now())
-                }
-            } else {
-                legacyBinary = true
-            }
+            let out = await runner(["quick", project] + flags + ["--cached", "--json"])
+            guard gen == generation else { return }
+            if out.unknownFlag { legacyBinary = true }
+            cachedPayload = Self.decode(out.data)
+        }
+        if let cached = cachedPayload {
+            swapPayload(reconciled(cached, readStartedAtEpoch: startEpoch))
+            staleLabel = quickActionsUpdatedLabel(cachedAt: cached.cachedAt, now: now())
+        } else {
+            payload = nil
+            selectedID = nil
+            staleLabel = nil
         }
 
-        let full = ["quick", project] + (legacyBinary ? [] : flags) + ["--json"]
-        let fresh = Self.decode(await runner(full))
-        guard key == newKey else { return }
-        if let fresh {
-            swapPayload(fresh)
-            cache.store(key: newKey, payload: fresh, now: now())
+        var out = await runner(["quick", project] + (legacyBinary ? [] : flags) + ["--json"])
+        guard gen == generation else { return }
+        if out.unknownFlag, !legacyBinary {
+            legacyBinary = true
+            out = await runner(["quick", project, "--json"])
+            guard gen == generation else { return }
+        }
+        if let fresh = Self.decode(out.data) {
+            let merged = reconciled(fresh, readStartedAtEpoch: startEpoch)
+            swapPayload(merged)
+            cache.store(key: newKey, payload: merged, now: now())
             staleLabel = nil
             note = nil
         } else if payload == nil {
@@ -419,22 +461,31 @@ final class QuickActionsModel {
     }
 
     /// Optimistic pin toggle: update rows at once, shell to the CLI, roll
-    /// back this one pin on failure (other edits made meanwhile survive).
+    /// back this one pin on failure (other edits made meanwhile survive). The
+    /// pin carries the same --agent/--profile as the listing, so the CLI
+    /// resolves the row from that cache key instead of rescanning transcripts.
     func togglePin(id: String) async {
         guard let before = payload, let current = before.isPinned(id),
               !pendingPins.contains(id), !legacyBinary else { return }
         let target = !current
         let original = before.pinned?.items.first { $0.id == id }
         pendingPins.insert(id)
+        pinEpoch += 1
+        pinOverrides[id] = (target, pinEpoch, original)
         let startKey = key
         swapPayload(before.applyingPin(id: id, pinned: target))
         if let p = payload { cache.update(key: startKey, payload: p) }
-        let ok = await runner(["quick", project, target ? "--pin" : "--unpin", id, "--json"]) != nil
+        let out = await runner(["quick", project, target ? "--pin" : "--unpin", id] + flags + ["--json"])
+        let ok = out.data != nil
         pendingPins.remove(id)
         guard key == startKey else { return }
-        if !ok, let p = payload {
-            swapPayload(p.applyingPin(id: id, pinned: !target, original: original))
-            if let p2 = payload { cache.update(key: startKey, payload: p2) }
+        if !ok {
+            pinEpoch += 1
+            pinOverrides[id] = (current, pinEpoch, original)
+            if let p = payload {
+                swapPayload(p.applyingPin(id: id, pinned: current, original: original))
+                if let p2 = payload { cache.update(key: startKey, payload: p2) }
+            }
             note = "Couldn't update the pin."
         }
     }
@@ -907,9 +958,14 @@ struct QuickActionsButton: View {
     private func loadIfNeeded() async {
         let path = commandemPath
         model.runner = { args in
-            guard let path else { return nil }
+            guard let path else { return QuickRunOutput() }
             let r = await CommandemExec.capture(commandemPath: path, args)
-            return r.ok ? r.output.data(using: .utf8) : nil
+            guard r.ok else {
+                // Only a flag the binary does not know marks an old commandem.
+                let text = (r.stderr + r.output).lowercased()
+                return QuickRunOutput(data: nil, unknownFlag: text.contains("unknown flag"))
+            }
+            return QuickRunOutput(data: r.output.data(using: .utf8))
         }
         await model.open(project: project, agent: agent, profile: profile)
     }
