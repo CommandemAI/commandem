@@ -5795,6 +5795,38 @@ enum Snapshot {
             }
         }
 
+        // U2 global transcript look: the same conversation under the default
+        // look and under non-default family / line spacing / density / code wrap,
+        // through BOTH renderers (settled document on top, SwiftUI live-row
+        // markdown below), so a parity gap is visible side by side.
+        for (tag, look) in [
+            ("34f-transcript-look-default", TranscriptLookPrefs.Values()),
+            ("34g-transcript-look-u2", TranscriptLookPrefs.Values(
+                family: "Georgia", lineSpacing: .spacious, wrapCode: true, density: .relaxed)),
+            ("34h-transcript-look-compact", TranscriptLookPrefs.Values(
+                family: nil, lineSpacing: .standard, wrapCode: false, density: .compact)),
+        ] {
+            trace(tag)
+            shot(tag, into: dir, size: CGSize(width: 520, height: 640)) {
+                let code = "```swift\nlet summary = items.map { $0.title }.joined(separator: \", \") + \"-\" + String(repeating: \"abcdefghij\", count: 8)\n```"
+                let msgs = [
+                    CommandemChat.ChatMessage(role: "user", text: "Summarize the build output and show the helper."),
+                    CommandemChat.ChatMessage(role: "assistant", text:
+                        "The build finished. Two lines of prose follow so line spacing is visible across a wrapped paragraph, "
+                        + "and a third clause keeps going to force another wrap in the narrow pane.\n\n" + code),
+                    CommandemChat.ChatMessage(role: "assistant", text: "Second message to show the gap between messages."),
+                ]
+                return VStack(alignment: .leading, spacing: 0) {
+                    TranscriptDocView(messages: msgs, fontSizeName: "100", fontDesignName: "System", newMarker: nil)
+                    Divider()
+                    MarkdownText(text: msgs[1].text)
+                        .font(look.font(size: ChatAppearancePrefs.size("100"), design: .default))
+                        .padding(Space.md)
+                }
+                .environment(\.transcriptLook, look)
+            }
+        }
+
         // SELECTION, not just paint (owner report 2026-10-15: "when i select
         // text it doesn't 'normally' select text the way that would be
         // expected" -- a screenshot showing a multi-paragraph drag selection
