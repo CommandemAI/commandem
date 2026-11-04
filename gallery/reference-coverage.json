@@ -1392,14 +1392,6 @@
       },
       "target": "reference-navigation.html#palette-notifications-everything-that-needs-you"
     },
-    "palette:Overview": {
-      "evidence": {
-        "kind": "palette",
-        "key": "Overview",
-        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
-      },
-      "target": "reference-navigation.html#palette-overview"
-    },
     "palette:Peer review workspace": {
       "evidence": {
         "kind": "palette",
@@ -2027,7 +2019,7 @@
         "kind": "preference",
         "key": "roadmapDefaultTabRaw",
         "storage": "RoadmapTabPrefs.defaultTabKey",
-        "initializer": "RoadmapTab.overview.rawValue",
+        "initializer": "RoadmapTab.missions.rawValue",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-216"
@@ -3087,6 +3079,22 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsAutosaveStatus.swift"
       },
       "target": "reference-preferences.html#settings-autosave-retry"
+    },
+    "palette:All projects": {
+      "evidence": {
+        "kind": "palette",
+        "key": "All projects",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-all-projects"
+    },
+    "project:overview": {
+      "evidence": {
+        "kind": "project",
+        "key": "overview",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#project-overview"
     }
   }
 }
