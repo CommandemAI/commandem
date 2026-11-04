@@ -125,7 +125,7 @@ final class NotificationResponseTests: XCTestCase {
                 info: info(), effects: effects, completion: {})
         }
         InteractionEventJournal.flushForTesting()
-        let text = try String(contentsOf: InteractionEventJournal.url, encoding: .utf8)
+        let text = try String(contentsOf: InteractionEventJournal.target(forFamily: "notification"), encoding: .utf8)
         let rows = try text.split(separator: "\n").map {
             try JSONDecoder().decode(InteractionEventRecord.self, from: Data($0.utf8))
         }
@@ -136,13 +136,13 @@ final class NotificationResponseTests: XCTestCase {
         for canary in ["request-canary", project!, "REFERENCE_CANARY", "TITLE_CANARY", "BODY_CANARY"] {
             XCTAssertFalse(text.contains(canary), canary)
         }
-        let attrs = try FileManager.default.attributesOfItem(atPath: InteractionEventJournal.url.path)
+        let attrs = try FileManager.default.attributesOfItem(atPath: InteractionEventJournal.target(forFamily: "notification").path)
         XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
 
         // Optional, synthetic-only receipt for the bounded compiled-CLI check.
         // No export is performed during the normal suite.
         if let export = ProcessInfo.processInfo.environment["COMMANDEM_TEST_NOTIFICATION_EXPORT"] {
-            try FileManager.default.copyItem(at: InteractionEventJournal.url,
+            try FileManager.default.copyItem(at: InteractionEventJournal.target(forFamily: "notification"),
                                             to: URL(fileURLWithPath: export))
         }
     }
@@ -170,7 +170,7 @@ final class NotificationResponseTests: XCTestCase {
         XCTAssertEqual(rows.map(\.privacy_mode), [mode.rawValue, mode.rawValue], file: file, line: line)
         XCTAssertTrue(rows.allSatisfy { $0.line() != nil }, file: file, line: line)
         XCTAssertEqual(probe.completions, 2, file: file, line: line)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: InteractionEventJournal.url.path),
+        XCTAssertFalse(FileManager.default.fileExists(atPath: InteractionEventJournal.target(forFamily: "notification").path),
                        file: file, line: line)
     }
 
