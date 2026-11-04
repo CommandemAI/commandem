@@ -128,6 +128,14 @@ enum ProjectNewsUnreadStore {
 }
 
 extension ProjectNewsBadge {
+    /// The Project chip's text. The count belongs to NEWS, so beside any other
+    /// name it is spelled out ("Campaigns · 10 news"): "Campaigns 10" would
+    /// read as ten campaigns. On the News tab itself it is the plain "News 10".
+    static func chipLabel(_ name: String, count: Int, isNews: Bool) -> String {
+        guard count > 0 else { return name }
+        return isNews ? "\(name) \(count)" : "\(name) \u{00B7} \(count) news"
+    }
+
     /// The one place a title gets its unread count ("News 3"); the Project
     /// chip, the News menu row and the strip entry all use it.
     static func label(_ title: String, count: Int) -> String {
