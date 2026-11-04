@@ -269,19 +269,51 @@ enum ProjectDashboardPresentation {
         lines += slotsLines(snapshot)
         if let c = coverage(shown: rows.count, supplied: snapshot.tracker.rows.count, hasMore: snapshot.tracker.hasMore, destination: "the full lane list") { lines.append(c) }
         var blocks: [Document.Block] = metadata(lines, problem: note?.problem ?? false, project: project, section: section).map { [$0] } ?? []
-        for row in rows {
+        // Task-less rows with identical kind, agent, model, account, state and
+        // live flag say the same thing; they collapse into one counted line at
+        // the first member's position. The cap above already counted records, so
+        // this only shortens the display. A row with a task is never merged.
+        func taskText(_ row: Snapshot.TrackerRow) -> String? {
+            present(row.currentTask, limit: 512) ?? present(row.recordedTask, limit: 512)
+                ?? present(row.lastCompleted?.task, limit: 512)
+        }
+        func factsFor(_ row: Snapshot.TrackerRow) -> [String] {
             let kind = bounded(row.kind, limit: 32)
-            let kindWord = kind.isEmpty ? "Record" : kind.prefix(1).uppercased() + kind.dropFirst()
-            var facts = [kindWord]
-            if let a = present(row.agent, limit: 32) { facts.append(a) } else { facts.append("unknown agent") }
+            var facts = [kind.isEmpty ? "Record" : kind.prefix(1).uppercased() + kind.dropFirst()]
+            facts.append(present(row.agent, limit: 32) ?? "unknown agent")
             if let m = present(row.model, limit: 32) { facts.append(m) }
             if let a = present(row.account, limit: 32) { facts.append("account \(a)") }
+            return facts
+        }
+        var emptyCounts: [String: Int] = [:]
+        func emptyKey(_ row: Snapshot.TrackerRow) -> String {
+            (factsFor(row) + [value(row.state, limit: 32), row.liveVerified ? "live" : "saved"]).joined(separator: "\u{1F}")
+        }
+        for row in rows where taskText(row) == nil { emptyCounts[emptyKey(row), default: 0] += 1 }
+        var emitted: Set<String> = []
+        for row in rows {
+            var facts = factsFor(row)
             let state = value(row.state, limit: 32)
-            let task = present(row.currentTask, limit: 512) ?? present(row.recordedTask, limit: 512)
-                ?? present(row.lastCompleted?.task, limit: 512)
+            let task = taskText(row)
             let rowKey = key(project: project, section: section, kind: "row", supplied: row.id)
             guard let task else {
-                // No task: one line, no separate rows' worth of boilerplate.
+                let k = emptyKey(row)
+                let n = emptyCounts[k] ?? 1
+                if n > 1 {
+                    guard emitted.insert(k).inserted else { continue }
+                    // "4 Claude lanes": plural of the kind word, agent capitalised.
+                    var head = facts
+                    let kindWord = head.removeFirst().lowercased()
+                    let agent = head.isEmpty ? "unknown agent" : head.removeFirst()
+                    let agentWord = agent.prefix(1).uppercased() + agent.dropFirst()
+                    var line = (["\(n) \(agentWord) \(kindWord)s"] + head).joined(separator: " · ") + " · state \(state) · no task recorded"
+                    if row.liveVerified { line += " · live status reported (not independently checked)" }
+                    // A group in a state that needs a look must not read as a quiet row.
+                    let needsLook = ["stalled", "blocked"].contains(row.state.lowercased())
+                    blocks.append(Document.Block(id: key(project: project, section: section, kind: "row", supplied: "group-" + row.id),
+                                                 text: line, role: needsLook ? .warning : .secondary))
+                    continue
+                }
                 var line = facts.joined(separator: " · ") + " · \(state) · no task recorded"
                 if row.liveVerified { line += " · live status reported (not independently checked)" }
                 blocks.append(Document.Block(id: rowKey, text: line, role: .secondary))
