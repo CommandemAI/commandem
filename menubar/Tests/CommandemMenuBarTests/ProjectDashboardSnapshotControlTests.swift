@@ -294,7 +294,7 @@ final class ProjectDashboardSnapshotControlTests: XCTestCase {
         let docs = try f.documents()
         guard docs.count == 1, let doc = docs.first, doc.accessibilityIdentifier() == "project.dashboard.document",
               doc.bounds.width > 0, doc.bounds.height > 0, try f.hasText(header),
-              try f.hasText("Saved observations; liveness is not verified") else { return false }
+              try f.hasText("Saved records, not live status") else { return false }
         return contains.allSatisfy { doc.string.contains($0) } && absent.allSatisfy { !doc.string.contains($0) }
     }
 
@@ -305,9 +305,9 @@ final class ProjectDashboardSnapshotControlTests: XCTestCase {
         try capture(f, name: "control-flat-opaque", stable: flat, expectDocument: false)
         try f.mountSample()
         let unknown = try await settle(f) {
-            try self.ready(f, contains: ["Agent tracker", "Source status: unavailable", "Source as of: Unknown (not supplied)",
-                "Account slots: used Unknown; limit Unknown", "empty rows are not an all-clear"],
-                absent: ["Source status: stale", "Reported state: queued"], header: "Saved Git: Unknown")
+            try self.ready(f, contains: ["Agent tracker", "Not available.", "tracked yet",
+                "empty rows are not an all-clear"],
+                absent: ["Saved data that may be out of date", "queued"], header: "Saved Git: Unknown")
         }
         try capture(f, name: "21-dashboard-region-unknown-wide-dark", stable: unknown, expectDocument: true)
         XCTAssertEqual(f.capturedPNGNames, ["control-flat-opaque", "21-dashboard-region-unknown-wide-dark"])
@@ -317,10 +317,10 @@ final class ProjectDashboardSnapshotControlTests: XCTestCase {
         let f = try await fixture("21-dashboard-region-stale-narrow-dark", size: .init(width: 420, height: 760), state: .stale)
         try f.mountSample()
         let stale = try await settle(f) {
-            try self.ready(f, contains: ["Agent tracker", "Source status: stale", "Source as of: 2026-11-01T12:00:00Z",
-                "Reported state: queued", "Liveness: Unverified", "Reported current task: Unknown (not supplied)",
-                "Queued synthetic review; not current execution", "Account slots: used Unknown; limit Unknown"],
-                absent: ["Liveness verification reported: true"], header: "Saved health source: stale")
+            try self.ready(f, contains: ["Agent tracker", "Saved data that may be out of date", "Last updated", "Refresh to update",
+                "queued", "not live status", "Stored task label only",
+                "Queued synthetic review; not current execution", "tracked yet"],
+                absent: ["Liveness verification reported", "Reported current task:"], header: "Saved health may be out of date")
         }
         try capture(f, name: "21-dashboard-region-stale-narrow-dark", stable: stale, expectDocument: true)
         XCTAssertEqual(f.capturedPNGNames, ["21-dashboard-region-stale-narrow-dark"])

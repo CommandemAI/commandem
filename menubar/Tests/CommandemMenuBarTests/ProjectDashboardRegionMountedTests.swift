@@ -337,7 +337,7 @@ final class ProjectDashboardRegionMountedTests: XCTestCase {
         try await answer(f, 0, project: project, marker: "synthetic-owned-A-facts")
         _ = try await document(f, contains: "synthetic-owned-A-facts")
         try await until("healthy-A-saved-status-calibration-not-rendered") {
-            try f.hasStatus("Saved observations; liveness is not verified")
+            try f.hasStatus("Saved records, not live status")
         }
         state.project = "synthetic-region-B" // Controller deliberately retains its A cache/context.
         try await until("foreign-project-refusal-not-rendered") {

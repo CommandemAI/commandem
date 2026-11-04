@@ -337,7 +337,7 @@ final class ProjectDashboardMissingManifestMountedTests: XCTestCase {
         for heading in ["Needs you", "Agent tracker", "Now / Next", "Project news", "Health"] {
             XCTAssertTrue(document.string.contains(heading), "Missing actual Overview document heading")
         }
-        XCTAssertTrue(document.string.contains("Source status: missing"))
+        XCTAssertTrue(document.string.contains("Nothing has been saved for this yet"))
         XCTAssertTrue(document.string.contains("Synthetic known project has no commandem.toml"))
         XCTAssertTrue(document.string.contains("Unknown"), "Unavailable facts must remain unknown")
         XCTAssertFalse(try hasOwnedText("No commandem.toml yet", root: ownedHost, window: ownedWindow),

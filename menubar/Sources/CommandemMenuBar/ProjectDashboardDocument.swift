@@ -26,7 +26,7 @@ struct ProjectDashboardDocument: NSViewRepresentable {
         }
         var limit: Int {
             switch self {
-            case .needsYou: return 3
+            case .needsYou: return 5
             case .tracker: return 8
             case .nowNext: return 4 // One current plus three next presentation blocks.
             case .news: return 5
@@ -46,6 +46,8 @@ struct ProjectDashboardDocument: NSViewRepresentable {
         let text: String
         let role: Role
         var action: Action? = nil
+        /// The first line is the row's title; render it with stronger weight.
+        var emphasizeFirstLine: Bool = false
     }
     struct SectionInput {
         let section: Section
@@ -127,18 +129,37 @@ struct ProjectDashboardDocument: NSViewRepresentable {
         var ranges: [BlockKey: NSRange] = [:], routes: [URL: Invocation] = [:]
         var omitted = 0
         let safeSections = Array(input.sections.prefix(maximumSectionInputs))
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.paragraphSpacing = 8
-        paragraph.lineBreakMode = .byWordWrapping
-        func append(_ text: String, font: NSFont, color: NSColor, link: URL? = nil) {
+        // Deliberate hierarchy inside the one-document model: headings get air
+        // above and a tight gap below; rows are separated, with their title
+        // line heavier; secondary notes are one point smaller.
+        func paragraph(before: CGFloat, after: CGFloat) -> NSMutableParagraphStyle {
+            let p = NSMutableParagraphStyle()
+            // Inner padding: the card adds its own indent; this keeps text well clear of the border.
+            p.firstLineHeadIndent = 8; p.headIndent = 8; p.tailIndent = -8
+            p.paragraphSpacingBefore = before; p.paragraphSpacing = after
+            p.lineBreakMode = .byWordWrapping
+            return p
+        }
+        let manager = NSFontManager.shared
+        let titleFont = manager.convert(style.body, toHaveTrait: .boldFontMask)
+        let noteFont = NSFont(descriptor: style.body.fontDescriptor, size: max(9, style.body.pointSize - 1)) ?? style.body
+        let headingFont = style.heading
+        func append(_ text: String, font: NSFont, color: NSColor, link: URL? = nil,
+                    before: CGFloat = 0, after: CGFloat = 8) {
             var attributes: [NSAttributedString.Key: Any] = [
-                .font: font, .foregroundColor: color, .paragraphStyle: paragraph
+                .font: font, .foregroundColor: color, .paragraphStyle: paragraph(before: before, after: after)
             ]
             if let link { attributes[.link] = link }
             output.append(NSAttributedString(string: text, attributes: attributes))
         }
         for section in Section.allCases {
-            append(section.title + "\n", font: style.heading, color: style.primary)
+            // A thin spacer OUTSIDE the card separates the groups; the heading sits inside it.
+            if output.length > 0 {
+                output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 8)]))
+            }
+            let cardStart = output.length
+            output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 5)]))
+            append(section.title + "\n", font: headingFont, color: style.primary, before: 0, after: 6)
             // Duplicate section containers are ambiguous, not an opportunity to join facts.
             let containers = safeSections.filter { $0.section == section }
             guard containers.count == 1, let container = containers.first else {
@@ -157,7 +178,17 @@ struct ProjectDashboardDocument: NSViewRepresentable {
                 case .secondary: color = style.secondary
                 case .warning: color = style.warning
                 }
-                append(text + "\n", font: style.body, color: color)
+                let isNote = block.role == .secondary || block.role == .warning
+                if block.emphasizeFirstLine, let split = text.firstIndex(of: "\n") {
+                    append(String(text[..<split]) + "\n", font: titleFont, color: color, before: 6, after: 0)
+                    // One paragraph for the detail lines (line separators), so only the row gap is wide.
+                    let rest = String(text[text.index(after: split)...]).replacingOccurrences(of: "\n", with: "\u{2028}")
+                    append(rest + "\n", font: style.body, color: block.role == .body ? style.secondary : color, after: 8)
+                } else if block.emphasizeFirstLine {
+                    append(text + "\n", font: titleFont, color: color, before: 6, after: 8)
+                } else if !text.isEmpty {
+                    append(text + "\n", font: isNote ? noteFont : style.body, color: color, after: isNote ? 6 : 8)
+                }
                 if text.utf8.count < block.text.utf8.count {
                     append("Display excerpt; open the full destination for more\n", font: style.body, color: style.secondary)
                 }
@@ -185,14 +216,22 @@ struct ProjectDashboardDocument: NSViewRepresentable {
             let hidden = max(0, container.blocks.count - blocks.count)
             omitted += hidden
             if hidden > 0 {
-                append("\(hidden) supplied blocks not displayed; open the full destination\n",
+                append("\(hidden) more not shown; open the full view\n",
                        font: style.body, color: style.secondary)
             }
+            let warns = blocks.contains { $0.role == .warning }
+            let items = blocks.contains { $0.emphasizeFirstLine } && section == .needsYou
+            output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 5)]))
+            DocDecor.applyCard(output, CardDecoration(
+                fill: NSColor.labelColor.withAlphaComponent(0.045),
+                stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                edge: warns ? style.warning : (items ? style.link : nil)),
+                range: NSRange(location: cardStart, length: output.length - cardStart))
         }
         if input.sections.count > maximumSectionInputs {
             append("Additional presentation containers not displayed\n", font: style.body, color: style.secondary)
         }
-        // 23 bounded blocks, five headings and fixed disclosure lines fit independently
+        // 25 bounded blocks, five headings and fixed disclosure lines fit independently
         // of arbitrary input length. This is an output invariant, not a wire cap.
         precondition(output.string.utf8.count <= documentByteLimit)
         return Rendered(text: NSAttributedString(attributedString: output), ranges: ranges,
