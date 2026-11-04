@@ -432,3 +432,18 @@ func TestRevisionCoversPolicyAndLaunchable(t *testing.T) {
 }
 
 var _ = os.Getenv
+
+func TestRunCapBudgetLabels(t *testing.T) {
+	c := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "claude", RunCapUSD: 1}))[LimitBudget]
+	if c.EnforcedBy != RunCap || c.Value != "$1.00 per run" {
+		t.Fatalf("claude: %+v", c)
+	}
+	x := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "codex", RunCapUSD: 1}))[LimitBudget]
+	if x.EnforcedBy != Unknown || !strings.Contains(x.Note, "not enforced") {
+		t.Fatalf("a cap on an agent that may report no cost must not claim enforcement: %+v", x)
+	}
+	turns := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "claude", RunCapUSD: 1}))[LimitTurns]
+	if turns.EnforcedBy != None || !strings.Contains(turns.Note, "run cost cap") {
+		t.Fatalf("turns: %+v", turns)
+	}
+}

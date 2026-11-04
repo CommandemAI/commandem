@@ -599,6 +599,10 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return false
 	}
 
+	// A run with its own cap (enqueue --max-budget-usd) charges every turn
+	// below -- plan, execute, ESCALATE, resumes -- to one persisted ledger.
+	ctx = withRunBudget(ctx, run)
+
 	binding := runnerRole(*cfg, run, autoExec)
 	binding = executionRole(binding)
 	var accountErr error
@@ -924,7 +928,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		applyLimitOutcome(run, perr, limitRule)
 		run.Phase = agents.Failed
 		run.Err = perr.Error()
-		run.Reason = "error"
+		run.Reason = runStopReason(perr, "error")
 		if _, _, resetAt, exhausted := agents.QuotaDetails(perr); exhausted {
 			run.Reason = "quota_exhausted"
 			run.QuotaResetAt = firstNonEmpty(resetAt, planFailover.QuotaResetAt)
@@ -944,7 +948,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Agent: run.Agent, Effort: run.Effort,
-			Reason: run.Reason, RunID: run.RunID,
+			Reason: run.Reason, RunID: run.RunID, CostUSD: receiptCost(run, 0),
 		}.WithCheck(runCheck(run, effectiveVerify), notRunOutcome(runCheck(run, effectiveVerify))))
 		return false
 	}
@@ -1075,6 +1079,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		}
 	}
 	run.EndedAt = time.Now().UTC()
+	execCost = receiptCost(run, execCost)
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
 	if xerr != nil {
 		var reviewErr *contextReviewRequiredError
@@ -1109,7 +1114,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		applyLimitOutcome(run, xerr, limitRule)
 		run.Phase = agents.Failed
 		run.Err = xerr.Error()
-		run.Reason = "error"
+		run.Reason = runStopReason(xerr, "error")
 		if _, _, resetAt, exhausted := agents.QuotaDetails(xerr); exhausted {
 			run.Reason = "quota_exhausted"
 			run.QuotaResetAt = firstNonEmpty(resetAt, executeFailover.QuotaResetAt, planFailover.QuotaResetAt)

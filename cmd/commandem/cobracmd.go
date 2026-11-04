@@ -667,6 +667,7 @@ func subcommands() []*cobra.Command {
 				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
 				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).")
+				fs.Float64("max-budget-usd", 0, "Per-RUN cost cap in USD across every turn (plan, execute, resumes), replacing the $5 per-invocation backstop for this run. Can only lower spend: above the backstop, zero and negative are refused. Needs a provider that reports cost; one project only.")
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
 			func(fs *pflag.FlagSet) {
@@ -677,7 +678,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Reasoning effort (empty = role binding).")
 				fs.String("account", "", "Named provider Profile (validated).")
 				fs.Int("max-turns", 25, "With --via autopilot: hard cap on continuation turns.")
-				fs.Float64("max-budget-usd", 10.0, "With --via autopilot: cumulative cost cap (0 = no cap).")
+				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap. With --via autopilot (default 10, 0 = no cap); with --via enqueue a per-run cap across all turns, at most the $5 backstop, only when given.")
 				fs.Bool("worktree", false, "With --via autopilot: isolate the run in a throwaway git worktree.")
 				fs.Bool("sandbox", false, "With --via autopilot: full OS confinement (claude, macOS only).")
 				fs.Bool("json", false, "Emit the preview as a JSON object under the key launch.")

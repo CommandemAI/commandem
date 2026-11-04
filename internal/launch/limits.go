@@ -22,6 +22,9 @@ type LimitInput struct {
 	Worktree     bool
 	MaxTurns     int
 	MaxBudgetUSD float64
+	// RunCapUSD is enqueue's per-run cap (0 = none): a cost cap across every
+	// turn of the staged run, replacing the per-invocation backstop.
+	RunCapUSD float64
 	// Policy is the effective policy (derived from what claudeArgs emits).
 	Policy Policy
 	// FallbackAgents are limits.failover agent links, in order.
@@ -197,13 +200,17 @@ func turnLimit(agent string, in LimitInput) Limit {
 		if timeout == "" {
 			timeout = "a fixed"
 		}
-		bound := "$" + ClaudeInvocationBudgetUSD + " per-invocation backstop and the " + timeout + " per-turn timeout"
+		backstop := "$" + ClaudeInvocationBudgetUSD + " per-invocation backstop"
+		if in.RunCapUSD > 0 {
+			backstop = fmt.Sprintf("$%.2f run cost cap", in.RunCapUSD)
+		}
+		bound := backstop + " and the " + timeout + " per-turn timeout"
 		if agent != "claude" {
 			bound = "the " + timeout + " per-turn timeout (claude's $" + ClaudeInvocationBudgetUSD + " backstop does not apply to this agent)"
 		}
 		l.Value = "no turn cap"
 		l.EnforcedBy = None
-		l.Note = "enqueue carries no --max-turns and an approved run is one execution turn after a read-only planning turn, but that is a shape, not a cap. In practice it is bounded by the " + bound + "; ESCALATE, quota and context-review resumes can start further turns"
+		l.Note = "enqueue carries no --max-turns (its budget cap is separate) and an approved run is one execution turn after a read-only planning turn, but that is a shape, not a cap. In practice it is bounded by the " + bound + "; ESCALATE, quota and context-review resumes can start further turns"
 		return l
 	}
 	turns := in.MaxTurns
@@ -220,6 +227,17 @@ func turnLimit(agent string, in LimitInput) Limit {
 
 func budgetLimit(agent string, in LimitInput) Limit {
 	l := Limit{Name: LimitBudget}
+	if in.Via == ViaEnqueue && in.RunCapUSD > 0 {
+		l.Value = fmt.Sprintf("$%.2f per run", in.RunCapUSD)
+		if agent == "claude" {
+			l.EnforcedBy = RunCap
+			l.Note = "a cap across every turn of this run, plan turns included. Each turn is handed only what remains and no further turn starts once it is spent, so the run stops with reason budget. It relies on the cost claude reports and can overshoot by up to the final turn's cost; the $" + ClaudeInvocationBudgetUSD + " per-invocation backstop no longer applies to this run, since the cap is lower"
+			return l
+		}
+		l.EnforcedBy = Unknown
+		l.Note = "this cap is charged to the cost the agent reports. " + agent + " may report none (for example under a subscription), in which case the cap cannot trip and is not enforced"
+		return l
+	}
 	if in.Via == ViaEnqueue {
 		if agent == "claude" {
 			l.Value = "$" + ClaudeInvocationBudgetUSD + " per claude invocation"

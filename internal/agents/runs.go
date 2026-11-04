@@ -305,6 +305,13 @@ type AgentRun struct {
 	// evolution doctrine (no schema bump; an older binary simply never
 	// writes or reads this field).
 	MissionRef string `json:"mission_ref,omitempty"`
+	// MaxBudgetUSD is an optional per-RUN cost cap (enqueue --max-budget-usd).
+	// Absent (0) means today's behaviour: the per-invocation backstop only.
+	// SpentUSD is the cost the provider reported across every turn of the run
+	// so far (plan, execute, ESCALATE, resumes), persisted so a resumed run
+	// keeps counting. Both additive/omitempty.
+	MaxBudgetUSD float64 `json:"max_budget_usd,omitempty"`
+	SpentUSD     float64 `json:"spent_usd,omitempty"`
 }
 
 // NOTE: deliberately NOT given a MarshalJSON that omits EnqueuedAt/

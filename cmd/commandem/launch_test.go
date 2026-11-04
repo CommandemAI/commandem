@@ -516,3 +516,33 @@ func TestLaunchShowsAccountAndModelFailoverLinks(t *testing.T) {
 		t.Fatalf("notes: %v", l.Notes)
 	}
 }
+
+func TestLaunchCarriesTheRunCapThroughToTheStagedRun(t *testing.T) {
+	project, _, _ := launchFixture(t)
+	plain := launchPreview(t, project, "--mission", launchMissionID)
+	l := launchPreview(t, project, "--mission", launchMissionID, "--max-budget-usd", "1")
+	b := launchLimit(l, "budget")
+	if b.Value != "$1.00 per run" || b.EnforcedBy != launch.RunCap || !strings.Contains(b.Note, "plan turns included") || !strings.Contains(b.Note, "overshoot") {
+		t.Fatalf("budget limit: %+v", b)
+	}
+	if !strings.Contains(strings.Join(l.Argv, " "), "--max-budget-usd 1 ") {
+		t.Fatalf("argv: %v", l.Argv)
+	}
+	if l.Revision == plain.Revision {
+		t.Fatal("the cap must be part of the revision")
+	}
+	if code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--max-budget-usd", "1", "--execute", "--revision", plain.Revision); code != 2 {
+		t.Fatalf("a preview without the cap must not authorize one with it: %d %s", code, out)
+	}
+	if code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--max-budget-usd", "1", "--execute", "--revision", l.Revision); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if runs := queuedRuns(t); len(runs) != 1 || runs[0].MaxBudgetUSD != 1 {
+		t.Fatalf("staged run lost the cap: %+v", runs)
+	}
+	for _, bad := range []string{"6", "0", "-1", "NaN"} {
+		if code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--max-budget-usd", bad); code != 2 {
+			t.Errorf("--max-budget-usd %s: exit %d %s", bad, code, out)
+		}
+	}
+}
