@@ -14,9 +14,28 @@ struct HomeWidget: Identifiable, Equatable {
 }
 
 enum HomeWidgetRegistry {
+    // ALL-PROJECTS HOME REDESIGN (Mission m-3e8cf49c, phase 1, 2026-11-04).
+    // The default Home is now built from fixed, always-on elements (header,
+    // Needs you, Working now, the vitals line, Start work, conditional chips,
+    // and the collapsed Activity / Roadmap / hygiene lines). Every widget below
+    // is therefore OPT-IN: `defaultVisible` is false for all of them, and each
+    // stays reachable through Home's "Edit layout" / Customize menu and the
+    // settings.toml `home_widgets` pref. Where each went:
+    //   fleet, chats       -> merged into "Working now" (still opt-in as classic cards)
+    //   inbox, stalled, branches, reminders
+    //                      -> merged into "Needs you" / the reminders chip
+    //   machine, monitors, messages, repos
+    //                      -> now conditional chips + the hygiene line
+    //   usage, spend       -> the Quota vital; Usage window; `commandem usage`
+    //   committee, flow, memory
+    //                      -> opt-in only (`commandem audit`, chat panes, `commandem recall`)
+    //   nextaction         -> opt-in; the Roadmap section is collapsed on Home
+    //   reviewqueue, buckets, usageblock, connectphone
+    //                      -> the old Review tile, bucket tiles, bottom Usage
+    //                         block and phone banner, kept as opt-in widgets
     static let all: [HomeWidget] = [
-        HomeWidget(id: "fleet", title: "Fleet", minHeight: 120),
-        HomeWidget(id: "committee", title: "Committee audit", minHeight: 120),
+        HomeWidget(id: "fleet", title: "Fleet", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "committee", title: "Committee audit", minHeight: 120, defaultVisible: false),
         // "approvals" (a standalone widget duplicating the rich Allow/
         // Deny/Always approval rows already shown, Allow/Deny only, by
         // the "inbox" widget's own InboxWidgetDocument rendering) was
@@ -24,33 +43,27 @@ enum HomeWidgetRegistry {
         // menu-redundancy audit -- see docs/design-needs-you-view.md).
         // A saved layout naming "approvals" simply drops out via
         // HomeLayout.normalized()'s known-id filter; nothing crashes.
-        HomeWidget(id: "chats", title: "Live chats", minHeight: 120),
-        HomeWidget(id: "messages", title: "Messages", minHeight: 120),
-        HomeWidget(id: "memory", title: "Recent lessons", minHeight: 120),
-        HomeWidget(id: "flow", title: "Live flow", minHeight: 120),
-        HomeWidget(id: "branches", title: "Branches", minHeight: 120),
-        HomeWidget(id: "usage", title: "Usage", minHeight: 120),
-        // "inbox" is now the single consolidated "Inbox" card (titled
-        // "Needs You" from 2026-10-28 until the 2026-10-29 rename back to
-        // "Inbox" -- the combined super-pane's own title went through the
-        // same rename): its document rendering already included
-        // approval-kind rows with inline Allow/Deny (InboxWidgetDocument),
-        // so renaming its title (not its id, to preserve saved layouts)
-        // completes the merge.
-        HomeWidget(id: "inbox", title: "Inbox", minHeight: 120),
-        HomeWidget(id: "nextaction", title: "Next action", minHeight: 120),
+        HomeWidget(id: "chats", title: "Live chats", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "messages", title: "Messages", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "memory", title: "Recent lessons", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "flow", title: "Live flow", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "branches", title: "Branches", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "usage", title: "Usage", minHeight: 120, defaultVisible: false),
+        // "inbox" is the classic "Inbox" card (its id is kept to preserve saved
+        // layouts). The default Home's "Needs you" list supersedes it.
+        HomeWidget(id: "inbox", title: "Inbox", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "nextaction", title: "Next action", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "stalled", title: "Stalled", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "repos", title: "Repositories", minHeight: 120, defaultVisible: false),
         HomeWidget(id: "reminders", title: "Reminders", minHeight: 120, defaultVisible: false),
-        // Owner decision 2026-10-20: machine/monitors/spend show on Home by
-        // default now. A fresh install picks this up from `defaultVisible`
-        // alone (via `normalized()`); an installation with an EXISTING saved
-        // layout needs the versioned migration below, since these ids are
-        // already present there as `visible:false` and `normalized()` only
-        // seeds a widget it has never seen before.
-        HomeWidget(id: "machine", title: "Machine and CLIs", minHeight: 120),
-        HomeWidget(id: "monitors", title: "Monitors and deploys", minHeight: 120),
-        HomeWidget(id: "spend", title: "Spend", minHeight: 120),
+        HomeWidget(id: "machine", title: "Machine and CLIs", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "monitors", title: "Monitors and deploys", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "spend", title: "Spend", minHeight: 120, defaultVisible: false),
+        // Moved off the default page by the redesign; kept as opt-in widgets.
+        HomeWidget(id: "reviewqueue", title: "Review queue", minHeight: 60, defaultVisible: false),
+        HomeWidget(id: "buckets", title: "Project buckets", minHeight: 60, defaultVisible: false),
+        HomeWidget(id: "usageblock", title: "Usage summary", minHeight: 120, defaultVisible: false),
+        HomeWidget(id: "connectphone", title: "Connect your phone", minHeight: 60, defaultVisible: false),
     ]
 }
 
@@ -102,10 +115,23 @@ struct HomeLayout: Equatable {
     // a hide the user makes AFTER that version has run is never touched
     // again, because the version guard stops re-applying it.
     static let migrationVersionKey = "commandem.homeWidgetsMigrationVersion"
-    static let currentMigrationVersion = 1
+    static let currentMigrationVersion = 2
     /// version -> the widget ids that version turns on if still hidden.
     static let defaultVisibilityMigrations: [Int: Set<String>] = [
         1: ["monitors", "spend", "machine"], // owner decision 2026-10-20
+    ]
+
+    /// Migration 2 (all-projects Home redesign, 2026-11-04). The set of widgets
+    /// that were visible by default before the redesign (after migration 1).
+    /// A saved layout whose visible set is EXACTLY this has never been
+    /// customised, so it adopts the new default (everything here hidden; the
+    /// built-in Home elements replace them). A layout that differs in any way
+    /// was shaped by the user and is left exactly as saved: order, sizes and
+    /// visibility all survive. Either way the version is bumped once, so a
+    /// widget the user turns on afterwards is never switched off again.
+    static let preRedesignDefaultVisible: Set<String> = [
+        "fleet", "committee", "chats", "messages", "memory", "flow", "branches",
+        "usage", "inbox", "nextaction", "machine", "monitors", "spend",
     ]
 
     /// Pure: applies every migration strictly after `storedVersion` and up
@@ -121,6 +147,13 @@ struct HomeLayout: Equatable {
         guard storedVersion < Self.currentMigrationVersion else { return (self, storedVersion) }
         var next = self
         for version in (storedVersion + 1)...Self.currentMigrationVersion {
+            if version == 2 {
+                let visible = Set(next.items.filter(\.visible).map(\.id))
+                if visible == Self.preRedesignDefaultVisible {
+                    for i in next.items.indices { next.items[i].visible = false }
+                }
+                continue
+            }
             guard let ids = Self.defaultVisibilityMigrations[version] else { continue }
             for i in next.items.indices where ids.contains(next.items[i].id) && !next.items[i].visible {
                 next.items[i].visible = true

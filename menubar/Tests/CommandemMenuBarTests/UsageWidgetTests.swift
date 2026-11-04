@@ -22,8 +22,10 @@ final class UsageWidgetTests: XCTestCase {
         XCTAssertTrue(text.contains("Gemini · default · plan · subscription  unreported"))
     }
     func testRegistrationAndRenderContract() throws {
-        let usage = try XCTUnwrap(HomeLayout().normalized().mounted().first { $0.id == "usage" })
-        XCTAssertTrue(usage.visible)
+        // Opt-in since the all-projects Home redesign: the Quota vital replaces
+        // it on the default page, and the widget stays registered.
+        let usage = try XCTUnwrap(HomeLayout().normalized().items.first { $0.id == "usage" })
+        XCTAssertFalse(usage.visible)
         XCTAssertEqual(usage.size, .regular)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/CommandemMenuBar/UsageWidget.swift"), encoding: .utf8)

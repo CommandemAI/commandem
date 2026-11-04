@@ -14,6 +14,10 @@ struct HomeStuckSessionsPanel: View {
     let onSelect: (String) -> Void
     @State private var stuck: [StuckSession] = []
     @State private var acting: String?
+    // The last read failed. A failed `stalled --json` used to look identical
+    // to "nothing is stuck" (the panel returned silently and hid itself when
+    // empty); now it says so (truth defect, home audit 2026-11-04).
+    @State private var failedRead = false
 
     struct StuckSession: Decodable, Identifiable, Equatable {
         var id: String { "\(provider)\u{1f}\(profile)\u{1f}\(project)\u{1f}\(sessionID ?? "")" }
@@ -45,7 +49,7 @@ struct HomeStuckSessionsPanel: View {
 
     var body: some View {
         Group {
-            if !stuck.isEmpty {
+            if !stuck.isEmpty || failedRead {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     HStack(spacing: 6) {
                         Image(systemName: "zzz").foregroundStyle(.secondary)
@@ -54,6 +58,11 @@ struct HomeStuckSessionsPanel: View {
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(StatusPalette.warn.opacity(0.20), in: Capsule())
                         Spacer()
+                    }
+                    if failedRead {
+                        HomeFailureLine(source: "stuck sessions",
+                                        staleNote: stuck.isEmpty ? nil : "Showing the last read.",
+                                        onRetry: { Task { await refresh() } })
                     }
                     ForEach(stuck) { s in row(s) }
                 }
@@ -111,7 +120,11 @@ struct HomeStuckSessionsPanel: View {
     private func refresh() async {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["stalled", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
-              let res = try? JSONDecoder().decode(StalledResult.self, from: data) else { return }
+              let res = try? JSONDecoder().decode(StalledResult.self, from: data) else {
+            if !failedRead { failedRead = true }
+            return
+        }
+        if failedRead { failedRead = false }
         if res.stalled != stuck { stuck = res.stalled }   // assign only on change
     }
 

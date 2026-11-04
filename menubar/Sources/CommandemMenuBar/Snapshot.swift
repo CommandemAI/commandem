@@ -2184,6 +2184,7 @@ enum Snapshot {
                          onHealth: {}, onMonitor: {}, onBoard: {},
                          previewRolePayload: RolesSettingsPayload.fixture)
         }
+        renderHomeRedesign(into: dir)
         for (name, count, width) in [
             ("01r-review-counts", Optional(7), CGFloat(760)),
             ("01r-review-counts-narrow", Optional(7), CGFloat(390)),
@@ -8117,6 +8118,11 @@ enum Snapshot {
     private static func shot(_ name: String, into dir: String,
                              size: CGSize,
                              @ViewBuilder _ view: () -> some View) {
+        // Dev knob: render only the cases whose name starts with this prefix
+        // (COMMANDEM_SNAPSHOT_ONLY=home-redesign), skipping the rest before any
+        // window or settle time is paid.
+        if let only = ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"],
+           !only.isEmpty, !name.hasPrefix(only) { return }
         let root = view()
             .frame(width: size.width, height: size.height)
             .background(Color(nsColor: .windowBackgroundColor))
@@ -8265,6 +8271,8 @@ struct ReviewQueueSnapshotFixture: View {
     // "Loading role bindings...") behavior unchanged for callers that don't
     // set it.
     var previewRolePayload: RolesSettingsPayload? = nil
+    // The redesigned Home collapses Start work; tests of the inlet open it.
+    var startWorkOpen = false
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -8278,7 +8286,8 @@ struct ReviewQueueSnapshotFixture: View {
             OverviewView(model: model, chatRegistry: ChatRegistry.shared,
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
                          onHealth: {}, onMonitor: {}, onBoard: {},
-                         previewRolePayload: previewRolePayload)
+                         previewRolePayload: previewRolePayload,
+                         previewStartWorkOpen: startWorkOpen)
         }
     }
 }
@@ -8311,6 +8320,188 @@ private struct WebsiteShowcaseHome: View {
                 onHealth: {}, onMonitor: {}, onBoard: {},
                 previewRolePayload: RolesSettingsPayload.fixture,
                 previewFleetFixture: fleet, previewLiveSessionCount: 0)
+        }
+    }
+}
+
+
+// MARK: - All-projects Home redesign cases (Mission m-3e8cf49c, phase 1)
+//
+// A bad day, a quiet day and a failed-source day, each dark and light, on a
+// realistic 56-project registry (the real one is 56; the earlier fixtures had
+// two). Every value is synthetic. The same cases are rendered by
+// HomeAllProjectsTests so the PNGs can be looked at from a test run.
+extension Snapshot {
+    struct HomeRedesignCase {
+        let name: String
+        let size: CGSize
+        let make: () -> AnyView
+    }
+
+    static let homeScaleNames: [String] = {
+        let prefixes = ["Atlas", "Beacon", "Cardem", "Claimem", "Dataflow", "Ember", "Harbor",
+                        "Huntem", "Ledger", "Mids", "Pathem", "Quill", "Relay", "Signal"]
+        let suffixes = ["", "-api", "-web", "-docs"]
+        return prefixes.flatMap { p in suffixes.map { p + $0 } }
+    }()
+
+    /// 56 registered projects; `attention` names get the attention bucket with
+    /// their own suggested action, `active` names the active bucket.
+    static func homeScaleModel(attention: [(name: String, suggest: String)],
+                               active: [String]) -> CommandemModel {
+        let colors = ["#4f9fd6", "#9a6fd6", "#3fae9c", "#e08a3c", "#c67ea0"]
+        var rows: [[String: Any]] = []
+        for (i, name) in homeScaleNames.enumerated() {
+            var row: [String: Any] = [
+                "name": name, "working_dir": "/Users/dev/" + name.lowercased(),
+                "is_periodic": false, "bucket": "quiet",
+                "icon_color": colors[i % colors.count],
+                "monogram": String(name.prefix(2)).uppercased(),
+            ]
+            if let rank = attention.firstIndex(where: { $0.name == name }) {
+                row["bucket"] = "attention"
+                row["suggest"] = attention[rank].suggest
+                row["urgency"] = 60 - rank
+            } else if active.contains(name) {
+                row["bucket"] = "active"
+            }
+            rows.append(row)
+        }
+        // The same hermetic construction reviewQueueFixtureModel uses: no real
+        // preferences or manifest mirror are touched.
+        let model = CommandemModel(
+            notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
+            synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        let stream = CommandemStream(model: model)
+        let event: [String: Any] = ["event": "snapshot", "projects": rows, "review_total": 0]
+        stream.handle(line: try! JSONSerialization.data(withJSONObject: event))
+        model.streamConnected = true
+        model.lastUpdated = Date(timeIntervalSince1970: 1_747_400_000)
+        model.commandemPath = nil
+        return model
+    }
+
+    static func homeBadDayWire() -> [NextItemWire] {
+        [
+            NextItemWire(id: "approval:Pathem:ap-1", source: "inbox", kind: "approval", project: "Pathem",
+                         urgency: 100, reason: "waiting on your approval: git push origin main (12m)",
+                         age: "12m", ref: "ap-1"),
+            NextItemWire(id: "plan:Cardem:run-7", source: "inbox", kind: "plan", project: "Cardem",
+                         urgency: 70, reason: "plan waiting for your approval: refresh the patch parser (40m)",
+                         age: "40m", ref: "run-7"),
+            NextItemWire(id: "run:Relay-api:run-3", source: "inbox", kind: "run", project: "Relay-api",
+                         urgency: 50, reason: "run failed: bump the HTTP client (2h)", age: "2h", ref: "run-3"),
+            NextItemWire(id: "stalled:Huntem:codex:s-9", source: "stalled", kind: "stalled", project: "Huntem",
+                         urgency: 90, reason: "quiet mid-task: you spoke last and the agent went silent (idle 5h)",
+                         reason_kind: "agent_silent", age: "5h", ref: "s-9"),
+            NextItemWire(id: "stalled:Mids-api:claude:s-4", source: "stalled", kind: "stalled", project: "Mids-api",
+                         urgency: 85, reason: "stopped mid-job: the agent finished a step and nothing moved (idle 1h 22m)",
+                         reason_kind: "stopped_mid_job", age: "1h 22m", ref: "s-4"),
+            NextItemWire(id: "review:Quill-web:41", source: "inbox", kind: "review", project: "Quill-web",
+                         urgency: 60, reason: "PR waiting for your review: tighten the form validation (3h)",
+                         age: "3h", ref: "41", url: "https://example.test/pr/41"),
+        ]
+    }
+
+    private static func homeRun(_ id: String, _ project: String, _ task: String, _ phase: String,
+                                model: String, live: String?) -> AgentRunJSON {
+        AgentRunJSON(run_id: id, project: project, task: task, phase: phase, model: model,
+                     out_tokens: phase == "queued" ? nil : 1840,
+                     started_at: phase == "queued" ? nil
+                         : ISO8601DateFormatter().string(from: Date().addingTimeInterval(-754)),
+                     live: live)
+    }
+
+    static func homeRedesignCases() -> [HomeRedesignCase] {
+        func overview(_ model: CommandemModel, _ fleet: HomeFleetFixture, _ source: NeedsYouSource,
+                      live: Int, startOpen: Bool = false, dark: Bool) -> AnyView {
+            AnyView(
+                OverviewView(model: model, chatRegistry: ChatRegistry.shared,
+                             onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
+                             onHealth: {}, onMonitor: {}, onBoard: {},
+                             previewRolePayload: RolesSettingsPayload.fixture,
+                             previewFleetFixture: fleet, previewLiveSessionCount: live,
+                             previewNeedsYou: source, previewStartWorkOpen: startOpen)
+                    .preferredColorScheme(dark ? .dark : .light))
+        }
+
+        // BAD DAY: an approval, a plan, a failed run, two stalled sessions, a
+        // PR and two failing checks; two runs working; quota tight; drift.
+        let badModel = homeScaleModel(
+            attention: [("Claimem", "investigate failing check: container"),
+                        ("Dataflow-api", "investigate failing check: go_test"),
+                        ("Pathem", "a tool approval is waiting")],
+            active: ["Atlas", "Ember"])
+        badModel.pendingApprovals = [ApprovalItem(id: "ap-1", project: "Pathem", tool: "Bash",
+                                                  preview: "git push origin main")]
+        var bad = HomeFleetFixture()
+        bad.runs = [
+            homeRun("r1", "Atlas", "tighten command argument handling", "executing",
+                    model: "claude", live: "editing cmd/parse.go"),
+            homeRun("r2", "Ember", "add export format tests", "executing", model: "codex",
+                    live: "running focused tests"),
+            homeRun("r3", "Harbor", "document the setup steps", "queued", model: "claude", live: nil),
+        ]
+        bad.usage = [FleetUsageRow(provider: "claude", account: "default", kind: "subscription",
+                                   window: "5h", evidence: "reported", used_pct: 91, freshness: 60,
+                                   source: "Fixture"),
+                     FleetUsageRow(provider: "codex", account: "default", kind: "subscription",
+                                   window: "5h", evidence: "reported", used_pct: 23, freshness: 60,
+                                   source: "Fixture")]
+        bad.monitors = MonitorsWidgetData(checks: [
+            MonitorsWidgetRow(project: "Relay-api", url: "https://relay.example.test/health",
+                              status: "down", latency_ms: 0)], deploys: [])
+        bad.due = HomeDueSummary(soonCount: 3, overdueCount: 1,
+                                 next: .init(project: "Pathem", title: "Launch checklist",
+                                             when: "2 days overdue", days: -2))
+        let badSource = NeedsYouSource.ok(homeBadDayWire())
+
+        // QUIET DAY: nothing waiting, nothing running, no abnormal source.
+        let quietModel = homeScaleModel(attention: [], active: [])
+        var quiet = HomeFleetFixture()
+        quiet.runs = []; quiet.approvals = []; quiet.inbox = []; quiet.stalled = []
+        quiet.reminders = []; quiet.messages = []
+        quiet.repos = ReposWidgetEnvelope(repos: [], summary: ReposWidgetSummary(
+            total: 56, git: 52, dirty: 51, ahead: 9, behind: 0, extra_branches: 52))
+        quiet.machine = MachineWidgetData(
+            pressure: MachineWidgetPressure(load_per_core: 0.2, mem_used_pct: 48, saturated: false, top: []),
+            clis: [MachineWidgetRow(name: "claude", installed: "2.1", latest: "2.1", behind: false, status: "ok")])
+        quiet.usage = [FleetUsageRow(provider: "claude", account: "default", kind: "subscription",
+                                     window: "5h", evidence: "reported", used_pct: 11, freshness: 60,
+                                     source: "Fixture")]
+        quiet.due = HomeDueSummary(soonCount: 0, overdueCount: 0,
+                                   next: .init(project: "Pathem", title: "Launch checklist",
+                                               when: "in 8 days", days: 8))
+
+        // FAILED SOURCES: the Needs you read failed (last good rows kept and
+        // marked), and the queue, quota, git and machine reads failed too.
+        let failModel = homeScaleModel(attention: [("Claimem", "investigate failing check: container")],
+                                       active: [])
+        var fail = HomeFleetFixture()
+        fail.runs = []; fail.approvals = []
+        fail.failedSources = ["queue", "usage", "repos", "machine", "monitors"]
+        let failSource = NeedsYouSource.failed(
+            last: Array(homeBadDayWire().prefix(2)), lastAt: Date(timeIntervalSince1970: 1_747_396_000),
+            message: "the command failed")
+
+        var out: [HomeRedesignCase] = []
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            out.append(HomeRedesignCase(name: "home-redesign-bad-\(tag)", size: CGSize(width: 860, height: 1180)) {
+                overview(badModel, bad, badSource, live: 2, dark: dark) })
+            out.append(HomeRedesignCase(name: "home-redesign-quiet-\(tag)", size: CGSize(width: 860, height: 760)) {
+                overview(quietModel, quiet, .ok([]), live: 0, dark: dark) })
+            out.append(HomeRedesignCase(name: "home-redesign-failed-\(tag)", size: CGSize(width: 860, height: 900)) {
+                overview(failModel, fail, failSource, live: 0, dark: dark) })
+        }
+        out.append(HomeRedesignCase(name: "home-redesign-startwork-dark", size: CGSize(width: 860, height: 1180)) {
+            overview(badModel, bad, badSource, live: 2, startOpen: true, dark: true) })
+        return out
+    }
+
+    static func renderHomeRedesign(into dir: String) {
+        for c in homeRedesignCases() {
+            shot(c.name, into: dir, size: c.size) { c.make() }
         }
     }
 }

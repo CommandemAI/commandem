@@ -11,6 +11,9 @@ struct HomeRemindersPanel: View {
     let model: CommandemModel
     @State private var reminders: [PReminder] = []
     @State private var disabling: String?
+    // The last read failed: shown, never silently equal to "no reminders"
+    // (truth defect, home audit 2026-11-04).
+    @State private var failedRead = false
 
     struct PReminder: Decodable, Identifiable, Equatable {
         let id: String
@@ -24,7 +27,7 @@ struct HomeRemindersPanel: View {
 
     var body: some View {
         Group {
-            if !reminders.isEmpty {
+            if !reminders.isEmpty || failedRead {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     HStack(spacing: 6) {
                         Image(systemName: "bell").foregroundStyle(.secondary)
@@ -33,6 +36,11 @@ struct HomeRemindersPanel: View {
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.15), in: Capsule())
                         Spacer()
+                    }
+                    if failedRead {
+                        HomeFailureLine(source: "reminders",
+                                        staleNote: reminders.isEmpty ? nil : "Showing the last read.",
+                                        onRetry: { Task { await refresh() } })
                     }
                     ForEach(reminders) { r in row(r) }
                 }
@@ -78,7 +86,11 @@ struct HomeRemindersPanel: View {
     private func refresh() async {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["reminders", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
-              let res = try? JSONDecoder().decode(RemindersResult.self, from: data) else { return }
+              let res = try? JSONDecoder().decode(RemindersResult.self, from: data) else {
+            if !failedRead { failedRead = true }
+            return
+        }
+        if failedRead { failedRead = false }
         if res.reminders != reminders { reminders = res.reminders }   // assign only on change
     }
 

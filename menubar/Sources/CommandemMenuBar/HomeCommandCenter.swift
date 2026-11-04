@@ -18,6 +18,10 @@ struct HomeCommandBar: View {
     // Injected fixture for the snapshot harness: skips CommandCenterRoleCaption's
     // async reload (see its own doc comment). Nil preserves production behavior.
     var previewRolePayload: RolesSettingsPayload? = nil
+    // Embedded in the Home "Start work" card: no header, tint or border of its
+    // own (the card supplies the chrome, and blue stops being a container
+    // colour).
+    var embedded = false
 
     // MOAT-FIRST order (review C3): the fleet rungs lead -- broadcast a goal
     // (conduct, the tailored decompose), run a command, queue a plan-only
@@ -123,7 +127,7 @@ struct HomeCommandBar: View {
     var body: some View {
         let _ = RenderWatch.tick("HomeCommandBar")
         VStack(alignment: .leading, spacing: dim(Space.sm)) {
-            HStack(spacing: 6) {
+            if !embedded { HStack(spacing: 6) {
                 Image(systemName: "wave.3.forward").foregroundStyle(StatusPalette.info)
                 // "Dispatch" (design-531 product vocabulary: "Starting or
                 // routing work"). Was "Command inlet", a name that describes
@@ -133,7 +137,7 @@ struct HomeCommandBar: View {
                 // instead of two different sizes.
                 Text("Dispatch").font(.subheadline.weight(.semibold))
                 Spacer()
-            }
+            } }
             HomeInletModePicker(selection: $mode)
 
             // ONE compact, labeled row for "who this runs on and how many
@@ -205,14 +209,14 @@ struct HomeCommandBar: View {
             // selection it doesn't show.
             if !availableScopes.contains(scope) { scope = availableScopes.first ?? .group }
         }
-        .padding(dim(Space.md))
-        .background(StatusPalette.info.opacity(0.06),
+        .padding(embedded ? 0 : dim(Space.md))
+        .background(StatusPalette.info.opacity(embedded ? 0 : 0.06),
                     in: RoundedRectangle(cornerRadius: Radius.md))
         // The 6% fill nearly vanishes in light mode, leaving the pickers weakly
         // defined against the window. A tinted edge stroke restores the inlet's
         // boundary and the controls' contrast in both appearances.
         .overlay(RoundedRectangle(cornerRadius: Radius.md)
-            .strokeBorder(StatusPalette.info.opacity(0.28), lineWidth: 1))
+            .strokeBorder(StatusPalette.info.opacity(embedded ? 0 : 0.28), lineWidth: embedded ? 0 : 1))
         .confirmationDialog("Dispatch \(plan.count) fleet worker(s)?",
                             isPresented: $confirmDispatch, titleVisibility: .visible) {
             Button("Dispatch fleet (\(plan.count))", role: .destructive) {
@@ -721,6 +725,11 @@ struct HomeFleetFixture {
     // Recent cross-project lessons for the harness (the memory section is
     // otherwise invisible off-screen -- it needs a populated memory store).
     var lessons: [RecentLesson] = []
+    // Redesign fixtures: a roadmap due summary, and the sources whose read
+    // should render as FAILED (queue, usage, repos, machine, ...). Empty / nil
+    // for every pre-existing caller.
+    var due: HomeDueSummary? = nil
+    var failedSources: Set<String> = []
 }
 
 // The standing guardrail posture shown in the Fleet header: active persona,
@@ -887,7 +896,13 @@ struct HomeFleetFeed: View {
     @State private var spendRows: SpendWidgetEnvelope? = nil
     @State private var stalledRows: [StalledWidgetRow]? = nil
     @State private var usageRows: [FleetUsageRow]? = nil
-    @State private var git: ReposSummary? = nil
+    // Sources whose LAST read failed (queue, usage, repos, machine, monitors,
+    // reminders, board, receipts, due). A failed read must look different from
+    // "nothing": the vitals line and chips read this set, and the widgets
+    // already render a nil read as "unavailable". Assigned only on change.
+    @State private var failed: Set<String> = []
+    // Real roadmap due dates, summarised (nil until the first read lands).
+    @State private var due: HomeDueSummary? = nil
     // Fleet-wide message board (recent notes flowing between projects). Refreshed
     // on open + on the slow tick (board changes rarely -- no per-tick spawn).
     @State private var boardMessages: [CommandemBoard.Message] = []
@@ -913,6 +928,25 @@ struct HomeFleetFeed: View {
     @State private var fixtureApprovals: [ApprovalEntryJSON]? = nil
 
     var fixture: HomeFleetFixture? = nil
+
+    // The all-projects Home composes this feed with siblings it does not own.
+    // `tally` is the Needs you count (so the Waiting vital is the same number
+    // the list shows); `startWork` is the collapsed dispatch line, placed
+    // under the vitals; `onSummary` reports running/quota/due upward so the
+    // header and the empty state share one source. All default to nothing, so
+    // every other call site (snapshots, the website fixture) is unchanged.
+    var tally: NeedsYouTally? = nil
+    var startWork: AnyView? = nil
+    var onSummary: ((HomeFeedSummary) -> Void)? = nil
+    var onReviewQueue: () -> Void = {}
+    var onUsage: () -> Void = {}
+
+    private var summary: HomeFeedSummary {
+        HomeFeedSummary(running: running.count, queued: queued.count, runsLoaded: loaded,
+                        runsStale: failed.contains("queue"),
+                        quota: HomeQuotaState.from(rows: usageRows, loaded: failed.contains("usage")),
+                        due: due)
+    }
 
     private var running: [AgentRunJSON] { runs.filter { $0.isInFlight } }
     private var queued: [AgentRunJSON] { runs.filter { $0.isPending } }
@@ -951,7 +985,7 @@ struct HomeFleetFeed: View {
     // The widget REGISTRY (HomeWidget.swift) owns the ids; the layout pref
     // "commandem.homeWidgets" (mirrored by the home_widgets setting) owns
     // order/visibility/size, migrated once from the legacy homeOrder +
-    // homeHidden prefs. atAGlance is deliberately NOT a widget: an empty
+    // homeHidden prefs. The vitals line is deliberately NOT a widget: an empty
     // command center reads as broken.
     static let sectionIDs = HomeWidgetRegistry.all.map(\.id)
     @AppStorage("commandem.homeWidgets") private var homeWidgetsRaw = ""
@@ -980,7 +1014,27 @@ struct HomeFleetFeed: View {
     // `applyPendingHomeWidgetMigrations` below, not a per-render computed
     // property).
     private var layout: HomeLayout {
-        storedLayout.migratingDefaultVisibility(fromStoredVersion: homeWidgetsMigrationVersion).layout
+        // An unsaved layout is a fresh install: it takes the registry defaults
+        // as they are (everything opt-in) and is stamped current when it is
+        // first persisted, so no historical migration can switch a widget on.
+        if homeWidgetsRaw.isEmpty { return storedLayout }
+        return storedLayout.migratingDefaultVisibility(fromStoredVersion: homeWidgetsMigrationVersion).layout
+    }
+
+    /// A polled source is read when its widget is mounted OR a default Home
+    /// element needs it (the chips, hygiene line, quota vital and Waiting
+    /// vital read repos, reminders, machine, monitors, board and usage).
+    static let alwaysPolled: Set<String> = ["repos", "reminders", "machine", "monitors", "messages", "usage"]
+    private func wants(_ id: String) -> Bool {
+        Self.alwaysPolled.contains(id) || layout.mounted().contains(where: { $0.id == id })
+    }
+
+    private func markFailed(_ key: String, _ isFailed: Bool) {
+        // No resolved binary yet (app start, snapshot fixtures) is "not read",
+        // not "failed".
+        guard model.commandemPath != nil else { return }
+        if isFailed { if !failed.contains(key) { failed.insert(key) } }
+        else if failed.contains(key) { failed.remove(key) }
     }
 
     private func updateLayout(_ edit: (inout HomeLayout) -> Void) {
@@ -997,6 +1051,7 @@ struct HomeFleetFeed: View {
     /// never reconsidered by a later launch.
     private func applyPendingHomeWidgetMigrations() {
         guard homeWidgetsMigrationVersion < HomeLayout.currentMigrationVersion else { return }
+        guard !homeWidgetsRaw.isEmpty else { return }
         let (migrated, version) = storedLayout.migratingDefaultVisibility(fromStoredVersion: homeWidgetsMigrationVersion)
         homeWidgetsRaw = migrated.encoded
         homeWidgetsMigrationVersion = version
@@ -1047,6 +1102,8 @@ struct HomeFleetFeed: View {
     // and the visible "Customize" affordance (C5). One source so the two entry
     // points can never drift.
     @ViewBuilder private var homeCustomizeMenu: some View {
+        Button(editingLayout ? "Done editing layout" : "Edit layout") { editingLayout.toggle() }
+        Divider()
         ForEach(HomeWidgetRegistry.all) { widget in
             Menu(widget.title) {
                 Button { updateLayout { $0.toggle(widget.id) } } label: {
@@ -1134,60 +1191,86 @@ struct HomeFleetFeed: View {
             model.navigate(to: proj)
             ChatRegistry.shared.viewState(for: proj).tab = .chat
         }, fixture: fixture == nil ? nil : fixture!.flow)
-        case "branches": if !reviewRows.isEmpty { branchesSection }
+        case "branches": if !reviewRows.isEmpty || failed.contains("receipts") { branchesSection }
+        // The pieces the redesign took off the default page, kept as opt-in
+        // widgets (see HomeWidgetRegistry for where each one went).
+        case "reviewqueue": ReviewQueueSummary(count: model.reviewTotal, onOpen: onReviewQueue).equatable()
+        case "buckets": HomeBucketTiles(model: model, onSelect: onSelect ?? { model.navigate(to: $0) })
+        case "usageblock": HomeUsageBlock(model: model, onUsage: onUsage)
+        case "connectphone": HomeConnectPhoneButton(model: model)
         default: EmptyView()
         }
     }
 
+    // Customize controls: the old "Edit layout" toggle and slider menu, now at
+    // the end of the vitals line.
+    private var layoutControls: some View {
+        HStack(spacing: Space.sm) {
+            Toggle("Edit layout", isOn: $editingLayout).toggleStyle(.button).controlSize(.small)
+            // A VISIBLE customize entry point (C5): the show/hide/reorder was
+            // reachable only by right-click, which no affordance advertised.
+            Menu {
+                homeCustomizeMenu
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Customize Home: show, hide, or reorder its sections")
+            .accessibilityLabel("Customize Home layout")
+        }
+    }
+
+    private func openFromHome(_ command: String) { model.pendingWindowCommand = command }
+
     var body: some View {
         let _ = RenderWatch.tick("HomeFleetFeed")
         VStack(alignment: .leading, spacing: dim(Space.md)) {
-            atAGlance          // always visible -> reads as a command center even when idle
             // Remote-node attention (S4): failed / awaiting-approval runs on a
             // `commandem fleet` node, folded into the SAME home the local runtime
-            // uses. Above the columns so cross-surface attention leads; empty
+            // uses. Above everything so cross-surface attention leads; empty
             // (and free) in the common no-nodes case.
             let nodes = fixture?.fleetNodes ?? model.fleetAttention
             if !nodes.isEmpty {
                 HomeFleetNodesSection(items: nodes, commandemPath: model.commandemPath,
                                       onFlash: { model.flash($0) })
             }
-            // COLUMNS, not full-width rows (owner: "so much wasted space with
-            // those rows extending across the whole pane").
-            //
-            // Every home section was a full-width row, so on a wide window a
-            // two-word status like "1 running" sat alone in 1200pt with its
-            // action stranded at the far right -- the eye travels the whole
-            // pane to pair a label with its button, and the fold arrives much
-            // sooner than it needs to. A measured masonry layout flows them
-            // into two independent columns and collapses to one when narrow.
-            //
-            // A custom Layout rather than GeometryReader keeps the width
-            // decision inside one layout pass (the detail pane's split has
-            // already demonstrated GeometryReader recursion). Unlike
-            // LazyVGrid, it does not give a short cell the height of the tall
-            // cell beside it: each next section goes below the currently
-            // shorter column, using measured heights rather than row-count
-            // guesses. There are at most nine widget children, so laziness
-            // would add machinery without bounding meaningful work.
-            //
-            // WIDGETS (phase 490): the children are the layout's VISIBLE
-            // widgets in order (HomeLayout.mounted); a hidden widget is not
-            // mounted, so it loads no data. A `wide` widget spans both
-            // columns (HomeWidgetWideKey); `compact` drops the min height.
-            // The edit-layout List is the sidebar exception: per-row identity
-            // IS the affordance for drag-to-reorder, and it is nine rows.
+            // WORKING NOW: fleet runs and busy chats as one section, hidden
+            // when nothing is working.
+            HomeWorkingNowCard(model: model, running: running, queuedCount: queued.count,
+                               onOpenProject: onSelect.map { sel in { openInChat($0, sel) } },
+                               onKill: { r in Task { await kill(r) } },
+                               onStopAll: { Task { await killAll() } })
+            // VITALS: one calm line. Waiting, Running and Quota always; Queued
+            // and Due soon only when nonzero. Replaces the four bucket tiles
+            // and the second glance bar.
+            HomeVitalsLine(vitals: HomeVitals.build(tally: tally, summary: summary),
+                           onOpen: openFromHome, trailing: AnyView(layoutControls))
+            // START WORK: collapsed dispatch line (the caller's slot).
+            if let startWork { startWork }
+            // CHIPS: only when something is abnormal or a source failed.
+            HomeChipsRow(chips: HomeChips.build(
+                machine: machineRows, monitors: monitorsRows,
+                boardUnread: boardMessages.filter { !$0.read }.count,
+                reminders: remindersRows, git: reposRows?.summary, failed: failed),
+                onOpen: openFromHome)
+            HomeHygieneLine(summary: reposRows?.summary, failed: failed.contains("repos"),
+                            onOpen: { openFromHome("gitRollup") })
+                .equatable()
+            // OPT-IN WIDGETS (everything the redesign moved off the default
+            // page). The masonry columns collapse to nothing when none are on.
             if editingLayout || fixtureEditLayout {
                 layoutEditor
-            } else {
+            } else if !layout.mounted().isEmpty {
                 BalancedHomeColumns(minimumColumnWidth: 420, maximumColumnWidth: 700,
                                     spacing: dim(Space.md)) {
                     ForEach(layout.mounted()) { item in
                         // No min height: an EMPTY section must keep collapsing
-                        // to zero so the masonry skips it (a 120pt floor left
-                        // three blank blocks in the fleet column, snapshot
-                        // 32-home-fleet, 2026-09-18). compact = small controls
-                        // and tighter type; wide = spans both columns.
+                        // to zero so the masonry skips it. compact = small
+                        // controls and tighter type; wide = spans both columns.
                         homeSection(item.id)
                             .controlSize(item.size == .compact ? .small : .regular)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1196,10 +1279,7 @@ struct HomeFleetFeed: View {
                 }
             }
         }
-        // Fill the pane. Without this the whole feed sizes to its IDEAL width
-        // and the grid never sees how much room it actually has, so it renders
-        // one column no matter how wide the window is -- which is exactly the
-        // "rows across the whole pane" complaint from the other direction.
+        // Fill the pane. Without this the whole feed sizes to its IDEAL width.
         .frame(maxWidth: .infinity, alignment: .leading)
         // Keyboard approvals (review S3): cmd-shift-A focuses the newest
         // pending card; cmd-return allows / cmd-delete denies the focused
@@ -1207,31 +1287,34 @@ struct HomeFleetFeed: View {
         // they exist only while approvals are pending.
         .background(approvalShortcuts)
         // Right-click anywhere on Home to customize it, like the tab strip.
-        // The SAME items back the visible "Customize" affordance in the
-        // at-a-glance bar (C5) -- right-click was the only entry point, and an
-        // invisible affordance is not one.
         .contextMenu { homeCustomizeMenu }
-        // Cap the content width so an ultra-wide window doesn't stretch the
-        // columns edge to edge (C5): the grid still fills up to the cap and
-        // flows two-plus columns above ~1000pt, but past the cap it left-aligns
-        // instead of sprawling into unreadably wide cards.
         .frame(maxWidth: Self.homeContentMaxWidth, alignment: .leading)
+        .onChange(of: summary, initial: true) { _, s in onSummary?(s) }
         .task(id: layout.mounted().map(\.id)) {
-            if homeWidgetsRaw.isEmpty { homeWidgetsRaw = layout.encoded }
+            if homeWidgetsRaw.isEmpty {
+                homeWidgetsRaw = layout.encoded
+                homeWidgetsMigrationVersion = HomeLayout.currentMigrationVersion
+            }
             applyPendingHomeWidgetMigrations()
             if let f = fixture {
-                runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
+                runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts
                 posture = f.posture; lessons = f.lessons; usageRows = f.usage
                 boardMessages = f.messages
                 inboxRows = f.inbox; nextActionRows = f.nextaction; stalledRows = f.stalled
                 reposRows = f.repos; remindersRows = f.reminders; machineRows = f.machine
                 monitorsRows = f.monitors; spendRows = f.spend
+                due = f.due; failed = f.failedSources
+                // A failed source has no rows (a real failed read assigns nil).
+                if failed.contains("usage") { usageRows = nil }
+                if failed.contains("repos") { reposRows = nil }
+                if failed.contains("machine") { machineRows = nil }
+                if failed.contains("monitors") { monitorsRows = nil }
                 loaded = true; return
             }
-            await refreshGit() // expensive (git across every repo): once on open
             await refreshUsage()
+            await refreshDue()
             await refreshNextAction()
-            await refreshWaveTwoSlow(slowTick: 0)
+            await refreshWaveTwoSlow(slowTick: 0) // includes `repos --json`, the one git read
             await refreshReceipts() // once on open; then only on the slow tick
             if layout.mounted().contains(where: { $0.id == "fleet" }) { await refreshPosture() }
             await refreshBoard() // cheap; on open + the slow tick
@@ -1247,7 +1330,7 @@ struct HomeFleetFeed: View {
                 // exception, so this alone cuts the queue poll ~75% at idle. The
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
-                if tick % 4 == 0 { await refreshUsage(); await refreshNextAction(); await refreshStalled(); await refreshReceipts(); await refreshBoard(); await refreshLessons(); await refreshWaveTwoSlow(slowTick: tick / 4) }
+                if tick % 4 == 0 { await refreshUsage(); await refreshDue(); await refreshNextAction(); await refreshStalled(); await refreshReceipts(); await refreshBoard(); await refreshLessons(); await refreshWaveTwoSlow(slowTick: tick / 4) }
                 // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
                 // with multiple agents" case), a live poll every 5s just steals
                 // cores from the agents AND each spawn is slow under load. Back
@@ -1269,72 +1352,6 @@ struct HomeFleetFeed: View {
     }
 
     // MARK: sections
-
-    // One color rule (review C2): zero = .secondary everywhere; a nonzero
-    // actionable count colors by URGENCY -- "to review" is info (work waiting
-    // on you), never the good-green of "nothing to do". The duplicate dirty
-    // tile is gone: the Git section an inch below is its home, and the same
-    // number twice in one screen read as a bug. Every tile NAVIGATES to its
-    // full surface (review C4: plain-VStack tiles were dead ends).
-    private var atAGlance: some View {
-        HStack(spacing: Space.md) {
-            glance("\(running.count)", "running",
-                   running.isEmpty ? .secondary : StatusPalette.info) {
-                model.pendingWindowCommand = "runMonitor"
-            }
-            glance("\(queued.count)", "queued",
-                   queued.isEmpty ? .secondary : StatusPalette.info) {
-                model.pendingWindowCommand = "runMonitor"
-            }
-            glance("\(approvals.count)", "approvals",
-                   approvals.isEmpty ? .secondary : StatusPalette.warn) {
-                model.pendingWindowCommand = "approvals"
-            }
-            glance("\(reviewRows.count)", "to review",
-                   reviewRows.isEmpty ? .secondary : StatusPalette.info) {
-                model.pendingWindowCommand = "reviewMerge"
-            }
-            // Git rolls INTO the at-a-glance bar (home overhaul #282/#283/#284):
-            // it was a whole separate low-density SECTION while the bar had ~70%
-            // dead space. Folding the four git tiles here fills the bar with
-            // signal AND removes an entire sparse section -- one dense summary.
-            if let g = git {
-                Divider().frame(height: 26)
-                glance("\(g.dirty)", "dirty", g.dirty > 0 ? StatusPalette.warn : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                glance("\(g.ahead)", "ahead", g.ahead > 0 ? StatusPalette.info : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                glance("\(g.behind)", "behind", g.behind > 0 ? StatusPalette.bad : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-                glance("\(g.extra_branches)", "extra br", g.extra_branches > 0 ? StatusPalette.info : .secondary) {
-                    model.pendingWindowCommand = "gitRollup"
-                }
-            }
-            Spacer(minLength: 8)
-            if let g = git {
-                Text("\(g.git)/\(g.total) repos")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
-            Toggle("Edit layout", isOn: $editingLayout).toggleStyle(.button)
-            // A VISIBLE customize entry point (C5): the show/hide/reorder was
-            // reachable only by right-click, which no affordance advertised.
-            Menu {
-                homeCustomizeMenu
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Customize Home: show, hide, or reorder its sections")
-            .accessibilityLabel("Customize Home layout")
-        }
-    }
 
     /// Queued rows shown before the fold. Running rows are NEVER capped -- a
     /// live run is exactly what the command center exists to surface, and
@@ -1549,6 +1566,10 @@ struct HomeFleetFeed: View {
                 Text("\(reviewRows.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
+            if failed.contains("receipts") {
+                HomeFailureLine(source: "run receipts",
+                                staleNote: reviewRows.isEmpty ? nil : "Showing the last read.")
+            }
             // Rows are ACTIONS, not pixels (review C4: a row saying an agent
             // spent $0.42 producing a branch is the payoff moment -- it must
             // open the Review & Merge cockpit ON that branch). Card fill
@@ -1591,27 +1612,10 @@ struct HomeFleetFeed: View {
     }
 
 
-    // A glance tile is a NAVIGATION, not a label (review C4): tapping the
-    // number opens the surface that explains it.
-    private func glance(_ value: String, _ label: String, _ color: Color,
-                        _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            VStack(spacing: 0) {
-                Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
-                Text(label).font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(minWidth: 54)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label): \(value)")
-        .accessibilityHint("Tap to open")
-    }
-
     // MARK: data
 
     private func pollFast() async {
+        guard model.commandemPath != nil else { return }
         // Only the queue is polled now; approvals come from the stream.
         // `queue --json` is an OBJECT envelope ({"runs":[...]}) since 18b8049a;
         // decodeRuns tolerates that AND a bare array (the pre-envelope shape a
@@ -1619,7 +1623,10 @@ struct HomeFleetFeed: View {
         // gone silently empty).
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["queue", "--json"])
         let nr = ProgressWatch.decodeRuns(r.output)
+        // A failed read keeps the last runs but is MARKED (the vitals line says
+        // "stale"), instead of presenting a pre-failure count as current.
         if let nr, nr != runs { runs = nr }
+        markFailed("queue", nr == nil)
         // Prune optimistic-dismiss ids the stream has already dropped, so the
         // set can't grow unbounded.
         if !answeredApprovals.isEmpty {
@@ -1663,29 +1670,32 @@ struct HomeFleetFeed: View {
         if SpendWidgetDocument.shouldRefresh(slowTick: slowTick) { await refreshSpend() }
     }
     private func refreshRepos() async {
-        guard !editingLayout, layout.mounted().contains(where: { $0.id == "repos" }) else { return }
+        guard !editingLayout, wants("repos") else { return }
         let next = await fetch(["repos", "--json"], as: ReposWidgetEnvelope.self)
         guard !Task.isCancelled else { return }
+        markFailed("repos", next == nil)
         if next != reposRows { reposRows = next }
     }
     private func refreshReminders() async {
-        guard !editingLayout, layout.mounted().contains(where: { $0.id == "reminders" }) else { return }
+        guard !editingLayout, wants("reminders") else { return }
         let env = await fetch(["reminders", "--json"], as: RemindersWidgetEnvelope.self)
         let next = env.map { RemindersWidgetDocument.ordered($0.reminders ?? []) }
         guard !Task.isCancelled else { return }
+        markFailed("reminders", next == nil)
         if next != remindersRows { remindersRows = next }
     }
     private func refreshMachine() async {
-        guard !editingLayout, layout.mounted().contains(where: { $0.id == "machine" }) else { return }
+        guard !editingLayout, wants("machine") else { return }
         let pressure = await fetch(["pressure", "--json"], as: MachinePressureEnvelope.self)
         guard !Task.isCancelled else { return }
         let clis = await fetch(["clis", "--json"], as: MachineCLIsEnvelope.self)
         let next = MachineWidgetData(pressure: pressure?.pressure, clis: clis.map { $0.clis ?? [] })
         guard !Task.isCancelled else { return }
+        markFailed("machine", pressure == nil && clis == nil)
         if next != machineRows { machineRows = next }
     }
     private func refreshMonitors() async {
-        guard !editingLayout, layout.mounted().contains(where: { $0.id == "monitors" }) else { return }
+        guard !editingLayout, wants("monitors") else { return }
         let checks = await fetch(["monitor", "--json"], as: MonitorsWidgetEnvelope.self)
         guard !Task.isCancelled else { return }
         let projects = await fetch(["projects", "--json"], as: MonitorsProjectsEnvelope.self)
@@ -1700,6 +1710,7 @@ struct HomeFleetFeed: View {
         let next = MonitorsWidgetData(checks: checks.map { $0.results ?? [] }, deploys: deploys,
             unavailableDeploys: unavailable, projectsUnavailable: projects == nil)
         guard !Task.isCancelled else { return }
+        markFailed("monitors", checks == nil)
         if next != monitorsRows { monitorsRows = next }
     }
     private func refreshSpend() async {
@@ -1717,21 +1728,37 @@ struct HomeFleetFeed: View {
         if next != spendRows { spendRows = next }
     }
     private func refreshUsage() async {
-        guard !editingLayout, layout.mounted().contains(where: { $0.id == "usage" }) else { return }
+        guard !editingLayout, wants("usage") else { return }
         let env = await fetch(["usage", "--fleet", "--json"], as: FleetUsageEnvelope.self)
         let next = env?.schema_version == 1 ? env?.rows : nil
+        guard !Task.isCancelled else { return }
+        markFailed("usage", next == nil)
         if next != usageRows { usageRows = next }
     }
     private func refreshReceipts() async {
-        if let nrec = await fetchReceipts(), nrec != receipts { receipts = nrec }
+        // Receipts only feed the opt-in Branches widget now.
+        guard !editingLayout, layout.mounted().contains(where: { $0.id == "branches" }) else { return }
+        let nrec = await fetchReceipts()
+        markFailed("receipts", nrec == nil)
+        if let nrec, nrec != receipts { receipts = nrec }
     }
-    private func refreshGit() async {
-        if let g = await fetchGit(), g != git { git = g }
+    // The roadmap's real due dates, summarised for the Due soon vital and the
+    // quiet-day line. A failed read keeps the last summary and is marked.
+    private func refreshDue() async {
+        guard !editingLayout else { return }
+        let snap = await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: model.commandemPath)
+        guard !Task.isCancelled else { return }
+        markFailed("due", snap == nil)
+        if let snap {
+            let next = HomeDue.summarize(snap.missions)
+            if next != due { due = next }
+        }
     }
     private func refreshBoard() async {
-        guard !editingLayout, layout.mounted().contains(where: { $0.id == "messages" }) else { return }
-        if let msgs = await CommandemBoard.fleet(commandemPath: model.commandemPath),
-           msgs != boardMessages {
+        guard !editingLayout, wants("messages") else { return }
+        let msgs = await CommandemBoard.fleet(commandemPath: model.commandemPath)
+        markFailed("board", msgs == nil)
+        if let msgs, msgs != boardMessages {
             boardMessages = msgs
         }
     }
@@ -1777,12 +1804,6 @@ struct HomeFleetFeed: View {
         guard let d = r.output.data(using: .utf8),
               let v = try? JSONDecoder().decode(ReceiptEnvelope.self, from: d) else { return nil }
         return v.receipts
-    }
-    private func fetchGit() async -> ReposSummary? {
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["repos", "--json"])
-        guard let d = r.output.data(using: .utf8),
-              let v = try? JSONDecoder().decode(ReposEnvelope.self, from: d) else { return nil }
-        return v.summary
     }
     private func kill(_ r: AgentRunJSON) async {
         _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--run", r.run_id])
