@@ -216,6 +216,13 @@ var knownPrefs = []struct {
 		Valid: []string{"approvals", "all"},
 	},
 	{
+		Key: "screenshot_sources",
+		Desc: "which detectors `commandem screenshots` uses: folder+spotlight (default; the configured " +
+			"folder is the fast path, Spotlight catches other folders and renamed files), folder, or spotlight. " +
+			"See docs/screenshot-detection.md.",
+		Valid: []string{"folder+spotlight", "folder", "spotlight"},
+	},
+	{
 		Key: "directive_sync",
 		Desc: "how a changed brief directives source propagates into every project's managed " +
 			"CLAUDE.md/AGENTS.md/GEMINI.md block: ask (default; one confirm-before-apply notification " +
@@ -566,6 +573,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return support.DirectiveSyncOrDefault(prefs.DirectiveSync)
 	case "recall_scope":
 		return support.RecallScopeOrDefault(prefs.RecallScope)
+	case "screenshot_sources":
+		return support.ScreenshotSourcesOrDefault(prefs.ScreenshotSources)
 	case "agent":
 		return prefs.Agent
 	case "agent_format":
@@ -787,6 +796,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Interrupts = value // knownPrefs.Valid gates approvals|all
 	case "directive_sync":
 		prefs.DirectiveSync = value // SavePreferences validates ask|auto|off
+	case "screenshot_sources":
+		prefs.ScreenshotSources = value // knownPrefs.Valid gated it
 	case "recall_scope":
 		prefs.RecallScope = value // knownPrefs.Valid already gated it to fleet|project|project+general
 	case "agent":
@@ -928,6 +939,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Interrupts = ""
 	case "directive_sync":
 		prefs.DirectiveSync = ""
+	case "screenshot_sources":
+		prefs.ScreenshotSources = ""
 	case "recall_scope":
 		prefs.RecallScope = ""
 	case "agent":
