@@ -196,7 +196,7 @@ final class CommandemDiff: ObservableObject {
         // from the generic capture's trim. Stderr is never parsed as a path.
         let utr = await CommandemExec.captureRaw(
             binary: "/usr/bin/git",
-            args: ["status", "--porcelain=v2", "--untracked-files=all", "-z"],
+            args: ["--no-optional-locks", "status", "--porcelain=v2", "--untracked-files=all", "-z"],
             cwd: workingDir)
         if utr.ok, let files = DiffPaneFind.statusFiles(utr.output) {
             untracked = files.filter { $0.status == "?" }.map(\.path)
@@ -220,7 +220,7 @@ final class CommandemDiff: ObservableObject {
     func loadFileList(workingDir: String) async {
         let r = await CommandemExec.captureRaw(
             binary: "/usr/bin/git",
-            args: ["status", "--porcelain=v2", "--untracked-files=normal", "-z"],
+            args: ["--no-optional-locks", "status", "--porcelain=v2", "--untracked-files=normal", "-z"],
             cwd: workingDir)
         guard r.ok, let files = DiffPaneFind.statusFiles(r.output) else {
             changedFiles = []
@@ -392,7 +392,9 @@ final class CommandemDiff: ObservableObject {
     }
 
     private func runDiff(workingDir: String, staged: Bool) async -> String {
-        var args = ["diff", "--no-color"]
+        // Read-only poll: --no-optional-locks keeps git from rewriting the index
+        // (index.lock) under the agent's own commits.
+        var args = ["--no-optional-locks", "diff", "--no-color"]
         if staged { args.append("--staged") }
         let r = await CommandemExec.captureRaw(
             binary: "/usr/bin/git", args: args, cwd: workingDir)

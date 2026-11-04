@@ -107,12 +107,12 @@ func (s *webServer) handleProjectDiff(w http.ResponseWriter, r *http.Request) {
 // TWO entries (same Path, opposite Staged), matching git's own model.
 func gitUncommittedFiles(dir string) ([]contract.ProjectDiffFile, error) {
 	var files []contract.ProjectDiffFile
-	unstaged, err := runGit(dir, "diff")
+	unstaged, err := runGitRO(dir, "diff")
 	if err != nil {
 		return nil, fmt.Errorf("git diff: %w", err)
 	}
 	files = append(files, splitDiffFiles(unstaged, false)...)
-	staged, err := runGit(dir, "diff", "--cached")
+	staged, err := runGitRO(dir, "diff", "--cached")
 	if err != nil {
 		return nil, fmt.Errorf("git diff --cached: %w", err)
 	}

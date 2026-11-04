@@ -47,6 +47,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -381,6 +382,12 @@ func runInstallPostCommitHook(args []string) int {
 }
 
 // runGit runs a git command under dir and returns stdout as a string.
+// runGitRO is runGit for read-only observers: no opportunistic index refresh.
+func runGitRO(dir string, args ...string) (string, error) {
+	out, err := gitro.Apply(exec.Command("git", append([]string{"-C", dir}, args...)...)).Output()
+	return string(out), err
+}
+
 func runGit(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
 	return string(out), err

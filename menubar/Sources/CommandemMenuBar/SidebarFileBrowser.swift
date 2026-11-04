@@ -508,7 +508,7 @@ struct FilePaneView: View {
         Task {
             let r = await CommandemExec.captureRaw(
                 binary: "/usr/bin/git",
-                args: ["diff", "--", relativePath], cwd: workingDir)
+                args: ["--no-optional-locks", "diff", "--", relativePath], cwd: workingDir)
             gitDiff = r.output
             if gitDiff.isEmpty { showChanges = false }
         }

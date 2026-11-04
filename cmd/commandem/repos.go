@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/sources"
 )
 
@@ -131,7 +132,7 @@ func parseGitStatusV2(out string) (branch string, ahead, behind, dirty int) {
 }
 
 func reposGit(ctx context.Context, dir string, args ...string) (string, error) {
-	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	c := gitro.Apply(exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...))
 	out, err := c.CombinedOutput()
 	return string(out), err
 }

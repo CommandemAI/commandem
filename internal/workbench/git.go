@@ -6,12 +6,28 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/gitro"
 )
 
 // git runs a git command in dir and returns trimmed stdout. Errors carry
 // stderr, because a bare exit status is useless when a rebase conflicts.
 func git(dir string, args ...string) (string, error) {
+	return runGit(false, dir, args...)
+}
+
+// gitRO is git for read-only observers (Observe: `workbench ls`, prune,
+// doctor). It opts out of git's opportunistic index refresh so a poll never
+// holds index.lock against the agent committing in that worktree.
+func gitRO(dir string, args ...string) (string, error) {
+	return runGit(true, dir, args...)
+}
+
+func runGit(readOnly bool, dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	if readOnly {
+		gitro.Apply(cmd)
+	}
 	var errb strings.Builder
 	cmd.Stderr = &errb
 	out, err := cmd.Output()
@@ -48,10 +64,26 @@ func PrimaryDir(repo string) (string, error) {
 	return "", fmt.Errorf("no worktree found for %s", repo)
 }
 
+// Ahead counts commits on branch not on trunk. It is the one fact the
+// snapshot's per-tick workbench sweep consumes (UnlandedWorkbenches), so it
+// runs rev-list only: no `git status`, no working-tree scan, no index touch.
+func Ahead(dir, branch, trunk string) (int, error) {
+	counts, err := git(dir, "rev-list", "--left-right", "--count", trunk+"..."+branch)
+	if err != nil {
+		return 0, err
+	}
+	fields := strings.Fields(counts)
+	if len(fields) != 2 {
+		return 0, nil
+	}
+	n, _ := strconv.Atoi(fields[1])
+	return n, nil
+}
+
 // Observe fills the git-derived half of a State.
 func Observe(dir, branch, trunk string) (State, error) {
 	s := State{Dir: dir, Branch: branch, Trunk: trunk}
-	status, err := git(dir, "status", "--porcelain")
+	status, err := gitRO(dir, "status", "--porcelain")
 	if err != nil {
 		return s, err
 	}

@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/sources"
@@ -85,8 +86,8 @@ const gitStatusTimeout = 5 * time.Second
 func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 	cctx, cancel := context.WithTimeout(ctx, gitStatusTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(cctx, "git",
-		"-C", dir, "status", "--porcelain=v2", "--branch")
+	cmd := gitro.Apply(exec.CommandContext(cctx, "git",
+		"-C", dir, "status", "--porcelain=v2", "--branch"))
 	out, err := cmd.Output()
 	if err != nil {
 		if cctx.Err() == context.DeadlineExceeded {

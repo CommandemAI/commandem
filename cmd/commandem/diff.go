@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
@@ -121,7 +122,7 @@ func collectDiff(ctx context.Context, name, workingDir string, statOnly bool) di
 	if statOnly {
 		uArgs = append(uArgs, "--stat")
 	}
-	if out, err := exec.CommandContext(ctx, "git", uArgs...).Output(); err == nil {
+	if out, err := gitro.Apply(exec.CommandContext(ctx, "git", uArgs...)).Output(); err == nil {
 		r.Unstaged = strings.TrimRight(string(out), "\n")
 	} else {
 		r.Err = err.Error()
@@ -132,7 +133,7 @@ func collectDiff(ctx context.Context, name, workingDir string, statOnly bool) di
 	if statOnly {
 		sArgs = append(sArgs, "--stat")
 	}
-	if out, err := exec.CommandContext(ctx, "git", sArgs...).Output(); err == nil {
+	if out, err := gitro.Apply(exec.CommandContext(ctx, "git", sArgs...)).Output(); err == nil {
 		r.Staged = strings.TrimRight(string(out), "\n")
 	} else if r.Err == "" {
 		r.Err = err.Error()
