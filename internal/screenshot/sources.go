@@ -22,9 +22,60 @@ const (
 	ModeOff = "off"
 )
 
-// ErrSpotlightUnavailable means the Spotlight source cannot be used here
-// (non-macOS, mdfind missing, or it failed). Callers fall back to the folder.
+// ErrSpotlightUnavailable is the parent of every SpotlightError, so
+// errors.Is(err, ErrSpotlightUnavailable) still holds for any failure.
 var ErrSpotlightUnavailable = errors.New("spotlight unavailable")
+
+// Spotlight failure kinds. Only "missing" and "unsupported" are permanent;
+// a timeout under load or a cancel says nothing about the next query.
+const (
+	ErrKindMissing     = "missing"
+	ErrKindTimeout     = "timeout"
+	ErrKindCanceled    = "canceled"
+	ErrKindFailed      = "failed"
+	ErrKindUnsupported = "unsupported"
+)
+
+// SpotlightError says why a Spotlight query did not produce a result.
+type SpotlightError struct {
+	Kind string
+	Err  error
+}
+
+func (e *SpotlightError) Error() string {
+	switch e.Kind {
+	case ErrKindMissing:
+		return "mdfind not found"
+	case ErrKindTimeout:
+		return "mdfind timed out"
+	case ErrKindCanceled:
+		return "mdfind canceled"
+	case ErrKindUnsupported:
+		return "Spotlight is not available on this platform"
+	}
+	if e.Err != nil {
+		return "mdfind failed: " + e.Err.Error()
+	}
+	return "mdfind failed"
+}
+
+func (e *SpotlightError) Unwrap() error        { return e.Err }
+func (e *SpotlightError) Is(target error) bool { return target == ErrSpotlightUnavailable }
+
+// ErrorKind returns the failure kind of err, or "" for nil or a foreign error.
+func ErrorKind(err error) string {
+	var se *SpotlightError
+	if errors.As(err, &se) {
+		return se.Kind
+	}
+	return ""
+}
+
+// Permanent reports whether retrying cannot help.
+func Permanent(err error) bool {
+	k := ErrorKind(err)
+	return k == ErrKindMissing || k == ErrKindUnsupported
+}
 
 // Runner runs a command and returns its stdout. Injected so the logic is
 // testable without defaults or mdfind. The context kills the child on cancel.
@@ -84,10 +135,12 @@ func ReadSettings(run Runner) Settings {
 
 // SpotlightSince asks Spotlight for screen captures changed at or after since
 // (zero means the last 30 days). Paths that no longer exist are dropped and
-// only image files are kept. Any failure returns ErrSpotlightUnavailable.
+// only image files are kept. A failure returns a *SpotlightError. NOTE: an
+// empty, successful result does not mean "no screenshots": mdfind also exits 0
+// when indexing is off or a folder is excluded. Use ProbeIndexing for context.
 func SpotlightSince(ctx context.Context, run Runner, since time.Time) ([]Shot, error) {
 	if runtime.GOOS != "darwin" {
-		return nil, ErrSpotlightUnavailable
+		return nil, &SpotlightError{Kind: ErrKindUnsupported}
 	}
 	date := "$time.today(-30)"
 	if !since.IsZero() {
@@ -95,16 +148,68 @@ func SpotlightSince(ctx context.Context, run Runner, since time.Time) ([]Shot, e
 	}
 	out, err := run(ctx, "mdfind", "kMDItemIsScreenCapture == 1 && kMDItemFSContentChangeDate >= "+date)
 	if err != nil {
-		return nil, ErrSpotlightUnavailable
+		kind := ErrKindFailed
+		switch {
+		case errors.Is(err, exec.ErrNotFound):
+			kind = ErrKindMissing
+		case errors.Is(err, context.DeadlineExceeded), errors.Is(ctx.Err(), context.DeadlineExceeded):
+			kind = ErrKindTimeout
+		case errors.Is(ctx.Err(), context.Canceled):
+			kind = ErrKindCanceled
+		}
+		return nil, &SpotlightError{Kind: kind, Err: err}
 	}
 	return parseMdfind(out), nil
+}
+
+// Indexing states from ProbeIndexing.
+const (
+	IndexEnabled  = "enabled"
+	IndexDisabled = "disabled"
+	IndexUnknown  = "unknown"
+)
+
+// ProbeIndexing asks `mdutil -s` whether Spotlight indexes the volume holding
+// dir (falling back to "/"). It cannot see per-folder exclusions, so "enabled"
+// is not proof a given folder is indexed. Any failure is "unknown".
+func ProbeIndexing(ctx context.Context, run Runner, dir string) string {
+	for _, p := range []string{dir, "/"} {
+		if p == "" {
+			continue
+		}
+		out, err := run(ctx, "mdutil", "-s", p)
+		if err != nil {
+			continue
+		}
+		l := strings.ToLower(string(out))
+		switch {
+		case strings.Contains(l, "indexing disabled"):
+			return IndexDisabled
+		case strings.Contains(l, "indexing enabled"):
+			return IndexEnabled
+		}
+	}
+	return IndexUnknown
+}
+
+// EmptyNote is the honest sentence for a successful Spotlight query that
+// returned nothing.
+func EmptyNote(indexing string) string {
+	switch indexing {
+	case IndexDisabled:
+		return "Spotlight returned nothing and indexing is off for this volume"
+	case IndexEnabled:
+		return "Spotlight returned nothing (indexing is on, but a folder may be excluded); that is not proof there are none"
+	}
+	return "Spotlight returned nothing; indexing may be off"
 }
 
 func parseMdfind(out []byte) []Shot {
 	var shots []Shot
 	for _, line := range bytes.Split(out, []byte("\n")) {
-		p := strings.TrimSpace(string(line))
-		if p == "" || !hasImageExt(strings.ToLower(p)) {
+		// Trim only the line ending: a file name may begin or end with spaces.
+		p := strings.TrimRight(string(line), "\r")
+		if strings.TrimSpace(p) == "" || !hasImageExt(strings.ToLower(p)) {
 			continue
 		}
 		info, err := os.Stat(p)

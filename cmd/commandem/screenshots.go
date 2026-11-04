@@ -16,6 +16,13 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
+// screenshotRun and screenshotModeFn are the seams tests replace so nothing
+// reaches the real `defaults`, `mdfind` or preference file.
+var (
+	screenshotRun    screenshot.Runner = screenshot.DefaultRunner
+	screenshotModeFn                   = screenshotMode
+)
+
 // cmdScreenshots lists recent screenshots, or (--watch) detects new ones as
 // they're taken. Two detectors run side by side: the configured save folder
 // (fast path, polled) and Spotlight (kMDItemIsScreenCapture via mdfind, which
@@ -23,10 +30,12 @@ import (
 // announces it; the other stays silent. Detection is OPT-IN by default: a new
 // screenshot triggers a notification + the ready `commandem analyze` command,
 // and nothing hits claude unless you run it (or pass --analyze).
+// With screenshot_sources = off, nothing is read, spawned or listed.
 // See docs/screenshot-detection.md.
 func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	watch, _ := cmd.Flags().GetBool("watch")
+	folderOnly, _ := cmd.Flags().GetBool("folder")
 	autoAnalyze, _ := cmd.Flags().GetBool("analyze")
 	model, _ := cmd.Flags().GetString("model")
 	intervalStr, _ := cmd.Flags().GetString("interval")
@@ -34,164 +43,128 @@ func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 	if err != nil || interval < time.Second {
 		interval = 3 * time.Second
 	}
+	run := screenshotRun
+	mode := screenshotModeFn()
 
-	run := screenshot.DefaultRunner
-	mode := screenshotMode()
-	if watch && mode == screenshot.ModeOff {
-		// Nothing is read, spawned or notified: refuse before any work.
-		fmt.Println("commandem: screenshot detection is off (preference screenshot_sources = off). " +
-			"Nothing is watched. Re-enable with: commandem prefs screenshot_sources folder+spotlight")
-		return 0
-	}
-	settings := screenshot.ReadSettings(run)
-
-	if !watch {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	if watch {
+		if folderOnly {
+			fmt.Fprintln(os.Stderr, "commandem: --folder is for listing; choose watch sources with `prefs screenshot_sources`.")
+			return 2
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		var lists [][]screenshot.Shot
-		if screenshot.UseFolder(mode) || mode == screenshot.ModeOff { // a one-time folder list is cheap; off only stops watching
-			lists = append(lists, screenshot.Tag(screenshot.Recent(settings.Dir, 50), screenshot.SourceFolder))
+		label := "notify-only"
+		if autoAnalyze {
+			label = "auto-analyze"
 		}
-		spotErr := ""
-		spotOK := false
-		if screenshot.UseSpotlight(mode) {
-			if sp, err := screenshot.SpotlightSince(ctx, run, time.Time{}); err != nil {
-				spotErr = err.Error()
-			} else {
-				spotOK = true
-				lists = append(lists, sp)
-			}
-		}
-		shots := screenshot.Merge(lists...)
-		if len(shots) > 10 {
-			shots = shots[:10]
-		}
-		if shots == nil {
-			shots = []screenshot.Shot{}
-		}
+		return screenshot.Watch(ctx, screenshot.WatchConfig{
+			Run: run, Mode: screenshotModeFn,
+			Interval: interval, SettingsEvery: 15 * time.Second,
+			SpotlightEvery: spotlightPollInterval(interval), SpotlightTimeout: 6 * time.Second,
+			Start: time.Now(), Label: label, Out: os.Stdout,
+			OnNew: func(s screenshot.Shot) { onNewScreenshot(ctx, s.Path, autoAnalyze, model) },
+		})
+	}
+
+	if mode == screenshot.ModeOff && !folderOnly {
+		// Off means off: no defaults read, no folder listed, no mdfind.
 		if jsonOut {
 			return emitJSON(map[string]any{
-				"location":    settings.Dir,
-				"screenshots": shots,
-				"sources": map[string]any{
-					"mode":                mode,
-					"location_key":        settings.Key,
-					"target":              settings.Target,
-					"target_is_file":      settings.TargetIsFile,
-					"warning":             settings.Warning,
-					"spotlight_available": spotOK,
-					"spotlight_error":     spotErr,
-				},
+				"location":    "",
+				"screenshots": []screenshot.Shot{},
+				"sources":     map[string]any{"mode": mode, "off": true},
 			})
 		}
-		if mode == screenshot.ModeOff {
-			fmt.Println("Screenshot detection is off (preference screenshot_sources = off); --watch will not run.")
-			fmt.Println("  Re-enable with: commandem prefs screenshot_sources folder+spotlight")
-			fmt.Printf("  Listing the folder only (%s):\n", settings.Dir)
-		} else {
-			fmt.Printf("Screenshots (folder %s, source: %s)\n", settings.Dir, mode)
-		}
-		if settings.Warning != "" {
-			fmt.Printf("  note: %s\n", settings.Warning)
-		}
-		if spotErr != "" {
-			fmt.Printf("  note: Spotlight not used (%s); showing the folder only\n", spotErr)
-		}
-		if len(shots) == 0 {
-			fmt.Println("  (none found)")
-			return 0
-		}
-		for _, s := range shots {
-			fmt.Printf("  %s   %s   [%s]\n",
-				time.Unix(s.ModTime, 0).Format("Mon 01-02 3:04 PM"),
-				filepath.Base(s.Path), s.Source)
-		}
-		fmt.Println("\n  Analyze one with: commandem analyze \"<path>\"")
+		fmt.Println("Screenshot detection is off (preference screenshot_sources = off). Nothing was read.")
+		fmt.Println("  Re-enable with: commandem prefs screenshot_sources folder+spotlight")
+		fmt.Println("  To list the configured folder once anyway: commandem screenshots --folder")
 		return 0
 	}
+	if folderOnly {
+		mode = screenshot.SourceFolder
+	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	settings := screenshot.ReadSettings(run)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-
-	start := time.Now()
-	an := screenshot.NewAnnouncer(start)
-	announce := func(shots []screenshot.Shot) {
-		for _, s := range an.Observe(shots) {
-			onNewScreenshot(ctx, s.Path, autoAnalyze, model)
-		}
+	var lists [][]screenshot.Shot
+	if screenshot.UseFolder(mode) {
+		lists = append(lists, screenshot.Tag(screenshot.Recent(settings.Dir, 50), screenshot.SourceFolder))
 	}
-
-	say := "notify-only"
-	if autoAnalyze {
-		say = "auto-analyze"
-	}
-	fmt.Printf("commandem: watching %s for new screenshots (%s, source: %s, every %s). Ctrl-C to stop.\n",
-		settings.Dir, say, mode, interval)
-	if settings.Warning != "" {
-		fmt.Printf("commandem: note: %s\n", settings.Warning)
-	}
-
-	// Spotlight runs in its own goroutine so a slow mdfind can never delay the
-	// folder path. exec.CommandContext kills the child when ctx is cancelled.
-	spot := make(chan []screenshot.Shot, 1)
+	var spotErr error
+	spotOK, spotCount := false, 0
+	indexing := ""
 	if screenshot.UseSpotlight(mode) {
-		go func() {
-			t := time.NewTicker(spotlightPollInterval(interval))
-			defer t.Stop()
-			warned := false
-			for {
-				qctx, qcancel := context.WithTimeout(ctx, 6*time.Second)
-				sp, err := screenshot.SpotlightSince(qctx, run, start.Add(-2*time.Second))
-				qcancel()
-				if err != nil && !warned && ctx.Err() == nil {
-					warned = true
-					fmt.Fprintln(os.Stderr, "commandem: Spotlight unavailable; watching the folder only.")
-				}
-				if err == nil {
-					select {
-					case spot <- sp:
-					case <-ctx.Done():
-						return
-					}
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-				}
-			}
-		}()
-	}
-
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	settingsTick := time.NewTicker(15 * time.Second)
-	defer settingsTick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			fmt.Println("\ncommandem: stopped watching.")
-			return 0
-		case <-ticker.C:
-			if screenshot.UseFolder(mode) {
-				announce(screenshot.Recent(settings.Dir, 20))
-			}
-		case sp := <-spot:
-			announce(sp)
-		case <-settingsTick.C:
-			// Cheap re-read: a change via the Cmd-Shift-5 Options menu
-			// applies without restarting the watcher.
-			if ns := screenshot.ReadSettings(run); ns.Dir != settings.Dir || ns.Warning != settings.Warning {
-				if ns.Dir != settings.Dir {
-					fmt.Printf("commandem: screenshot folder is now %s\n", ns.Dir)
-				}
-				if ns.Warning != "" && ns.Warning != settings.Warning {
-					fmt.Printf("commandem: note: %s\n", ns.Warning)
-				}
-				settings = ns
+		sp, err := screenshot.SpotlightSince(ctx, run, time.Time{})
+		if err != nil {
+			spotErr = err
+		} else {
+			spotOK, spotCount = true, len(sp)
+			lists = append(lists, sp)
+			if spotCount == 0 {
+				indexing = screenshot.ProbeIndexing(ctx, run, settings.Dir)
 			}
 		}
 	}
+	shots := screenshot.Merge(lists...)
+	if len(shots) > 10 {
+		shots = shots[:10]
+	}
+	if shots == nil {
+		shots = []screenshot.Shot{}
+	}
+	// With only Spotlight in play, an empty answer is unknown, not "none".
+	unknown := len(shots) == 0 && (spotErr != nil || (spotOK && spotCount == 0 && !screenshot.UseFolder(mode)))
+	if jsonOut {
+		src := map[string]any{
+			"mode":                mode,
+			"location_key":        settings.Key,
+			"target":              settings.Target,
+			"target_is_file":      settings.TargetIsFile,
+			"warning":             settings.Warning,
+			"spotlight_available": spotOK,
+			"spotlight_error":     "",
+			"result_unknown":      unknown,
+		}
+		if spotErr != nil {
+			src["spotlight_error"] = spotErr.Error()
+			src["spotlight_error_kind"] = screenshot.ErrorKind(spotErr)
+		}
+		if indexing != "" {
+			src["spotlight_indexing"] = indexing
+			src["spotlight_note"] = screenshot.EmptyNote(indexing)
+		}
+		return emitJSON(map[string]any{"location": settings.Dir, "screenshots": shots, "sources": src})
+	}
+	if screenshot.UseFolder(mode) {
+		fmt.Printf("Screenshots (folder %s, source: %s)\n", settings.Dir, mode)
+	} else {
+		fmt.Printf("Screenshots (source: %s)\n", mode)
+	}
+	if settings.Warning != "" {
+		fmt.Printf("  note: %s\n", settings.Warning)
+	}
+	if spotErr != nil {
+		fmt.Printf("  note: Spotlight not used (%s)\n", spotErr)
+	}
+	if indexing != "" {
+		fmt.Printf("  note: %s\n", screenshot.EmptyNote(indexing))
+	}
+	if len(shots) == 0 {
+		if unknown {
+			fmt.Println("  (unknown: no answer from Spotlight, so nothing can be said about screenshots)")
+		} else {
+			fmt.Println("  (none found)")
+		}
+		return 0
+	}
+	for _, s := range shots {
+		fmt.Printf("  %s   %s   [%s]\n",
+			time.Unix(s.ModTime, 0).Format("Mon 01-02 3:04 PM"),
+			filepath.Base(s.Path), s.Source)
+	}
+	fmt.Println("\n  Analyze one with: commandem analyze \"<path>\"")
+	return 0
 }
 
 // screenshotMode resolves the screenshot_sources preference; an unreadable

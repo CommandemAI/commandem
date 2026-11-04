@@ -1275,7 +1275,8 @@ func subcommands() []*cobra.Command {
 		withLong(leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("watch", false, "Watch the screenshot dir; notify on each new screenshot.")
+				fs.Bool("watch", false, "Watch for new screenshots (folder and/or Spotlight); notify on each.")
+				fs.Bool("folder", false, "List only the configured folder, once (works even when detection is off; never uses Spotlight).")
 				fs.Bool("analyze", false, "With --watch, auto-analyze each new screenshot (spends quota).")
 				fs.String("model", "", "Claude model for --analyze (default: claude's own).")
 				fs.String("interval", "3s", "Poll cadence for --watch (floor 1s).")
@@ -1284,7 +1285,8 @@ func subcommands() []*cobra.Command {
 			"then ~/Desktop; the fast path) and Spotlight (kMDItemIsScreenCapture), which also finds captures\n"+
 			"saved in other folders or renamed. Whichever sees a file first announces it; each file once.\n"+
 			"Choose with `prefs screenshot_sources folder+spotlight|folder|spotlight|off`. `off` disables\n"+
-			"detection: --watch exits at once (no mdfind, no notifications); a plain listing still shows the folder.\n"+
+			"detection: --watch exits at once and a running watch stops within 15s (no mdfind, no notifications);\n"+
+			"a plain listing prints that detection is off and reads nothing (--folder lists the folder once anyway).\n"+
 			"Nothing starts the watcher automatically; it runs only when you run --watch.\n\n"+
 			"Only captures saved as files can be seen. Clipboard captures and destinations such as Mail,\n"+
 			"Messages or Preview leave no file (the output says so when target-screenshot is not file).\n"+
