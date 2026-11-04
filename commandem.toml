@@ -16392,6 +16392,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Build detector #2: low-cache-hit-rate Finding reusing Row.CacheHitRate(), same corpus+floor discipline"
     done = true
 
+  [[mission.task]]
+    id = "t-1ef532d6"
+    title = "Correct weekly-only Claude CLI usage, phantom Session display and failover destination projections"
+    done = true
+
   [[mission.comment]]
     text = "Trigger: Mission 673 tasks 3-5 (detector #1: model-tier overspend). Evidence: internal/wasteanalysis.Analyze compares each session's actual Claude family against llm.EstimateComplexity->QualityForTier's warranted family, reusing tokens.Build's per-session rows -- no new heuristic. Change: shipped the Finding type, a labelled corpus with real negative controls (match, underspend, unknown-family, non-task-banner), and the thin read-only 'commandem waste' verb (--json; observation-only, never writes/spends). Proof: TestWasteAccuracy measures accuracy 84.0%/precision 69.2%/recall 100.0% overall, but high-confidence (gap>=2) precision 100.0% over 6 findings -- clears the 90% floor, so the verb ships showing high-confidence by default (--all for the noisier medium tier), per the task's ship-opt-in-if-floor-not-met instruction. go build/vet/test all pass incl. TestEveryVerbDocumented and the golden help contract; gallery/reference-cli.json updated to the new verb (reviewed: the only diff). Not claimed: detector #2 (low cache-hit-rate, task 6) and the chat-header tasks 1-2 are untouched, still open."
     at = "2026-10-07T06:20:57Z"
@@ -16403,11 +16408,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: Mission 673 task 6 (detector #2: low cache-hit rate), the last open task. Evidence: tokens.Row.CacheHitRate() already exists; a healthy multi-turn session's cumulative hit rate should converge toward (T-1)/(T+1) as the growing conversation prefix gets re-read from cache each turn. Change: internal/wasteanalysis/cachehitrate.go adds KindLowCacheHitRate, evaluateCacheHitRate (abstains below 4 turns -- caching hasn't built up yet; flags below half of the turn-count-derived ideal; high confidence below a quarter), merged into the existing Analyze() so commandem waste shows both Kinds with no new verb/flags. cache_accuracy.go/_test.go mirror accuracy.go's discipline with a 13-row labelled corpus (clear waste at both confidence tiers, a high-hit-rate control, a plausible-not-low control, 3 insufficient-turns abstain controls, and one documented false positive: a post-compaction session the turn-count-only curve cannot distinguish from real waste, deliberately pinned at medium confidence so the high-confidence subset stays clean -- same technique detector #1 used for its own FPs). Proof: TestCacheHitRateAccuracy measures accuracy 92.3%/precision 83.3%/recall 100.0% overall, high-confidence precision 100.0% over 4 findings -- clears the 90% floor, so it ships showing high-confidence by default like detector #1, docs/cache-hit-rate-detector-accuracy.md regenerated from the live benchmark. go build/vet/test all pass (134 packages) incl. TestEveryVerbDocumented; golden help_root.txt and gallery/reference-cli.json's waste entry updated to describe both detectors (reviewed: the only diffs, from the Short description change). Not claimed: the cache-hit-rate ideal curve is a derived heuristic, not a measured baseline per-field; it will mis-flag the documented compaction/idle-TTL/bursty-content shapes, same honesty bar as detector #1's cheap-bias caveat. Mission 673 is now fully done (all 6 tasks)."
     at = "2026-10-07T14:32:10Z"
-
-  [[mission.task]]
-    id = "t-1ef532d6"
-    title = "Correct weekly-only Claude CLI usage, phantom Session display and failover destination projections"
-    done = true
 
   [[mission.comment]]
     text = "The three concrete weekly-only plan bug families are source-complete in c9dcc8bcaebaef8b862b319e43aca62c089791ca: CLI refresh and custom statusline projections no longer fabricate absent-window 0%; the composer Session row requires actual five-hour evidence; failover destinations tolerate only absent five_hour while keeping weekly, freshness, reset, ceiling and empty-signal refusals. This records the delivered source and the coordinator-requested done task; this metadata update performs no provider entitlement check or new product/runtime qualification. The account-bound N-event applicability/provenance contract remains OPEN: sparse, empty, null, malformed, duplicate or replayed observations do not prove that a window does not exist, and raw provider plan strings are retained without inferring Ultra. Fleet applicability, weekly-only refresh feedback, stall/handback transitions, operation-estimate copy and research-helper follow-ups remain separate OPEN work. Evidence: c9dcc8bca and codex-planning-demo-audit-20261102/QUEUED_PLAN_WINDOW_DETECTION.md."
@@ -25695,6 +25695,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner requested relevant contextual menus and transcript background/font controls. Original immutable 57b0 source inventory and hierarchy are in docs/design-context-menus.md (approved original SHA ccc91904). On 2026-11-01 owner approved: \"Approve with per-project/per-chat appearance overrides too. approve with everything!\" Full approval includes new features/schemas. Exact additive global defaults and typed sparse overlay schema/default/migration are documented before implementation. Deliver separately qualified U1 existing-capability menus/shared action descriptors/Appearance (All Chats), U2 global font family/line spacing/code wrap/distinct transcript density, U3 typed stable-identity scoped overlays with app-default bypass and isolated reset. Actual native-menu capture t-7d670e64 stays OPEN: existing route authorized, no opened menu witness obtained. Approval is proven by owner message; runtime UX/parity/AX/installed equivalence and delivery remain unverified."
   campaign = "Nov 5 demo: Project power view"
   issue = 0
+  due = "2026-11-05"
 
   [[mission.task]]
     id = "t-7d670e61"
@@ -25814,6 +25815,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner: mobile Codex shows excessive separate thinking and action dropdowns, \"like 10 of them in a row\". Scope expansion: \"is it just fixing this for codex? what about the other supported mediums\". Real Codex GET /api/session delivered 17/29 interleaved activity details; web maps each detail to a disclosure, iOS thinking interrupts tool grouping. One shared contract fixture will bind clients; exact within-record summary dedup and empty reasoning preservation are source-convicted prerequisites. Deliver Codex first after REG close-out and mailbox union; then Claude, Windows preview, Gemini/local stored activity, and honest unverified AGY/Grok rows. No paid turns or owner relaunch."
   campaign = "Nov 5 demo: Project power view"
   issue = 0
+  due = "2026-11-05"
 
   [[mission.task]]
     id = "t-a24dbbc9"
@@ -25949,10 +25951,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-17705f2d"
     title = "Owner addition (verbatim, relayed by coordinator 2026-10-31): \"also we should have @ shortcuts for the loadout configs but keep in mind these can vary across projects so there would have to be a relative setting that could be expanded globally.\" Designed under task 942.1 in docs/design-account-aware-scheduling.md (section 4.1.d): a new project-relative @loadout shortcut mechanism (role/persona/agentdef reference) resolved via a direct port of roles.ResolveForTheater's existing manifest > theater > global > built-in precedence (new sibling [shortcuts]/[shortcuts.theater.<name>] tables, a new 'commandem shortcuts [set]' verb mirroring roles' own shape), self-describing per-row source in the @ picker, and an explicit undefined-in-project state that refuses dispatch rather than silently falling through. Design only; no code changed."
 
-  [[mission.comment]]
-    text = "Task 942.1 (the owner's tab-name/@handle/typeahead amendment) is scoped to BUILD AFTER THE WEEKLY QUOTA RESET, per coordinator instruction (2026-10-31) -- do not start implementation before then. This Mission's own status stays \"next\" (design-only so far); the comment is the scheduling note for when build work on 942.1 may begin."
-    at = "2026-10-31T04:36:16Z"
-
   [[mission.task]]
     id = "t-f9078370"
     title = "Define account-bound complete-window observations, distinct-event coverage and explicit applicability with reauthentication and CLI-version invalidation"
@@ -25968,6 +25966,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-3f2a29bb"
     title = "Classify research-helper missing-window false-zero or fail-open branches without running paid studies"
+
+  [[mission.comment]]
+    text = "Task 942.1 (the owner's tab-name/@handle/typeahead amendment) is scoped to BUILD AFTER THE WEEKLY QUOTA RESET, per coordinator instruction (2026-10-31) -- do not start implementation before then. This Mission's own status stays \"next\" (design-only so far); the comment is the scheduling note for when build work on 942.1 may begin."
+    at = "2026-10-31T04:36:16Z"
 
   [[mission.comment]]
     text = "Account-bound quota-window provenance follow-ups are OPEN under the existing account-aware scheduling Mission. The separately recorded c9dcc8bca correction removes three concrete weekly-only projection assumptions; it does not establish plan entitlement or completeness of observed windows. Preserve source account identity, distinct-event coverage, invalidation and unknown/stale/applicability distinctions before capacity or routing consumes this evidence. No new provider observations or runtime qualification is asserted by this task accounting."
@@ -26007,6 +26009,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner request, verbatim: \"i want news to have a badge instead of just a number like that. i think what we're missing is a more interactive and dynamic roadmap view that shows what agents are doing, maybe like an agent tracker with # of slots and their current and last task... it's like we have project news but we just separated it from having a centralized view. i'm thinking like we have the command center for all projects but i want some kinda centralized power view for each project basically like a dashboard when it comes to info and usefulness. right now, i'm not seeing that from the current roadmap view\"\n\n2026-11-01 DESIGN ONLY: source inventory confirms Roadmap splits Missions/Campaigns/News, News uses bare picker count, and live lanes/runs/receipts/Inbox/health are separate. Proposed one per-project document-backed Overview joins existing Go sources with explicit source state, account/slot unknowns, current and last task/receipt, Now/Next, inline News and needs-you. The unlanded m-4418f005 phase 1 is a dependency, not a shipped account binding. News IDs can repeat and snapshot ID is not a cursor; stronger exposure/seen semantics require a separately reviewed versioned observation token. docs/design-project-dashboard.md is prepared for owner review; all product/badge implementation, builds, gates, commit, land, push and install remain unrun and unapproved in this unit."
   campaign = "Nov 5 demo: Project power view"
   issue = 0
+  due = "2026-11-05"
 
   [[mission.task]]
     id = "t-c62b351f"
@@ -26021,8 +26024,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-dd2abaf3"
     title = "Phase 2: mount the Overview document, preserve saved tab choices and anchors, prove generation fences and bounded visible refresh work"
+    done = true
 
-done = true
   [[mission.task]]
     id = "t-96b86456"
     title = "Preserve exact UTF-8 project arguments at the macOS process boundary"
