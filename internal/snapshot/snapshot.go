@@ -1061,7 +1061,7 @@ func latencyFromHistory(ps monitor.ProjectState) int64 {
 //
 // Bounded fan-out (phase: 2026-10-13 cold-start timing investigation,
 // CLAUDE.md "How commandem status works"): this pass spawns two `git`
-// subprocesses per workbench (Observe: status + rev-list) plus two more per
+// subprocesses per workbench (now Ahead: rev-list only; was Observe: status + rev-list) plus two more per
 // DISTINCT base repo (PrimaryDir + TrunkBranch, cached once per base). Every
 // other source in the fan-out above (git/gh/vscode) already bounds its
 // per-project subprocess spawning at sources.FanoutLimit; this one ran fully
@@ -1194,8 +1194,12 @@ func mergeWorkbenchState(projects []project.Project) {
 				continue
 			}
 			g.Go(func() error {
-				st, err := workbench.Observe(c.workDir, workbench.BranchFor(c.agent), trunk)
-				if err == nil && st.Ahead > 0 {
+				// Ahead only: this sweep runs every stream tick across every
+				// lane and never reads Dirty, so skip the per-lane
+				// `git status` (load, and an index refresh against the
+				// agent's own commits).
+				ahead, err := workbench.Ahead(c.workDir, workbench.BranchFor(c.agent), trunk)
+				if err == nil && ahead > 0 {
 					unlanded[i] = true
 				}
 				return nil
