@@ -362,6 +362,123 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
             XCTAssertLessThan(abs(distance(scroll)), 24, "and is pinned afterwards")
         }
     }
+
+    // MARK: - Review of 943bee055: pin must not be cleared by jitter, snap-back or our own moves
+
+    private func atBottomAppend(_ hosting: NSHostingView<AppKitTranscriptView>, _ base: [Message], _ n: inout Int, count: Int = 3, gap: TimeInterval = 0.3) {
+        stream(hosting, base: base, n: &n, count: count, gap: gap)
+    }
+
+    /// 1-5 pt upward trackpad/mouse jitter at the bottom is inside the 24pt
+    /// slack: following must continue.
+    func testSmallUpwardJitterAtTheBottomKeepsFollowing() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        for jitter in [1.0, 3.0, 5.0] as [CGFloat] {
+            try withAtBottomOnly {
+                let base = messages(40)
+                let (window, hosting, scroll) = try mount(view(base))
+                defer { window.contentView = nil }
+                XCTAssertLessThan(abs(distance(scroll)), 2, "precondition: at the bottom")
+                UserScrollForTests.scroll(scroll, to: scroll.contentView.bounds.origin.y - jitter)
+                pump(hosting, 0.1)
+                var n = 0
+                atBottomAppend(hosting, base, &n)
+                pump(hosting, 0.6)
+                XCTAssertLessThan(abs(distance(scroll)), 24,
+                                  "\(jitter)pt upward jitter inside the bottom slack must not stop following (distance \(distance(scroll)))")
+            }
+        }
+    }
+
+    /// Elastic overscroll past the bottom snaps back: a negative delta that
+    /// ends at the bottom is not a scroll up.
+    func testOverscrollSnapBackKeepsFollowing() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            let rest = scroll.contentView.bounds.origin.y
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: rest + 30))     // rubber-band past the end
+            scroll.reflectScrolledClipView(scroll.contentView)
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: rest))          // snap back
+            scroll.reflectScrolledClipView(scroll.contentView)
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+            pump(hosting, 0.1)
+            var n = 0
+            atBottomAppend(hosting, base, &n)
+            pump(hosting, 0.6)
+            XCTAssertLessThan(abs(distance(scroll)), 24, "overscroll snap-back must not stop following (distance \(distance(scroll)))")
+        }
+    }
+
+    /// Our own document rebuild / anchor restore while fingers are down
+    /// (live scroll in progress, reader NOT scrolling up) is not user input.
+    func testProgrammaticMoveDuringLiveScrollIsNotAUserScroll() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            var n = 0
+            atBottomAppend(hosting, base, &n, count: 4, gap: 0.3)
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+            pump(hosting, 0.6)
+            XCTAssertLessThan(abs(distance(scroll)), 24,
+                              "our own scrolls during a live gesture must not unpin (distance \(distance(scroll)))")
+        }
+    }
+
+    /// Geometry heals toward pinned: an unpinned reader whose document shrank
+    /// (or was resized) so they sit at the bottom follows again.
+    func testShrinkingDocumentHealsAnUnpinnedReader() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            UserScrollForTests.scroll(scroll, to: 600)               // genuinely scrolled up: unpinned
+            pump(hosting, 0.2)
+            hosting.rootView = view(messages(2))                      // document shrinks: reader now at the bottom
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 0.5)
+            hosting.rootView = view(messages(60, repeatBody: 12))     // grows again
+            hosting.layoutSubtreeIfNeeded()
+            pump(hosting, 1.0)
+            XCTAssertLessThan(abs(distance(scroll)), 24, "a reader at the bottom must be following again (distance \(distance(scroll)))")
+        }
+    }
+
+    /// Drag-selection autoscroll upward is user input (the reader is
+    /// selecting older text) even though it arrives as scrollToVisible.
+    func testDragSelectionAutoscrollUpUnpins() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            let tv = try XCTUnwrap(scroll.documentView as? TranscriptTextView)
+            let start = scroll.contentView.bounds.origin.y
+            let drag = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDragged, location: NSPoint(x: 100, y: 700),
+                                                        modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            for _ in 0..<60 where start - scroll.contentView.bounds.origin.y < 100 { tv.autoscroll(with: drag) }
+            guard start - scroll.contentView.bounds.origin.y > 60 else {
+                throw XCTSkip("synthetic drag autoscroll did not move the viewport in this environment")
+            }
+            var n = 0
+            atBottomAppend(hosting, base, &n)
+            pump(hosting, 0.6)
+            XCTAssertGreaterThan(distance(scroll), 60, "autoscrolling up while selecting must not be pulled back (distance \(distance(scroll)))")
+        }
+    }
 }
 
 /// A user-initiated scroll as the scroll view reports it: bracketed by the
