@@ -418,6 +418,21 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertFalse(CommandemRoadmapBoard.sameTheater(nil, "web"))
     }
 
+    func testTheaterIdentityTrimsWhitespaceLikeGo() {
+        // Go trims then folds (registry/theater.go); "web " must be "web".
+        let cards = [
+            card("App", 1, "A", theater: "web "),
+            card("Api", 2, "B", theater: " Web"),
+            card("Api", 3, "C", theater: "  "),
+        ]
+        XCTAssertEqual(CommandemRoadmapBoard.knownTheaters(cards).count, 1)
+        XCTAssertTrue(CommandemRoadmapBoard.sameTheater("web ", "Web"))
+        let groups = CommandemRoadmapBoard.groupedByTheater(cards)
+        XCTAssertEqual(groups.count, 2, "one themed group plus No theater for the blank one")
+        XCTAssertEqual(groups.last?.label, CommandemRoadmapBoard.noTheaterLabel)
+        XCTAssertEqual(groups.first?.cards.count, 2)
+    }
+
     func testGroupedByTheaterNeverDropsACard() {
         let cards = [card("App", 1, "No theater"), card("App", 2, "Themed", theater: "x")]
         let groups = CommandemRoadmapBoard.groupedByTheater(cards)

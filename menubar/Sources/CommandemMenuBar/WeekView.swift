@@ -209,6 +209,12 @@ enum CommandemWeek {
         let missions_total: Int
         let campaigns_done: Int
         let campaigns_total: Int
+        // Go's own scope labels (additive, internal/roadmap.TheaterRollupRow);
+        // rendered verbatim so the two-theater and hidden-lane caveats
+        // come from one source. Absent on an older Go binary.
+        var mission_scope: String? = nil
+        var campaign_scope: String? = nil
+        var project_scope: String? = nil
         var id: String { theater }
     }
 
@@ -644,7 +650,14 @@ struct WeekView: View {
     private func theaterProgressSection(_ rows: [CommandemWeek.TheaterProgress]) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Theaters", count: rows.count, icon: "theatermasks",
-                          subtitle: "Missions: all of each member project's. Campaigns: only those declaring the theater.")
+                          subtitle: rows.first?.mission_scope == nil
+                            ? "Missions: all of each member project's. Campaigns: only those declaring the theater."
+                            : "Counts use different scopes.")
+            if let first = rows.first, let m = first.mission_scope {
+                Text("Missions: \(m). Campaigns: \(first.campaign_scope ?? "only Campaigns that declare this theater"). Projects: \(first.project_scope ?? "registered projects").")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(rows) { row in
                 TheaterProgressRow(theater: row, onOpen: onOpenTheater)
             }

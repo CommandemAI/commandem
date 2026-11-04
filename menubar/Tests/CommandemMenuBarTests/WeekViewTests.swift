@@ -239,6 +239,22 @@ final class WeekViewTests: XCTestCase {
     // `==` ignores the `onOpen` closure per the render-performance
     // doctrine's equatable-child-struct rule (ChatMessageRow/
     // MissionStageRow/AgentRunRow/ReceiptRow pattern).
+    func testTheaterProgressDecodesGoScopeLabelsAndToleratesTheirAbsence() throws {
+        let data = Data(#"""
+        {"schema_version":1,"week":"2026-W44","generated_at":"2026-10-29T12:00:00Z",
+         "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
+         "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},
+         "theater_progress":[
+          {"theater":"a","projects":["X"],"missions_done":1,"missions_total":2,"campaigns_done":0,"campaigns_total":1,
+           "mission_scope":"every Mission","campaign_scope":"only declaring","project_scope":"all"},
+          {"theater":"b","projects":["Y"],"missions_done":1,"missions_total":2,"campaigns_done":0,"campaigns_total":1}]}
+        """#.utf8)
+        let rows = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data).theaterProgress
+        XCTAssertEqual(rows.first?.mission_scope, "every Mission")
+        XCTAssertEqual(rows.first?.project_scope, "all")
+        XCTAssertNil(rows.last?.mission_scope)
+    }
+
     func testTheaterProgressRowFractionGuardsZeroTotal() {
         let zero = CommandemWeek.TheaterProgress(theater: "empty", projects: [],
                                                    missions_done: 0, missions_total: 0,
