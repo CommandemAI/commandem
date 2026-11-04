@@ -277,6 +277,7 @@
   "debrief_evidence_states": ["recorded", "incomplete", "unknown"],
   "debrief_stopped_by": ["goal", "gate", "turn_cap", "budget_cap", "kill", "error", "unknown"],
   "debrief_tristate": ["yes", "no", "unknown"],
+  "debrief_left_dirty": ["yes", "no", "no_checkout", "unknown"],
   "debrief_next_ids": ["mark_done", "retry", "new_task", "park", "merge", "discard", "replay"],
   "launch_enforced_by": [
     "kernel_sandbox",
