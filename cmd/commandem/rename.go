@@ -73,9 +73,9 @@ func cmdRename(args []string) int {
 	}
 
 	// Quick-actions cache and pins are keyed by project name and hold prompt
-	// text; drop the old name's so they are not orphaned (best-effort).
+	// text; drop the old name's cache (rebuilt on next call) and move its pins to the new name (best-effort).
 	_, _ = quick.PurgeCache(quickCacheDir(), oldName)
-	_ = quick.PurgePins(quickPinsPath(), oldName)
+	_ = quick.RenamePins(quickPinsPath(), oldName, newName) // pins follow the project
 
 	// Migrate ack/snooze state keyed by the old name so a muted project stays
 	// muted under its new name (best-effort; a failure here doesn't undo the
