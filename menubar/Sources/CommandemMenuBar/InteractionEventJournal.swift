@@ -301,9 +301,25 @@ enum InteractionEventJournal {
         return ThemeStore.supportDir.appendingPathComponent("interaction_events.jsonl")
     }
 
+    /// Notification evidence is rare (tens a day) beside chat/suggestion rows
+    /// (hundreds an hour). Sharing one 1 MiB file with them meant the byte trim
+    /// below discarded notification rows within hours, so a "30 day" notification
+    /// metric covered about three. Notification rows get their own file and a
+    /// larger cap. A path override (tests) is honoured unless it is the default
+    /// journal name, so a test that sets its own file still sees every row.
+    static let notificationFileName = "interaction_notifications.jsonl"
+    static let notificationMaxBytes = 4 * 1024 * 1024
+
+    static func target(forFamily family: String) -> URL {
+        let base = url
+        guard family == "notification", base.lastPathComponent == "interaction_events.jsonl"
+        else { return base }
+        return base.deletingLastPathComponent().appendingPathComponent(notificationFileName)
+    }
+
     static func append(_ event: InteractionEventRecord, incognito: Bool) {
         guard !incognito else { return }
-        let target = url
+        let target = target(forFamily: event.family)
         queue.async {
             var safe = event
             safe.account_id = pseudonym(account: event.account_id, target: target)
@@ -378,7 +394,25 @@ enum InteractionEventJournal {
         return nil
     }
 
+    /// Holds the same `<file>.lck` flock Go's store.WithLock takes, so the Go CLI
+    /// and this app never interleave an append with the other's prune/trim
+    /// rewrite of a shared file (interaction_notifications.jsonl has both
+    /// writers). Without it a rewrite from a stale read drops the other
+    /// writer's rows. If the lock cannot be taken we proceed unlocked, as Go does.
     private static func write(line: String, key: String, target: URL) {
+        try? FileManager.default.createDirectory(
+            at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = Darwin.open(target.path + ".lck", O_CREAT | O_RDWR, 0o644)
+        if fd >= 0, flock(fd, LOCK_EX) == 0 {
+            defer { _ = flock(fd, LOCK_UN); Darwin.close(fd) }
+            writeLocked(line: line, key: key, target: target)
+        } else {
+            if fd >= 0 { Darwin.close(fd) }
+            writeLocked(line: line, key: key, target: target)
+        }
+    }
+
+    private static func writeLocked(line: String, key: String, target: URL) {
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         if seenByPath[target.path] == nil {
@@ -400,7 +434,9 @@ enum InteractionEventJournal {
                     }
                     scrubbed = scrubbed || prior != row.account_id
                     keys.insert(row.idempotenceKey)
-                    rewritten.append(row.line() ?? String(raw))
+                    // Keep the original bytes unless this pass changed the row:
+                    // re-encoding drops fields only the Go writer knows.
+                    rewritten.append(prior != row.account_id ? (row.line() ?? String(raw)) : String(raw))
                 } else {
                     rewritten.append(String(raw))
                 }
@@ -412,10 +448,11 @@ enum InteractionEventJournal {
             seenByPath[target.path] = keys
         }
         guard seenByPath[target.path]?.insert(key).inserted == true else { return }
+        let byteCap = target.lastPathComponent == notificationFileName ? notificationMaxBytes : maxBytes
         if let attrs = try? fm.attributesOfItem(atPath: target.path),
-           let size = attrs[.size] as? Int, size > maxBytes,
+           let size = attrs[.size] as? Int, size > byteCap,
            let data = try? Data(contentsOf: target) {
-            let tail = data.suffix(maxBytes / 2)
+            let tail = data.suffix(byteCap / 2)
             if let newline = tail.firstIndex(of: 0x0A) {
                 try? Data(tail[tail.index(after: newline)...]).write(to: target, options: .atomic)
             }
