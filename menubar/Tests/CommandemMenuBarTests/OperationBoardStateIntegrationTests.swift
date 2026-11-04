@@ -296,11 +296,10 @@ final class OperationBoardStateIntegrationTests: XCTestCase {
                 let choices = ["Table", "Board", "Timeline", "Dependencies"]
                 let modes = try self.nativeViews(fixture.host).compactMap { $0 as? NSSegmentedControl }.filter { control in
                     control.segmentCount == choices.count
-                        // Slot 1 is the persisted "Board" mode, displayed as "Kanban"
-                        // once the names change lands: accept exactly those two.
+                        // Slot 1 is the persisted "Board" mode, displayed as "Kanban".
                         && choices.indices.allSatisfy { index in
                             let label = control.label(forSegment: index)
-                            return index == 1 ? (label == "Board" || label == "Kanban") : label == choices[index]
+                            return index == 1 ? label == "Kanban" : label == choices[index]
                         }
                 }
                 guard fixture.probe.isInstalled,
