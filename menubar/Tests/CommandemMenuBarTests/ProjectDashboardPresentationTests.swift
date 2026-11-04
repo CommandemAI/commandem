@@ -339,4 +339,58 @@ final class ProjectDashboardPresentationTests: XCTestCase {
         XCTAssertEqual(try blocks(input, .news)[0].text, "Update README.md\ncommit · 2h ago · af817b5f")
         XCTAssertEqual(try blocks(input, .nowNext)[0].text, "Define the roadmap\nNow")
     }
+
+    // MARK: Independent-review blockers
+
+    func testHeaderShowsTheOldestFeedingSourceAndSectionsDifferingWidelyGetTheirOwnNote() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z")!
+        var value = raw()
+        value["sources"] = [
+            "lanes": ["status": "available", "as_of": "2026-11-03T11:58:00Z", "reason": "x"],
+            "runs": ["status": "available", "as_of": "2026-11-03T11:59:00Z", "reason": "x"],
+            "receipts": ["status": "available", "as_of": "2026-11-01T12:00:00Z", "reason": "x"],
+            "snapshot": ["status": "available", "as_of": "2026-11-03T11:57:00Z", "reason": "x"]]
+        let snap = try snapshot(value)
+        XCTAssertEqual(ProjectDashboardPresentation.headerLine(snap, now: now), "Oldest source changed 2d ago · health unavailable")
+        value["missions"] = section([], status: "available", asOf: "2026-11-03T11:00:00Z")
+        value["health"] = ["status": "available", "as_of": "2026-11-03T11:57:00Z", "reason": "x", "project": NSNull()]
+        let input = try make(value, now: now)
+        XCTAssertTrue(try text(input, .health).contains("Last changed 3m ago"), "newer than the header by days: its own note")
+        XCTAssertTrue(try text(input, .nowNext).contains("Last changed 1h ago"), "a section far from the header's oldest age says when it changed")
+        value["sources"] = ["runs": ["status": "available", "as_of": "2026-11-03T11:59:00Z", "reason": "x"]]
+        XCTAssertEqual(ProjectDashboardPresentation.headerLine(try snapshot(value), now: now), "Oldest source changed 1m ago")
+    }
+
+    func testNoFetchRecordedIsNotUpToDate() throws {
+        let now = Date()
+        var value = raw()
+        value["health"] = ["status": "available", "as_of": NSNull(), "reason": "x",
+            "project": ["git": ["branch": "main", "dirty": false, "ahead": 0, "behind": 0, "dirty_file_count": 0],
+                        "monitor": NSNull(), "last_action": "", "last_action_time": NSNull(), "workbench_count": 0]]
+        let health = try text(try make(value, now: now), .health)
+        XCTAssertTrue(health.contains("main · clean · no fetch recorded"))
+        XCTAssertFalse(health.contains("up to date"))
+    }
+
+    func testPartialNeedsYouShowsItsItemsAndNeverReadsClear() throws {
+        var value = raw()
+        value["needs_you"] = section([["kind": "approval", "title": "Bash: rm build", "detail": "", "ref": "a1"]],
+                                     status: "partial", reason: "Approvals, plans and runs, but approvals could not be fully read (1 file(s) unreadable).")
+        let input = try presentation(value)
+        let blocks = try blocks(input, .needsYou)
+        XCTAssertEqual(blocks[0].role, .warning); XCTAssertTrue(blocks[0].text.contains("Partly available"))
+        XCTAssertTrue(blocks[1].text.hasPrefix("Bash: rm build"))
+        value["needs_you"] = section([], status: "partial", reason: "Nothing found, but approvals could not be fully read; this is not an all-clear.")
+        let empty = try text(presentation(value), .needsYou)
+        XCTAssertTrue(empty.contains("not an all-clear")); XCTAssertFalse(empty.contains("Nothing is waiting"))
+    }
+
+    func testARealTitleStartingWithGoalOrTaskWordsKeepsItsPrefix() throws {
+        var value = raw()
+        value["tracker"] = section([row(task: "Goal: green builds")], status: "available")
+        XCTAssertTrue(try text(presentation(value), .tracker).contains("Goal: green builds"))
+        value["tracker"] = section([row(task: "TASK WIN-1: make it compile")], status: "available")
+        let t = try text(presentation(value), .tracker)
+        XCTAssertTrue(t.contains("make it compile")); XCTAssertFalse(t.contains("TASK WIN-1"))
+    }
 }

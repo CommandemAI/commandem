@@ -133,6 +133,9 @@ type Inputs struct {
 	// without pruning (approvals.ListReadOnly). Needs-you joins them with runs.
 	Approvals      []contract.ApprovalEntry
 	ApprovalSource Source
+	// WorkerGone, when set, says an in-flight run's worker process is gone
+	// (read-only liveness; nothing is written). Nil means no inference.
+	WorkerGone func(agents.AgentRun) bool `json:"-"`
 }
 
 func text(s string) *string {
@@ -148,8 +151,8 @@ func text(s string) *string {
 const TaskPreviewByteLimit = 256
 
 var (
-	preambleHead = regexp.MustCompile(`(?i)^\s*(environment|preamble|setup|rules)\b`)
-	taskMarker   = regexp.MustCompile(`(?mi)^(task|goal|objective|your task)\b[^\n:]{0,48}:`)
+	preambleHead = regexp.MustCompile(`^\s*(ENVIRONMENT|PREAMBLE|RULES)\s*[(:]`)
+	taskMarker   = regexp.MustCompile(`(?m)^(TASK|GOAL|OBJECTIVE|YOUR TASK)\b[^\n:]{0,48}:`)
 )
 
 // taskBody skips a leading agent-prompt preamble (an "ENVIRONMENT ..." rules
@@ -171,18 +174,25 @@ func taskBody(s string) string {
 	return s[first+1+loc[0]:]
 }
 
-// redactBound caps text handed to the redactor so a huge task cannot make the
-// regexp pass expensive, cutting on a rune boundary.
-func redactBound(s string) string {
-	const max = 4096
-	if len(s) <= max {
-		return s
+// redactTask masks secrets across the WHOLE stored text (it is already bounded
+// by the 8 MiB source read), never just a prefix: a key placed after an early
+// cut would otherwise survive. A private-key header with no END marker is cut
+// at the header, since the masker only recognizes complete blocks.
+func redactTask(s string) string {
+	s = secrets.Apply(s)
+	const begin, end = "-----BEGIN ", "-----END "
+	for from := 0; ; {
+		i := strings.Index(s[from:], begin)
+		if i < 0 {
+			return s
+		}
+		i += from
+		if strings.Contains(s[i:], end) {
+			from = i + len(begin)
+			continue
+		}
+		return s[:i] + "[redacted: unterminated private key block]"
 	}
-	cut := max
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
 }
 
 // displayTaskPreview returns a UTF-8-safe, redacted stored-text prefix with an
@@ -191,7 +201,7 @@ func redactBound(s string) string {
 // stored text. It does not infer a title, current phase, or completion.
 // The marker is part of the display value and must remain visible in clients.
 func displayTaskPreview(s string) string {
-	body := secrets.Apply(redactBound(taskBody(s)))
+	body := redactTask(taskBody(s))
 	if len(body) <= TaskPreviewByteLimit {
 		return body
 	}
@@ -423,14 +433,26 @@ const needsYouWindow = 48 * time.Hour
 func needsYou(in Inputs) Section[NeedsItem] {
 	const cover = " PR reviews, reminders and sync conflicts are in Inbox."
 	var down []string
-	if !available(in.ApprovalSource) {
+	partialApprovals := in.ApprovalSource.Status == "partial"
+	if !available(in.ApprovalSource) && !partialApprovals {
 		down = append(down, "approvals")
 	}
 	if !available(in.RunSource) {
 		down = append(down, "runs")
 	}
+	// A missing receipts file is a healthy empty (nothing was ever blocked);
+	// an unreadable one could hide a blocked run.
+	if !available(in.ReceiptSource) && in.ReceiptSource.Status != "missing" {
+		down = append(down, "receipts")
+	}
 	if len(down) > 0 {
 		return section[NeedsItem](unavailable("Could not read saved "+strings.Join(down, " and ")+"; this is not an all-clear. Open Inbox to check."), nil, 3)
+	}
+	blocked := map[string]agents.Receipt{}
+	for _, r := range in.Receipts {
+		if r.Project == in.Identity.Name && r.Reason == "blocked" && r.RunID != "" {
+			blocked[r.RunID] = r
+		}
 	}
 	cutoff := in.Now.Add(-needsYouWindow)
 	var items []NeedsItem
@@ -442,33 +464,66 @@ func needsYou(in Inputs) Section[NeedsItem] {
 		if p := strings.TrimSpace(e.Preview); p != "" {
 			title += ": " + displayTaskPreview(p)
 		}
-		c := e.CreatedAt
-		items = append(items, NeedsItem{Kind: "approval", Title: title, Ref: e.ID, Created: timePtr(c)})
+		items = append(items, NeedsItem{Kind: "approval", Title: title, Ref: e.ID, Created: timePtr(e.CreatedAt)})
 	}
+	var kills []agents.AgentRun
 	for _, r := range in.Runs {
 		if r.Project != in.Identity.Name {
 			continue
 		}
 		recent := r.EndedAt.IsZero() || !r.EndedAt.Before(cutoff)
+		gone := in.WorkerGone != nil && r.Phase != agents.WaitingQuota && in.WorkerGone(r)
 		switch {
 		case r.Phase == agents.AwaitingApproval:
 			items = append(items, NeedsItem{Kind: "plan", Title: displayTaskPreview(r.Task), Detail: "plan awaiting your approval", Ref: r.RunID, Created: timePtr(r.EnqueuedAt)})
+		case gone:
+			// inbox's LoadStore reconciles a dead worker to Failed; show that verdict without writing it.
+			items = append(items, NeedsItem{Kind: "run", Title: displayTaskPreview(r.Task), Detail: "failed: its worker is gone (crashed or was stopped)", Ref: r.RunID, Created: timePtr(r.StartedAt)})
 		case r.Phase == agents.Failed && recent:
 			items = append(items, NeedsItem{Kind: "run", Title: displayTaskPreview(r.Task), Detail: "failed: " + displayTaskPreview(r.Err), Ref: r.RunID, Created: timePtr(r.EndedAt)})
+		case r.Phase == agents.Killed && recent:
+			kills = append(kills, r)
+		case r.Phase == agents.Done && recent && blocked[r.RunID].RunID != "":
+			detail := "the agent judged the goal impossible"
+			if n := strings.TrimSpace(blocked[r.RunID].BlockedNote); n != "" {
+				detail += ": " + displayTaskPreview(n)
+			}
+			items = append(items, NeedsItem{Kind: "blocked", Title: displayTaskPreview(r.Task), Detail: detail, Ref: r.RunID, Created: timePtr(r.EndedAt)})
 		case r.Phase == agents.Done && r.WorktreeBranch != "" && recent:
 			items = append(items, NeedsItem{Kind: "run", Title: displayTaskPreview(r.Task), Detail: "branch " + r.WorktreeBranch + " is ready to merge", Ref: r.RunID, Created: timePtr(r.EndedAt)})
 		}
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		rank := func(k string) int {
-			switch k {
-			case "approval":
-				return 0
-			case "plan":
-				return 1
+	if len(kills) > 0 {
+		// Same as inbox: every kill here is owner-initiated, so they fold to ONE row.
+		newest := kills[0]
+		for _, k := range kills[1:] {
+			if k.EndedAt.After(newest.EndedAt) {
+				newest = k
 			}
-			return 2
 		}
+		it := NeedsItem{Kind: "killed", Ref: newest.RunID, Created: timePtr(newest.EndedAt)}
+		if len(kills) == 1 {
+			it.Title, it.Detail = displayTaskPreview(newest.Task), "stopped by you"
+		} else {
+			it.Title = fmt.Sprintf("%d runs you stopped", len(kills))
+			it.Detail = "newest: " + displayTaskPreview(newest.Task)
+		}
+		items = append(items, it)
+	}
+	rank := func(k string) int {
+		switch k {
+		case "approval":
+			return 0
+		case "plan":
+			return 1
+		case "blocked":
+			return 2
+		case "killed":
+			return 4
+		}
+		return 3
+	}
+	sort.SliceStable(items, func(i, j int) bool {
 		if rank(items[i].Kind) != rank(items[j].Kind) {
 			return rank(items[i].Kind) < rank(items[j].Kind)
 		}
@@ -476,9 +531,18 @@ func needsYou(in Inputs) Section[NeedsItem] {
 		return a != nil && b != nil && a.After(*b)
 	})
 	src := Source{Status: "available", AsOf: in.RunSource.AsOf}
-	if len(items) == 0 {
+	switch {
+	case partialApprovals:
+		src.Status = "partial"
+		why := "approvals could not be fully read (" + in.ApprovalSource.Reason + ")"
+		if len(items) == 0 {
+			src.Reason = "Nothing found, but " + why + "; this is not an all-clear. Open Inbox to check."
+		} else {
+			src.Reason = "Approvals, plans and runs, but " + why + "." + cover
+		}
+	case len(items) == 0:
 		src.Reason = "Nothing is waiting on you from approvals, plans or runs." + cover
-	} else {
+	default:
 		src.Reason = "Approvals, plans and runs." + cover
 	}
 	return section(src, items, 3)
