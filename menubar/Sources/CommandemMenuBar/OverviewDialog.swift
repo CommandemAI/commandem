@@ -63,9 +63,8 @@ struct OverviewView: View {
                 // ONE line: name, repo span, live agents, quota, connection.
                 // The connection text lives in this leaf (it reads the stream's
                 // lastUpdated), so the page below does not subscribe to it.
-                HomeHeaderLine(model: model,
-                               liveAgents: (previewLiveSessionCount ?? chatRegistry.activeChats.count)
-                                   + summary.running,
+                HomeHeaderLine(model: model, runningRuns: summary.running,
+                               workingChatsOverride: previewLiveSessionCount,
                                quota: summary.quota)
 
                 if model.projects.isEmpty {

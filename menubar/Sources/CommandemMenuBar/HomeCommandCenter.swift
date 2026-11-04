@@ -1312,6 +1312,12 @@ struct HomeFleetFeed: View {
                 if failed.contains("monitors") { monitorsRows = nil }
                 loaded = true; return
             }
+            // The queue read starts FIRST and runs beside the open-time reads
+            // below, so the Running vital resolves in the first second instead
+            // of waiting behind ~10 sequential spawns (a cold open showed
+            // "Running ..." for the whole capture). The loop's own first
+            // pollFast is one extra queue spawn, once.
+            async let firstQueueRead: Void = pollFast()
             await refreshUsage()
             await refreshDue()
             await refreshNextAction()
