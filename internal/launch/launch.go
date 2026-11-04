@@ -61,6 +61,8 @@ const (
 const (
 	HistoryKnown = "known"
 	HistoryNone  = "none"
+	// HistoryUnknown: the receipts could not be read, which is not "no runs".
+	HistoryUnknown = "unknown"
 )
 
 // Yes/no/unknown tri-state used by done_means.
@@ -91,7 +93,14 @@ type Launch struct {
 	DoneMeans     DoneMeans `json:"done_means"`
 	Limits        []Limit   `json:"limits"`
 	Who           Who       `json:"who"`
-	History       History   `json:"history"`
+	// Policy is the effective fleet policy the claude deny list is built
+	// from, so a lift or an added deny is visible rather than assumed away.
+	Policy Policy `json:"policy"`
+	// Launchable is false when --execute would be refused; BlockedReason says
+	// why. A card must never promise a run that will not happen.
+	Launchable    bool    `json:"launchable"`
+	BlockedReason string  `json:"blocked_reason"`
+	History       History `json:"history"`
 	// Notes are caveats the preview owes the reader (a gate that will not be
 	// bound, a check that would refuse the execute). Additive.
 	Notes []string `json:"notes"`
@@ -136,6 +145,19 @@ type Who struct {
 	Effort  string `json:"effort"`
 	Account string `json:"account"`
 	Source  string `json:"source"`
+	// FallbackAgents are agents limits.failover could switch the run to
+	// mid-flight; their limits differ from the primary's.
+	FallbackAgents []string `json:"fallback_agents"`
+}
+
+// Policy is the effective fleet policy as it bears on a claude run.
+// Lifted entries are default-floor commands the policy PERMITS; Added are
+// extra commands it denies (ask is folded into deny for an unattended run).
+type Policy struct {
+	Lifted       []string `json:"lifted"`
+	Added        []string `json:"added"`
+	RefusedLifts []string `json:"refused_lifts"`
+	FloorMode    string   `json:"floor_mode"`
 }
 
 // History summarises earlier receipts. It is a record, never a forecast.
@@ -155,16 +177,21 @@ type History struct {
 }
 
 // Clean redacts likely secrets, drops control characters other than newline
-// and tab, trims, and bounds the result to max runes (marking a cut with
-// "..."). Redaction is unconditional here: a launch preview is built to be
-// shown and pasted, so the COMMANDEM_NO_REDACT display opt-out does not apply.
+// and tab, drops bidirectional-override and zero-width characters (they can
+// make text read differently from what it is), trims, and bounds the result to
+// max runes. A cut is marked visibly with "... [truncated]". Redaction is
+// unconditional here: a launch preview is built to be shown and pasted, so the
+// COMMANDEM_NO_REDACT display opt-out does not apply.
 func Clean(s string, max int) string {
 	s, _ = secrets.Redact(s)
 	s = strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' {
+		switch {
+		case r == '\n' || r == '\t':
 			return r
-		}
-		if r < 0x20 || r == 0x7f {
+		case r < 0x20 || r == 0x7f:
+			return -1
+		case r >= 0x200b && r <= 0x200f, r >= 0x202a && r <= 0x202e,
+			r >= 0x2060 && r <= 0x2064, r >= 0x2066 && r <= 0x2069, r == 0xfeff:
 			return -1
 		}
 		return r
@@ -172,7 +199,10 @@ func Clean(s string, max int) string {
 	s = strings.TrimSpace(s)
 	if max > 0 && utf8.RuneCountInString(s) > max {
 		runes := []rune(s)
-		s = strings.TrimSpace(string(runes[:max])) + "..."
+		s = strings.TrimSpace(string(runes[:max])) + TruncatedMark
 	}
 	return s
 }
+
+// TruncatedMark ends any text Clean had to cut.
+const TruncatedMark = "... [truncated]"

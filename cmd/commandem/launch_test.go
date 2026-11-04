@@ -350,3 +350,142 @@ func TestLaunchRevisionSurvivesNewReceiptButNotGateChange(t *testing.T) {
 		t.Fatal("refused launch staged a run")
 	}
 }
+
+func launchWriteGlobalPolicy(t *testing.T, body string) {
+	t.Helper()
+	p := filepath.Join(os.Getenv("COMMANDEM_HOME"), "policy.toml")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func launchLimit(l launch.Launch, name string) launch.Limit {
+	for _, x := range l.Limits {
+		if x.Name == name {
+			return x
+		}
+	}
+	return launch.Limit{}
+}
+
+// The card's claim about egress must follow the policy the real spawn reads.
+func TestLaunchEgressFollowsEffectivePolicyAndEditInvalidatesPreview(t *testing.T) {
+	project, _, _ := launchFixture(t)
+	before := launchPreview(t, project, "--mission", launchMissionID)
+	if len(before.Policy.Lifted) != 0 || strings.Contains(launchLimit(before, "egress").Value, "except what your policy lifts") {
+		t.Fatalf("clean policy should lift nothing: %+v", before.Policy)
+	}
+	launchWriteGlobalPolicy(t, "unsafe_allow = [\"git push\"]\n")
+	after := launchPreview(t, project, "--mission", launchMissionID)
+	if len(after.Policy.Lifted) != 1 || !strings.Contains(after.Policy.Lifted[0], "git push") {
+		t.Fatalf("lift not read: %+v", after.Policy)
+	}
+	eg := launchLimit(after, "egress")
+	if !strings.Contains(eg.Value, "except what your policy lifts") || !strings.Contains(eg.Note, "LIFTS: git push") {
+		t.Fatalf("egress still claims the full floor: %+v", eg)
+	}
+	if after.Revision == before.Revision {
+		t.Fatal("a policy edit must change the revision")
+	}
+	code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--execute", "--revision", before.Revision)
+	if code != 2 || !strings.Contains(out, "policy") {
+		t.Fatalf("stale preview after policy edit: exit %d: %s", code, out)
+	}
+	// An added deny is named too.
+	launchWriteGlobalPolicy(t, "deny = [\"make deploy\"]\nask = [\"terraform apply\"]\n")
+	added := launchPreview(t, project, "--mission", launchMissionID)
+	joined := strings.Join(added.Policy.Added, ",")
+	if !strings.Contains(joined, "make deploy") || !strings.Contains(joined, "terraform apply") {
+		t.Fatalf("added denies (ask folds into deny) not named: %v", added.Policy.Added)
+	}
+	if !strings.Contains(launchLimit(added, "commands").Note, "make deploy") {
+		t.Fatalf("commands note: %+v", launchLimit(added, "commands"))
+	}
+}
+
+func TestLaunchNamesFailoverAgentAndBlocksUnverifiableEnqueue(t *testing.T) {
+	opGateFixtureEnv(t)
+	body := "check_command = \"true\"\n\n[limits]\non_exhausted = \"failover\"\nfailover = [\"agent:codex\"]\n\n[[mission]]\nid = \"" + launchMissionID + "\"\ntitle = \"Fail over\"\nstatus = \"done\"\n"
+	opGitProject(t, "launchf", body)
+	l := launchPreview(t, "launchf", "--mission", launchMissionID)
+	if len(l.Who.FallbackAgents) != 1 || l.Who.FallbackAgents[0] != "codex" {
+		t.Fatalf("fallback agents: %+v", l.Who)
+	}
+	if !strings.Contains(launchLimit(l, "writes").Note, "codex: agent_sandbox") {
+		t.Fatalf("writes note should name the fallback's limits: %+v", launchLimit(l, "writes"))
+	}
+	if !strings.Contains(strings.Join(l.Notes, "|"), "already marked done") {
+		t.Fatalf("a done Mission should raise a note: %v", l.Notes)
+	}
+
+	// A non-claude agent with no bound gate: the approval would be refused, so
+	// the card says so and --execute refuses with the same reason.
+	codex := launchPreview(t, "launchf", "--mission", launchMissionID, "--agent", "codex")
+	if codex.Launchable || !strings.Contains(codex.BlockedReason, "--verify is required") {
+		t.Fatalf("launchable=%v reason=%q", codex.Launchable, codex.BlockedReason)
+	}
+	if !l.Launchable || l.BlockedReason != "" {
+		t.Fatalf("claude enqueue should be launchable: %+v", l)
+	}
+	calls := recordDispatch(t, true)
+	code, out := execVerb(t, "launch", "launchf", "--mission", launchMissionID, "--agent", "codex", "--execute", "--revision", codex.Revision)
+	if code != 2 || !strings.Contains(out, "would not run") || !strings.Contains(out, "--verify is required") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if len(*calls) != 0 || len(queuedRuns(t)) != 0 {
+		t.Fatal("a blocked launch started something")
+	}
+}
+
+func TestLaunchUnreadableReceiptsAreUnknownNotNone(t *testing.T) {
+	project, ref, _ := launchFixture(t)
+	if err := agents.AppendReceipt(agents.Receipt{Project: project, Task: "t", Kind: "autopilot", Reason: "verified", MissionRef: ref}); err != nil {
+		t.Fatal(err)
+	}
+	rp := filepath.Join(os.Getenv("COMMANDEM_HOME"), "receipts.jsonl")
+	if _, err := os.Stat(rp); err != nil {
+		t.Skipf("receipts path differs: %v", err)
+	}
+	if err := os.Chmod(rp, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(rp, 0o600) })
+	l := launchPreview(t, project, "--mission", launchMissionID)
+	if l.History.State != launch.HistoryUnknown {
+		t.Fatalf("unreadable receipts read as %q", l.History.State)
+	}
+}
+
+// The argv launch builds must parse, through the real cobra command, into
+// exactly <project> <task> even when the task starts with a dash and spans
+// lines, for both delegates.
+func TestLaunchArgvParsesThroughTheRealVerbs(t *testing.T) {
+	project, ref, _ := launchFixture(t)
+	for _, via := range []string{"enqueue", "autopilot"} {
+		t.Run(via, func(t *testing.T) {
+			l := launchPreview(t, project, "--mission", launchMissionID, "--via", via)
+			// Same shape with a hostile task: leading dash, newline, flag-like text.
+			argv := append([]string(nil), l.Argv...)
+			argv[len(argv)-1] = "-rf --mission evil\nsecond line"
+			c, rest, err := newRootCmd().Find(argv[1:])
+			if err != nil || c.Name() != via {
+				t.Fatalf("find: %v %v", c, err)
+			}
+			if err := c.ParseFlags(rest); err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			pos := c.Flags().Args()
+			if len(pos) != 2 || pos[0] != project || pos[1] != argv[len(argv)-1] {
+				t.Fatalf("positionals = %q", pos)
+			}
+			if m, _ := c.Flags().GetString("mission"); m != ref {
+				t.Fatalf("mission flag = %q", m)
+			}
+			if via == "autopilot" {
+				if y, _ := c.Flags().GetBool("yes"); !y {
+					t.Fatal("autopilot argv lost --yes")
+				}
+			}
+		})
+	}
+}
