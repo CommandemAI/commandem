@@ -401,6 +401,23 @@ final class RoadmapBoardCardTests: XCTestCase {
                        ["Unthemed work"])
     }
 
+    func testMixedCaseTheatersMergeLikeGo() {
+        // Go case-folds theater identity (registry.KnownTheaters); Plan used
+        // exact match, so "Web" and "web" split into two rail entries and a
+        // filter on one hid the other's cards.
+        let cards = [
+            card("App", 1, "A", theater: "Web"),
+            card("Api", 2, "B", theater: "web"),
+            card("Api", 3, "C", theater: "WEB"),
+        ]
+        XCTAssertEqual(CommandemRoadmapBoard.knownTheaters(cards), ["Web"])
+        let groups = CommandemRoadmapBoard.groupedByTheater(cards)
+        XCTAssertEqual(groups.map(\.label), ["Web"])
+        XCTAssertEqual(groups.first?.cards.count, 3)
+        XCTAssertEqual(cards.filter { CommandemRoadmapBoard.sameTheater($0.theater, "web") }.count, 3)
+        XCTAssertFalse(CommandemRoadmapBoard.sameTheater(nil, "web"))
+    }
+
     func testGroupedByTheaterNeverDropsACard() {
         let cards = [card("App", 1, "No theater"), card("App", 2, "Themed", theater: "x")]
         let groups = CommandemRoadmapBoard.groupedByTheater(cards)
