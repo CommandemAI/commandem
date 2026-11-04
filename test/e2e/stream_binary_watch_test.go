@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -76,6 +77,42 @@ func waitForLine(r *bufio.Scanner, want string, deadline time.Duration) (string,
 	}
 }
 
+// ownProcessGroup puts the stream in its own process group. The stream fans
+// out git/gh children under the test's temp HOME; SIGKILL of the parent alone
+// leaves them running, so they can still be writing while TempDir cleanup runs
+// ("directory not empty"). Whether they are the writer is not convicted; the
+// group kill is correct hygiene either way.
+func ownProcessGroup(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
+
+// killProcessGroup SIGKILLs the stream's whole group (parent and descendants).
+func killProcessGroup(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("kill stream process group: %v", err)
+	}
+}
+
+// removeHomeNamingLeftovers removes the test HOME once, before TempDir's own
+// cleanup. If it cannot, the failure names what is still in it so the writer
+// is convicted from the failure itself. It never retries.
+func removeHomeNamingLeftovers(t *testing.T, home string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := os.RemoveAll(home); err != nil {
+			var left []string
+			_ = filepath.WalkDir(home, func(p string, d os.DirEntry, werr error) error {
+				if werr == nil && p != home && len(left) < 40 {
+					left = append(left, p)
+				}
+				return nil
+			})
+			t.Errorf("remove test HOME %s: %v; remaining entries: %v", home, err, left)
+		}
+	})
+}
+
 // TestStreamExitsOnBinarySwap drives the real, compiled `commandem stream`
 // subprocess end to end: launch it from a dedicated copy of the test
 // binary, confirm it is actually streaming (a real `hello`+`snapshot`
@@ -95,6 +132,8 @@ func TestStreamExitsOnBinarySwap(t *testing.T) {
 	copyExecutable(t, exePath)
 
 	cmd := exec.Command(exePath, "stream", "--interval", "200ms")
+	ownProcessGroup(cmd)
+	removeHomeNamingLeftovers(t, c.home)
 	cmd.Env = append(baseEnv(c.home),
 		"COMMANDEM_STREAM_BINARY_WATCH_INTERVAL=200ms",
 	)
@@ -111,10 +150,8 @@ func TestStreamExitsOnBinarySwap(t *testing.T) {
 	go func() { done <- cmd.Wait() }()
 	reaped := false
 	defer func() {
+		killProcessGroup(t, cmd)
 		if !reaped {
-			if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-				t.Errorf("kill leftover stream process: %v", err)
-			}
 			<-done
 		}
 	}()
@@ -166,6 +203,8 @@ func TestStreamBinaryWatchOptOut(t *testing.T) {
 	copyExecutable(t, exePath)
 
 	cmd := exec.Command(exePath, "stream", "--interval", "200ms")
+	ownProcessGroup(cmd)
+	removeHomeNamingLeftovers(t, c.home)
 	cmd.Env = append(baseEnv(c.home),
 		"COMMANDEM_STREAM_BINARY_WATCH_INTERVAL=200ms",
 		"COMMANDEM_STREAM_NO_BINARY_WATCH=1",
@@ -182,9 +221,7 @@ func TestStreamBinaryWatchOptOut(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	defer func() {
-		if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			t.Errorf("kill stream process: %v", err)
-		}
+		killProcessGroup(t, cmd)
 		<-done
 	}()
 
