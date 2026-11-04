@@ -1043,7 +1043,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		RunID: func() string { return run.RunID }, Project: cfg.Name, WorkingDir: runDir,
 		FirstTask: execTask, FirstPrompt: execTask, Sequence: &contextSeq,
 	})
-	xout, sessionID, execCost, xerr := executeTurn(ctx, execTask, execResume)
+	xout, sessionID, execCost, xerr := executeTurn(
+		agents.WithSessionObserver(ctx, sessionRecorder(store, run, runDir, wt != nil)), execTask, execResume)
 	run.FailoverHistory = finalizeFailoverHistory(run.FailoverHistory, executeFailover.History)
 	if sessionID != "" {
 		run.SessionID = sessionID

@@ -880,6 +880,28 @@ type agentRunDetail struct {
 func parseAgentRunDetail(r io.Reader, projectName, account string,
 	record func(project, session string, ev ChatEvent), tally ...*TokenTally,
 ) (d agentRunDetail) {
+	return parseAgentRunDetailObserved(r, projectName, account, record, nil, tally...)
+}
+
+type sessionObserverKey struct{}
+
+// WithSessionObserver returns a context whose headless Claude turns call fn
+// with the session id the moment the stream's init event reports it, instead
+// of only returning it at turn end. fn runs on the goroutine that is running
+// the turn, so a caller may mutate its own run record from it without a lock.
+// It is how a queue run records its session while still in flight.
+func WithSessionObserver(ctx context.Context, fn func(sessionID string)) context.Context {
+	return context.WithValue(ctx, sessionObserverKey{}, fn)
+}
+
+func sessionObserverFrom(ctx context.Context) func(string) {
+	fn, _ := ctx.Value(sessionObserverKey{}).(func(string))
+	return fn
+}
+
+func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
+	record func(project, session string, ev ChatEvent), onSession func(string), tally ...*TokenTally,
+) (d agentRunDetail) {
 	var resultText, sessionID, errMsg string
 	var costUSD float64
 	var mcpServers []string
@@ -915,7 +937,11 @@ func parseAgentRunDetail(r io.Reader, projectName, account string,
 			switch ev.Event {
 			case "session":
 				if ev.Session != "" {
+					first := sessionID != ev.Session
 					sessionID = ev.Session
+					if first && onSession != nil {
+						onSession(sessionID)
+					}
 					for _, observation := range pendingContinuity {
 						RecordContinuityObservation(sessionID, observation.Reason, observation.ObservedAt)
 					}
@@ -1519,7 +1545,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	watchdog := newStallWatchdog(stdout)
 	watchCtx, stopWatchdog := context.WithCancel(turnCtx)
 	go watchdog.run(watchCtx, stallTimeout(), cancelTurn)
-	detail := parseAgentRunDetail(watchdog, filepath.Base(workingDir), account, recordRateLimitEvent, TallyFrom(ctx))
+	detail := parseAgentRunDetailObserved(watchdog, filepath.Base(workingDir), account, recordRateLimitEvent, sessionObserverFrom(ctx), TallyFrom(ctx))
 	stopWatchdog() // stdout hit EOF (or errored); the read loop is over, so further silence is expected, not a stall
 	resultText, sessionID, errMsg, cost, mcpServers, scanErr := detail.resultText, detail.sessionID, detail.errMsg, detail.costUSD, detail.mcpServers, detail.scanErr
 	if mode == "plan" {
