@@ -62,6 +62,11 @@ struct MonitorView: View {
         }.sorted()
     }
 
+    private func sourceHealth(_ snapshot: CommandemMonitor.Snapshot) -> CommandemMonitor.SourceHealth? {
+        CommandemMonitor.sourceHealth(errors: sourceErrors, staleSources: staleSources,
+                                      generatedAt: snapshot.generatedAt, title: sourceTitle)
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("MonitorView")
         VStack(alignment: .leading, spacing: 0) {
@@ -163,13 +168,11 @@ struct MonitorView: View {
                 icon: "arrow.triangle.2.circlepath.circle.fill",
                 message: "Refresh failed — showing the last successful snapshot. \(lastError)",
                 color: StatusPalette.warn)
-        } else if !sourceErrors.isEmpty || !staleSources.isEmpty {
-            let details = sourceErrors.map { "\(sourceTitle($0.0)): \($0.1)" }
-                + staleSources.map { "\(sourceTitle($0)): stale" }
+        } else if let snapshot, let health = sourceHealth(snapshot) {
             monitorBanner(
-                icon: "exclamationmark.triangle.fill",
-                message: "\(ProductWorkspace.monitor.title) is partial — " + details.joined(separator: " · "),
-                color: StatusPalette.warn)
+                icon: sourceErrors.isEmpty ? "clock.arrow.circlepath" : "exclamationmark.triangle.fill",
+                message: health.banner,
+                color: sourceErrors.isEmpty ? .secondary : StatusPalette.warn)
         }
     }
 
@@ -230,7 +233,6 @@ struct MonitorView: View {
             metric("Offline", counts.offline, .offline, "wifi.slash", StatusPalette.bad)
             metric("Down", counts.down, .down, "heart.slash", StatusPalette.bad)
             metric("Limited", counts.limited, .limited, "gauge.with.dots.needle.67percent", StatusPalette.warn)
-            metric("Stale", counts.stale, .stale, "clock.badge.exclamationmark", StatusPalette.warn)
         }
         .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
     }
@@ -269,15 +271,34 @@ struct MonitorView: View {
                     Text("slowest \(sourceTitle(slowest.key)) \(slowest.value.durationMS)ms")
                 }
                 Spacer()
-                if sourceErrors.isEmpty && staleSources.isEmpty {
+                if let line = CommandemMonitor.hiddenLine(snapshot.sources) {
+                    Text(line).lineLimit(1)
+                        .help(CommandemMonitor.hiddenHelp)
+                    Text("·")
+                }
+                if let bad = CommandemMonitor.invalidConfigLine(snapshot.sources) {
+                    Text(bad).foregroundStyle(StatusPalette.warn)
+                    Text("·")
+                }
+                if counts.stale > 0 {
+                    // Quiet by design: stale signals are history, not a headline.
+                    Button {
+                        quickFilterRaw = quickFilterRaw == CommandemMonitor.QuickFilter.stale.rawValue
+                            ? "" : CommandemMonitor.QuickFilter.stale.rawValue
+                    } label: {
+                        Text("\(counts.stale.formatted()) older, not counted above")
+                            .underline(quickFilter == .stale)
+                    }
+                    .buttonStyle(.plain).help("Show signals past their freshness deadline. They stay in their scope, ranked last.")
+                    Text("·")
+                }
+                if let health = sourceHealth(snapshot) {
+                    Label(health.label, systemImage: sourceErrors.isEmpty ? "clock.arrow.circlepath" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(sourceErrors.isEmpty ? Color.secondary : StatusPalette.warn)
+                        .help(health.banner)
+                } else {
                     Label("All sources current", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(StatusPalette.good)
-                } else {
-                    Label("\(sourceErrors.count + staleSources.count) source issue\(sourceErrors.count + staleSources.count == 1 ? "" : "s")",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(StatusPalette.warn)
-                        .help((sourceErrors.map { "\(sourceTitle($0.0)): \($0.1)" }
-                               + staleSources.map { "\(sourceTitle($0)): stale" }).joined(separator: "\n"))
                 }
             }
         }
@@ -422,10 +443,10 @@ struct MonitorView: View {
                 }
                 Text(signal.summary).font(.headline).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
-                    Text(signal.severity.uppercased())
+                    Text(signal.isStaleNow(at: Date()) ? "STALE · was \(signal.severity)" : signal.severity.uppercased())
                     Text(signal.state)
                 }
-                .font(.caption2.monospaced()).foregroundStyle(severityColor(signal.severity))
+                .font(.caption2.monospaced()).foregroundStyle(severityColor(signal.isStaleNow(at: Date()) ? "stale" : signal.severity))
 
                 inspectorSection("OBSERVATION") {
                     Text(signal.evidence.isEmpty ? "The source reported this state without a detail string." : signal.evidence)
@@ -496,10 +517,14 @@ struct MonitorView: View {
                 }
                 inspectorSection("FRESHNESS") {
                     Text("Observed \(monitorAgo(signal.observedAt))")
-                    Text(signal.isStale(at: Date())
+                    Text(signal.isStaleNow(at: Date())
                          ? "Stale — its freshness deadline has passed."
-                         : "Current through \(monitorShortTime(signal.freshUntil)).")
-                        .foregroundStyle(signal.isStale(at: Date()) ? StatusPalette.warn : .secondary)
+                         : (signal.ageUnknown == true
+                            ? "Age unknown — the source recorded no timestamp."
+                            : (signal.unconfirmed == true
+                               ? "Last known \(signal.state), checked \(monitorAgo(signal.observedAt)). Not rechecked since; this still counts until a newer sample says otherwise."
+                               : "Current through \(monitorShortTime(signal.freshUntil)).")))
+                        .foregroundStyle(signal.isStaleNow(at: Date()) || signal.unconfirmed == true ? StatusPalette.warn : .secondary)
                     if let status = snapshot?.sources[signal.source] {
                         Text("\(sourceTitle(signal.source)) collected \(status.count) signal\(status.count == 1 ? "" : "s") in \(status.durationMS)ms.")
                             .foregroundStyle(.secondary)

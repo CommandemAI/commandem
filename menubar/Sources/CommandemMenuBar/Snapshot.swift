@@ -2968,6 +2968,27 @@ enum Snapshot {
                 previewSelectedID: "receipt:gate-42"
             )
         }
+        // Stale ranking: a 39-day-old quota failure and old health findings
+        // must sit below current facts, labelled "stale", out of the counts.
+        let monitorStaleFixture = try! JSONDecoder().decode(CommandemMonitor.Snapshot.self, from: Data("""
+        {
+          "schema_version":1,"generation":"sha256:stale-fixture","generated_at":"2099-09-22T16:30:00Z",
+          "signals":[
+            {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"warning","summary":"codex default 7d","evidence":"81.0% used; read-only Codex account quota RPC","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:34:50Z","provider":"codex","account":"default","references":[],"actions":["open"],"stale":false,"effective_severity":"warning"},
+            {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build context provenance inspector","evidence":"queue phase executing","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:30:45Z","project":"Commandem","references":[],"actions":["open"],"stale":false,"effective_severity":"info"},
+            {"id":"quota:old","source":"runs","kind":"quota","state":"failed","severity":"critical","summary":"Mission 558, first slice: tag each chat session spawn","evidence":"Profile default exhausted five_hour provider quota; reset 2099-08-14T17:00:00Z","observed_at":"2099-08-14T14:47:55Z","fresh_until":"2099-08-21T14:47:55Z","project":"Commandem","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"},
+            {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"critical","summary":"Cardem: linter_configured","evidence":"3 unresolved findings","observed_at":"2099-09-01T10:00:00Z","fresh_until":"2099-09-08T10:00:00Z","project":"Cardem","references":[],"actions":["open"],"stale":true,"effective_severity":"stale"}
+          ],
+          "sources":{
+            "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":2},
+            "capacity":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:35:00Z","duration_ms":2810,"count":1},
+            "health":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:45:00Z","duration_ms":2,"count":1,"hidden_workbenches":78,"hidden_unregistered":960,"invalid_configs":1}
+          }
+        }
+        """.utf8))
+        shot("61-monitor-stale-ranking", into: dir, size: CGSize(width: 1180, height: 680)) {
+            MonitorView(model: m, previewSnapshot: monitorStaleFixture)
+        }
         m.monitorTransitions = [
             .init(id: "g2:upsert:quota", generation: "g2", operation: "upsert",
                   signalID: "quota:codex:work:5-hour", kind: "quota",

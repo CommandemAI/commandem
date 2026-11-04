@@ -120,7 +120,9 @@ enum CommandemMonitor {
 #if DEBUG
         sortInvocations += 1
 #endif
-        return values.map { ($0, severityRank[$0.severity] ?? 4) }
+        // Stale signals rank below every current one (same rule as Go's
+        // gatherObserve); inside each group the order is unchanged.
+        return values.map { ($0, ($0.stale == true ? 8 : 0) + (severityRank[$0.severity] ?? 4)) }
             .sorted {
                 if $0.1 != $1.1 { return $0.1 < $1.1 }
                 if $0.0.observedAt != $1.0.observedAt { return $0.0.observedAt > $1.0.observedAt }
@@ -210,10 +212,27 @@ enum CommandemMonitor {
         let references: [Reference]
         let actions: [String]
         var gate: GateResult? = nil
+        /// Go-computed at generation (`commandem observe --json`): the freshness
+        /// deadline had passed. Absent from an older binary; see `isStaleNow`.
+        var stale: Bool? = nil
+        /// "stale" for a stale signal, else the original `severity` (which is
+        /// kept intact in `severity`). Absent from an older binary.
+        var effectiveSeverity: String? = nil
+        /// A condition (service, capacity, health) whose last sample is past its
+        /// recheck deadline: still true until re-sampled, shown as "last known".
+        var unconfirmed: Bool? = nil
+        /// The source recorded no timestamp; unknown age is never read as stale.
+        var ageUnknown: Bool? = nil
+        /// When an event (finished run, receipt) stops counting as current.
+        var agesOutAt: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case id, source, kind, state, severity, summary, evidence, project
-            case agent, provider, account, node, references, actions, gate
+            case agent, provider, account, node, references, actions, gate, stale
+            case effectiveSeverity = "effective_severity"
+            case unconfirmed
+            case ageUnknown = "age_unknown"
+            case agesOutAt = "ages_out_at"
             case observedAt = "observed_at"
             case freshUntil = "fresh_until"
             case correlationKey = "correlation_key"
@@ -222,6 +241,26 @@ enum CommandemMonitor {
         func isStale(at now: Date) -> Bool {
             guard let deadline = ISODateCache.parse(freshUntil) else { return true }
             return deadline < now
+        }
+
+        /// The producer's verdict when it gave one, else the deadline check.
+        /// A signal in a snapshot that merely aged past a live collection
+        /// window is NOT stale (the snapshot-age line says that instead).
+        func isStaleNow(at now: Date) -> Bool {
+            if stale == true { return true }
+            // Re-evaluate an event's own deadline so an old snapshot cannot
+            // keep an aged-out event current. Live signals carry none (their
+            // fresh_until is a collection window, not an observation age).
+            if let agesOutAt, let deadline = ISODateCache.parse(agesOutAt), ageUnknown != true {
+                return deadline < now
+            }
+            return stale ?? isStale(at: now)
+        }
+
+        /// Severity as displayed and counted: a stale signal is never "critical".
+        var displaySeverity: String {
+            if stale == true { return "stale" }
+            return effectiveSeverity ?? severity
         }
     }
 
@@ -313,9 +352,18 @@ enum CommandemMonitor {
         let durationMS: Int64
         let count: Int
         let error: String?
+        /// Agent-workbench lane projects left out of this source by default.
+        var hiddenWorkbenches: Int? = nil
+        /// Health entries for names that are not registered projects (hidden by default).
+        var hiddenUnregistered: Int? = nil
+        /// Registry files that failed to parse; their health shows as unregistered.
+        var invalidConfigs: Int? = nil
 
         enum CodingKeys: String, CodingKey {
             case count, error
+            case hiddenWorkbenches = "hidden_workbenches"
+            case hiddenUnregistered = "hidden_unregistered"
+            case invalidConfigs = "invalid_configs"
             case capturedAt = "captured_at"
             case freshUntil = "fresh_until"
             case durationMS = "duration_ms"
@@ -343,11 +391,16 @@ enum CommandemMonitor {
 
     static func scoped(_ signals: [Signal], scope: Scope, quickFilter: QuickFilter? = nil,
                        query: String = "", now: Date = Date()) -> [Signal] {
-        signals.filter { signal in
+        let matched = signals.filter { signal in
             let scopeMatch: Bool
             switch scope {
             case .all: scopeMatch = true
-            case .action: scopeMatch = signal.severity == "critical" || signal.severity == "warning"
+            // Needs action means a CURRENT critical/warning signal; stale ones
+            // stay reachable in their own scope and under the Stale filter.
+            // A skipped health check failed nothing, so it needs no action.
+            case .action: scopeMatch = !signal.isStaleNow(at: now) &&
+                (signal.severity == "critical" || signal.severity == "warning") &&
+                !(signal.kind == "project-health" && signal.state == "skip")
             case .runs: scopeMatch = signal.source == "runs"
             case .providers: scopeMatch = signal.kind == "capacity" || signal.kind == "quota"
             case .privacy: scopeMatch = signal.kind == "privacy" || signal.source == "privacy"
@@ -358,6 +411,8 @@ enum CommandemMonitor {
             guard scopeMatch else { return false }
             if let quickFilter {
                 let match: Bool
+                // Every counter except Stale counts current signals only.
+                if quickFilter != .stale && signal.isStaleNow(at: now) { return false }
                 switch quickFilter {
                 case .running: match = ["running", "planning", "executing"].contains(signal.state)
                 case .queued: match = signal.state == "queued"
@@ -367,7 +422,7 @@ enum CommandemMonitor {
                 case .down: match = signal.kind == "service" && signal.state == "down"
                 case .limited: match = signal.kind == "quota" ||
                     (signal.kind == "capacity" && ["limited", "constrained"].contains(signal.state))
-                case .stale: match = signal.isStale(at: now)
+                case .stale: match = signal.isStaleNow(at: now)
                 }
                 guard match else { return false }
             }
@@ -377,6 +432,63 @@ enum CommandemMonitor {
                     signal.account ?? "", signal.node ?? "", signal.state, signal.source]
                 .contains { $0.lowercased().contains(needle) }
         }
+        guard scope == .action else { return matched }
+        // Needs action counts distinct things a person would act on: one
+        // project with failing health checks is one item (its worst finding
+        // leads; every finding stays in the Projects scope).
+        var seenProjects = Set<String>()
+        return matched.filter { signal in
+            guard signal.kind == "project-health" else { return true }
+            return seenProjects.insert(signal.project ?? signal.id).inserted
+        }
+    }
+
+    /// The one quiet line for what the default view leaves out; nil when nothing is hidden.
+    static func hiddenLine(_ sources: [String: SourceStatus]) -> String? {
+        let lanes = sources.values.compactMap(\.hiddenWorkbenches).reduce(0, +)
+        let unregistered = sources.values.compactMap(\.hiddenUnregistered).reduce(0, +)
+        var parts: [String] = []
+        if lanes > 0 { parts.append("\(lanes.formatted()) workbench lanes") }
+        if unregistered > 0 { parts.append("\(unregistered.formatted()) names no longer registered") }
+        guard !parts.isEmpty else { return nil }
+        return "Hidden: " + parts.joined(separator: ", ")
+    }
+
+    /// Registry files that failed to parse: their health shows as unregistered,
+    /// so say so separately and plainly.
+    static func invalidConfigLine(_ sources: [String: SourceStatus]) -> String? {
+        let invalid = sources.values.compactMap(\.invalidConfigs).reduce(0, +)
+        guard invalid > 0 else { return nil }
+        return "\(invalid) project config\(invalid == 1 ? "" : "s") unreadable"
+    }
+
+    static let hiddenHelp = "Workbench lanes are hidden by default, as in Status and Projects, and so are health results for names that are no longer registered projects (removed, renamed or archived). Nothing is deleted. The observe command's help lists how to include them."
+
+    /// What the source banner and header label say. A source is "stale" when
+    /// the snapshot's capture of it is older than its refresh window: every
+    /// source was collected without error, so that describes the snapshot's
+    /// age, not missing data. Only a source ERROR makes Monitor "partial".
+    struct SourceHealth: Equatable {
+        let banner: String
+        let label: String
+    }
+
+    static func sourceHealth(errors: [(String, String)], staleSources: [String],
+                             generatedAt: String, now: Date = Date(),
+                             title: (String) -> String) -> SourceHealth? {
+        if !errors.isEmpty {
+            let parts = errors.map { "\(title($0.0)): \($0.1)" }
+            let n = errors.count
+            return SourceHealth(banner: "Monitor is partial — " + parts.joined(separator: " · "),
+                                label: "\(n) source error\(n == 1 ? "" : "s")")
+        }
+        guard !staleSources.isEmpty else { return nil }
+        let age = monitorAge(generatedAt, now: now)
+        let old = age == "now" || age == "?" ? "just past its refresh window" : "\(age) old"
+        return SourceHealth(
+            banner: "This snapshot is \(old). All sources were collected; "
+                + staleSources.map(title).joined(separator: ", ") + " are due a refresh.",
+            label: "snapshot due a refresh")
     }
 
     static func operationalCounts(_ signals: [Signal], now: Date = Date()) -> OperationalCounts {

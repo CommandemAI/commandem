@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -34,12 +35,20 @@ import (
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 const observeSchemaVersion = 1
+
+// observeRunEventWindow is how long a finished run (or the quota exhaustion
+// it recorded) counts as current. Runs had no observation deadline of their
+// own (only the 45s collection TTL), so this reuses the 7-day window health
+// findings already use rather than inventing a new one.
+const observeRunEventWindow = 7 * 24 * time.Hour
 
 var observeSourceOrder = []string{
 	"runs", "approvals", "fleet", "capacity", "services", "health", "privacy", "notifications", "receipts",
@@ -52,24 +61,39 @@ type observeReference struct {
 }
 
 type observeSignal struct {
-	ID             string                   `json:"id"`
-	Source         string                   `json:"source"`
-	Kind           string                   `json:"kind"`
-	State          string                   `json:"state"`
-	Severity       string                   `json:"severity"`
-	Summary        string                   `json:"summary"`
-	Evidence       string                   `json:"evidence"`
-	ObservedAt     time.Time                `json:"observed_at"`
-	FreshUntil     time.Time                `json:"fresh_until"`
-	Project        string                   `json:"project,omitempty"`
-	Agent          string                   `json:"agent,omitempty"`
-	Provider       string                   `json:"provider,omitempty"`
-	Account        string                   `json:"account,omitempty"`
-	Node           string                   `json:"node,omitempty"`
-	CorrelationKey string                   `json:"correlation_key,omitempty"`
-	References     []observeReference       `json:"references"`
-	Actions        []string                 `json:"actions"`
-	Gate           *gatecontract.GateResult `json:"gate,omitempty"`
+	ID         string    `json:"id"`
+	Source     string    `json:"source"`
+	Kind       string    `json:"kind"`
+	State      string    `json:"state"`
+	Severity   string    `json:"severity"`
+	Summary    string    `json:"summary"`
+	Evidence   string    `json:"evidence"`
+	ObservedAt time.Time `json:"observed_at"`
+	FreshUntil time.Time `json:"fresh_until"`
+	// Stale is true when FreshUntil had passed at generation time. Additive:
+	// Severity keeps the source's original value; EffectiveSeverity is
+	// "stale" for a stale signal and equals Severity otherwise.
+	Stale bool `json:"stale"`
+	// Unconfirmed marks a CONDITION (service, capacity, project health) whose
+	// last sample is past its recheck deadline. It stays current at its
+	// original severity: "last known, not rechecked", never calm.
+	Unconfirmed bool `json:"unconfirmed"`
+	// AgeUnknown marks a signal whose source recorded no timestamp. Unknown
+	// age is never read as stale.
+	AgeUnknown bool `json:"age_unknown,omitempty"`
+	// AgesOutAt is when an EVENT (finished run, receipt, privacy decision)
+	// stops counting as current. Absent for live state and conditions.
+	AgesOutAt         *time.Time               `json:"ages_out_at,omitempty"`
+	EffectiveSeverity string                   `json:"effective_severity"`
+	Project           string                   `json:"project,omitempty"`
+	Agent             string                   `json:"agent,omitempty"`
+	Provider          string                   `json:"provider,omitempty"`
+	Account           string                   `json:"account,omitempty"`
+	Node              string                   `json:"node,omitempty"`
+	CorrelationKey    string                   `json:"correlation_key,omitempty"`
+	References        []observeReference       `json:"references"`
+	Actions           []string                 `json:"actions"`
+	Gate              *gatecontract.GateResult `json:"gate,omitempty"`
 }
 
 type observeSourceStatus struct {
@@ -78,6 +102,15 @@ type observeSourceStatus struct {
 	DurationMS int64     `json:"duration_ms"`
 	Count      int       `json:"count"`
 	Error      string    `json:"error,omitempty"`
+	// HiddenWorkbenches counts agent-workbench lane projects left out of this
+	// source by default (observe --include-workbenches shows them). Additive.
+	HiddenWorkbenches int `json:"hidden_workbenches,omitempty"`
+	// HiddenUnregistered counts health.json entries for names that are not
+	// registered projects (observe --include-unregistered shows them).
+	HiddenUnregistered int `json:"hidden_unregistered,omitempty"`
+	// InvalidConfigs counts registry files that failed to parse or validate;
+	// health for those projects cannot be matched and is shown as unregistered.
+	InvalidConfigs int `json:"invalid_configs,omitempty"`
 }
 
 type observeSnapshot struct {
@@ -96,6 +129,80 @@ type observeDelta struct {
 	Upsert         []observeSignal                `json:"upsert"`
 	Remove         []string                       `json:"remove"`
 	Sources        map[string]observeSourceStatus `json:"sources"`
+}
+
+type observeClass int
+
+const (
+	observeLive      observeClass = iota // state read at collection time
+	observeCondition                     // stays true until re-sampled
+	observeEvent                         // happened once; ages out
+)
+
+// observeClassOf separates "this observation is too old" (a condition that
+// was not rechecked) from "this event has aged out". Kinds not listed are
+// live state and are never stale.
+func observeClassOf(s observeSignal) observeClass {
+	switch s.Kind {
+	case "service", "capacity", "project-health":
+		return observeCondition
+	case "receipt", "privacy":
+		return observeEvent
+	case "run", "quota":
+		switch s.State {
+		case string(agents.Done), string(agents.Executed), string(agents.Failed), string(agents.Killed):
+			return observeEvent
+		}
+	}
+	return observeLive
+}
+
+type observeCtxKey int
+
+const (
+	observeIncludeWorkbenchesKey observeCtxKey = iota
+	observeHiddenKey
+	observeIncludeUnregisteredKey
+	observeHiddenUnregisteredKey
+	observeInvalidKey
+)
+
+// withObserveIncludeUnregistered opts in health state recorded for names that
+// are not registered projects (removed lanes, renamed or archived projects).
+// Hidden by default; nothing is deleted from health.json.
+func withObserveIncludeUnregistered(ctx context.Context, include bool) context.Context {
+	return context.WithValue(ctx, observeIncludeUnregisteredKey, include)
+}
+
+func observeIncludeUnregistered(ctx context.Context) bool {
+	v, _ := ctx.Value(observeIncludeUnregisteredKey).(bool)
+	return v
+}
+
+func noteObserveHiddenUnregistered(ctx context.Context, n int) {
+	if p, ok := ctx.Value(observeHiddenUnregisteredKey).(*int32); ok && n > 0 {
+		atomic.AddInt32(p, int32(n))
+	}
+}
+
+// withObserveIncludeWorkbenches carries observe's --include-workbenches choice
+// to the collectors without changing their signature. Absent means hidden,
+// the same default status/stream/projects use.
+func withObserveIncludeWorkbenches(ctx context.Context, include bool) context.Context {
+	return context.WithValue(ctx, observeIncludeWorkbenchesKey, include)
+}
+
+func observeIncludeWorkbenches(ctx context.Context) bool {
+	v, _ := ctx.Value(observeIncludeWorkbenchesKey).(bool)
+	return v
+}
+
+// noteObserveHidden lets a collector report how many lane projects it left
+// out; gatherObserve folds that into the source's status.
+func noteObserveHidden(ctx context.Context, n int) {
+	if p, ok := ctx.Value(observeHiddenKey).(*int32); ok && n > 0 {
+		atomic.AddInt32(p, int32(n))
+	}
 }
 
 type observeCollector func(context.Context, time.Time) ([]observeSignal, error)
@@ -183,10 +290,11 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 			started := time.Now()
 			var signals []observeSignal
 			var err error
+			var hidden, hiddenUnreg, invalid int32
 			if collect == nil {
 				err = fmt.Errorf("collector unavailable")
 			} else {
-				signals, err = collect(ctx, now)
+				signals, err = collect(context.WithValue(context.WithValue(context.WithValue(ctx, observeHiddenKey, &hidden), observeHiddenUnregisteredKey, &hiddenUnreg), observeInvalidKey, &invalid), now)
 			}
 			for i := range signals {
 				signals[i].Summary = clipLine(signals[i].Summary, 180)
@@ -208,10 +316,13 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 			}
 			captured := time.Now().UTC()
 			status := observeSourceStatus{
-				CapturedAt: captured,
-				FreshUntil: captured.Add(observeSourceTTL(name)),
-				DurationMS: time.Since(started).Milliseconds(),
-				Count:      len(signals),
+				CapturedAt:         captured,
+				FreshUntil:         captured.Add(observeSourceTTL(name)),
+				DurationMS:         time.Since(started).Milliseconds(),
+				Count:              len(signals),
+				HiddenWorkbenches:  int(atomic.LoadInt32(&hidden)),
+				HiddenUnregistered: int(atomic.LoadInt32(&hiddenUnreg)),
+				InvalidConfigs:     int(atomic.LoadInt32(&invalid)),
 			}
 			if err != nil {
 				status.Error = err.Error()
@@ -224,8 +335,33 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 	}
 	wg.Wait()
 
+	for i := range out.Signals {
+		sig := &out.Signals[i]
+		sig.EffectiveSeverity = sig.Severity
+		pastDeadline := !sig.AgeUnknown && now.After(sig.FreshUntil)
+		switch observeClassOf(*sig) {
+		case observeEvent:
+			// An event ages out: it happened, and after its window it no longer
+			// asks for anything.
+			deadline := sig.FreshUntil
+			sig.AgesOutAt = &deadline
+			sig.Stale = pastDeadline
+			if sig.Stale {
+				sig.EffectiveSeverity = "stale"
+			}
+		case observeCondition:
+			// A condition stays true until a newer sample contradicts it. Past
+			// its recheck deadline it is "last known", never demoted or calm.
+			sig.Unconfirmed = pastDeadline
+		}
+	}
 	severityRank := map[string]int{"critical": 0, "warning": 1, "info": 2, "healthy": 3}
 	sort.SliceStable(out.Signals, func(i, j int) bool {
+		// Any signal past its freshness deadline sorts below every current
+		// one; inside each group the severity/recency order is unchanged.
+		if out.Signals[i].Stale != out.Signals[j].Stale {
+			return !out.Signals[i].Stale
+		}
 		li, lok := severityRank[out.Signals[i].Severity]
 		lj, jok := severityRank[out.Signals[j].Severity]
 		if !lok {
@@ -325,7 +461,12 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		if run == nil {
 			continue
 		}
-		observed := signalTime(run.EndedAt, signalTime(run.StartedAt, run.EnqueuedAt))
+		runTime := signalTime(run.EndedAt, signalTime(run.StartedAt, run.EnqueuedAt))
+		ageUnknown := run.EndedAt.IsZero() && run.StartedAt.IsZero() && run.EnqueuedAt.IsZero()
+		observed := runTime
+		if ageUnknown {
+			observed = now.UTC()
+		}
 		severity := "info"
 		actions := observeRunActions(run)
 		switch run.Phase {
@@ -375,9 +516,19 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		if run.Err != "" {
 			evidence += ": " + secrets.Apply(run.Err)
 		}
+		// A live run is state, so its freshness is the collection's. A
+		// finished run is a recorded event: it has no collection deadline,
+		// so it uses observeRunEventWindow (the health-finding window).
+		freshUntil := now.Add(observeSourceTTL("runs"))
+		switch run.Phase {
+		case agents.Done, agents.Executed, agents.Failed, agents.Killed:
+			if !ageUnknown {
+				freshUntil = observed.Add(observeRunEventWindow)
+			}
+		}
 		signal := observeSignal{
 			ID: "run:" + run.RunID, Source: "runs", Kind: "run", State: string(run.Phase), Severity: severity,
-			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: now.Add(observeSourceTTL("runs")),
+			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: freshUntil, AgeUnknown: ageUnknown,
 			Project: run.Project, Agent: run.Agent, Provider: run.Agent, Account: run.Account,
 			Node: run.Node, CorrelationKey: "project:" + run.Project,
 			References: signalRefs(observeReference{Kind: "run", ID: run.RunID}), Actions: actions,
@@ -501,9 +652,11 @@ func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal
 			state, severity = "available", "healthy"
 		}
 		observed := now.UTC()
+		capAgeUnknown := true
 		if row.AsOf != "" {
 			if parsed, err := time.Parse(time.RFC3339, row.AsOf); err == nil {
 				observed = parsed.UTC()
+				capAgeUnknown = false
 			}
 		}
 		evidence := row.Source
@@ -519,7 +672,7 @@ func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal
 		out = append(out, observeSignal{
 			ID: stableSignalID("capacity", row.Provider, account, row.Kind, row.Window), Source: "capacity", Kind: "capacity",
 			State: state, Severity: severity, Summary: strings.TrimSpace(row.Provider + " " + account + " " + row.Window),
-			Evidence: evidence, ObservedAt: observed, FreshUntil: observed.Add(5 * time.Minute), Provider: row.Provider, Account: account,
+			Evidence: evidence, ObservedAt: observed, FreshUntil: observed.Add(5 * time.Minute), AgeUnknown: capAgeUnknown, Provider: row.Provider, Account: account,
 			CorrelationKey: "account:" + row.Provider + ":" + account,
 			References:     signalRefs(observeReference{Kind: "account", ID: row.Provider + ":" + account, URL: row.ConsoleURL}),
 			Actions:        signalActions("open"),
@@ -549,17 +702,52 @@ func collectServiceSignals(_ context.Context, now time.Time) ([]observeSignal, e
 			ID: "service:" + project, Source: "services", Kind: "service", State: string(entry.CurrentStatus), Severity: severity,
 			Summary:    project + " service is " + string(entry.CurrentStatus),
 			Evidence:   fmt.Sprintf("%d consecutive down; last persisted HTTP sample", entry.ConsecutiveDown),
-			ObservedAt: observed, FreshUntil: observed.Add(5 * time.Minute), Project: project, CorrelationKey: "project:" + project,
+			ObservedAt: observed, FreshUntil: observed.Add(5 * time.Minute), AgeUnknown: entry.LastChecked.IsZero(), Project: project, CorrelationKey: "project:" + project,
 			References: signalRefs(observeReference{Kind: "project", ID: project}), Actions: signalActions("open", "retry"),
 		})
 	}
 	return out, nil
 }
 
-func collectHealthSignals(_ context.Context, now time.Time) ([]observeSignal, error) {
+func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, error) {
 	state := health.LoadState()
+	// Agent-workbench lanes are hidden by default, as in status/stream/
+	// projects (Mission 800); the hidden count rides the source status.
+	lanes := map[string]bool{}
+	registered := map[string]bool{}
+	registryKnown := false
+	configs, invalidConfigs, regErr := registry.LoadFromCollect(registry.Dir())
+	if p, ok := ctx.Value(observeInvalidKey).(*int32); ok && len(invalidConfigs) > 0 {
+		atomic.AddInt32(p, int32(len(invalidConfigs)))
+	}
+	// Zero registered projects means the registry is missing or unreadable,
+	// not that every health entry is unregistered: treat it as unknown.
+	if regErr == nil && len(configs) > 0 {
+		registryKnown = true
+		for _, c := range configs {
+			registered[c.Name] = true
+			if workbench.IsLaneProject(c.Tags, c.WorkingDir) {
+				lanes[c.Name] = true
+			}
+		}
+	}
+	// Fail open: an unreadable registry hides nothing. Health state recorded
+	// under a name that is not a registered project (removed lanes, renamed or
+	// archived projects) is not something a person can act on; it is counted,
+	// not deleted.
+	hideUnregistered := registryKnown && !observeIncludeUnregistered(ctx)
+	hideLanes := !observeIncludeWorkbenches(ctx)
+	hiddenLanes, hiddenUnregistered := 0, 0
 	var out []observeSignal
 	for project, projectState := range state.Projects {
+		if !registered[project] && hideUnregistered {
+			hiddenUnregistered++
+			continue
+		}
+		if lanes[project] && hideLanes {
+			hiddenLanes++
+			continue
+		}
 		byCheck := map[string]int{}
 		counts := map[string]int{}
 		for _, finding := range projectState.Findings {
@@ -594,6 +782,8 @@ func collectHealthSignals(_ context.Context, now time.Time) ([]observeSignal, er
 			out[i].Evidence = fmt.Sprintf("%d unresolved finding%s: %s", counts[check], plural(counts[check]), clipLine(out[i].Evidence, 180))
 		}
 	}
+	noteObserveHidden(ctx, hiddenLanes)
+	noteObserveHiddenUnregistered(ctx, hiddenUnregistered)
 	return out, nil
 }
 
@@ -698,10 +888,14 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 		if receipt.Gate != nil {
 			refs = append(refs, observeReference{Kind: "contract", ID: receipt.Gate.ContractRevision})
 		}
+		receiptFresh := signalTime(receipt.FinishedAt, now).Add(observeRunEventWindow)
+		if receipt.FinishedAt.IsZero() {
+			receiptFresh = now.Add(observeSourceTTL("receipts"))
+		}
 		out = append(out, observeSignal{
 			ID: "receipt:" + id, Source: "receipts", Kind: "receipt", State: state, Severity: severity,
 			Summary: receipt.Task, Evidence: evidence, ObservedAt: signalTime(receipt.FinishedAt, now),
-			FreshUntil: signalTime(receipt.FinishedAt, now).Add(30 * 24 * time.Hour), Project: receipt.Project,
+			FreshUntil: receiptFresh, AgeUnknown: receipt.FinishedAt.IsZero(), Project: receipt.Project,
 			Account:        receipt.Account,
 			CorrelationKey: "project:" + receipt.Project,
 			References:     refs,
@@ -725,7 +919,9 @@ func cmdObserve(cmd *cobra.Command, args []string) int {
 	now := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	snapshot := gatherObserve(ctx, now, defaultObserveCollectors(limit))
+	includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
+	includeUnregistered, _ := cmd.Flags().GetBool("include-unregistered")
+	snapshot := gatherObserve(withObserveIncludeUnregistered(withObserveIncludeWorkbenches(ctx, includeWorkbenches), includeUnregistered), now, defaultObserveCollectors(limit))
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
 		return emitJSON(snapshot)

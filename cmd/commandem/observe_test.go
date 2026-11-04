@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,8 @@ import (
 	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 func TestGatherObserveRunsAllSourcesConcurrentlyAndSortsSignals(t *testing.T) {
@@ -265,7 +270,10 @@ func TestObserveHealthCollapsed(t *testing.T) {
 	if err := health.SaveState(state); err != nil {
 		t.Fatal(err)
 	}
-	got, err := collectHealthSignals(context.Background(), now)
+	// "one"/"two" are not registered projects; opt in so the collapse logic is
+	// what this test exercises (unregistered health state is hidden by default).
+	ctx := withObserveIncludeUnregistered(context.Background(), true)
+	got, err := collectHealthSignals(ctx, now)
 	if err != nil || len(got) != 3 {
 		t.Fatalf("health signals = %+v, err = %v", got, err)
 	}
@@ -283,7 +291,7 @@ func TestObserveHealthCollapsed(t *testing.T) {
 	if err := health.SaveState(state); err != nil {
 		t.Fatal(err)
 	}
-	after, err := collectHealthSignals(context.Background(), now)
+	after, err := collectHealthSignals(ctx, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,5 +399,275 @@ func TestObservePreservesEveryGateResultForCausalInspection(t *testing.T) {
 		if !seen[status] {
 			t.Errorf("missing %s signal", status)
 		}
+	}
+}
+
+func staleFixture(id, severity string, observed time.Time, fresh time.Time) observeSignal {
+	return observeSignal{ID: id, Source: "capacity", Kind: "receipt", State: "observed", Severity: severity,
+		Summary: id, Evidence: "fixture", ObservedAt: observed, FreshUntil: fresh,
+		References: signalRefs(), Actions: signalActions()}
+}
+
+func TestObserveRanksStaleBelowCurrentAndKeepsOriginalSeverity(t *testing.T) {
+	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-39 * 24 * time.Hour)
+	collectors := observeCollectors{}
+	for _, source := range observeSourceOrder {
+		collectors[source] = func(context.Context, time.Time) ([]observeSignal, error) { return nil, nil }
+	}
+	collectors["capacity"] = func(context.Context, time.Time) ([]observeSignal, error) {
+		return []observeSignal{
+			staleFixture("stale-critical", "critical", old, old.Add(time.Hour)),
+			staleFixture("current-info", "info", now.Add(-time.Minute), now.Add(time.Hour)),
+			staleFixture("current-warning", "warning", now.Add(-2*time.Minute), now.Add(time.Hour)),
+			staleFixture("stale-warning", "warning", old, old.Add(time.Hour)),
+		}, nil
+	}
+	got := gatherObserve(context.Background(), now, collectors).Signals
+	var order []string
+	for _, s := range got {
+		order = append(order, s.ID)
+	}
+	want := []string{"current-warning", "current-info", "stale-critical", "stale-warning"}
+	if strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("order = %v, want %v (current first, then stale; today's order inside each)", order, want)
+	}
+	byID := map[string]observeSignal{}
+	for _, s := range got {
+		byID[s.ID] = s
+	}
+	sc := byID["stale-critical"]
+	if !sc.Stale || sc.Severity != "critical" || sc.EffectiveSeverity != "stale" {
+		t.Fatalf("stale critical = stale %v severity %q effective %q", sc.Stale, sc.Severity, sc.EffectiveSeverity)
+	}
+	cw := byID["current-warning"]
+	if cw.Stale || cw.EffectiveSeverity != "warning" {
+		t.Fatalf("current warning = stale %v effective %q", cw.Stale, cw.EffectiveSeverity)
+	}
+}
+
+func TestObserveTerminalRunsAgeOutAfterTheRunEventWindow(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := now.Add(-39 * 24 * time.Hour)
+	recent := now.Add(-2 * time.Hour)
+	for _, run := range []*agents.AgentRun{
+		{RunID: "old-failed", Project: "P", Task: "a", Agent: "claude", Phase: agents.Failed, EnqueuedAt: old, EndedAt: old},
+		{RunID: "old-quota", Project: "P", Task: "b", Agent: "claude", Account: "default", Phase: agents.Failed,
+			Reason: "quota_exhausted", QuotaWindow: "five_hour", QuotaResetAt: "2026-09-25T17:00:00Z", EnqueuedAt: old, EndedAt: old},
+		{RunID: "new-failed", Project: "P", Task: "c", Agent: "claude", Phase: agents.Failed, EnqueuedAt: recent, EndedAt: recent},
+		{RunID: "old-running", Project: "P", Task: "d", Agent: "claude", Phase: agents.Executing, EnqueuedAt: old, StartedAt: old},
+	} {
+		if err := store.PutRun(run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	collectors := observeCollectors{}
+	for _, source := range observeSourceOrder {
+		collectors[source] = func(context.Context, time.Time) ([]observeSignal, error) { return nil, nil }
+	}
+	collectors["runs"] = collectRunSignals
+	snap := gatherObserve(context.Background(), now, collectors)
+	got := map[string]observeSignal{}
+	for _, s := range snap.Signals {
+		got[s.ID] = s
+	}
+	if s := got["run:old-failed"]; !s.Stale || s.Severity != "critical" || s.EffectiveSeverity != "stale" {
+		t.Fatalf("39-day-old failed run must be stale, severity kept: %+v", s)
+	}
+	if s := got["quota:claude:default:five_hour:2026-09-25T17:00:00Z"]; !s.Stale || s.Severity != "critical" {
+		t.Fatalf("39-day-old quota failure must be stale: %+v", s)
+	}
+	if s := got["run:new-failed"]; s.Stale || s.EffectiveSeverity != "critical" {
+		t.Fatalf("2h-old failed run is current: %+v", s)
+	}
+	if s := got["run:old-running"]; s.Stale {
+		t.Fatalf("a live run is state, not an event: its freshness is the collection's: %+v", s)
+	}
+	if snap.Signals[len(snap.Signals)-1].ID == "run:new-failed" || snap.Signals[0].ID != "run:new-failed" && snap.Signals[0].Stale {
+		t.Fatalf("stale must sort last: %+v", snap.Signals)
+	}
+}
+
+func TestObserveHealthHidesWorkbenchLanesByDefaultAndReportsTheCount(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Now().UTC()
+	for _, c := range []registry.ProjectConfig{
+		{Name: "base", WorkingDir: t.TempDir()},
+		{Name: "base-claude-lane", WorkingDir: t.TempDir(), Tags: []string{workbench.Tag}},
+	} {
+		if _, err := registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finding := []health.Finding{{Check: "tests", Status: health.StatusFail, Message: "failed", Hash: "f"}}
+	state := health.State{Projects: map[string]health.ProjectState{
+		"base":             {LastAudit: now, Findings: finding},
+		"base-claude-lane": {LastAudit: now, Findings: finding},
+		"unregistered":     {LastAudit: now, Findings: finding},
+	}}
+	if err := health.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	var hidden, hiddenUnreg int32
+	ctx := context.WithValue(context.Background(), observeHiddenKey, &hidden)
+	ctx = context.WithValue(ctx, observeHiddenUnregisteredKey, &hiddenUnreg)
+	got, err := collectHealthSignals(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range got {
+		names = append(names, s.Project)
+	}
+	sort.Strings(names)
+	if strings.Join(names, ",") != "base" || hidden != 1 || hiddenUnreg != 1 {
+		t.Fatalf("default view = %v lanes=%d unregistered=%d, want base, 1 lane, 1 unregistered", names, hidden, hiddenUnreg)
+	}
+	// Each opt-in is separate and precise: lanes do not imply unregistered.
+	hidden, hiddenUnreg = 0, 0
+	lanes, err := collectHealthSignals(withObserveIncludeWorkbenches(ctx, true), now)
+	if err != nil || len(lanes) != 2 || hidden != 0 || hiddenUnreg != 1 {
+		t.Fatalf("include-workbenches = %d signals lanes=%d unreg=%d err=%v, want 2/0/1", len(lanes), hidden, hiddenUnreg, err)
+	}
+	hidden, hiddenUnreg = 0, 0
+	all, err := collectHealthSignals(withObserveIncludeUnregistered(withObserveIncludeWorkbenches(ctx, true), true), now)
+	if err != nil || len(all) != 3 || hidden != 0 || hiddenUnreg != 0 {
+		t.Fatalf("both opt-ins = %d signals lanes=%d unreg=%d err=%v, want 3/0/0", len(all), hidden, hiddenUnreg, err)
+	}
+}
+
+func observeOnly(source string, c observeCollector) observeCollectors {
+	collectors := observeCollectors{}
+	for _, name := range observeSourceOrder {
+		collectors[name] = func(context.Context, time.Time) ([]observeSignal, error) { return nil, nil }
+	}
+	collectors[source] = c
+	return collectors
+}
+
+func TestObserveConditionsStayCurrentWhenNotRechecked(t *testing.T) {
+	now := time.Date(2026, 11, 4, 18, 0, 0, 0, time.UTC)
+	old := now.Add(-6 * time.Hour)
+	svc := observeSignal{ID: "service:web", Source: "services", Kind: "service", State: "down", Severity: "critical",
+		Summary: "web service is down", ObservedAt: old, FreshUntil: old.Add(5 * time.Minute),
+		References: signalRefs(), Actions: signalActions()}
+	cap := observeSignal{ID: "capacity:codex", Source: "capacity", Kind: "capacity", State: "limited", Severity: "critical",
+		Summary: "codex default 5h", ObservedAt: old, FreshUntil: old.Add(5 * time.Minute),
+		References: signalRefs(), Actions: signalActions()}
+	got := gatherObserve(context.Background(), now, observeOnly("services", func(context.Context, time.Time) ([]observeSignal, error) {
+		return []observeSignal{svc, cap}, nil
+	})).Signals
+	for _, s := range got {
+		if s.Stale || !s.Unconfirmed || s.Severity != "critical" || s.EffectiveSeverity != "critical" {
+			t.Fatalf("a condition not rechecked for 6h must stay current and critical, flagged unconfirmed: %+v", s)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("signals = %d", len(got))
+	}
+}
+
+func TestObserveReceiptsAgeOutOnTheSameWindowAsRuns(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	now := time.Date(2026, 11, 4, 18, 0, 0, 0, time.UTC)
+	mk := func(id string, age time.Duration) observeSignal {
+		at := now.Add(-age)
+		return observeSignal{ID: id, Source: "receipts", Kind: "receipt", State: "failed", Severity: "critical",
+			Summary: id, ObservedAt: at, FreshUntil: at.Add(observeRunEventWindow),
+			References: signalRefs(), Actions: signalActions()}
+	}
+	got := gatherObserve(context.Background(), now, observeOnly("receipts", func(context.Context, time.Time) ([]observeSignal, error) {
+		return []observeSignal{mk("six-days", 6*24*time.Hour), mk("eight-days", 8*24*time.Hour)}, nil
+	})).Signals
+	by := map[string]observeSignal{}
+	for _, s := range got {
+		by[s.ID] = s
+	}
+	if by["six-days"].Stale || !by["eight-days"].Stale || by["eight-days"].EffectiveSeverity != "stale" {
+		t.Fatalf("receipt window: %+v / %+v", by["six-days"], by["eight-days"])
+	}
+	if by["six-days"].AgesOutAt == nil {
+		t.Fatalf("an event must say when it ages out: %+v", by["six-days"])
+	}
+}
+
+func TestObserveReceiptCollectorUsesTheRunWindow(t *testing.T) {
+	// The collector itself must not grant receipts a longer window than runs.
+	src, err := os.ReadFile("observe.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "30 * 24 * time.Hour") {
+		t.Fatal("receipts still carry a 30-day window; use observeRunEventWindow")
+	}
+}
+
+func TestObserveUnknownAgeIsNeverStale(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 11, 4, 18, 0, 0, 0, time.UTC)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutRun(&agents.AgentRun{RunID: "undated", Project: "P", Task: "t", Agent: "claude", Phase: agents.Failed}); err != nil {
+		t.Fatal(err)
+	}
+	got := gatherObserve(context.Background(), now, observeOnly("runs", collectRunSignals)).Signals
+	if len(got) != 1 || got[0].Stale || !got[0].AgeUnknown || got[0].EffectiveSeverity != "critical" {
+		t.Fatalf("an undated finished run must stay current with age unknown: %+v", got)
+	}
+}
+
+func TestObserveEmptyRegistryFailsOpenAndInvalidConfigsAreCounted(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Now().UTC()
+	finding := []health.Finding{{Check: "tests", Status: health.StatusFail, Message: "failed", Hash: "f"}}
+	if err := health.SaveState(health.State{Projects: map[string]health.ProjectState{
+		"someone": {LastAudit: now, Findings: finding}}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := collectHealthSignals(context.Background(), now)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("with zero registered projects nothing may be hidden as unregistered: %+v err=%v", got, err)
+	}
+	// One valid project plus one that fails to parse.
+	if _, err := registry.Register(registry.ProjectConfig{Name: "ok", WorkingDir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(registry.Dir(), "broken.toml"), []byte("name = ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var invalid int32
+	ctx := context.WithValue(context.Background(), observeInvalidKey, &invalid)
+	if _, err := collectHealthSignals(ctx, now); err != nil || invalid != 1 {
+		t.Fatalf("invalid config count = %d err=%v, want 1", invalid, err)
+	}
+}
+
+func TestObserveHidesALaneIdentifiedOnlyByItsDirectory(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Now().UTC()
+	laneDir := filepath.Join(t.TempDir(), workbench.DirName, "agentx")
+	if err := os.MkdirAll(laneDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []registry.ProjectConfig{{Name: "base", WorkingDir: t.TempDir()}, {Name: "base-agentx", WorkingDir: laneDir}} {
+		if _, err := registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finding := []health.Finding{{Check: "tests", Status: health.StatusFail, Message: "failed", Hash: "f"}}
+	if err := health.SaveState(health.State{Projects: map[string]health.ProjectState{
+		"base": {LastAudit: now, Findings: finding}, "base-agentx": {LastAudit: now, Findings: finding}}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := collectHealthSignals(context.Background(), now)
+	if err != nil || len(got) != 1 || got[0].Project != "base" {
+		t.Fatalf("directory-only lane must be hidden: %+v err=%v", got, err)
 	}
 }
