@@ -296,6 +296,13 @@
       "takes_project": false
     },
     {
+      "name": "debrief",
+      "short": "Read-only Debrief of one local run: what was asked, how it ended, gate (none reads unverified), changes, cost, Mission and honest next steps.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": false
+    },
+    {
       "name": "deploy",
       "short": "Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.",
       "group": "dispatch",
@@ -490,6 +497,13 @@
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
+    },
+    {
+      "name": "launch",
+      "short": "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": true
     },
     {
       "name": "limits",
@@ -829,7 +843,7 @@
     },
     {
       "name": "retry",
-      "short": "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
+      "short": "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
