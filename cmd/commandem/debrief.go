@@ -41,13 +41,25 @@ func cmdDebrief(cmd *cobra.Command, args []string) int {
 
 func loadDebriefInputs(id string) (*debrief.Inputs, error) {
 	in := &debrief.Inputs{Now: nowUTC()}
-	st, err := agents.LoadStore()
+	// Pure read paths only: the normal loaders can quarantine (rename) a
+	// corrupt state file, which would be a write in a read-only verb.
+	st, err := agents.LoadStoreReadOnly()
 	if err != nil {
 		return nil, err
 	}
 	in.Run = st.GetRun(id)
+	if in.Run == nil {
+		// Terminal runs past the live-store cap are kept in the archive.
+		if archived, aerr := agents.RecentArchivedRuns(0); aerr == nil {
+			for _, r := range archived {
+				if r != nil && r.RunID == id {
+					in.Run = r
+				}
+			}
+		}
+	}
 
-	rcs, rerr := agents.RecentReceipts(0)
+	rcs, rerr := agents.RecentReceiptsStrict(0)
 	if rerr != nil {
 		in.ReceiptsErr = rerr
 	}

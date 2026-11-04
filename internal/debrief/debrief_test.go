@@ -27,6 +27,7 @@ type fakeGit struct {
 	toml    map[string]string // rev -> commandem.toml
 }
 
+func (f fakeGit) HeadName() string                           { return "main" }
 func (f fakeGit) BranchExists(string) (bool, error)          { return f.exists, nil }
 func (f fakeGit) Base(string) (string, bool, error)          { return "basesha", f.merged, f.baseErr }
 func (f fakeGit) Numstat(string, string) ([]FileStat, error) { return f.files, nil }
@@ -225,16 +226,33 @@ func missionInputs(gate gatecontract.ResultStatus, withGate bool) Inputs {
 }
 
 func TestMissionStatusChangeAndGateBacking(t *testing.T) {
+	// The branch itself edited commandem.toml (a rule file), so even a passed
+	// outcome gate does not back the done.
 	d := Build(missionInputs(gatecontract.ResultPassed, true))
-	if d.Mission.ChangedDuringRun != "yes" || d.Mission.ChangedTo != "done" || d.Mission.BackedByGate != "yes" {
+	if d.Mission.ChangedDuringRun != "yes" || d.Mission.ChangedTo != "done" || d.Mission.BackedByGate != "no" {
 		t.Fatalf("%+v", d.Mission)
+	}
+	// Same change, no rule file in the numstat: a passed outcome gate backs it.
+	in := missionInputs(gatecontract.ResultPassed, true)
+	in.Git = fakeGit{exists: true, files: []FileStat{{"main.go", 1, 0}},
+		toml: map[string]string{"agent/x": tomlAfter, "basesha": tomlBefore}}
+	if d := Build(in); d.Mission.BackedByGate != "yes" {
+		t.Fatalf("passed outcome gate with no rule files should back: %+v", d.Mission)
+	}
+	// A verify-command pass is the run's own check, not a task gate.
+	in = missionInputs("", false)
+	in.Receipt.Reason = "verified"
+	in.Git = fakeGit{exists: true, files: []FileStat{{"main.go", 1, 0}},
+		toml: map[string]string{"agent/x": tomlAfter, "basesha": tomlBefore}}
+	if d := Build(in); d.Gate.State != "passed" || d.Mission.BackedByGate != "no" {
+		t.Fatalf("verify command must not back a Mission: %+v %+v", d.Gate, d.Mission)
 	}
 	d = Build(missionInputs("", false))
 	if d.Mission.ChangedDuringRun != "yes" || d.Mission.BackedByGate != "no" {
 		t.Fatalf("no gate must not back a done: %+v", d.Mission)
 	}
 	// status unchanged in the branch: cannot prove "no"
-	in := missionInputs("", false)
+	in = missionInputs("", false)
 	in.Git = fakeGit{exists: true, toml: map[string]string{"agent/x": tomlBefore, "basesha": tomlBefore}}
 	d = Build(in)
 	if d.Mission.ChangedDuringRun != "unknown" || d.Mission.Note == "" {
@@ -260,7 +278,7 @@ func TestMarkDoneDisclosesIssueClose(t *testing.T) {
 	if !n.Available || !strings.Contains(n.SideEffects, "#42") || !strings.Contains(n.SideEffects, "close") {
 		t.Fatalf("%+v", n)
 	}
-	want := []string{"commandem", "roadmap", "Demo", "--set", "1", "--status", "done"}
+	want := []string{"commandem", "roadmap", "Demo", "--set", "1", "--expect-id", "m-aaaaaaaa", "--status", "done"}
 	if strings.Join(n.Argv, " ") != strings.Join(want, " ") {
 		t.Fatalf("argv %v", n.Argv)
 	}
@@ -424,13 +442,14 @@ func TestLegacyReceiptVerificationSources(t *testing.T) {
 		{"verified", func(r *agents.Receipt) { r.Reason = "verified" }, nil, "passed", "verify_command"},
 		{"verified after rejections", func(r *agents.Receipt) { r.Reason = "verified"; r.VerifyFails = 2 }, nil, "passed", "verify_command"},
 		{"sentinel no verify", func(r *agents.Receipt) { r.Reason = "sentinel" }, nil, "none", "none"},
-		{"rejected never passed", func(r *agents.Receipt) { r.Reason = "max-turns"; r.VerifyFails = 3 }, nil, "failed", "verify_command"},
+		{"rejected never passed", func(r *agents.Receipt) { r.Reason = "max-turns"; r.VerifyFails = 3 }, func(a *agents.AgentRun) { a.VerifyCmd = "make test" }, "failed", "verify_command"},
+		{"rejected, run settings absent", func(r *agents.Receipt) { r.Reason = "max-turns"; r.VerifyFails = 3 }, nil, "failed", "unknown"},
 		{"vacuous flag", func(r *agents.Receipt) { r.Reason = "verified"; r.VacuousVerify = true }, nil, "vacuous", "verify_command"},
-		{"until", func(r *agents.Receipt) { r.Reason = "until" }, nil, "passed", "verify_command"},
+		{"until", func(r *agents.Receipt) { r.Reason = "until" }, nil, "passed", "until_command"},
 		{"graded pass only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "pass" }, nil, "passed", "grade"},
 		{"graded fail only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "fail"; r.GradeDetail = "build broke" }, nil, "failed", "grade"},
 		{"budget, run gone", func(r *agents.Receipt) { r.Reason = "budget" }, func(a *agents.AgentRun) {}, "unknown", "unknown"},
-		{"budget, nothing configured", func(r *agents.Receipt) { r.Reason = "budget" }, nil, "none", "none"},
+		{"budget, nothing stored", func(r *agents.Receipt) { r.Reason = "budget" }, nil, "unknown", "unknown"},
 		{"budget, verify configured", func(r *agents.Receipt) { r.Reason = "budget" }, func(a *agents.AgentRun) { a.VerifyCmd = "make test" }, "unknown", "unknown"},
 	}
 	for _, c := range cases {
@@ -448,6 +467,56 @@ func TestLegacyReceiptVerificationSources(t *testing.T) {
 		}
 		if (d.Gate.State == "none" || d.Gate.State == "unknown" || d.Gate.State == "vacuous") && !strings.Contains(Render(d), "Unverified") {
 			t.Errorf("%s: must read unverified", c.name)
+		}
+	}
+}
+
+func TestNextStepsAreSafeAndHonest(t *testing.T) {
+	in := missionInputs("", false)
+	in.Git = nil
+	d := Build(in)
+	md := findNext(d, "mark_done")
+	if strings.Join(md.Argv, " ") != "commandem roadmap Demo --set 1 --expect-id m-aaaaaaaa --status done" || !md.Runnable {
+		t.Fatalf("%v", md.Argv)
+	}
+	nt := findNext(d, "new_task")
+	if nt.Runnable || nt.NeedsInput == "" || strings.Contains(strings.Join(nt.Argv, " "), "<") {
+		t.Fatalf("new_task must not look runnable: %+v", nt)
+	}
+	if !strings.Contains(findNext(d, "retry").SideEffects, "Mission link") {
+		t.Fatal("retry must say what happens to the Mission link")
+	}
+	// merge/discard need an affirmative branch check
+	in = missionInputs("", false)
+	in.Git = nil
+	if findNext(Build(in), "merge").Available || findNext(Build(in), "discard").Available {
+		t.Fatal("unconfirmed branch must not offer merge/discard")
+	}
+	if !findNext(Build(missionInputs("", false)), "merge").Available {
+		t.Fatal("confirmed branch should offer merge")
+	}
+	// a leading dash is never passed as a positional
+	run := baseRun()
+	run.Project = "-rf"
+	if n := findNext(Build(Inputs{Now: now, Run: run, Receipt: baseReceipt()}), "new_task"); n.Available {
+		t.Fatal("flag-like project must be refused")
+	}
+}
+
+func TestTouchedRulesTruncationAndCase(t *testing.T) {
+	rc := baseReceipt()
+	rc.Branch = "agent/x"
+	var files []FileStat
+	for i := 0; i < 25; i++ {
+		files = append(files, FileStat{".commandem/gates/g" + strings.Repeat("x", i) + ".json", 1, 0})
+	}
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Registered: true, Git: fakeGit{exists: true, files: files}})
+	if len(d.Changes.TouchedRules) != 20 || !d.Changes.TouchedRulesTruncated || d.Changes.BaseNote == "" {
+		t.Fatalf("%d %v %q", len(d.Changes.TouchedRules), d.Changes.TouchedRulesTruncated, d.Changes.BaseNote)
+	}
+	for _, p := range []string{"Policy.toml", "COMMANDEM.TOML", ".MCP.json", "AGENTS.md", "docs/CLAUDE.md", ".github/workflows/ci.yml"} {
+		if !IsRulePath(p) {
+			t.Errorf("%s should match", p)
 		}
 	}
 }

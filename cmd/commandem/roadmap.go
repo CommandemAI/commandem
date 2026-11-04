@@ -439,6 +439,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", setIdx, len(missions))
 			return 1
 		}
+		// --expect-id guards a positional --set against a Mission list that
+		// was added to or reordered since the caller read the index.
+		if want, _ := cmd.Flags().GetString("expect-id"); want != "" && missions[i].Id != want {
+			fmt.Fprintf(os.Stderr, "commandem: Mission %d is %q, not %q: the roadmap changed since the index was read. Nothing was edited.\n", setIdx, missions[i].Id, want)
+			return 1
+		}
 		if cmd.Flags().Changed("design") {
 			missions[i].Design = design
 		}

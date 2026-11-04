@@ -21,6 +21,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/receiptstudy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/secrets"
@@ -32,7 +33,7 @@ const SchemaVersion = 1
 // Closed vocabularies that cross to Swift/web/iOS (pinned in contract/vocab.json).
 var (
 	GateStates      = []string{"passed", "failed", "vacuous", "none", "unknown"}
-	GateSources     = []string{"outcome_gate", "verify_command", "grade", "none", "unknown"}
+	GateSources     = []string{"outcome_gate", "verify_command", "until_command", "grade", "none", "unknown"}
 	ChangeStates    = []string{"known", "none", "unknown"}
 	EvidenceStates  = []string{"recorded", "incomplete", "unknown"}
 	StoppedByValues = []string{"goal", "gate", "turn_cap", "budget_cap", "kill", "error", "unknown"}
@@ -61,7 +62,7 @@ type Result struct {
 type Gate struct {
 	State string `json:"state"`
 	// Source says which recorded fact the state comes from:
-	// outcome_gate | verify_command | grade | none | unknown (additive).
+	// outcome_gate | verify_command | until_command | grade | none | unknown (additive).
 	Source string `json:"source"`
 	Name   string `json:"name"`
 	// Evidence is a short, redacted, bounded sentence from the gate record.
@@ -79,6 +80,12 @@ type Changes struct {
 	Deletions    int      `json:"deletions"`
 	LeftDirty    string   `json:"left_dirty"`
 	TouchedRules []string `json:"touched_rules"`
+	// TouchedRulesTruncated is true when more rule files were touched than listed (additive).
+	TouchedRulesTruncated bool `json:"touched_rules_truncated"`
+	// BaseNote says what the diff was taken against (additive).
+	BaseNote string `json:"base_note"`
+
+	confirmed bool // the branch was affirmatively seen to exist
 }
 
 type Cost struct {
@@ -114,6 +121,8 @@ type Next struct {
 	// NeedsInput names text a person must supply before Argv is runnable
 	// (additive; empty when Argv is complete).
 	NeedsInput string `json:"needs_input,omitempty"`
+	// Runnable is true when Argv can be executed exactly as given (additive).
+	Runnable bool `json:"runnable"`
 }
 
 type Debrief struct {
@@ -135,6 +144,8 @@ type Debrief struct {
 	Evidence       Evidence `json:"evidence"`
 	FailureSummary []string `json:"failure_summary"`
 	Next           []Next   `json:"next"`
+
+	branchConfirmed bool
 }
 
 // Wrapper is the top-level JSON object.
@@ -160,6 +171,8 @@ type Git interface {
 	Show(rev, path string) (data []byte, found bool, err error)
 	// WorktreeDirty answers yes|no|unknown for a live worktree on the branch.
 	WorktreeDirty(branch string) string
+	// HeadName is the project checkout's current branch ("" if detached/unknown).
+	HeadName() string
 }
 
 // Inputs are the already-loaded recorded facts. Nil/empty means "not found".
@@ -302,6 +315,7 @@ func Build(in Inputs) Debrief {
 
 	d.Gate = buildGate(in, rc, run, terminal, &missing)
 	d.Changes = buildChanges(in, rc, run, &missing)
+	d.branchConfirmed = d.Changes.confirmed
 	d.Cost = Cost{State: "not_reported"}
 	if rc != nil {
 		d.Cost.Turns = rc.Turns
@@ -309,7 +323,7 @@ func Build(in Inputs) Debrief {
 			d.Cost.State, d.Cost.USD = "reported", rc.CostUSD
 		}
 	}
-	d.Mission = buildMission(in, d.Gate.State, d.Gate.Source == "outcome_gate" || d.Gate.Source == "verify_command", &d)
+	d.Mission = buildMission(in, d.Gate.State, d.Gate.Source == "outcome_gate" && len(d.Changes.TouchedRules) == 0 && (in.Receipt == nil || in.Receipt.TestsRestored == 0), &d)
 	d.FailureSummary = failureSummary(in, d)
 
 	switch {
@@ -353,9 +367,30 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 		g.State, g.Source, g.Name, g.Evidence = state, source, name, Clip(ev, maxLine)
 		return g
 	}
+	unknown := func(ev string) Gate { return set("unknown", "unknown", "", ev) }
 
-	// 1. The outcome gate: a contract-shaped result on the receipt.
-	if rc != nil && rc.Gate != nil {
+	if rc == nil {
+		// No receipt: nothing was recorded either way, so "none" would be a
+		// claim. A run still in flight has no verdict yet.
+		if configured && terminal {
+			*missing = append(*missing, "a gate was configured but there is no receipt to hold its result")
+			return unknown("a gate was configured; no receipt records its result")
+		}
+		return unknown("no receipt records whether anything checked this work")
+	}
+
+	age := func(at time.Time) {
+		if at.IsZero() {
+			at = rc.FinishedAt
+		}
+		if !at.IsZero() && in.Now.After(at) {
+			g.EvidenceAgeSeconds = int64(in.Now.Sub(at).Seconds())
+		}
+	}
+
+	switch {
+	case rc.Gate != nil:
+		// 1. The outcome gate: a contract-shaped result on the receipt.
 		gr := rc.Gate
 		g.Source, g.Name = "outcome_gate", Clip(gr.ContractID, 120)
 		switch gr.Status {
@@ -369,76 +404,82 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 			g.State = "unknown"
 		}
 		g.Evidence = gateEvidence(gr)
-		at := gr.FinishedAt
-		if at.IsZero() {
-			at = rc.FinishedAt
-		}
-		if !at.IsZero() && in.Now.After(at) {
-			g.EvidenceAgeSeconds = int64(in.Now.Sub(at).Seconds())
-		}
-		return g
-	}
-
-	if rc == nil {
-		if configured && terminal {
-			*missing = append(*missing, "a gate was configured but there is no receipt to hold its result")
-			return set("unknown", "unknown", "", "a gate was configured; no receipt records its result")
-		}
-		if run == nil {
-			return set("unknown", "unknown", "", "")
-		}
-		if !configured && terminal {
-			return g // run record shows nothing was configured
-		}
-		return g
-	}
-
-	age := func() {
-		if !rc.FinishedAt.IsZero() && in.Now.After(rc.FinishedAt) {
-			g.EvidenceAgeSeconds = int64(in.Now.Sub(rc.FinishedAt).Seconds())
-		}
-	}
-	// 2. Receipts written before outcome gates existed. Facts the autopilot
-	// loop records: Reason "verified" is set ONLY when the --verify command
-	// passed; "sentinel" is set ONLY when no verify command was configured;
-	// VerifyFails counts verify (or reviewer) rejections; "until" means the
-	// --until goal command passed.
-	switch {
+		age(gr.FinishedAt)
 	case rc.VacuousVerify:
-		age()
-		return set("vacuous", "verify_command", "verify command", "the verify command passed on a branch with no changes")
+		age(time.Time{})
+		set("vacuous", "verify_command", "verify check", "the verify check passed on a branch with no changes")
 	case rc.Reason == "verified":
-		age()
-		return set("passed", "verify_command", "verify command", "the run ended because the verify command passed")
-	case rc.VerifyFails > 0:
-		age()
-		return set("failed", "verify_command", "verify command",
-			fmt.Sprintf("the verify check rejected the run %d time(s) and it never passed (the count can include reviewer rejections)", rc.VerifyFails))
+		// Reason "verified" is set only when the --verify check passed. The
+		// receipt does not say whether that was a command or --verify-url.
+		age(time.Time{})
+		ev := "the run's own verify check (command or --verify-url; the receipt does not say which) passed. It is not a task-specific gate. Verify-guard findings are not recorded on receipts, so none are shown."
+		set("passed", "verify_command", "verify check", ev)
+	case rc.VerifyFails > 0 && rc.Reason != "sentinel":
+		age(time.Time{})
+		src := "unknown"
+		if run != nil && run.VerifyCmd != "" {
+			src = "verify_command"
+		}
+		set("failed", src, "verify check or reviewer",
+			fmt.Sprintf("a verify check or reviewer rejected the completion %d time(s) and it was never accepted", rc.VerifyFails))
 	case rc.Reason == "until":
-		age()
-		return set("passed", "verify_command", "--until command", "the run ended because the --until goal command passed")
-	}
-	// 3. The post-run check_command grade of the branch (repository health,
-	// not a deliverable gate; never backs a Mission).
-	switch strings.ToLower(rc.Graded) {
-	case "pass", "passed":
-		age()
-		return set("passed", "grade", "check command", "repository checks passed on the branch (repo health, not a check of this task's deliverable)")
-	case "fail", "failed":
-		age()
-		return set("failed", "grade", "check command", "repository checks failed on the branch: "+rc.GradeDetail)
-	}
-	// 4. Nothing recorded as checking the work. Say none only when that is
-	// established; otherwise unknown.
-	switch {
+		age(time.Time{})
+		if rc.Turns > 0 {
+			set("passed", "until_command", "--until command", "the --until goal command exited 0 after the run's turns. It checks a goal condition, not a task-specific gate.")
+		} else {
+			// autopilot evaluates --until before turn 1; zero turns means the
+			// condition was already true and the run did nothing.
+			set("unknown", "until_command", "--until command", "the --until condition was already true before any turn ran, so it did not check this run's work")
+		}
+	case strings.EqualFold(rc.Graded, "pass") || strings.EqualFold(rc.Graded, "passed"):
+		age(time.Time{})
+		set("passed", "grade", "check command", "repository checks passed on the branch (repo health, not a check of this task's deliverable)")
+	case strings.EqualFold(rc.Graded, "fail") || strings.EqualFold(rc.Graded, "failed"):
+		age(time.Time{})
+		set("failed", "grade", "check command", "repository checks failed on the branch: "+rc.GradeDetail)
 	case rc.Reason == "sentinel":
-		return g // the loop only ends this way with no verify command set
-	case run == nil:
-		return set("unknown", "unknown", "", "the run's settings are gone, so whether a verify command was configured cannot be told")
-	case configured:
-		return set("unknown", "unknown", "", "a gate or verify command was configured but the run ended before one was recorded as run")
+		// The loop ends on the sentinel only when no verify check was
+		// configured: the one affirmative record that nothing gated it.
+		if rc.VerifyFails > 0 {
+			g.Evidence = fmt.Sprintf("no verify check was configured; a reviewer rejected the completion %d time(s) before accepting it", rc.VerifyFails)
+		}
+		return g
+	case run != nil && configured:
+		return unknown("a gate or verify command was configured but the run ended before one was recorded as run")
+	default:
+		// Orchestrate/conduct/op lanes and bare autopilot never store their
+		// --verify on the run record, and old receipts store nothing, so
+		// absence here is not evidence that nothing checked the work.
+		return unknown("the record does not show whether a verify check was configured")
+	}
+
+	// Integrity overlay, shared with the study and Mission-step logic rather
+	// than re-implemented: a restored test, tamper, vacuous or infrastructure
+	// result can never read as passed.
+	switch receiptstudy.DeriveOutcome(*rc) {
+	case receiptstudy.OutcomeTampered:
+		g.State = "failed"
+		g.Evidence = Clip(integrityReason(rc)+"; "+g.Evidence, maxLine)
+	case receiptstudy.OutcomeVacuous:
+		g.State = "vacuous"
+		g.Evidence = Clip("it accepted a run with no real change; "+g.Evidence, maxLine)
+	case receiptstudy.OutcomeInfrastructureError:
+		g.State = "unknown"
+		g.Evidence = Clip("the verifier hit an infrastructure error; "+g.Evidence, maxLine)
+	case receiptstudy.OutcomeGradedFail:
+		if g.State == "passed" {
+			g.State, g.Source, g.Name = "failed", "grade", "check command"
+			g.Evidence = Clip("the verify check passed but repository checks failed on the branch: "+rc.GradeDetail, maxLine)
+		}
 	}
 	return g
+}
+
+func integrityReason(rc *agents.Receipt) string {
+	if rc.TestsRestored > 0 {
+		return fmt.Sprintf("%d test file(s) the gate scores were edited by the run and restored (tamper)", rc.TestsRestored)
+	}
+	return "the gate or protected inputs show tampering"
 }
 
 func gateEvidence(gr *gatecontract.GateResult) string {
@@ -496,6 +537,7 @@ func buildChanges(in Inputs, rc *agents.Receipt, run *agents.AgentRun, missing *
 		fillFromShortstat(&c, rc)
 		return c
 	}
+	c.confirmed = true
 	c.LeftDirty = in.Git.WorktreeDirty(branch)
 	base, merged, err := in.Git.Base(branch)
 	if err != nil {
@@ -520,10 +562,19 @@ func buildChanges(in Inputs, rc *agents.Receipt, run *agents.AgentRun, missing *
 	for _, f := range files {
 		c.Insertions += f.Insertions
 		c.Deletions += f.Deletions
-		if IsRulePath(f.Path) && len(c.TouchedRules) < maxRuleList {
-			c.TouchedRules = append(c.TouchedRules, Clip(f.Path, 160))
+		if IsRulePath(f.Path) {
+			if len(c.TouchedRules) < maxRuleList {
+				c.TouchedRules = append(c.TouchedRules, Clip(f.Path, 160))
+			} else {
+				c.TouchedRulesTruncated = true
+			}
 		}
 	}
+	head := in.Git.HeadName()
+	if head == "" {
+		head = "a detached HEAD"
+	}
+	c.BaseNote = "diff is the branch against its merge-base with the project's current checkout (" + Clip(head, 80) + "), not a base recorded at run start; if that checkout is not the branch the run started from, unrelated files can appear"
 	if len(files) == 0 {
 		c.State = "none"
 	} else {
@@ -547,18 +598,19 @@ func fillFromShortstat(c *Changes, rc *agents.Receipt) {
 // define what an agent run is checked or constrained by: gates, policy,
 // manifests and hook configuration.
 func IsRulePath(p string) bool {
-	p = strings.TrimPrefix(strings.ReplaceAll(p, "\\", "/"), "./")
+	// APFS is case-insensitive by default, so Policy.toml is policy.toml.
+	p = strings.ToLower(strings.TrimPrefix(strings.ReplaceAll(p, "\\", "/"), "./"))
 	base := p
 	if i := strings.LastIndex(p, "/"); i >= 0 {
 		base = p[i+1:]
 	}
 	switch base {
-	case "commandem.toml", "policy.toml", ".pre-commit-config.yaml":
+	case "commandem.toml", "policy.toml", ".pre-commit-config.yaml", ".mcp.json", "agents.md", "claude.md", "gemini.md":
 		return true
 	}
 	for _, pre := range []string{
 		".commandem/", ".claude/settings", ".claude/hooks/", ".codex/config.toml", ".codex/hooks",
-		".gemini/settings", ".githooks/", ".husky/", "scripts/git-hooks/", ".git/hooks/",
+		".gemini/settings", ".githooks/", ".husky/", "scripts/git-hooks/", ".git/hooks/", ".github/workflows/",
 	} {
 		if strings.HasPrefix(p, pre) || strings.Contains(p, "/"+pre) {
 			return true
@@ -728,6 +780,8 @@ func buildNext(in Inputs, d Debrief) []Next {
 		}
 	}
 	mproj := nonEmpty(in.MissionProject, ref.Project)
+	// A name or ref starting with "-" would parse as a flag; refuse it.
+	flagLike := strings.HasPrefix(mproj, "-") || strings.HasPrefix(d.Project, "-") || strings.HasPrefix(d.MissionRef, "-")
 
 	setStatus := func(id, label, status, effects string) Next {
 		n := Next{ID: id, Label: label, SideEffects: effects, Surface: "cli", Argv: []string{}}
@@ -738,9 +792,13 @@ func buildNext(in Inputs, d Debrief) []Next {
 			n.UnavailableReason = "the Mission cannot be resolved"
 		case mi.Status == status:
 			n.UnavailableReason = "Mission is already " + status
+		case flagLike || mi.Id == "":
+			n.UnavailableReason = "the project name or Mission id cannot be passed safely"
 		default:
 			n.Available = true
-			n.Argv = []string{"commandem", "roadmap", mproj, "--set", strconv.Itoa(idx + 1), "--status", status}
+			// --expect-id makes the positional index safe if the roadmap
+			// changed between this debrief and the click.
+			n.Argv = []string{"commandem", "roadmap", mproj, "--set", strconv.Itoa(idx + 1), "--expect-id", mi.Id, "--status", status}
 		}
 		return n
 	}
@@ -756,7 +814,7 @@ func buildNext(in Inputs, d Debrief) []Next {
 
 	// retry: exactly the conditions the retry verb enforces.
 	retry := Next{ID: "retry", Label: "Retry with the same settings", Surface: "cli", Argv: []string{},
-		SideEffects: "Stages a NEW queued run copying this run's task and settings. Nothing starts until the runner. The brief cannot be changed."}
+		SideEffects: "Stages a NEW queued run copying this run's task and settings. It does not carry the Mission link over. Nothing starts until the runner. The brief cannot be changed."}
 	switch {
 	case run == nil:
 		retry.UnavailableReason = "no run record to copy"
@@ -773,17 +831,21 @@ func buildNext(in Inputs, d Debrief) []Next {
 	}
 	next = append(next, retry)
 
-	nt := Next{ID: "new_task", Label: "Stage a new task with a tighter brief", Surface: "cli",
-		SideEffects: "Stages a queued run for the project; nothing starts until the runner.", NeedsInput: "task"}
-	if d.Project == "" {
-		nt.Argv = []string{}
+	nt := Next{ID: "new_task", Label: "Stage a new task with a tighter brief", Surface: "cli", Argv: []string{},
+		SideEffects: "Stages a queued run for the project; nothing starts until the runner. Not directly runnable: argv is the command without the task text, which a person must write and append as the last argument.",
+		NeedsInput:  "task text, appended as the last argument", Runnable: false}
+	switch {
+	case d.Project == "":
 		nt.UnavailableReason = "run has no recorded project"
-	} else {
+	case flagLike:
+		nt.UnavailableReason = "the project name or Mission ref cannot be passed safely"
+	default:
 		nt.Available = true
-		nt.Argv = []string{"commandem", "enqueue", d.Project, "<new task text>"}
+		nt.Argv = []string{"commandem", "enqueue"}
 		if d.MissionRef != "" && resolved {
 			nt.Argv = append(nt.Argv, "--mission", d.MissionRef)
 		}
+		nt.Argv = append(nt.Argv, "--", d.Project)
 	}
 	next = append(next, nt)
 
@@ -804,6 +866,8 @@ func buildNext(in Inputs, d Debrief) []Next {
 			n.UnavailableReason = "this run has no isolated branch"
 		case branchGone(d):
 			n.UnavailableReason = "branch " + d.Changes.Branch + " no longer exists"
+		case !d.branchConfirmed:
+			n.UnavailableReason = "the branch could not be confirmed to exist (project not inspectable)"
 		case d.Result.Phase != "done" && id == "merge":
 			n.UnavailableReason = "only a finished run's branch is offered for merge"
 		default:
@@ -814,6 +878,9 @@ func buildNext(in Inputs, d Debrief) []Next {
 
 	rp := Next{ID: "replay", Label: "Replay what happened", Surface: "cli", SideEffects: "Read-only.", Argv: []string{"commandem", "replay", d.RunID}, Available: d.RunID != ""}
 	next = append(next, rp)
+	for i := range next {
+		next[i].Runnable = next[i].Available && next[i].Surface == "cli" && next[i].NeedsInput == ""
+	}
 	return next
 }
 
