@@ -458,6 +458,10 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 	case norm.Graded == "fail":
 		age(time.Time{})
 		set("failed", "grade", "check command", "repository checks failed on the branch: "+rc.GradeDetail)
+	case rc.Reason == "sentinel" && chk.none() && configured:
+		// The receipt says none but the run record says a check was
+		// configured: a contradiction is unknown, never none.
+		return unknown("the receipt records no check but the run record shows one was configured")
 	case rc.Reason == "sentinel" && !chk.configured():
 		// The loop ends on the sentinel only when no verify check was
 		// configured: the one affirmative record that nothing gated it.

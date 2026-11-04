@@ -1669,7 +1669,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		var nearLimitRoute *agents.NearLimitRoute
 		var limitAction, limitSource, limitRevision, quotaWindow, missionRef string
 		routingMu.RLock()
-		fleetCheck := orchestrateCheck(workerOptions[r.ID].verifyCmd)
+		fleetCheck := fleetWorkerCheck(workerOptions[r.ID])
 		routingMu.RUnlock()
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model

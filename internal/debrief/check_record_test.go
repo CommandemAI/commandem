@@ -102,3 +102,20 @@ func TestRecordedNoneDoesNotOverrideConfiguredRun(t *testing.T) {
 		t.Fatalf("contradiction must stay unknown: %+v", g)
 	}
 }
+
+// Sentinel stop: a receipt saying none must not beat a run record that shows a
+// verify command or a gate contract.
+func TestRecordedNoneSentinelDoesNotOverrideConfiguredRun(t *testing.T) {
+	sent := func(r *agents.Receipt) { r.Reason = "sentinel"; rec("none", "", "")(r) }
+	for name, run := range map[string]func(*agents.AgentRun){
+		"verify cmd": func(a *agents.AgentRun) { a.VerifyCmd = "make test" },
+		"gate":       func(a *agents.AgentRun) { a.GateContractID = "g1" },
+	} {
+		if g := gateOf(t, sent, run); g.State != "unknown" {
+			t.Errorf("%s: got %+v", name, g)
+		}
+	}
+	if g := gateOf(t, sent, nil); g.State != "none" {
+		t.Errorf("unconfigured run: %+v", g)
+	}
+}
