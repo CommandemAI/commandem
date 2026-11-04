@@ -269,7 +269,6 @@ func ObserveClaudeWindows(account string, windows map[string]RateWindowUsage, ma
 	if !ok {
 		return
 	}
-	refreshWindowShapeIdentity(bound, now)
 	cli := windowShapeCLIFingerprint()
 	fp := windowObservationFingerprint(windows)
 	mutateWindowShape(bound, now, func(rec *windowShapeRecord) {
@@ -322,6 +321,12 @@ func ObserveClaudeWindows(account string, windows map[string]RateWindowUsage, ma
 			}
 		}
 	})
+	// Start the identity probe only AFTER this observation is written. The
+	// probe runs on its own goroutine and may reset the epoch when it sees a
+	// plan or login change; started before the write, it could win the race
+	// and file the triggering observation under the NEW epoch, so which epoch
+	// an observation belonged to depended on scheduling.
+	refreshWindowShapeIdentity(bound, now)
 }
 
 // NoteClaudeAccountIdentity supplies the plan (verbatim) and an auth stamp
