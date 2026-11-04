@@ -229,8 +229,8 @@ enum ProjectDashboardSnapshotFixtures {
             "open": ["available": false, "reason": "Exact native route must be resolved by the client."],
             "steer": ["available": false, "reason": "Delivery authority not established."],
             "stop": ["available": false, "reason": "Exact live target not verified."]]
-        func lane(_ agent: String, _ state: String) -> [String: Any] {
-            ["kind": "lane", "id": "\(agent)@fixture-\(state)", "agent": agent, "model": none, "account": none,
+        func lane(_ agent: String, _ state: String, _ n: Int = 0) -> [String: Any] {
+            ["kind": "lane", "id": "\(agent)@fixture-\(state)\(n == 0 ? "" : "-\(n)")", "agent": agent, "model": none, "account": none,
              "state": state, "live_verified": false, "current_task": none, "recorded_task": none, "run_id": none,
              "session_id": "fixture-session-\(agent)", "last_completed": none, "actions": hints]
         }
@@ -241,12 +241,14 @@ enum ProjectDashboardSnapshotFixtures {
              "last_completed": ["run_id": id, "task": task, "reason": "verified", "finished_at": iso(190)],
              "actions": hints]
         }
+        // Four identical task-less claude lanes, the shape the Overview collapses.
+        var trackerRows: [[String: Any]] = [lane("codex", "busy")]
+        for n in 1...4 { trackerRows.append(lane("claude", "unknown", n)) }
+        trackerRows.append(run("run-1", task: "TASK: Mission 772 audit fixes for the swarm template store (internal/swarmtemplate)", agent: "codex", model: "gpt-6-astra"))
+        trackerRows.append(run("run-2", task: "TASK WIN-1: make internal/store and internal/policy compile for Windows behind a portable file-lock package", agent: "codex", model: "gpt-6-astra"))
         let tracker: [String: Any] = ["status": "available", "as_of": iso(2),
             "reason": "Stored lane/run observations; liveness and delivery are not verified.",
-            "rows": [lane("codex", "busy"), lane("claude", "idle"),
-                     run("run-1", task: "TASK: Mission 772 audit fixes for the swarm template store (internal/swarmtemplate)", agent: "codex", model: "gpt-6-astra"),
-                     run("run-2", task: "TASK WIN-1: make internal/store and internal/policy compile for Windows behind a portable file-lock package", agent: "codex", model: "gpt-6-astra")],
-            "has_more": false]
+            "rows": trackerRows, "has_more": false]
         let needs: [String: Any]
         switch kind {
         case .needsItem:
