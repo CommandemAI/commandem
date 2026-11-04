@@ -83,13 +83,16 @@ type weekSnapshot struct {
 	GeneratedAt                 time.Time                         `json:"generated_at"`
 	NeedsYou                    []inboxItem                       `json:"needs_you"`
 	Committed                   []weekCommitment                  `json:"committed"`
-	Carryover                   []weekCommitment                  `json:"carryover"`
-	Review                      []weekReviewItem                  `json:"review"`
-	Candidates                  []roadmap.MissionCard             `json:"candidates"`
-	Finished                    []weekReceipt                     `json:"finished"`
-	Reminders                   []Reminder                        `json:"reminders"`
-	Usage                       fleetUsageReport                  `json:"usage"`
-	Digest                      json.RawMessage                   `json:"digest"`
+	// Checkpoints are dated committed/carryover Missions, derived from each
+	// Mission's own `due` date (see week_checkpoints.go). Always an array.
+	Checkpoints []weekCheckpoint      `json:"checkpoints"`
+	Carryover   []weekCommitment      `json:"carryover"`
+	Review      []weekReviewItem      `json:"review"`
+	Candidates  []roadmap.MissionCard `json:"candidates"`
+	Finished    []weekReceipt         `json:"finished"`
+	Reminders   []Reminder            `json:"reminders"`
+	Usage       fleetUsageReport      `json:"usage"`
+	Digest      json.RawMessage       `json:"digest"`
 	// TheaterProgress is the per-theater Mission/Campaign done/total rollup
 	// (theater synergy #2, orchestration/evidence/theater-synergies-20261029/
 	// DESIGN.md section 2): additive, omitempty -- a fleet with no theaters
@@ -116,6 +119,9 @@ type weekCollectors struct {
 	receipts        func() []weekReceipt
 	committed       func() ([]weekCommitment, error)
 	carryover       func() ([]weekCommitment, error)
+	// missionDue is optional: nil skips checkpoints (no SourceMS entry), like
+	// experiments/theaterProgress, so older collector literals are unchanged.
+	missionDue func(weekCommitment) string
 }
 
 func defaultWeekCollectors(now time.Time) weekCollectors {
@@ -161,6 +167,7 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			}
 			return resolveWeekCommitments(state.Committed), nil
 		},
+		missionDue: weekMissionDueLookup(),
 		carryover: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now.AddDate(0, 0, -7)))
 			if err != nil {
@@ -669,6 +676,13 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	})
 	_, receiptsDown := snapshot.SourceErrors["receipts"]
 	snapshot.Review = buildWeekReviewChecked(snapshot.Committed, snapshot.Finished, !receiptsDown)
+	snapshot.Checkpoints = []weekCheckpoint{}
+	if collectors.missionDue != nil {
+		started := time.Now()
+		dated := append(append([]weekCommitment{}, snapshot.Committed...), snapshot.Carryover...)
+		snapshot.Checkpoints = buildWeekCheckpoints(dated, collectors.missionDue, now)
+		snapshot.SourceMS["checkpoints"] = time.Since(started).Milliseconds()
+	}
 	return snapshot
 }
 
@@ -738,6 +752,9 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("Week %s: %d need you, %d committed, %d roadmap candidates, %d verified completions, %d reminders.\n",
 		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), len(snapshot.Finished), len(snapshot.Reminders))
+	for _, c := range snapshot.Checkpoints {
+		fmt.Println("  " + weekCheckpointLine(c))
+	}
 	fmt.Println("Use `commandem week --json` for the complete Week snapshot.")
 	return 0
 }
