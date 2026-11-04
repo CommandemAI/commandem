@@ -278,3 +278,67 @@ func TestRecordGoNotification_FeedsNotificationMetrics(t *testing.T) {
 		t.Fatalf("unexpected notification metrics: %+v", report.Notifications)
 	}
 }
+
+// Trigger (unit 5, 2026-11-04): `metrics --family notification` showed 3
+// presented / 0 opened / 0 acted on a heavily used app. `acted` counts
+// dismissals, so it is not "the notification led to the item".
+func TestNotificationMetricsSplitDismissedFromActedOnItem(t *testing.T) {
+	events := []Event{
+		notificationEvent("dismissed", "presented", "plan", "notification_center", ""),
+		notificationEvent("dismissed", "acted", "plan", "notification_center", "dismiss"),
+		notificationEvent("approved", "presented", "plan", "notification_center", ""),
+		notificationEvent("approved", "acted", "plan", "notification_center", "approve"),
+		notificationEvent("clicked", "submitted", "run", "native", ""),
+		notificationEvent("clicked", "opened", "run", "native", "default"),
+		notificationEvent("ignored", "submitted", "run", "native", ""),
+		notificationEvent("settings", "presented", "update", "notification_center", ""),
+		notificationEvent("settings", "acted", "update", "notification_center", "settings"),
+		notificationEvent("muted", "suppressed", "update", "native", ""),
+		notificationEvent("orphan", "acted", "system", "notification_center", "open"),
+	}
+	m := buildNotificationMetrics(events, time.Unix(20, 0))
+	// Existing meaning is unchanged: every acted row, dismissals included.
+	if m.Acted != 4 {
+		t.Fatalf("acted must keep counting every action: %+v", m)
+	}
+	if m.Dismissed != 1 || m.ActedOnItem != 2 {
+		t.Fatalf("dismissed=%d acted_on_item=%d: %+v", m.Dismissed, m.ActedOnItem, m)
+	}
+	// Shown: dismissed, approved, clicked, ignored, settings (suppressed and
+	// the orphan never reached the user). Led to the item: approved, clicked.
+	if m.Shown != 5 || m.LedToItem != 2 || m.LedToItemRate != 0.4 {
+		t.Fatalf("shown=%d led=%d rate=%v: %+v", m.Shown, m.LedToItem, m.LedToItemRate, m)
+	}
+}
+
+// Trigger (unit 5): rare notification rows shared interaction_go.jsonl with
+// ~1000 approval rows an hour, so the 20000-row cap evicted them within a day.
+func TestGoNotificationEvidenceHasDedicatedJournal(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	RecordGoNotification(DefaultJournal(), "attention", "osascript", nil)
+
+	if events, _ := Read(NotificationJournal().Path); len(events) != 2 {
+		t.Fatalf("expected the requested+submitted pair in the notification journal, got %+v", events)
+	}
+	if events, _ := Read(DefaultJournal().Path); len(events) != 0 {
+		t.Fatalf("notification rows must not share the busy approval journal: %+v", events)
+	}
+}
+
+func TestNotificationRowsSurviveApprovalChatter(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	RecordGoNotification(DefaultJournal(), "attention", "osascript", nil)
+	busy := DefaultJournal()
+	busy.MaxLines = 10
+	for i := 0; i < 40; i++ {
+		id := NewID()
+		_, err := busy.Append(Event{ID: id, Family: "approval", Stage: "requested", ApprovalID: id,
+			Source: "policy", Surface: "full_autonomy", Producer: "go_proxy", Redaction: "content-free"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if events, _ := Read(NotificationJournal().Path); len(events) != 2 {
+		t.Fatalf("approval chatter evicted notification evidence (%d rows left)", len(events))
+	}
+}
