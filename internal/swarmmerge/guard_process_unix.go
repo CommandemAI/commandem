@@ -45,6 +45,24 @@ func guardGroupState(pid int) string {
 	return "present"
 }
 
+// guardGroupErrno names the OS error of one more group probe, for refusal
+// diagnostics only. It never influences a decision.
+func guardGroupErrno(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	switch err := syscall.Kill(-pid, 0); {
+	case err == nil:
+		return "none"
+	case errors.Is(err, syscall.ESRCH):
+		return "ESRCH"
+	case errors.Is(err, syscall.EPERM):
+		return "EPERM"
+	default:
+		return err.Error()
+	}
+}
+
 // This observes only the established owned PGID. It does not discover or claim
 // escaped descendants, and an unknown/protected group is never called absent.
 func awaitGuardGroupAbsent(pid int, bound time.Duration) bool {
