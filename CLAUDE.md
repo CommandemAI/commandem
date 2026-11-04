@@ -1107,7 +1107,7 @@ section above or in `commandem <verb> -h`.
   corpus scores the real detector and gates its accuracy before it ships;
   `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
-  ones to analyze; `gitguard` watch registered repos' git METADATA (the
+  ones to analyze; detection is folder (fast) + Spotlight (`kMDItemIsScreenCapture`, other folders/renames) deduped by path; `prefs screenshot_sources`; see docs/screenshot-detection.md; `gitguard` watch registered repos' git METADATA (the
   shared config + every index, worktrees included) for out-of-band
   changes -- each change durably logged with a config key diff + a
   process snapshot (`internal/gitguard`; the sentinel from the
