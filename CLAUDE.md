@@ -1054,7 +1054,15 @@ section above or in `commandem <verb> -h`.
   inbox items be kills, drowning everything else needing review. Each
   item carries a normalized kind/ref/action so the app's keyboard-driven
   inbox renders + dispatches them uniformly; `--json`, `--no-prs` (skip
-  the gh fan-out), `--kind`, `--since`. Reuses approvals.List + the
+  the gh fan-out), `--kind`, `--since`; `--next [--after ID]` is NAVIGATION ONLY
+  (`internal/nextitem`): the next item waiting on you, as "2 of 7: why", wrapping; `--json` also
+  lists every row (each with `kind`, `tier`, `reason`). Order is the HOME tiering,
+  not raw urgency: approvals and plans, blocked or failed runs, stalled
+  sessions, review (PRs, finished runs), failing checks (folded into a
+  same-project row as "also N checks failing"); killed runs are left out.
+  rules.Urgency and the inbox tiers are unchanged
+  The app's next-waiting shortcut (default Cmd-J, rebindable) walks the same
+  list. Reuses approvals.List + the
   agents run store + reviews' fetchReviewPRs (no new data source) -- the
   "cross-view completed" the positioning thesis is built on;
   `deps` inter-project dependencies; `time` est. time from commits;
