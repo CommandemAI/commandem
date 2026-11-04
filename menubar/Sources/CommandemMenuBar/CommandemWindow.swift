@@ -6490,7 +6490,7 @@ struct ProjectDetailView: View {
                         }
                     }
                     Spacer()
-                    Button("Review in Actions") { state.tab = .actions }
+                    Button("Review in Control") { state.tab = .actions }
                         .buttonStyle(.bordered)
                     Button("Approve & Execute") {
                         Task {
@@ -6734,7 +6734,9 @@ struct ProjectDetailView: View {
             case .actions:
                 ActionsPaneView(project: project.name,
                                 workingDir: project.workingDir,
-                                agent: project.agent, model: model)
+                                agent: project.agent, model: model,
+                                runningPID: project.runningPID,
+                                onOpenConfig: { state.tab = .config })
                     .id(project.name)
             case .roadmap:
                 RoadmapView(project: project.name, model: model,
