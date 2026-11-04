@@ -195,4 +195,89 @@ final class InteractionEventJournalTests: XCTestCase {
             id: "app-3", stage: "raw_content", source: "process",
             surface: "chat", outcome: "ready", release: release).line())
     }
+
+    // Trigger (unit 5, 2026-11-04): notification rows shared a 1 MiB file with
+    // chatty chat/suggestion rows, so the byte trim dropped them within hours.
+    func testNotificationRowsGoToTheirOwnFileAndSurviveChatTrim() throws {
+        let notification = InteractionEventRecord(
+            eventID: "notification-keep", family: "notification", stage: "requested",
+            notificationID: "notification-keep", surface: "native", source: "attention")
+        InteractionEventJournal.append(notification, incognito: false)
+        // Enough chat rows to force the 1 MiB trim of the shared journal at least once.
+        for i in 0..<6_000 {
+            InteractionEventJournal.append(
+                InteractionEventRecord(eventID: "chat-\(i)", stage: "submitted",
+                                       turnID: String(repeating: "x", count: 200)),
+                incognito: false)
+        }
+        InteractionEventJournal.flushForTesting()
+        let own = dir.appendingPathComponent("interaction_notifications.jsonl")
+        let text = try String(contentsOf: own, encoding: .utf8)
+        XCTAssertTrue(text.contains("notification-keep"))
+        let chat = try String(contentsOf: InteractionEventJournal.url, encoding: .utf8)
+        XCTAssertFalse(chat.contains("notification-keep"))
+        XCTAssertFalse(chat.contains("chat-0\""), "the trim should have run")
+    }
+
+    // Review item 5: the split is keyed on the default file name. A test (or
+    // caller) that overrides the path to any other name keeps every family in
+    // that one file. Explicit so a renamed override is not mistaken for a bug.
+    func testCustomOverrideNameDisablesTheNotificationSplit() throws {
+        let custom = dir.appendingPathComponent("custom-journal.jsonl")
+        InteractionEventJournal.pathOverride = custom
+        InteractionEventJournal.resetForTesting()
+        InteractionEventJournal.append(
+            InteractionEventRecord(
+                eventID: "notification-custom", family: "notification", stage: "requested",
+                notificationID: "notification-custom", surface: "native", source: "attention"),
+            incognito: false)
+        InteractionEventJournal.flushForTesting()
+        XCTAssertEqual(InteractionEventJournal.target(forFamily: "notification"), custom)
+        XCTAssertTrue(try String(contentsOf: custom, encoding: .utf8).contains("notification-custom"))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent("interaction_notifications.jsonl").path))
+    }
+
+    // Review item 2: Go's store.WithLock holds `<file>.lck`. The app must take
+    // the same lock, or a trim/scrub from a stale read drops the Go writer's rows.
+    func testAppendWaitsForTheSharedLockFile() throws {
+        let target = dir.appendingPathComponent("interaction_notifications.jsonl")
+        let lck = target.path + ".lck"
+        let fd = Darwin.open(lck, O_CREAT | O_RDWR, 0o644)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX), 0)
+        InteractionEventJournal.append(
+            InteractionEventRecord(
+                eventID: "notification-locked", family: "notification", stage: "requested",
+                notificationID: "notification-locked", surface: "native", source: "attention"),
+            incognito: false)
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path),
+                       "append must not write while another process holds the lock")
+        XCTAssertEqual(flock(fd, LOCK_UN), 0)
+        Darwin.close(fd)
+        InteractionEventJournal.flushForTesting()
+        XCTAssertTrue(try String(contentsOf: target, encoding: .utf8).contains("notification-locked"))
+    }
+
+    // Review item 3: the first-open scrub must not re-encode rows it did not
+    // change; a Go-written row carries fields this struct does not know.
+    func testScrubKeepsGoWrittenRowBytes() throws {
+        let fm = FileManager.default
+        let old = InteractionEventRecord(eventID: "old", stage: "submitted",
+                                         observedAt: Date(timeIntervalSinceNow: -60 * 24 * 3600))
+        var goRow = try XCTUnwrap(InteractionEventRecord(eventID: "go-row", stage: "submitted").line())
+        goRow.removeLast()
+        goRow += #","go_only_field":"keep-me"}"#
+        let path = InteractionEventJournal.url
+        try ((try XCTUnwrap(old.line())) + "\n" + goRow + "\n")
+            .write(to: path, atomically: true, encoding: .utf8)
+        XCTAssertTrue(fm.fileExists(atPath: path.path))
+        InteractionEventJournal.append(
+            InteractionEventRecord(eventID: "new", stage: "submitted"), incognito: false)
+        InteractionEventJournal.flushForTesting()
+        let text = try String(contentsOf: path, encoding: .utf8)
+        XCTAssertFalse(text.contains(#""event_id":"old""#), "expired row should be scrubbed")
+        XCTAssertTrue(text.contains(#""go_only_field":"keep-me""#), "Go-only field was dropped")
+    }
 }
