@@ -9,7 +9,7 @@ import XCTest
 final class PinDefaultTabTests: XCTestCase {
 
     func testPinDefaultNeverDiff() {
-        XCTAssertEqual(CommandemWindowView.pinDefaultTab(hasManifest: true), .roadmap)
+        XCTAssertEqual(CommandemWindowView.pinDefaultTab(hasManifest: true), .overview)
         XCTAssertEqual(CommandemWindowView.pinDefaultTab(hasManifest: false), .chat)
     }
 

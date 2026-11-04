@@ -91,7 +91,7 @@ final class FindShortcutController {
                 guard tabs.fileTab(tabs.selected) == nil else { return .passThrough }
                 return .chat(project: project, namespace: ChatTabStore.resolvedNamespace(
                     forLocalID: tabs.selected, inPane: paneKey))
-            case .roadmap:
+            case .roadmap, .overview:
                 return .roadmap(paneKey: paneKey)
             case .files: return .files(paneKey: paneKey)
             case .diff: return .diff(paneKey: paneKey)
