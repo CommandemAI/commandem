@@ -1,6 +1,8 @@
 package launch
 
 import (
+	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -35,11 +37,11 @@ func TestLimitsEnforcementTable(t *testing.T) {
 		{"claude autopilot uncapped budget", LimitInput{Via: ViaAutopilot, Agent: "claude", MaxTurns: 25, MaxBudgetUSD: 0},
 			want{None, DenyList, DenyList, RunCap, None}},
 		{"claude enqueue", LimitInput{Via: ViaEnqueue, Agent: "claude"},
-			want{None, DenyList, DenyList, RunCap, RunCap}},
+			want{None, DenyList, DenyList, None, RunCap}},
 		{"codex autopilot", LimitInput{Via: ViaAutopilot, Agent: "codex", MaxTurns: 25, MaxBudgetUSD: 10},
 			want{AgentSandbox, AgentSandbox, AgentSandbox, RunCap, Unknown}},
 		{"codex enqueue", LimitInput{Via: ViaEnqueue, Agent: "codex"},
-			want{AgentSandbox, AgentSandbox, AgentSandbox, RunCap, Unknown}},
+			want{AgentSandbox, AgentSandbox, AgentSandbox, None, Unknown}},
 		{"gemini autopilot", LimitInput{Via: ViaAutopilot, Agent: "gemini", MaxTurns: 25, MaxBudgetUSD: 10},
 			want{AgentSandbox, AgentSandbox, AgentSandbox, RunCap, Unknown}},
 		{"antigravity is not verified", LimitInput{Via: ViaAutopilot, Agent: "antigravity", MaxTurns: 25, MaxBudgetUSD: 10},
@@ -47,11 +49,11 @@ func TestLimitsEnforcementTable(t *testing.T) {
 		{"goose has no sandbox", LimitInput{Via: ViaAutopilot, Agent: "goose", MaxTurns: 25, MaxBudgetUSD: 10},
 			want{None, None, None, RunCap, Unknown}},
 		{"local is chat-only", LimitInput{Via: ViaEnqueue, Agent: "local"},
-			want{None, None, None, RunCap, Unknown}},
+			want{None, None, None, None, Unknown}},
 		{"unmapped agent", LimitInput{Via: ViaAutopilot, Agent: "acp:foo", MaxTurns: 25, MaxBudgetUSD: 10},
 			want{Unknown, Unknown, Unknown, RunCap, Unknown}},
 		{"unresolved agent", LimitInput{Via: ViaEnqueue, Agent: ""},
-			want{Unknown, Unknown, Unknown, RunCap, Unknown}},
+			want{Unknown, Unknown, Unknown, None, Unknown}},
 		{"case and space tolerant", LimitInput{Via: ViaAutopilot, Agent: " Codex ", MaxTurns: 3, MaxBudgetUSD: 1},
 			want{AgentSandbox, AgentSandbox, AgentSandbox, RunCap, Unknown}},
 	}
@@ -192,6 +194,7 @@ func TestRevisionNamesWhatChanged(t *testing.T) {
 		"limits":     func(x *Launch) { x.Limits[0].EnforcedBy = KernelSandbox },
 		"who":        func(x *Launch) { x.Who.Agent = "codex" },
 		"argv":       func(x *Launch) { x.Argv = append(x.Argv, "--gate") },
+		"policy":     func(x *Launch) { x.Policy.FloorMode = "disclosed" },
 		"target":     func(x *Launch) { x.MissionRef = "p@m-2" },
 		"notes":      func(x *Launch) { x.Notes = []string{"new"} },
 	}
@@ -219,7 +222,7 @@ func TestCleanRedactsAndBounds(t *testing.T) {
 		t.Fatalf("not cleaned: %q", got)
 	}
 	long := Clean(strings.Repeat("é", 300), 50)
-	if n := len([]rune(long)); n != 53 || !strings.HasSuffix(long, "...") {
+	if n := len([]rune(long)); n != 50+len([]rune(TruncatedMark)) || !strings.HasSuffix(long, TruncatedMark) {
 		t.Fatalf("bound: %d %q", n, long)
 	}
 }
@@ -233,7 +236,7 @@ func TestMissionGoalBoundsAndTaskText(t *testing.T) {
 	m.Tasks[1].State = registry.TaskStateAsk
 	m.Tasks[2].State = registry.TaskStateSkip
 	g := MissionGoal(m)
-	if len(g.Tasks) != MaxTasks || g.TasksOmitted != 5 || len([]rune(g.Note)) > MaxNoteRunes+3 {
+	if len(g.Tasks) != MaxTasks || g.TasksOmitted != 5 || len([]rune(g.Note)) > MaxNoteRunes+len([]rune(TruncatedMark)) {
 		t.Fatalf("bounds: %d %d %d", len(g.Tasks), g.TasksOmitted, len(g.Note))
 	}
 	if g.Tasks[0].Status != "done" || g.Tasks[1].Status != "ask" || g.Tasks[2].Status != "skip" || g.Tasks[3].Status != "pending" {
@@ -262,3 +265,165 @@ func TestRevisionIgnoresHistory(t *testing.T) {
 		t.Fatalf("a limit change must still invalidate: %v", err)
 	}
 }
+
+func argsOf(t *testing.T, agent, mode string) string {
+	t.Helper()
+	a, ok := agents.LookupTurnAgent(agent)
+	if !ok {
+		t.Fatalf("no adapter %s", agent)
+	}
+	return strings.Join(a.Command(context.Background(), t.TempDir(), "", "task", "", mode, "").Args, " ")
+}
+
+// The labels are tied to what the adapters really produce, so changing an
+// adapter fails the card's test instead of leaving the card stale.
+func TestLabelsTrackTheAdaptersRealBehaviour(t *testing.T) {
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	mode := agents.UnattendedAgentMode
+
+	codex := argsOf(t, "codex", mode)
+	if !strings.Contains(codex, "-s workspace-write") {
+		t.Fatalf("codex no longer runs workspace-write unattended: %s", codex)
+	}
+	if got := byName(Limits(LimitInput{Via: ViaAutopilot, Agent: "codex"}))[LimitWrites].EnforcedBy; got != AgentSandbox {
+		t.Fatalf("codex writes label %s", got)
+	}
+	// An unattended bypass request must still be capped to the sandbox.
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	if capped := argsOf(t, "codex", "bypassPermissions"); strings.Contains(capped, "danger-full-access") {
+		t.Fatalf("an unattended codex run can reach full access: %s", capped)
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+
+	gem := argsOf(t, "gemini", mode)
+	if !strings.Contains(gem, " -s ") || strings.Contains(gem, "--yolo") {
+		t.Fatalf("gemini unattended args changed: %s", gem)
+	}
+	if got := byName(Limits(LimitInput{Via: ViaAutopilot, Agent: "gemini"}))[LimitEgress].EnforcedBy; got != AgentSandbox {
+		t.Fatalf("gemini egress label %s", got)
+	}
+
+	if ag := argsOf(t, "antigravity", mode); !strings.Contains(ag, "--sandbox") {
+		t.Fatalf("antigravity no longer passes --sandbox: %s", ag)
+	}
+	if note := byName(Limits(LimitInput{Via: ViaAutopilot, Agent: "antigravity"}))[LimitWrites].Note; !strings.Contains(note, "--sandbox") {
+		t.Fatalf("antigravity note should name the flag it relies on: %s", note)
+	}
+}
+
+func TestClaudeLabelsTrackClaudeArgsAndModes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	dir := t.TempDir()
+	args := strings.Join(agents.ClaudeArgsFor(dir, agents.ExecuteModeFor("plan")), " ")
+	if agents.ExecuteModeFor("plan") != "acceptEdits" || !strings.Contains(args, "--permission-mode acceptEdits") {
+		t.Fatalf("enqueue no longer executes in acceptEdits: %s", args)
+	}
+	if !strings.Contains(args, "--max-budget-usd "+ClaudeInvocationBudgetUSD) {
+		t.Fatalf("per-invocation budget backstop changed: %s", args)
+	}
+	if !strings.Contains(args, "Bash(git push:*)") {
+		t.Fatalf("default floor no longer denies git push: %s", args)
+	}
+	enq := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "claude"}))[LimitCommands]
+	if !strings.Contains(enq.Note, "acceptEdits") || strings.Contains(enq.Value, "every tool") {
+		t.Fatalf("enqueue commands must describe acceptEdits, not bypass: %+v", enq)
+	}
+	ap := byName(Limits(LimitInput{Via: ViaAutopilot, Agent: "claude"}))[LimitCommands]
+	if !strings.Contains(ap.Note, "bypassPermissions") {
+		t.Fatalf("autopilot commands must name bypassPermissions: %+v", ap)
+	}
+}
+
+func TestPolicyLiftsAndAddedDeniesAreNamed(t *testing.T) {
+	in := LimitInput{Via: ViaAutopilot, Agent: "claude", MaxTurns: 3,
+		Policy: Policy{Lifted: []string{"git push (global policy)"}, Added: []string{"make deploy (project policy)"}, FloorMode: "disclosed"}}
+	m := byName(Limits(in))
+	if !strings.Contains(m[LimitEgress].Note, "LIFTS: git push") || false {
+		t.Fatalf("egress: %+v", m[LimitEgress])
+	}
+	if !strings.Contains(m[LimitEgress].Value, "except what your policy lifts") || !strings.Contains(m[LimitEgress].Note, "disclosed") {
+		t.Fatalf("egress value should not claim the full floor: %+v", m[LimitEgress])
+	}
+	if !strings.Contains(m[LimitCommands].Note, "make deploy") {
+		t.Fatalf("commands: %+v", m[LimitCommands])
+	}
+}
+
+func TestFailoverNamesTheFallbackAgentsLimits(t *testing.T) {
+	got := FallbackAgents([]string{"account:work", "agent:Codex@team", "model:x", "agent:codex"})
+	if len(got) != 2 || got[0] != "codex" {
+		t.Fatalf("%v", got)
+	}
+	m := byName(Limits(LimitInput{Via: ViaAutopilot, Agent: "claude", MaxTurns: 3, FallbackAgents: []string{"codex"}}))
+	if !strings.Contains(m[LimitWrites].Note, "codex: agent_sandbox") || !strings.Contains(m[LimitEgress].Note, "limits.failover") {
+		t.Fatalf("writes: %+v", m[LimitWrites])
+	}
+}
+
+func TestKernelSandboxNoteStatesItsScope(t *testing.T) {
+	for _, l := range Limits(LimitInput{Via: ViaAutopilot, Agent: "claude", Sandbox: true}) {
+		if l.EnforcedBy == KernelSandbox && !strings.Contains(l.Note, "transcript helper") {
+			t.Errorf("%s: kernel_sandbox note must state it excludes claude's detached helper: %s", l.Name, l.Note)
+		}
+	}
+}
+
+func TestCodexNetworkAndRootsAreHedged(t *testing.T) {
+	m := byName(Limits(LimitInput{Via: ViaAutopilot, Agent: "codex", CodexExtraRoots: "/tmp/gocache"}))
+	if !strings.Contains(m[LimitEgress].Value, "by codex's default") || !strings.Contains(m[LimitEgress].Note, "codex configuration can change it") {
+		t.Fatalf("egress: %+v", m[LimitEgress])
+	}
+	if !strings.Contains(m[LimitWrites].Note, "/tmp/gocache") {
+		t.Fatalf("writes should name extra roots: %+v", m[LimitWrites])
+	}
+}
+
+func TestEnqueueTurnsAreNotClaimedAsACap(t *testing.T) {
+	l := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "claude", TurnTimeout: "20m0s"}))[LimitTurns]
+	if l.EnforcedBy != None || !strings.Contains(l.Note, "20m0s") || !strings.Contains(l.Note, "ESCALATE") {
+		t.Fatalf("%+v", l)
+	}
+	if agents.TurnTimeout().String() != "20m0s" {
+		t.Logf("turn timeout is %s (env override); card text uses the live value", agents.TurnTimeout())
+	}
+}
+
+func TestCleanStripsBidiAndMarksTruncation(t *testing.T) {
+	got := Clean("a\u202eb\u200bc\u2066d\ufeffe", 100)
+	if got != "abcde" {
+		t.Fatalf("%q", got)
+	}
+	cut := Clean(strings.Repeat("x", 100), 10)
+	if !strings.HasSuffix(cut, TruncatedMark) {
+		t.Fatalf("%q", cut)
+	}
+}
+
+func TestUnknownHistoryIsNotNone(t *testing.T) {
+	h := UnknownHistory()
+	if h.State != HistoryUnknown || h.State == HistoryNone || h.Label != HistoryLabel {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestRevisionCoversPolicyAndLaunchable(t *testing.T) {
+	l := sample()
+	cur := sample()
+	cur.Policy.Lifted = []string{"git push (global policy)"}
+	if err := CheckRevision(l.Revision, cur); err == nil || !strings.Contains(err.Error(), "policy") {
+		t.Fatalf("a policy change must invalidate: %v", err)
+	}
+	cur = sample()
+	cur.Launchable, cur.BlockedReason = false, "x"
+	if err := CheckRevision(l.Revision, cur); err == nil || !strings.Contains(err.Error(), "target") {
+		t.Fatalf("launchable change must invalidate: %v", err)
+	}
+	cur = sample()
+	cur.Who.FallbackAgents = []string{"codex"}
+	if err := CheckRevision(l.Revision, cur); err == nil || !strings.Contains(err.Error(), "who") {
+		t.Fatalf("a fallback agent change must invalidate: %v", err)
+	}
+}
+
+var _ = os.Getenv

@@ -291,6 +291,7 @@
   ],
   "launch_history_states": [
     "known",
-    "none"
+    "none",
+    "unknown"
   ]
 }
