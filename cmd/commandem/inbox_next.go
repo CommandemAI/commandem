@@ -187,6 +187,25 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 			Action: "commandem reviews",
 		})
 	}
+	// Finished/failed run rows for a project the snapshot does not list (an
+	// agent-workbench lane, hidden by default like in status and Home, or an
+	// unregistered project) cannot be opened as a project, so the walk skips
+	// them; the inbox still lists them. Decisions (approvals, plans, blocked
+	// asks) are never skipped. Only applied when the snapshot was readable.
+	if snap != nil && err == nil {
+		visible := map[string]bool{}
+		for _, p := range snap.Projects {
+			visible[p.Name] = true
+		}
+		kept := inbox[:0:0]
+		for _, it := range inbox {
+			if it.Kind == "run" && it.Node == "" && it.Project != "" && !visible[it.Project] {
+				continue
+			}
+			kept = append(kept, it)
+		}
+		inbox = kept
+	}
 	res.Items = nextitem.FoldChecks(nextitem.Merge(inbox, others), checks)
 	return res
 }
