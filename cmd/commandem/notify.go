@@ -241,6 +241,8 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 	last := attentionSet(snap.Projects, state, time.Now())
+	// Attention entries left to the running app (see the skip below).
+	deferred := map[string]bool{}
 
 	// Failed deploys are one of the few things allowed to interrupt, and they
 	// have no attention reason of their own. Gated (production) watchers only,
@@ -304,6 +306,9 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 					// plans natively; an osascript banner would duplicate it
 					// and open Script Editor on click.
 					fmt.Fprintf(os.Stderr, "commandem: notify: app is running and posts %s natively; no banner from here\n", name)
+					// Not delivered by us: remember it, so if the app quits
+					// while the project still needs you we banner it then.
+					deferred[name] = true
 					continue
 				}
 				reason := notifyReason(curProjects, name)
@@ -311,6 +316,30 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 				interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "attention", notificationSurface(), serr)
 				if serr != nil {
 					fmt.Fprintf(os.Stderr, "commandem: notification failed for %s: %v\n", name, serr)
+				}
+			}
+
+			// Running-to-closed transition: an entry the app was trusted to
+			// announce is still waiting on you and nothing is left to show
+			// it. Banner it once. (If the app did show it before quitting,
+			// this repeats a still-unanswered item once; that is the cost of
+			// not losing it when the app stream was not connected.)
+			if gate != nil && len(deferred) > 0 && !notifyAppRunning() {
+				for name := range deferred {
+					delete(deferred, name)
+					if _, still := cur[name]; !still {
+						continue
+					}
+					serr := send(name, notifyReason(curProjects, name))
+					interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "attention", notificationSurface(), serr)
+					if serr != nil {
+						fmt.Fprintf(os.Stderr, "commandem: notification failed for %s: %v\n", name, serr)
+					}
+				}
+			}
+			for name := range deferred {
+				if _, still := cur[name]; !still {
+					delete(deferred, name) // resolved while the app was running
 				}
 			}
 

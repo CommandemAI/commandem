@@ -152,3 +152,52 @@ func TestAppRunningUsesALiveLockNotTheFile(t *testing.T) {
 		t.Fatal("probe leaked the lock")
 	}
 }
+
+func TestTitleAndBodyAreBounded(t *testing.T) {
+	n := New(KindCLIHealth, strings.Repeat("t", 5000), strings.Repeat("é", 9000), "", "", t0)
+	if r := []rune(n.Title); len(r) != MaxTitleRunes {
+		t.Fatalf("title %d runes", len(r))
+	}
+	if r := []rune(n.Body); len(r) != MaxBodyRunes {
+		t.Fatalf("body %d runes", len(r))
+	}
+	short := New(KindCLIHealth, "ok", "fine", "", "", t0)
+	if short.Title != "ok" || short.Body != "fine" {
+		t.Fatal("short text must be unchanged")
+	}
+}
+
+func TestFutureSchemaLinesAreSkippedNotMisread(t *testing.T) {
+	p := filepath.Join(t.TempDir(), FileName)
+	_ = Append(p, New(KindCLIHealth, "mine", "", "", "", t0))
+	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(`{"v":2,"type":"note","id":"ob-future","title":"from the future"}` + "\n")
+	f.WriteString(`{"type":"note","id":"ob-noversion","title":"no schema"}` + "\n")
+	f.WriteString(`{"v":2,"type":"claim","id":"ob-x"}` + "\n")
+	f.Close()
+	got := Unclaimed(p)
+	if len(got) != 1 || got[0].Title != "mine" {
+		t.Fatalf("only the v1 note may be listed, got %+v", got)
+	}
+}
+
+func TestProbeRetriesSoAnotherProbeIsNotReportedAsTheApp(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, PresenceFile)
+	holder, _ := os.OpenFile(lock, os.O_CREATE|os.O_RDWR, 0o600)
+	if err := filelock.Lock(holder); err != nil {
+		t.Fatal(err)
+	}
+	// A momentary holder (another probe): released inside the retry window.
+	go func() { time.Sleep(15 * time.Millisecond); holder.Close() }()
+	if AppRunning(dir) {
+		t.Fatal("a lock released within the retry window must not read as a running app")
+	}
+	// A holder that stays is the app.
+	app, _ := os.OpenFile(lock, os.O_RDWR, 0o600)
+	defer app.Close()
+	_ = filelock.Lock(app)
+	if !AppRunning(dir) {
+		t.Fatal("a lock that stays held is a running app")
+	}
+}
