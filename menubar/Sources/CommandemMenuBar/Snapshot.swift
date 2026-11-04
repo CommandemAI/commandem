@@ -8484,7 +8484,41 @@ extension Snapshot {
             last: Array(homeBadDayWire().prefix(2)), lastAt: Date(timeIntervalSince1970: 1_747_396_000),
             message: "the command failed")
 
+        // FALLBACK PATH (a binary without `inbox --next`, which is every
+        // install until the Go side lands): rows from the older `inbox` and
+        // `stalled` verbs. The stalled rows carry a raw shell command in
+        // `suggestion`; the render must show plain sentences instead.
+        let fbInbox = try! JSONDecoder().decode(InboxWidgetEnvelope.self, from: Data(#"""
+        {"items":[
+         {"kind":"approval","urgency":100,"project":"Pathem","title":"Run focused tests","detail":"Tool approval needed","ref":"ap-1","action":"approve-tool ap-1","age":"12m"},
+         {"kind":"run","urgency":50,"project":"Relay-api","title":"bump the HTTP client","detail":"failed: exit 1","ref":"run-3","action":"queue --receipts","age":"2h"}]}
+        """#.utf8))
+        let fbStalled = try! JSONDecoder().decode(StalledWidgetEnvelope.self, from: Data(#"""
+        {"stalled":[
+         {"project":"Huntem","owned":false,"idle":"5h","suggestion":"adopt this session from the command line","session_id":"s-9"},
+         {"project":"Mids-api","owned":true,"idle":"1h 22m","suggestion":"nudge this session from the command line","session_id":"s-4"}]}
+        """#.utf8))
+        let fallbackSource = NeedsYouSource.fallback(
+            NeedsYouBuilder.fallbackWire(inbox: fbInbox.items ?? [], stalled: fbStalled.stalled ?? []))
+
+        // REAL --next SHAPE with one failed source and muted rows: the list is
+        // kept, the failure is named, and an empty list would never read as
+        // "Nothing needs you".
+        let nextFailed = NeedsYouSource.next(Array(homeBadDayWire().prefix(3)), failed: ["runs"], muted: 2)
+        let nextFailedEmpty = NeedsYouSource.next([], failed: ["approvals", "stalled"], muted: 0)
+
         var out: [HomeRedesignCase] = []
+        out.append(HomeRedesignCase(name: "home-redesign-next-failed-source-dark", size: CGSize(width: 860, height: 820)) {
+            overview(badModel, bad, nextFailed, live: 2, dark: true) })
+        out.append(HomeRedesignCase(name: "home-redesign-next-failed-empty-dark", size: CGSize(width: 860, height: 700)) {
+            overview(quietModel, quiet, nextFailedEmpty, live: 0, dark: true) })
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            out.append(HomeRedesignCase(name: "home-redesign-fallback-\(tag)", size: CGSize(width: 860, height: 1000)) {
+                overview(badModel, bad, fallbackSource, live: 2, dark: dark) })
+        }
+        out.append(HomeRedesignCase(name: "home-redesign-fallback-quiet-dark", size: CGSize(width: 860, height: 760)) {
+            overview(quietModel, quiet, .fallback([]), live: 0, dark: true) })
         for dark in [true, false] {
             let tag = dark ? "dark" : "light"
             out.append(HomeRedesignCase(name: "home-redesign-bad-\(tag)", size: CGSize(width: 860, height: 1180)) {

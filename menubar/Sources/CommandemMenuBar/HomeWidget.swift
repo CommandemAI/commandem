@@ -115,7 +115,7 @@ struct HomeLayout: Equatable {
     // a hide the user makes AFTER that version has run is never touched
     // again, because the version guard stops re-applying it.
     static let migrationVersionKey = "commandem.homeWidgetsMigrationVersion"
-    static let currentMigrationVersion = 2
+    static let currentMigrationVersion = 3
     /// version -> the widget ids that version turns on if still hidden.
     static let defaultVisibilityMigrations: [Int: Set<String>] = [
         1: ["monitors", "spend", "machine"], // owner decision 2026-10-20
@@ -129,6 +129,22 @@ struct HomeLayout: Equatable {
     /// was shaped by the user and is left exactly as saved: order, sizes and
     /// visibility all survive. Either way the version is bumped once, so a
     /// widget the user turns on afterwards is never switched off again.
+    /// Migration 3: the classic Inbox and Stalled cards duplicate the Needs you
+    /// list, which is always on. Every saved layout hides them ONCE; a user who
+    /// turns one back on afterwards has opted in explicitly and keeps it.
+    static let coveredByNeedsYou: Set<String> = ["inbox", "stalled"]
+
+    /// "Show classic widgets": the pre-redesign default set, minus the two
+    /// that Needs you covers. Order and sizes are kept.
+    func showingClassicWidgets() -> HomeLayout {
+        var next = normalized()
+        for i in next.items.indices {
+            next.items[i].visible = Self.preRedesignDefaultVisible.contains(next.items[i].id)
+                && !Self.coveredByNeedsYou.contains(next.items[i].id)
+        }
+        return next
+    }
+
     static let preRedesignDefaultVisible: Set<String> = [
         "fleet", "committee", "chats", "messages", "memory", "flow", "branches",
         "usage", "inbox", "nextaction", "machine", "monitors", "spend",
@@ -151,6 +167,12 @@ struct HomeLayout: Equatable {
                 let visible = Set(next.items.filter(\.visible).map(\.id))
                 if visible == Self.preRedesignDefaultVisible {
                     for i in next.items.indices { next.items[i].visible = false }
+                }
+                continue
+            }
+            if version == 3 {
+                for i in next.items.indices where Self.coveredByNeedsYou.contains(next.items[i].id) {
+                    next.items[i].visible = false
                 }
                 continue
             }

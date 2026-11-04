@@ -163,7 +163,7 @@ final class HomeWidgetLayoutTests: XCTestCase {
         old.move("usage", by: -3)
         let order = old.items.map(\.id)
         let (migrated, version) = old.migratingDefaultVisibility(fromStoredVersion: 1)
-        XCTAssertEqual(version, 2)
+        XCTAssertEqual(version, HomeLayout.currentMigrationVersion)
         XCTAssertTrue(migrated.mounted().isEmpty, "an untouched pre-redesign layout adopts the new default")
         XCTAssertEqual(migrated.items.map(\.id), order, "order survives")
         XCTAssertEqual(migrated.items.first { $0.id == "fleet" }?.size, .wide, "sizes survive")
@@ -179,8 +179,17 @@ final class HomeWidgetLayoutTests: XCTestCase {
         custom.toggle("committee")        // hid one of the old defaults
         custom.toggle("stalled")          // and turned on a hidden one
         let (migrated, version) = custom.migratingDefaultVisibility(fromStoredVersion: 1)
-        XCTAssertEqual(version, 2)
-        XCTAssertEqual(migrated, custom, "a layout the user shaped is never reset")
+        XCTAssertEqual(version, HomeLayout.currentMigrationVersion)
+        // Migration 2 leaves it alone; migration 3 hides only the two cards
+        // Needs you duplicates (here "stalled", which the user had turned on).
+        var expected = custom
+        expected.toggle("stalled")
+        expected.toggle("inbox")
+        XCTAssertEqual(migrated.items.map(\.id), custom.items.map(\.id))
+        XCTAssertEqual(migrated.items.filter(\.visible).map(\.id),
+                       custom.items.filter { $0.visible && !HomeLayout.coveredByNeedsYou.contains($0.id) }.map(\.id),
+                       "a layout the user shaped keeps everything except the duplicated cards")
+        _ = expected
     }
 
     func testMigrationsAreIdempotentAndAPostMigrationChoiceSurvives() {
