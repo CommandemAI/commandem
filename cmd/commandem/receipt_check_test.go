@@ -219,3 +219,26 @@ func TestAutopilotReceiptRecordsTheConfiguredCheck(t *testing.T) {
 		})
 	}
 }
+
+// runCheck counts a gate only from a non-nil contract; fleet specs carry the gate.
+func TestRunCheckGateNeedsContract(t *testing.T) {
+	if k := runCheck(&agents.AgentRun{GateContractID: "ghost"}, "").Kinds(); len(k) != 0 {
+		t.Fatalf("id without contract counted: %v", k)
+	}
+	g := &gatecontract.GateContract{ID: "real"}
+	if k := runCheck(&agents.AgentRun{GateContractID: "real", GateContract: g}, "").Kinds(); len(k) != 1 || k[0] != agents.CheckGate {
+		t.Fatalf("contract not counted: %v", k)
+	}
+}
+
+func TestFleetWorkerCheckCarriesGate(t *testing.T) {
+	spec := fleetWorkerCheck(acrossRunOpts{gate: &gatecontract.GateContract{ID: "op-gate"}})
+	var r agents.Receipt
+	r.SetCheck(spec, spec.OutcomeFor("max-turns", 0))
+	if r.CheckKind != "gate" || r.CheckOutcome != "not_run" || !strings.Contains(r.CheckLabel, "op-gate") {
+		t.Fatalf("gate-only worker recorded %+v", r)
+	}
+	if k := fleetWorkerCheck(acrossRunOpts{}).Kinds(); len(k) != 0 {
+		t.Fatal(k)
+	}
+}

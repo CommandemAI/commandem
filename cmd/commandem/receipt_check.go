@@ -28,9 +28,11 @@ func orchestrateCheck(verifyCmd string) agents.CheckSpec {
 // runCheck is the check on a queued run: its effective verify command (the
 // per-task one, else the global one the caller resolved) and any outcome gate.
 func runCheck(run *agents.AgentRun, effectiveVerify string) agents.CheckSpec {
-	spec := agents.CheckSpec{Command: firstNonEmpty(run.VerifyCmd, effectiveVerify), Gate: run.GateContractID}
-	if spec.Gate == "" && run.GateContract != nil {
-		spec.Gate = run.GateContract.ID
+	spec := agents.CheckSpec{Command: firstNonEmpty(run.VerifyCmd, effectiveVerify)}
+	// A gate counts only when its contract is present: the runner evaluates a
+	// gate only then, so an id alone must not be recorded as a check that ran.
+	if run.GateContract != nil {
+		spec.Gate = firstNonEmpty(run.GateContractID, run.GateContract.ID)
 	}
 	return spec
 }
@@ -60,4 +62,14 @@ func approvedFailureOutcome(spec agents.CheckSpec, gate *gatecontract.GateResult
 		return agents.CheckFailed
 	}
 	return agents.CheckNotRun
+}
+
+// fleetWorkerCheck is the check a fleet worker was configured with: its verify
+// command plus the outcome gate registerFleetRun attaches to its run.
+func fleetWorkerCheck(o acrossRunOpts) agents.CheckSpec {
+	spec := orchestrateCheck(o.verifyCmd)
+	if o.gate != nil {
+		spec.Gate = o.gate.ID
+	}
+	return spec
 }
