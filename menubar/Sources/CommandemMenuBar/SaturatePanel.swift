@@ -65,9 +65,7 @@ struct HomeSaturatePanel: View {
                 .controlSize(.small).disabled(busy)
             }
         }
-        .padding(Space.md)
-        .background(StatusPalette.info.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
-        .overlay(RoundedRectangle(cornerRadius: Radius.md).stroke(StatusPalette.info.opacity(0.15)))
+        .homeCardSurface()
     }
 
     private func propose() async {
