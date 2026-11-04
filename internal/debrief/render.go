@@ -1,0 +1,120 @@
+package debrief
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Render produces the human text. An absent or unknown gate reads
+// "unverified", never as success.
+func Render(d Debrief) string {
+	var b strings.Builder
+	w := func(f string, a ...any) { fmt.Fprintf(&b, f+"\n", a...) }
+	w("Debrief: run %s (%s)", d.RunID, nonEmpty(d.Project, "unknown project"))
+	w("Asked for: %s", nonEmpty(d.AskedFor.Task, "(task not recorded)"))
+	if d.MissionRef != "" {
+		w("Mission:   %s %s", d.MissionRef, quoteIf(d.AskedFor.MissionTitle))
+	} else {
+		w("Mission:   none")
+	}
+	who := strings.Join(nonEmptyAll(d.Who.Agent, d.Who.Model, d.Who.Effort, d.Who.Account), " / ")
+	w("Who:       %s", nonEmpty(who, "not recorded"))
+	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(d.Result.Reason), d.Result.StoppedBy)
+	if d.DurationSecond > 0 {
+		w("Duration:  %ds", d.DurationSecond)
+	}
+	switch d.Gate.State {
+	case "passed":
+		w("Gate:      passed via %s (%s) %s", d.Gate.Source, d.Gate.Name, d.Gate.Evidence)
+	case "failed":
+		w("Gate:      FAILED via %s (%s) %s", d.Gate.Source, d.Gate.Name, d.Gate.Evidence)
+	case "vacuous":
+		w("Gate:      VACUOUS: it passed without checking any change. Unverified.")
+	case "unknown":
+		w("Gate:      unknown. Unverified. %s", d.Gate.Evidence)
+	default:
+		w("Gate:      none. Unverified: nothing checked this work.")
+	}
+	switch d.Changes.State {
+	case "known":
+		w("Changes:   %d file(s), +%d -%d on %s", d.Changes.Files, d.Changes.Insertions, d.Changes.Deletions, d.Changes.Branch)
+	case "none":
+		w("Changes:   none on %s", d.Changes.Branch)
+	default:
+		extra := ""
+		if d.Changes.Files > 0 {
+			extra = fmt.Sprintf(" (receipt records %d file(s), +%d -%d)", d.Changes.Files, d.Changes.Insertions, d.Changes.Deletions)
+		}
+		w("Changes:   unknown%s", extra)
+	}
+	w("Left dirty: %s", d.Changes.LeftDirty)
+	if len(d.Changes.TouchedRules) > 0 {
+		w("Touched its own rules: %s", strings.Join(d.Changes.TouchedRules, ", "))
+	}
+	if d.Cost.State == "reported" {
+		w("Cost:      $%.2f over %d turn(s)", d.Cost.USD, d.Cost.Turns)
+	} else {
+		w("Cost:      not reported (%d turn(s))", d.Cost.Turns)
+	}
+	if d.MissionRef != "" {
+		w("Mission status: %s; changed during run: %s%s; backed by gate: %s",
+			nonEmpty(d.Mission.Status, "unknown"), d.Mission.ChangedDuringRun, toIf(d.Mission.ChangedTo), d.Mission.BackedByGate)
+		if d.Mission.Note != "" {
+			w("  (%s)", d.Mission.Note)
+		}
+	}
+	w("Evidence:  %s", d.Evidence.State)
+	for _, m := range d.Evidence.Missing {
+		w("  missing: %s", m)
+	}
+	if len(d.FailureSummary) > 0 {
+		w("What the record shows:")
+		for _, l := range d.FailureSummary {
+			w("  - %s", l)
+		}
+	}
+	w("Next:")
+	for _, n := range d.Next {
+		if n.Available {
+			cmd := strings.Join(n.Argv, " ")
+			if n.Surface == "app" {
+				cmd = "(in the Commandem app)"
+			}
+			w("  %-9s %s: %s", n.ID, n.Label, cmd)
+			if n.SideEffects != "" {
+				w("            effects: %s", n.SideEffects)
+			}
+		} else {
+			w("  %-9s unavailable: %s", n.ID, n.UnavailableReason)
+		}
+	}
+	return b.String()
+}
+
+func nonEmptyAll(s ...string) []string {
+	out := []string{}
+	for _, v := range s {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+func quoteIf(s string) string {
+	if s == "" {
+		return ""
+	}
+	return fmt.Sprintf("%q", s)
+}
+func parenIf(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " (" + s + ")"
+}
+func toIf(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " to " + s
+}

@@ -1,0 +1,99 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/debrief"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/spf13/cobra"
+)
+
+// cmdDebrief is the thin shell over internal/debrief: it loads the recorded
+// facts (read-only; no queue reconcile, no writes, no spend) and prints.
+func cmdDebrief(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem debrief <run-id> [--json]")
+		return 2
+	}
+	id := strings.TrimSpace(args[0])
+	if i := strings.Index(id, ":"); i > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: debrief covers local runs only; %q looks like a fleet run (node:id). Run it on that node.\n", id)
+		return 1
+	}
+	in, err := loadDebriefInputs(id)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	d := debrief.Build(*in)
+	if jsonOut {
+		return emitJSON(debrief.Wrapper{Debrief: d})
+	}
+	fmt.Print(debrief.Render(d))
+	return 0
+}
+
+func loadDebriefInputs(id string) (*debrief.Inputs, error) {
+	in := &debrief.Inputs{Now: nowUTC()}
+	st, err := agents.LoadStore()
+	if err != nil {
+		return nil, err
+	}
+	in.Run = st.GetRun(id)
+
+	rcs, rerr := agents.RecentReceipts(0)
+	if rerr != nil {
+		in.ReceiptsErr = rerr
+	}
+	for i := len(rcs) - 1; i >= 0; i-- {
+		if rcs[i].RunID == id {
+			r := rcs[i]
+			in.Receipt = &r
+			break
+		}
+	}
+	if in.Run == nil && in.Receipt == nil {
+		return nil, fmt.Errorf("no run %q in the queue history or receipts.", id)
+	}
+	if audit := support.Path("policy_audit.jsonl"); audit != "" {
+		if f, err := os.Open(audit); err == nil {
+			_ = f.Close()
+		} else if !os.IsNotExist(err) {
+			in.AuditErr = err
+		}
+	}
+
+	project := ""
+	missionRef := ""
+	if in.Run != nil {
+		project, missionRef = in.Run.Project, in.Run.MissionRef
+	} else {
+		project = in.Receipt.Project
+	}
+	cfgs, _ := registry.Load()
+	byName := func(name string) *registry.ProjectConfig {
+		for i := range cfgs {
+			if cfgs[i].Name == name {
+				return &cfgs[i]
+			}
+		}
+		return nil
+	}
+	if p := byName(project); p != nil && p.WorkingDir != "" {
+		in.Registered = true
+		in.Git = debrief.GitCLI{Dir: p.WorkingDir}
+	}
+	if ref, ok := roadmap.ParseRef(missionRef); ok {
+		in.MissionProject = ref.Project
+		if p := byName(ref.Project); p != nil {
+			in.Missions, in.MissionsFound = p.Missions, true
+		}
+	}
+	return in, nil
+}

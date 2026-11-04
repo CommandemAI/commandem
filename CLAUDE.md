@@ -211,6 +211,13 @@ commandem remove <pat>          # un-track a project (registry entry; in-repo to
 
 # Agent runtime (phase 15b full runtime). Guardrails before autonomy.
 commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+commandem debrief <run-id> [--json]  # READ-ONLY Debrief of one local run
+                                #   (no LLM, no writes, no spend): asked-for,
+                                #   result, gate (none/vacuous read "unverified",
+                                #   never success), changes + touched_rules,
+                                #   cost, Mission status disclosure, evidence
+                                #   state, and honest next-step argv. node:id
+                                #   is refused. JSON key `debrief`.
 commandem retry --run ID           # stage a NEW queued run from a failed/killed
                                 #   local run; preserves dispatch + verify settings
                                 #   and never rewrites the terminal source record

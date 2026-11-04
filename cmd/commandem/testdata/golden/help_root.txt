@@ -103,6 +103,7 @@ Agent runtime:
   cap                    Hard-floor authorization broker (phase 136): mediate a floor command an unattended run needs, authorized by a live human ceremony -- the wall stays whole, this is a door beside it.
   commit                 Draft a Conventional Commits message from the staged diff (local model first).
   conduct                Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).
+  debrief                Read-only Debrief of one local run: what was asked, how it ended, gate (none reads unverified), changes, cost, Mission and honest next steps.
   deployment             Managed Deployments (hosted cron) for a linked Managed Agent: ls|show|create|pause|resume|rm. D5 guardrails: both a per-run AND a daily budget cap are required to create one; create/pause/resume/rm are refused inside an unattended run or a plugin; create is dry-run until --execute; rm ARCHIVES (there is no delete).
   design                 Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.
   enqueue                Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.

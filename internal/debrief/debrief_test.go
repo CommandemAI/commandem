@@ -1,0 +1,462 @@
+package debrief
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+var now = time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+
+type fakeGit struct {
+	exists  bool
+	merged  bool
+	files   []FileStat
+	baseErr error
+	dirty   string
+	toml    map[string]string // rev -> commandem.toml
+}
+
+func (f fakeGit) BranchExists(string) (bool, error)          { return f.exists, nil }
+func (f fakeGit) Base(string) (string, bool, error)          { return "basesha", f.merged, f.baseErr }
+func (f fakeGit) Numstat(string, string) ([]FileStat, error) { return f.files, nil }
+func (f fakeGit) WorktreeDirty(string) string {
+	if f.dirty == "" {
+		return "unknown"
+	}
+	return f.dirty
+}
+func (f fakeGit) Show(rev, path string) ([]byte, bool, error) {
+	s, ok := f.toml[rev]
+	return []byte(s), ok, nil
+}
+
+func baseRun() *agents.AgentRun {
+	return &agents.AgentRun{RunID: "r-1", Project: "Demo", Task: "Add the widget", Phase: agents.Done,
+		Agent: "claude", Model: "sonnet", StartedAt: now.Add(-10 * time.Minute), EndedAt: now.Add(-5 * time.Minute)}
+}
+func baseReceipt() *agents.Receipt {
+	return &agents.Receipt{RunID: "r-1", Project: "Demo", Task: "Add the widget", Reason: "sentinel", Turns: 4,
+		DurationS: 300, FinishedAt: now.Add(-5 * time.Minute)}
+}
+
+func findNext(d Debrief, id string) Next {
+	for _, n := range d.Next {
+		if n.ID == id {
+			return n
+		}
+	}
+	panic("no next " + id)
+}
+
+func TestNoGateReadsNoneAndUnverifiedNeverSuccess(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt()})
+	if d.Gate.State != "none" {
+		t.Fatalf("gate = %q, want none", d.Gate.State)
+	}
+	text := Render(d)
+	if !strings.Contains(text, "Unverified") || strings.Contains(strings.ToLower(text), "gate:      passed") {
+		t.Fatalf("human text must say unverified, got:\n%s", text)
+	}
+	if len(d.FailureSummary) != 0 {
+		t.Fatalf("clean done run should have no failure lines: %v", d.FailureSummary)
+	}
+}
+
+func TestVacuousGateBothShapes(t *testing.T) {
+	rc := baseReceipt()
+	rc.Gate = &gatecontract.GateResult{ContractID: "g1", Status: gatecontract.ResultVacuous, FinishedAt: now.Add(-time.Hour)}
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc})
+	if d.Gate.State != "vacuous" || d.Gate.EvidenceAgeSeconds != 3600-0 {
+		// receipt finished 5 minutes ago but gate time wins
+		t.Fatalf("gate %+v", d.Gate)
+	}
+	rc2 := baseReceipt()
+	rc2.VacuousVerify = true
+	d2 := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc2})
+	if d2.Gate.State != "vacuous" {
+		t.Fatalf("legacy vacuous = %q", d2.Gate.State)
+	}
+	if !strings.Contains(Render(d2), "Unverified") {
+		t.Fatal("vacuous must read unverified")
+	}
+}
+
+func TestGateMapping(t *testing.T) {
+	cases := map[gatecontract.ResultStatus]string{
+		gatecontract.ResultPassed: "passed", gatecontract.ResultRejected: "failed", gatecontract.ResultTampered: "failed",
+		gatecontract.ResultInconclusive: "unknown", gatecontract.ResultInfrastructureError: "unknown",
+	}
+	for st, want := range cases {
+		rc := baseReceipt()
+		rc.Gate = &gatecontract.GateResult{ContractID: "g", Status: st, Claims: []gatecontract.ClaimResult{{ClaimID: "c1", Status: st, Statement: "s"}}}
+		if got := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc}).Gate.State; got != want {
+			t.Errorf("%s -> %q, want %q", st, got, want)
+		}
+	}
+}
+
+func TestConfiguredGateWithoutRecordIsIncomplete(t *testing.T) {
+	run := baseRun()
+	run.VerifyCmd = "go test ./..."
+	d := Build(Inputs{Now: now, Run: run})
+	if d.Gate.State != "unknown" || d.Evidence.State != "incomplete" {
+		t.Fatalf("gate=%s evidence=%s", d.Gate.State, d.Evidence.State)
+	}
+}
+
+func TestTouchedRulesAndKnownChanges(t *testing.T) {
+	rc := baseReceipt()
+	rc.Branch = "agent/x"
+	g := fakeGit{exists: true, dirty: "no", files: []FileStat{
+		{"main.go", 10, 2}, {".commandem/gates/g.json", 3, 0}, {"commandem.toml", 1, 1}, {"sub/policy.toml", 1, 0}}}
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Registered: true, Git: g})
+	c := d.Changes
+	if c.State != "known" || c.Files != 4 || c.Insertions != 15 || c.Deletions != 3 || c.LeftDirty != "no" {
+		t.Fatalf("changes %+v", c)
+	}
+	if len(c.TouchedRules) != 3 || c.TouchedRules[0] != ".commandem/gates/g.json" {
+		t.Fatalf("touched %v", c.TouchedRules)
+	}
+}
+
+func TestUnknownDiffIsNotAnEmptyList(t *testing.T) {
+	rc := baseReceipt()
+	rc.Branch = "agent/x"
+	rc.DiffStat = " 2 files changed, 5 insertions(+), 1 deletion(-)"
+	// merged into HEAD: paths unrecoverable
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Registered: true, Git: fakeGit{exists: true, merged: true}})
+	if d.Changes.State != "unknown" || d.Changes.Files != 2 || d.Changes.Insertions != 5 || d.Changes.Deletions != 1 {
+		t.Fatalf("%+v", d.Changes)
+	}
+	if d.Evidence.State != "incomplete" {
+		t.Fatalf("evidence %s", d.Evidence.State)
+	}
+	// branch gone
+	d = Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Registered: true, Git: fakeGit{exists: false}})
+	if d.Changes.State != "unknown" || findNext(d, "merge").Available {
+		t.Fatalf("gone: %+v merge=%+v", d.Changes, findNext(d, "merge"))
+	}
+	// unregistered project
+	d = Build(Inputs{Now: now, Run: baseRun(), Receipt: rc})
+	if d.Changes.State != "unknown" {
+		t.Fatal("unregistered must be unknown")
+	}
+}
+
+func TestMergedEmptyBranchIsNone(t *testing.T) {
+	rc := baseReceipt()
+	rc.Branch = "agent/x" // empty DiffStat: the run changed nothing
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Registered: true, Git: fakeGit{exists: true, merged: true}})
+	if d.Changes.State != "none" {
+		t.Fatalf("state %s", d.Changes.State)
+	}
+}
+
+func TestNonWorktreeRunIsUnknownNotClean(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt()})
+	if d.Changes.State != "unknown" || d.Changes.LeftDirty != "unknown" || d.Changes.Branch != "" {
+		t.Fatalf("%+v", d.Changes)
+	}
+	if n := findNext(d, "merge"); n.Available {
+		t.Fatal("merge needs a branch")
+	}
+}
+
+func TestRunningRunAndMissingReceipt(t *testing.T) {
+	run := baseRun()
+	run.Phase, run.EndedAt = agents.Executing, time.Time{}
+	d := Build(Inputs{Now: now, Run: run})
+	if d.Evidence.State != "incomplete" || len(d.Evidence.Missing) == 0 {
+		t.Fatalf("%+v", d.Evidence)
+	}
+	if d.Result.Phase != "executing" {
+		t.Fatal(d.Result.Phase)
+	}
+	// finished, no receipt
+	d = Build(Inputs{Now: now, Run: baseRun()})
+	if d.Evidence.State != "incomplete" || !strings.Contains(strings.Join(d.Evidence.Missing, "|"), "no receipt") {
+		t.Fatalf("%+v", d.Evidence)
+	}
+	// receipt-only
+	d = Build(Inputs{Now: now, Receipt: baseReceipt()})
+	if d.Evidence.State != "incomplete" || d.RunID != "r-1" {
+		t.Fatalf("%+v", d)
+	}
+	// nothing readable
+	d = Build(Inputs{Now: now, ReceiptsErr: errors.New("boom")})
+	if d.Evidence.State != "unknown" {
+		t.Fatal(d.Evidence.State)
+	}
+}
+
+func TestAuditUnreadable(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt(), AuditErr: errors.New("permission denied")})
+	if d.Evidence.State != "incomplete" || !strings.Contains(strings.Join(d.Evidence.Missing, "|"), "audit") {
+		t.Fatalf("%+v", d.Evidence)
+	}
+}
+
+const tomlBefore = "[[mission]]\nid = \"m-aaaaaaaa\"\ntitle = \"T\"\nstatus = \"now\"\n"
+const tomlAfter = "[[mission]]\nid = \"m-aaaaaaaa\"\ntitle = \"T\"\nstatus = \"done\"\n"
+
+func missionInputs(gate gatecontract.ResultStatus, withGate bool) Inputs {
+	run := baseRun()
+	run.MissionRef = "Demo@m-aaaaaaaa"
+	rc := baseReceipt()
+	rc.Branch = "agent/x"
+	if withGate {
+		rc.Gate = &gatecontract.GateResult{ContractID: "g", Status: gate}
+	}
+	return Inputs{Now: now, Run: run, Receipt: rc, Registered: true, MissionsFound: true, MissionProject: "Demo",
+		Missions: []registry.Mission{{Id: "m-aaaaaaaa", Title: "Ship it", Status: "now", Issue: 42}},
+		Git: fakeGit{exists: true, files: []FileStat{{"commandem.toml", 1, 1}},
+			toml: map[string]string{"agent/x": tomlAfter, "basesha": tomlBefore}}}
+}
+
+func TestMissionStatusChangeAndGateBacking(t *testing.T) {
+	d := Build(missionInputs(gatecontract.ResultPassed, true))
+	if d.Mission.ChangedDuringRun != "yes" || d.Mission.ChangedTo != "done" || d.Mission.BackedByGate != "yes" {
+		t.Fatalf("%+v", d.Mission)
+	}
+	d = Build(missionInputs("", false))
+	if d.Mission.ChangedDuringRun != "yes" || d.Mission.BackedByGate != "no" {
+		t.Fatalf("no gate must not back a done: %+v", d.Mission)
+	}
+	// status unchanged in the branch: cannot prove "no"
+	in := missionInputs("", false)
+	in.Git = fakeGit{exists: true, toml: map[string]string{"agent/x": tomlBefore, "basesha": tomlBefore}}
+	d = Build(in)
+	if d.Mission.ChangedDuringRun != "unknown" || d.Mission.Note == "" {
+		t.Fatalf("%+v", d.Mission)
+	}
+	if d.AskedFor.MissionTitle != "Ship it" {
+		t.Fatal("mission title missing")
+	}
+}
+
+func TestNoMissionLink(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt()})
+	if d.Mission.ChangedDuringRun != "unknown" || findNext(d, "mark_done").Available || findNext(d, "park").Available {
+		t.Fatal("no Mission: plan choices must be unavailable")
+	}
+}
+
+func TestMarkDoneDisclosesIssueClose(t *testing.T) {
+	in := missionInputs("", false)
+	in.Git = nil
+	d := Build(in)
+	n := findNext(d, "mark_done")
+	if !n.Available || !strings.Contains(n.SideEffects, "#42") || !strings.Contains(n.SideEffects, "close") {
+		t.Fatalf("%+v", n)
+	}
+	want := []string{"commandem", "roadmap", "Demo", "--set", "1", "--status", "done"}
+	if strings.Join(n.Argv, " ") != strings.Join(want, " ") {
+		t.Fatalf("argv %v", n.Argv)
+	}
+	if !strings.Contains(n.SideEffects, "No passing gate") {
+		t.Fatal("must disclose that no gate backs it")
+	}
+}
+
+func TestRetryAvailabilityMatchesVerb(t *testing.T) {
+	check := func(mut func(*agents.AgentRun), want bool) {
+		run := baseRun()
+		run.Phase = agents.Failed
+		mut(run)
+		n := findNext(Build(Inputs{Now: now, Run: run, Receipt: baseReceipt()}), "retry")
+		if n.Available != want {
+			t.Errorf("available=%v want %v (%s)", n.Available, want, n.UnavailableReason)
+		}
+		if !n.Available && n.UnavailableReason == "" {
+			t.Error("unavailable needs a reason")
+		}
+	}
+	check(func(*agents.AgentRun) {}, true)
+	check(func(r *agents.AgentRun) { r.Phase = agents.Killed }, true)
+	check(func(r *agents.AgentRun) { r.Phase = agents.Done }, false)
+	check(func(r *agents.AgentRun) { r.Node = "box" }, false)
+	check(func(r *agents.AgentRun) { r.Kind = "conduct" }, false)
+}
+
+func TestFailureSummaryFromRecordedFactsOnly(t *testing.T) {
+	run := baseRun()
+	run.Phase, run.Err = agents.Failed, "exit 1 token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"
+	rc := baseReceipt()
+	rc.Reason, rc.VerifyFails, rc.TestsRestored = "max-turns", 3, 1
+	rc.Gate = &gatecontract.GateResult{ContractID: "g", Status: gatecontract.ResultRejected,
+		Claims: []gatecontract.ClaimResult{{ClaimID: "c1", Status: gatecontract.ResultRejected, Statement: "tests pass", Detail: "2 failing"}}}
+	d := Build(Inputs{Now: now, Run: run, Receipt: rc})
+	joined := strings.Join(d.FailureSummary, "\n")
+	for _, w := range []string{"Run failed", "max-turns", "did not pass", "2 failing", "restored"} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("missing %q in\n%s", w, joined)
+		}
+	}
+	if strings.Contains(joined, "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789") {
+		t.Fatal("secret leaked")
+	}
+	if strings.Contains(strings.ToLower(joined), "avoidable") {
+		t.Fatal("never claim avoidable")
+	}
+	if d.Result.StoppedBy != "turn_cap" {
+		t.Fatal(d.Result.StoppedBy)
+	}
+}
+
+func TestTaskRedactedAndBounded(t *testing.T) {
+	run := baseRun()
+	run.Task = "use key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 " + strings.Repeat("x", 2000)
+	d := Build(Inputs{Now: now, Run: run, Receipt: baseReceipt()})
+	if strings.Contains(d.AskedFor.Task, "abcdefghijklmnop") || len([]rune(d.AskedFor.Task)) > maxTask {
+		t.Fatalf("task not redacted/bounded: %q", d.AskedFor.Task)
+	}
+}
+
+func TestIsRulePath(t *testing.T) {
+	yes := []string{"commandem.toml", "pkg/commandem.toml", ".commandem/gates/a.json", ".commandem/policy.toml", "policy.toml",
+		".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/x.sh", ".pre-commit-config.yaml", "scripts/git-hooks/pre-push", ".githooks/pre-commit"}
+	no := []string{"main.go", "docs/commandem-notes.md", "internal/policy/policy.go", ".claude/agents/a.md", "README.md"}
+	for _, p := range yes {
+		if !IsRulePath(p) {
+			t.Errorf("%s should match", p)
+		}
+	}
+	for _, p := range no {
+		if IsRulePath(p) {
+			t.Errorf("%s should not match", p)
+		}
+	}
+}
+
+func TestCostStates(t *testing.T) {
+	rc := baseReceipt()
+	if d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc}); d.Cost.State != "not_reported" {
+		t.Fatal(d.Cost)
+	}
+	rc.CostUSD = 1.25
+	if d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc}); d.Cost.State != "reported" || d.Cost.USD != 1.25 || d.Cost.Turns != 4 {
+		t.Fatal(d.Cost)
+	}
+}
+
+func TestJSONHasNoNullArraysAndEnumsClosed(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt()})
+	b, _ := json.Marshal(Wrapper{d})
+	for _, bad := range []string{`"touched_rules":null`, `"missing":null`, `"failure_summary":null`, `"next":null`, `"argv":null`} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("found %s", bad)
+		}
+	}
+	in := func(v string, set []string) bool {
+		for _, s := range set {
+			if s == v {
+				return true
+			}
+		}
+		return false
+	}
+	if !in(d.Gate.State, GateStates) || !in(d.Changes.State, ChangeStates) || !in(d.Evidence.State, EvidenceStates) || !in(d.Result.StoppedBy, StoppedByValues) {
+		t.Fatal("enum outside closed set")
+	}
+	for _, n := range d.Next {
+		if !in(n.ID, NextIDs) {
+			t.Fatal(n.ID)
+		}
+	}
+}
+
+// goldenInputs is a deliberately rich fixture: failed run, worktree branch,
+// rule-file touch, Mission linked to an issue, gate rejected.
+func goldenInputs() Inputs {
+	in := missionInputs(gatecontract.ResultRejected, true)
+	in.Run.Phase, in.Run.Err = agents.Failed, "verify gate rejected the run"
+	in.Run.WorktreeBranch = "agent/x"
+	in.Receipt.Reason, in.Receipt.VerifyFails, in.Receipt.CostUSD = "max-turns", 2, 3.5
+	in.Receipt.Gate.Claims = []gatecontract.ClaimResult{{ClaimID: "tests", Status: gatecontract.ResultRejected, Statement: "go test passes", Detail: "2 failing"}}
+	in.Receipt.Gate.FinishedAt = now.Add(-6 * time.Minute)
+	in.Git = fakeGit{exists: true, dirty: "no", files: []FileStat{{"main.go", 10, 2}, {".commandem/gates/g.json", 3, 0}}}
+	return in
+}
+
+func TestGoldenJSON(t *testing.T) {
+	b, err := json.MarshalIndent(Wrapper{Build(goldenInputs())}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, '\n')
+	const path = "testdata/debrief.golden.json"
+	if *update {
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != string(b) {
+		t.Fatalf("JSON shape drifted from %s (rerun with -update if intended):\n%s", path, b)
+	}
+}
+
+// Shapes copied from the keys real receipts.jsonl rows carry (reason,
+// verify_fails, vacuous_verify, graded/grade_detail); no real content.
+func TestLegacyReceiptVerificationSources(t *testing.T) {
+	type tc struct {
+		name  string
+		mut   func(*agents.Receipt)
+		run   func(*agents.AgentRun)
+		state string
+		src   string
+	}
+	cases := []tc{
+		{"verified", func(r *agents.Receipt) { r.Reason = "verified" }, nil, "passed", "verify_command"},
+		{"verified after rejections", func(r *agents.Receipt) { r.Reason = "verified"; r.VerifyFails = 2 }, nil, "passed", "verify_command"},
+		{"sentinel no verify", func(r *agents.Receipt) { r.Reason = "sentinel" }, nil, "none", "none"},
+		{"rejected never passed", func(r *agents.Receipt) { r.Reason = "max-turns"; r.VerifyFails = 3 }, nil, "failed", "verify_command"},
+		{"vacuous flag", func(r *agents.Receipt) { r.Reason = "verified"; r.VacuousVerify = true }, nil, "vacuous", "verify_command"},
+		{"until", func(r *agents.Receipt) { r.Reason = "until" }, nil, "passed", "verify_command"},
+		{"graded pass only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "pass" }, nil, "passed", "grade"},
+		{"graded fail only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "fail"; r.GradeDetail = "build broke" }, nil, "failed", "grade"},
+		{"budget, run gone", func(r *agents.Receipt) { r.Reason = "budget" }, func(a *agents.AgentRun) {}, "unknown", "unknown"},
+		{"budget, nothing configured", func(r *agents.Receipt) { r.Reason = "budget" }, nil, "none", "none"},
+		{"budget, verify configured", func(r *agents.Receipt) { r.Reason = "budget" }, func(a *agents.AgentRun) { a.VerifyCmd = "make test" }, "unknown", "unknown"},
+	}
+	for _, c := range cases {
+		rc := baseReceipt()
+		c.mut(rc)
+		run := baseRun()
+		if c.name == "budget, run gone" {
+			run = nil
+		} else if c.run != nil {
+			c.run(run)
+		}
+		d := Build(Inputs{Now: now, Run: run, Receipt: rc})
+		if d.Gate.State != c.state || d.Gate.Source != c.src {
+			t.Errorf("%s: got %s/%s want %s/%s", c.name, d.Gate.State, d.Gate.Source, c.state, c.src)
+		}
+		if (d.Gate.State == "none" || d.Gate.State == "unknown" || d.Gate.State == "vacuous") && !strings.Contains(Render(d), "Unverified") {
+			t.Errorf("%s: must read unverified", c.name)
+		}
+	}
+}
+
+func TestGradeNeverBacksMissionDone(t *testing.T) {
+	in := missionInputs("", false)
+	in.Receipt.Reason, in.Receipt.Graded = "error", "pass"
+	d := Build(in)
+	if d.Gate.Source != "grade" || d.Mission.BackedByGate != "no" {
+		t.Fatalf("%s %s", d.Gate.Source, d.Mission.BackedByGate)
+	}
+}
