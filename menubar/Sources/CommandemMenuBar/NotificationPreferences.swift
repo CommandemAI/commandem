@@ -307,9 +307,15 @@ struct NotificationSettingsSections: View {
                 NotificationDeliveryRow(kind: kind,
                                         preferencesChanged: preferencesChanged)
             }
-            Text("Only approvals and plans awaiting approval interrupt by default (`commandem prefs interrupts all` restores every type). Critical plays a sound and shows a banner. Alert shows a banner. Silent delivers quietly to Notification Center (no banner, no sound) and contributes to badges. Off hides that type. These use normal macOS notification permission, not Apple's Critical Alerts entitlement.")
+            Text(NotificationSettingsCopy.alertTypes)
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let note = NotificationSettingsCopy.authorizationNote(
+                authorized: NotificationManager.shared.nativeSubmissionAuthorized) {
+                Text(note)
+                    .font(.caption).foregroundStyle(StatusPalette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
 
         Section {
@@ -393,5 +399,17 @@ private struct NotificationDeliveryRow: View {
             .frame(width: 112)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Settings copy for the alert types, pure so it is tested. The setting lives in
+/// settings.toml (`interrupts`) and is re-read on save, so a change applies to
+/// the next notification without a relaunch.
+enum NotificationSettingsCopy {
+    static let alertTypes = "Only approvals, plans awaiting approval and failed deploys interrupt by default. Everything else arrives quietly in Notification Center (no banner, no sound) and in the badges. A failed deploy means the deploy command exited with an error; it does not cover a successful deploy whose post-deploy checks then failed. `commandem prefs interrupts all` restores a banner for every type, and the change applies to the next notification. Critical plays a sound and shows a banner. Alert shows a banner. Silent delivers quietly. Off hides that type. A type you set here always wins. These use normal macOS notification permission, not Apple's Critical Alerts entitlement."
+
+    /// One line when macOS notifications are not authorized for Commandem.
+    static func authorizationNote(authorized: Bool) -> String? {
+        authorized ? nil : "macOS notifications are not authorized for Commandem, so quiet items appear only here and in the badges, not in Notification Center. Allow them in macOS Notification Settings."
     }
 }

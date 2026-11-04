@@ -83,6 +83,21 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(model.pendingWindowCommand, "inbox")
     }
 
+    func testStaleProjectIsNotNavigatedAndSaysSo() {
+        let model = CommandemModel()
+        NotificationRouteApplier.apply(.project("gone-project"), model: model)
+        XCTAssertNil(model.pendingNavigation, "a stale project must not stay pending")
+        NotificationRouteApplier.apply(.projectTab("gone-project", .diff), model: model)
+        XCTAssertNil(model.pendingNavigation)
+    }
+
+    func testSettingsCopyNamesFailedDeploysAndAuthorizationState() {
+        XCTAssertTrue(NotificationSettingsCopy.alertTypes.contains("failed deploys"))
+        XCTAssertTrue(NotificationSettingsCopy.alertTypes.contains("applies to the next notification"))
+        XCTAssertNil(NotificationSettingsCopy.authorizationNote(authorized: true))
+        XCTAssertNotNil(NotificationSettingsCopy.authorizationNote(authorized: false))
+    }
+
     func testClickRoutesNonApprovalDestinationsAndStillActivates() {
         var routes: [NotificationDestination.Route] = []
         var approvals = 0

@@ -116,8 +116,18 @@ enum NotificationRouteApplier {
             model.pendingReceiptsRunID = runID
             model.pendingWindowCommand = "receipts"
         case .project(let name):
+            guard model.projects.contains(where: { $0.name == name }) else {
+                model.flash("That project is no longer registered.")
+                return
+            }
             model.navigate(to: name, reason: "opened from a notification")
         case .projectTab(let name, let tab):
+            // A stale project must not stay pending (it would hijack a later
+            // registration of the same name) nor grow a view state for nothing.
+            guard model.projects.contains(where: { $0.name == name }) else {
+                model.flash("That project is no longer registered.")
+                return
+            }
             let state = ChatRegistry.shared.viewState(for: name)
             switch tab {
             case .diff: state.tab = .diff

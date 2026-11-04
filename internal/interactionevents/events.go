@@ -49,67 +49,71 @@ var familySet = func() map[string]bool {
 // Event deliberately has no free-form text or attribute map. Identifiers join
 // to protected canonical sources; interaction content stays in those sources.
 type Event struct {
-	SchemaVersion   int        `json:"schema_version"`
-	ID              string     `json:"event_id"`
-	Family          string     `json:"family"`
-	Stage           string     `json:"stage"`
-	Outcome         string     `json:"outcome,omitempty"`
-	FailureClass    string     `json:"failure_class,omitempty"`
-	Reason          string     `json:"reason,omitempty"`
-	ObservedAt      time.Time  `json:"observed_at"`
-	ElapsedMS       int64      `json:"elapsed_ms,omitempty"`
-	Attempt         int        `json:"attempt,omitempty"`
-	ParentID        string     `json:"parent_event_id,omitempty"`
-	RunID           string     `json:"run_id,omitempty"`
-	ProjectID       string     `json:"project_id,omitempty"`
-	SessionID       string     `json:"session_id,omitempty"`
-	TurnID          string     `json:"turn_id,omitempty"`
-	TransitionID    string     `json:"transition_id,omitempty"`
-	ApprovalID      string     `json:"approval_id,omitempty"`
-	DeviceID        string     `json:"device_id,omitempty"`
-	NotificationID  string     `json:"notification_id,omitempty"`
-	MissionRef      string     `json:"mission_ref,omitempty"`
-	SuggestionID    string     `json:"suggestion_id,omitempty"`
-	ImpressionID    string     `json:"impression_id,omitempty"`
-	EvidenceID      string     `json:"evidence_id,omitempty"`
-	Provider        string     `json:"provider,omitempty"`
-	AccountID       string     `json:"account_id,omitempty"`
-	AccountIDKind   string     `json:"account_id_kind,omitempty"`
-	Model           string     `json:"model,omitempty"`
-	RequestedModel  string     `json:"requested_model,omitempty"`
-	RequestedEffort string     `json:"requested_effort,omitempty"`
-	Surface         string     `json:"surface,omitempty"`
-	Source          string     `json:"source,omitempty"`
-	Scope           string     `json:"scope,omitempty"`
-	ActionClass     string     `json:"action_class,omitempty"`
-	PrivacyMode     string     `json:"privacy_mode,omitempty"`
-	SuggestionKind  string     `json:"suggestion_family,omitempty"`
-	GenerationPath  string     `json:"generation_path,omitempty"`
-	CacheState      string     `json:"cache_state,omitempty"`
-	Scorer          string     `json:"scorer,omitempty"`
-	ScorerVersion   string     `json:"scorer_version,omitempty"`
-	EditBucket      string     `json:"edit_distance_bucket,omitempty"`
-	Rating          string     `json:"rating,omitempty"`
-	AppVersion      string     `json:"app_version,omitempty"`
-	AppBuild        string     `json:"app_build,omitempty"`
-	AppRevision     string     `json:"app_revision,omitempty"`
-	DroppedCount    int        `json:"dropped_count,omitempty"`
-	Producer        string     `json:"producer"`
-	SizeBucket      string     `json:"size_bucket,omitempty"`
-	OutputBucket    string     `json:"output_bucket,omitempty"`
-	ResetsAt        *time.Time `json:"resets_at,omitempty"`
-	Turns           int        `json:"turns,omitempty"`
-	PreloadCount    int        `json:"preload_count,omitempty"`
-	ReplayCount     int        `json:"replay_count,omitempty"`
-	KeptCount       int        `json:"kept_count,omitempty"`
-	Rank            int        `json:"rank,omitempty"`
-	CandidateCount  int        `json:"candidate_count,omitempty"`
-	InputTokens     int64      `json:"input_tokens,omitempty"`
-	OutputTokens    int64      `json:"output_tokens,omitempty"`
-	CostMicros      int64      `json:"cost_micros,omitempty"`
-	TokensKnown     bool       `json:"tokens_known,omitempty"`
-	CostKnown       bool       `json:"cost_known,omitempty"`
-	Redaction       string     `json:"redaction"`
+	SchemaVersion   int       `json:"schema_version"`
+	ID              string    `json:"event_id"`
+	Family          string    `json:"family"`
+	Stage           string    `json:"stage"`
+	Outcome         string    `json:"outcome,omitempty"`
+	FailureClass    string    `json:"failure_class,omitempty"`
+	Reason          string    `json:"reason,omitempty"`
+	ObservedAt      time.Time `json:"observed_at"`
+	ElapsedMS       int64     `json:"elapsed_ms,omitempty"`
+	Attempt         int       `json:"attempt,omitempty"`
+	ParentID        string    `json:"parent_event_id,omitempty"`
+	RunID           string    `json:"run_id,omitempty"`
+	ProjectID       string    `json:"project_id,omitempty"`
+	SessionID       string    `json:"session_id,omitempty"`
+	TurnID          string    `json:"turn_id,omitempty"`
+	TransitionID    string    `json:"transition_id,omitempty"`
+	ApprovalID      string    `json:"approval_id,omitempty"`
+	DeviceID        string    `json:"device_id,omitempty"`
+	NotificationID  string    `json:"notification_id,omitempty"`
+	MissionRef      string    `json:"mission_ref,omitempty"`
+	SuggestionID    string    `json:"suggestion_id,omitempty"`
+	ImpressionID    string    `json:"impression_id,omitempty"`
+	EvidenceID      string    `json:"evidence_id,omitempty"`
+	Provider        string    `json:"provider,omitempty"`
+	AccountID       string    `json:"account_id,omitempty"`
+	AccountIDKind   string    `json:"account_id_kind,omitempty"`
+	Model           string    `json:"model,omitempty"`
+	RequestedModel  string    `json:"requested_model,omitempty"`
+	RequestedEffort string    `json:"requested_effort,omitempty"`
+	Surface         string    `json:"surface,omitempty"`
+	Source          string    `json:"source,omitempty"`
+	Scope           string    `json:"scope,omitempty"`
+	ActionClass     string    `json:"action_class,omitempty"`
+	PrivacyMode     string    `json:"privacy_mode,omitempty"`
+	// Interruption is the delivery level of a notification event: "alert"
+	// (banner) or "passive" (Notification Center only). Additive; lets the
+	// notification metrics separate interrupting from quiet deliveries.
+	Interruption   string     `json:"interruption,omitempty"`
+	SuggestionKind string     `json:"suggestion_family,omitempty"`
+	GenerationPath string     `json:"generation_path,omitempty"`
+	CacheState     string     `json:"cache_state,omitempty"`
+	Scorer         string     `json:"scorer,omitempty"`
+	ScorerVersion  string     `json:"scorer_version,omitempty"`
+	EditBucket     string     `json:"edit_distance_bucket,omitempty"`
+	Rating         string     `json:"rating,omitempty"`
+	AppVersion     string     `json:"app_version,omitempty"`
+	AppBuild       string     `json:"app_build,omitempty"`
+	AppRevision    string     `json:"app_revision,omitempty"`
+	DroppedCount   int        `json:"dropped_count,omitempty"`
+	Producer       string     `json:"producer"`
+	SizeBucket     string     `json:"size_bucket,omitempty"`
+	OutputBucket   string     `json:"output_bucket,omitempty"`
+	ResetsAt       *time.Time `json:"resets_at,omitempty"`
+	Turns          int        `json:"turns,omitempty"`
+	PreloadCount   int        `json:"preload_count,omitempty"`
+	ReplayCount    int        `json:"replay_count,omitempty"`
+	KeptCount      int        `json:"kept_count,omitempty"`
+	Rank           int        `json:"rank,omitempty"`
+	CandidateCount int        `json:"candidate_count,omitempty"`
+	InputTokens    int64      `json:"input_tokens,omitempty"`
+	OutputTokens   int64      `json:"output_tokens,omitempty"`
+	CostMicros     int64      `json:"cost_micros,omitempty"`
+	TokensKnown    bool       `json:"tokens_known,omitempty"`
+	CostKnown      bool       `json:"cost_known,omitempty"`
+	Redaction      string     `json:"redaction"`
 }
 
 func NewID() string {
@@ -789,6 +793,7 @@ func redactForExport(event Event, salt []byte) Event {
 	event.Scope = safe(event.Scope)
 	event.ActionClass = safe(event.ActionClass)
 	event.PrivacyMode = safe(event.PrivacyMode)
+	event.Interruption = safe(event.Interruption)
 	event.SuggestionKind = safe(event.SuggestionKind)
 	event.GenerationPath = safe(event.GenerationPath)
 	event.CacheState = safe(event.CacheState)

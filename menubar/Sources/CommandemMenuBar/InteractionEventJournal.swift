@@ -40,6 +40,8 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var scope: String?
     var action_class: String?
     var privacy_mode: String?
+    /// "alert" | "passive" for notification events (additive).
+    var interruption: String?
     var suggestion_family: String?
     var generation_path: String?
     var cache_state: String?
@@ -83,7 +85,8 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          preloadCount: Int? = nil, replayCount: Int? = nil,
          keptCount: Int? = nil, suggestionID: String? = nil,
          impressionID: String? = nil, evidenceID: String? = nil,
-         privacyMode: String? = nil, suggestionFamily: String? = nil,
+         privacyMode: String? = nil, interruption: String? = nil,
+         suggestionFamily: String? = nil,
          generationPath: String? = nil, cacheState: String? = nil,
          scorer: String? = nil, scorerVersion: String? = nil,
          editDistanceBucket: String? = nil, rating: String? = nil,
@@ -128,6 +131,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.impression_id = impressionID
         self.evidence_id = evidenceID
         self.privacy_mode = privacyMode
+        self.interruption = interruption
         self.suggestion_family = suggestionFamily
         self.generation_path = generationPath
         self.cache_state = cacheState
@@ -174,7 +178,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
                       transition_id, approval_id, device_id, notification_id,
                       mission_ref, provider, account_id, account_id_kind, model,
                       requested_model, requested_effort, surface, source,
-                      scope, action_class, privacy_mode, suggestion_id,
+                      scope, action_class, privacy_mode, interruption, suggestion_id,
                       impression_id, evidence_id, suggestion_family,
                       generation_path, cache_state, scorer, scorer_version,
                       edit_distance_bucket, rating,

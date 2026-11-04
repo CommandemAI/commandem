@@ -5,6 +5,13 @@
 // generic attention entry). The durable signal already exists: `commandem
 // deploy` appends one receipt per attempt to deploys.jsonl with `ok`.
 //
+// ONCE PER CHANNEL, SURVIVING RESTARTS. Consumers (the app's stream, `notify`,
+// `daemon --notify`, web push) do not keep their own memory. They claim a
+// receipt against a persisted cursor (deploy_alerts.json) per CHANNEL
+// ("desktop", "phone"), so the app and a notify daemon share ONE desktop alert
+// and the phone gets its own, and a restart or binary swap neither loses nor
+// repeats a failure. See Claim.
+//
 // WHAT COUNTS. A receipt with ok=false: the project's deploy_command exited
 // nonzero. A FORCED deploy (gate overridden) counts the same way. NOT counted,
 // because no receipt is written for them: a `--check` that says not ready, a
@@ -17,7 +24,9 @@ package deployalert
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -61,29 +70,194 @@ func Parse(data []byte) []Receipt {
 	return out
 }
 
-// Tracker reports each failed receipt once. The FIRST Observe only records what
-// already exists (a history that was already failed at startup stays quiet).
-type Tracker struct {
-	seen      map[string]struct{}
-	baselined bool
+// Channels. One alert per receipt per channel.
+const (
+	ChannelDesktop = "desktop"
+	ChannelPhone   = "phone"
+)
+
+// CatchUpWindow is how far back a failure that happened while no consumer was
+// running is still announced on the next start. Older ones stay quiet.
+const CatchUpWindow = 24 * time.Hour
+
+const (
+	cursorFile          = "deploy_alerts.json"
+	cursorSchemaVersion = 1
+	claimedRetention    = 48 * time.Hour
+)
+
+// cursor is the persisted claim state. channels[channel] holds the moment the
+// channel's cursor was created (Baseline: a fresh install baselines to now, so
+// history never alerts) and, per project, the receipts already claimed.
+type cursor struct {
+	SchemaVersion int                       `json:"schema_version"`
+	Channels      map[string]*channelCursor `json:"channels"`
 }
 
-// Observe returns the failed receipts not seen by any earlier call.
-func (t *Tracker) Observe(rs []Receipt) []Receipt {
-	if t.seen == nil {
-		t.seen = map[string]struct{}{}
-	}
-	var fresh []Receipt
-	for _, r := range rs {
-		k := r.Key()
-		if _, ok := t.seen[k]; ok {
-			continue
+type channelCursor struct {
+	Baseline string                       `json:"baseline"`
+	Claimed  map[string]map[string]string `json:"claimed,omitempty"` // project -> receipt key -> receipt ts
+}
+
+// ErrNewerCursor is returned when deploy_alerts.json was written by a newer
+// binary. Nothing is claimed and nothing is rewritten.
+var ErrNewerCursor = errors.New("deploy_alerts.json was written by a newer commandem; not claiming deploy alerts")
+
+// Claim atomically claims, for channel, every failed receipt that has not been
+// claimed on that channel. A failure alerts when it is unclaimed, occurred at or
+// after the channel's baseline, and is within CatchUpWindow of now. The first
+// call for a channel creates its baseline at now and returns nothing, so an
+// existing history stays quiet. Concurrent consumers serialize on a file lock;
+// exactly one of them receives a given receipt. A corrupt cursor is quarantined
+// and treated as absent (it re-baselines to now rather than re-alerting
+// history).
+func Claim(channel string, rs []Receipt, now time.Time) ([]Receipt, error) {
+	path := support.Path(cursorFile)
+	var out []Receipt
+	var innerErr error
+	err := store.WithLock(path, func() error {
+		cur := loadCursor(path)
+		if cur.SchemaVersion > cursorSchemaVersion {
+			innerErr = ErrNewerCursor
+			return nil
 		}
-		t.seen[k] = struct{}{}
-		if t.baselined && !r.OK {
-			fresh = append(fresh, r)
+		cur.SchemaVersion = cursorSchemaVersion
+		ch := cur.Channels[channel]
+		fresh := ch == nil
+		if fresh {
+			ch = &channelCursor{Baseline: now.UTC().Format(time.RFC3339Nano)}
+			cur.Channels[channel] = ch
+		}
+		base, _ := time.Parse(time.RFC3339Nano, ch.Baseline)
+		base = base.Truncate(time.Second) // receipts carry second precision
+		dirty := fresh
+		for _, r := range rs {
+			if r.OK {
+				continue
+			}
+			ts, ok := parseTS(r.TS)
+			if !ok || ts.Before(base) || now.Sub(ts) > CatchUpWindow {
+				continue
+			}
+			proj := ch.Claimed[r.Project]
+			if _, done := proj[r.Key()]; done {
+				continue
+			}
+			if ch.Claimed == nil {
+				ch.Claimed = map[string]map[string]string{}
+			}
+			if ch.Claimed[r.Project] == nil {
+				ch.Claimed[r.Project] = map[string]string{}
+			}
+			ch.Claimed[r.Project][r.Key()] = r.TS
+			out = append(out, r)
+			dirty = true
+		}
+		if prune(ch, now) {
+			dirty = true
+		}
+		if !dirty {
+			return nil
+		}
+		b, err := json.Marshal(cur)
+		if err != nil {
+			innerErr = err
+			out = nil
+			return nil
+		}
+		if err := store.WriteAtomic(path, b, 0o644); err != nil {
+			// Not persisted: do not alert, or a retry would alert twice.
+			innerErr = err
+			out = nil
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, innerErr
+}
+
+func loadCursor(path string) cursor {
+	empty := cursor{SchemaVersion: cursorSchemaVersion, Channels: map[string]*channelCursor{}}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return empty
+	}
+	var c cursor
+	if json.Unmarshal(data, &c) != nil {
+		_, _ = store.QuarantineCorrupt(path)
+		return empty
+	}
+	if c.Channels == nil {
+		c.Channels = map[string]*channelCursor{}
+	}
+	return c
+}
+
+// prune drops claims older than the retention; they can no longer re-alert
+// because CatchUpWindow is shorter.
+func prune(ch *channelCursor, now time.Time) bool {
+	changed := false
+	for proj, m := range ch.Claimed {
+		for k, ts := range m {
+			if t, ok := parseTS(ts); ok && now.Sub(t) > claimedRetention {
+				delete(m, k)
+				changed = true
+			}
+		}
+		if len(m) == 0 {
+			delete(ch.Claimed, proj)
+			changed = true
 		}
 	}
-	t.baselined = true
-	return fresh
+	return changed
+}
+
+func parseTS(s string) (time.Time, bool) {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// Poller is a consumer's handle: it avoids re-reading deploys.jsonl on a tick
+// when the file's size and mtime are unchanged since the last poll.
+type Poller struct {
+	Channel string
+	size    int64
+	mod     time.Time
+	polled  bool
+}
+
+// Next returns the failed receipts this channel has not yet announced. It
+// returns nothing, without reading the file, when deploys.jsonl is unchanged
+// since the previous call. The first call always reads (catch-up).
+func (p *Poller) Next(now time.Time) []Receipt {
+	path := support.Path("deploys.jsonl")
+	fi, err := os.Stat(path)
+	if err != nil {
+		if !p.polled {
+			// No deploys yet: still create the channel baseline so the first
+			// failure ever recorded afterwards alerts.
+			if _, cerr := Claim(p.Channel, nil, now); cerr != nil {
+				return nil
+			}
+			p.polled = true
+		}
+		return nil
+	}
+	if p.polled && fi.Size() == p.size && fi.ModTime().Equal(p.mod) {
+		return nil
+	}
+	rs := Parse(readFile())
+	got, cerr := Claim(p.Channel, rs, now)
+	if cerr != nil {
+		// Leave the stat stale so the next tick retries the claim.
+		return nil
+	}
+	p.size, p.mod, p.polled = fi.Size(), fi.ModTime(), true
+	return got
 }

@@ -151,13 +151,12 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 type interruptGate func(p project.Project) bool
 
 // prefInterruptGate is the production gate: with the default `interrupts`
-// preference ("approvals") only a project blocked on a pending approval
-// raises a banner; `prefs interrupts all` restores every attention entry.
+// preference ("approvals") only a project blocked on a pending approval, or
+// an agent plan awaiting approval, raises a banner; `prefs interrupts all` restores every attention entry.
 // Read on every decision so a pref change applies without a restart.
 func prefInterruptGate(p project.Project) bool {
 	prefs, _ := support.LoadPreferences()
-	return support.InterruptsAll(prefs.Interrupts) ||
-		rules.AttentionReason(p) == rules.ReasonApprovals
+	return support.InterruptsAll(prefs.Interrupts) || reasonMayInterrupt(rules.AttentionReason(p))
 }
 
 // deployFailedBody words a failed deploy receipt. It counts only a nonzero
@@ -171,6 +170,13 @@ func deployFailedBody(r deployalert.Receipt) string {
 		body += ", forced past the readiness gate"
 	}
 	return body
+}
+
+// reasonMayInterrupt is the closed set of attention reasons allowed to
+// interrupt under interrupts=approvals: a pending tool approval and an agent
+// plan awaiting approval ("Approve run" is an approval).
+func reasonMayInterrupt(r rules.Reason) bool {
+	return r == rules.ReasonApprovals || r == rules.ReasonAgentPlan
 }
 
 // quietUnlessInterruptsAll wraps a banner-only sender (no project context)
@@ -217,10 +223,15 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 	// have no attention reason of their own. Gated (production) watchers only,
 	// so the legacy ungated loop keeps its tested behavior. The first Observe
 	// records history so old failures stay quiet.
-	var deploys *deployalert.Tracker
+	var deploys *deployalert.Poller
 	if gate != nil {
-		deploys = &deployalert.Tracker{}
-		deploys.Observe(deployalert.Read())
+		deploys = &deployalert.Poller{Channel: deployalert.ChannelDesktop}
+		// Creates the cursor, or catches up a failure from while no desktop
+		// consumer was running (within 24h, once).
+		for _, r := range deploys.Next(time.Now()) {
+			serr := send(r.Project, deployFailedBody(r))
+			interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
+		}
 	}
 
 	ticker := time.NewTicker(interval)
@@ -247,7 +258,7 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}
 			if deploys != nil {
-				for _, r := range deploys.Observe(deployalert.Read()) {
+				for _, r := range deploys.Next(time.Now()) {
 					serr := send(r.Project, deployFailedBody(r))
 					interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
 				}

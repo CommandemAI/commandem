@@ -196,6 +196,9 @@ func TestPushMayInterruptOnlyApprovalsByDefault(t *testing.T) {
 	if !pushMayInterrupt(rules.ReasonApprovals, false) {
 		t.Error("approvals must always be pushed")
 	}
+	if !pushMayInterrupt(rules.ReasonAgentPlan, false) {
+		t.Error("a plan awaiting approval is an approval and must be pushed")
+	}
 	for _, reason := range []rules.Reason{
 		rules.ReasonStalled, rules.ReasonMonitorDown, rules.ReasonReview,
 		rules.ReasonError, rules.ReasonFailingChecks, rules.ReasonFinishedRun,
