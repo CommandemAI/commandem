@@ -667,7 +667,7 @@ func subcommands() []*cobra.Command {
 				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
 				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).")
-				fs.Float64("max-budget-usd", 0, "Per-RUN cost cap in USD across every turn (plan, execute, resumes), replacing the $5 per-invocation backstop for this run. Can only lower spend: above the backstop, zero and negative are refused. Needs a provider that reports cost; one project only.")
+				fs.Float64("max-budget-usd", 0, "Per-RUN cost cap in USD across every turn (plan, execute, resumes), replacing the $5 per-invocation backstop for this run. Can only lower spend: above the backstop, zero and negative are refused. Claude only (an agent whose cost is not tracked is refused); if a turn reports no cost the run stops. One project only.")
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
 			func(fs *pflag.FlagSet) {
@@ -685,7 +685,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "Delegate to the chosen path. Needs --revision from a preview. Refused inside an unattended run or a plugin.")
 				fs.String("revision", "", "With --execute: the revision a preview printed. If anything changed since, the launch is refused and the changed sections are named.")
 			}, cmdLaunch)),
-		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
+		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).",
 			func(fs *pflag.FlagSet) {
 				fs.String("run", "", "Failed or killed local AgentRun id to retry.")
 				fs.String("account", "", "Explicit destination Profile for a rerouted retry (validated; never inferred).")

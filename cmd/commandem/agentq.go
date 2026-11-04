@@ -290,7 +290,6 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			execTask, execResume = quotaResumePrompt, r.SessionID
 		}
 		out, sessionID, cost, xerr = turn(ctx, execTask, execResume)
-		cost = receiptCost(r, cost)
 		if sessionID != "" {
 			r.SessionID = sessionID
 		}
@@ -348,7 +347,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 			Agent: r.Agent, Effort: r.Effort,
-			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
+			Reason: r.Reason, CostUSD: cost, CumulativeUSD: cumulativeUSD(r), RunID: r.RunID, SessionID: sessionID,
 			Gate: gateResult, MissionRef: r.MissionRef,
 		}.WithCheck(runCheck(r, ""), approvedFailureOutcome(runCheck(r, ""), gateResult, r.VerifyFailed)))
 		return xerr
@@ -365,7 +364,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 		Agent: r.Agent, Effort: r.Effort,
-		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
+		Reason: "done", CostUSD: cost, CumulativeUSD: cumulativeUSD(r), RunID: r.RunID, SessionID: sessionID,
 		Gate: gateResult, MissionRef: r.MissionRef,
 	}.WithCheck(runCheck(r, ""), passedOutcome(runCheck(r, ""))))
 }
@@ -538,6 +537,14 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	}
 	if !cmd.Flags().Changed("role") {
 		role = resolveTaskRunRole(*cfg, "implement", strings.Join(args[1:], " "), "", model, "").Role
+	}
+	if maxBudget > 0 {
+		// The cap is charged to reported cost, which only claude reports today.
+		// Refuse an inert flag rather than accept it and not enforce it.
+		if a := executionRole(resolveRunRole(*cfg, role, agentName, model)).Agent; a != "claude" {
+			fmt.Fprintf(os.Stderr, "commandem: --max-budget-usd is not enforceable for agent %q: its cost is not tracked yet, so the cap would be inert. Use a claude binding, or omit the flag.\n", a)
+			return 2
+		}
 	}
 	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
@@ -1786,7 +1793,8 @@ func withRunBudget(ctx context.Context, run *agents.AgentRun) context.Context {
 	if run == nil || run.MaxBudgetUSD <= 0 {
 		return ctx
 	}
-	return agents.WithRunBudget(ctx, agents.NewRunBudget(run.MaxBudgetUSD, run.SpentUSD, func(spent float64) { run.SpentUSD = spent }))
+	return agents.WithRunBudget(ctx, agents.NewRunBudget(run.MaxBudgetUSD, run.SpentUSD, run.UnreportedTurns,
+		func(spent float64, unreported int) { run.SpentUSD, run.UnreportedTurns = spent, unreported }))
 }
 
 // runStopReason is the receipt reason for a failed run: "budget" when the
@@ -1798,11 +1806,12 @@ func runStopReason(err error, def string) string {
 	return def
 }
 
-// receiptCost is the cost a receipt records. A capped run is charged across
-// every turn, so its receipt reports the cumulative spend, not the last turn's.
-func receiptCost(run *agents.AgentRun, turnCost float64) float64 {
-	if run != nil && run.MaxBudgetUSD > 0 && run.SpentUSD > turnCost {
+// cumulativeUSD is a capped run's total reported spend, for the receipt's
+// separate cumulative_usd field; cost_usd keeps its per-receipt meaning so
+// rollups never double count. Zero for an uncapped run.
+func cumulativeUSD(run *agents.AgentRun) float64 {
+	if run != nil && run.MaxBudgetUSD > 0 {
 		return run.SpentUSD
 	}
-	return turnCost
+	return 0
 }

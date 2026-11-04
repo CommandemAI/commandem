@@ -270,8 +270,11 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		}
 	}
 	blocked := ""
+	if via == launch.ViaEnqueue && runCap > 0 && row.Agent != "claude" {
+		blocked = fmt.Sprintf("--max-budget-usd is not enforceable for agent %q: its cost is not tracked yet, so enqueue refuses the cap as inert. Use a claude binding, or drop the cap", row.Agent)
+	}
 	if herr := checkHealthy(cfg.Name, false); herr != nil {
-		blocked = "the project's checks are failing and the delegate refuses without --force: " + strings.SplitN(herr.Error(), "\n", 2)[0]
+		blocked = firstNonEmpty(blocked, "the project's checks are failing and the delegate refuses without --force: "+strings.SplitN(herr.Error(), "\n", 2)[0])
 	}
 
 	// Done means: inspect the Mission gate without running any control.

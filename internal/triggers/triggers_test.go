@@ -307,7 +307,11 @@ func TestMatchRunsLifecycleEvents(t *testing.T) {
 		{"verify-failed/no-match-wrong-phase", "verify_failed", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone, VerifyFailed: true}, false},
 		{"budget/match", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone, Reason: "budget"}, true},
 		{"budget/no-match-plain-done", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseDone, Reason: ""}, false},
-		{"budget/no-match-wrong-phase", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseFailed, Reason: "budget"}, false},
+		// A queued run's own enqueue --max-budget-usd cap stops it as Failed (so it
+		// needs attention); budget_capped must fire for that too.
+		{"budget/match-failed-by-run-cap", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseFailed, Reason: "budget"}, true},
+		{"budget/no-match-failed-other-reason", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseFailed, Reason: "error"}, false},
+		{"budget/no-match-executing", "budget_capped", RunState{RunID: "r1", Project: "p", Phase: RunPhaseExecuting, Reason: "budget"}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
