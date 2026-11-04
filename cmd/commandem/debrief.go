@@ -50,11 +50,11 @@ func loadDebriefInputs(id string) (*debrief.Inputs, error) {
 	in.Run = st.GetRun(id)
 	if in.Run == nil {
 		// Terminal runs past the live-store cap are kept in the archive.
-		if archived, aerr := agents.RecentArchivedRuns(0); aerr == nil {
-			for _, r := range archived {
-				if r != nil && r.RunID == id {
-					in.Run = r
-				}
+		archived, aerr := agents.RecentArchivedRuns(0)
+		in.ArchiveErr = aerr
+		for _, r := range archived {
+			if r != nil && r.RunID == id {
+				in.Run, in.RunFromArchive = r, true
 			}
 		}
 	}

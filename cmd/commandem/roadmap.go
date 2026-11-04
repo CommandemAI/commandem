@@ -167,6 +167,10 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	addTitle, _ := cmd.Flags().GetString("add")
 	setIdx, _ := cmd.Flags().GetInt("set")
+	if want, _ := cmd.Flags().GetString("expect-id"); want != "" && setIdx <= 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --expect-id only guards --set N; it was given without --set, so nothing was edited.")
+		return 2
+	}
 	rmIdx, _ := cmd.Flags().GetInt("rm")
 	moveIdx, _ := cmd.Flags().GetInt("move")
 	toIdx, _ := cmd.Flags().GetInt("to")

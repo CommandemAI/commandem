@@ -100,6 +100,9 @@ func TestRoadmapExpectIDGuardsPositionalSet(t *testing.T) {
 		t.Fatalf("roadmap json: %v\n%s", err, out)
 	}
 	id := v.Missions[0].Id
+	if _, stderr, code := c.run("roadmap", "alpha", "--expect-id", id, "--status", "done"); code == 0 || !strings.Contains(stderr, "--expect-id only guards --set") {
+		t.Fatalf("--expect-id without --set must refuse: code=%d %s", code, stderr)
+	}
 	if _, stderr, code := c.run("roadmap", "alpha", "--set", "1", "--expect-id", "m-00000000", "--status", "done"); code == 0 || !strings.Contains(stderr, "Nothing was edited") {
 		t.Fatalf("wrong id must refuse: code=%d %s", code, stderr)
 	}
