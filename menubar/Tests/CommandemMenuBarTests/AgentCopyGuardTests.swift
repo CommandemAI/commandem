@@ -30,7 +30,9 @@ final class AgentCopyGuardTests: XCTestCase {
         ("CommandemPanes.swift", "Claude config"), // Config reader lists Claude files.
         ("CommandemPanes.swift", "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml"), // Literal config filenames.
         ("CommandemPanes.swift", "claude --model"), // Literal Claude CLI flag.
+        ("ControlPane.swift", "claude --model"), // Literal Claude CLI flag (agent block moved here from CommandemPanes.swift).
         ("CommandemPanes.swift", "claude --effort"), // Literal Claude CLI flag.
+        ("ControlPane.swift", "claude --effort"), // Literal Claude CLI flag (agent block moved here from CommandemPanes.swift).
         ("DependenciesSettingsPane.swift", "External CLIs (claude, git, gh, ...) and local toolchain pieces (node, swift, ...) Commandem can use."), // Names the actual dependency binaries doctor --deps checks, alongside gh/go/gemini/openai.
         ("DependenciesSettingsPane.swift", "Claude Code"), // depLabel maps the real dependency key "claude" to its actual product name, alongside "gh": "GitHub CLI" and "gemini": "Gemini" in the same dictionary.
         ("DependenciesSettingsPane.swift", "Claude data-use posture"), // depLabel maps the real dependency key "claude-training" to its actual label, same dictionary as above.

@@ -907,6 +907,8 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 		}
 		rep := store.Get(cfg.Name)
 		if rep == nil {
+			// The menubar Control pane tells "never ran" from a real failure by this
+			// exact text ("no stored check report"); ControlPaneTests pins it.
 			fmt.Fprintf(os.Stderr, "commandem: no stored check report for %s (run `commandem check %s` first).\n", cfg.Name, cfg.Name)
 			return 1
 		}
