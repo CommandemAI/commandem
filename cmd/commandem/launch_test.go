@@ -130,7 +130,7 @@ func TestLaunchExecuteViaEnqueueIsTheEnqueuePathAndSpawnsNothing(t *testing.T) {
 	}
 	// Same code path: run the direct verb with the same task and compare.
 	task := l.Argv[len(l.Argv)-1]
-	if c, o := execVerb(t, "enqueue", project, task, "--mission", ref); c != 0 {
+	if c, o := execVerb(t, "enqueue", "--agent", got.Agent, project, task, "--mission", ref); c != 0 {
 		t.Fatalf("direct enqueue exit %d: %s", c, o)
 	}
 	var direct *agents.AgentRun
@@ -487,5 +487,32 @@ func TestLaunchArgvParsesThroughTheRealVerbs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestLaunchPinsPreviewedAgentOnEnqueue(t *testing.T) {
+	project, _, _ := launchFixture(t)
+	l := launchPreview(t, project, "--mission", launchMissionID)
+	if l.Who.Agent == "" || !strings.Contains(strings.Join(l.Argv, " "), "--agent "+l.Who.Agent+" ") {
+		t.Fatalf("argv does not pin the previewed agent %q: %v", l.Who.Agent, l.Argv)
+	}
+	if code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--execute", "--revision", l.Revision); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if runs := queuedRuns(t); len(runs) != 1 || runs[0].Agent != l.Who.Agent {
+		t.Fatalf("staged agent differs from the card: %+v", runs)
+	}
+}
+
+func TestLaunchShowsAccountAndModelFailoverLinks(t *testing.T) {
+	opGateFixtureEnv(t)
+	body := "check_command = \"true\"\n\n[limits]\non_exhausted = \"failover\"\nfailover = [\"account:work\", \"model:smaller\"]\n\n[[mission]]\nid = \"" + launchMissionID + "\"\ntitle = \"Links\"\nstatus = \"now\"\n"
+	opGitProject(t, "launchl", body)
+	l := launchPreview(t, "launchl", "--mission", launchMissionID)
+	if len(l.Who.FailoverLinks) != 2 || l.Who.FailoverLinks[0] != "account:work" {
+		t.Fatalf("links: %v", l.Who.FailoverLinks)
+	}
+	if n := strings.Join(l.Notes, "|"); !strings.Contains(n, "who is billed") || !strings.Contains(n, "switch the model") {
+		t.Fatalf("notes: %v", l.Notes)
 	}
 }

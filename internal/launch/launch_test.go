@@ -424,6 +424,11 @@ func TestRevisionCoversPolicyAndLaunchable(t *testing.T) {
 	if err := CheckRevision(l.Revision, cur); err == nil || !strings.Contains(err.Error(), "who") {
 		t.Fatalf("a fallback agent change must invalidate: %v", err)
 	}
+	cur = sample()
+	cur.Who.FailoverLinks = []string{"account:work"}
+	if err := CheckRevision(l.Revision, cur); err == nil || !strings.Contains(err.Error(), "who") {
+		t.Fatalf("an account failover link change must invalidate: %v", err)
+	}
 }
 
 var _ = os.Getenv

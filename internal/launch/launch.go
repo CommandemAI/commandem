@@ -148,6 +148,10 @@ type Who struct {
 	// FallbackAgents are agents limits.failover could switch the run to
 	// mid-flight; their limits differ from the primary's.
 	FallbackAgents []string `json:"fallback_agents"`
+	// FailoverLinks are ALL limits.failover links (agent:, account:, model:)
+	// in order. An account link changes who is billed; a model link changes
+	// the model. Shown and hashed so a change invalidates a preview.
+	FailoverLinks []string `json:"failover_links"`
 }
 
 // Policy is the effective fleet policy as it bears on a claude run.
