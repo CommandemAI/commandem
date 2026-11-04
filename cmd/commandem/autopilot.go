@@ -1045,7 +1045,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		BlockedNote:         out.BlockedNote, TestsRestored: testsRestored,
 		ReadOnlyBase: readOnlySnapshot.Base, ReadOnlyDivergence: readOnlyDivergence,
 		MissionRef: missionRef,
-	}); rerr != nil {
+	}.WithCheck(autopilotCheck(verifyCmd, verifyURL, untilStr), autopilotCheck(verifyCmd, verifyURL, untilStr).OutcomeFor(out.Reason, out.VerifyFails))); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}
 
