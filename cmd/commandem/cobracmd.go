@@ -1539,6 +1539,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Monitor snapshot.")
 				fs.IntP("n", "n", 50, "Maximum recent receipts (0 = omit receipts).")
+				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) in the health signals; hidden by default.")
+				fs.Bool("include-unregistered", false, "Include health.json entries for names that are not registered projects (removed lanes, renamed or archived projects); hidden by default, never deleted.")
 			}, cmdObserve),
 		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
