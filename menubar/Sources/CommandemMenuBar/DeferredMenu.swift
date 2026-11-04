@@ -94,6 +94,19 @@ struct DeferredMenu: NSViewRepresentable {
     /// deferred menu's measured zero-item closed state.
     let contextItems: (() -> [Item])?
     let items: () -> [Item]
+    /// Optional REGULAR-density point size for the title form's symbol. nil
+    /// keeps the chip's small leading-glyph size (`ComposerChip.symbolSize`);
+    /// an icon-only trigger that sits among 18pt row icons passes its base
+    /// here and it is density-scaled like `cd()`. Not part of the chip, so
+    /// text chips are unaffected.
+    var symbolBaseSize: CGFloat? = nil
+    var symbolWeight: NSFont.Weight = .regular
+
+    /// The symbol point size actually applied at `density`.
+    var resolvedSymbolSize: CGFloat {
+        symbolBaseSize.map { ControlDensityPrefs.scaled($0, for: density) }
+            ?? ComposerChip.symbolSize(density: density)
+    }
 
     init(symbolName: String, accessibilityLabel: String, tint: NSColor? = nil,
          contextItems: (() -> [Item])? = nil,
@@ -116,8 +129,11 @@ struct DeferredMenu: NSViewRepresentable {
     /// other buttons" -- the old accessory-bar bezel was the odd one out).
     init(title: String, symbolName: String? = nil, accessibilityLabel: String,
          tint: NSColor? = nil, density: String = ControlDensityPrefs.current,
+         symbolBaseSize: CGFloat? = nil, symbolWeight: NSFont.Weight = .regular,
          contextItems: (() -> [Item])? = nil,
          items: @escaping () -> [Item]) {
+        self.symbolBaseSize = symbolBaseSize
+        self.symbolWeight = symbolWeight
         self.symbolName = symbolName
         self.title = title
         self.isGlyph = false
@@ -170,8 +186,8 @@ struct DeferredMenu: NSViewRepresentable {
             if let symbolName {
                 b.image = NSImage(systemSymbolName: symbolName,
                                   accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize(density: density),
-                                                   weight: .regular))
+                    .withSymbolConfiguration(.init(pointSize: resolvedSymbolSize,
+                                                   weight: symbolWeight))
                 b.imagePosition = .imageLeading
                 b.imageHugsTitle = true
             }
@@ -188,8 +204,8 @@ struct DeferredMenu: NSViewRepresentable {
             if let symbolName {
                 b.image = NSImage(systemSymbolName: symbolName,
                                   accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize(density: density),
-                                                   weight: .regular))
+                    .withSymbolConfiguration(.init(pointSize: resolvedSymbolSize,
+                                                   weight: symbolWeight))
             }
         } else {
             b.isBordered = false
@@ -276,8 +292,8 @@ struct DeferredMenu: NSViewRepresentable {
             }
             if (densityChanged || compactChanged), let symbolName {
                 b.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(pointSize: ComposerChip.symbolSize(density: density),
-                                                   weight: .regular))
+                    .withSymbolConfiguration(.init(pointSize: resolvedSymbolSize,
+                                                   weight: symbolWeight))
             }
         } else if title == nil, context.coordinator.appliedSymbol != symbolName || densityChanged, let symbolName {
             context.coordinator.appliedSymbol = symbolName
@@ -460,6 +476,33 @@ private final class SecondaryMenuButton: NSButton {
 /// already uses; it refreshes correctly because every composer call site
 /// sits under `ChatPaneView`'s own `@AppStorage(ControlDensityPrefs.key)`,
 /// which re-evaluates this whole subtree on a density change.
+/// The composer input row's icon-only controls (attach, quick actions, the
+/// loadout trigger) share one glyph size and hit square so they read as one
+/// family. Base values are REGULAR density; both scale through `cd()`'s rule.
+enum ComposerRowIcon {
+    static let pointBase: CGFloat = 18
+    static let hitBase: CGFloat = 30
+    static func pointSize(density: String) -> CGFloat {
+        ControlDensityPrefs.scaled(pointBase, for: density)
+    }
+    static func hitSide(density: String) -> CGFloat {
+        ControlDensityPrefs.scaled(hitBase, for: density)
+    }
+}
+
+extension DeferredMenu {
+    /// Icon-only menu trigger sized like the composer row's other icons.
+    static func rowIcon(symbolName: String, accessibilityLabel: String,
+                        tint: NSColor? = nil, density: String,
+                        contextItems: (() -> [Item])? = nil,
+                        items: @escaping () -> [Item]) -> DeferredMenu {
+        DeferredMenu(title: "", symbolName: symbolName,
+                     accessibilityLabel: accessibilityLabel, tint: tint,
+                     density: density, symbolBaseSize: ComposerRowIcon.pointBase,
+                     contextItems: contextItems, items: items)
+    }
+}
+
 struct ComposerChip: ViewModifier {
     static func fontSize(density: String = ControlDensityPrefs.current) -> CGFloat {
         ControlDensityPrefs.scaled(11, for: density)

@@ -581,10 +581,11 @@ struct ChatPaneView: View {
     var composerLoadoutIdentity: String { activeWorkModeID + "|" + activeWorkModeName }
 
     func loadoutHeaderControl() -> some View {
-        DeferredMenu(title: "",
+        let density = ControlDensityPrefs.effective(controlDensityName)
+        return DeferredMenu.rowIcon(
                      symbolName: "slider.horizontal.3",
                      accessibilityLabel: "Loadout: \(activeWorkModeName)", tint: ComposerChip.foreground,
-                     density: ControlDensityPrefs.current,
+                     density: density,
                      contextItems: {
                          [.init(title: "Loadout Settings…") {
                              model.openSettings(.loadouts)
@@ -592,8 +593,8 @@ struct ChatPaneView: View {
                      }) {
             loadoutMenuItems()
         }
-        .fixedSize()
-        .composerChip()
+        .frame(width: ComposerRowIcon.hitSide(density: density),
+               height: ComposerRowIcon.hitSide(density: density))
         .help("Loadout: \(activeWorkModeName). Switch agent, model, effort, account and tool permissions together. Right-click for Loadout Settings.")
     }
 

@@ -770,8 +770,8 @@ extension ChatPaneView {
             attachImage()
         } label: {
             Image(systemName: "plus")
-                .font(ChatAppearancePrefs.chromeFont(cd(18), weight: .medium))
-                .frame(width: cd(30), height: cd(30))
+                .font(ChatAppearancePrefs.chromeFont(cd(ComposerRowIcon.pointBase), weight: .medium))
+                .frame(width: cd(ComposerRowIcon.hitBase), height: cd(ComposerRowIcon.hitBase))
                 .contentShape(Rectangle())
         }
         // Plain (borderless) to MATCH the adjacent "/" command Menu, which must
