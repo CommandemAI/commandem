@@ -106,9 +106,15 @@ enum RoadmapTabPrefs {
         return decoded[project]
     }
 
-    /// Sub-tab values that now live in the top-level Overview: only the retired
-    /// "overview" sub-tab. News is still a Roadmap sub-tab (Project > Monitor).
-    static func opensOverview(_ raw: String) -> Bool { raw == "overview" }
+    /// Where a RESTORED Roadmap pane used to open: the project's own recognized
+    /// remembered value (the retired "overview" included), else the recognized
+    /// global default, else Overview. This is the pre-restructure `resolve`
+    /// exactly; it exists so an untouched project (and a saved "overview")
+    /// still lands on Overview, now as the top-level tab.
+    static func landingSubTab(project: String, mapRaw: String, defaultRaw: String) -> RoadmapTab {
+        if let raw = rawSubTab(for: project, mapRaw: mapRaw), let tab = RoadmapTab(rawValue: raw) { return tab }
+        return RoadmapTab(rawValue: defaultRaw) ?? .overview
+    }
 
     /// Remember `tab` as `project`'s Roadmap sub-tab in the live defaults.
     /// Called only on an explicit user action (a menu row or the nav strip).

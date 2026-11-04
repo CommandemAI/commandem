@@ -1483,12 +1483,11 @@ final class ProjectViewState: ObservableObject {
         -> ProjectDetailView.Tab {
         guard tab == .roadmap else { return tab }
         let defaults = TestPrefsOverride.defaults
-        let raw = defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
-        // A project with no entry of its own falls back to the GLOBAL default,
-        // exactly as RoadmapTabPrefs.resolve does for the Roadmap pane itself.
-        let remembered = RoadmapTabPrefs.rawSubTab(for: project, mapRaw: raw)
-            ?? defaults.string(forKey: RoadmapTabPrefs.defaultTabKey)
-        return remembered.map(RoadmapTabPrefs.opensOverview) == true ? .overview : tab
+        let landing = RoadmapTabPrefs.landingSubTab(
+            project: project,
+            mapRaw: defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? "",
+            defaultRaw: defaults.string(forKey: RoadmapTabPrefs.defaultTabKey) ?? "")
+        return landing == .overview ? .overview : tab
     }
 
     init(project: String, prefKey: String? = nil) {
