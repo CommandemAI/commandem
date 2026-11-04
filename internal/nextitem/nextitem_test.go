@@ -219,3 +219,51 @@ func TestItemsJSONGolden(t *testing.T) {
 		t.Errorf("golden mismatch.\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 }
+
+// Equal tier and urgency must not flicker between refreshes: the row id breaks
+// the tie, whatever order the sources returned them in.
+func TestMergeTieBreaksOnIDRegardlessOfInputOrder(t *testing.T) {
+	a := row("a", TierReview, "p", 60, "")
+	b := row("b", TierReview, "p", 60, "")
+	c := row("c", TierReview, "p", 60, "")
+	for _, in := range [][]Item{{a, b, c}, {c, b, a}, {b, c, a}} {
+		got := ids(Merge(in, nil))
+		if got[0] != "a" || got[1] != "b" || got[2] != "c" {
+			t.Fatalf("order = %v for input %v", got, ids(in))
+		}
+	}
+}
+
+// A project with rows in several tiers keeps every row; the check folds into
+// the highest-ranked one only.
+func TestFoldChecksIntoHighestRowOfMixedTiers(t *testing.T) {
+	rows := Merge([]Item{
+		row("rev", TierReview, "alpha", 60, "PR waiting"),
+		row("appr", TierDecide, "alpha", 100, "approval"),
+	}, []Item{row("st", TierStalled, "alpha", 90, "quiet")})
+	got := FoldChecks(rows, []Item{{ID: "check:alpha", Kind: "check", Tier: TierCheck, Project: "alpha", Reason: CheckReason(2)}})
+	if len(got) != 3 {
+		t.Fatalf("rows = %v", ids(got))
+	}
+	if got[0].ID != "appr" || got[0].Reason != "approval; also 2 checks failing" {
+		t.Errorf("highest row = %+v", got[0])
+	}
+	if got[1].Reason != "quiet" || got[2].Reason != "PR waiting" {
+		t.Errorf("other rows must be untouched: %+v %+v", got[1], got[2])
+	}
+}
+
+func TestLineForNamesFailedSources(t *testing.T) {
+	if g := LineFor(0, 0, "", []string{"approvals", "runs"}); g != "Nothing found, but couldn't check: approvals, runs." {
+		t.Fatal(g)
+	}
+	if g := LineFor(2, 7, "why", []string{"stalled"}); g != "2 of 7: why (couldn't check: stalled)" {
+		t.Fatal(g)
+	}
+	if g := LineFor(0, 0, "", nil); g != "Nothing is waiting on you." {
+		t.Fatal(g)
+	}
+	if got := Failed(map[string]Source{"b": {Status: SourceError}, "a": {Status: SourceError}, "c": {Status: SourceOK}}); len(got) != 2 || got[0] != "a" {
+		t.Fatal(got)
+	}
+}

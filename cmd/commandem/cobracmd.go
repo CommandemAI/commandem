@@ -1710,7 +1710,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
 				fs.String("kind", "", "Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict.")
 				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
-				fs.Bool("next", false, "Navigation only: print the next item waiting on you (inbox ranking plus stalled sessions) with why, as \"2 of 7: why\". Nothing is approved, dismissed or run.")
+				fs.Bool("next", false, "Navigation only: print the next item waiting on you, in Home order, as \"2 of 7: why\". --json adds every row, per-source status (a failed source is named, never read as empty) and muted_count. Nothing is approved, dismissed or run.")
 				fs.String("after", "", "With --next: the id of the item you were last on; the item after it is returned, wrapping to the first.")
 			}, cmdInbox),
 		withProjectCompletion(leafCobra("deps [flags] [<pattern>]",
