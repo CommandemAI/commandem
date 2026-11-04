@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -94,6 +95,13 @@ func TestProjectsDashboardRealBinaryPreservesAbandonedAndLegacyState(t *testing.
 	// Both explicit override (abandoned cleanup) and legacy HOME-only resolution
 	// are exercised by the actual entry point. No provider or app is launched.
 	for _, override := range []bool{true, false} {
+		if !override && runtime.GOOS != "darwin" {
+			// The HOME-only leg resolves the legacy macOS support dir
+			// (~/Library/Application Support/polaris); internal/support only
+			// consults it on darwin, so elsewhere there is no registry to find.
+			t.Log("legacy HOME-only resolution is macOS-only; override leg still verified")
+			continue
+		}
 		for _, args := range [][]string{{"projects", "dashboard", "fixture", "--json"}, {"projects", "dashboard", "--help"}, {"help", "projects", "dashboard"}, {"projects", "dashboard", "fixture", "--invalid"}, {"projects", "--json", "dashboard", "fixture"}, {"--all-workspaces", "projects", "dashboard", "fixture", "--json"}} {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			cmd := exec.CommandContext(ctx, binary, args...)

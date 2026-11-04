@@ -212,6 +212,9 @@ func TestMatrixRefreshLedgerRealProjectPublicationNotApplicable(t *testing.T) {
 				"{\"type\":\"assistant\",\"uuid\":\"a2\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"two\"}]},\"timestamp\":\"2026-09-01T10:00:03Z\"}\n"
 			writeMatrixFixture(t, filepath.Join(dir, native+".jsonl"), body)
 			if readError {
+				if os.Geteuid() == 0 {
+					t.Skip("permission-denial control requires an unprivileged user (root lists a mode-0300 directory)")
+				}
 				if err := os.Chmod(dir, 0o300); err != nil {
 					t.Fatal(err)
 				}

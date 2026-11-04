@@ -14,7 +14,9 @@ package agents
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -60,8 +62,27 @@ func TestReapProcessGroupKillsChildAndGrandchildWithSetsid(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	// The grandchild (in the same session/group) must be gone: signal 0 probes
 	// existence. ESRCH => reaped.
-	if err := syscall.Kill(gpid, 0); err == nil {
+	if err := syscall.Kill(gpid, 0); err == nil && !processIsZombie(gpid) {
 		_ = syscall.Kill(gpid, syscall.SIGKILL) // don't leak it if the test fails
 		t.Errorf("grandchild %d survived the group reap under Setsid", gpid)
 	}
+}
+
+// processIsZombie reports whether pid has terminated but not been reaped. The
+// group kill orphans the grandchild to PID 1; a container init that does not
+// reap leaves it a zombie, which signal 0 still finds. It is dead, so it
+// counts as reaped. Only /proc can tell (Linux); elsewhere this is false and
+// the signal-0 probe stands unchanged.
+func processIsZombie(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	// Format: pid (comm) state ...; comm may contain spaces or parens.
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	if i < 0 || i+2 >= len(s) {
+		return false
+	}
+	return s[i+2] == 'Z'
 }
