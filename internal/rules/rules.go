@@ -641,6 +641,11 @@ func failingChecks(p project.Project) bool {
 	return false
 }
 
+// FailingChecks reports whether a periodic project's last check run failed
+// (see failingChecks). Exported for `inbox --next`; attention policy and
+// Urgency are unchanged.
+func FailingChecks(p project.Project) bool { return failingChecks(p) }
+
 func baseBucket(p project.Project) string {
 	if p.Error != "" {
 		return BucketAttention

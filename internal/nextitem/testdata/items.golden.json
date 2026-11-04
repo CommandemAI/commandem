@@ -1,0 +1,61 @@
+[
+  {
+    "id": "approval:alpha:ap1",
+    "source": "inbox",
+    "kind": "approval",
+    "tier": "decide",
+    "project": "alpha",
+    "urgency": 100,
+    "reason": "waiting on your approval: Bash (3m)",
+    "reason_kind": "waiting_on_you",
+    "age": "3m",
+    "ref": "ap1",
+    "action": "approve-tool ap1"
+  },
+  {
+    "id": "run:beta:r9",
+    "source": "inbox",
+    "kind": "run",
+    "tier": "blocked",
+    "project": "beta",
+    "urgency": 50,
+    "reason": "run failed: ship it (9m); also 2 checks failing",
+    "reason_kind": "waiting_on_you",
+    "age": "9m",
+    "ref": "r9",
+    "action": "queue"
+  },
+  {
+    "id": "stalled:gamma:claude:s1",
+    "source": "stalled",
+    "kind": "stalled",
+    "tier": "stalled",
+    "project": "gamma",
+    "urgency": 90,
+    "reason": "quiet mid-task: you spoke last and the agent went silent (idle 12m)",
+    "reason_kind": "agent_silent",
+    "age": "12m",
+    "ref": "s1"
+  },
+  {
+    "id": "review:prs",
+    "source": "snapshot",
+    "kind": "review",
+    "tier": "review",
+    "project": "",
+    "urgency": 60,
+    "reason": "3 pull requests to review",
+    "reason_kind": "waiting_on_you",
+    "action": "commandem reviews"
+  },
+  {
+    "id": "check:delta",
+    "source": "snapshot",
+    "kind": "check",
+    "tier": "check",
+    "project": "delta",
+    "urgency": 50,
+    "reason": "1 check failing",
+    "reason_kind": "waiting_on_you"
+  }
+]
