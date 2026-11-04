@@ -245,9 +245,16 @@ type AgentRun struct {
 	StartedAt      time.Time `json:"started_at,omitempty"`
 	EndedAt        time.Time `json:"ended_at,omitempty"`
 	WorktreeBranch string    `json:"worktree_branch,omitempty"`
-	// WorktreePath is the isolated directory the run executes in (set only
-	// for a worktree run, while in flight). Claude keys transcripts by cwd, so
-	// this is what locates the run's own session file. Additive/omitempty.
+	// LiveSessionID is the session id observed at the stream's init event
+	// while the run is in flight. It exists ONLY to key the queue's live line:
+	// it is deliberately NOT SessionID, which resume, retry, nudge and the
+	// crash reconciler read, and no such path reads this field.
+	LiveSessionID string `json:"live_session_id,omitempty"`
+	// WorktreePath is the (symlink-resolved) isolated directory a worktree run
+	// executes in; Claude keys transcripts by the resolved cwd. It is not
+	// cleared at finalisation: the live line only reads it while the run is
+	// in flight (phase gate in runLiveLine), after which it is inert history.
+	// Additive/omitempty; visible in `queue --json` via the embedded AgentRun.
 	WorktreePath string `json:"worktree_path,omitempty"`
 	// VerifyCmd is an optional shell command gating completion (same
 	// semantics as autopilot --verify). Set at enqueue time; the runner
@@ -405,6 +412,27 @@ func (s *Store) PutRun(r *AgentRun) error {
 				ErrTerminalRun, r.RunID, cur.Phase, r.Phase)
 		}
 		s.runs[r.RunID] = r
+		return nil
+	})
+}
+
+// SetRunLiveSession is the narrow write for the live line: on freshly loaded
+// state it sets ONLY LiveSessionID (and WorktreePath when non-empty) of a
+// non-terminal run, so it can never clobber a concurrent whole-record write's
+// other fields. A terminal or unknown run is refused/ignored.
+func (s *Store) SetRunLiveSession(runID, sessionID, worktreePath string) error {
+	return s.mutate(func() error {
+		cur := s.runs[runID]
+		if cur == nil {
+			return nil
+		}
+		if isTerminalPhase(cur.Phase) {
+			return fmt.Errorf("%w: run %s is %s; not recording a live session", ErrTerminalRun, runID, cur.Phase)
+		}
+		cur.LiveSessionID = sessionID
+		if worktreePath != "" {
+			cur.WorktreePath = worktreePath
+		}
 		return nil
 	})
 }

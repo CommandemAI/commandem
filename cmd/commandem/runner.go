@@ -715,6 +715,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			resolveMemLimit(cfg), active.Account, active.accountHome)
 	}
 	executeFor := func(active roleRow, task, resume string) (string, string, float64, error) {
+		// Execute turns only (the plan turn shares ctx but not this closure):
+		// report the session at its init event so the live line can key to it.
+		ctx := agents.WithSessionObserver(ctx, func(id string) {
+			sessionRecorder(store, run, runDir, runDir != cfg.WorkingDir, logf)(id)
+		})
 		activeEffort := active.Effort
 		if activeEffort == "" {
 			activeEffort = run.Effort
@@ -1043,8 +1048,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		RunID: func() string { return run.RunID }, Project: cfg.Name, WorkingDir: runDir,
 		FirstTask: execTask, FirstPrompt: execTask, Sequence: &contextSeq,
 	})
-	xout, sessionID, execCost, xerr := executeTurn(
-		agents.WithSessionObserver(ctx, sessionRecorder(store, run, runDir, wt != nil)), execTask, execResume)
+	xout, sessionID, execCost, xerr := executeTurn(ctx, execTask, execResume)
 	run.FailoverHistory = finalizeFailoverHistory(run.FailoverHistory, executeFailover.History)
 	if sessionID != "" {
 		run.SessionID = sessionID
