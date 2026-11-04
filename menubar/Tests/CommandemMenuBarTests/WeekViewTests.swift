@@ -68,6 +68,29 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(snapshot.review?.first?.status, "not_checked")
     }
 
+    // One malformed row must drop only itself, and say so; a timed-out
+    // `committed` source must withhold candidates rather than re-offer
+    // already-committed Missions.
+    func testLossyRowsAndCommittedUnavailableGuard() throws {
+        let data = Data(#"""
+        {
+          "schema_version":1,"week":"2026-W45","generated_at":"2026-11-03T12:00:00Z",
+          "needs_you":[],"committed":[],"finished":[],"reminders":[],
+          "candidates":[{"project":"P","working_dir":"/tmp/p","id":"m-12abcdef","index":1,"title":"Ship","status":"next"}],
+          "usage":{"rows":[{"provider":"a","kind":"api","window":"7d","source":"r"},{"provider":7},{"provider":"b","kind":"api","window":"7d","source":"r"}]},
+          "digest":{"projects":[{"name":"X","commits":2},{"name":3}]},
+          "source_ms":{},
+          "source_errors":{"committed":"timed out after 22s; section unavailable, not fresh data"}
+        }
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
+        XCTAssertEqual(snapshot.usage.rows.count, 2)
+        XCTAssertEqual(snapshot.usage.dropped, 1)
+        XCTAssertEqual(snapshot.digest.projects.count, 1)
+        XCTAssertEqual(snapshot.digest.dropped, 1)
+        XCTAssertNil(snapshot.agentReadyCandidates(), "committed unavailable: candidates must be withheld")
+    }
+
     // Theater synergy #2's Swift half (task claude-th-progress-ui): three
     // decode cases per the design -- present, absent, and a malformed row
     // dropped rather than failing the whole Week decode.

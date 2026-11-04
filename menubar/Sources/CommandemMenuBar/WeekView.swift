@@ -76,13 +76,20 @@ enum CommandemWeek {
             var id: String { "\(provider):\(kind):\(window)" }
         }
         let rows: [Row]
+        /// Rows the decoder could not read (one bad row drops only itself).
+        let dropped: Int
         private enum CodingKeys: String, CodingKey { case rows }
         // A section that timed out reaches us empty (or `rows: null` from an
         // older core); degrade to no rows instead of failing the whole Week
         // decode. The snapshot's source_errors says why it is empty.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            rows = (try? c.decodeIfPresent([Row].self, forKey: .rows)) ?? []
+            (rows, dropped) = Self.lossy(c, .rows)
+        }
+        private static func lossy(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> ([Row], Int) {
+            guard var arr = try? c.nestedUnkeyedContainer(forKey: key),
+                  let r = try? decodeLossyArray(Row.self, from: &arr) else { return ([], 0) }
+            return r
         }
     }
 
@@ -90,12 +97,18 @@ enum CommandemWeek {
         let total_commits: Int?
         let active_count: Int?
         let projects: [DigestProject]
+        let dropped: Int
         private enum CodingKeys: String, CodingKey { case total_commits, active_count, projects }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             total_commits = try? c.decodeIfPresent(Int.self, forKey: .total_commits)
             active_count = try? c.decodeIfPresent(Int.self, forKey: .active_count)
-            projects = (try? c.decodeIfPresent([DigestProject].self, forKey: .projects)) ?? []
+            if var arr = try? c.nestedUnkeyedContainer(forKey: .projects),
+               let r = try? decodeLossyArray(DigestProject.self, from: &arr) {
+                (projects, dropped) = r
+            } else {
+                (projects, dropped) = ([], 0)
+            }
         }
     }
 
@@ -166,6 +179,15 @@ enum CommandemWeek {
         /// True when the core reports this source produced no data (it timed
         /// out). Matches internal weekUnavailableMarker in cmd/commandem/week.go.
         /// A merely partial source (e.g. "lower bound") is NOT unavailable.
+        /// Missions offerable to commit, or nil when the committed source is
+        /// unavailable: without it we cannot tell which are already committed,
+        /// and offering them would allow committing twice.
+        func agentReadyCandidates() -> [Mission]? {
+            if isUnavailable("committed") { return nil }
+            let refs = Set(committed.map(\.ref))
+            return candidates.filter { !refs.contains($0.ref) }
+        }
+
         func isUnavailable(_ source: String) -> Bool {
             source_errors?[source]?.contains("section unavailable") == true
         }
@@ -388,7 +410,7 @@ struct WeekView: View {
                             carryover(snapshot.carryover ?? [])
                         }
                         weeklyReview(snapshot.review ?? [])
-                        agentReady(snapshot.candidates.filter { !committedRefs.contains($0.ref) })
+                        agentReady(snapshot.agentReadyCandidates())
                         finished(snapshot.finished)
                         capacity(snapshot.usage.rows)
                     }
@@ -572,7 +594,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Evidence review", count: items.count, icon: "checkmark.seal.text.page",
                           subtitle: "Every commitment names what its completion evidence proves")
-            if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("Commit work to Week to review its outcome here.") }
+            if down("committed") { unavailableLine("committed") } else if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("Commit work to Week to review its outcome here.") }
             ForEach(Array(items.prefix(12))) { item in
                 HStack(spacing: Space.sm) {
                     Image(systemName: reviewIcon(item.status)).foregroundStyle(reviewColor(item.status))
@@ -633,11 +655,12 @@ struct WeekView: View {
         }
     }
 
-    private func agentReady(_ items: [CommandemWeek.Mission]) -> some View {
+    @ViewBuilder private func agentReady(_ offered: [CommandemWeek.Mission]?) -> some View {
+        let items = offered ?? []
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Agent-ready", count: items.count, icon: "bolt.horizontal.circle",
                           subtitle: "Now and Next missions available to commit")
-            if down("roadmap") { unavailableLine("roadmap") } else if items.isEmpty { emptyLine("Every active candidate is already committed.") }
+            if offered == nil { unavailableLine("committed (cannot tell which Missions are already committed)") } else if down("roadmap") { unavailableLine("roadmap") } else if items.isEmpty { emptyLine("Every active candidate is already committed.") }
             ForEach(Array(items.prefix(16))) { item in
                 HStack(spacing: Space.sm) {
                     // Routes through the ONE shared MissionStatusPalette
@@ -714,6 +737,10 @@ struct WeekView: View {
             sectionHeader("Capacity", count: rows.count, icon: "gauge.with.dots.needle.67percent",
                           subtitle: "Provider evidence available before dispatch")
             if down("usage") { unavailableLine("usage") }
+            if let dropped = snapshot?.usage.dropped, dropped > 0 {
+                Label("\(dropped) capacity row(s) could not be read", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(StatusPalette.warn)
+            }
             ForEach(Array(rows.prefix(8))) { row in
                 HStack {
                     Text(row.provider.capitalized).font(.callout.weight(.medium)).frame(width: 95, alignment: .leading)
