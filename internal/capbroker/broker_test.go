@@ -686,3 +686,107 @@ func TestRoutingAndExecutionTokensAreNotInterchangeable(t *testing.T) {
 		t.Fatalf("hostile token swaps minted grants: %+v", b.grants)
 	}
 }
+
+// brokerForExec starts a broker whose seeded grant allows exactly `pwd`.
+func brokerForExec(t *testing.T, workDir, grantWorkDir string) *Broker {
+	t.Helper()
+	runID := testRunID(t, "run-dir")
+	g := &Grant{Pattern: marsh("pwd"), RunID: runID, WorkDir: grantWorkDir, Uses: 5, Factor: "passphrase"}
+	b, err := New(runID, "P", workDir, []*Grant{g}, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+	for _, kv := range b.Env() {
+		name, value, _ := strings.Cut(kv, "=")
+		t.Setenv(name, value)
+	}
+	return b
+}
+
+// The approved workDir, not the broker process's cwd, is where a brokered
+// command runs (trigger: the approval card shows workDir but execMediated never
+// set cmd.Dir).
+func TestBrokeredExecRunsInApprovedWorkDir(t *testing.T) {
+	isolate(t)
+	approved := t.TempDir()
+	elsewhere := t.TempDir()
+	t.Chdir(elsewhere) // the broker process's own cwd must NOT be used
+	brokerForExec(t, approved, approved)
+	var out, errw bytes.Buffer
+	exit, err := Call([]string{"pwd"}, &out, &errw)
+	if err != nil || exit != 0 {
+		t.Fatalf("exit=%d err=%v stderr=%q", exit, err, errw.String())
+	}
+	want, _ := filepath.EvalSymlinks(approved)
+	got, _ := filepath.EvalSymlinks(strings.TrimSpace(out.String()))
+	if got != want {
+		t.Fatalf("brokered command ran in %q, want approved workDir %q (test cwd %q)", got, want, elsewhere)
+	}
+}
+
+// A workDir that is empty, gone, not a directory, or different from the one the
+// grant was approved for is refused (audited) rather than run in the broker's cwd.
+func TestBrokeredExecRefusesUnusableWorkDir(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "afile")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(t.TempDir(), "gone")
+	cases := []struct{ name, work, grant, want string }{
+		{"empty", "", "", "work directory"},
+		{"missing", gone, gone, "no longer exists"},
+		{"not a dir", file, file, "not a directory"},
+		{"mismatch", t.TempDir(), t.TempDir(), "differs from the approved"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			isolate(t)
+			t.Chdir(t.TempDir())
+			b := brokerForExec(t, c.work, c.grant)
+			var out bytes.Buffer
+			_, err := Call([]string{"pwd"}, &out, &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want containing %q (out %q)", err, c.want, out.String())
+			}
+			if out.Len() != 0 {
+				t.Fatalf("command ran despite refusal: %q", out.String())
+			}
+			b.mu.Lock()
+			uses := b.grants[0].Uses
+			b.mu.Unlock()
+			if uses != 5 {
+				t.Fatalf("refused call consumed a use: %d left", uses)
+			}
+		})
+	}
+}
+
+// A worktree (.git is a FILE) runs in the worktree dir itself.
+func TestBrokeredExecRunsInWorktree(t *testing.T) {
+	isolate(t)
+	main := t.TempDir()
+	wt := filepath.Join(t.TempDir(), "wt")
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=T", "-c", "user.email=t@users.noreply.github.com"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git(main, "init", "-q")
+	git(main, "commit", "-q", "--allow-empty", "-m", "x")
+	git(main, "worktree", "add", "-q", "--detach", wt)
+	t.Chdir(main)
+	brokerForExec(t, wt, wt)
+	var out bytes.Buffer
+	if exit, err := Call([]string{"pwd"}, &out, &bytes.Buffer{}); err != nil || exit != 0 {
+		t.Fatalf("exit=%d err=%v", exit, err)
+	}
+	want, _ := filepath.EvalSymlinks(wt)
+	got, _ := filepath.EvalSymlinks(strings.TrimSpace(out.String()))
+	if got != want {
+		t.Fatalf("ran in %q, want worktree %q", got, want)
+	}
+}
