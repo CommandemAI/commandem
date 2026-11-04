@@ -187,6 +187,7 @@ func gatherDigestJSONCtx(ctx context.Context, period string) json.RawMessage {
 		active bool
 	}
 	rows := make([]row, len(configs))
+	statStore := loadDigestStatStore() // once per gather; saved once below
 	sem := make(chan struct{}, digestParallelism)
 	var wg sync.WaitGroup
 	for i, c := range configs {
@@ -195,7 +196,7 @@ func gatherDigestJSONCtx(ctx context.Context, period string) json.RawMessage {
 		go func(i int, c registry.ProjectConfig) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			commits, latestMsg, filesChanged, ins, del, partial := gitDigestBounded(ctx, c.WorkingDir, since)
+			commits, latestMsg, filesChanged, ins, del, partial := gitDigestBounded(ctx, c.WorkingDir, since, statStore)
 			if commits == 0 {
 				return
 			}
@@ -220,6 +221,7 @@ func gatherDigestJSONCtx(ctx context.Context, period string) json.RawMessage {
 		}(i, c)
 	}
 	wg.Wait()
+	statStore.save()
 	for _, r := range rows {
 		if !r.active {
 			// Not listed in the week widget's project rows (kept quiet by

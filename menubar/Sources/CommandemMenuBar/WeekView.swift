@@ -76,12 +76,27 @@ enum CommandemWeek {
             var id: String { "\(provider):\(kind):\(window)" }
         }
         let rows: [Row]
+        private enum CodingKeys: String, CodingKey { case rows }
+        // A section that timed out reaches us empty (or `rows: null` from an
+        // older core); degrade to no rows instead of failing the whole Week
+        // decode. The snapshot's source_errors says why it is empty.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            rows = (try? c.decodeIfPresent([Row].self, forKey: .rows)) ?? []
+        }
     }
 
     struct Digest: Decodable, Equatable {
         let total_commits: Int?
         let active_count: Int?
         let projects: [DigestProject]
+        private enum CodingKeys: String, CodingKey { case total_commits, active_count, projects }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            total_commits = try? c.decodeIfPresent(Int.self, forKey: .total_commits)
+            active_count = try? c.decodeIfPresent(Int.self, forKey: .active_count)
+            projects = (try? c.decodeIfPresent([DigestProject].self, forKey: .projects)) ?? []
+        }
     }
 
     struct DigestProject: Decodable, Equatable {
@@ -147,6 +162,13 @@ enum CommandemWeek {
         let theater_progress: TheaterProgressWire?
 
         var theaterProgress: [TheaterProgress] { theater_progress?.rows ?? [] }
+
+        /// True when the core reports this source produced no data (it timed
+        /// out). Matches internal weekUnavailableMarker in cmd/commandem/week.go.
+        /// A merely partial source (e.g. "lower bound") is NOT unavailable.
+        func isUnavailable(_ source: String) -> Bool {
+            source_errors?[source]?.contains("section unavailable") == true
+        }
     }
 
     static func fetch(commandemPath: String?) async -> LoadResult {
@@ -337,6 +359,14 @@ struct WeekView: View {
         Set(snapshot?.committed.map(\.ref) ?? [])
     }
 
+    private func down(_ source: String) -> Bool { snapshot?.isUnavailable(source) ?? false }
+
+    private func unavailableLine(_ source: String) -> some View {
+        Label("Unavailable: \(source) did not finish in time. This is not an empty result.",
+              systemImage: "exclamationmark.triangle")
+            .font(.callout).foregroundStyle(StatusPalette.warn).padding(.vertical, 3)
+    }
+
     var body: some View {
         Group {
             if loading, snapshot == nil {
@@ -386,13 +416,17 @@ struct WeekView: View {
                 Text("Weekly Review").font(.title2.bold())
                 Text(s.week.replacingOccurrences(of: "-", with: " · "))
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                Text("\(s.digest.active_count ?? 0) active projects · \(s.digest.total_commits ?? 0) commits")
-                    .font(.caption).foregroundStyle(.secondary)
+                if s.isUnavailable("digest") {
+                    Text("Commit summary unavailable").font(.caption).foregroundStyle(StatusPalette.warn)
+                } else {
+                    Text("\(s.digest.active_count ?? 0) active projects · \(s.digest.total_commits ?? 0) commits")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
-            metric("Needs you", s.needs_you.count, color: StatusPalette.warn)
-            metric("Committed", s.committed.count, color: Color.accentColor)
-            metric("Finished", s.finished.count, color: StatusPalette.good)
+            metric("Needs you", s.isUnavailable("inbox") ? nil : s.needs_you.count, color: StatusPalette.warn)
+            metric("Committed", s.isUnavailable("committed") ? nil : s.committed.count, color: Color.accentColor)
+            metric("Finished", s.isUnavailable("receipts") ? nil : s.finished.count, color: StatusPalette.good)
             Button { Task { await refresh() } } label: {
                 Image(systemName: "arrow.clockwise")
             }
@@ -400,9 +434,9 @@ struct WeekView: View {
         }
     }
 
-    private func metric(_ label: String, _ value: Int, color: Color) -> some View {
+    private func metric(_ label: String, _ value: Int?, color: Color) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text("\(value)").font(.title3.bold().monospacedDigit()).foregroundStyle(color)
+            Text(value.map(String.init) ?? "—").font(.title3.bold().monospacedDigit()).foregroundStyle(color)
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(minWidth: 62, alignment: .trailing)
@@ -457,7 +491,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Needs you", count: items.count, icon: "person.crop.circle.badge.exclamationmark",
                           subtitle: "Judgment before more agent work")
-            if items.isEmpty { emptyLine("Nothing is waiting for you.") }
+            if down("inbox") { unavailableLine("inbox") } else if items.isEmpty { emptyLine("Nothing is waiting for you.") }
             ForEach(Array(items.prefix(8))) { item in
                 HStack(spacing: Space.sm) {
                     Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
@@ -479,7 +513,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Committed", count: items.count, icon: "checklist",
                           subtitle: "Roadmap work selected for this week")
-            if items.isEmpty { emptyLine("Commit an agent-ready mission below to shape the week.") }
+            if down("committed") { unavailableLine("committed") } else if items.isEmpty { emptyLine("Commit an agent-ready mission below to shape the week.") }
             ForEach(Array(items.prefix(12))) { item in
                 HStack(spacing: Space.sm) {
                     Image(systemName: item.missing == true ? "questionmark.diamond" : "circle.inset.filled")
@@ -538,7 +572,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Evidence review", count: items.count, icon: "checkmark.seal.text.page",
                           subtitle: "Every commitment names what its completion evidence proves")
-            if items.isEmpty { emptyLine("Commit work to Week to review its outcome here.") }
+            if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("Commit work to Week to review its outcome here.") }
             ForEach(Array(items.prefix(12))) { item in
                 HStack(spacing: Space.sm) {
                     Image(systemName: reviewIcon(item.status)).foregroundStyle(reviewColor(item.status))
@@ -573,6 +607,7 @@ struct WeekView: View {
         switch status {
         case "verified": return "checkmark.seal.fill"
         case "unverified": return "exclamationmark.triangle.fill"
+        case "not_checked": return "questionmark.circle"
         case "missing": return "questionmark.diamond.fill"
         default: return "circle.dashed"
         }
@@ -592,6 +627,7 @@ struct WeekView: View {
             return "Verified by receipt \(item.receipt?.run_id ?? "unknown")" +
                 (item.receipt?.branch.map { " · \($0)" } ?? "")
         case "unverified": return "Done in the roadmap · no exact receipt is linked"
+        case "not_checked": return "Not checked · receipts could not be read in time"
         case "missing": return "Mission moved or no longer resolves"
         default: return "Unfinished · remains committed until you remove or complete it"
         }
@@ -601,7 +637,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Agent-ready", count: items.count, icon: "bolt.horizontal.circle",
                           subtitle: "Now and Next missions available to commit")
-            if items.isEmpty { emptyLine("Every active candidate is already committed.") }
+            if down("roadmap") { unavailableLine("roadmap") } else if items.isEmpty { emptyLine("Every active candidate is already committed.") }
             ForEach(Array(items.prefix(16))) { item in
                 HStack(spacing: Space.sm) {
                     // Routes through the ONE shared MissionStatusPalette
@@ -636,7 +672,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Finished", count: items.count, icon: "checkmark.seal",
                           subtitle: "Receipt-backed completions from the last 7 days")
-            if items.isEmpty { emptyLine("No verified completions recorded yet.") }
+            if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("No verified completions recorded yet.") }
             ForEach(Array(items.prefix(10))) { item in
                 HStack(spacing: Space.sm) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
@@ -677,6 +713,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Capacity", count: rows.count, icon: "gauge.with.dots.needle.67percent",
                           subtitle: "Provider evidence available before dispatch")
+            if down("usage") { unavailableLine("usage") }
             ForEach(Array(rows.prefix(8))) { row in
                 HStack {
                     Text(row.provider.capitalized).font(.callout.weight(.medium)).frame(width: 95, alignment: .leading)

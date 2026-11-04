@@ -42,6 +42,32 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(snapshot.theaterProgress, [])
     }
 
+    // A Week call whose usage and digest sections timed out must still decode
+    // (the pane must degrade, not say "Week unavailable") and must report those
+    // sections as unavailable rather than as zeros.
+    func testTimedOutSnapshotStillDecodesAndNamesUnavailableSections() throws {
+        let data = Data(#"""
+        {
+          "schema_version":1,"week":"2026-W45","generated_at":"2026-11-03T12:00:00Z",
+          "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
+          "usage":{"demotions":0,"escalations":0,"schema_version":0,"rows":null},
+          "digest":{},
+          "review":[{"ref":"P@m-11111111","project":"P","mission":1,"title":"T","status":"not_checked"}],
+          "source_ms":{"usage":22000},
+          "source_errors":{"usage":"timed out after 22s; section unavailable, not fresh data",
+                           "digest":"timed out after 22s; section unavailable, not fresh data",
+                           "inbox":"PR review items incomplete: gh did not finish within the budget"}
+        }
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
+        XCTAssertEqual(snapshot.usage.rows, [])
+        XCTAssertEqual(snapshot.digest.projects, [])
+        XCTAssertTrue(snapshot.isUnavailable("usage"))
+        XCTAssertTrue(snapshot.isUnavailable("digest"))
+        XCTAssertFalse(snapshot.isUnavailable("inbox"), "a partial source is not an unavailable one")
+        XCTAssertEqual(snapshot.review?.first?.status, "not_checked")
+    }
+
     // Theater synergy #2's Swift half (task claude-th-progress-ui): three
     // decode cases per the design -- present, absent, and a malformed row
     // dropped rather than failing the whole Week decode.

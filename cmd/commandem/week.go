@@ -63,7 +63,7 @@ type weekReviewItem struct {
 	Project string       `json:"project"`
 	Mission int          `json:"mission"`
 	Title   string       `json:"title"`
-	Status  string       `json:"status"` // verified | unverified | unfinished | missing
+	Status  string       `json:"status"` // verified | unverified | unfinished | missing | not_checked
 	Receipt *weekReceipt `json:"receipt,omitempty"`
 }
 
@@ -327,6 +327,14 @@ func rollWeekCommitments(now time.Time) (int, error) {
 }
 
 func buildWeekReview(committed []weekCommitment, finished []weekReceipt) []weekReviewItem {
+	return buildWeekReviewChecked(committed, finished, true)
+}
+
+// buildWeekReviewChecked is buildWeekReview that knows whether the receipts
+// source loaded. With receipts unavailable a done commitment is "not_checked",
+// never "unverified": no exact receipt being linked is a claim about data we
+// did not read.
+func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, receiptsAvailable bool) []weekReviewItem {
 	latest := make(map[string]weekReceipt)
 	for _, receipt := range finished {
 		for _, ref := range receipt.RoadmapRefs {
@@ -344,6 +352,8 @@ func buildWeekReview(committed []weekCommitment, finished []weekReceipt) []weekR
 			review.Status = "missing"
 		case item.Status != "done":
 			review.Status = "unfinished"
+		case !receiptsAvailable:
+			review.Status = "not_checked"
 		case latest[item.Ref].RunID != "":
 			review.Status = "verified"
 			receipt := latest[item.Ref]
@@ -421,6 +431,10 @@ var weekCollectorDeadline = 22 * time.Second
 
 // weekDigestBudget bounds the digest's diffstat work, inside the section
 // deadline above so a partial digest still arrives (flagged) rather than lost.
+// weekUnavailableMarker is the phrase clients match to tell a section that
+// produced no data (timed out) from one that is merely partial.
+const weekUnavailableMarker = "section unavailable"
+
 const weekDigestBudget = 14 * time.Second
 
 // weekInboxPRBudget bounds the gh PR fan-out inside the inbox section.
@@ -443,13 +457,17 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	// the snapshot after it was returned, and an overdue section is reported as
 	// unavailable in source_errors (and its source_ms is the deadline) instead
 	// of failing the whole call or being shown as fresh.
-	run := func(name string, collect func() func()) {
+	run := func(name string, collect func(context.Context) func()) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			started := time.Now()
+			// A child context cancelled on timeout stops the section's own
+			// subprocesses (gh, git) instead of leaving them running.
+			rctx, cancel := context.WithCancel(ctx)
+			defer cancel()
 			done := make(chan func(), 1)
-			go func() { done <- collect() }()
+			go func() { done <- collect(rctx) }()
 			timer := time.NewTimer(weekCollectorDeadline)
 			defer timer.Stop()
 			select {
@@ -463,13 +481,14 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			case <-timer.C:
 				mu.Lock()
 				snapshot.SourceMS[name] = time.Since(started).Milliseconds()
-				snapshot.SourceErrors[name] = fmt.Sprintf("timed out after %s; section unavailable, not fresh data", weekCollectorDeadline.Round(time.Millisecond))
+				snapshot.SourceErrors[name] = fmt.Sprintf("timed out after %s; %s, not fresh data", weekCollectorDeadline.Round(time.Millisecond), weekUnavailableMarker)
+				cancel()
 				mu.Unlock()
 			}
 		}()
 	}
 
-	run("inbox", func() func() {
+	run("inbox", func(ctx context.Context) func() {
 		// Per-leg timing so a slow inbox names its leg (inbox.prs, ...).
 		legs := map[string]int64{}
 		var legMu sync.Mutex
@@ -500,12 +519,15 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			legMu.Unlock()
 		}
 	})
-	run("roadmap", func() func() { v := collectors.roadmap(); return func() { snapshot.Candidates = v } })
-	run("reminders", func() func() { v := collectors.reminders(now); return func() { snapshot.Reminders = v } })
-	run("usage", func() func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
-	run("digest", func() func() { v := collectors.digest(); return func() { snapshot.Digest = v } })
-	run("receipts", func() func() { v := collectors.receipts(); return func() { snapshot.Finished = v } })
-	run("committed", func() func() {
+	run("roadmap", func(ctx context.Context) func() { v := collectors.roadmap(); return func() { snapshot.Candidates = v } })
+	run("reminders", func(ctx context.Context) func() {
+		v := collectors.reminders(now)
+		return func() { snapshot.Reminders = v }
+	})
+	run("usage", func(ctx context.Context) func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
+	run("digest", func(ctx context.Context) func() { v := collectors.digest(); return func() { snapshot.Digest = v } })
+	run("receipts", func(ctx context.Context) func() { v := collectors.receipts(); return func() { snapshot.Finished = v } })
+	run("committed", func(ctx context.Context) func() {
 		committed, err := collectors.committed()
 		return func() {
 			snapshot.Committed = committed
@@ -514,7 +536,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			}
 		}
 	})
-	run("carryover", func() func() {
+	run("carryover", func(ctx context.Context) func() {
 		carryover, err := collectors.carryover()
 		return func() {
 			snapshot.Carryover = carryover
@@ -524,7 +546,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		}
 	})
 	if collectors.experiments != nil {
-		run("experiments", func() func() {
+		run("experiments", func(ctx context.Context) func() {
 			links, err := collectors.experiments()
 			return func() {
 				snapshot.Experiments = links.Experiments
@@ -541,7 +563,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		})
 	}
 	if collectors.theaterProgress != nil {
-		run("theater_progress", func() func() {
+		run("theater_progress", func(ctx context.Context) func() {
 			progress, err := collectors.theaterProgress()
 			return func() {
 				snapshot.TheaterProgress = progress
@@ -584,7 +606,11 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		snapshot.Reminders = []Reminder{}
 	}
 	if snapshot.Digest == nil {
-		snapshot.Digest = json.RawMessage(`{}`)
+		// Keep the keys clients require; absence is told by source_errors.
+		snapshot.Digest = json.RawMessage(`{"projects":[]}`)
+	}
+	if snapshot.Usage.Rows == nil {
+		snapshot.Usage.Rows = []fleetUsageRow{}
 	}
 	// A digest whose diffstat ran out of time is a lower bound, not fresh
 	// data: say so beside every other source error.
@@ -637,7 +663,8 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		}
 		return snapshot.Finished[i].Project < snapshot.Finished[j].Project
 	})
-	snapshot.Review = buildWeekReview(snapshot.Committed, snapshot.Finished)
+	_, receiptsDown := snapshot.SourceErrors["receipts"]
+	snapshot.Review = buildWeekReviewChecked(snapshot.Committed, snapshot.Finished, !receiptsDown)
 	return snapshot
 }
 

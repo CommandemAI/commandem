@@ -94,3 +94,50 @@ func TestGatherInboxPRBudgetReportsIncomplete(t *testing.T) {
 		t.Fatalf("an exhausted PR budget was not reported: %q", note)
 	}
 }
+
+// Trigger (review): a timed-out usage/digest serialized rows:null and a
+// digest without projects, which the app's required-field decode rejected
+// (whole pane "Week unavailable"). Keys must survive; the section must be
+// marked unavailable; receipts down must not derive "unverified".
+func TestTimedOutSnapshotKeepsRequiredKeysAndNeverDerivesUnverified(t *testing.T) {
+	old := weekCollectorDeadline
+	weekCollectorDeadline = 60 * time.Millisecond
+	defer func() { weekCollectorDeadline = old }()
+	block := make(chan struct{})
+	defer close(block)
+	c := weekPerfCollectors(
+		func(context.Context, time.Time) []inboxItem { return nil },
+		func() json.RawMessage { <-block; return nil },
+	)
+	c.usage = func(time.Time) fleetUsageReport { <-block; return fleetUsageReport{} }
+	c.receipts = func() []weekReceipt { <-block; return nil }
+	c.committed = func() ([]weekCommitment, error) {
+		return []weekCommitment{{Ref: "P@m-11111111", Project: "P", Mission: 1, Title: "T", Status: "done"}}, nil
+	}
+	got := gatherWeek(context.Background(), time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC), c)
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generic map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &generic)
+	var usage struct {
+		Rows *[]json.RawMessage `json:"rows"`
+	}
+	var digest struct {
+		Projects *[]json.RawMessage `json:"projects"`
+	}
+	_ = json.Unmarshal(generic["usage"], &usage)
+	_ = json.Unmarshal(generic["digest"], &digest)
+	if usage.Rows == nil || digest.Projects == nil {
+		t.Fatalf("timed-out sections lost required keys: usage=%s digest=%s", generic["usage"], generic["digest"])
+	}
+	for _, key := range []string{"usage", "digest", "receipts"} {
+		if !strings.Contains(got.SourceErrors[key], weekUnavailableMarker) {
+			t.Fatalf("%s not marked unavailable: %v", key, got.SourceErrors)
+		}
+	}
+	if len(got.Review) != 1 || got.Review[0].Status != "not_checked" {
+		t.Fatalf("receipts unavailable must yield not_checked, got %#v", got.Review)
+	}
+}
