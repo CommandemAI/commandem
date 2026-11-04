@@ -945,7 +945,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Agent: run.Agent, Effort: run.Effort,
 			Reason: run.Reason, RunID: run.RunID,
-		})
+		}.WithCheck(runCheck(run, effectiveVerify), notRunOutcome(runCheck(run, effectiveVerify))))
 		return false
 	}
 	run.Plan = out
@@ -1132,7 +1132,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 			NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
 			Reason: run.Reason, DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
-		})
+		}.WithCheck(runCheck(run, effectiveVerify), notRunOutcome(runCheck(run, effectiveVerify))))
 		return true
 	}
 	var gateResult *gatecontract.GateResult
@@ -1161,7 +1161,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
-				RunID: run.RunID, SessionID: sessionID, Gate: gateResult})
+				RunID: run.RunID, SessionID: sessionID, Gate: gateResult}.WithCheck(runCheck(run, effectiveVerify), agents.CheckFailed))
 			return true
 		}
 		logf("run %s: gate %s passed %d claim(s)", run.RunID, result.ContractID, len(result.Claims))
@@ -1190,7 +1190,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
-			})
+			}.WithCheck(runCheck(run, effectiveVerify), agents.CheckFailed))
 			return true
 		}
 		logf("run %s: verify gate passed", run.RunID)
@@ -1226,7 +1226,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
 		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
 		Gate: gateResult,
-	})
+	}.WithCheck(runCheck(run, effectiveVerify), passedOutcome(runCheck(run, effectiveVerify))))
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return true
 }

@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/wiretime"
@@ -171,6 +173,16 @@ type Receipt struct {
 	// omitempty; empty for a receipt whose run carried no Mission.
 	MissionRef string `json:"mission_ref,omitempty"`
 
+	// CheckKind / CheckLabel / CheckOutcome record what check the run was
+	// configured with and how it ended. Additive/omitempty; ABSENT means
+	// UNKNOWN (an old receipt), never "no check". CheckKind is "none" or a
+	// comma-joined subset of command,url,until,gate in that order. CheckLabel
+	// is bounded and redacted (a URL carries no query/fragment). CheckOutcome
+	// is passed|failed|not_run and is empty when CheckKind is none or absent.
+	CheckKind    string `json:"check_kind,omitempty"`
+	CheckLabel   string `json:"check_label,omitempty"`
+	CheckOutcome string `json:"check_outcome,omitempty"`
+
 	FinishedAt time.Time `json:"finished_at"`
 }
 
@@ -298,4 +310,99 @@ func MCPToolsForSession(sessionID string) []string {
 	delete(mcpToolsBySession.servers, sessionID)
 	sort.Strings(servers)
 	return servers
+}
+
+// Check kinds and outcomes recorded on a Receipt.
+const (
+	CheckNone    = "none"
+	CheckCommand = "command"
+	CheckURL     = "url"
+	CheckUntil   = "until"
+	CheckGate    = "gate"
+
+	CheckPassed = "passed"
+	CheckFailed = "failed"
+	CheckNotRun = "not_run"
+
+	checkLabelMax = 160
+)
+
+// CheckSpec is the check a run was configured with. URL must already be
+// display-safe (no query/fragment); SetCheck still redacts and clips it.
+type CheckSpec struct {
+	Command string
+	URL     string
+	Until   string
+	Gate    string // outcome-gate contract id
+}
+
+// Kinds returns the configured kinds in fixed order; empty means none.
+func (c CheckSpec) Kinds() []string {
+	var k []string
+	if strings.TrimSpace(c.Command) != "" {
+		k = append(k, CheckCommand)
+	}
+	if strings.TrimSpace(c.URL) != "" {
+		k = append(k, CheckURL)
+	}
+	if strings.TrimSpace(c.Until) != "" {
+		k = append(k, CheckUntil)
+	}
+	if strings.TrimSpace(c.Gate) != "" {
+		k = append(k, CheckGate)
+	}
+	return k
+}
+
+// OutcomeFor derives the last outcome of the configured checks from how the
+// loop stopped. It claims "passed" only when the stop reason proves it.
+func (c CheckSpec) OutcomeFor(reason string, verifyFails int) string {
+	kinds := c.Kinds()
+	if len(kinds) == 0 {
+		return ""
+	}
+	switch {
+	case reason == "verified":
+		return CheckPassed
+	case reason == "until" && len(kinds) == 1 && kinds[0] == CheckUntil:
+		return CheckPassed
+	case verifyFails > 0:
+		return CheckFailed
+	}
+	return CheckNotRun
+}
+
+// WithCheck returns a copy of r with the check recorded; it lets a write site
+// attach the check inline around its struct literal.
+func (r Receipt) WithCheck(c CheckSpec, outcome string) Receipt {
+	r.SetCheck(c, outcome)
+	return r
+}
+
+// SetCheck records the configured check and its outcome on the receipt. An
+// empty spec records an affirmative "none". Commands are redacted and clipped
+// before they reach disk; outcome is ignored for none.
+func (r *Receipt) SetCheck(c CheckSpec, outcome string) {
+	kinds := c.Kinds()
+	if len(kinds) == 0 {
+		r.CheckKind, r.CheckLabel, r.CheckOutcome = CheckNone, "", ""
+		return
+	}
+	var parts []string
+	add := func(prefix, v string) {
+		if v = strings.TrimSpace(v); v != "" {
+			parts = append(parts, prefix+v)
+		}
+	}
+	add("command: ", c.Command)
+	add("url: ", c.URL)
+	add("until: ", c.Until)
+	add("gate: ", c.Gate)
+	label := strings.Join(parts, "; ")
+	label = strings.Join(strings.Fields(label), " ")
+	label, _ = secrets.Redact(label) // always, even when display redaction is off
+	if rs := []rune(label); len(rs) > checkLabelMax {
+		label = string(rs[:checkLabelMax-1]) + "…"
+	}
+	r.CheckKind, r.CheckLabel, r.CheckOutcome = strings.Join(kinds, ","), label, outcome
 }

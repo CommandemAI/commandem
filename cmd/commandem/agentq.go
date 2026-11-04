@@ -345,7 +345,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			Agent: r.Agent, Effort: r.Effort,
 			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
 			Gate: gateResult, MissionRef: r.MissionRef,
-		})
+		}.WithCheck(runCheck(r, ""), approvedFailureOutcome(runCheck(r, ""), gateResult, r.VerifyFailed)))
 		return xerr
 	}
 	r.Phase = agents.Done
@@ -362,7 +362,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		Agent: r.Agent, Effort: r.Effort,
 		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
 		Gate: gateResult, MissionRef: r.MissionRef,
-	})
+	}.WithCheck(runCheck(r, ""), passedOutcome(runCheck(r, ""))))
 }
 
 // approvedPlanTask is the execution prompt for an approved plan. Before

@@ -34,7 +34,7 @@ const SchemaVersion = 1
 // Closed vocabularies that cross to Swift/web/iOS (pinned in contract/vocab.json).
 var (
 	GateStates      = []string{"passed", "failed", "vacuous", "none", "unknown"}
-	GateSources     = []string{"outcome_gate", "verify_command", "until_command", "grade", "none", "unknown"}
+	GateSources     = []string{"outcome_gate", "verify_command", "verify_url", "until_command", "grade", "none", "unknown"}
 	ChangeStates    = []string{"known", "none", "unknown"}
 	EvidenceStates  = []string{"recorded", "incomplete", "unknown"}
 	StoppedByValues = []string{"goal", "gate", "turn_cap", "budget_cap", "kill", "error", "unknown"}
@@ -63,7 +63,7 @@ type Result struct {
 type Gate struct {
 	State string `json:"state"`
 	// Source says which recorded fact the state comes from:
-	// outcome_gate | verify_command | until_command | grade | none | unknown (additive).
+	// outcome_gate | verify_command | verify_url | until_command | grade | none | unknown (additive).
 	Source string `json:"source"`
 	Name   string `json:"name"`
 	// Evidence is a short, redacted, bounded sentence from the gate record.
@@ -401,6 +401,7 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 		}
 	}
 
+	chk := recordedCheck(rc)
 	switch {
 	case rc.Gate != nil:
 		// 1. The outcome gate: a contract-shaped result on the receipt.
@@ -420,20 +421,25 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 		age(gr.FinishedAt)
 	case rc.VacuousVerify:
 		age(time.Time{})
-		set("vacuous", "verify_command", "verify check", "the verify check passed on a branch with no changes")
+		set("vacuous", chk.source("verify_command"), chk.name("verify check"), "the verify check passed on a branch with no changes")
 	case rc.Reason == "verified":
-		// Reason "verified" is set only when the --verify check passed. The
-		// receipt does not say whether that was a command or --verify-url.
+		// Reason "verified" is set only when the --verify check passed. Old
+		// receipts do not say whether that was a command or --verify-url; new
+		// ones do, and then name it.
 		age(time.Time{})
 		ev := "the run's own verify check (command or --verify-url; the receipt does not say which) passed. It is not a task-specific gate. Verify-guard findings are not recorded on receipts, so none are shown."
-		set("passed", "verify_command", "verify check", ev)
+		if chk.known() {
+			ev = "the run's own " + chk.describe() + " passed. It is not a task-specific gate. Verify-guard findings are not recorded on receipts, so none are shown."
+		}
+		set("passed", chk.source("verify_command"), chk.name("verify check"), ev)
 	case rc.VerifyFails > 0 && rc.Reason != "sentinel":
 		age(time.Time{})
 		src := "unknown"
 		if run != nil && run.VerifyCmd != "" {
 			src = "verify_command"
 		}
-		set("failed", src, "verify check or reviewer",
+		src = chk.source(src)
+		set("failed", src, chk.name("verify check or reviewer"),
 			fmt.Sprintf("a verify check or reviewer rejected the completion %d time(s) and it was never accepted", rc.VerifyFails))
 	case rc.Reason == "until":
 		age(time.Time{})
@@ -452,15 +458,32 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 	case norm.Graded == "fail":
 		age(time.Time{})
 		set("failed", "grade", "check command", "repository checks failed on the branch: "+rc.GradeDetail)
-	case rc.Reason == "sentinel":
+	case rc.Reason == "sentinel" && !chk.configured():
 		// The loop ends on the sentinel only when no verify check was
 		// configured: the one affirmative record that nothing gated it.
 		if rc.VerifyFails > 0 {
 			g.Evidence = fmt.Sprintf("no verify check was configured; a reviewer rejected the completion %d time(s) before accepting it", rc.VerifyFails)
 		}
 		return g
+	case chk.configured() && chk.outcome == agents.CheckPassed:
+		// The receipt itself records a configured check that passed, though
+		// the stop reason is not "verified" (an approved-plan run or an
+		// operation lane ends "done").
+		age(time.Time{})
+		set("passed", chk.source("verify_command"), chk.name("verify check"),
+			"the run's own "+chk.describe()+" passed. It is not a task-specific gate.")
+	case chk.configured() && chk.outcome == agents.CheckFailed:
+		age(time.Time{})
+		set("failed", chk.source("verify_command"), chk.name("verify check"),
+			"the run's own "+chk.describe()+" failed")
+	case chk.configured():
+		return unknown("the receipt records " + chk.describe() + " as configured, but it was not run to a result")
 	case run != nil && configured:
 		return unknown("a gate or verify command was configured but the run ended before one was recorded as run")
+	case chk.none():
+		// The receipt affirmatively records that no check was configured.
+		g.Evidence = "the receipt records that no check was configured"
+		return g
 	default:
 		// Orchestrate/conduct/op lanes and bare autopilot never store their
 		// --verify on the run record, and old receipts store nothing, so
@@ -1019,4 +1042,99 @@ func retryEffects(cap float64) string {
 		e += fmt.Sprintf(" The $%.2f budget cap is kept, with a fresh budget (earlier spend is not carried over).", cap)
 	}
 	return e
+}
+
+// recordedCheck is the check a receipt says its run was configured with. A
+// receipt without the fields (every receipt written before they existed) is
+// unrecorded: absence is unknown, never "none".
+type recordedChk struct {
+	kinds   []string
+	label   string
+	outcome string
+	set     bool
+}
+
+func recordedCheck(rc *agents.Receipt) recordedChk {
+	k := strings.TrimSpace(rc.CheckKind)
+	if k == "" {
+		return recordedChk{}
+	}
+	c := recordedChk{set: true, label: rc.CheckLabel}
+	switch rc.CheckOutcome {
+	case agents.CheckPassed, agents.CheckFailed, agents.CheckNotRun:
+		c.outcome = rc.CheckOutcome
+	}
+	if k == agents.CheckNone {
+		return c
+	}
+	for _, t := range strings.Split(k, ",") {
+		switch t {
+		case agents.CheckCommand, agents.CheckURL, agents.CheckUntil, agents.CheckGate:
+			c.kinds = append(c.kinds, t)
+		default:
+			// An unrecognised kind from a newer writer: treat the whole
+			// record as unrecorded rather than guess.
+			return recordedChk{}
+		}
+	}
+	return c
+}
+
+func (c recordedChk) known() bool      { return c.set }
+func (c recordedChk) none() bool       { return c.set && len(c.kinds) == 0 }
+func (c recordedChk) configured() bool { return len(c.kinds) > 0 }
+
+func (c recordedChk) has(kind string) bool {
+	for _, k := range c.kinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// source names the gate source truthfully when the receipt says what ran; a
+// URL-only check is verify_url, never verify_command. fallback is returned
+// when nothing is recorded.
+func (c recordedChk) source(fallback string) string {
+	if !c.configured() {
+		return fallback
+	}
+	switch {
+	case c.has(agents.CheckCommand):
+		return "verify_command"
+	case c.has(agents.CheckURL):
+		return "verify_url"
+	case c.has(agents.CheckUntil):
+		return "until_command"
+	}
+	return fallback
+}
+
+func (c recordedChk) name(fallback string) string {
+	if !c.configured() {
+		return fallback
+	}
+	var n []string
+	for _, k := range c.kinds {
+		switch k {
+		case agents.CheckCommand:
+			n = append(n, "verify command")
+		case agents.CheckURL:
+			n = append(n, "browser check (--verify-url)")
+		case agents.CheckUntil:
+			n = append(n, "--until command")
+		case agents.CheckGate:
+			n = append(n, "outcome gate")
+		}
+	}
+	return strings.Join(n, " + ")
+}
+
+func (c recordedChk) describe() string {
+	d := c.name("check")
+	if c.label != "" {
+		d += " (" + c.label + ")"
+	}
+	return d
 }

@@ -575,7 +575,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 
 		branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, cfg.CheckCommand)
 		res := orchestrate.SubResult{
-			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, VerifyFails: out.VerifyFails,
 			Branch: branch, DiffStat: stat, Note: note,
 			Graded: graded, GradeDetail: gradeDetail,
 			SessionID: out.SessionID, Account: failover.Account,
@@ -648,7 +648,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			RunID:  r.RunID, SessionID: r.SessionID,
 			SwarmID: launch.swarmID(), SwarmWorker: launch.workerFor(slot(r.ID)),
 			MissionRef: missionRef,
-		}); rerr != nil {
+		}.WithCheck(orchestrateCheck(verifyCmd), orchestrateCheck(verifyCmd).OutcomeFor(r.Reason, r.VerifyFails))); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", r.Task, rerr)
 		}
 		launch.finished(slot(r.ID), r, fleetRunPhase(runStore, r), time.Now().UTC())
@@ -1549,7 +1549,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 
 			branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, p.CheckCommand)
 			res := orchestrate.SubResult{
-				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, VerifyFails: out.VerifyFails,
 				RouteEscalationRefusals: routeEscalationRefusals,
 				Branch:                  branch, DiffStat: stat, Note: note,
 				Graded: graded, GradeDetail: gradeDetail,
@@ -1668,6 +1668,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		var failoverHistory []agents.FailoverTransition
 		var nearLimitRoute *agents.NearLimitRoute
 		var limitAction, limitSource, limitRevision, quotaWindow, missionRef string
+		routingMu.RLock()
+		fleetCheck := orchestrateCheck(workerOptions[r.ID].verifyCmd)
+		routingMu.RUnlock()
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
 			agentVal, effortVal = recorded.Agent, recorded.Effort
@@ -1697,7 +1700,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			RunID:  r.RunID, SessionID: r.SessionID,
 			SwarmID: launch.swarmID(), SwarmWorker: launch.workerFor(r.ID - 1),
 			MissionRef: missionRef,
-		}); rerr != nil {
+		}.WithCheck(fleetCheck, fleetCheck.OutcomeFor(r.Reason, r.VerifyFails))); rerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
 		}
 		launch.finished(r.ID-1, r, fleetRunPhase(runStore, r), time.Now().UTC())

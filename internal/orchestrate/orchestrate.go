@@ -52,6 +52,9 @@ type SubResult struct {
 	// real state, not the run's stop reason. GradeDetail is a short output tail.
 	Graded      string `json:"graded,omitempty"`
 	GradeDetail string `json:"grade_detail,omitempty"`
+	// VerifyFails is the loop's rejected-completion count, carried only so the
+	// receipt can record a failed check outcome. Not part of the JSON output.
+	VerifyFails int `json:"-"`
 	// Join keys carried through to the receipt (additive): the worker's
 	// queue-visible AgentRun id + the claude session id of its transcript.
 	RunID              string   `json:"run_id,omitempty"`
