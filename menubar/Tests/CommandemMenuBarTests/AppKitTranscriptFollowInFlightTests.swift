@@ -434,6 +434,222 @@ final class AppKitTranscriptFollowInFlightTests: XCTestCase {
         }
     }
 
+    /// The follow glide's own animator steps arrive as bounds changes that look
+    /// like a move UP from the target (CoreAnimation reports the model value
+    /// first, then the intermediate steps). While fingers are down on the
+    /// trackpad (live scroll, no wheel input) those steps were classified as the
+    /// reader scrolling away and unpinned (the 2026-11-04 flake: 9 of 30 runs of
+    /// testProgrammaticMoveDuringLiveScrollIsNotAUserScroll). Deterministic: no
+    /// real animation, the glide path and the step are set by hand. The control
+    /// arm proves the same move OUTSIDE a glide path is still a user scroll.
+    func testOwnGlideStepDuringLiveScrollDoesNotUnpin() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let (window, hosting, scroll) = try mount(view(messages(40)))
+            defer { window.contentView = nil }
+            let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+            let y = scroll.contentView.bounds.origin.y
+            XCTAssertLessThan(abs(distance(scroll)), 2, "precondition: at the bottom")
+            XCTAssertTrue(c.pinnedToLatest, "precondition: pinned")
+            func step(to origin: CGFloat) {
+                scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: origin))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            // Control: a 100pt move up in a live gesture with NO glide is the reader.
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            c.glideRange = nil
+            step(to: y - 100)
+            pump(hosting, 0.1)
+            XCTAssertFalse(c.pinnedToLatest, "control: the same move with no glide in flight must unpin")
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+            // Re-pin at the bottom, then replay as a glide step.
+            step(to: y)
+            c.setPinned(true, "test-reset")
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            c.glideRange = (y - 131)...(y + 1)          // our glide from y-130 up to y
+            step(to: y - 100)                            // an animator step along it
+            pump(hosting, 0.1)
+            XCTAssertTrue(c.pinnedToLatest, "an own glide step during a live gesture must not unpin")
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+    }
+
+    /// The other side of the glide fix, through the real text view: a trackpad
+    /// scroll event with motion, whose resulting move lands inside the glide
+    /// path, must unpin. NSScrollView may apply the move outside the
+    /// `userInput` bracket (the first version of the fix swallowed it), so the
+    /// recent-motion signal, not the bracket, is what keeps it a user scroll.
+    /// The clock is frozen so machine load cannot age the event out.
+    func testPhasedTrackpadScrollUpInsideGlideRangeStillUnpins() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        // (scrollPhase, momentumPhase): began; momentum-changed (finger lifted, flick continues)
+        for (name, phase, momentum) in [("began", 1, 0), ("momentum", 0, 2)] as [(String, Int64, Int64)] {
+            try withAtBottomOnly {
+                let (window, hosting, scroll) = try mount(view(messages(40)))
+                defer { window.contentView = nil }
+                let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+                let tv = try XCTUnwrap(scroll.documentView as? TranscriptTextView)
+                c.clock = { 1000 }
+                let y = scroll.contentView.bounds.origin.y
+                NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+                let path: ClosedRange<CGFloat> = (y - 400)...(y + 1)
+                c.glideRange = path                            // a glide path covering the whole move
+                let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                               wheel1: 300, wheel2: 0, wheel3: 0))
+                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+                cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+                tv.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
+                pump(hosting, 0.2)
+                guard y - scroll.contentView.bounds.origin.y > 60 else {
+                    throw XCTSkip("synthetic \(name) scroll event did not move the viewport in this environment")
+                }
+                XCTAssertTrue(path.contains(scroll.contentView.bounds.origin.y),
+                              "setup: the move must land inside the glide range")
+                XCTAssertFalse(c.pinnedToLatest, "a \(name)-phase trackpad scroll up inside the glide range must unpin")
+                NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+            }
+        }
+    }
+
+    private func motionEvent() throws -> NSEvent {
+        let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                       wheel1: 100, wheel2: 0, wheel3: 0))
+        let e = try XCTUnwrap(NSEvent(cgEvent: cg))
+        try XCTSkipIf(e.scrollingDeltaY == 0 && e.scrollingDeltaX == 0, "synthetic scroll event carries no delta here")
+        return e
+    }
+
+    /// Deterministic (no real scrolling, injected clock): userInput == 0,
+    /// liveScrolling set, a scroll event WITH MOTION a moment ago, and a move
+    /// inside the glide range. That is a reader scrolling: it must unpin.
+    /// Red when the `!c.wheelGestureActive` condition is removed.
+    func testRecentScrollMotionInsideGlideRangeIsTheReader() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        let event = try motionEvent()
+        try withAtBottomOnly {
+            let (window, hosting, scroll) = try mount(view(messages(40)))
+            defer { window.contentView = nil }
+            let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+            let y = scroll.contentView.bounds.origin.y
+            var now: CFAbsoluteTime = 5000
+            c.clock = { now }
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            c.glideRange = (y - 131)...(y + 1)
+            c.noteWheelEvent(event)
+            now += 0.03                                   // 30 ms later: still moving
+            XCTAssertEqual(c.userInput, 0, "setup: no user-input bracket")
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: y - 100))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            pump(hosting, 0.1)
+            XCTAssertFalse(c.pinnedToLatest, "scrolling with recent motion must unpin even inside the glide range")
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+    }
+
+    /// Resting fingers: the last scroll event was long ago (phase would still
+    /// read "changed"), a chunk arrives and our glide steps along. That is the
+    /// owner's bug case: it must NOT unpin. Red against a flag that stays set
+    /// until the gesture ends.
+    func testStaleScrollEventDoesNotMakeGlideStepsTheReader() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        let event = try motionEvent()
+        try withAtBottomOnly {
+            let (window, hosting, scroll) = try mount(view(messages(40)))
+            defer { window.contentView = nil }
+            let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+            let y = scroll.contentView.bounds.origin.y
+            var now: CFAbsoluteTime = 5000
+            c.clock = { now }
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            c.noteWheelEvent(event)
+            now += 1.0                                    // fingers resting for a second
+            c.glideRange = (y - 131)...(y + 1)
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: y - 100))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            pump(hosting, 0.1)
+            XCTAssertTrue(c.pinnedToLatest, "glide steps with resting fingers must not unpin")
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+    }
+
+    /// A glide range from a superseded follow generation is never honoured.
+    func testGlideRangeOfASupersededFollowIsIgnored() throws {
+        try withAtBottomOnly {
+            let (window, _, scroll) = try mount(view(messages(40)))
+            defer { window.contentView = nil }
+            let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+            c.glideRange = 0...100
+            XCTAssertNotNil(c.glideRange)
+            c.followGeneration &+= 1
+            XCTAssertNil(c.glideRange, "a newer follow generation must invalidate the old range")
+        }
+    }
+
+    /// A scroller-thumb drag has no scroll-wheel events (liveScrolling is its
+    /// only signal), so a mouse drag must never be swallowed as a glide step.
+    func testScrollerDragInsideGlideRangeStillUnpins() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        AppKitTranscriptView.currentEventTypeForTests = .leftMouseDragged
+        defer {
+            AppKitTranscriptView.treatWindowAsVisibleForTests = false
+            AppKitTranscriptView.currentEventTypeForTests = nil
+        }
+        try withAtBottomOnly {
+            let (window, hosting, scroll) = try mount(view(messages(40)))
+            defer { window.contentView = nil }
+            let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+            let y = scroll.contentView.bounds.origin.y
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            c.glideRange = (y - 131)...(y + 1)
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: y - 100))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            pump(hosting, 0.1)
+            XCTAssertFalse(c.pinnedToLatest, "a scroller drag inside the glide range must unpin")
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+    }
+
+    /// glideRange must not outlive the glide: cleared on completion and on
+    /// cancel, so it cannot suppress a later genuine scroll.
+    func testGlideRangeClearsOnCompletionAndOnCancel() throws {
+        AppKitTranscriptView.treatWindowAsVisibleForTests = true
+        defer { AppKitTranscriptView.treatWindowAsVisibleForTests = false }
+        try withAtBottomOnly {
+            let base = messages(40)
+            let (window, hosting, scroll) = try mount(view(base))
+            defer { window.contentView = nil }
+            let c = try XCTUnwrap((scroll.documentView as? NSTextView)?.delegate as? AppKitTranscriptView.Coordinator)
+            func awaitGlide() -> Bool {
+                let end = Date().addingTimeInterval(1.0)
+                while Date() < end && c.glideRange == nil {
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.005))
+                }
+                return c.glideRange != nil
+            }
+            // Completion.
+            hosting.rootView = view(base + messages(1, start: 40, repeatBody: 12))
+            hosting.layoutSubtreeIfNeeded()
+            guard awaitGlide() else { throw XCTSkip("no animated glide was issued in this environment") }
+            pump(hosting, 0.8)
+            XCTAssertNil(c.glideRange, "glide range must clear when the glide completes")
+            // Cancel.
+            hosting.rootView = view(base + messages(2, start: 40, repeatBody: 12))
+            hosting.layoutSubtreeIfNeeded()
+            guard awaitGlide() else { throw XCTSkip("no animated glide was issued in this environment") }
+            c.cancelFollow(scroll)
+            XCTAssertNil(c.glideRange, "glide range must clear when the follow is cancelled")
+            pump(hosting, 0.5)
+            // A later genuine scroll up (no glide) unpins.
+            UserScrollForTests.scroll(scroll, to: scroll.contentView.bounds.origin.y - 200)
+            pump(hosting, 0.1)
+            XCTAssertFalse(c.pinnedToLatest, "a genuine scroll after the glide must unpin")
+        }
+    }
+
     /// Geometry heals toward pinned: an unpinned reader whose document shrank
     /// (or was resized) so they sit at the bottom follows again.
     func testShrinkingDocumentHealsAnUnpinnedReader() throws {

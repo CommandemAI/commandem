@@ -137,6 +137,19 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// a never-ordered test window counts as visible.
     nonisolated(unsafe) static var simulateDeadGlideForTests = false
     nonisolated(unsafe) static var treatWindowAsVisibleForTests = false
+    /// Test seam: the event type `liveGestureIsMouseDrag` should see.
+    nonisolated(unsafe) static var currentEventTypeForTests: NSEvent.EventType?
+    /// A scroller-thumb drag reaches the scroll view as mouse events, never as
+    /// scroll-wheel events, so `liveScrolling` is its only signal. It must
+    /// never be mistaken for our own glide. `NSApp.currentEvent` is merely the
+    /// last dequeued event (a click can leave it stale), so only a DRAG event
+    /// delivered within the last `dragRecency` seconds counts.
+    static let dragRecency: TimeInterval = 0.25
+    static func liveGestureIsMouseDrag() -> Bool {
+        if let t = currentEventTypeForTests { return t == .leftMouseDragged }
+        guard let e = NSApp?.currentEvent, e.type == .leftMouseDragged else { return false }
+        return ProcessInfo.processInfo.systemUptime - e.timestamp < dragRecency
+    }
     static var followInFlightDeadline: CFAbsoluteTime { glideDuration + followInFlightSlack }
 
     /// Animating into a window nobody can see (occluded/minimized/background
@@ -178,6 +191,39 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// page load, settle). Those moves can arrive mid-gesture and carry
         /// negative deltas; they are never user input.
         var ownMove = 0
+        /// Origin range (from...target) of OUR OWN follow glide, tagged with the
+        /// follow generation that issued it. CoreAnimation reports the
+        /// animator's model value (the target) first and then the intermediate
+        /// steps, so the steps look like a move UP from the target. Without
+        /// this, a live gesture (fingers resting on the trackpad) classified
+        /// those steps as the reader scrolling away and unpinned. It is honoured
+        /// only while its generation is still current, so a superseded,
+        /// cancelled or dropped follow can never leave a stale range behind.
+        var glide: (generation: Int, range: ClosedRange<CGFloat>)?
+        var glideRange: ClosedRange<CGFloat>? {
+            get { glide.flatMap { $0.generation == followGeneration ? $0.range : nil } }
+            set { glide = newValue.map { (followGeneration, $0) } }
+        }
+        /// Injected so tests control "now".
+        var clock: () -> CFAbsoluteTime = { CFAbsoluteTimeGetCurrent() }
+        /// How recent a non-zero scroll-wheel/trackpad delta must be for the
+        /// reader to count as ACTIVELY scrolling.
+        static let wheelRecency: TimeInterval = 0.1
+        var lastWheelMotionAt: CFAbsoluteTime?
+        /// True only while scroll events with real motion are arriving (one
+        /// within `wheelRecency`). A phase alone proves nothing: fingers resting
+        /// mid-gesture leave the last phase at "changed" and send no motion, and
+        /// that is exactly when a glide step must not be read as the reader.
+        /// NSScrollView may apply a gesture's moves outside the `userInput`
+        /// bracket, so motion itself is the signal.
+        var wheelGestureActive: Bool {
+            guard let t = lastWheelMotionAt else { return false }
+            return clock() - t < Self.wheelRecency
+        }
+
+        func noteWheelEvent(_ e: NSEvent) {
+            if e.scrollingDeltaX != 0 || e.scrollingDeltaY != 0 { lastWheelMotionAt = clock() }
+        }
 
         /// Distance of the viewport's bottom edge above the document bottom.
         func distanceFromBottom(_ scroll: NSScrollView) -> CGFloat {
@@ -209,6 +255,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         func cancelFollow(_ scroll: NSScrollView) {
             followGeneration &+= 1
             followInFlight = false
+            glideRange = nil
             DispatchQueue.main.async { [weak scroll] in
                 guard let scroll else { return }
                 NSAnimationContext.runAnimationGroup { ctx in
@@ -664,7 +711,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.30),
         ]
 
-        let scroll = NSScrollView()
+        let scroll = TranscriptScrollView()
         scroll.documentView = tv
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
@@ -687,8 +734,16 @@ struct AppKitTranscriptView: NSViewRepresentable {
             c.lastOriginY = y
             if c.ownMove > 0 {
                 // our own move: never user input
-            } else if c.userInput > 0 || c.liveScrolling {
+            } else if c.userInput > 0 {
                 c.userScrolled(scroll, delta: delta)
+            } else if c.liveScrolling {
+                // A live gesture is only a signal that fingers are down. Moves
+                // along our own glide path are the animator, not the reader.
+                if let r = c.glideRange, r.contains(y), !c.wheelGestureActive, !Self.liveGestureIsMouseDrag() {
+                    // own glide step
+                } else {
+                    c.userScrolled(scroll, delta: delta)
+                }
             } else {
                 c.healPin(scroll, reason: "heal-bounds-at-bottom")
             }
@@ -698,6 +753,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         // USER-INPUT signals (never geometry): wheel (delivered to the hit-tested
         // text view) + keyboard paging are bracketed by userInput; trackpad gestures and scroller drags by the
         // live-scroll notifications.
+        tv.wheelEventObserver = { [weak c] e in c?.noteWheelEvent(e) }
+        scroll.wheelEventObserver = { [weak c] e in c?.noteWheelEvent(e) }
         tv.userScrollScope = { [weak c] body in
             c?.userInput += 1
             body()
@@ -712,6 +769,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak c, weak scroll] _ in
                 guard let c, let scroll else { return }
                 c.liveScrolling = false
+                c.lastWheelMotionAt = nil
                 c.healPin(scroll, reason: "heal-gesture-ended-at-bottom")
             },
         ]
@@ -728,6 +786,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         coordinator.userScrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
         coordinator.userScrollObservers = []
         (scroll.documentView as? TranscriptTextView)?.userScrollScope = nil
+        (scroll.documentView as? TranscriptTextView)?.wheelEventObserver = nil
+        (scroll as? TranscriptScrollView)?.wheelEventObserver = nil
     }
 
     /// The document, built with whatever expansion state the coordinator holds.
@@ -966,12 +1026,15 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 }
                 let target = NSPoint(x: 0, y: max(0, doc.bounds.height - scroll.contentView.bounds.height))
                 if !animate {
+                    c.glideRange = nil
                     scroll.contentView.scroll(to: target)
                     scroll.reflectScrolledClipView(scroll.contentView)
                     if generation == c.followGeneration { c.followInFlight = false }
                 } else if Self.simulateDeadGlideForTests {
                     // glide that never commits: no movement, no completion
                 } else {
+                    let glideFrom = scroll.contentView.bounds.origin.y
+                    c.glideRange = (min(glideFrom, target.y) - 1)...(max(glideFrom, target.y) + 1)
                     NSAnimationContext.runAnimationGroup { ctx in
                         ctx.duration = Self.glideDuration
                         ctx.allowsImplicitAnimation = true
@@ -981,6 +1044,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                         if Self.suppressGlideCompletionForTests { return }
                         if generation == c.followGeneration {
                             c.followInFlight = false
+                            c.glideRange = nil
                             c.settle(scroll, reason: "glide-completion")
                         }
                     }
@@ -993,6 +1057,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.glideDuration + 0.1) {
                     guard generation == c.followGeneration else { return }
                     c.followInFlight = false
+                    c.glideRange = nil
                     c.settle(scroll, reason: "deadline")
                 }
             }
@@ -1086,3 +1151,15 @@ struct AppKitTranscriptView: NSViewRepresentable {
     #endif
 }
 
+
+
+/// Sees every scroll event that reaches the scroll view, including ones whose
+/// cursor is over the overlay scroller or a floating control and so never pass
+/// through the text view.
+final class TranscriptScrollView: NSScrollView {
+    var wheelEventObserver: ((NSEvent) -> Void)?
+    override func scrollWheel(with event: NSEvent) {
+        wheelEventObserver?(event)
+        super.scrollWheel(with: event)
+    }
+}

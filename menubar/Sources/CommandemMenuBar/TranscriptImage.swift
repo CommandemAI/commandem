@@ -117,7 +117,12 @@ class TranscriptTextView: NSTextView {
     private func asUserScroll(_ body: () -> Void) {
         if let scope = userScrollScope { scope(body) } else { body() }
     }
-    override func scrollWheel(with event: NSEvent) { asUserScroll { super.scrollWheel(with: event) } }
+    /// Sees every scroll-wheel/trackpad event (with its phases) before it is applied.
+    var wheelEventObserver: ((NSEvent) -> Void)?
+    override func scrollWheel(with event: NSEvent) {
+        wheelEventObserver?(event)
+        asUserScroll { super.scrollWheel(with: event) }
+    }
     override func autoscroll(with event: NSEvent) -> Bool {
         var moved = false
         asUserScroll { moved = super.autoscroll(with: event) }
