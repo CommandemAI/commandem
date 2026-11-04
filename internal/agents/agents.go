@@ -639,12 +639,17 @@ func ExecuteTurnWithAccount(ctx context.Context, workingDir, task, mode, model, 
 }
 
 // executeMode resolves a stored mode to the permission mode used for
-// EXECUTION: plan / "" -> acceptEdits (the safe write default); any other mode
-// is forwarded verbatim (the user's explicit choice, still floored by the
-// denylist).
+// EXECUTION: plan / "" / default -> acceptEdits (the safe write default); any
+// other mode is forwarded verbatim (the user's explicit choice, still floored
+// by the denylist). "default" is included because it prompts a human before
+// each edit and a headless execute turn has none: claude denies every write
+// and the run "succeeds" with no changes. The owner's default_mode preference
+// is "default" (chat), and enqueue stores that preference, so without this the
+// approve/runner path silently cannot edit (seed run 1793828387-1dc7c776376b).
+// The denylist floor applies identically in acceptEdits.
 func executeMode(mode string) string {
 	mode = strings.TrimSpace(mode)
-	if mode == "" || mode == "plan" {
+	if mode == "" || mode == "plan" || mode == "default" {
 		return "acceptEdits"
 	}
 	return mode
