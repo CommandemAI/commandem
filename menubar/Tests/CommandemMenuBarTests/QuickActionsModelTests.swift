@@ -181,9 +181,10 @@ final class QuickActionsModelTests: XCTestCase {
 
     func testCacheKeyedByProjectAgentProfile() async {
         let cache = QuickActionsCache()
+        // After a live call writes its cache, --cached returns that same view.
         let fake = FakeQuickRunner { args in
-            args.contains("--cached") ? payloadJSON(cache: "empty")
-                : payloadJSON(freq: [args.contains("codex") ? "codexrow" : "clauderow"])
+            let row = args.contains("codex") ? "codexrow" : "clauderow"
+            return args.contains("--cached") ? payloadJSON(cache: "cached", freq: [row]) : payloadJSON(freq: [row])
         }
         let m = QuickActionsModel(runner: fake.runner, cache: cache)
         await m.open(project: "P", agent: "claude", profile: "default")
@@ -192,7 +193,8 @@ final class QuickActionsModelTests: XCTestCase {
         XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["codexrow"], "other loadout is not served from the claude entry")
         let before = fake.calls.count
         await m.open(project: "P", agent: "claude", profile: "default")   // within TTL
-        XCTAssertEqual(fake.calls.count, before, "same key hits the 20s memory cache")
+        XCTAssertEqual(fake.calls.count, before + 1, "same key hits the 20s memory cache")
+        XCTAssertTrue(fake.calls.last!.contains("--cached"), "a memory hit runs only the cheap cached re-check, never the full call")
         XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["clauderow"])
         XCTAssertNotEqual(QuickActionsCache.key(project: "P", agent: "claude", profile: "a"),
                           QuickActionsCache.key(project: "P", agent: "claude", profile: "b"))
@@ -370,6 +372,35 @@ final class QuickActionsModelTests: XCTestCase {
         await m.open(project: "P", agent: "codex", profile: "work")
         await m.togglePin(id: "freq:a")
         XCTAssertTrue(fake.calls.contains(["quick", "P", "--pin", "freq:a", "--agent", "codex", "--profile", "work", "--json"]), "\(fake.calls)")
+    }
+
+    func testMemoryCacheHitCannotShowContentTheCliNowWithholds() async {
+        let phase = Phase()
+        let withheld = withheldCached()
+        let fake = FakeQuickRunner { args in
+            if args.contains("--cached") { return phase.reopened ? withheld : payloadJSON(cache: "empty") }
+            return payloadJSON(freq: ["secretprompt"])
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: QuickActionsCache())
+        await m.open(project: "P", agent: "claude", profile: "")
+        XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["secretprompt"])
+        phase.reopened = true   // project reclassified; still inside the 20 s window
+        await m.open(project: "P", agent: "claude", profile: "")
+        XCTAssertEqual(m.payload?.frequent.status, "unavailable")
+        XCTAssertTrue(m.payload?.frequent.items.isEmpty ?? false, "prompt text must not survive a memory hit after reclassification")
+        let full = fake.calls.filter { !$0.contains("--cached") }.count
+        XCTAssertEqual(full, 1, "no second full call for a memory hit")
+    }
+
+    func testMemoryCacheHitKeepsRowsWhenCachedReadAgrees() async {
+        let fake = FakeQuickRunner { args in
+            args.contains("--cached") ? payloadJSON(cache: "cached", freq: ["a"]) : payloadJSON(freq: ["a"])
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: QuickActionsCache())
+        await m.open(project: "P", agent: "claude", profile: "")
+        await m.open(project: "P", agent: "claude", profile: "")
+        XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["a"], "no flicker or swap when nothing is withheld")
+        XCTAssertNil(m.staleLabel)
     }
 
     func testUpdatedLabel() {
