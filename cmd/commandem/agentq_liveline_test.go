@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,11 +76,24 @@ func TestRunLiveLineNeverBorrowsSiblingSession(t *testing.T) {
 	}
 }
 
-// A first-turn run that has just recorded its session (via the in-flight
-// observer) shows ITS OWN line, for both an in-place and a worktree run,
-// while a newer sibling's text in the same directory is still refused. The
-// recorder writes once and cannot resurrect a killed run.
-func TestInFlightRunRecordsSessionAndShowsOwnLine(t *testing.T) {
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+// A first-turn run that has just reported its session (via the in-flight
+// observer) shows ITS OWN line, in place or in a worktree, while a newer
+// sibling's text in the same directory is refused. The directories are REAL
+// temp paths (t.TempDir is under the /var -> /private/var symlink on macOS)
+// and the transcripts are keyed by the RESOLVED path, as Claude does. The
+// persisted record keeps SessionID empty: only LiveSessionID is written.
+func TestInFlightRunRecordsLiveSessionAndShowsOwnLine(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
@@ -89,10 +103,10 @@ func TestInFlightRunRecordsSessionAndShowsOwnLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proj, wt := "/fake/inflight-proj", "/fake/inflight-worktree"
+	proj, wt := t.TempDir(), t.TempDir() // unresolved spellings
 	now := time.Now()
 	for _, wd := range []string{proj, wt} {
-		dir := filepath.Join(home, ".claude", "projects", claudesrc.EncodePath(wd))
+		dir := filepath.Join(home, ".claude", "projects", claudesrc.EncodePath(mustResolve(t, wd)))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -111,14 +125,23 @@ func TestInFlightRunRecordsSessionAndShowsOwnLine(t *testing.T) {
 		if got := runLiveLine(run, proj); got != "" {
 			t.Fatalf("%s: before the session is known the line must be empty, got %q", name, got)
 		}
-		rec := sessionRecorder(store, run, c.dir, c.isolated)
-		rec("own-" + filepath.Base(c.dir))
-		rec("own-" + filepath.Base(c.dir)) // idempotent: no second write needed
+		id := "own-" + filepath.Base(c.dir)
+		rec := sessionRecorder(store, run, c.dir, c.isolated, t.Logf)
+		rec(id)
+		rec(id) // idempotent
 
+		waitFor(t, name+" live session persisted", func() bool {
+			r, _ := agents.LoadStore()
+			g := r.GetRun(run.RunID)
+			return g != nil && g.LiveSessionID == id
+		})
 		reloaded, _ := agents.LoadStore()
 		got := reloaded.GetRun(run.RunID)
-		if got == nil || got.SessionID != "own-"+filepath.Base(c.dir) {
-			t.Fatalf("%s: session not persisted in flight: %+v", name, got)
+		if got.SessionID != "" {
+			t.Errorf("%s: SessionID = %q, must stay as on main (empty mid first turn)", name, got.SessionID)
+		}
+		if c.isolated && got.WorktreePath != mustResolve(t, c.dir) {
+			t.Errorf("%s: WorktreePath = %q, want resolved %q", name, got.WorktreePath, mustResolve(t, c.dir))
 		}
 		resetLiveCache()
 		line := runLiveLine(got, proj)
@@ -127,7 +150,7 @@ func TestInFlightRunRecordsSessionAndShowsOwnLine(t *testing.T) {
 		}
 	}
 
-	// A run killed by another process is not resurrected by a late observer.
+	// A run killed by another process is not resurrected by a late write.
 	killed := &agents.AgentRun{RunID: "run-killed", Project: "p", Phase: agents.Executing}
 	_ = store.PutRun(killed)
 	other, _ := agents.LoadStore()
@@ -136,9 +159,67 @@ func TestInFlightRunRecordsSessionAndShowsOwnLine(t *testing.T) {
 	if err := other.PutRun(&k); err != nil {
 		t.Fatal(err)
 	}
-	sessionRecorder(store, killed, proj, false)("late")
-	again, _ := agents.LoadStore()
-	if again.GetRun("run-killed").Phase != agents.Killed {
-		t.Errorf("late session write resurrected a killed run")
+	if err := store.SetRunLiveSession("run-killed", "late", ""); !errors.Is(err, agents.ErrTerminalRun) {
+		t.Errorf("late narrow write on a killed run: err = %v, want ErrTerminalRun", err)
 	}
+	again, _ := agents.LoadStore()
+	if g := again.GetRun("run-killed"); g.Phase != agents.Killed || g.LiveSessionID != "" {
+		t.Errorf("killed run changed: %+v", g)
+	}
+}
+
+// The narrow write must not clobber a concurrent whole-record change.
+func TestSetRunLiveSessionKeepsOtherFields(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	a, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "r", Project: "p", Phase: agents.Executing}
+	_ = a.PutRun(run)
+	b, _ := agents.LoadStore()
+	cur := *b.GetRun("r")
+	cur.Phase, cur.QuotaWindow = agents.WaitingQuota, "5h"
+	_ = b.PutRun(&cur)
+	if err := a.SetRunLiveSession("r", "sess", "/w"); err != nil { // a's memory is stale
+		t.Fatal(err)
+	}
+	c, _ := agents.LoadStore()
+	g := c.GetRun("r")
+	if g.Phase != agents.WaitingQuota || g.QuotaWindow != "5h" || g.LiveSessionID != "sess" || g.WorktreePath != "/w" {
+		t.Errorf("narrow write clobbered or lost fields: %+v", g)
+	}
+}
+
+// Transcript text can carry secrets and terminal escapes; the live line goes
+// to /api/queue and the terminal.
+func TestLiveLineRedactsAndStripsControl(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	resetLiveCache()
+	defer resetLiveCache()
+	wd := t.TempDir()
+	dir := filepath.Join(home, ".claude", "projects", claudesrc.EncodePath(mustResolve(t, wd)))
+	_ = os.MkdirAll(dir, 0o755)
+	secret := "ghp_" + strings.Repeat("a1B2", 9)
+	writeSession(t, dir, "s", "token "+secret+" \\u001b[31mred\\u0007 end", time.Now())
+	r := &agents.AgentRun{RunID: "r", Phase: agents.Executing, SessionID: "s"}
+	line := runLiveLine(r, wd)
+	if line == "" {
+		t.Fatal("expected a line")
+	}
+	if strings.Contains(line, secret) {
+		t.Errorf("secret leaked into live line: %q", line)
+	}
+	for _, c := range line {
+		if c < 0x20 || c == 0x7f {
+			t.Errorf("control character %q in live line %q", c, line)
+		}
+	}
+}
+
+func mustResolve(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
