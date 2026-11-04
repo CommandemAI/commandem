@@ -3095,6 +3095,42 @@
         "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
       },
       "target": "reference-project.html#project-overview"
+    },
+    "widget:reviewqueue": {
+      "evidence": {
+        "kind": "widget",
+        "key": "reviewqueue",
+        "title": "Review queue",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-reviewqueue"
+    },
+    "widget:buckets": {
+      "evidence": {
+        "kind": "widget",
+        "key": "buckets",
+        "title": "Project buckets",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-buckets"
+    },
+    "widget:usageblock": {
+      "evidence": {
+        "kind": "widget",
+        "key": "usageblock",
+        "title": "Usage summary",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-usageblock"
+    },
+    "widget:connectphone": {
+      "evidence": {
+        "kind": "widget",
+        "key": "connectphone",
+        "title": "Connect your phone",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-connectphone"
     }
   }
 }

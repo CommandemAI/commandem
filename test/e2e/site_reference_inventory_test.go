@@ -41,11 +41,14 @@ import (
 // Roadmap-tab memory feature), and "commandem quick" (the quick-actions
 // lane's CLI verb, inserted between "commandem pull" and "commandem
 // release" in both reference-cli.html and this index) -- rows 555 -> 558.
+// Later reviewed rows (debrief, launch, toolbar, Overview) brought it to 562;
+// 2026-11-04 (batch 3, Home redesign): four opt-in widget rows (Review queue,
+// Project buckets, Usage summary, Connect your phone) -- 562 -> 566.
 // This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "562"
-const siteReferenceReviewedIdentitySHA256 = "9921c6abff01b35d168f0d6e9b05b0b7ddb46bbf22292ed5001480c6fb4b79b7"
+const siteReferenceReviewedRowCount = "566"
+const siteReferenceReviewedIdentitySHA256 = "01a9c6ac77ab09c2e30df959e199a95f27b7f940554bf5d7900c125b9e04bbf5"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
