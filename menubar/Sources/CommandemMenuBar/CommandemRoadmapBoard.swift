@@ -573,7 +573,7 @@ enum CommandemRoadmapBoard {
         // Case-folded like Go's registry.KnownTheaters: "Web" and "web" are
         // one theater (first-seen casing kept), not two rail entries.
         var seen: [String: String] = [:]
-        for t in cards.compactMap({ $0.theater }) where !t.isEmpty {
+        for t in cards.compactMap({ $0.theater }) where !theaterKey(t).isEmpty {
             let key = theaterKey(t)
             if seen[key] == nil { seen[key] = t }
         }
@@ -581,7 +581,9 @@ enum CommandemRoadmapBoard {
     }
 
     /// Case-insensitive theater identity, matching the Go side's folding.
-    static func theaterKey(_ t: String) -> String { t.lowercased() }
+    static func theaterKey(_ t: String) -> String {
+        t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
     static func sameTheater(_ a: String?, _ b: String?) -> Bool {
         guard let a, let b else { return false }
         return theaterKey(a) == theaterKey(b)
@@ -597,7 +599,7 @@ enum CommandemRoadmapBoard {
         var byTheater: [String: [Mission]] = [:]
         var firstLabel: [String: String] = [:]
         for c in cards {
-            let raw = (c.theater?.isEmpty == false) ? c.theater! : noTheaterLabel
+            let raw = (c.theater.map { !theaterKey($0).isEmpty } ?? false) ? c.theater! : noTheaterLabel
             // Fold case so "Web" and "web" share one group (first-seen label).
             let label = raw == noTheaterLabel ? raw : (firstLabel[theaterKey(raw)] ?? raw)
             firstLabel[theaterKey(raw)] = label
