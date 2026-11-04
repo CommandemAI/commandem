@@ -79,6 +79,179 @@ enum DebriefFixture {
         evidence: #"{"state":"recorded","missing":[]}"#,
         failure: "[]", nextJSON: next(merge: true))
 
+    /// CAPTURED from the real gated demo run 1793833529 (passed outcome gate) after the turns/stopped_by fix.
+    static let realGatedPassed = #"""
+{
+ "debrief": {
+  "schema_version": 1,
+  "run_id": "1793833529-f8d3a771923d",
+  "project": "Textem",
+  "kind": "runner",
+  "mission_ref": "Textem@m-162d66e4",
+  "asked_for": {
+   "task": "README: remove the stale roadmap phase range README.md says the roadmap is 'milestones M1-M3, phases 0-7', but commandem.toml lists phases up to 10 at HEAD (and more in uncommitted work). Fix the sentence so it cannot be wrong: state the current range or just point at commandem.toml. README.md only.",
+   "mission_title": "README: remove the stale roadmap phase range"
+  },
+  "who": {
+   "agent": "example-agent",
+   "model": "large",
+   "effort": "",
+   "account": "default"
+  },
+  "started_at": "2026-11-04T23:05:47Z",
+  "ended_at": "2026-11-04T23:05:55Z",
+  "duration_seconds": 8,
+  "result": {
+   "phase": "done",
+   "reason": "done",
+   "stopped_by": "gate"
+  },
+  "gate": {
+   "state": "passed",
+   "source": "outcome_gate",
+   "name": "readme-roadmap-range",
+   "evidence": "1 claim(s) passed",
+   "evidence_age_seconds": 235
+  },
+  "changes": {
+   "state": "known",
+   "branch": "polaris/approve-Textem-20261104-180547-7a88",
+   "files": 1,
+   "insertions": 1,
+   "deletions": 2,
+   "left_dirty": "no_checkout",
+   "touched_rules": [],
+   "touched_rules_truncated": false,
+   "base_note": "diff is the branch against its merge-base with the project's current checkout (main), not a base recorded at run start; if that checkout is not the branch the run started from, unrelated files can appear"
+  },
+  "cost": {
+   "state": "reported",
+   "usd": 0.20024000000000003,
+   "turns": null,
+   "cap_usd": 0,
+   "unreported_turns": 0,
+   "note": ""
+  },
+  "mission": {
+   "status": "next",
+   "changed_during_run": "unknown",
+   "changed_to": "",
+   "backed_by_gate": "unknown",
+   "note": "status changes are not timestamped; a roadmap edit made outside the run's own branch cannot be detected"
+  },
+  "evidence": {
+   "state": "recorded",
+   "missing": []
+  },
+  "failure_summary": [],
+  "next": [
+   {
+    "id": "mark_done",
+    "label": "Mark Mission done",
+    "argv": [
+     "commandem",
+     "roadmap",
+     "Textem",
+     "--set",
+     "16",
+     "--expect-id",
+     "m-162d66e4",
+     "--status",
+     "done"
+    ],
+    "side_effects": "Sets the Mission status to done in commandem.toml. A Mission with a linked GitHub issue closes that issue when roadmap sync next runs (it also runs automatically after roadmap edits).",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "runnable": true
+   },
+   {
+    "id": "retry",
+    "label": "Retry with the same settings",
+    "argv": [],
+    "side_effects": "Stages a NEW queued run copying this run's task and settings. The Mission link is dropped. Nothing starts until the runner. The brief cannot be changed.",
+    "available": false,
+    "unavailable_reason": "only failed or killed runs can be retried",
+    "surface": "cli",
+    "runnable": false
+   },
+   {
+    "id": "new_task",
+    "label": "Stage a new task with a tighter brief",
+    "argv": [
+     "commandem",
+     "enqueue",
+     "--mission",
+     "Textem@m-162d66e4",
+     "--",
+     "Textem"
+    ],
+    "side_effects": "Stages a queued run for the project; nothing starts until the runner. Not directly runnable: argv is the command without the task text, which a person must write and append as the last argument.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "needs_input": "task text, appended as the last argument",
+    "runnable": false
+   },
+   {
+    "id": "park",
+    "label": "Park the Mission (later)",
+    "argv": [
+     "commandem",
+     "roadmap",
+     "Textem",
+     "--set",
+     "16",
+     "--expect-id",
+     "m-162d66e4",
+     "--status",
+     "later"
+    ],
+    "side_effects": "Sets the Mission status to later in commandem.toml. It does not close a linked GitHub issue.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "runnable": true
+   },
+   {
+    "id": "merge",
+    "label": "Review and merge the branch",
+    "argv": [],
+    "side_effects": "Opens Branch Review in the app; a merge lands the branch in the project's main checkout and fires that repo's post-merge hook.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "app",
+    "runnable": false
+   },
+   {
+    "id": "discard",
+    "label": "Discard the branch",
+    "argv": [],
+    "side_effects": "Opens Branch Review in the app; discarding deletes the branch and its commits.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "app",
+    "runnable": false
+   },
+   {
+    "id": "replay",
+    "label": "Replay what happened",
+    "argv": [
+     "commandem",
+     "replay",
+     "1793833529-f8d3a771923d"
+    ],
+    "side_effects": "Read-only.",
+    "available": true,
+    "unavailable_reason": "",
+    "surface": "cli",
+    "runnable": true
+   }
+  ]
+ }
+}
+"""#
+
     /// CAPTURED from a real `commandem debrief --json` (free text redacted, project renamed).
     static let realVacuousVerified = #"""
 {

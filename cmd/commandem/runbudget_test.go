@@ -312,3 +312,20 @@ func TestEnqueueBudgetRefusesAFailoverToAnUntrackedAgent(t *testing.T) {
 		t.Fatalf("an uncapped enqueue must still work: %d %s", code, out)
 	}
 }
+
+// A capped run's receipt records the cap, so a Debrief can show it even when
+// the run record no longer carries it (real runs 1793828387 and 1793833529 read
+// cap_usd 0 although a $1 cap was in force).
+func TestRunBudgetReceiptRecordsTheCap(t *testing.T) {
+	roleFixture(t, "")
+	bin, _ := budgetFakeClaude(t, "0.2")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	r := budgetRun(t, store, "bud-receipt-cap", 1, 0, agents.AwaitingApproval)
+	if err := executeRun(context.Background(), store, r, false); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if rc := lastReceipt(t, "bud-receipt-cap"); rc.BudgetCapUSD != 1 {
+		t.Fatalf("receipt cap = %v, want 1", rc.BudgetCapUSD)
+	}
+}

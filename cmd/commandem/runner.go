@@ -948,7 +948,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Agent: run.Agent, Effort: run.Effort,
-			Reason: run.Reason, RunID: run.RunID, CumulativeUSD: cumulativeUSD(run),
+			Reason: run.Reason, RunID: run.RunID, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run),
 		}.WithCheck(runCheck(run, effectiveVerify), notRunOutcome(runCheck(run, effectiveVerify))))
 		return false
 	}
@@ -1135,7 +1135,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 			NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
-			Reason: run.Reason, DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), RunID: run.RunID, SessionID: sessionID,
+			Reason: run.Reason, DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run), RunID: run.RunID, SessionID: sessionID,
 		}.WithCheck(runCheck(run, effectiveVerify), notRunOutcome(runCheck(run, effectiveVerify))))
 		return true
 	}
@@ -1161,7 +1161,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			_ = store.PutRun(run)
 			logf("run %s: gate %s revision %s -> %s", run.RunID, result.ContractID, result.ContractRevision, result.Status)
 			_ = agents.AppendReceipt(agents.Receipt{Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
-				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run),
+				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run),
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
@@ -1193,7 +1193,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				NearLimitRoute: run.NearLimitRoute, MissionRef: run.MissionRef,
-				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), RunID: run.RunID, SessionID: sessionID,
+				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run), RunID: run.RunID, SessionID: sessionID,
 			}.WithCheck(runCheck(run, effectiveVerify), agents.CheckFailed))
 			return true
 		}
@@ -1223,7 +1223,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		MCPTools: agents.MCPToolsForSession(sessionID),
 		Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Agent: run.Agent, Effort: run.Effort,
-		Reason: "done", DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run),
+		Reason: "done", DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run),
 		FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 		LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 		LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,

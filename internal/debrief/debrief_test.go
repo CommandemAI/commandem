@@ -364,7 +364,7 @@ func TestCostStates(t *testing.T) {
 		t.Fatal(d.Cost)
 	}
 	rc.CostUSD = 1.25
-	if d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc}); d.Cost.State != "reported" || d.Cost.USD != 1.25 || d.Cost.Turns != 4 {
+	if d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc}); d.Cost.State != "reported" || d.Cost.USD != 1.25 || d.Cost.Turns == nil || *d.Cost.Turns != 4 {
 		t.Fatal(d.Cost)
 	}
 }
@@ -619,5 +619,45 @@ func TestDefaultModeNoChangesNamesTheMode(t *testing.T) {
 	run.Mode = "acceptEdits"
 	if d := Build(Inputs{Now: now, Run: run, Receipt: baseReceipt()}); d.Changes.BaseNote != "" {
 		t.Fatalf("note leaked onto an acceptEdits run: %q", d.Changes.BaseNote)
+	}
+}
+
+// Real gated run 1793833529 (approve path, passed outcome gate, two agent
+// turns): turns read 0 and stopped_by read unknown. Runner receipts record no
+// turn count, so it is unknown (null), not 0; and a run whose passed outcome
+// gate is what let it finish says the gate ended it.
+func TestRunnerReceiptTurnsAreUnknownNotZero(t *testing.T) {
+	rc := baseReceipt()
+	rc.Kind, rc.Turns = "runner", 0
+	if c := buildCost(rc, baseRun()); c.Turns != nil {
+		t.Fatalf("runner receipt turns = %v, want unknown (nil)", *c.Turns)
+	}
+	rc.Kind, rc.Turns = "autopilot", 4
+	if c := buildCost(rc, baseRun()); c.Turns == nil || *c.Turns != 4 {
+		t.Fatalf("autopilot turns = %v, want 4", c.Turns)
+	}
+	rc.Turns = 0
+	if c := buildCost(rc, baseRun()); c.Turns == nil || *c.Turns != 0 {
+		t.Fatalf("autopilot with zero recorded turns must stay 0: %v", c.Turns)
+	}
+}
+
+func TestPassedOutcomeGateEndedTheRun(t *testing.T) {
+	run, rc := baseRun(), baseReceipt()
+	rc.Kind, rc.Reason, rc.Turns = "runner", "done", 0
+	rc.Gate = &gatecontract.GateResult{ContractID: "g", Status: gatecontract.ResultPassed, FinishedAt: now.Add(-5 * time.Minute),
+		Claims: []gatecontract.ClaimResult{{ClaimID: "c", Status: gatecontract.ResultPassed}}}
+	run.GateContractID = "g"
+	d := Build(Inputs{Now: now, Run: run, Receipt: rc})
+	if d.Gate.State != "passed" || d.Gate.Source != "outcome_gate" {
+		t.Fatalf("fixture gate = %+v", d.Gate)
+	}
+	if d.Result.StoppedBy != "gate" {
+		t.Fatalf("stopped_by = %q, want gate", d.Result.StoppedBy)
+	}
+	// No gate: still unknown, never invented.
+	d = Build(Inputs{Now: now, Run: baseRun(), Receipt: func() *agents.Receipt { r := baseReceipt(); r.Kind, r.Reason = "runner", "done"; return r }()})
+	if d.Result.StoppedBy != "unknown" {
+		t.Fatalf("ungated stopped_by = %q, want unknown", d.Result.StoppedBy)
 	}
 }
