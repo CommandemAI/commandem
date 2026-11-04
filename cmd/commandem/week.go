@@ -82,7 +82,11 @@ type weekSnapshot struct {
 	Week                        string                            `json:"week"`
 	GeneratedAt                 time.Time                         `json:"generated_at"`
 	NeedsYou                    []inboxItem                       `json:"needs_you"`
-	Committed                   []weekCommitment                  `json:"committed"`
+	// PRReviews says how current the PR part of needs_you is (additive,
+	// omitted when no PR source ran): Week serves PRs from a last-good cache
+	// and never waits for GitHub.
+	PRReviews *weekPRStatus    `json:"pr_reviews,omitempty"`
+	Committed []weekCommitment `json:"committed"`
 	// Checkpoints are dated committed/carryover Missions, derived from each
 	// Mission's own `due` date (see week_checkpoints.go). Always an array.
 	Checkpoints []weekCheckpoint      `json:"checkpoints"`
@@ -107,7 +111,9 @@ type weekCollectors struct {
 	// Optional: old callers/tests retain their original eight-source behavior.
 	experiments func() (experimentLinksProjection, error)
 	inbox       func(context.Context, time.Time) []inboxItem
-	roadmap     func() []roadmap.MissionCard
+	// prReviews is optional: nil skips the PR cache (older test literals).
+	prReviews func(time.Time) ([]inboxItem, weekPRStatus)
+	roadmap   func() []roadmap.MissionCard
 	// theaterProgress is optional like experiments; a nil value skips the
 	// source entirely (no SourceMS entry), matching the existing experiments
 	// optionality so pre-existing collector literals in tests keep compiling
@@ -135,7 +141,9 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			return links, nil
 		},
 		inbox: func(ctx context.Context, cutoff time.Time) []inboxItem {
-			return gatherInbox(ctx, cutoff, "", false)
+			// PRs come from the last-good cache (readWeekPRs), never from a
+			// live gh fan-out Week would have to wait for.
+			return gatherInbox(ctx, cutoff, "", true)
 		},
 		roadmap: func() []roadmap.MissionCard {
 			cards, _ := roadmap.BoardData()
@@ -147,6 +155,7 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			}
 			return out
 		},
+		prReviews:       readWeekPRs,
 		theaterProgress: roadmap.TheaterRollup,
 		reminders:       collectReminders,
 		usage:           readFleetUsageCached,
@@ -444,9 +453,6 @@ const weekUnavailableMarker = "section unavailable"
 
 const weekDigestBudget = 14 * time.Second
 
-// weekInboxPRBudget bounds the gh PR fan-out inside the inbox section.
-var weekInboxPRBudget = 10 * time.Second
-
 func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) weekSnapshot {
 	snapshot := weekSnapshot{
 		SchemaVersion: weekSchemaVersion,
@@ -496,29 +502,17 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	}
 
 	run("inbox", func(ctx context.Context) func() {
-		// Per-leg timing so a slow inbox names its leg (inbox.prs, ...).
+		// Per-leg timing so a slow inbox names its leg.
 		legs := map[string]int64{}
 		var legMu sync.Mutex
-		var partialNote string
 		timed := context.WithValue(ctx, inboxTimingKey{}, func(name string, elapsed time.Duration) {
 			legMu.Lock()
 			legs[name] = elapsed.Milliseconds()
 			legMu.Unlock()
 		})
-		timed = context.WithValue(timed, inboxPRBudgetKey{}, weekInboxPRBudget)
-		timed = context.WithValue(timed, inboxPartialKey{}, func(note string) {
-			legMu.Lock()
-			partialNote = note
-			legMu.Unlock()
-		})
 		items := collectors.inbox(timed, now.Add(-48*time.Hour))
 		return func() {
 			snapshot.NeedsYou = items
-			legMu.Lock()
-			if partialNote != "" {
-				snapshot.SourceErrors["inbox"] = partialNote
-			}
-			legMu.Unlock()
 			legMu.Lock()
 			for name, ms := range legs {
 				snapshot.SourceMS["inbox."+name] = ms
@@ -526,6 +520,16 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			legMu.Unlock()
 		}
 	})
+	var prItems []inboxItem
+	if collectors.prReviews != nil {
+		run("pr_reviews", func(ctx context.Context) func() {
+			items, status := collectors.prReviews(now)
+			return func() {
+				prItems = items
+				snapshot.PRReviews = &status
+			}
+		})
+	}
 	run("roadmap", func(ctx context.Context) func() { v := collectors.roadmap(); return func() { snapshot.Candidates = v } })
 	run("reminders", func(ctx context.Context) func() {
 		v := collectors.reminders(now)
@@ -581,6 +585,10 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		})
 	}
 	wg.Wait()
+	if len(prItems) > 0 {
+		snapshot.NeedsYou = append(snapshot.NeedsYou, prItems...)
+		sortInboxItems(snapshot.NeedsYou)
+	}
 	if snapshot.Experiments == nil {
 		snapshot.Experiments = []experimentPlanningLink{}
 	}
@@ -684,6 +692,9 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 }
 
 func cmdWeek(cmd *cobra.Command, args []string) int {
+	if os.Getenv(weekBackgroundEnv) == "1" {
+		return runWeekBackgroundRefresh()
+	}
 	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem week` takes no positional arguments.")
 		return 2
@@ -744,6 +755,15 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	snapshot := gatherWeek(ctx, now, defaultWeekCollectors(now))
+	if mutations == 0 && snapshot.PRReviews != nil {
+		// After the snapshot is built (and printed below), refresh the PR
+		// cache in the background; Week itself never waits for it.
+		defer func() {
+			if weekRefreshWanted(*snapshot.PRReviews, time.Now()) {
+				weekSpawnRefresh()
+			}
+		}()
+	}
 	if jsonOut {
 		return emitJSON(snapshot)
 	}

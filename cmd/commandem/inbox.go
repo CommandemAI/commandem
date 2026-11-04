@@ -385,12 +385,10 @@ func collapseKilledItems(items []inboxItem) []inboxItem {
 // Other inbox callers collect exactly the same data without emitting timings.
 type inboxTimingKey struct{}
 
-// inboxPRBudgetKey optionally bounds the gh PR fan-out (a time.Duration).
-// The fan-out is one or two network `gh` calls per registered project and
-// measured 21 s at load 70 (2026-11-03), most of week --json. When the budget
-// ends the PRs gathered so far are kept and inboxPartialKey (a func(string))
-// is told, so the caller can say the review list is incomplete.
-type inboxPRBudgetKey struct{}
+// inboxPartialKey optionally carries a func(string): inboxReviews tells it
+// when some project's PR lookup failed or was cut off, so the caller can say
+// the review list is incomplete instead of presenting a failed read as "no
+// PRs".
 type inboxPartialKey struct{}
 
 func recordInboxElapsed(ctx context.Context, name string, started time.Time) {
@@ -439,18 +437,7 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	recordInboxElapsed(ctx, "owned_reminders", started)
 	if !noPRs {
 		started = time.Now()
-		prCtx := ctx
-		if budget, ok := ctx.Value(inboxPRBudgetKey{}).(time.Duration); ok && budget > 0 {
-			var cancel context.CancelFunc
-			prCtx, cancel = context.WithTimeout(ctx, budget)
-			defer cancel()
-		}
-		items = append(items, inboxReviews(prCtx)...)
-		if prCtx != ctx && prCtx.Err() != nil && ctx.Err() == nil {
-			if note, ok := ctx.Value(inboxPartialKey{}).(func(string)); ok {
-				note("PR review items incomplete: gh did not finish within the budget")
-			}
-		}
+		items = append(items, inboxReviews(ctx)...)
 		recordInboxElapsed(ctx, "prs", started)
 	}
 
@@ -864,14 +851,40 @@ func inboxOwnedReminders(now time.Time) []inboxItem {
 	return items
 }
 
+// reviewInboxItems turns fetched PRs into inbox rows. Created carries the PR's
+// own creation time so a cached row's age can be recomputed at read time.
+func reviewInboxItems(prs []reviewPR) []inboxItem {
+	local := make([]inboxItem, 0, len(prs))
+	for _, pr := range prs {
+		item := inboxItem{
+			Kind: "review", Urgency: urgencyReview, Project: pr.Project,
+			Title:   fmt.Sprintf("#%d %s", pr.Number, clipLine(pr.Title, 70)),
+			Detail:  pr.HeadRefName,
+			Ref:     strconv.Itoa(pr.Number),
+			Action:  fmt.Sprintf("pr %s --number %d --view", pr.Project, pr.Number),
+			URL:     pr.URL,
+			Age:     pr.Age,
+			Notify:  notifications.DefaultOn(notifications.KindReview),
+			Episode: notifications.EpisodeKey(notifications.KindReview, pr.Project, strconv.Itoa(pr.Number)),
+		}
+		if t, err := time.Parse(time.RFC3339, pr.CreatedAt); err == nil {
+			item.Created = t
+		}
+		local = append(local, item)
+	}
+	return local
+}
+
 func inboxReviews(ctx context.Context) []inboxItem {
 	projects, err := registry.Load()
 	if err != nil || len(projects) == 0 {
 		return nil
 	}
 	var (
-		mu    sync.Mutex
-		items []inboxItem
+		mu       sync.Mutex
+		items    []inboxItem
+		failed   []string
+		canceled int
 	)
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(sources.FanoutLimit)
@@ -881,24 +894,21 @@ func inboxReviews(ctx context.Context) []inboxItem {
 			if !isGitRepo(pc.WorkingDir) {
 				return nil
 			}
-			prs := fetchReviewPRs(gctx, pc.Name, pc.WorkingDir)
+			prs, state := fetchReviewPRsChecked(gctx, pc.Name, pc.WorkingDir)
+			switch state {
+			case prFetchFailed:
+				mu.Lock()
+				failed = append(failed, pc.Name)
+				mu.Unlock()
+			case prFetchCanceled:
+				mu.Lock()
+				canceled++
+				mu.Unlock()
+			}
 			if len(prs) == 0 {
 				return nil
 			}
-			local := make([]inboxItem, 0, len(prs))
-			for _, pr := range prs {
-				local = append(local, inboxItem{
-					Kind: "review", Urgency: urgencyReview, Project: pr.Project,
-					Title:   fmt.Sprintf("#%d %s", pr.Number, clipLine(pr.Title, 70)),
-					Detail:  pr.HeadRefName,
-					Ref:     strconv.Itoa(pr.Number),
-					Action:  fmt.Sprintf("pr %s --number %d --view", pr.Project, pr.Number),
-					URL:     pr.URL,
-					Age:     pr.Age,
-					Notify:  notifications.DefaultOn(notifications.KindReview),
-					Episode: notifications.EpisodeKey(notifications.KindReview, pr.Project, strconv.Itoa(pr.Number)),
-				})
-			}
+			local := reviewInboxItems(prs)
 			mu.Lock()
 			items = append(items, local...)
 			mu.Unlock()
@@ -906,6 +916,17 @@ func inboxReviews(ctx context.Context) []inboxItem {
 		})
 	}
 	_ = g.Wait()
+	if note, ok := ctx.Value(inboxPartialKey{}).(func(string)); ok && (len(failed) > 0 || canceled > 0) {
+		sort.Strings(failed)
+		var parts []string
+		if len(failed) > 0 {
+			parts = append(parts, fmt.Sprintf("gh failed for %d project(s): %s", len(failed), strings.Join(failed, ", ")))
+		}
+		if canceled > 0 {
+			parts = append(parts, fmt.Sprintf("%d project(s) not asked before the deadline", canceled))
+		}
+		note("PR review items incomplete: " + strings.Join(parts, "; "))
+	}
 	return items
 }
 
