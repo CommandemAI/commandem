@@ -759,7 +759,8 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 		// After the snapshot is built (and printed below), refresh the PR
 		// cache in the background; Week itself never waits for it.
 		defer func() {
-			if weekRefreshWanted(*snapshot.PRReviews, time.Now()) {
+			if t := time.Now(); weekRefreshWanted(*snapshot.PRReviews, t) {
+				markWeekRefreshStarted(t)
 				weekSpawnRefresh()
 			}
 		}()
