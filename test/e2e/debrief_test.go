@@ -31,7 +31,7 @@ func TestDebriefVerb(t *testing.T) {
 	end := time.Now().UTC().Add(-time.Minute)
 	seedDebriefFixture(t, c,
 		[]map[string]any{{"run_id": "r-ok", "project": "alpha", "task": "do it with key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789",
-			"phase": "done", "ended_at": end, "enqueued_at": end}, {"run_id": "r-bad", "project": "alpha", "task": "t", "phase": "failed", "ended_at": end, "enqueued_at": end}},
+			"phase": "done", "ended_at": end, "enqueued_at": end}, {"run_id": "r-bad", "project": "alpha", "task": "t", "verify_cmd": "make test", "phase": "failed", "ended_at": end, "enqueued_at": end}},
 		[]map[string]any{{"run_id": "r-ok", "project": "alpha", "task": "t", "kind": "autopilot", "reason": "sentinel", "turns": 3, "finished_at": end},
 			{"run_id": "r-bad", "project": "alpha", "task": "t", "kind": "autopilot", "reason": "max-turns", "verify_fails": 2, "finished_at": end}})
 
@@ -82,5 +82,31 @@ func TestDebriefVerb(t *testing.T) {
 	// Also allowed as a read for a plugin / unattended run.
 	if _, stderr, code = c.runEnv([]string{"COMMANDEM_PLUGIN=1", "COMMANDEM_AGENT_RUN=1"}, "debrief", "r-ok"); code != 0 {
 		t.Fatalf("read refused under gates: %s", stderr)
+	}
+}
+
+func TestRoadmapExpectIDGuardsPositionalSet(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	if _, stderr, code := c.run("roadmap", "alpha", "--add", "First", "--status", "now"); code != 0 {
+		t.Fatalf("add: %s", stderr)
+	}
+	out, _, _ := c.run("roadmap", "alpha", "--json")
+	var v struct {
+		Missions []struct{ Id string } `json:"missions"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil || len(v.Missions) != 1 || v.Missions[0].Id == "" {
+		t.Fatalf("roadmap json: %v\n%s", err, out)
+	}
+	id := v.Missions[0].Id
+	if _, stderr, code := c.run("roadmap", "alpha", "--set", "1", "--expect-id", "m-00000000", "--status", "done"); code == 0 || !strings.Contains(stderr, "Nothing was edited") {
+		t.Fatalf("wrong id must refuse: code=%d %s", code, stderr)
+	}
+	if out, _, _ := c.run("roadmap", "alpha", "--json"); strings.Contains(out, `"status": "done"`) {
+		t.Fatal("refused edit still changed the Mission")
+	}
+	if _, stderr, code := c.run("roadmap", "alpha", "--set", "1", "--expect-id", id, "--status", "done"); code != 0 {
+		t.Fatalf("matching id must edit: %s", stderr)
 	}
 }

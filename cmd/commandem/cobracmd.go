@@ -1838,6 +1838,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("approve-design", false, "Approve the current design body (owner only, with --set N).")
 				fs.Bool("force", false, "Allow moving to now with an unapproved design; records a comment.")
 				fs.Int("set", 0, "Edit Mission N (1-indexed): --status/--title/--note/--supports.")
+				fs.String("expect-id", "", "With --set N: refuse unless Mission N has this durable id (m-xxxxxxxx), so a list that moved since the index was read is never edited by position.")
 				fs.Int("rm", 0, "Remove Mission N (1-indexed).")
 				fs.Int("pin", 0, "Pin Mission N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders.")
 				fs.Int("unpin", 0, "Unpin Mission N (1-indexed).")

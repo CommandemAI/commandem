@@ -18,6 +18,7 @@ Flags:
       --design string             Design path/URL with --set/--set-campaign; otherwise Mission N to print.
       --due string                With --set/--add/--*-campaign: a target date (YYYY-MM-DD).
       --estimate string           With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it.
+      --expect-id string          With --set N: refuse unless Mission N has this durable id (m-xxxxxxxx), so a list that moved since the index was read is never edited by position.
       --force                     Allow moving to now with an unapproved design; records a comment.
   -h, --help                      help for roadmap
       --include-workbenches       With no project: include agent-workbench lanes in the board or rollup; hidden by default.

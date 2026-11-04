@@ -48,8 +48,15 @@ func Render(d Debrief) string {
 		w("Changes:   unknown%s", extra)
 	}
 	w("Left dirty: %s", d.Changes.LeftDirty)
+	if d.Changes.BaseNote != "" {
+		w("  (%s)", d.Changes.BaseNote)
+	}
 	if len(d.Changes.TouchedRules) > 0 {
-		w("Touched its own rules: %s", strings.Join(d.Changes.TouchedRules, ", "))
+		more := ""
+		if d.Changes.TouchedRulesTruncated {
+			more = " (list truncated)"
+		}
+		w("Touched its own rules%s: %s", more, strings.Join(d.Changes.TouchedRules, ", "))
 	}
 	if d.Cost.State == "reported" {
 		w("Cost:      $%.2f over %d turn(s)", d.Cost.USD, d.Cost.Turns)
@@ -79,6 +86,8 @@ func Render(d Debrief) string {
 			cmd := strings.Join(n.Argv, " ")
 			if n.Surface == "app" {
 				cmd = "(in the Commandem app)"
+			} else if !n.Runnable {
+				cmd = cmd + "  [not runnable as shown: add " + n.NeedsInput + "]"
 			}
 			w("  %-9s %s: %s", n.ID, n.Label, cmd)
 			if n.SideEffects != "" {

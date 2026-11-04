@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"sync"
@@ -215,6 +216,20 @@ func AppendReceipt(r Receipt) error {
 // RecentReceipts returns the last n receipts (oldest-first). Missing file =
 // empty; torn/corrupt lines skipped.
 func RecentReceipts(n int) ([]Receipt, error) {
+	all, err := RecentReceiptsStrict(n)
+	if err != nil && len(all) == 0 && !errors.Is(err, errReceiptScan) {
+		return nil, err
+	}
+	return all, nil
+}
+
+var errReceiptScan = errors.New("receipts log read stopped early")
+
+// RecentReceiptsStrict is RecentReceipts that also reports a scan failure
+// (for example one line over the 1 MiB scanner limit) instead of silently
+// dropping every later receipt. It returns the receipts read before the
+// failure alongside the error. Read-only.
+func RecentReceiptsStrict(n int) ([]Receipt, error) {
 	f, err := os.Open(receiptPath())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -237,8 +252,12 @@ func RecentReceipts(n int) ([]Receipt, error) {
 		}
 		all = append(all, r)
 	}
+	scanErr := sc.Err()
 	if n > 0 && len(all) > n {
 		all = all[len(all)-n:]
+	}
+	if scanErr != nil {
+		return all, fmt.Errorf("%w: %v", errReceiptScan, scanErr)
 	}
 	return all, nil
 }

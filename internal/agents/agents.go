@@ -167,7 +167,13 @@ func LoadStore() (*Store, error) { return LoadStoreAt(StorePath()) }
 
 // LoadStoreAt reads from an explicit path (testability). Missing file
 // is not an error — an empty store is returned.
-func LoadStoreAt(path string) (*Store, error) {
+func LoadStoreAt(path string) (*Store, error) { return loadStoreAt(path, true) }
+
+// LoadStoreReadOnly is LoadStoreAt for read-only verbs: a corrupt agents.json
+// is reported as an error and left untouched, never quarantined (renamed).
+func LoadStoreReadOnly() (*Store, error) { return loadStoreAt(StorePath(), false) }
+
+func loadStoreAt(path string, quarantine bool) (*Store, error) {
 	s := &Store{path: path, data: map[string]*State{}, runs: map[string]*AgentRun{}}
 	if path == "" {
 		return nil, errors.New("could not determine agents store path")
@@ -181,6 +187,9 @@ func LoadStoreAt(path string) (*Store, error) {
 	}
 	var f storeFile
 	if err := json.Unmarshal(raw, &f); err != nil {
+		if !quarantine {
+			return nil, fmt.Errorf("agents.json is unreadable (left untouched): %w", err)
+		}
 		// Corrupt agents.json: quarantine the bytes and self-heal with an
 		// empty store rather than failing every agent verb (queue, enqueue,
 		// runner, kill) until manual repair. The run history is preserved in

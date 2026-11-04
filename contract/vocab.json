@@ -271,9 +271,10 @@
     "none"
   ],
   "debrief_gate_states": ["passed", "failed", "vacuous", "none", "unknown"],
-  "debrief_gate_sources": ["outcome_gate", "verify_command", "grade", "none", "unknown"],
+  "debrief_gate_sources": ["outcome_gate", "verify_command", "until_command", "grade", "none", "unknown"],
   "debrief_change_states": ["known", "none", "unknown"],
   "debrief_evidence_states": ["recorded", "incomplete", "unknown"],
   "debrief_stopped_by": ["goal", "gate", "turn_cap", "budget_cap", "kill", "error", "unknown"],
+  "debrief_tristate": ["yes", "no", "unknown"],
   "debrief_next_ids": ["mark_done", "retry", "new_task", "park", "merge", "discard", "replay"]
 }
