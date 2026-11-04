@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -370,5 +371,173 @@ func TestQuickStateNotSynced(t *testing.T) {
 		if strings.HasPrefix(f, "quick") {
 			t.Fatalf("%q must not be in syncableFiles", f)
 		}
+	}
+}
+
+// setClassification rewrites [privacy] in both the in-repo manifest and the
+// registry copy (the two places a classification can live).
+func setClassification(t *testing.T, cfg *registry.ProjectConfig, name, class string) {
+	t.Helper()
+	for _, p := range []string{filepath.Join(cfg.WorkingDir, "commandem.toml"), filepath.Join(registry.Dir(), registry.Slug(name)+".toml")} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if i := strings.Index(s, "\n[privacy]"); i >= 0 {
+			s = s[:i]
+		}
+		os.WriteFile(p, []byte(s+"\n[privacy]\nclassification = \""+class+"\"\n"), 0o644)
+	}
+}
+
+// Reviewer finding 1+2+3: cache and pin while unclassified, then reclassify.
+// Neither --cached nor the pinned section may carry prompt text or Context.
+func TestQuickReclassifiedProjectWithheldOnRead(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qflip")
+	const prompt = "draft the merger term sheet for the board"
+	fakeInventory(t, []sessiongraph.ConvSession{convSession("s1", "claude", "", prompt)})
+	os.WriteFile(filepath.Join(cfg.WorkingDir, "untracked-secret-plan.txt"), []byte("x"), 0o644) // shows in git status context
+
+	if code, out := execVerb(t, "quick", cfg.Name, "--pin", quick.FrequentID(prompt)); code != 0 {
+		t.Fatalf("pin while unclassified: %d %s", code, out)
+	}
+	if code, out := execVerb(t, "quick", cfg.Name, "--json"); code != 0 {
+		t.Fatal(out)
+	}
+	_, out := execVerb(t, "quick", cfg.Name, "--cached", "--json")
+	if !strings.Contains(out, prompt) || !strings.Contains(out, "untracked-secret-plan") {
+		t.Fatalf("precondition: unclassified cache should hold prompt and context:\n%s", out)
+	}
+
+	setClassification(t, cfg, cfg.Name, "restricted")
+
+	for _, args := range [][]string{{"--cached", "--json"}, {"--json"}} {
+		_, out = execVerb(t, append([]string{"quick", cfg.Name}, args...)...)
+		for _, leak := range []string{prompt, "untracked-secret-plan"} {
+			if args[0] == "--cached" && strings.Contains(out, leak) {
+				t.Errorf("%v leaked %q:\n%s", args, leak, out)
+			}
+		}
+		if strings.Contains(out, prompt) && args[0] == "--json" {
+			// live frequent may show the prompt (not persisted); pins must not.
+			q := decodeQuick(t, out)
+			for _, it := range q.Pinned.Items {
+				if strings.Contains(it.Text, "merger") || strings.Contains(it.Title, "merger") {
+					t.Errorf("pinned item leaks prompt text: %+v", it)
+				}
+			}
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(support.Dir(), "quick_cache"))
+	for _, e := range entries {
+		b, _ := os.ReadFile(filepath.Join(support.Dir(), "quick_cache", e.Name()))
+		if strings.Contains(string(b), "merger") || strings.Contains(string(b), "untracked-secret-plan") {
+			t.Errorf("cache file %s still holds sensitive content", e.Name())
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(support.Dir(), "quick_pins.json")); strings.Contains(string(b), "merger") {
+		t.Error("pin file still holds prompt text")
+	}
+}
+
+// Finding 1: the in-repo manifest alone (what `privacy show` reads) counts.
+func TestQuickClassificationFromInRepoManifestOnly(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qmanifest")
+	fakeInventory(t, []sessiongraph.ConvSession{convSession("s1", "claude", "", "negotiate the acquisition price with the seller")})
+	execVerb(t, "quick", cfg.Name, "--json")
+	m := filepath.Join(cfg.WorkingDir, "commandem.toml")
+	b, _ := os.ReadFile(m)
+	os.WriteFile(m, append(b, []byte("\n[privacy]\nclassification = \"confidential\"\n")...), 0o644)
+	_, out := execVerb(t, "quick", cfg.Name, "--cached", "--json")
+	if strings.Contains(out, "acquisition price") {
+		t.Fatalf("manifest-only reclassification leaked:\n%s", out)
+	}
+}
+
+// Finding 4: a reused project name must not inherit another folder's rows.
+func TestQuickReusedNameDifferentFolderRejected(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qreuse")
+	fakeInventory(t, []sessiongraph.ConvSession{convSession("s1", "claude", "", "prompt belonging to the first folder")})
+	execVerb(t, "quick", cfg.Name, "--pin", quick.FrequentID("prompt belonging to the first folder"))
+	execVerb(t, "quick", cfg.Name, "--json")
+	// Same name, different folder (re-register over it).
+	other := registerQuickProject(t, "qreuse")
+	if other.WorkingDir == cfg.WorkingDir {
+		t.Fatal("fixture should use a new folder")
+	}
+	_, out := execVerb(t, "quick", "qreuse", "--cached", "--json")
+	if strings.Contains(out, "first folder") {
+		t.Fatalf("new folder inherited the old folder's rows:\n%s", out)
+	}
+	q := decodeQuick(t, out)
+	if q.Cache != "empty" || !q.Pinned.Rejected || q.Pinned.Reason == "" {
+		t.Fatalf("cache=%q pinned=%+v", q.Cache, q.Pinned)
+	}
+}
+
+// Finding 5: cached payloads carry age and a HEAD comparison.
+func TestQuickCachedReportsAgeAndHeadChange(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qfresh")
+	fakeInventory(t, nil)
+	execVerb(t, "quick", cfg.Name, "--json")
+	_, out := execVerb(t, "quick", cfg.Name, "--cached", "--json")
+	q := decodeQuick(t, out)
+	if q.AgeSeconds == nil || q.CachedHead == "" || q.Head != q.CachedHead || q.HeadChanged == nil || *q.HeadChanged {
+		t.Fatalf("fresh: %+v", q)
+	}
+	run := func(args ...string) {
+		if o, err := exec.Command("git", append([]string{"-C", cfg.WorkingDir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, o)
+		}
+	}
+	os.WriteFile(filepath.Join(cfg.WorkingDir, "new.go"), []byte("package main\n"), 0o644)
+	run("add", "-A")
+	run("commit", "-q", "-m", "second")
+	_, out = execVerb(t, "quick", cfg.Name, "--cached", "--json")
+	q = decodeQuick(t, out)
+	if q.HeadChanged == nil || !*q.HeadChanged || q.Head == q.CachedHead {
+		t.Fatalf("after commit: %+v", q)
+	}
+}
+
+// Finding 6: a corrupt pin file is reported, not silently emptied.
+func TestQuickCorruptPinsReported(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qcorrupt")
+	fakeInventory(t, nil)
+	execVerb(t, "quick", cfg.Name, "--pin", "check")
+	pins := filepath.Join(support.Dir(), "quick_pins.json")
+	os.WriteFile(pins, []byte("{broken"), 0o600)
+	_, out := execVerb(t, "quick", cfg.Name, "--cached", "--json")
+	q := decodeQuick(t, out)
+	if !q.Pinned.Recovered || !strings.Contains(q.Pinned.Reason, "corrupt") {
+		t.Fatalf("corruption must be reported: %+v", q.Pinned)
+	}
+	if _, err := os.Stat(pins + ".corrupt"); err != nil {
+		t.Fatal("corrupt bytes must be kept")
+	}
+}
+
+// Finding 4: rename and remove purge the old name's prompt-bearing files.
+func TestQuickRemovePurgesCacheAndPins(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qgone")
+	fakeInventory(t, []sessiongraph.ConvSession{convSession("s1", "claude", "", "remember this prompt text please")})
+	execVerb(t, "quick", cfg.Name, "--pin", quick.FrequentID("remember this prompt text please"))
+	execVerb(t, "quick", cfg.Name, "--json")
+	if code, out := execVerb(t, "remove", cfg.Name); code != 0 {
+		t.Fatalf("remove: %d %s", code, out)
+	}
+	entries, _ := os.ReadDir(filepath.Join(support.Dir(), "quick_cache"))
+	if len(entries) != 0 {
+		t.Errorf("cache survived remove: %v", entries)
+	}
+	if b, _ := os.ReadFile(filepath.Join(support.Dir(), "quick_pins.json")); strings.Contains(string(b), "remember this") {
+		t.Error("pin text survived remove")
 	}
 }

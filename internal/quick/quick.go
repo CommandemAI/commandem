@@ -176,15 +176,22 @@ type Quick struct {
 	Project string `json:"project"`
 	// Cache is "live" (computed now), "cached" (served by --cached) or
 	// "empty" (--cached with nothing usable on disk).
-	Cache    string          `json:"cache,omitempty"`
-	CachedAt string          `json:"cached_at,omitempty"`
-	Stale    bool            `json:"stale,omitempty"`
-	SourceMS *SourceMS       `json:"source_ms,omitempty"`
-	Pinned   *PinnedSection  `json:"pinned,omitempty"`
-	Frequent FrequentSection `json:"frequent"`
-	Saved    SavedSection    `json:"saved"`
-	Scripts  ScriptsSection  `json:"scripts"`
-	Context  ContextSection  `json:"context"`
+	Cache    string `json:"cache,omitempty"`
+	CachedAt string `json:"cached_at,omitempty"`
+	Stale    bool   `json:"stale,omitempty"`
+	// Freshness of a cached payload: age, and the git HEAD then vs now (read
+	// from .git without running git). Cached Context must not be inserted
+	// into a prompt as current when HeadChanged is true or the age is large.
+	AgeSeconds  *int64          `json:"age_seconds,omitempty"`
+	CachedHead  string          `json:"cached_head,omitempty"`
+	Head        string          `json:"head,omitempty"`
+	HeadChanged *bool           `json:"head_changed,omitempty"`
+	SourceMS    *SourceMS       `json:"source_ms,omitempty"`
+	Pinned      *PinnedSection  `json:"pinned,omitempty"`
+	Frequent    FrequentSection `json:"frequent"`
+	Saved       SavedSection    `json:"saved"`
+	Scripts     ScriptsSection  `json:"scripts"`
+	Context     ContextSection  `json:"context"`
 }
 
 // inputPlaceholderRE matches a recipe template's {{input}} placeholder

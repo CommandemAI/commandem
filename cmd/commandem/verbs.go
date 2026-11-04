@@ -26,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/quick"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/rules"
@@ -1377,6 +1378,8 @@ func cmdRemove(args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	_, _ = quick.PurgeCache(quickCacheDir(), cfg.Name) // quick-actions prompt/context cache
+	_ = quick.PurgePins(quickPinsPath(), cfg.Name)
 	cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
 	fmt.Printf("commandem: removed %q from the registry (%s).\n", cfg.Name, out)
 	fmt.Printf("commandem: in-repo commandem.toml untouched; re-add with `commandem add %s`.\n",

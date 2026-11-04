@@ -10,6 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/Scarcrux/commandem/internal/quick"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -70,6 +71,11 @@ func cmdRename(args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: rename: %v\n", err)
 		return 1
 	}
+
+	// Quick-actions cache and pins are keyed by project name and hold prompt
+	// text; drop the old name's so they are not orphaned (best-effort).
+	_, _ = quick.PurgeCache(quickCacheDir(), oldName)
+	_ = quick.PurgePins(quickPinsPath(), oldName)
 
 	// Migrate ack/snooze state keyed by the old name so a muted project stays
 	// muted under its new name (best-effort; a failure here doesn't undo the
