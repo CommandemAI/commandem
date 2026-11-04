@@ -91,27 +91,23 @@ func TestFailedLogoutKeepsWindowShapeEvidence(t *testing.T) {
 	}
 }
 
-// check-account feeds the verbatim plan; a change starts a new epoch.
-func TestCheckAccountPlanChangeStartsNewShapeEpoch(t *testing.T) {
+// The public check handlers are read-only by contract: check-account must not
+// create or change window-shape evidence (identity arrives from the observation
+// path instead; see internal/agents/windowshape_identity.go).
+func TestCheckAccountNeverWritesWindowShape(t *testing.T) {
 	shapeTestEnv(t, true, `{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}`)
-	run := func() {
-		if code, out := execVerb(t, "model", "--agent", "claude", "--check-account"); code != 0 {
-			t.Fatalf("check-account: %d %s", code, out)
-		}
+	if code, out := execVerb(t, "model", "--agent", "claude", "--check-account"); code != 0 {
+		t.Fatalf("check-account: %d %s", code, out)
 	}
-	run()
+	if !shapeGone(t, "default") {
+		t.Fatal("check-account created window-shape evidence")
+	}
 	seedShape(t, "default")
-	run()
-	if agents.LoadWindowShape("default", time.Now()).Observations != 1 {
-		t.Fatal("an unchanged plan must keep the evidence")
+	before, _ := os.ReadFile(agents.ClaudeWindowShapePath("default"))
+	if code, out := execVerb(t, "model", "--agent", "claude", "--check-account"); code != 0 {
+		t.Fatalf("check-account: %d %s", code, out)
 	}
-	bin := os.Getenv("COMMANDEM_CLAUDE_BIN")
-	status := filepath.Join(filepath.Dir(bin), "status.json")
-	if err := os.WriteFile(status, []byte(`{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"ultra"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	run()
-	if s := agents.LoadWindowShape("default", time.Now()); s.Observations != 0 || s.Plan != "ultra" {
-		t.Fatalf("plan change must start a new epoch carrying the verbatim plan: %+v", s)
+	if after, _ := os.ReadFile(agents.ClaudeWindowShapePath("default")); string(after) != string(before) {
+		t.Fatal("check-account rewrote window-shape evidence")
 	}
 }

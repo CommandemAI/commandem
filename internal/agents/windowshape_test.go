@@ -12,6 +12,12 @@ func shapeEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	identityProbeMu.Lock()
+	identityProbeLast = map[string]time.Time{}
+	identityProbeMu.Unlock()
+	oldProbe := windowShapeIdentityProbe
+	windowShapeIdentityProbe = nil
+	t.Cleanup(func() { windowShapeIdentityProbe = oldProbe })
 	cli := "cli-A"
 	old := windowShapeCLIFingerprint
 	windowShapeCLIFingerprint = func() string { return cli }
@@ -267,5 +273,31 @@ func TestWindowShapeLastCompleteAtAdvancesOnUncountedObservations(t *testing.T) 
 	s := LoadWindowShape("default", shapeT0.Add(10*time.Minute))
 	if want := shapeT0.Add(6 * time.Minute); !s.LastCompleteAt.Equal(want) || s.Observations != 2 {
 		t.Fatalf("LastCompleteAt = %v (want %v), observations = %d", s.LastCompleteAt, want, s.Observations)
+	}
+}
+
+// Identity comes from the observation path (the only writer), throttled and
+// off the caller's goroutine. A plan change seen by the probe starts a new epoch.
+func TestObservationProbesIdentityAndPlanChangeStartsNewEpoch(t *testing.T) {
+	shapeEnv(t)
+	plan := "max"
+	probes := 0
+	windowShapeIdentityProbe = func(string) (string, string, bool) { probes++; return plan, "a1", true }
+	identityProbeDone = make(chan struct{}, 4)
+	t.Cleanup(func() { identityProbeDone = nil })
+
+	ObserveClaudeWindows("default", weekly(1), 0, shapeT0)
+	<-identityProbeDone
+	ObserveClaudeWindows("default", weekly(2), 0, shapeT0.Add(5*time.Minute)) // throttled: no second probe
+	s := LoadWindowShape("default", shapeT0.Add(6*time.Minute))
+	if probes != 1 || s.Plan != "max" || s.Observations != 2 {
+		t.Fatalf("probes=%d plan=%q obs=%d", probes, s.Plan, s.Observations)
+	}
+	plan = "ultra"
+	ObserveClaudeWindows("default", weekly(3), 0, shapeT0.Add(2*time.Hour)) // past the interval: probes again
+	<-identityProbeDone
+	s = LoadWindowShape("default", shapeT0.Add(2*time.Hour+time.Minute))
+	if s.Plan != "ultra" || s.Observations != 0 {
+		t.Fatalf("a probed plan change must start a new epoch (the triggering observation belongs to the old one): %+v", s)
 	}
 }
