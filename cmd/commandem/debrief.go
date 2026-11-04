@@ -103,25 +103,43 @@ func loadDebriefInputs(id string) (*debrief.Inputs, error) {
 	}
 	if ref, ok := roadmap.ParseRef(missionRef); ok {
 		in.MissionProject = ref.Project
-		// Read the Missions where `commandem roadmap` reads them: the
-		// project's live commandem.toml (uncommitted edits included), layered
-		// over a shared roadmap base. The registry entry's copy is only a
-		// materialized snapshot and is often stale or empty, which made
-		// Debrief claim a listed Mission "no longer exists". An unreadable
-		// manifest leaves MissionsFound false: unknown, not "removed".
-		if p := byName(ref.Project); p != nil && p.WorkingDir != "" {
-			if mcfg, merr := registry.LoadManifest(p.WorkingDir); merr == nil {
-				missions := mcfg.Missions
-				if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
-					if sp := byName(src); sp != nil && sp.WorkingDir != "" {
-						if scfg, e := registry.LoadManifest(sp.WorkingDir); e == nil {
-							missions = mergeSharedMissions(scfg.Missions, missions)
-						}
-					}
-				}
-				in.Missions, in.MissionsFound = missions, true
-			}
-		}
+		in.Missions, in.MissionsFound = loadDebriefMissions(byName, ref.Project, registry.RoadmapSourceFor)
 	}
 	return in, nil
+}
+
+// loadDebriefMissions reads a project's Missions where `commandem roadmap`
+// reads them: its live commandem.toml (uncommitted edits included), layered
+// over a shared roadmap base. The registry entry's copy is only a materialized
+// snapshot and is often stale or empty, which made Debrief claim a listed
+// Mission "no longer exists". found is false whenever any part of that read
+// fails (project missing, manifest unreadable, shared base unreadable), so the
+// Debrief says "could not be resolved" rather than claiming removal.
+func loadDebriefMissions(byName func(string) *registry.ProjectConfig, project string,
+	sourceFor func(string) (string, bool, error)) (missions []registry.Mission, found bool) {
+	p := byName(project)
+	if p == nil || p.WorkingDir == "" {
+		return nil, false
+	}
+	mcfg, err := registry.LoadManifest(p.WorkingDir)
+	if err != nil {
+		return nil, false
+	}
+	missions = mcfg.Missions
+	src, shared, serr := sourceFor(p.Name)
+	if serr != nil {
+		return nil, false
+	}
+	if shared {
+		sp := byName(src)
+		if sp == nil || sp.WorkingDir == "" {
+			return nil, false
+		}
+		scfg, e := registry.LoadManifest(sp.WorkingDir)
+		if e != nil {
+			return nil, false
+		}
+		missions = mergeSharedMissions(scfg.Missions, missions)
+	}
+	return missions, true
 }

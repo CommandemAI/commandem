@@ -74,11 +74,14 @@ type Gate struct {
 }
 
 type Changes struct {
-	State        string   `json:"state"`
-	Branch       string   `json:"branch"`
-	Files        int      `json:"files"`
-	Insertions   int      `json:"insertions"`
-	Deletions    int      `json:"deletions"`
+	State      string `json:"state"`
+	Branch     string `json:"branch"`
+	Files      int    `json:"files"`
+	Insertions int    `json:"insertions"`
+	Deletions  int    `json:"deletions"`
+	// LeftDirty: yes | no (a live checkout is clean) | no_checkout (the branch
+	// exists but no worktree has it checked out; says nothing about the
+	// worktree that was removed) | unknown.
 	LeftDirty    string   `json:"left_dirty"`
 	TouchedRules []string `json:"touched_rules"`
 	// TouchedRulesTruncated is true when more rule files were touched than listed (additive).
@@ -329,6 +332,14 @@ func Build(in Inputs) Debrief {
 
 	d.Gate = buildGate(in, rc, run, terminal, &missing)
 	d.Changes = buildChanges(in, rc, run, &missing)
+	if run != nil && strings.TrimSpace(run.Mode) == "default" && d.Changes.Files == 0 && d.Changes.BaseNote == "" &&
+		(run.Phase == agents.Done || run.Phase == agents.Failed) {
+		// A headless execute turn in "default" has nobody to answer the
+		// per-edit prompt, so claude refuses every write and the run can end
+		// with no changes. Approved runs now execute as acceptEdits, so this
+		// reads true for the unattended runner and for runs made before that.
+		d.Changes.BaseNote = "this run's stored permission mode is default; a headless turn in it cannot edit files without approval, so no changes may mean edits were refused (an approved run executes as acceptEdits; runner --auto-execute does not)"
+	}
 	d.branchConfirmed = d.Changes.confirmed
 	d.Cost = buildCost(rc, run)
 	d.Mission = buildMission(in, &d)

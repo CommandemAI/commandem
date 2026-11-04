@@ -1083,7 +1083,7 @@ Queue a cross-project agent task (state-only; no run). --tag/--group queue for a
 | `--gate-revision` | Require --gate to still resolve to this exact reviewed revision before queueing. |
 | `--group` | Queue the task for every project in this group (no <pattern> then). |
 | `--mission` | Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group). |
-| `--mode` | Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). |
+| `--mode` | Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). Approving a run executes default as acceptEdits (a headless turn cannot answer default's prompts); runner --auto-execute keeps default as is. |
 | `--model` | Model override (empty = role binding). |
 | `--role` | Task role (super|worker|research|trivial). |
 | `--tag` | Queue the task for every project with this tag (no <pattern> then). |

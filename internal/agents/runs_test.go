@@ -58,22 +58,19 @@ func TestPutRunRefusesTerminalResurrection(t *testing.T) {
 // run. The first ClaimQueued transitions Queued->Planning; a second runner on
 // a stale snapshot is refused with ErrAlreadyClaimed instead of also "winning"
 // (the old non-atomic set+PutRun let both through, double-running the task).
-// TestExecuteModeResolution locks the audit-M4 fix: Execute now honors the
-// stored mode (plan / "" fall back to the safe write default acceptEdits; any
-// other valid mode is forwarded verbatim, denylist-floored).
+// TestExecuteModeResolution locks the audit-M4 fix: the runner's Execute honors
+// the stored mode (plan / "" fall back to the safe write default acceptEdits;
+// any other valid mode, "default" included, is forwarded verbatim,
+// denylist-floored). The human-approved path differs only for "default": see
+// TestApprovedExecuteModeResolution.
 func TestExecuteModeResolution(t *testing.T) {
 	cases := map[string]string{
 		"":                  "acceptEdits",
 		"plan":              "acceptEdits",
 		"acceptEdits":       "acceptEdits",
 		"bypassPermissions": "bypassPermissions",
-		// "default" asks a human before every edit; an unattended turn has
-		// none, so claude denies each write (seed run 1793828387, 2026-11-04:
-		// "requested permissions ... haven't granted it"). It resolves to the
-		// same safe write default as plan.
-		"default":    "acceptEdits",
-		"  default ": "acceptEdits",
-		"  auto  ":   "auto",
+		"default":           "default",
+		"  auto  ":          "auto",
 	}
 	for in, want := range cases {
 		if got := executeMode(in); got != want {
@@ -649,5 +646,27 @@ func TestClaimQueuedBatchWaitsForARequeuedRunsReset(t *testing.T) {
 	}
 	if got["parked"] || !got["reset-passed"] || !got["plain"] {
 		t.Fatalf("claimed = %v; the parked run must wait for its reset", got)
+	}
+}
+
+// Seed run 1793828387: the owner's default_mode preference "default" reached a
+// headless claude on approve and every Edit was denied. A human-approved run
+// executes "default" as acceptEdits; the runner (no per-run human) keeps its
+// old meaning, and says so through ModeCanEditHeadless.
+func TestApprovedExecuteModeResolution(t *testing.T) {
+	cases := map[string]string{
+		"": "acceptEdits", "plan": "acceptEdits", "default": "acceptEdits", "  default ": "acceptEdits",
+		"acceptEdits": "acceptEdits", "bypassPermissions": "bypassPermissions", "  auto  ": "auto", "dontAsk": "dontAsk",
+	}
+	for in, want := range cases {
+		if got := ApprovedExecuteMode(in); got != want {
+			t.Errorf("ApprovedExecuteMode(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if executeMode("default") != "default" {
+		t.Error("runner execute mode must keep default as default")
+	}
+	if ModeCanEditHeadless("default") || !ModeCanEditHeadless("plan") || !ModeCanEditHeadless("acceptEdits") {
+		t.Error("ModeCanEditHeadless wrong")
 	}
 }

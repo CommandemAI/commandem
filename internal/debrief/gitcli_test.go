@@ -102,8 +102,9 @@ func missionStatusOrEmpty(t *testing.T, g GitCLI, rev string) string {
 
 // Seed run 1793828461: an isolated run commits its work onto a branch and
 // removes the worktree, so the branch exists with no checkout. left_dirty read
-// "unknown" for that, which is the normal finished shape; a branch nobody has
-// checked out cannot hold uncommitted changes. A branch that does not exist
+// "unknown" for that, the normal finished shape. It now reads no_checkout: no
+// checkout of the branch remains. It is not "no", which would claim the
+// worktree was clean when it went away. A branch that does not exist
 // at all stays unknown.
 func TestWorktreeDirtyBranchWithNoCheckoutIsClean(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -118,8 +119,8 @@ func TestWorktreeDirtyBranchWithNoCheckoutIsClean(t *testing.T) {
 	gitIn(t, dir, "commit", "-q", "-m", "base")
 	gitIn(t, dir, "branch", "agent/done")
 	g := GitCLI{Dir: dir}
-	if got := g.WorktreeDirty("agent/done"); got != "no" {
-		t.Fatalf("branch with no checkout = %q, want no", got)
+	if got := g.WorktreeDirty("agent/done"); got != "no_checkout" {
+		t.Fatalf("branch with no checkout = %q, want no_checkout (not no: that claims a clean tree)", got)
 	}
 	if got := g.WorktreeDirty("agent/nope"); got != "unknown" {
 		t.Fatalf("missing branch = %q, want unknown", got)

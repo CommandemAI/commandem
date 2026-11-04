@@ -606,3 +606,18 @@ func TestStoppedByNamesTheGateForGateVerdicts(t *testing.T) {
 		}
 	}
 }
+
+// A run stored in permission mode default and ending with no changes says the
+// mode may be why, instead of reading as the agent deciding to do nothing.
+func TestDefaultModeNoChangesNamesTheMode(t *testing.T) {
+	run := baseRun()
+	run.Mode = "default"
+	d := Build(Inputs{Now: now, Run: run, Receipt: baseReceipt()})
+	if !strings.Contains(d.Changes.BaseNote, "stored permission mode is default") {
+		t.Fatalf("no mode note: %q", d.Changes.BaseNote)
+	}
+	run.Mode = "acceptEdits"
+	if d := Build(Inputs{Now: now, Run: run, Receipt: baseReceipt()}); d.Changes.BaseNote != "" {
+		t.Fatalf("note leaked onto an acceptEdits run: %q", d.Changes.BaseNote)
+	}
+}

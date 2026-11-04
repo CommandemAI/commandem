@@ -217,3 +217,24 @@ func TestApproveFromDefaultModePreferenceCanEdit(t *testing.T) {
 		t.Fatalf("approved run executed in prompt-for-everything default mode:\n%s", args)
 	}
 }
+
+// The unattended runner (--auto-execute) has no per-run human, so a stored
+// "default" keeps its meaning there: it reaches claude as default and cannot
+// edit. Only the human-approved path upgrades it.
+func TestRunnerAutoExecuteKeepsDefaultMode(t *testing.T) {
+	_, _, argsLog := approveFixture(t)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "runner-default-1", Project: "role-fixture", Task: "edit it",
+		Phase: agents.Planning, Mode: "default", Unattended: true}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	runnerExecuteClaimed(context.Background(), store, run, t.Logf, true, false, "")
+	args, _ := os.ReadFile(argsLog)
+	if !strings.Contains(string(args), "--permission-mode\ndefault") {
+		t.Fatalf("runner changed the stored default mode; args:\n%s", args)
+	}
+	if strings.Contains(string(args), "--permission-mode\nacceptEdits") {
+		t.Fatalf("runner silently widened default to acceptEdits:\n%s", args)
+	}
+}
