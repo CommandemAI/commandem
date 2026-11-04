@@ -118,6 +118,14 @@ enum RoadmapTabPrefs {
         defaults.set(updating(raw, project: project, tab: tab), forKey: perProjectKey)
     }
 
+    /// What a changed remembered value means for a Roadmap pane that is already
+    /// on screen: the sub-tab to switch to, or nil when nothing should change
+    /// (it already matches, or the remembered value is the retired overview).
+    static func subTabToApply(selected: RoadmapTab, remembered: RoadmapTab) -> RoadmapTab? {
+        guard remembered != .overview, remembered != selected else { return nil }
+        return remembered
+    }
+
     static func serialize(_ map: [String: RoadmapTab]) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

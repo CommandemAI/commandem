@@ -259,7 +259,12 @@ struct ProjectNewsTaskFieldOpener {
         try checkpoint()
         let eligible = observations.filter { $0.confidence >= 0.5 && Self.exactTaskCaption($0.text) }
         let blankMatches = negative.filter { $0.confidence >= 0.5 && Self.exactTaskCaption($0.text) }
-        let knownControls = Dictionary(uniqueKeysWithValues: ["Campaigns", "Missions"].map { word in
+        // Known-positive OCR words. They used to be the Missions | Campaigns
+        // picker labels, which sat INSIDE this scroll viewport; the section strip
+        // that replaced the picker lives above the pane, outside it. The probe's
+        // meaning is unchanged (the OCR must read real, visible text in this
+        // crop), so it now names the fixture mission's own title words.
+        let knownControls = Dictionary(uniqueKeysWithValues: ["Fixture", "preserve"].map { word in
             (word, observations.contains {
                 $0.confidence >= 0.5 && $0.text.range(of: "\\b" + word + "\\b", options: .regularExpression) != nil
             })

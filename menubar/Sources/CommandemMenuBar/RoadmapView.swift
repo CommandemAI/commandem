@@ -1656,6 +1656,21 @@ struct RoadmapView: View {
         }
         .onChange(of: Data(project.utf8)) { _, _ in synchronizeDashboardContext() }
         .onChange(of: selectedTab) { _, _ in synchronizeDashboardContext() }
+        // The toolbar's Project menu writes the remembered sub-tab and selects
+        // the Roadmap tab, which is already selected when this pane is on
+        // screen, so nothing remounts. Observe the remembered value narrowly
+        // and switch the pane to match.
+        .onChange(of: RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapTabByProjectRaw,
+                                              defaultRaw: roadmapDefaultTabRaw)) { _, remembered in
+            guard surface == .roadmap, preview == nil,
+                  let next = RoadmapTabPrefs.subTabToApply(selected: selectedTab, remembered: remembered) else { return }
+            selectedTab = next
+            if next == .news {
+                ProjectNewsLastRead.markViewed(project)
+                newsUnreadCount = 0
+                ProjectNewsUnreadStore.set(0, for: project)
+            }
+        }
         .onChange(of: model.commandemPath.map { Data($0.utf8) }) { _, _ in synchronizeDashboardContext() }
         .onChange(of: model.lastUpdated) { _, observedUpdate in
             #if DEBUG
@@ -4396,14 +4411,8 @@ struct RoadmapView: View {
     /// timer loop.
     private func refreshNewsBadge() async {
         guard preview == nil else { return }
-        let r = await run(["activity", project, "--news-json", "--limit", "\(ProjectNewsSessions.newsRowLimit)"])
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(ProjectNewsResponse.self, from: data)
-        else { return }
-        let rows = (decoded.events ?? []).enumerated().map {
-            ProjectNewsRow(id: .init(snapshot: decoded.snapshotId, index: $0.offset), event: $0.element)
-        }
-        let count = ProjectNewsBadge.unreadCount(rows, since: ProjectNewsLastRead.get(project))
+        guard let count = await ProjectNewsUnreadStore.computeUnread(
+            project: project, commandemPath: model.commandemPath) else { return }
         if count != newsUnreadCount { newsUnreadCount = count }
         ProjectNewsUnreadStore.set(count, for: project)
     }

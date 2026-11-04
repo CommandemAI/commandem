@@ -1510,6 +1510,13 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
                 await settle(2.0)
                 capture("live-15e-plan-missions-strip")
+                // What the Project menu's Campaigns row does while Roadmap is ALREADY
+                // selected: remember the sub-tab, re-select the same tab. The pane
+                // must switch (it did not before the fix).
+                RoadmapTabPrefs.remember(.campaigns, project: chatty)
+                ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
+                await settle(1.5)
+                capture("live-15e2-plan-campaigns-after-menu-pick")
                 // Monitor: Control (Actions)
                 ChatRegistry.shared.viewState(for: chatty).tab = .actions
                 await settle(1.5)

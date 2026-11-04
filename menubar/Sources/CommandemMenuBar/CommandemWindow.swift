@@ -2145,7 +2145,9 @@ struct CommandemWindowView: View {
               // Roadmap tab, the companion rendered a SECOND full RoadmapView
               // of the same project -- twice the ~30-row layout depth in one
               // window (the 2026-08-09 detail:Roadmap wedge investigation).
-              chatRegistry.viewState(for: name).tab != .roadmap
+              // Overview renders a RoadmapView too (surface .overview).
+              chatRegistry.viewState(for: name).tab != .roadmap,
+              chatRegistry.viewState(for: name).tab != .overview
         else { return nil }
         return name
     }
@@ -6613,7 +6615,8 @@ struct ProjectDetailView: View {
             // re-binding to the registry's chat/state for the new project
             // instead of being torn down. That's the freeze fix.
             if let entry = ProjectNavStrip.entry(for: state.tab) {
-                ProjectNavStrip(selected: entry, select: { picked in
+                ProjectNavStrip(selected: entry, newsBadge: ProjectNewsUnreadStore.count(for: project.name),
+                                select: { picked in
                     if let sub = picked.roadmapSub { RoadmapTabPrefs.remember(sub, project: project.name) }
                     state.tab = picked.projectTab
                 }).equatable()
@@ -6789,6 +6792,9 @@ struct ProjectDetailView: View {
         .task(id: project.name) {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
             recomputeHasManifest()
+            // One News-unread refresh for the selected project (and again on
+            // each app activation): no timer, no other project is scanned.
+            ProjectNewsUnreadStore.noteSelected(project: project.name, commandemPath: model.commandemPath)
         }
         .task(id: "project-comments:\(project.name)") {
             if let previewLocalCommentCount {

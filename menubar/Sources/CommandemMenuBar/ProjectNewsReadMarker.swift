@@ -1,4 +1,6 @@
+import AppKit
 import Observation
+import ProjectNewsContract
 import Foundation
 
 /// "Since you last looked" tracking for the Roadmap's News tab (Phase B,
@@ -122,5 +124,65 @@ enum ProjectNewsUnreadStore {
         guard (ProjectNewsUnreadModel.shared.counts[project] ?? 0) != n else { return }
         ProjectNewsUnreadModel.shared.counts[project] = n
         NotificationCenter.default.post(name: didChange, object: nil)
+    }
+}
+
+extension ProjectNewsBadge {
+    /// The one place a title gets its unread count ("News 3"); the Project
+    /// chip, the News menu row and the strip entry all use it.
+    static func label(_ title: String, count: Int) -> String {
+        count > 0 ? "\(title) \(count)" : title
+    }
+}
+
+extension ProjectNewsUnreadStore {
+    private static var current: (project: String, path: String?)?
+    private static var inflight = Set<String>()
+    private static var observing = false
+
+    /// The unread count for `project`, computed exactly as RoadmapView's badge
+    /// refresh always did (the same `activity --news-json` call, the same
+    /// last-read marker); nil when the call or its decode fails, so a failure
+    /// never writes a wrong count. The subprocess runs off the main actor.
+    static func computeUnread(project: String, commandemPath: String?) async -> Int? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath,
+            ["activity", project, "--news-json", "--limit", "\(ProjectNewsSessions.newsRowLimit)"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(ProjectNewsResponse.self, from: data)
+        else { return nil }
+        let rows = (decoded.events ?? []).enumerated().map {
+            ProjectNewsRow(id: .init(snapshot: decoded.snapshotId, index: $0.offset), event: $0.element)
+        }
+        return ProjectNewsBadge.unreadCount(rows, since: ProjectNewsLastRead.get(project))
+    }
+
+    /// Refresh `project`'s count ONCE, now. Skipped without a CLI path (tests)
+    /// and while a refresh for the same project is already running.
+    static func refresh(project: String, commandemPath: String?) {
+        guard commandemPath?.isEmpty == false, !inflight.contains(project) else { return }
+        inflight.insert(project)
+        Task { @MainActor in
+            defer { inflight.remove(project) }
+            if let n = await computeUnread(project: project, commandemPath: commandemPath) {
+                set(n, for: project)
+            }
+        }
+    }
+
+    /// Called when a project is selected: refresh it once, remember it as the
+    /// current project, and (once per process) refresh it again each time the
+    /// app becomes active. No timer, no other project is ever scanned.
+    static func noteSelected(project: String, commandemPath: String?) {
+        current = (project, commandemPath)
+        if !observing {
+            observing = true
+            NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                   object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    if let c = ProjectNewsUnreadStore.current { refresh(project: c.project, commandemPath: c.path) }
+                }
+            }
+        }
+        refresh(project: project, commandemPath: commandemPath)
     }
 }

@@ -256,4 +256,44 @@ final class ToolbarRestructureTests: XCTestCase {
                           ProjectNavStrip(selected: .roadmap(.news), roadmapOnly: false, select: { _ in }))
         XCTAssertEqual(ProjectNavStrip.roadmapEntries.map(\.title), ["Missions", "Campaigns", "News"])
     }
+
+    // MARK: Roadmap pane already on screen when the menu picks a sub-tab
+
+    func testAMenuPickWhileRoadmapIsOnScreenSwitchesThePane() {
+        XCTAssertEqual(RoadmapTabPrefs.subTabToApply(selected: .missions, remembered: .campaigns), .campaigns)
+        XCTAssertEqual(RoadmapTabPrefs.subTabToApply(selected: .missions, remembered: .news), .news)
+        XCTAssertEqual(RoadmapTabPrefs.subTabToApply(selected: .news, remembered: .missions), .missions)
+        XCTAssertNil(RoadmapTabPrefs.subTabToApply(selected: .campaigns, remembered: .campaigns),
+                     "the pane's own selectTab write must not bounce back")
+        XCTAssertNil(RoadmapTabPrefs.subTabToApply(selected: .missions, remembered: .overview),
+                     "the retired overview never switches an on-screen Roadmap")
+    }
+
+    // MARK: visible News-count text, chip, menu row and strip
+
+    func testNewsCountTextOnChipMenuRowAndStrip() {
+        XCTAssertEqual(ProjectNewsBadge.label("News", count: 3), "News 3")
+        XCTAssertEqual(ProjectNewsBadge.label("News", count: 0), "News")
+        let project = ProjectTabBar.groups[1]
+        // Chip: another group selected -> "Project 4"; Roadmap selected -> the sub-tab's name.
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 4), "Project 4")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 0), "Project")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 0), "Campaigns")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .news, newsUnread: 2), "News 2")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Overview")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .graph, roadmapSub: .missions, newsUnread: 1),
+                       ProductWorkspace.matrix.title + " 1")
+        XCTAssertEqual(ProjectGroupChipView.title(group: ProjectTabBar.groups[2], activeTab: .files, roadmapSub: .missions, newsUnread: 0),
+                       "Files", "the bar passes the count only to the group holding Roadmap")
+        // A REAL chip view reports the same text through accessibility.
+        let chip = ProjectGroupChipView(group: project, activeTab: .roadmap, iconsOnly: false, iconPointSize: 13,
+                                        accent: .systemBlue, style: .glass, liveDotChat: nil,
+                                        roadmapSub: .news, newsUnread: 5)
+        XCTAssertEqual(chip.accessibilityLabel(), "News 5")
+        // Strip: only the News entry carries the count.
+        XCTAssertEqual(ProjectNavStrip.label(.roadmap(.news), newsBadge: 3), "News 3")
+        XCTAssertEqual(ProjectNavStrip.label(.roadmap(.news), newsBadge: 0), "News")
+        XCTAssertEqual(ProjectNavStrip.label(.tab(.history), newsBadge: 3), "History")
+        XCTAssertEqual(ProjectNavStrip.label(.roadmap(.missions), newsBadge: 3), "Missions")
+    }
 }
