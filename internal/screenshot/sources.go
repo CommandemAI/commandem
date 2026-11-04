@@ -18,6 +18,8 @@ const (
 	SourceFolder    = "folder"
 	SourceSpotlight = "spotlight"
 	SourceBoth      = "folder+spotlight"
+	// ModeOff disables watching entirely (screenshot_sources = "off").
+	ModeOff = "off"
 )
 
 // ErrSpotlightUnavailable means the Spotlight source cannot be used here
@@ -152,8 +154,8 @@ func Merge(lists ...[]Shot) []Shot {
 
 // UseFolder and UseSpotlight say which detectors a mode enables. An unknown
 // mode behaves as the default, folder+spotlight.
-func UseFolder(mode string) bool    { return mode != SourceSpotlight }
-func UseSpotlight(mode string) bool { return mode != SourceFolder }
+func UseFolder(mode string) bool    { return mode != SourceSpotlight && mode != ModeOff }
+func UseSpotlight(mode string) bool { return mode != SourceFolder && mode != ModeOff }
 
 // Announcer decides which observed shots are new. Both detectors feed it;
 // whichever sees a path first wins and the other is silent. Only files with a

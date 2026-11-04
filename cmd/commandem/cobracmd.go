@@ -1283,7 +1283,9 @@ func subcommands() []*cobra.Command {
 			"Two detectors run together: the configured save folder (location-screenshot, then location,\n"+
 			"then ~/Desktop; the fast path) and Spotlight (kMDItemIsScreenCapture), which also finds captures\n"+
 			"saved in other folders or renamed. Whichever sees a file first announces it; each file once.\n"+
-			"Choose with `prefs screenshot_sources folder+spotlight|folder|spotlight`.\n\n"+
+			"Choose with `prefs screenshot_sources folder+spotlight|folder|spotlight|off`. `off` disables\n"+
+			"detection: --watch exits at once (no mdfind, no notifications); a plain listing still shows the folder.\n"+
+			"Nothing starts the watcher automatically; it runs only when you run --watch.\n\n"+
 			"Only captures saved as files can be seen. Clipboard captures and destinations such as Mail,\n"+
 			"Messages or Preview leave no file (the output says so when target-screenshot is not file).\n"+
 			"With the floating thumbnail on, macOS writes the file only after the thumbnail goes away.\n"+

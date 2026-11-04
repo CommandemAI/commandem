@@ -116,7 +116,7 @@ func TestParseMdfindKeepsExistingImagesOnly(t *testing.T) {
 
 func TestModeSelection(t *testing.T) {
 	for mode, want := range map[string][2]bool{
-		SourceBoth: {true, true}, SourceFolder: {true, false}, SourceSpotlight: {false, true}, "junk": {true, true},
+		SourceBoth: {true, true}, ModeOff: {false, false}, SourceFolder: {true, false}, SourceSpotlight: {false, true}, "junk": {true, true},
 	} {
 		if UseFolder(mode) != want[0] || UseSpotlight(mode) != want[1] {
 			t.Errorf("%s: folder=%v spotlight=%v", mode, UseFolder(mode), UseSpotlight(mode))
@@ -126,7 +126,7 @@ func TestModeSelection(t *testing.T) {
 
 func TestSourcesPrefDegrades(t *testing.T) {
 	// lives here to keep the screenshot contract in one place
-	for in, want := range map[string]string{"": "folder+spotlight", "folder": "folder", " Spotlight ": "spotlight", "nonsense": "folder+spotlight"} {
+	for in, want := range map[string]string{"": "folder+spotlight", "folder": "folder", " Spotlight ": "spotlight", "OFF": "off", "nonsense": "folder+spotlight"} {
 		if got := support.ScreenshotSourcesOrDefault(in); got != want {
 			t.Errorf("%q -> %q want %q", in, got, want)
 		}

@@ -36,14 +36,20 @@ func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 	}
 
 	run := screenshot.DefaultRunner
-	settings := screenshot.ReadSettings(run)
 	mode := screenshotMode()
+	if watch && mode == screenshot.ModeOff {
+		// Nothing is read, spawned or notified: refuse before any work.
+		fmt.Println("commandem: screenshot detection is off (preference screenshot_sources = off). " +
+			"Nothing is watched. Re-enable with: commandem prefs screenshot_sources folder+spotlight")
+		return 0
+	}
+	settings := screenshot.ReadSettings(run)
 
 	if !watch {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		var lists [][]screenshot.Shot
-		if screenshot.UseFolder(mode) {
+		if screenshot.UseFolder(mode) || mode == screenshot.ModeOff { // a one-time folder list is cheap; off only stops watching
 			lists = append(lists, screenshot.Tag(screenshot.Recent(settings.Dir, 50), screenshot.SourceFolder))
 		}
 		spotErr := ""
@@ -78,7 +84,13 @@ func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 				},
 			})
 		}
-		fmt.Printf("Screenshots (folder %s, source: %s)\n", settings.Dir, mode)
+		if mode == screenshot.ModeOff {
+			fmt.Println("Screenshot detection is off (preference screenshot_sources = off); --watch will not run.")
+			fmt.Println("  Re-enable with: commandem prefs screenshot_sources folder+spotlight")
+			fmt.Printf("  Listing the folder only (%s):\n", settings.Dir)
+		} else {
+			fmt.Printf("Screenshots (folder %s, source: %s)\n", settings.Dir, mode)
+		}
 		if settings.Warning != "" {
 			fmt.Printf("  note: %s\n", settings.Warning)
 		}

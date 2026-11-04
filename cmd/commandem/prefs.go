@@ -220,7 +220,7 @@ var knownPrefs = []struct {
 		Desc: "which detectors `commandem screenshots` uses: folder+spotlight (default; the configured " +
 			"folder is the fast path, Spotlight catches other folders and renamed files), folder, or spotlight. " +
 			"See docs/screenshot-detection.md.",
-		Valid: []string{"folder+spotlight", "folder", "spotlight"},
+		Valid: []string{"folder+spotlight", "folder", "spotlight", "off"},
 	},
 	{
 		Key: "directive_sync",
