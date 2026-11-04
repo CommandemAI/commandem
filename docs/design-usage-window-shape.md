@@ -110,9 +110,17 @@ it. Re-tune only with captured key sets; the constants live in one place
 Evidence belongs to an epoch identified by the account plus
 `{plan, auth stamp, CLI build}`. Any change discards the record's observations:
 
-- Plan change: `agents.NoteClaudeAccountIdentity` is called by
-  `model --agent claude --check-account` with `subscriptionType` verbatim. A change
-  from a previously noted non-empty value starts a new epoch. First noting adopts
+- Plan change: `agents.NoteClaudeAccountIdentity` receives `subscriptionType`
+  verbatim, but ONLY from the observation path (`ObserveClaudeWindows` starts a
+  throttled background `claude auth status --json` for the observed profile, at
+  most once an hour per account per process). The public status/check handlers
+  (`model --check-account`, `account status`) are read-only by contract and write
+  nothing; an earlier revision fed identity from `--check-account` and broke that
+  contract (`TestClaudeStatusDuplicatePublicHandlersNeverClaimHealthy`). A plan
+  change is therefore noticed at the first observation after the hour-long probe
+  interval, not at the next check-account. A change
+  from a previously noted non-empty value starts a new epoch (the observation that
+  triggered the probe is attributed to the old epoch and dropped). First noting adopts
   the identity without discarding (evidence earlier than first noting is bound only
   by the CLI and age rules, a stated gap).
 - Re-authentication: the auth stamp is a hash of method, plan, billing kind and
@@ -124,8 +132,9 @@ Evidence belongs to an epoch identified by the account plus
   and `model --agent claude --sign-in`. Paths it cannot reach: a login or logout
   performed outside Commandem (`claude auth login` in a plain terminal, `/login`
   inside a claude session), an expired or revoked token, and credentials swapped on
-  disk. Those are caught only by the next `--check-account`, which compares the
-  plan and auth stamp, and by the 6-hour freshness bound in section 7. The
+  disk. Those are caught by the next hourly identity probe (plan and auth stamp) and
+  by the 6-hour freshness bound in section 7; within that gap a plan upgrade on
+  a destination is covered only by the freshness bound. The
   `account login` legacy non-console path and `model --sign-in` are invalidated
   but not covered by a test, because they open Terminal.app.
 - CLI version change: the fingerprint is the resolved binary's path, size and mtime

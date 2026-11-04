@@ -269,6 +269,7 @@ func ObserveClaudeWindows(account string, windows map[string]RateWindowUsage, ma
 	if !ok {
 		return
 	}
+	refreshWindowShapeIdentity(bound, now)
 	cli := windowShapeCLIFingerprint()
 	fp := windowObservationFingerprint(windows)
 	mutateWindowShape(bound, now, func(rec *windowShapeRecord) {

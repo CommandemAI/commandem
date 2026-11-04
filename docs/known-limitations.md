@@ -376,3 +376,14 @@ miss.
 - If a limitation here gets closed, move the entry to CLAUDE.md's own
   "Scope evolution" / roadmap history instead of deleting it silently --
   the causal-design directive applies to closing a gap too.
+
+## Claude window-shape plan changes are noticed within about an hour, not instantly
+
+Added 2026-11-03. The account-bound window-shape evidence
+(`docs/design-usage-window-shape.md`) learns a plan or login change from a
+throttled `claude auth status` probe that runs from the chat observation path,
+at most once an hour per account per process. The read-only status/check
+handlers deliberately write nothing, so they cannot refresh it. Between a plan
+change made outside Commandem and the next probe, a "not applicable" verdict can
+be stale; failover destinations are protected only by the 6-hour freshness bound
+on that verdict, and refusal is the safe failure.
