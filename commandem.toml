@@ -293,6 +293,9 @@ missions = [
   "m-1b3a96f7", # 829 shared CommandemKit Swift package
   "m-d13a35b6", # 785 iOS options-multi chips (depends_on 829 above)
   "m-889343b6", # 795 iOS app lock (Face ID / passcode)
+  "m-2a1770f2", # Context menus across macOS surfaces
+  "m-7c6227f8", # Transcript activity grouping across agents and clients
+  "m-8ec4342f", # Per-project dashboard and Overview
 ]
 # <<< commandem op <<<
 # Documentation-only lifecycle backfill, source-reviewed 2026-10-15.
@@ -16401,6 +16404,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Trigger: Mission 673 task 6 (detector #2: low cache-hit rate), the last open task. Evidence: tokens.Row.CacheHitRate() already exists; a healthy multi-turn session's cumulative hit rate should converge toward (T-1)/(T+1) as the growing conversation prefix gets re-read from cache each turn. Change: internal/wasteanalysis/cachehitrate.go adds KindLowCacheHitRate, evaluateCacheHitRate (abstains below 4 turns -- caching hasn't built up yet; flags below half of the turn-count-derived ideal; high confidence below a quarter), merged into the existing Analyze() so commandem waste shows both Kinds with no new verb/flags. cache_accuracy.go/_test.go mirror accuracy.go's discipline with a 13-row labelled corpus (clear waste at both confidence tiers, a high-hit-rate control, a plausible-not-low control, 3 insufficient-turns abstain controls, and one documented false positive: a post-compaction session the turn-count-only curve cannot distinguish from real waste, deliberately pinned at medium confidence so the high-confidence subset stays clean -- same technique detector #1 used for its own FPs). Proof: TestCacheHitRateAccuracy measures accuracy 92.3%/precision 83.3%/recall 100.0% overall, high-confidence precision 100.0% over 4 findings -- clears the 90% floor, so it ships showing high-confidence by default like detector #1, docs/cache-hit-rate-detector-accuracy.md regenerated from the live benchmark. go build/vet/test all pass (134 packages) incl. TestEveryVerbDocumented; golden help_root.txt and gallery/reference-cli.json's waste entry updated to describe both detectors (reviewed: the only diffs, from the Short description change). Not claimed: the cache-hit-rate ideal curve is a derived heuristic, not a measured baseline per-field; it will mis-flag the documented compaction/idle-TTL/bursty-content shapes, same honesty bar as detector #1's cheap-bias caveat. Mission 673 is now fully done (all 6 tasks)."
     at = "2026-10-07T14:32:10Z"
 
+  [[mission.task]]
+    id = "t-1ef532d6"
+    title = "Correct weekly-only Claude CLI usage, phantom Session display and failover destination projections"
+    done = true
+
+  [[mission.comment]]
+    text = "The three concrete weekly-only plan bug families are source-complete in c9dcc8bcaebaef8b862b319e43aca62c089791ca: CLI refresh and custom statusline projections no longer fabricate absent-window 0%; the composer Session row requires actual five-hour evidence; failover destinations tolerate only absent five_hour while keeping weekly, freshness, reset, ceiling and empty-signal refusals. This records the delivered source and the coordinator-requested done task; this metadata update performs no provider entitlement check or new product/runtime qualification. The account-bound N-event applicability/provenance contract remains OPEN: sparse, empty, null, malformed, duplicate or replayed observations do not prove that a window does not exist, and raw provider plan strings are retained without inferring Ultra. Fleet applicability, weekly-only refresh feedback, stall/handback transitions, operation-estimate copy and research-helper follow-ups remain separate OPEN work. Evidence: c9dcc8bca and codex-planning-demo-audit-20261102/QUEUED_PLAN_WINDOW_DETECTION.md."
+    at = "2026-11-04T00:55:33Z"
+
 [[mission]]
   id = "m-77da4caf"
   title = "Harden internal/tomledit test coverage (comment-preserving TOML editor, 31.9% today)"
@@ -19141,6 +19153,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-01 t-32ca8987 observation: isolated base and candidate runs both failed the same eight methods with the same 19 assertion records. Those failures remain recorded. The later headroom Q d8bc1dc8f24473ccb77c80eced2045348b6219e6 passed the ordinary unfiltered native suite in 579.9089s: 5528 methods, 5394 PASS, 134 SKIP, zero failures; all 49 required methods and all eight t32 methods passed. Full Go had closed before that run. Explicit native environment values are recorded; other inherited GUI values remain unattested. No comparator was invoked. This does not show that headroom removal fixed t32 or identify a stable environmental cause. Task t-32ca8987 remains OPEN and unquarantined. Evidence: codex-headroom-notice-removal-20261101/final-qualification-r1/full-swift/ROOT_GRADE.json SHA411a8658422de53848df31f27d04fc7bd275d9f2c999fb0dcb5e807fb07a9a1b and its retained raw/process references."
     at = "2026-11-01T18:06:18.804961Z"
+
+  [[mission.comment]]
+    text = "The Overview full native run on candidate 47d53ab31af6efd8810f846fc9ab53a7807c8058 originally failed eight registered animation methods with nineteen assertion records, while the exact-base full run passed. The authorized interleaved focused sample then passed all forty-eight executions across three base and three candidate repetitions; the later authorized candidate full run completed all 5,749 methods with 5,607 passes, the exact original 142 skips, and zero failures. The owner waived only the numerical load threshold; measured loads and all raw failed/passed runs remain recorded, and the coordinator explicitly accepted the named build-system artifact churn while preserving its original guard refusal. The later full baseline was canceled by the candidate-zero-failure rule, not executed or represented as a pass. Cause remains UNEXPLAINED: these outcomes do not prove an animation fix or an Overview cause, and existing task t-32ca8987 stays OPEN without quarantine or changed assertions. Evidence: codex-project-dashboard-20261102/phase2-native-source-prep-r1/final-qualification-r1/full-native, owner-load-override-r1/SIX_RUN_AUTHOR_REPORT.json, and full-native-pair-r2/01-CANDIDATE/INDEPENDENT_CANDIDATE_PASS_COORDINATOR_ADDENDUM.json."
+    at = "2026-11-04T00:57:40Z"
 
 [[mission]]
   id = "m-ad8c4e8e"
@@ -25933,6 +25949,26 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Task 942.1 (the owner's tab-name/@handle/typeahead amendment) is scoped to BUILD AFTER THE WEEKLY QUOTA RESET, per coordinator instruction (2026-10-31) -- do not start implementation before then. This Mission's own status stays \"next\" (design-only so far); the comment is the scheduling note for when build work on 942.1 may begin."
     at = "2026-10-31T04:36:16Z"
 
+  [[mission.task]]
+    id = "t-f9078370"
+    title = "Define account-bound complete-window observations, distinct-event coverage and explicit applicability with reauthentication and CLI-version invalidation"
+
+  [[mission.task]]
+    id = "t-24a1cd75"
+    title = "Project known-not-applicable versus unknown or stale windows into fleet rows and refresh feedback without inventing percentages"
+
+  [[mission.task]]
+    id = "t-86013727"
+    title = "Qualify weekly-only stall recovery, disappearing-window handback and operation-estimate wording separately with preserved safety controls"
+
+  [[mission.task]]
+    id = "t-3f2a29bb"
+    title = "Classify research-helper missing-window false-zero or fail-open branches without running paid studies"
+
+  [[mission.comment]]
+    text = "Account-bound quota-window provenance follow-ups are OPEN under the existing account-aware scheduling Mission. The separately recorded c9dcc8bca correction removes three concrete weekly-only projection assumptions; it does not establish plan entitlement or completeness of observed windows. Preserve source account identity, distinct-event coverage, invalidation and unknown/stale/applicability distinctions before capacity or routing consumes this evidence. No new provider observations or runtime qualification is asserted by this task accounting."
+    at = "2026-11-04T00:56:53Z"
+
 [[mission]]
   id = "m-ac98476b"
   title = "Diagnose full-suite process-observation failures without weakening guard assertions"
@@ -25982,6 +26018,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-dd2abaf3"
     title = "Phase 2: mount the Overview document, preserve saved tab choices and anchors, prove generation fences and bounded visible refresh work"
 
+done = true
   [[mission.task]]
     id = "t-96b86456"
     title = "Preserve exact UTF-8 project arguments at the macOS process boundary"
@@ -26005,6 +26042,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: Phase 2 Overview requires exact project identity at its fixed CLI receiving boundary.\n\nEvidence: the original Unicode Host sample failed before the expected first-A record; cleanup remained UNKNOWN. A separate opposed Process sample kept NFC bytes through native input, arguments assignment and getter, while the actual receiver observed NFD; direct receiver controls preserved NFC and NFD, and NFD stayed stable. This convicts the measured post-getter launch boundary, not a unique internal function, all Unicode, or the exact original Host event, whose records did not independently capture OS argv. The SDK documents a fileSystemRepresentation conversion but does not promise a particular normalization form.\n\nDisposition: coordinator RECORD_LIMITATION is approved. Keep the shared Foundation receiving implementation and every strict returned-project/request/cache/generation/stale-publication fence. Do not introduce a shim, shell/rawspawn bypass, project renaming recommendation, quarantine or assertion waiver. Original Host failure and unresolved cleanup remain. No owner leak or cross-project cache disclosure is convicted.\n\nSeparate controls: existing injected controller and loader byte-fence tests retain their canonical-equivalence opponents and exact healthy cases. Separately proposed ASCII mounted receiving/visibility controls measure the real receiving route and Root callback lifecycle without certifying Unicode argv preservation. They are not claimed PASS by this draft. Track remaining exact-Unicode capture support and any future mechanism change in its own reviewed, preregistered unit; preserve caps, deadlines, cancellation and owned physical closure before acceptance.\n\nEvidence: see the relative, hash-bound refs alongside this draft. Task ID and actual comment timestamp remain unallocated for root's normal roadmap verbs after source adoption. No task or Mission was created or changed here."
     at = "2026-11-03T08:52:10Z"
+
+  [[mission.comment]]
+    text = "Overview Phase 2 DELIVERED at 47d53ab31af6efd8810f846fc9ab53a7807c8058 after ordinary qualification on that exact candidate. The new complete native run had 5,607 passes, the exact original 142 skips and zero failures across 5,749 identities; the earlier full-run-only eight-animation-method/nineteen-assertion failure, original comparison refusal and focused forty-eight-pass sample remain recorded, with cause UNEXPLAINED under existing OPEN task t-32ca8987. The measured HOME-only signing-selection correction was followed by persistent signing, exact producer identity, ARM64 and actual UI/runtime inventory proof; one normal cold App land observed the exact worker exit notification, matched all 89 installed/producer file and symlink entries, passed all 24 artifact/preservation checks and one separate canonical verify-install returned zero. One ordinary immutable push returned literal Git and helper zero with the full Go hook passing; chosen, tested, pushed and freshly queried remote all equal 47d53ab31af6efd8810f846fc9ab53a7807c8058, and the helper-reported whole Git interval was 539.8600640000004 seconds, not Go-only timing. Authoritative final evidence and push-terminal review: codex-project-dashboard-20261102/phase2-native-source-prep-r1/full-native-pair-r2/final-push-r1/FINAL.json b50c644144b444eb20d1cd8d6afdff315ef0f67c5dbdc97916d77fbe33ea5e63 / codex-project-dashboard-20261102/phase2-native-source-prep-r1/full-native-pair-r2/final-push-r1/INDEPENDENT_ACTUAL_PUSH_TERMINAL_REVIEW.json 9d4b82e33271c94d0a838d4801e6b0f6302db598e4673ab5dda5e367d32d5601. Close only existing m-8ec4342f/t-dd2abaf3 in the next separately qualified source/TOML union; preserve all open Unicode/animation work and broad Mission obligations. The already-delivered demo Campaign c-a888a56c, its three members, two Campaign reopens, scoped checkpoint notes and Phase 1 t-89327f85 close-out need no duplicate entries. No owner relaunch, physical-key/provider UX, exact-Unicode argv preservation or account-capacity certification is claimed."
+    at = "2026-11-04T00:57:27Z"
 
 [[mission]]
   id = "m-1228321c"
