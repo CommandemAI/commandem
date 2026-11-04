@@ -26088,4 +26088,64 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-03 preview units U1-U4 built (not landed): definition key, read-only resolver, pure Project, swarm run preview + execute refusal. Review fixes: empty definition slot refused, role/account shown, conditional wording, engine never guessed, quarantined-newer library refused, content-free load errors, codex effort claims narrowed to minimal..high (xhigh/max/ultra unverifiable without a model call). Execution (U5+), S0 spike and the paid canary remain unapproved."
     at = "2026-11-03T23:30:13Z"
+
+[[mission]]
+  id = "m-3e8cf49c"
+  title = "Work loop: plan, launch, watch, debrief (units 1-13)"
+  status = "now"
+  note = "Trigger: owner asked to think of Commandem like a campaign game, then asked for research and a design (loop-design DESIGN.md, approved 2026-11-04; BUILD_PLAN.md is the lane plan). Evidence: the code inventory (research notes in the orchestration evidence directory, loop-design) found Mission is not the unit of launch (five verbs take --mission), a finished run is not presented in one place, the finished-run notification links nowhere, and the fleet board ignores Mission step although the field exists. Notification metrics sample was tiny (3 presented, 0 opened, 0 acted) so it is not yet a baseline. Mechanism: the data exists in receipts, gates, diffs and policy but nothing joins it at the moment of decision. Change: small fixes, Debrief, attention (approvals-only interrupt), launch card; no new runtime, stage and ask, agents may change Mission status with disclosure. Confidence: design reasoning strong where it rests on the inventory; game-derived ideas are weak evidence. Landing is coordinator-controlled; demo is the final build only, features that miss the 23:00Z 2026-11-04 cutoff are left out and never described as existing."
+  issue = 0
+  due = "2026-11-05"
+
+  [[mission.task]]
+    id = "t-83024cd4"
+    title = "Unit 1 (claude-loop-board): fleet board shows and sorts by Mission step"
+
+  [[mission.task]]
+    id = "t-726c7a93"
+    title = "Unit 2 (claude-loop-alerts): every alert opens its item; only pending approvals interrupt"
+
+  [[mission.task]]
+    id = "t-581eff28"
+    title = "Unit 3 (claude-loop-liveline): queue live line tied to the run"
+
+  [[mission.task]]
+    id = "t-e7de7327"
+    title = "Unit 4 (claude-loop-docs): correct CLAUDE.md drift (workbench only)"
+
+  [[mission.task]]
+    id = "t-e5315364"
+    title = "Unit 5 (claude-loop-metrics): is the notification sample real; split dismissed from acted"
+
+  [[mission.task]]
+    id = "t-6ad59ae6"
+    title = "Unit 6 (claude-loop-debriefgo): debrief verb (Go, read-only, JSON contract)"
+
+  [[mission.task]]
+    id = "t-5f8ce26c"
+    title = "Unit 7 (claude-loop-debriefapp): Debrief page in Run Reports (Swift)"
+
+  [[mission.task]]
+    id = "t-1fe6f1c1"
+    title = "Unit 8 (claude-loop-nextitem): next-item key with reasons"
+
+  [[mission.task]]
+    id = "t-36593d59"
+    title = "Unit 9 (claude-loop-launchgo): launch verb (preview by default, revision-pinned execute)"
+
+  [[mission.task]]
+    id = "t-06948fcf"
+    title = "Unit 10 (claude-loop-launchapp): launch card with where each limit is enforced (Swift)"
+
+  [[mission.task]]
+    id = "t-2f0b0f73"
+    title = "Unit 11 (claude-loop-chatdesign): design only, chat wrap-up debrief"
+
+  [[mission.task]]
+    id = "t-fe1e8822"
+    title = "Unit 12 (research): competitor comparison refresh"
+
+  [[mission.task]]
+    id = "t-0e87d5d5"
+    title = "Unit 13 (claude-loop-demo): demo loop runbook draft (loop-design/DEMO_LOOP_DRAFT.md) and these Missions; owner replaces DEMO_RUNBOOK.md after landings"
 # <<< commandem roadmap <<<
