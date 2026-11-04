@@ -569,7 +569,9 @@ const MaxBudgetUSD = "5"
 // claude upgrade and add any new ones here -- this is the single source
 // the validation set + the --mode help/error text both derive from):
 //   - plan: read-only, no execution (the dry-run-first default for ask)
-//   - default: prompt for each tool that needs permission (the chat default)
+//   - default: prompt for each tool that needs permission (the chat default).
+//     A headless turn has nobody to answer, so it cannot edit; an approved run
+//     (approve --run) executes it as acceptEdits, runner --auto-execute does not
 //   - acceptEdits: auto-accept file edits, prompt for the rest
 //   - dontAsk: auto-approve prompts but still honor deny rules + the hook
 //   - auto: claude decides per tool (its automatic mode)
@@ -612,7 +614,9 @@ func Plan(ctx context.Context, workingDir, task, model, effort string, memLimitM
 
 // Execute runs the agent with WRITE permission. mode is the stored run/plan
 // permission mode (enqueue --mode); empty or "plan" falls back to "acceptEdits"
-// (plan is read-only, not a write mode). Every mode still runs under the
+// (plan is read-only, not a write mode). "default" is forwarded as is, which in
+// a headless turn cannot edit; only the human-approved path
+// (ApprovedExecuteMode) upgrades it. Every mode still runs under the
 // non-overridable RiskyToolDenylist floor. (Audit M4: the mode was previously
 // validated + persisted but ignored -- always acceptEdits -- so an explicit
 // `--mode bypassPermissions` was silently downgraded.)
@@ -639,21 +643,37 @@ func ExecuteTurnWithAccount(ctx context.Context, workingDir, task, mode, model, 
 }
 
 // executeMode resolves a stored mode to the permission mode used for
-// EXECUTION: plan / "" / default -> acceptEdits (the safe write default); any
-// other mode is forwarded verbatim (the user's explicit choice, still floored
-// by the denylist). "default" is included because it prompts a human before
-// each edit and a headless execute turn has none: claude denies every write
-// and the run "succeeds" with no changes. The owner's default_mode preference
-// is "default" (chat), and enqueue stores that preference, so without this the
-// approve/runner path silently cannot edit (seed run 1793828387-1dc7c776376b).
-// The denylist floor applies identically in acceptEdits.
+// EXECUTION by the unattended runner (--auto-execute): plan / "" ->
+// acceptEdits (the safe write default); any other mode, including "default",
+// is forwarded verbatim (the user's explicit choice, still floored by the
+// denylist). "default" prompts before each edit, so a headless turn in it
+// cannot write; the runner keeps that meaning on purpose, since it is the only
+// execute path with no per-run human. See ApprovedExecuteMode.
 func executeMode(mode string) string {
 	mode = strings.TrimSpace(mode)
-	if mode == "" || mode == "plan" || mode == "default" {
+	if mode == "" || mode == "plan" {
 		return "acceptEdits"
 	}
 	return mode
 }
+
+// ApprovedExecuteMode is executeMode for a run a human just approved
+// (`approve --run`, which the launch card goes through): "default" also
+// becomes acceptEdits. A headless turn has nobody to answer "default"'s
+// per-edit prompt, so claude denies every write and the run ends "made no
+// changes" (seed run 1793828387-1dc7c776376b, where the stored "default" came
+// from the owner's default_mode preference). The human's approval is the gate,
+// and the same denylist floor applies in acceptEdits.
+func ApprovedExecuteMode(mode string) string {
+	if strings.TrimSpace(mode) == "default" {
+		return "acceptEdits"
+	}
+	return executeMode(mode)
+}
+
+// ModeCanEditHeadless reports whether a headless execute turn in the mode the
+// runner would use can write without a human answering prompts.
+func ModeCanEditHeadless(mode string) bool { return executeMode(mode) != "default" }
 
 // runClaude drives the `claude` CLI headlessly. Session persistence is
 // intentionally left on (no --no-session-persistence) so the agent's

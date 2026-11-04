@@ -167,7 +167,7 @@ func claudeBounds(in LimitInput, mk func(w, e, c Limit) []Limit) []Limit {
 	commandsNote := "claude runs in bypassPermissions, which skips its permission prompts; the deny list is best-effort by name"
 	if in.Via == ViaEnqueue {
 		commandsValue = "file edits auto-accepted; other tools depend on your Claude settings"
-		commandsNote = "an approved run executes in acceptEdits, not bypassPermissions: edits are accepted, and whether other tools run depends on the allow rules in your Claude settings. If the agent ESCALATEs, the worker resume runs in bypassPermissions (roleWorkerTurn), which skips prompts for that turn. The deny list is best-effort by name"
+		commandsNote = "an approved run executes in acceptEdits, not bypassPermissions: edits are accepted, and whether other tools run depends on the allow rules in your Claude settings. If the agent ESCALATEs, the worker resume runs in bypassPermissions (roleWorkerTurn), which skips prompts for that turn. Only a human-approved run does this: runner --auto-execute passes a stored default mode through unchanged, and a headless turn in default cannot edit. The deny list is best-effort by name"
 	}
 	commands := Limit{Value: commandsValue, EnforcedBy: DenyList, Note: commandsNote + addedTail}
 	if in.Sandbox {

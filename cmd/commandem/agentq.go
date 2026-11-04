@@ -259,7 +259,9 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 				return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir,
 					active.Model, r.Effort, task, resume, active.Account, active.accountHome)
 			}
-			return agents.ExecuteTurnWithAccount(ctx, runDir, task, r.Mode, active.Model,
+			// A human approved this run: "default" cannot edit headlessly, so
+			// it executes as acceptEdits (agents.ApprovedExecuteMode).
+			return agents.ExecuteTurnWithAccount(ctx, runDir, task, agents.ApprovedExecuteMode(r.Mode), active.Model,
 				r.Effort, resolveMemLimit(cfg), active.Account, active.accountHome)
 		}
 	}

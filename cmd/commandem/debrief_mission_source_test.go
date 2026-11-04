@@ -70,3 +70,47 @@ func TestDebriefUnreadableManifestIsUnknownNotMissing(t *testing.T) {
 		t.Fatalf("unreadable manifest note = %q, want a could-not-be-resolved answer", d.Mission.Note)
 	}
 }
+
+// A shared roadmap base that cannot be read (source project unregistered, or
+// its manifest unreadable) leaves the Mission unknown, never "no longer exists".
+func TestDebriefSharedBaseReadFailureIsUnknown(t *testing.T) {
+	dir := debriefMissionFixture(t, "dbf-mission-3")
+	good := &registry.ProjectConfig{Name: "role-fixture", WorkingDir: dir}
+	badDir := t.TempDir() // no commandem.toml
+	cases := map[string]struct {
+		byName func(string) *registry.ProjectConfig
+		source func(string) (string, bool, error)
+		found  bool
+	}{
+		"no sharing": {func(string) *registry.ProjectConfig { return good },
+			func(string) (string, bool, error) { return "", false, nil }, true},
+		"source not registered": {func(n string) *registry.ProjectConfig {
+			if n == "role-fixture" {
+				return good
+			}
+			return nil
+		}, func(string) (string, bool, error) { return "base", true, nil }, false},
+		"source manifest unreadable": {func(n string) *registry.ProjectConfig {
+			if n == "role-fixture" {
+				return good
+			}
+			return &registry.ProjectConfig{Name: n, WorkingDir: badDir}
+		}, func(string) (string, bool, error) { return "base", true, nil }, false},
+		"source lookup errors": {func(string) *registry.ProjectConfig { return good },
+			func(string) (string, bool, error) { return "", false, os.ErrPermission }, false},
+	}
+	for name, c := range cases {
+		ms, found := loadDebriefMissions(c.byName, "role-fixture", c.source)
+		if found != c.found {
+			t.Errorf("%s: found = %v, want %v", name, found, c.found)
+		}
+		if found && len(ms) != 1 {
+			t.Errorf("%s: missions = %d, want 1", name, len(ms))
+		}
+	}
+	in := debrief.Inputs{Now: time.Now(), Run: &agents.AgentRun{RunID: "x", Project: "role-fixture", Phase: agents.Done, MissionRef: "role-fixture@m-162d66e4"}}
+	d := debrief.Build(in) // MissionsFound false, as after a failed read
+	if strings.Contains(d.Mission.Note, "no longer exists") {
+		t.Fatalf("failed read claimed removal: %q", d.Mission.Note)
+	}
+}
