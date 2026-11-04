@@ -60,6 +60,14 @@ func PlanAgentTurnWithAccount(ctx context.Context, agent TurnAgent, project, wor
 }
 
 func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, mode, account, agentHome string) (result, sessionID string, costUSD float64, err error) {
+	// Charge the run's cap, if it has one. Non-Claude agents often report no
+	// cost; Settle counts that as unreported, and the cap then cannot trip.
+	if rb := RunBudgetFrom(ctx); rb != nil {
+		if _, rerr := rb.Reserve(); rerr != nil {
+			return "", "", 0, rerr
+		}
+		defer func() { err = rb.Settle(costUSD, err) }()
+	}
 	opts := ChatOpts{
 		Project:       project,
 		WorkingDir:    workingDir,
