@@ -1272,14 +1272,22 @@ func subcommands() []*cobra.Command {
 				fs.String("against", "", "Design-verify mode: <image|url> is the implementation; compare it against this design/mockup image and report the gaps (the verify leg of the design->code pipeline).")
 				fs.Int("width", 1280, "When <image|url> is a URL: the capture viewport width in px.")
 			}, cmdAnalyze),
-		leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
+		withLong(leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Watch the screenshot dir; notify on each new screenshot.")
 				fs.Bool("analyze", false, "With --watch, auto-analyze each new screenshot (spends quota).")
 				fs.String("model", "", "Claude model for --analyze (default: claude's own).")
 				fs.String("interval", "3s", "Poll cadence for --watch (floor 1s).")
-			}, cmdScreenshots),
+			}, cmdScreenshots), "List recent screenshots, or --watch for new ones to analyze.\n\n"+
+			"Two detectors run together: the configured save folder (location-screenshot, then location,\n"+
+			"then ~/Desktop; the fast path) and Spotlight (kMDItemIsScreenCapture), which also finds captures\n"+
+			"saved in other folders or renamed. Whichever sees a file first announces it; each file once.\n"+
+			"Choose with `prefs screenshot_sources folder+spotlight|folder|spotlight`.\n\n"+
+			"Only captures saved as files can be seen. Clipboard captures and destinations such as Mail,\n"+
+			"Messages or Preview leave no file (the output says so when target-screenshot is not file).\n"+
+			"With the floating thumbnail on, macOS writes the file only after the thumbnail goes away.\n"+
+			"Details and measured latency: docs/screenshot-detection.md"),
 		leafCobra("gitguard [<pattern>]", "Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "2s", "Poll cadence (floor 1s).")

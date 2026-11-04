@@ -7,32 +7,23 @@ package screenshot
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 )
 
-// Location returns the directory macOS saves screenshots to. It reads
-// `defaults read com.apple.screencapture location` (the user-configured
-// dir), expands a leading ~, and falls back to ~/Desktop (the macOS
-// default) when the pref is unset or unreadable.
+// Location returns the directory macOS saves screenshots to (see
+// ReadSettings for the key precedence).
 func Location() string {
-	out, err := exec.Command("defaults", "read", "com.apple.screencapture", "location").Output()
-	loc := strings.TrimSpace(string(out))
-	if err != nil || loc == "" {
-		return defaultDir("Desktop")
-	}
-	return expandTilde(loc)
+	return ReadSettings(DefaultRunner).Dir
 }
 
 // NamePrefix returns the configured screenshot filename prefix
 // (`defaults read com.apple.screencapture name`), defaulting to
 // "Screenshot" (the macOS default).
 func NamePrefix() string {
-	out, err := exec.Command("defaults", "read", "com.apple.screencapture", "name").Output()
-	name := strings.TrimSpace(string(out))
-	if err != nil || name == "" {
+	name := readDefault(DefaultRunner, "name")
+	if name == "" {
 		return "Screenshot"
 	}
 	return name
@@ -55,8 +46,11 @@ func IsScreenshot(name, prefix string) bool {
 
 // Shot is one screenshot file with its modification time.
 type Shot struct {
-	Path    string
-	ModTime int64 // unix seconds
+	Path    string `json:"Path"`
+	ModTime int64  `json:"ModTime"` // unix seconds
+	// Source says which detector saw it: "folder", "spotlight" or
+	// "folder+spotlight". Additive; absent from older output.
+	Source string `json:"source,omitempty"`
 }
 
 // Recent returns up to n most-recently-modified screenshot files in dir,

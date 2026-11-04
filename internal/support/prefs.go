@@ -342,6 +342,12 @@ type Preferences struct {
 	// CLAUDE.md's "How commandem recall scope works".
 	RecallScope string `json:"recall_scope,omitempty" toml:"recall_scope,omitempty"`
 
+	// ScreenshotSources selects which detectors `commandem screenshots`
+	// uses: "folder+spotlight" (default), "folder", or "spotlight". An
+	// unknown value degrades to the default at read time. See
+	// docs/screenshot-detection.md.
+	ScreenshotSources string `json:"screenshot_sources,omitempty" toml:"screenshot_sources,omitempty"`
+
 	// AttentionExcludeTags is the fleet-wide list of project tags excluded
 	// from the attention bucket (owner, 2026-10-20: "exclude research-fixture
 	// projects from attention too" -- p1-demo carries the `research-fixture`
@@ -644,6 +650,19 @@ func RecallScopeOrDefault(raw string) string {
 	return v
 }
 
+// ScreenshotSourcesDefault is the union of both detectors.
+const ScreenshotSourcesDefault = "folder+spotlight"
+
+// ScreenshotSourcesOrDefault resolves screenshot_sources; blank or an
+// unknown (hand-edited) value degrades to the default rather than failing.
+func ScreenshotSourcesOrDefault(raw string) string {
+	switch v := strings.ToLower(strings.TrimSpace(raw)); v {
+	case "folder", "spotlight", "folder+spotlight":
+		return v
+	}
+	return ScreenshotSourcesDefault
+}
+
 // validatePreferences rejects a Preferences value whose fields don't meet
 // their documented contract (a bad duration, an out-of-range int, a
 // multi-line display name that would corrupt a TOML line edit, ...).
@@ -740,6 +759,9 @@ func validatePreferences(p Preferences) error {
 	}
 	if !ValidRecallScopeValue(p.RecallScope) {
 		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", \"project+general\", \"theater\", or \"theater:<name>\")", p.RecallScope)
+	}
+	if v := strings.ToLower(strings.TrimSpace(p.ScreenshotSources)); v != "" && ScreenshotSourcesOrDefault(v) != v {
+		return fmt.Errorf("invalid screenshot_sources %q (want \"folder+spotlight\", \"folder\", or \"spotlight\")", p.ScreenshotSources)
 	}
 	for _, t := range p.AttentionExcludeTags {
 		if strings.TrimSpace(t) == "" {
@@ -886,6 +908,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("directive_sync", p.DirectiveSync, cur.DirectiveSync)
 	setStr("interrupts", p.Interrupts, cur.Interrupts)
 	setStr("recall_scope", p.RecallScope, cur.RecallScope)
+	setStr("screenshot_sources", p.ScreenshotSources, cur.ScreenshotSources)
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)

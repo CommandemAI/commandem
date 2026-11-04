@@ -13,14 +13,17 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/screenshot"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// cmdScreenshots lists recent screenshots from the macOS screenshot save
-// location, or (--watch) detects new ones as they're taken. Detection is
-// OPT-IN by default: a new screenshot triggers a notification + the ready
-// `commandem analyze` command, and nothing hits claude unless you run it (or
-// pass --analyze to auto-analyze each new shot). The save dir is resolved
-// from `com.apple.screencapture location` (default ~/Desktop).
+// cmdScreenshots lists recent screenshots, or (--watch) detects new ones as
+// they're taken. Two detectors run side by side: the configured save folder
+// (fast path, polled) and Spotlight (kMDItemIsScreenCapture via mdfind, which
+// finds captures in any folder under any name). Whichever sees a path first
+// announces it; the other stays silent. Detection is OPT-IN by default: a new
+// screenshot triggers a notification + the ready `commandem analyze` command,
+// and nothing hits claude unless you run it (or pass --analyze).
+// See docs/screenshot-detection.md.
 func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	watch, _ := cmd.Flags().GetBool("watch")
@@ -32,74 +35,170 @@ func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 		interval = 3 * time.Second
 	}
 
-	dir := screenshot.Location()
+	run := screenshot.DefaultRunner
+	settings := screenshot.ReadSettings(run)
+	mode := screenshotMode()
 
 	if !watch {
-		shots := screenshot.Recent(dir, 10)
-		if jsonOut {
-			return emitJSON(map[string]any{"location": dir, "screenshots": shots})
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		var lists [][]screenshot.Shot
+		if screenshot.UseFolder(mode) {
+			lists = append(lists, screenshot.Tag(screenshot.Recent(settings.Dir, 50), screenshot.SourceFolder))
 		}
-		fmt.Printf("Screenshots in %s\n", dir)
+		spotErr := ""
+		spotOK := false
+		if screenshot.UseSpotlight(mode) {
+			if sp, err := screenshot.SpotlightSince(ctx, run, time.Time{}); err != nil {
+				spotErr = err.Error()
+			} else {
+				spotOK = true
+				lists = append(lists, sp)
+			}
+		}
+		shots := screenshot.Merge(lists...)
+		if len(shots) > 10 {
+			shots = shots[:10]
+		}
+		if shots == nil {
+			shots = []screenshot.Shot{}
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{
+				"location":    settings.Dir,
+				"screenshots": shots,
+				"sources": map[string]any{
+					"mode":                mode,
+					"location_key":        settings.Key,
+					"target":              settings.Target,
+					"target_is_file":      settings.TargetIsFile,
+					"warning":             settings.Warning,
+					"spotlight_available": spotOK,
+					"spotlight_error":     spotErr,
+				},
+			})
+		}
+		fmt.Printf("Screenshots (folder %s, source: %s)\n", settings.Dir, mode)
+		if settings.Warning != "" {
+			fmt.Printf("  note: %s\n", settings.Warning)
+		}
+		if spotErr != "" {
+			fmt.Printf("  note: Spotlight not used (%s); showing the folder only\n", spotErr)
+		}
 		if len(shots) == 0 {
 			fmt.Println("  (none found)")
 			return 0
 		}
 		for _, s := range shots {
-			fmt.Printf("  %s   %s\n",
+			fmt.Printf("  %s   %s   [%s]\n",
 				time.Unix(s.ModTime, 0).Format("Mon 01-02 3:04 PM"),
-				filepath.Base(s.Path))
+				filepath.Base(s.Path), s.Source)
 		}
 		fmt.Println("\n  Analyze one with: commandem analyze \"<path>\"")
 		return 0
 	}
 
-	// Watch: poll the dir, react to screenshots newer than startup.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	// Seed "last seen" from the newest existing shot so we only react to
-	// screenshots taken AFTER the watcher starts (no backlog dump).
-	var lastSeen int64
-	if recent := screenshot.Recent(dir, 1); len(recent) > 0 {
-		lastSeen = recent[0].ModTime
+	start := time.Now()
+	an := screenshot.NewAnnouncer(start)
+	announce := func(shots []screenshot.Shot) {
+		for _, s := range an.Observe(shots) {
+			onNewScreenshot(ctx, s.Path, autoAnalyze, model)
+		}
 	}
-	mode := "notify-only"
+
+	say := "notify-only"
 	if autoAnalyze {
-		mode = "auto-analyze"
+		say = "auto-analyze"
 	}
-	fmt.Printf("commandem: watching %s for new screenshots (%s, every %s). Ctrl-C to stop.\n",
-		dir, mode, interval)
+	fmt.Printf("commandem: watching %s for new screenshots (%s, source: %s, every %s). Ctrl-C to stop.\n",
+		settings.Dir, say, mode, interval)
+	if settings.Warning != "" {
+		fmt.Printf("commandem: note: %s\n", settings.Warning)
+	}
+
+	// Spotlight runs in its own goroutine so a slow mdfind can never delay the
+	// folder path. exec.CommandContext kills the child when ctx is cancelled.
+	spot := make(chan []screenshot.Shot, 1)
+	if screenshot.UseSpotlight(mode) {
+		go func() {
+			t := time.NewTicker(spotlightPollInterval(interval))
+			defer t.Stop()
+			warned := false
+			for {
+				qctx, qcancel := context.WithTimeout(ctx, 6*time.Second)
+				sp, err := screenshot.SpotlightSince(qctx, run, start.Add(-2*time.Second))
+				qcancel()
+				if err != nil && !warned && ctx.Err() == nil {
+					warned = true
+					fmt.Fprintln(os.Stderr, "commandem: Spotlight unavailable; watching the folder only.")
+				}
+				if err == nil {
+					select {
+					case spot <- sp:
+					case <-ctx.Done():
+						return
+					}
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		}()
+	}
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	settingsTick := time.NewTicker(15 * time.Second)
+	defer settingsTick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			fmt.Println("\ncommandem: stopped watching.")
 			return 0
 		case <-ticker.C:
-			for _, s := range newestFirstAfter(screenshot.Recent(dir, 5), lastSeen) {
-				lastSeen = max64(lastSeen, s.ModTime)
-				onNewScreenshot(ctx, s.Path, autoAnalyze, model)
+			if screenshot.UseFolder(mode) {
+				announce(screenshot.Recent(settings.Dir, 20))
+			}
+		case sp := <-spot:
+			announce(sp)
+		case <-settingsTick.C:
+			// Cheap re-read: a change via the Cmd-Shift-5 Options menu
+			// applies without restarting the watcher.
+			if ns := screenshot.ReadSettings(run); ns.Dir != settings.Dir || ns.Warning != settings.Warning {
+				if ns.Dir != settings.Dir {
+					fmt.Printf("commandem: screenshot folder is now %s\n", ns.Dir)
+				}
+				if ns.Warning != "" && ns.Warning != settings.Warning {
+					fmt.Printf("commandem: note: %s\n", ns.Warning)
+				}
+				settings = ns
 			}
 		}
 	}
 }
 
-// newestFirstAfter returns the shots strictly newer than `after`, oldest
-// first (so multiple new shots are processed in capture order).
-func newestFirstAfter(shots []screenshot.Shot, after int64) []screenshot.Shot {
-	var out []screenshot.Shot
-	for _, s := range shots {
-		if s.ModTime > after {
-			out = append(out, s)
-		}
+// screenshotMode resolves the screenshot_sources preference; an unreadable
+// or invalid value degrades to the default.
+func screenshotMode() string {
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		return support.ScreenshotSourcesDefault
 	}
-	// Recent() is newest-first; reverse to oldest-first.
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
+	return support.ScreenshotSourcesOrDefault(prefs.ScreenshotSources)
+}
+
+// spotlightPollInterval is slower than the folder poll: Spotlight is the
+// backstop, and each query is a process spawn.
+func spotlightPollInterval(folder time.Duration) time.Duration {
+	if folder < 5*time.Second {
+		return 5 * time.Second
 	}
-	return out
+	return folder
 }
 
 // onNewScreenshot is the opt-in affordance: always notify + print the
@@ -117,11 +216,4 @@ func onNewScreenshot(ctx context.Context, path string, auto bool, model string) 
 	if code := cmdAnalyzeRun(ctx, path, model); code != 0 {
 		fmt.Fprintln(os.Stderr, "  (analyze failed)")
 	}
-}
-
-func max64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
 }
