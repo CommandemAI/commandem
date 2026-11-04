@@ -52,43 +52,105 @@ struct NextWaitingItem: Decodable, Equatable {
 
 struct NextWaitingReport: Decodable {
     let items: [NextWaitingItem]
+    /// Go's own line for the first item or, when the list is empty, the plain
+    /// statement ("Nothing is waiting on you." or what could not be checked).
+    var line: String? = nil
+    var sources: [String: Source] = [:]
+
+    struct Source: Decodable, Equatable {
+        let status: String
+        var count: Int = 0
+        var error: String? = nil
+    }
+
+    /// Names of sources Go could not read, sorted. A list that is empty while
+    /// this is non-empty is "unknown", never "nothing is waiting".
+    var failedSources: [String] {
+        sources.filter { $0.value.status == "error" }.map(\.key).sorted()
+    }
+
+    enum CodingKeys: String, CodingKey { case items, line, sources }
+
+    init(items: [NextWaitingItem], line: String? = nil, sources: [String: Source] = [:]) {
+        self.items = items; self.line = line; self.sources = sources
+    }
+
+    init(from decoder: Decoder) throws {
+        let v = try decoder.container(keyedBy: CodingKeys.self)
+        items = try v.decodeIfPresent([NextWaitingItem].self, forKey: .items) ?? []
+        line = try v.decodeIfPresent(String.self, forKey: .line)
+        sources = try v.decodeIfPresent([String: Source].self, forKey: .sources) ?? [:]
+    }
 }
 
-/// Where a walked item opens. Mirrors what the item's own primary surface does
-/// (InboxFocusedActions), minus anything that acts.
+/// Where a walked item opens, as exactly as an existing seam allows.
+///
+/// EXACT (an existing focus seam): approvals (the notification route, which
+/// rechecks the approval is still pending), a PR (the Reviews sheet's
+/// initialReviewID), a finished run (finishedRunRoute), a stalled session
+/// (the project's Chat tab) and failing checks (the project's Checks tab).
+/// NOT EXACT: plans, blocked asks, conflicts, reminders and remote rows open
+/// the Needs You Review tab, which has no select-by-id, so the toast says so.
 enum NextWaitingDestination: Equatable {
-    case approvals                 // Needs You, Approvals tab
-    case review                    // Needs You, Review tab (plans, blocked, conflicts, reminders, remote)
-    case finishedRun(String)       // a finished/failed run: the alerts lane's seam, NotificationDestination.finishedRunRoute
-    case reviews                   // a PR waiting for review: the Reviews sheet
-    case projectChat(String)       // the project's Chat tab (stalled session)
-    case project(String)           // the project, tab unchanged (failing checks)
+    case approval(ref: String, project: String)
+    case reviewTab                     // Needs You, Review tab (no row selection exists)
+    case finishedRun(String)           // the alerts lane's seam, NotificationDestination.finishedRunRoute
+    case pullRequest(project: String, number: String)
+    case pullRequests                  // the fleet-wide "N pull requests" row
+    case stalled(String)               // the project's Chat tab
+    case checks(String)                // the project's Checks tab
+
+    /// The project this destination needs to exist in the window, if any.
+    var project: String? {
+        switch self {
+        case .stalled(let p), .checks(let p): return p
+        default: return nil
+        }
+    }
+
+    /// Toast wording for a destination that opens a list, not the item.
+    var toastSuffix: String {
+        self == .reviewTab ? " (opened the Review tab; select the item there)" : ""
+    }
 
     static func `for`(_ item: NextWaitingItem) -> NextWaitingDestination {
-        if let node = item.node, !node.isEmpty { return .review } // not a local project
+        if let node = item.node, !node.isEmpty { return .reviewTab } // not a local project
         switch item.kind {
-        case "approval": return .approvals
+        case "approval": return .approval(ref: item.ref ?? "", project: item.project)
         case "run":
             // A run with no id has no report to open; fall back to the Review tab.
-            return (item.ref ?? "").isEmpty ? .review : .finishedRun(item.ref ?? "")
-        case "review": return .reviews
-        case "stalled": return .projectChat(item.project)
-        case "check": return item.project.isEmpty ? .review : .project(item.project)
-        default: return .review // plan, blocked, conflict, reminder, anything new
+            return (item.ref ?? "").isEmpty ? .reviewTab : .finishedRun(item.ref ?? "")
+        case "review":
+            guard !item.project.isEmpty, let n = item.ref, !n.isEmpty else { return .pullRequests }
+            return .pullRequest(project: item.project, number: n)
+        case "stalled": return item.project.isEmpty ? .reviewTab : .stalled(item.project)
+        case "check": return item.project.isEmpty ? .reviewTab : .checks(item.project)
+        default: return .reviewTab // plan, blocked, conflict, reminder, anything new
         }
     }
 }
 
 enum NextWaitingWalker {
-    /// The item after `afterID`, wrapping last -> first. An empty or vanished
-    /// `afterID` starts at the first item. `index` is 1-based. Nil when empty.
-    /// Mirrors internal/nextitem.After.
-    static func advance(_ items: [NextWaitingItem], after afterID: String?)
+    /// The item after `afterID`, wrapping last -> first. `index` is 1-based.
+    /// Nil when empty. With no cursor, the first item. When the cursor's item
+    /// is gone (resolved since the last look), the walk goes to what took its
+    /// place: the first item that followed it in `previous` and still exists,
+    /// wrapping, else the first. (Go's `--after` restarts at the first item
+    /// for a vanished id; the app keeps the position instead.)
+    static func advance(_ items: [NextWaitingItem], after afterID: String?,
+                        previous: [NextWaitingItem] = [])
         -> (item: NextWaitingItem, index: Int, total: Int)? {
         guard !items.isEmpty else { return nil }
         var pos = 0
-        if let afterID, let i = items.firstIndex(where: { $0.id == afterID }) {
-            pos = (i + 1) % items.count
+        if let afterID {
+            if let i = items.firstIndex(where: { $0.id == afterID }) {
+                pos = (i + 1) % items.count
+            } else if let old = previous.firstIndex(where: { $0.id == afterID }) {
+                for k in 1...max(previous.count, 1) {
+                    let cand = previous[(old + k) % previous.count]
+                    if let j = items.firstIndex(where: { $0.id == cand.id }) { pos = j; break }
+                }
+            }
         }
         return (items[pos], pos + 1, items.count)
     }
@@ -97,6 +159,7 @@ enum NextWaitingWalker {
     /// two-line clamp to it and leave every other flash untouched.
     static func isWalkerLine(_ s: String) -> Bool {
         s == "Nothing is waiting on you."
+            || s.hasPrefix("Nothing found, but couldn't check")
             || s.range(of: #"^\d+ of \d+: "#, options: .regularExpression) != nil
     }
 
@@ -106,111 +169,115 @@ enum NextWaitingWalker {
         let why = reason.trimmingCharacters(in: .whitespaces)
         return "\(index) of \(total): \(why.isEmpty ? "reason unknown" : why)"
     }
-}
 
-/// What a keypress does given what is cached. Pure so it is testable; the
-/// controller never blocks on `.fetchThenAdvance`, it awaits off the key path.
-enum NextWaitingPolicy {
-    enum Plan: Equatable { case useCache, useCacheAndRefresh, fetchThenAdvance }
-    static let freshFor: TimeInterval = 20
-    /// Past this a cached list is too old to walk (hours-old reasons): wait
-    /// for a fetch instead.
-    static let tooOld: TimeInterval = 180
-
-    static func plan(hasCache: Bool, cacheAge: TimeInterval?) -> Plan {
-        guard hasCache, let cacheAge else { return .fetchThenAdvance }
-        if cacheAge > tooOld { return .fetchThenAdvance }
-        return cacheAge <= freshFor ? .useCache : .useCacheAndRefresh
+    /// Mirrors internal/nextitem.LineFor: names sources that could not be read.
+    static func lineFor(index: Int, total: Int, reason: String, failed: [String]) -> String {
+        guard !failed.isEmpty else { return line(index: index, total: total, reason: reason) }
+        let list = failed.joined(separator: ", ")
+        if total == 0 { return "Nothing found, but couldn't check: \(list)." }
+        return line(index: index, total: total, reason: reason) + " (couldn't check: \(list))"
     }
 }
 
-/// Holds the cached list and the cursor. One bounded fetch per stale press; no
-/// timer, no polling.
+enum NextWaitingPolicy {
+    /// A press always asks Go. If the answer takes longer than this, the toast
+    /// says it is checking (a cold snapshot can take 3-5 s) instead of nothing.
+    static let slowAfterNanos: UInt64 = 400_000_000
+}
+
+/// Holds the previous list and the cursor. A press ALWAYS refetches, so a row
+/// you just resolved is never walked to; the previous list only remembers where
+/// the cursor was. One bounded fetch per press, no timer, no polling.
 @MainActor
 final class NextWaitingController {
     static let shared = NextWaitingController()
 
-    private var items: [NextWaitingItem] = []
-    private var fetchedAt: Date?
+    private var previous: [NextWaitingItem] = []
     private var cursor: String?
     private var inFlight: Task<Void, Never>?
-    private var advanceWhenLoaded = false
+    var slowAfterNanos: UInt64 = NextWaitingPolicy.slowAfterNanos
 
     /// Injected for tests and the snapshot; defaults to the real CLI.
-    var fetcher: (String?) async -> [NextWaitingItem]? = { path in
+    var fetcher: (String?) async -> NextWaitingReport? = { path in
         let r = await CommandemExec.capture(commandemPath: path, ["inbox", "--next", "--json", "--no-prs"], timeout: 20)
         guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
-        return decodeJSON(NextWaitingReport.self, from: data, context: "inbox --next")?.items
+        return decodeJSON(NextWaitingReport.self, from: data, context: "inbox --next")
     }
-    var now: () -> Date = Date.init
 
     func press(model: CommandemModel) {
-        let age = fetchedAt.map { now().timeIntervalSince($0) }
-        switch NextWaitingPolicy.plan(hasCache: fetchedAt != nil, cacheAge: age) {
-        case .useCache:
-            step(model: model)
-        case .useCacheAndRefresh:
-            step(model: model)
-            refresh(model: model)
-        case .fetchThenAdvance:
-            model.flash("Looking for what's waiting on you...")
-            advanceWhenLoaded = true
-            refresh(model: model)
+        guard inFlight == nil else { return } // one fetch at a time; the press in flight will answer
+        let slow = Task { [weak model, slowAfterNanos] in
+            try? await Task.sleep(nanoseconds: slowAfterNanos)
+            if !Task.isCancelled { model?.flash("Checking what's waiting on you...") }
         }
-    }
-
-    private func refresh(model: CommandemModel) {
-        guard inFlight == nil else { return }
         inFlight = Task { [weak self, weak model] in
             guard let self else { return }
-            let path = model?.commandemPath
-            let fetched = await self.fetcher(path)
+            let report = await self.fetcher(model?.commandemPath)
+            slow.cancel()
             self.inFlight = nil
-            if let fetched {
-                self.items = fetched
-                self.fetchedAt = self.now()
+            guard let model else { return }
+            guard let report else {
+                model.flash("Couldn't read what's waiting on you. Try again.")
+                return
             }
-            if self.advanceWhenLoaded, let model {
-                self.advanceWhenLoaded = false
-                if fetched == nil {
-                    model.flash("Couldn't read what's waiting on you. Try again.")
-                } else {
-                    self.step(model: model)
-                }
-            }
+            self.step(report, model: model)
         }
     }
 
-    private func step(model: CommandemModel) {
-        guard let next = NextWaitingWalker.advance(items, after: cursor) else {
+    private func step(_ report: NextWaitingReport, model: CommandemModel) {
+        let failed = report.failedSources
+        guard let next = NextWaitingWalker.advance(report.items, after: cursor, previous: previous) else {
             cursor = nil
-            model.flash(NextWaitingWalker.line(index: 0, total: 0, reason: ""))
+            previous = []
+            // Go's own words for an empty list: nothing waiting, or what could not be checked.
+            model.flash(report.line ?? NextWaitingWalker.lineFor(index: 0, total: 0, reason: "", failed: failed))
             return
         }
+        previous = report.items
         cursor = next.item.id
-        model.flash(NextWaitingWalker.line(index: next.index, total: next.total, reason: next.item.reason))
-        open(NextWaitingDestination.for(next.item), model: model)
+        let dest = NextWaitingDestination.for(next.item)
+        // A project-bound destination for a project the window does not list
+        // (unregistered, or a hidden lane) says so and touches no view state.
+        if let p = dest.project, !model.projects.contains(where: { $0.name == p }) {
+            model.flash("That project is no longer registered.")
+            return
+        }
+        model.flash(NextWaitingWalker.lineFor(index: next.index, total: next.total,
+                                              reason: next.item.reason, failed: failed) + dest.toastSuffix)
+        open(dest, model: model)
     }
 
     private func open(_ dest: NextWaitingDestination, model: CommandemModel) {
-        // Deferred a turn: press() runs inside the window's own
+        // Deferred a turn: press() can run inside the window's own
         // pendingWindowCommand handler, and a second command set in the same
         // synchronous pass could be coalesced away.
         Task { @MainActor in self.openNow(dest, model: model) }
     }
 
+    private func setTab(_ tab: ProjectDetailView.Tab, project: String) {
+        let vs = ChatRegistry.shared.viewState(for: project)
+        if vs.tab != tab { vs.tab = tab } // no write when already there
+    }
+
     private func openNow(_ dest: NextWaitingDestination, model: CommandemModel) {
         switch dest {
-        case .approvals: model.pendingWindowCommand = "approvals"
-        case .review: model.pendingWindowCommand = "inbox"
-        case .project(let p): model.pendingWindowCommand = "nextWaitingProject:\(p)"
+        case .approval(let ref, let project):
+            // The notification-click route: rechecks the approval is still pending.
+            NotificationCenter.default.post(name: .commandemOpenApproval, object: nil,
+                                            userInfo: ["reference": ref, "project": project])
+        case .reviewTab: model.pendingWindowCommand = "inbox"
+        case .pullRequest(let project, let number):
+            model.pendingWindowCommand = "reviewsFocus:\(project)#\(number)"
+        case .pullRequests: model.pendingWindowCommand = "reviews"
         case .finishedRun(let runID):
             // The single seam the notification click uses, so a walked run and
             // a clicked alert open the same place.
             NotificationRouteApplier.apply(NotificationDestination.finishedRunRoute(runID: runID), model: model)
-        case .reviews: model.pendingWindowCommand = "reviews"
-        case .projectChat(let p):
-            ChatRegistry.shared.viewState(for: p).tab = .chat
+        case .stalled(let p):
+            setTab(.chat, project: p)
+            model.pendingWindowCommand = "nextWaitingProject:\(p)"
+        case .checks(let p):
+            setTab(.activity, project: p) // the Checks tab
             model.pendingWindowCommand = "nextWaitingProject:\(p)"
         }
     }
