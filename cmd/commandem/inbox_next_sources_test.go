@@ -125,3 +125,28 @@ func TestAfterFoundReportsAVanishedCursor(t *testing.T) {
 		t.Error("after_found wrong")
 	}
 }
+
+// A finished run on a project the snapshot does not list (a hidden workbench
+// lane) cannot be opened as a project, so the walk skips it; an approval for
+// the same lane is a decision and stays. With the snapshot unreadable nothing
+// is skipped on a guess.
+func TestHiddenLaneRunRowsAreSkippedButDecisionsStay(t *testing.T) {
+	raw := []inboxItem{
+		{Kind: "run", Urgency: 45, Project: "Lane-1", Ref: "r1", Title: "t"},
+		{Kind: "run", Urgency: 45, Project: "Visible", Ref: "r2", Title: "t"},
+		{Kind: "approval", Urgency: 100, Project: "Lane-1", Ref: "ap", Title: "Bash"},
+	}
+	snap := &snapshot.Snapshot{Projects: []project.Project{{Name: "Visible"}}}
+	res := gatherWaiting(context.Background(), fakeSources(raw, nil, snap, nil, nil), time.Now(), true)
+	got := []string{}
+	for _, it := range res.Items {
+		got = append(got, it.ID)
+	}
+	if len(got) != 2 || got[0] != "approval:Lane-1:ap" || got[1] != "run:Visible:r2" {
+		t.Errorf("rows = %v", got)
+	}
+	res = gatherWaiting(context.Background(), fakeSources(raw, nil, nil, errors.New("down"), nil), time.Now(), true)
+	if len(res.Items) != 3 {
+		t.Errorf("an unreadable snapshot must not hide rows, got %d", len(res.Items))
+	}
+}
