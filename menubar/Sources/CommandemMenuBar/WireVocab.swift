@@ -340,3 +340,24 @@ enum MissionVerifySourceVocab: String, CaseIterable {
     case projectTests = "project_tests"
     case none
 }
+
+/// Mirrors contract/vocab.json `launch_enforced_by` (internal/launch).
+enum LaunchEnforcedByVocab: String, CaseIterable {
+    case kernelSandbox = "kernel_sandbox"
+    case agentSandbox = "agent_sandbox"
+    case denyList = "deny_list"
+    case runCap = "run_cap"
+    case none
+    case unknown
+}
+
+/// Mirrors `launch_done_states`.
+enum LaunchDoneStateVocab: String, CaseIterable {
+    case gate
+    case noGate = "no_gate"
+}
+
+/// Mirrors `launch_history_states`.
+enum LaunchHistoryStateVocab: String, CaseIterable {
+    case known, none, unknown
+}

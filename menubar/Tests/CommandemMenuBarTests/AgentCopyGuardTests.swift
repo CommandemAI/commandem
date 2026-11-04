@@ -86,6 +86,10 @@ final class AgentCopyGuardTests: XCTestCase {
         ("UsageWebView.swift", "Clears the embedded claude.ai session"), // That website's authentication session.
         ("UsageWebView.swift", "Live, authenticated claude.ai page rendered in-app."), // That website's authentication disclosure.
         ("WorkModes.swift", "claude/"), // Built-in Mission role bindings use provider/model routing IDs, never display copy.
+        ("MissionLaunchFixtures.swift", "\"agent\": \"claude\", \"model\": \"sonnet\", \"effort\": \"medium\""), // Launch-card contract fixture: wire JSON for `commandem launch --json` `who`, decoded by MissionLaunchPreview; not selected-agent display copy.
+        ("MissionLaunchFixtures.swift", "\"agent\": \"codex\", \"model\": \"gpt\""), // Same fixture family: wire JSON `who` for a codex-bound launch, exercising enforcement and failover rows.
+        ("MissionLaunchFixtures.swift", "If codex hits its limit"), // Same fixture family: a wire `notes[]` entry naming a failover, as the real binary emits.
+        ("MissionLaunchFixtures.swift", "claude has no write boundary here"), // Verbatim copies of unit 9's launch-sample JSON files (wire data, including the binary's own limit notes), not app copy.
         ("CloudDispatch.swift", "claude --teleport "), // Parses claude's own literal CLI output ("Resume with: claude --teleport <id>"), not app copy.
         ("CloudDispatch.swift", "__resolve-claude-bin"), // Literal hidden commandem verb name (cmd/commandem/cloudresolve.go), not display copy.
         ("CloudDispatch.swift", "empty claude path from __resolve-claude-bin"), // Internal error string naming that same verb; cloud sessions are Claude Code only.
