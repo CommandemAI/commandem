@@ -89,7 +89,11 @@ enum OperationPlanContract {
         line("Saved draft returned by this request: \(staged ? "Yes" : "No")")
         line("\nSizing inputs", heading: true)
         line("Assumed cost per lane: USD \(assumption); runs per week: \(runs).")
-        line("Operation budget: USD \(budget) (0 means no operation-wide cap).")
+        if budget > 0 {
+            line("Planning estimate: USD \(String(format: "%.2f", budget)), not enforced. Per-lane limits below still apply.")
+        } else {
+            line("No planning estimate set. Per-lane limits below still apply.")
+        }
         line("Per-lane defaults: turns \(try cap(caps["max_turns"], integerOnly: true)); USD \(try cap(caps["max_budget_usd"])); fanout \(try cap(caps["fanout"], integerOnly: true)).")
         line("Auto-integrate setting on returned draft: \(autoIntegrate ? "On" : "Off"). Authorization is still separate.")
         for raw in budgets {

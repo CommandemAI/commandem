@@ -185,7 +185,7 @@ struct RoadmapBoardView: View {
         // is a real combination the scope rail's single-select scopeKey
         // cannot express on its own.
         if !theaterFilter.isEmpty {
-            scoped = scoped.filter { $0.theater == theaterFilter }
+            scoped = scoped.filter { CommandemRoadmapBoard.sameTheater($0.theater, theaterFilter) }
         }
         // Sort menu (docs/design-roadmap-pin-sort.md): pinned-first, then
         // planSort. `.workflow` reproduces the scope filter's own order
@@ -1262,9 +1262,15 @@ struct RoadmapBoardView: View {
                     theaterButton("All theaters", theater: "", icon: "theatermasks")
                     ForEach(knownTheaters, id: \.self) { theater in
                         theaterButton(theater, theater: theater, icon: "theatermasks",
-                                      count: cards.filter { $0.theater == theater }.count)
+                                      count: cards.filter { CommandemRoadmapBoard.sameTheater($0.theater, theater) }.count)
                     }
                     groupByTheaterToggle
+                    if !theaterFilter.isEmpty {
+                        Text("Shows only Missions in this theater's Campaigns, so totals differ from Week.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, Space.sm)
+                    }
                 }
                 if planContextState == .available && !sourceErrors.isEmpty {
                     Divider().padding(.vertical, Space.xs)
@@ -1317,7 +1323,7 @@ struct RoadmapBoardView: View {
             .font(.caption)
             .padding(.horizontal, Space.sm).padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(theaterFilter == theater ? Color.accentColor.opacity(0.14) : Color.clear)
+            .background(CommandemRoadmapBoard.sameTheater(theaterFilter, theater) || (theaterFilter.isEmpty && theater.isEmpty) ? Color.accentColor.opacity(0.14) : Color.clear)
             .cornerRadius(Radius.sm)
         }
         .buttonStyle(.plain).padding(.horizontal, 3)
