@@ -113,10 +113,51 @@ enum ProjectDashboardPresentation {
             return Note(text: "Saved data could not be read. \(why) Open the detailed view to check.", problem: true)
         case "unavailable":
             return Note(text: "Not available. \(why)", problem: true)
+        case "partial":
+            return Note(text: "Partly available. \(why)", problem: true)
         default:
             return Note(text: "Source state not recognized (\(bounded(status.rawValue, limit: 32))). \(why)", problem: true)
         }
     }
+    // MARK: When the saved sources last changed
+
+    /// The oldest of the sources that feed the page (lanes, runs, receipts, snapshot).
+    /// File modification time is weak evidence: it says when a store last changed, not
+    /// that its contents are current, so nothing here calls a source "fresh".
+    static func oldestSource(_ snapshot: Snapshot) -> Date? {
+        ["lanes", "runs", "receipts", "snapshot"].compactMap { name -> Date? in
+            guard let s = snapshot.sources[name], s.status.isAvailable || s.status.rawValue == "stale" else { return nil }
+            return parse(s.asOf)
+        }.min()
+    }
+    /// A source group's own oldest time (the tracker is fed by lanes, runs and receipts).
+    private static func trackerSources(_ snapshot: Snapshot) -> Date? {
+        ["lanes", "runs", "receipts"].compactMap { name -> Date? in
+            guard let s = snapshot.sources[name], s.status.isAvailable || s.status.rawValue == "stale" else { return nil }
+            return parse(s.asOf)
+        }.min()
+    }
+    /// A quiet note only where a section's own age differs widely from the header's.
+    private static func changedNote(_ own: Date?, snapshot: Snapshot, now: Date) -> String {
+        guard let own, let overall = oldestSource(snapshot), abs(own.timeIntervalSince(overall)) > 3600,
+              let a = age(ISO8601DateFormatter().string(from: own), now: now) else { return "" }
+        return "Last changed \(a)"
+    }
+    /// Header line: the OLDEST feeding source's age, plus a plain note if health is not healthy.
+    static func headerLine(_ snapshot: Snapshot, now: Date) -> String? {
+        var parts: [String] = []
+        if let o = oldestSource(snapshot), let a = age(ISO8601DateFormatter().string(from: o), now: now) {
+            parts.append("Oldest source changed \(a)")
+        }
+        switch snapshot.health.status.rawValue {
+        case "available": break
+        case "stale": parts.append("health may be out of date")
+        case "missing": parts.append("no saved health yet")
+        default: parts.append("health \(bounded(snapshot.health.status.rawValue, limit: 32))")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private static func coverage(shown: Int, supplied: Int, hasMore: Bool, destination: String) -> String? {
         guard hasMore || shown < supplied else { return nil }
         return "Showing \(shown) of \(supplied)\(hasMore ? "+" : ""). Open \(destination) for all."
@@ -160,9 +201,13 @@ enum ProjectDashboardPresentation {
         let parsedAll = rows.count == min(value.rows.count, max(0, rowRoom))
         if value.status.isAvailable && rows.isEmpty && value.rows.isEmpty {
             // A clear result reads as clear. Its reason names what was read.
-            blocks.append(contentsOf: metadata([bounded(value.reason, limit: 240)], problem: false, project: project, section: section).map { [$0] } ?? [])
-        } else if value.status.isAvailable && parsedAll {
-            blocks.append(contentsOf: metadata([bounded(value.reason, limit: 240)], problem: false, project: project, section: section).map { [$0] } ?? [])
+            blocks.append(contentsOf: metadata([bounded(value.reason, limit: 240), changedNote(parse(value.asOf), snapshot: snapshot, now: now)],
+                problem: false, project: project, section: section).map { [$0] } ?? [])
+        } else if (value.status.isAvailable || value.status.rawValue == "partial") && parsedAll {
+            let partialNote = value.status.rawValue == "partial"
+                ? sourceNote(status: value.status, asOf: value.asOf, reason: value.reason, now: now)?.text ?? "" : bounded(value.reason, limit: 240)
+            blocks.append(contentsOf: metadata([partialNote, changedNote(parse(value.asOf), snapshot: snapshot, now: now)],
+                problem: value.status.rawValue == "partial", project: project, section: section).map { [$0] } ?? [])
             for r in rows {
                 blocks.append(Document.Block(id: key(project: project, section: section, kind: "row", supplied: r.id),
                                              text: r.title + (r.detail.isEmpty ? "" : "\n" + r.detail),
@@ -206,7 +251,8 @@ enum ProjectDashboardPresentation {
     /// A task as a title: stored prompts often start "TASK:" or "TASK WIN-1:".
     private static func taskTitle(_ text: String, limit: Int = 512) -> String {
         var t = text
-        if let r = t.range(of: #"^(?i:task|goal|objective)\b[^\n:]{0,48}:\s*"#, options: .regularExpression) {
+        // Only the generated, upper-case shape; a real title like "Goal: x" is kept.
+        if let r = t.range(of: #"^TASK\b[^\n:]{0,48}:\s*"#, options: .regularExpression) {
             t.removeSubrange(r)
         }
         return bounded(t, limit: limit)
@@ -221,6 +267,8 @@ enum ProjectDashboardPresentation {
                               reason: snapshot.tracker.reason, now: now)
         var lines: [String] = []
         if let note { lines.append(note.text) }
+        let ch = changedNote(trackerSources(snapshot), snapshot: snapshot, now: now)
+        if !ch.isEmpty { lines.append(ch) }
         if snapshot.tracker.status.isAvailable || snapshot.tracker.status.rawValue == "stale" {
             // One statement of the limitation, instead of a repeat under every row.
             lines.append("These are saved records, not live status. To control a lane, open its chat.")
@@ -293,6 +341,8 @@ enum ProjectDashboardPresentation {
                               reason: snapshot.missions.reason, now: now)
         var lines: [String] = []
         if let note { lines.append(note.text) }
+        let ch = changedNote(parse(snapshot.missions.asOf), snapshot: snapshot, now: now)
+        if !ch.isEmpty { lines.append(ch) }
         if let c = coverage(shown: rows.count, supplied: supplied.count, hasMore: snapshot.missions.hasMore, destination: "Missions") { lines.append(c) }
         if rows.isEmpty && !(note?.problem ?? false) { lines.append("Nothing planned yet.") }
         var blocks: [Document.Block] = metadata(lines, problem: note?.problem ?? false, project: project, section: section).map { [$0] } ?? []
@@ -340,6 +390,8 @@ enum ProjectDashboardPresentation {
                               reason: snapshot.health.reason, now: now)
         var lines: [String] = []
         if let note { lines.append(note.text) }
+        let ch = changedNote(parse(snapshot.health.asOf), snapshot: snapshot, now: now)
+        if !ch.isEmpty { lines.append(ch) }
         // Only sources with something to say; healthy sources stay quiet.
         var problem = note?.problem ?? false
         let sourceKeys = snapshot.sources.keys.sorted()
@@ -358,8 +410,9 @@ enum ProjectDashboardPresentation {
                 if git.dirty {
                     parts.append(git.dirtyFileCount.map { "\($0) uncommitted" } ?? "uncommitted changes")
                 } else { parts.append("clean") }
-                if git.ahead == 0 && git.behind == 0 { parts.append("up to date with origin") }
-                else {
+                if git.ahead == 0 && git.behind == 0 {
+                    parts.append(present(git.fetchedAt, limit: 64) == nil ? "no fetch recorded" : "up to date with origin")
+                } else {
                     var d: [String] = []
                     if git.ahead > 0 { d.append("\(git.ahead) ahead") }
                     if git.behind > 0 { d.append("\(git.behind) behind") }

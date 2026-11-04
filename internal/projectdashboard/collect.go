@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -131,12 +133,29 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 	}
 	in.ApprovalSource = Source{Status: "unavailable", Reason: "Approvals directory unavailable."}
 	if dir := paths.approvalsDir(); dir != "" {
-		if entries, err := approvals.ListReadOnly(dir); err != nil {
+		if entries, st, err := approvals.ListReadOnlyStats(dir); err != nil {
 			in.ApprovalSource = Source{Status: "invalid", Reason: "Saved approvals cannot be read."}
 		} else {
 			in.Approvals = entries
 			in.ApprovalSource = Source{Status: "available", Reason: "Pending approvals with a live owner; nothing pruned."}
+			if st.Incomplete() {
+				var why []string
+				if st.Unreadable > 0 {
+					why = append(why, fmt.Sprintf("%d file(s) unreadable", st.Unreadable))
+				}
+				if st.PSFailed > 0 {
+					why = append(why, fmt.Sprintf("%d owner check(s) failed", st.PSFailed))
+				}
+				if st.CountCapped {
+					why = append(why, "more files than the read bound")
+				}
+				in.ApprovalSource = Source{Status: "partial", Reason: strings.Join(why, ", ")}
+			}
 		}
+	}
+	// Read-only worker liveness (same verdict ReconcileStaleRuns would write).
+	in.WorkerGone = func(r agents.AgentRun) bool {
+		return agents.RunWorkerGone(r, agents.PIDAlive, boundedLstart)
 	}
 	data, s := readBounded(paths.Receipts)
 	in.ReceiptSource = s
@@ -197,4 +216,18 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 		}
 	}
 	return Build(in)
+}
+
+// boundedLstart is agents.ProcLstart with a 2s ceiling so a wedged ps cannot
+// stall the dashboard read; a timeout reads as "no start time" (the same
+// verdict a failed ps gives ReconcileStaleRuns).
+func boundedLstart(pid int) string {
+	ch := make(chan string, 1)
+	go func() { ch <- agents.ProcLstart(pid) }()
+	select {
+	case s := <-ch:
+		return s
+	case <-time.After(2 * time.Second):
+		return ""
+	}
 }
