@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -130,10 +131,47 @@ type ghPRRow struct {
 	BaseRefName string                 `json:"baseRefName"`
 }
 
+// prFetchState classifies one project's gh lookup so a failed read is never
+// mistaken for "no PRs".
+type prFetchState int
+
+const (
+	prFetchOK        prFetchState = iota // gh answered (possibly with zero PRs)
+	prFetchNotGitHub                     // the repo has no GitHub remote: nothing to ask, not a failure
+	prFetchFailed                        // gh ran and failed (auth, network, rate limit...): unknown, NOT zero
+	prFetchCanceled                      // the caller's context ended before gh answered
+)
+
+// ghNotGitHubMarkers are the gh stderr phrases meaning "this checkout has no
+// GitHub remote", the one failure that is genuinely "nothing to look up".
+var ghNotGitHubMarkers = []string{"no git remotes", "known github host", "not a git repository"}
+
+func classifyGHError(ctx context.Context, err error) prFetchState {
+	if ctx.Err() != nil {
+		return prFetchCanceled
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		low := strings.ToLower(string(exit.Stderr))
+		for _, m := range ghNotGitHubMarkers {
+			if strings.Contains(low, m) {
+				return prFetchNotGitHub
+			}
+		}
+	}
+	return prFetchFailed
+}
+
 // fetchReviewPRs runs two `gh pr list --search` queries (review-requested
 // and assignee) against a single project, deduplicates by number, and
-// returns the merged set.
+// returns the merged set. A failed lookup returns nothing; callers that must
+// tell "none" from "could not read" use fetchReviewPRsChecked.
 func fetchReviewPRs(ctx context.Context, name, workingDir string) []reviewPR {
+	prs, _ := fetchReviewPRsChecked(ctx, name, workingDir)
+	return prs
+}
+
+func fetchReviewPRsChecked(ctx context.Context, name, workingDir string) ([]reviewPR, prFetchState) {
 	searches := []string{
 		"review-requested:@me",
 		"assignee:@me",
@@ -151,11 +189,14 @@ func fetchReviewPRs(ctx context.Context, name, workingDir string) []reviewPR {
 		cmd.Dir = workingDir
 		out, err := cmd.Output()
 		if err != nil {
-			continue // not a GitHub repo, auth issue, etc.
+			if state := classifyGHError(ctx, err); state != prFetchOK {
+				return nil, state
+			}
+			continue
 		}
 		var rows []ghPRRow
 		if json.Unmarshal(out, &rows) != nil {
-			continue
+			return nil, prFetchFailed
 		}
 		now := time.Now()
 		for _, r := range rows {
@@ -179,7 +220,7 @@ func fetchReviewPRs(ctx context.Context, name, workingDir string) []reviewPR {
 	}
 
 	sort.Slice(prs, func(i, j int) bool { return prs[i].Number > prs[j].Number })
-	return prs
+	return prs, prFetchOK
 }
 
 // deduplicateReviewPRs removes duplicate PRs (same working_dir + number)

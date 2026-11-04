@@ -76,6 +76,41 @@ enum CommandemWeek {
         }
     }
 
+    // CheckpointsWire decodes `checkpoints` element by element so one malformed
+    // row drops only itself (counted in `dropped`) instead of failing the whole
+    // Week decode, the same discipline as TheaterProgressWire.
+    struct CheckpointsWire: Decodable, Equatable {
+        let rows: [Checkpoint]
+        let dropped: Int
+        init(from decoder: Decoder) throws {
+            var arr = try decoder.unkeyedContainer()
+            (rows, dropped) = try decodeLossyArray(Checkpoint.self, from: &arr)
+        }
+    }
+
+    // PRReviews says how current the PR part of needs_you is. Week serves PRs
+    // from a last-good cache and never waits for GitHub; anything but
+    // "current" means the Needs-you count may be missing PRs. Never throws:
+    // an unreadable block is simply absent.
+    struct PRReviews: Equatable {
+        let state: String          // current | stale | not_checked
+        let note: String
+        let failedProjects: [String]
+        var isCurrent: Bool { state == "current" }
+    }
+
+    struct PRReviewsWire: Decodable, Equatable {
+        let value: PRReviews?
+        private enum Keys: String, CodingKey { case state, note, failed_projects }
+        init(from decoder: Decoder) throws {
+            guard let c = try? decoder.container(keyedBy: Keys.self),
+                  let state = try? c.decode(String.self, forKey: .state) else { value = nil; return }
+            let note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+            let failed = (try? c.decodeIfPresent([String].self, forKey: .failed_projects)) ?? []
+            value = PRReviews(state: state, note: note, failedProjects: failed)
+        }
+    }
+
     struct Finished: Decodable, Identifiable, Equatable {
         let project: String
         let task: String
@@ -197,7 +232,8 @@ enum CommandemWeek {
         let needs_you: [CommandemInbox.Item]
         let committed: [Commitment]
         // Additive: absent from older cores, [] when nothing is dated.
-        let checkpoints: [Checkpoint]?
+        let checkpoints: CheckpointsWire?
+        let pr_reviews: PRReviewsWire?
         let carryover: [Commitment]?
         let review: [Review]?
         let candidates: [Mission]
@@ -240,7 +276,24 @@ enum CommandemWeek {
             return message.contains("section unavailable")
         }
 
-        var checkpointList: [Checkpoint] { checkpoints ?? [] }
+        var checkpointList: [Checkpoint] { checkpoints?.rows ?? [] }
+        var checkpointsDropped: Int { checkpoints?.dropped ?? 0 }
+
+        /// The PR cache status, or nil when this core predates it.
+        var prStatus: PRReviews? { pr_reviews?.value }
+        /// True when the Needs-you count may be missing PR reviews (not checked
+        /// yet, or older than the freshness window). A bare number would read
+        /// as complete.
+        var needsYouPartial: Bool { prStatus.map { !$0.isCurrent } ?? false }
+
+        /// Why a source is unavailable: it ran out of time, or it failed to load.
+        /// nil when the source is fine or merely partial.
+        func unavailability(_ source: String) -> Unavailability? {
+            guard isUnavailable(source), let message = source_errors?[source] else { return nil }
+            return message.contains("section unavailable") ? .timedOut : .failed
+        }
+
+        enum Unavailability { case timedOut, failed }
 
         private static let gatingSources: Set<String> = ["committed", "carryover", "receipts"]
     }
@@ -458,8 +511,8 @@ struct WeekView: View {
 
     private func down(_ source: String) -> Bool { snapshot?.isUnavailable(source) ?? false }
 
-    private func unavailableLine(_ source: String) -> some View {
-        Label("Unavailable: \(source) did not finish in time. This is not an empty result.",
+    private func unavailableLine(_ source: String, extra: String? = nil) -> some View {
+        Label(extra ?? CommandemWeek.unavailableText(source, snapshot?.unavailability(source)),
               systemImage: "exclamationmark.triangle")
             .font(.callout).foregroundStyle(StatusPalette.warn).padding(.vertical, 3)
     }
@@ -473,8 +526,9 @@ struct WeekView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.lg) {
                         summary(snapshot)
-                        if !snapshot.checkpointList.isEmpty {
-                            checkpointsSection(snapshot.checkpointList)
+                        if !snapshot.checkpointList.isEmpty || snapshot.source_errors?["checkpoints"] != nil
+                            || snapshot.checkpointsDropped > 0 {
+                            checkpointsSection(snapshot)
                         }
                         if !snapshot.theaterProgress.isEmpty {
                             theaterProgressSection(snapshot.theaterProgress)
@@ -525,7 +579,8 @@ struct WeekView: View {
                 }
             }
             Spacer()
-            metric("Needs you", s.isUnavailable("inbox") ? nil : s.needs_you.count, color: StatusPalette.warn)
+            metric("Needs you", s.isUnavailable("inbox") ? nil : s.needs_you.count, color: StatusPalette.warn,
+                   partial: s.needsYouPartial ? s.prStatus?.note : nil)
             metric("Committed", s.isUnavailable("committed") ? nil : s.committed.count, color: Color.accentColor)
             metric("Finished", s.isUnavailable("receipts") ? nil : s.finished.count, color: StatusPalette.good)
             Button { Task { await refresh() } } label: {
@@ -535,9 +590,13 @@ struct WeekView: View {
         }
     }
 
-    private func metric(_ label: String, _ value: Int?, color: Color) -> some View {
+    private func metric(_ label: String, _ value: Int?, color: Color, partial: String? = nil) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text(value.map(String.init) ?? "—").font(.title3.bold().monospacedDigit()).foregroundStyle(color)
+            // A count that may be missing items carries a "+" and says why on
+            // hover; a bare number would read as complete.
+            Text(value.map { partial == nil ? String($0) : "\($0)+" } ?? "—")
+                .font(.title3.bold().monospacedDigit()).foregroundStyle(color)
+                .help(partial ?? "")
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(minWidth: 62, alignment: .trailing)
@@ -548,7 +607,7 @@ struct WeekView: View {
             Label("Some Week sources could not load", systemImage: "exclamationmark.triangle.fill")
                 .font(.callout.weight(.semibold)).foregroundStyle(StatusPalette.warn)
             ForEach(errors.keys.sorted(), id: \.self) { key in
-                Text("\(key): \(errors[key] ?? "Unknown error")")
+                Text("\(CommandemWeek.sourceNoun(key)): \(errors[key] ?? "Unknown error")")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -590,14 +649,28 @@ struct WeekView: View {
 
     // One short, shallow line per checkpoint (capped, no per-row state or
     // actions), so the render-performance doctrine's short-list exception holds.
-    private func checkpointsSection(_ all: [CommandemWeek.Checkpoint]) -> some View {
+    private func checkpointsSection(_ snapshot: CommandemWeek.Snapshot) -> some View {
+        let all = snapshot.checkpointList
         let split = CommandemWeek.Checkpoint.visible(all)
+        let unavailable = snapshot.isUnavailable("checkpoints")
         return VStack(alignment: .leading, spacing: Space.sm) {
-            sectionHeader("Checkpoints", count: all.count, icon: "flag",
+            sectionHeader("Checkpoints", count: unavailable ? 0 : all.count, icon: "flag",
                           subtitle: "Due dates on committed Missions")
-            ForEach(split.shown) { WeekCheckpointRow(checkpoint: $0) }
-            if split.hidden > 0 {
-                Text("+\(split.hidden) more with due dates").font(.caption).foregroundStyle(.secondary)
+            if unavailable {
+                unavailableLine("checkpoints")
+            } else {
+                ForEach(split.shown) { WeekCheckpointRow(checkpoint: $0) }
+                if split.hidden > 0 {
+                    Text("+\(split.hidden) more with due dates").font(.caption).foregroundStyle(.secondary)
+                }
+                // Partial, not unavailable: say what was skipped, never nothing.
+                if let note = snapshot.source_errors?["checkpoints"] {
+                    Text(note).font(.caption).foregroundStyle(StatusPalette.warn)
+                }
+                if snapshot.checkpointsDropped > 0 {
+                    Text("\(snapshot.checkpointsDropped) checkpoint(s) could not be read")
+                        .font(.caption).foregroundStyle(StatusPalette.warn)
+                }
             }
         }
         .weekCard()
@@ -607,7 +680,14 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Needs you", count: items.count, icon: "person.crop.circle.badge.exclamationmark",
                           subtitle: "Judgment before more agent work")
-            if down("inbox") { unavailableLine("inbox") } else if items.isEmpty { emptyLine("Nothing is waiting for you.") }
+            if down("inbox") { unavailableLine("inbox") } else if items.isEmpty { emptyLine(snapshot?.needsYouPartial == true ? "Nothing waiting among what was checked." : "Nothing is waiting for you.") }
+            if let pr = snapshot?.prStatus, !pr.isCurrent {
+                // Not a warning banner: PRs come from a cache and the next
+                // open picks up the refresh. Only a failed refresh is amber.
+                Label(pr.note, systemImage: pr.failedProjects.isEmpty ? "clock" : "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(pr.failedProjects.isEmpty ? Color.secondary : StatusPalette.warn)
+            }
             ForEach(Array(items.prefix(8))) { item in
                 HStack(spacing: Space.sm) {
                     Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
@@ -754,7 +834,7 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Agent-ready", count: items.count, icon: "bolt.horizontal.circle",
                           subtitle: "Now and Next missions available to commit")
-            if offered == nil { unavailableLine("committed (cannot tell which Missions are already committed)") } else if down("roadmap") { unavailableLine("roadmap") } else if items.isEmpty { emptyLine("Every active candidate is already committed.") }
+            if offered == nil { unavailableLine("committed", extra: "Committed Missions could not be read, so Agent-ready cannot tell what is already committed.") } else if down("roadmap") { unavailableLine("roadmap") } else if items.isEmpty { emptyLine("Every active candidate is already committed.") }
             ForEach(Array(items.prefix(16))) { item in
                 HStack(spacing: Space.sm) {
                     // Routes through the ONE shared MissionStatusPalette
@@ -915,5 +995,32 @@ private extension View {
         self.padding(Space.md)
             .themedSurface(.elevated, fallback: Color.secondary.opacity(0.055),
                            in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+}
+
+extension CommandemWeek {
+    /// Plain nouns for the source keys the core uses.
+    static func sourceNoun(_ source: String) -> String {
+        switch source {
+        case "inbox": return "Needs you"
+        case "committed": return "Committed Missions"
+        case "carryover": return "Carried-over Missions"
+        case "roadmap": return "Agent-ready Missions"
+        case "receipts": return "Finished work"
+        case "usage": return "Capacity"
+        case "digest": return "The commit summary"
+        case "checkpoints": return "Checkpoints"
+        default: return source.capitalized
+        }
+    }
+
+    /// "<Noun> did not finish in time" for a timeout, "<Noun> could not be read"
+    /// for a load failure; either way it is not an empty result.
+    static func unavailableText(_ source: String, _ why: CommandemWeek.Snapshot.Unavailability?) -> String {
+        let noun = sourceNoun(source)
+        switch why {
+        case .timedOut: return "\(noun) did not finish in time. This is not an empty result."
+        default: return "\(noun) could not be read. This is not an empty result."
+        }
     }
 }

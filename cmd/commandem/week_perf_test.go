@@ -82,22 +82,6 @@ func TestGatherWeekReportsInboxLegTimingsAndPartialDigest(t *testing.T) {
 	}
 }
 
-// Trigger: the inbox PR leg (one or two network gh calls per project) was
-// 21 s of a 21-40 s week call. With a budget it must stop, keep what it has,
-// and say the review list is incomplete.
-func TestGatherInboxPRBudgetReportsIncomplete(t *testing.T) {
-	ctx := context.WithValue(context.Background(), inboxPRBudgetKey{}, time.Nanosecond)
-	var note string
-	ctx = context.WithValue(ctx, inboxPartialKey{}, func(s string) { note = s })
-	time.Sleep(time.Millisecond)
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
-	_ = gatherInbox(ctx, time.Now().Add(-time.Hour), "", false)
-	if !strings.Contains(note, "incomplete") {
-		t.Fatalf("an exhausted PR budget was not reported: %q", note)
-	}
-}
-
 // Trigger (review): a timed-out usage/digest serialized rows:null and a
 // digest without projects, which the app's required-field decode rejected
 // (whole pane "Week unavailable"). Keys must survive; the section must be
@@ -191,7 +175,7 @@ func TestWeekUsageNeverRecomputesTokenEstimate(t *testing.T) {
 	now := time.Now()
 	hasEstimate := func(r fleetUsageReport) bool {
 		for _, row := range r.Rows {
-			if row.Provider == "claude" && row.Kind == "estimate" {
+			if row.Provider == "claude" && row.Kind == "estimate" && row.AmountUSD != nil {
 				return true
 			}
 		}
