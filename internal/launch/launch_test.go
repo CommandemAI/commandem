@@ -191,7 +191,6 @@ func TestRevisionNamesWhatChanged(t *testing.T) {
 		"done_means": func(x *Launch) { x.DoneMeans.State = DoneGate },
 		"limits":     func(x *Launch) { x.Limits[0].EnforcedBy = KernelSandbox },
 		"who":        func(x *Launch) { x.Who.Agent = "codex" },
-		"history":    func(x *Launch) { x.History.Runs = 3 },
 		"argv":       func(x *Launch) { x.Argv = append(x.Argv, "--gate") },
 		"target":     func(x *Launch) { x.MissionRef = "p@m-2" },
 		"notes":      func(x *Launch) { x.Notes = []string{"new"} },
@@ -243,5 +242,23 @@ func TestMissionGoalBoundsAndTaskText(t *testing.T) {
 	txt := TaskText(g)
 	if !strings.Contains(txt, "Stop and ask") || !strings.Contains(txt, "5 further tasks omitted") {
 		t.Fatalf("task text: %q", txt)
+	}
+}
+
+// History is context, not authorization: a run finishing between preview and
+// execute must not invalidate the revision.
+func TestRevisionIgnoresHistory(t *testing.T) {
+	l := sample()
+	cur := sample()
+	cur.History = BuildHistory("p", "p@m-1", []ReceiptFact{{Project: "p", MissionRef: "p@m-1", Reason: "verified", CostUSD: 2}})
+	if cur.History.Runs != 1 {
+		t.Fatal("fixture")
+	}
+	if err := CheckRevision(l.Revision, cur); err != nil {
+		t.Fatalf("history change invalidated the revision: %v", err)
+	}
+	cur.Limits[0].EnforcedBy = KernelSandbox
+	if err := CheckRevision(l.Revision, cur); err == nil || !strings.Contains(err.Error(), "limits") {
+		t.Fatalf("a limit change must still invalidate: %v", err)
 	}
 }
