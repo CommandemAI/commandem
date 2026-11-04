@@ -283,6 +283,7 @@ fileprivate struct SavedSettingsFields: Decodable {
     let snoozeDuration: String?
     let agent: String?
     let directiveSync: String?
+    let interrupts: String?
     let autonomy: String?
     let chatAllowOverride: Bool?
     let powerMode: Bool?
@@ -388,6 +389,7 @@ extension PrefsSync {
         let agentChanged = configured(prior.agent) != configured(next.agent)
         let snoozeChanged = configured(prior.snoozeDuration) != configured(next.snoozeDuration)
         let directiveChanged = configured(prior.directiveSync) != configured(next.directiveSync)
+        let interruptsChanged = configured(prior.interrupts) != configured(next.interrupts)
         let autonomyChanged = configured(prior.autonomy) != configured(next.autonomy)
         let overrideChanged = (prior.chatAllowOverride ?? false) != (next.chatAllowOverride ?? false)
         let powerChanged = (prior.powerMode ?? false) != (next.powerMode ?? false)
@@ -472,6 +474,12 @@ extension PrefsSync {
         if directiveChanged {
             let wanted = configured(next.directiveSync)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "ask"
             if Self.directiveSyncMode != wanted { Self.directiveSyncMode = wanted }
+        }
+        if interruptsChanged {
+            // Re-adopt on save so "applies immediately" is true: the next
+            // notification reads PrefsSync.interruptsMode.
+            let wanted = configured(next.interrupts)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "approvals"
+            Self.interruptsMode = wanted == "all" ? "all" : "approvals"
         }
         var notices: [String] = []
         if overrideChanged { notices.append(next.chatAllowOverride == true ? "chat overrides armed" : "chat overrides disarmed") }

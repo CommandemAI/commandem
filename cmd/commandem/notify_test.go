@@ -491,6 +491,13 @@ func TestPrefInterruptGateFollowsPreference(t *testing.T) {
 	if !prefInterruptGate(approval) {
 		t.Error("default must allow an approval project")
 	}
+	plan := project.Project{Name: "pl", Agent: &project.AgentStatus{Phase: "planned"}}
+	if rules.AttentionReason(plan) != rules.ReasonAgentPlan {
+		t.Fatalf("fixture must be an agent-plan project, got %q", rules.AttentionReason(plan))
+	}
+	if !prefInterruptGate(plan) {
+		t.Error("default must allow a plan awaiting approval (it is an approval)")
+	}
 	if err := support.SavePreferences(support.Preferences{Interrupts: "all"}); err != nil {
 		t.Fatal(err)
 	}
@@ -500,11 +507,14 @@ func TestPrefInterruptGateFollowsPreference(t *testing.T) {
 }
 
 // A failed deploy interrupts. The gated watcher alerts once for a NEW failed
-// receipt, not for failures already in history at startup, not for a success.
+// receipt, not for failures already in history on a fresh cursor, not for a
+// success. Claims persist (deploy_alerts.json), so a second consumer sharing
+// the desktop channel raises nothing.
 func TestNotifyWatcher_DeployFailureAlertsOnceAndBaselinesHistory(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)
 	path := filepath.Join(home, "deploys.jsonl")
+	ts := func(d time.Duration) string { return time.Now().UTC().Add(d).Format(time.RFC3339) }
 	write := func(lines ...string) {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
@@ -515,7 +525,7 @@ func TestNotifyWatcher_DeployFailureAlertsOnceAndBaselinesHistory(t *testing.T) 
 			f.WriteString(l + "\n")
 		}
 	}
-	write(`{"ts":"2026-11-01T00:00:00Z","project":"old","version":"v1","ok":false}`)
+	write(`{"ts":"` + ts(-2*time.Hour) + `","project":"old","version":"v1","ok":false}`)
 
 	snap := &snapshot.Snapshot{Projects: []project.Project{{Name: "idle", WorkingDir: "/tmp/i"}}}
 	fetch := func(ctx context.Context) (*snapshot.Snapshot, error) { return snap, nil }
@@ -527,20 +537,42 @@ func TestNotifyWatcher_DeployFailureAlertsOnceAndBaselinesHistory(t *testing.T) 
 		mu.Unlock()
 		return nil
 	}
+	run := func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan int, 1)
+		go func() {
+			done <- runNotifyWatcherGated(ctx, 10*time.Millisecond, fetch, send, func(project.Project) bool { return false })
+		}()
+		time.Sleep(400 * time.Millisecond)
+		cancel()
+		<-done
+	}
+
+	// First consumer: baseline, then a success and a forced failure arrive.
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() {
 		done <- runNotifyWatcherGated(ctx, 10*time.Millisecond, fetch, send, func(project.Project) bool { return false })
 	}()
 	time.Sleep(150 * time.Millisecond)
-	write(`{"ts":"2026-11-04T00:00:00Z","project":"web","version":"v2","ok":true}`,
-		`{"ts":"2026-11-04T01:00:00Z","project":"api","version":"v3","ok":false,"forced":true}`)
+	write(`{"ts":"`+ts(0)+`","project":"web","version":"v2","ok":true}`,
+		`{"ts":"`+ts(0)+`","project":"api","version":"v3","ok":false,"forced":true}`)
 	time.Sleep(300 * time.Millisecond)
 	cancel()
 	<-done
 	mu.Lock()
-	defer mu.Unlock()
 	if len(got) != 1 || !strings.HasPrefix(got[0], "api: deploy failed (v3)") || !strings.Contains(got[0], "forced") {
+		mu.Unlock()
 		t.Fatalf("want exactly one alert for the new failed api deploy, got %v", got)
+	}
+	mu.Unlock()
+
+	// A second consumer on the same channel (restart, or the app + a daemon)
+	// must not repeat it.
+	run()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 1 {
+		t.Fatalf("a restart must not repeat the claimed failure, got %v", got)
 	}
 }

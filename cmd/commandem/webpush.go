@@ -129,10 +129,10 @@ func pushUrgency(reason rules.Reason) webpush.Urgency {
 // pushMayInterrupt applies the `interrupts` preference to Web Push. A push
 // always shows a notification on the phone (`silent` can still show a banner
 // and iOS may ignore it), so a quiet push does not exist: with the default
-// ("approvals") only a pending approval is pushed at all; `prefs interrupts
+// ("approvals") only a pending approval or plan awaiting approval is pushed; `prefs interrupts
 // all` restores a push for every attention entry.
 func pushMayInterrupt(reason rules.Reason, interruptsAll bool) bool {
-	return interruptsAll || reason == rules.ReasonApprovals
+	return interruptsAll || reasonMayInterrupt(reason)
 }
 
 // pushManager owns the VAPID keys, the subscription set, and the dedup state.
@@ -330,19 +330,19 @@ func (pm *pushManager) Watch(ctx context.Context) {
 	prev := map[string]bool{}
 	// A failed deploy is allowed to interrupt (owner decision 2026-11-04).
 	// The first Observe records history so old failures are not pushed.
-	deploys := &deployalert.Tracker{}
-	deploys.Observe(deployalert.Read())
+	deploys := &deployalert.Poller{Channel: deployalert.ChannelPhone}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
-		failedDeploys := deploys.Observe(deployalert.Read())
 		if !pm.hasSubs() {
 			continue // nothing to send to; skip the fetch entirely
 		}
-		for _, r := range failedDeploys {
+		// Claimed only while someone is subscribed, so a failure is never
+		// consumed with nobody to push it to.
+		for _, r := range deploys.Next(time.Now()) {
 			pm.broadcast(ctx, r.Project, deployFailedBody(r), webpush.UrgencyHigh)
 		}
 		snap, err := snapshot.Fetch(ctx)

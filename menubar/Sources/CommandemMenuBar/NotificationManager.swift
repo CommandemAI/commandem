@@ -43,7 +43,8 @@ enum NotificationEvidence {
             eventID: token, family: "notification", stage: stage, attempt: attempt,
             outcome: outcome, failureClass: failureClass,
             notificationID: token, surface: surface, source: kind.rawValue,
-            actionClass: action, privacyMode: privacyMode.rawValue)
+            actionClass: action, privacyMode: privacyMode.rawValue,
+            interruption: interruptionLevel(for: kind))
     }
 
     static func append(_ row: InteractionEventRecord) {
@@ -62,6 +63,14 @@ enum NotificationEvidence {
                stage: stage, surface: surface, action: action,
                outcome: outcome, failureClass: failureClass,
                project: item.project.isEmpty ? nil : item.project)
+    }
+
+    /// "alert" when the kind banners, "passive" when it is quiet, nil when it
+    /// is not delivered natively (Off). Read at record time from the effective
+    /// preferences, so metrics can separate interrupting from quiet deliveries.
+    static func interruptionLevel(for kind: NotifKind) -> String? {
+        guard let presentation = NotificationPreferences.nativePresentation(for: kind) else { return nil }
+        return presentation.passive ? "passive" : "alert"
     }
 
     static func token(_ identifier: String) -> String {
