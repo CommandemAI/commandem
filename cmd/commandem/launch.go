@@ -270,6 +270,9 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		}
 	}
 	blocked := ""
+	if via == launch.ViaEnqueue && runCap > 0 && capFailoverRefusal(fallback) != "" {
+		blocked = capFailoverRefusal(fallback)
+	}
 	if via == launch.ViaEnqueue && runCap > 0 && row.Agent != "claude" {
 		blocked = fmt.Sprintf("--max-budget-usd is not enforceable for agent %q: its cost is not tracked yet, so enqueue refuses the cap as inert. Use a claude binding, or drop the cap", row.Agent)
 	}

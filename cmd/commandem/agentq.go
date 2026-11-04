@@ -26,10 +26,13 @@ import (
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/launch"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/Scarcrux/commandem/internal/wiretime"
 	"github.com/Scarcrux/commandem/internal/workspace"
@@ -539,6 +542,20 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		role = resolveTaskRunRole(*cfg, "implement", strings.Join(args[1:], " "), "", model, "").Role
 	}
 	if maxBudget > 0 {
+		// A limits.failover agent: link to a non-claude agent has no per-turn
+		// cap either, so the run's bound would silently lapse on a switch.
+		if prefs, perr := support.LoadPreferences(); perr == nil {
+			limits := cfg.Limits
+			if live, lerr := registry.LoadManifest(cfg.WorkingDir); lerr == nil {
+				limits = live.Limits
+			}
+			if rule, rerr := limitpolicy.Resolve(prefs.Limits, limits, limitpolicy.Session{}); rerr == nil {
+				if why := capFailoverRefusal(launchFallbackAgents(rule.Failover)); why != "" {
+					fmt.Fprintln(os.Stderr, "commandem:", why)
+					return 2
+				}
+			}
+		}
 		// The cap is charged to reported cost, which only claude reports today.
 		// Refuse an inert flag rather than accept it and not enforce it.
 		if a := executionRole(resolveRunRole(*cfg, role, agentName, model)).Agent; a != "claude" {
@@ -1814,4 +1831,18 @@ func cumulativeUSD(run *agents.AgentRun) float64 {
 		return run.SpentUSD
 	}
 	return 0
+}
+
+func launchFallbackAgents(links []string) []string { return launch.FallbackAgents(links) }
+
+// capFailoverRefusal explains why a per-run cap cannot be accepted when
+// limits.failover can move the run to an agent with no per-turn cap. Empty
+// when every fallback agent is claude (or there is none).
+func capFailoverRefusal(fallbackAgents []string) string {
+	for _, a := range fallbackAgents {
+		if a != "claude" {
+			return fmt.Sprintf("--max-budget-usd is not enforceable: limits.failover can switch this run to agent %q, whose cost is not tracked, so the cap would lapse on a switch. Remove that failover link or drop the cap.", a)
+		}
+	}
+	return ""
 }

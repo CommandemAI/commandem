@@ -286,3 +286,14 @@ func TestEnqueueBudgetRefusesAgentsWhoseCostIsNotTracked(t *testing.T) {
 		t.Fatal("a refused enqueue staged a run")
 	}
 }
+
+func TestEnqueueBudgetRefusesAFailoverToAnUntrackedAgent(t *testing.T) {
+	roleFixture(t, "[limits]\non_exhausted = \"failover\"\nfailover = [\"agent:codex\"]\n")
+	code, out := execVerb(t, "enqueue", "role-fixture", "task", "--max-budget-usd", "1", "--force")
+	if code != 2 || !strings.Contains(out, "limits.failover can switch") {
+		t.Fatalf("cap accepted despite a non-claude failover: %d %s", code, out)
+	}
+	if code, out := execVerb(t, "enqueue", "role-fixture", "task", "--force"); code != 0 {
+		t.Fatalf("an uncapped enqueue must still work: %d %s", code, out)
+	}
+}
