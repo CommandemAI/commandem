@@ -1485,6 +1485,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Confirm running an outward-facing script (deploy_command).")
 				fs.Duration("timeout", quick.DefaultScriptTimeout, "Bound on --run's execution (floor 1s, ceiling 10m).")
 				fs.String("save", "", "Save stdin as a new saved quick message under this name.")
+				fs.Bool("cached", false, "Serve the cached listing instantly (never reads transcripts or writes); cache is \"empty\" when none exists.")
+				fs.String("agent", "", "Boost Frequent items from this agent (claude|codex|gemini); a ranking boost, never a filter. Also keys the cache.")
+				fs.String("profile", "", "With --agent: boost items from this account profile. Also keys the cache.")
+				fs.String("pin", "", "Pin an item by id (freq:..., saved:<name>, or a script id).")
+				fs.String("unpin", "", "Remove a pin by id.")
 			}, cmdQuick)),
 		withProjectCompletion(leafCobra("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
