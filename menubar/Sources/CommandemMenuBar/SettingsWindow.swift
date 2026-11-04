@@ -327,7 +327,7 @@ struct SettingsWindowView: View {
     // The per-project Roadmap pane's Missions/Campaigns tab (owner,
     // 2026-10-29): a project with no remembered choice (RoadmapTabPrefs'
     // per-project map lives in RoadmapView, not here) falls back to this.
-    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.overview.rawValue
+    @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultTabRaw = RoadmapTab.missions.rawValue
     // File browsers show hidden + gitignored files by DEFAULT (power-dev
     // default: .env / dotfiles / ignored config visible). CommandemFiles +
     // SidebarFileBrowser read this same key.
@@ -778,7 +778,10 @@ struct SettingsWindowView: View {
                 Text("The full companion adds campaign rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Picker("Default roadmap tab", selection: $roadmapDefaultTabRaw) {
+                Picker("Default roadmap tab", selection: Binding(
+                    // A stored "overview" (the retired sub-tab) shows as Missions.
+                    get: { (RoadmapTab(rawValue: roadmapDefaultTabRaw) ?? .missions).resolvedForRoadmap.rawValue },
+                    set: { roadmapDefaultTabRaw = $0 })) {
                     ForEach(RoadmapTab.allCases) { tab in
                         Text(tab.label).tag(tab.rawValue)
                     }

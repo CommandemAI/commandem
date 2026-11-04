@@ -67,9 +67,9 @@ final class ContextualSettingsTests: XCTestCase {
         let sole = ChatTabStore.state(for: name)
         state.tab = .chat
         state.showLastChatTabFallback(in: defaults)
-        XCTAssertEqual(state.tab, .roadmap)
+        XCTAssertEqual(state.tab, .overview)
         defaults.set("chat", forKey: ChatTabFallbackPrefs.key)
-        XCTAssertEqual(state.tab, .roadmap, "Settings alone must not change the pane")
+        XCTAssertEqual(state.tab, .overview, "Settings alone must not change the pane")
         state.showLastChatTabFallback(in: defaults)
         XCTAssertEqual(state.tab, .chat, "the next action must read the updated choice")
         XCTAssertEqual(ChatTabStore.state(for: name), sole, "fallback never closes or rekeys the sole tab")
@@ -98,7 +98,7 @@ final class ContextualSettingsTests: XCTestCase {
         }
         let control = try XCTUnwrap(segmentedControl(in: host))
         XCTAssertEqual(control.segmentCount, 2)
-        XCTAssertEqual(control.label(forSegment: 0), "Show Roadmap")
+        XCTAssertEqual(control.label(forSegment: 0), "Show Overview")
         XCTAssertEqual(control.label(forSegment: 1), "Stay on Chat")
         XCTAssertEqual(control.selectedSegment, 0)
         XCTAssertTrue(control.isEnabled)

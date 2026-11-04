@@ -1,3 +1,4 @@
+import Observation
 import Foundation
 
 /// "Since you last looked" tracking for the Roadmap's News tab (Phase B,
@@ -92,5 +93,34 @@ enum ProjectNewsBadge {
             return ts <= since
         }), boundary > 0, boundary < rows.count else { return nil }
         return boundary
+    }
+}
+
+/// The last unread-News count each project's RoadmapView computed, kept so the
+/// Project chip and menu can show it without a second poll. It is written ONLY
+/// by RoadmapView's existing badge refresh (and when News is viewed) and read
+/// on the main actor. The backing model is @Observable, so a SwiftUI body that
+/// reads `count(for:)` re-evaluates when it changes (the AppKit toolbar host
+/// reads it from its body; it declares no @State of its own). A project never
+/// refreshed reads 0.
+@MainActor
+@Observable
+final class ProjectNewsUnreadModel {
+    static let shared = ProjectNewsUnreadModel()
+    fileprivate(set) var counts: [String: Int] = [:]
+}
+
+@MainActor
+enum ProjectNewsUnreadStore {
+    /// Also announced on NotificationCenter for non-SwiftUI observers.
+    static let didChange = Notification.Name("commandem.projectNewsUnreadChanged")
+
+    static func count(for project: String) -> Int { ProjectNewsUnreadModel.shared.counts[project] ?? 0 }
+
+    static func set(_ count: Int, for project: String) {
+        let n = max(0, count)
+        guard (ProjectNewsUnreadModel.shared.counts[project] ?? 0) != n else { return }
+        ProjectNewsUnreadModel.shared.counts[project] = n
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 }

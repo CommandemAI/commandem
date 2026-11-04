@@ -521,6 +521,54 @@ enum LiveSnapshot {
         }
     }
 
+    /// Photographs a project-toolbar pull-down while it is OPEN. An NSMenu
+    /// blocks its caller in a tracking loop, so a common-mode timer fires
+    /// inside that loop, grabs the on-screen pixels (the menu is its own
+    /// window server window, so a window-only capture would miss it), then
+    /// dismisses the menu. Needs the same Screen Recording grant as the
+    /// composited path; without it the PNG is blank and is reported as such.
+    @MainActor
+    static func captureGroupMenu(_ name: String, groupTitled title: String) {
+        guard let dir, let win = mainWindow(), let content = win.contentView else {
+            record(name, source: "none", fraction: 0); return
+        }
+        func findBar(_ v: NSView) -> ProjectGroupChipBarView? {
+            if let b = v as? ProjectGroupChipBarView { return b }
+            for sub in v.subviews { if let b = findBar(sub) { return b } }
+            return nil
+        }
+        guard let bar = findBar(content) else {
+            log("no project tab bar for \(name)"); record(name, source: "none", fraction: 0); return
+        }
+        let out = URL(fileURLWithPath: dir)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let dst = out.appendingPathComponent("\(name).png")
+        let screenH = NSScreen.screens.first?.frame.height ?? 0
+        let f = win.frame
+        // Global display space has its origin at the top-left of the primary screen.
+        let rect = CGRect(x: f.minX, y: screenH - f.maxY, width: f.width, height: min(f.height, 520))
+        final class Flag { var value = false }
+        let written = Flag()
+        let timer = Timer(timeInterval: 0.9, repeats: false) { _ in MainActor.assumeIsolated {
+            if let cg = CGWindowListCreateImage(rect, .optionOnScreenOnly, kCGNullWindowID, [.bestResolution]) {
+                let bitmap = NSBitmapImageRep(cgImage: cg)
+                let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
+                if let png = bitmap.representation(using: .png, properties: [:]) {
+                    try? png.write(to: dst); written.value = true
+                    record(name, source: "screen-menu", fraction: fraction)
+                    log("wrote \(name).png (screen region with the open menu, opaque=\(pct(fraction))%)")
+                }
+            }
+            bar.presentedMenu?.cancelTracking()
+        } }
+        RunLoop.main.add(timer, forMode: .common)
+        if !bar.openGroupMenuForHarness(titled: title) {
+            timer.invalidate()
+            log("no \(title) group menu for \(name)")
+        }
+        if !written.value { record(name, source: "none", fraction: 0) }
+    }
+
     private static func pct(_ fraction: Double) -> Int { Int((fraction * 100).rounded()) }
 
     // compositedImage grabs the fully-composited window via the window
@@ -1429,19 +1477,47 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
                 await settle(1.5) // roadmap payload load + document build
                 capture("live-15-roadmap-campaigns-tab")
-                // OVERVIEW tab (the per-project dashboard document): same real
-                // preference route, so the assembled window shows the quiet
-                // source voice and hierarchy over the user's real project data.
-                // Leave Roadmap first: the tab preference resolves on (re)mount.
+                // OVERVIEW is now its own top-level project tab (toolbar
+                // restructure): the dashboard document, no Roadmap sub-tab
+                // switch. Switch the pane through Chat first so it remounts.
+                ChatRegistry.shared.viewState(for: chatty).tab = .chat
+                await settle(0.8)
+                model.navigate(to: chatty)
+                ChatRegistry.shared.viewState(for: chatty).tab = .overview
+                await settle(4.0) // dashboard CLI read + document build
+                capture("live-15b-overview-tab")
+                // A SAVED legacy "overview" Roadmap sub-tab must open Missions
+                // under Roadmap (it used to be the Overview document).
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(0.8)
                 UserDefaults.standard.set(
-                    RoadmapTabPrefs.updating(roadmapTabRawBefore, project: chatty, tab: .overview),
+                    "{\"\(chatty)\":\"overview\"}",
                     forKey: RoadmapTabPrefs.perProjectKey)
                 model.navigate(to: chatty)
                 ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
-                await settle(4.0) // dashboard CLI read + document build
-                capture("live-15b-roadmap-overview-tab")
+                await settle(2.0)
+                capture("live-15c-roadmap-saved-overview-missions")
+                // Project pull-down photographed OPEN, then one pane per section
+                // so the section strip is seen on a real, assembled window.
+                ChatRegistry.shared.viewState(for: chatty).tab = .overview
+                await settle(1.0)
+                captureGroupMenu("live-15d-project-menu", groupTitled: "Project")
+                await settle(0.5)
+                // Plan: Missions (saved sub-tab replaced by the strip)
+                UserDefaults.standard.set("{\"\(chatty)\":\"missions\"}", forKey: RoadmapTabPrefs.perProjectKey)
+                ChatRegistry.shared.viewState(for: chatty).tab = .chat
+                await settle(0.8)
+                ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
+                await settle(2.0)
+                capture("live-15e-plan-missions-strip")
+                // Monitor: Control (Actions)
+                ChatRegistry.shared.viewState(for: chatty).tab = .actions
+                await settle(1.5)
+                capture("live-15f-monitor-control-strip")
+                // Review: History
+                ChatRegistry.shared.viewState(for: chatty).tab = .history
+                await settle(1.5)
+                capture("live-15g-review-history-strip")
                 UserDefaults.standard.set(roadmapTabRawBefore, forKey: RoadmapTabPrefs.perProjectKey)
                 await settle(0.3)
                 log("roadmap-campaigns-tab: restored per-project tab prefs")
