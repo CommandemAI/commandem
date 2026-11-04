@@ -136,7 +136,9 @@ func supportPath(home string, parts ...string) string {
 // home resolution failed outright in production code, not just test
 // isolation.
 func baseEnv(home string) []string {
-	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	// COMMANDEM_NO_WEEK_BG: `week` would otherwise leave a detached background
+	// refresh that can write after the test's temp HOME is cleaned up.
+	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_NO_WEEK_BG=1"}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
