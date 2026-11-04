@@ -184,7 +184,7 @@ final class HomeAllProjectsTests: XCTestCase {
         }
         XCTAssertEqual(route("Pathem"), .windowCommand("approvals"))
         XCTAssertEqual(route("Cardem"), .windowCommand("inbox"))
-        XCTAssertEqual(route("Relay-api"), .windowCommand("receipts"))
+        XCTAssertEqual(route("Relay-api"), .debrief(runID: "run-3"))
         XCTAssertEqual(route("Huntem"), .projectTab("Huntem", .chat), "owner unknown: never resume")
         XCTAssertEqual(route("Quill-web"), .url("https://example.test/pr/41"))
         XCTAssertEqual(route("Claimem"), .project("Claimem"))
