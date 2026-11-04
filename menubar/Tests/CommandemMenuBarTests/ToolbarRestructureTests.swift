@@ -193,10 +193,14 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "P"), .overview)
         XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "Q"), .roadmap)
         XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "R"), .roadmap)
-        XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "none"), .roadmap)
+        XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "none"), .overview,
+                       "no entry and no global choice: an untouched project lands on Overview")
         XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.files, project: "P"), .files,
                        "only a restored Roadmap tab is redirected")
         defaults.set("not json", forKey: RoadmapTabPrefs.perProjectKey)
+        XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "P"), .overview,
+                       "an unreadable map is no choice at all")
+        defaults.set("missions", forKey: RoadmapTabPrefs.defaultTabKey)
         XCTAssertEqual(ProjectViewState.restoringRetiredSubTab(.roadmap, project: "P"), .roadmap)
     }
 
