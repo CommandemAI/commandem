@@ -328,6 +328,15 @@ func (b *Broker) handle(conn net.Conn, progress *requestProgress) {
 		deny("config drift since approval: " + drift + "; pending " + pending.ID + " — review the new CapBroker card")
 		return
 	}
+	// The command runs in the directory the human approved. Refuse (without
+	// spending a use) when it cannot be established, never fall back to the
+	// broker process's own cwd.
+	execDir, dirErr := b.approvedExecDir(hit)
+	if dirErr != nil {
+		b.mu.Unlock()
+		deny("refused: " + dirErr.Error())
+		return
+	}
 	if hit.Uses > 0 {
 		hit.Uses--
 	}
@@ -336,7 +345,7 @@ func (b *Broker) handle(conn net.Conn, progress *requestProgress) {
 	// Mediated exec: the SUPERVISOR runs it, with a clean allowlisted env +
 	// pinned config paths, so the config side channels are neutralized for
 	// real (design §2.4). Streams output back.
-	exit := b.execMediated(req.Argv, conn, enc)
+	exit := b.execMediated(req.Argv, execDir, conn, enc)
 	b.emit(AuditEvent{Event: "use", RunID: b.runID, Argv: prettyPattern(strings.Join(req.Argv, "\x00")), Factor: hit.Factor, ExitPtr: &exit})
 }
 
@@ -502,14 +511,41 @@ func (b *Broker) handleDecision(req request, enc *json.Encoder) {
 	respond(true, "")
 }
 
+// approvedExecDir returns the directory a brokered command must run in: the
+// run's workDir, the same one shown on the approval card and sampled for the
+// drift gate and resolved-effects card. It errors when that directory is empty,
+// gone, not a directory, or differs from the one the grant was approved for. A
+// seeded grant with no WorkDir of its own carries no competing claim (every
+// production grant is minted from a card with a non-empty WorkDir).
+func (b *Broker) approvedExecDir(g *Grant) (string, error) {
+	if strings.TrimSpace(b.workDir) == "" {
+		return "", errors.New("the run has no work directory to execute in")
+	}
+	if g.WorkDir != "" && filepath.Clean(g.WorkDir) != filepath.Clean(b.workDir) {
+		return "", fmt.Errorf("the run's work directory %q differs from the approved %q", b.workDir, g.WorkDir)
+	}
+	info, err := os.Stat(b.workDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("the approved work directory %q no longer exists", b.workDir)
+		}
+		return "", fmt.Errorf("the approved work directory %q is unreadable: %v", b.workDir, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("the approved work directory %q is not a directory", b.workDir)
+	}
+	return b.workDir, nil
+}
+
 // execMediated runs argv with a hardened env and streams stdout/stderr back,
 // then a done frame with the exit code.
-func (b *Broker) execMediated(argv []string, conn net.Conn, enc *json.Encoder) int {
+func (b *Broker) execMediated(argv []string, dir string, conn net.Conn, enc *json.Encoder) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	hardened := hardenArgv(argv)
 	cmd := exec.CommandContext(ctx, hardened[0], hardened[1:]...)
 	cmd.Env = hardenedEnv()
+	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if len(out) > 0 {
 		_ = enc.Encode(response{Type: "out", Data: string(out)})
