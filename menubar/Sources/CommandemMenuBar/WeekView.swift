@@ -625,7 +625,7 @@ struct WeekView: View {
                 .padding(.vertical, 3)
             }
             if items.count > 16 {
-                Text("Showing 16 of \(items.count). Open the roadmap board for the full fleet.")
+                Text("Showing 16 of \(items.count). Open Plan for the full fleet.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }

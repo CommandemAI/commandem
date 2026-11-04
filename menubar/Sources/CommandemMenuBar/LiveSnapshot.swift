@@ -1645,6 +1645,15 @@ enum LiveSnapshot {
             await settle(1.0)
             capture("live-09b-needsyou-approvals")
 
+            // The retired top-right Usage button now lands here: the "usage"
+            // command opens Monitor scoped to Providers, whose header carries
+            // the "Usage details" action. Dismiss the sheet before moving on.
+            model.pendingWindowCommand = "usage"
+            await settle(1.2)
+            capture("live-09c-monitor-providers-usage")
+            if let w = mainWindow(), let sheet = w.attachedSheet { w.endSheet(sheet); sheet.orderOut(nil) }
+            await settle(0.4)
+
             // Settings super-pane + each tab. Opening settings closes the notif
             // center (the command cases are mutually exclusive). Cycling the
             // re-capturing is the direct verification of the filter that shipped

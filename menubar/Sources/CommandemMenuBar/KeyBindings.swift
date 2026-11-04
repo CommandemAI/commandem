@@ -173,9 +173,10 @@ struct KBCommandAction: Identifiable, Equatable {
     }
 
     static let palette: [KBCommandAction] = [
-        .init("overview", "Overview", "palette:overview"),
+        .init("overview", "All projects", "palette:overview"),
         .init("peerReviews", "Peer review workspace", "reviews"),
-        .init("roadmapBoard", "Roadmap board", "roadmapBoard"),
+        // Command id stays "roadmapBoard" so saved shortcuts keep working.
+        .init("roadmapBoard", "Plan", "roadmapBoard"),
         .init("agentRuns", "Agent runs", "agents"),
         .init("runner", "Runner control", "runner"),
         .init("home", ProductWorkspace.commandCenter.title, "home"),
@@ -235,15 +236,54 @@ struct KBCommandAction: Identifiable, Equatable {
               KeyBinding(key: "/", cmd: true, shift: true)),
     ]
 
-    static let tabs: [KBCommandAction] = {
-        let tabs = ProjectDetailView.Tab.allCases
-        return tabs.enumerated().map { index, tab in
-            KBCommandAction("tab\(tab.rawValue)", "Open \(tab.displayName) tab", "tab:\(tab.rawValue)",
-                            index < 9 ? KeyBinding(key: "\(index + 1)", cmd: true) : nil)
-        }
-    }()
+    /// Every detail destination in toolbar order. Ids stay `tab<RawValue>`
+    /// so a customized (or cleared) binding keeps applying; only the default
+    /// map moved (see ToolbarShortcuts.defaultDigit).
+    static let tabs: [KBCommandAction] = ToolbarShortcuts.menuOrder.map { tab in
+        KBCommandAction("tab\(tab.rawValue)", "Open \(tab.displayName) tab", "tab:\(tab.rawValue)",
+                        ToolbarShortcuts.defaultDigit(for: tab).map { KeyBinding(key: $0, cmd: true) })
+    }
 
     static let all = palette + navigation + tabs
+}
+
+/// Toolbar-derived tab navigation: default digit shortcuts, the Tab menu
+/// order, and next/previous order. One place, derived from the toolbar group
+/// table so the three can never disagree.
+enum ToolbarShortcuts {
+    /// Cmd+1...8 follow the toolbar groups in order; a group's shortcut sits
+    /// on its first member. Cmd-9 stays unassigned. Derived from the group
+    /// table (no group titles hardcoded here), so a rename or reorder of the
+    /// toolbar moves the defaults with it. Keys stay `tab<RawValue>`.
+    static let maxGroupDigit = 8
+
+    static func defaultDigit(for tab: ProjectDetailView.Tab) -> String? {
+        for (index, group) in ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
+        where group.tabs.first == tab {
+            return String(index + 1)
+        }
+        return nil
+    }
+
+    /// "Chat ⌘1, Overview ⌘2, ..." for Help, from the live group table.
+    static var helpSummary: String {
+        ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
+            .map { "\($1.title) ⌘\($0 + 1)" }.joined(separator: ", ")
+    }
+
+    /// Every destination in toolbar order; any tab missing from the group
+    /// table is appended so it stays reachable.
+    static var menuOrder: [ProjectDetailView.Tab] {
+        let grouped = ProjectTabBar.groups.flatMap(\.tabs)
+        let rest = ProjectDetailView.Tab.allCases.filter { !grouped.contains($0) }
+        return grouped + rest
+    }
+
+    /// Next/previous order: the VISIBLE toolbar (saved order, hidden skipped).
+    static func cycleOrder(hiddenRaw: String, orderRaw: String) -> [ProjectDetailView.Tab] {
+        TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
+            .flatMap(\.tabs)
+    }
 }
 
 enum KBCommandPrefs {

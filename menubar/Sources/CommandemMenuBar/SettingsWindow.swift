@@ -806,7 +806,7 @@ struct SettingsWindowView: View {
                     Text("Chat").tag("chat")
                     Text("Files tab").tag("files")
                     Text("Diff").tag("diff")
-                    Text("Shell").tag("shell")
+                    Text("Terminal").tag("shell")
                     Text("Actions").tag("actions")
                     Text("Roadmap").tag("roadmap")
                 }
@@ -816,7 +816,7 @@ struct SettingsWindowView: View {
                     Text("Chat").tag("chat")
                     Text("Files tab").tag("files")
                     Text("Diff").tag("diff")
-                    Text("Shell").tag("shell")
+                    Text("Terminal").tag("shell")
                     Text("Actions").tag("actions")
                     Text("Roadmap").tag("roadmap")
                 }
@@ -858,7 +858,7 @@ struct SettingsWindowView: View {
                     Text("Diff (review)").tag("diff")
                     Text("None").tag("none")
                 }
-                Text("What the right pane shows by default. \"Roadmap\" is the tab-less roadmap companion; \"Project\" gives a full detail view WITH its own Chat/Code/…/Board tab strip (switchable independently of the left pane).")
+                Text("What the right pane shows by default. \"Roadmap\" is the tab-less roadmap companion; \"Project\" gives a full detail view WITH its own Chat/Code/…/Messages tab strip (switchable independently of the left pane).")
                     .font(.caption).foregroundStyle(.secondary)
                 .disabled(!dualPaneDefault)
                 Toggle("Split panes vertically", isOn: $paneSplitVertical)
