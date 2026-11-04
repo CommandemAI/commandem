@@ -184,6 +184,10 @@ type Inputs struct {
 	ReceiptsErr error
 	// AuditErr is set when the policy audit log exists but could not be read.
 	AuditErr error
+	// RunFromArchive is true when the run record came only from the archive.
+	RunFromArchive bool
+	// ArchiveErr is set when the run archive could not be read.
+	ArchiveErr error
 	// Registered says whether the run's project is in the registry (so git
 	// and the Mission list could be consulted at all).
 	Registered bool
@@ -309,6 +313,9 @@ func Build(in Inputs) Debrief {
 	} else if rc == nil && (run == nil || terminal) {
 		missing = append(missing, "no receipt for this run (receipts cover unattended runs only, and old ones are capped out of the log)")
 	}
+	if in.ArchiveErr != nil {
+		missing = append(missing, "run archive unreadable: "+Clip(in.ArchiveErr.Error(), 120))
+	}
 	if in.AuditErr != nil {
 		missing = append(missing, "policy audit log unreadable: "+Clip(in.AuditErr.Error(), 120))
 	}
@@ -323,7 +330,7 @@ func Build(in Inputs) Debrief {
 			d.Cost.State, d.Cost.USD = "reported", rc.CostUSD
 		}
 	}
-	d.Mission = buildMission(in, d.Gate.State, d.Gate.Source == "outcome_gate" && len(d.Changes.TouchedRules) == 0 && (in.Receipt == nil || in.Receipt.TestsRestored == 0), &d)
+	d.Mission = buildMission(in, &d)
 	d.FailureSummary = failureSummary(in, d)
 
 	switch {
@@ -379,6 +386,11 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 		return unknown("no receipt records whether anything checked this work")
 	}
 
+	// Normalise the post-run grade ONCE: the study logic compares "fail"
+	// exactly while receipts may carry "failed"/"passed".
+	norm := *rc
+	norm.Graded = normGrade(rc.Graded)
+
 	age := func(at time.Time) {
 		if at.IsZero() {
 			at = rc.FinishedAt
@@ -431,10 +443,12 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 			// condition was already true and the run did nothing.
 			set("unknown", "until_command", "--until command", "the --until condition was already true before any turn ran, so it did not check this run's work")
 		}
-	case strings.EqualFold(rc.Graded, "pass") || strings.EqualFold(rc.Graded, "passed"):
+	case norm.Graded == "pass":
+		// A grade can never yield "passed": it is repository health, not a
+		// check of this task.
 		age(time.Time{})
-		set("passed", "grade", "check command", "repository checks passed on the branch (repo health, not a check of this task's deliverable)")
-	case strings.EqualFold(rc.Graded, "fail") || strings.EqualFold(rc.Graded, "failed"):
+		set("unknown", "grade", "check command", "repository health passed; this does not check the task")
+	case norm.Graded == "fail":
 		age(time.Time{})
 		set("failed", "grade", "check command", "repository checks failed on the branch: "+rc.GradeDetail)
 	case rc.Reason == "sentinel":
@@ -456,7 +470,8 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 	// Integrity overlay, shared with the study and Mission-step logic rather
 	// than re-implemented: a restored test, tamper, vacuous or infrastructure
 	// result can never read as passed.
-	switch receiptstudy.DeriveOutcome(*rc) {
+	outcome := receiptstudy.DeriveOutcome(norm)
+	switch outcome {
 	case receiptstudy.OutcomeTampered:
 		g.State = "failed"
 		g.Evidence = Clip(integrityReason(rc)+"; "+g.Evidence, maxLine)
@@ -466,6 +481,15 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 	case receiptstudy.OutcomeInfrastructureError:
 		g.State = "unknown"
 		g.Evidence = Clip("the verifier hit an infrastructure error; "+g.Evidence, maxLine)
+	case receiptstudy.OutcomeInconclusive, receiptstudy.OutcomeBlocked, receiptstudy.OutcomePermissionRequired:
+		// Outcome-gate path only: a "passed" status with empty or non-passed
+		// claims, or a run that stopped blocked / awaiting approval, is not a
+		// pass. (Other sources have no Gate, so DeriveOutcome is inconclusive
+		// for them by construction and must not downgrade them.)
+		if g.Source == "outcome_gate" && g.State == "passed" {
+			g.State = "unknown"
+			g.Evidence = Clip(fmt.Sprintf("the gate status says passed but the receipt does not show every claim passed (outcome %s); %s", outcome, g.Evidence), maxLine)
+		}
 	case receiptstudy.OutcomeGradedFail:
 		if g.State == "passed" {
 			g.State, g.Source, g.Name = "failed", "grade", "check command"
@@ -473,6 +497,16 @@ func buildGate(in Inputs, rc *agents.Receipt, run *agents.AgentRun, terminal boo
 		}
 	}
 	return g
+}
+
+func normGrade(g string) string {
+	switch strings.ToLower(strings.TrimSpace(g)) {
+	case "pass", "passed":
+		return "pass"
+	case "fail", "failed":
+		return "fail"
+	}
+	return ""
 }
 
 func integrityReason(rc *agents.Receipt) string {
@@ -619,7 +653,7 @@ func IsRulePath(p string) bool {
 	return false
 }
 
-func buildMission(in Inputs, gateState string, gateBacks bool, d *Debrief) Mission {
+func buildMission(in Inputs, d *Debrief) Mission {
 	m := Mission{ChangedDuringRun: "unknown", BackedByGate: "unknown"}
 	if d.MissionRef == "" {
 		m.Note = "run is not linked to a Mission"
@@ -648,9 +682,9 @@ func buildMission(in Inputs, gateState string, gateBacks bool, d *Debrief) Missi
 		if changed {
 			m.ChangedDuringRun, m.ChangedTo = "yes", to
 			if to == "done" {
-				m.BackedByGate = "no"
-				if gateState == "passed" && gateBacks {
-					m.BackedByGate = "yes"
+				m.BackedByGate = backing(in, d)
+				if len(d.Changes.TouchedRules) > 0 {
+					notes = append(notes, "the run edited rule files itself ("+strings.Join(d.Changes.TouchedRules, ", ")+"); a manifest edit also covers policy, so no gate is counted as backing it")
 				}
 			}
 		}
@@ -659,6 +693,23 @@ func buildMission(in Inputs, gateState string, gateBacks bool, d *Debrief) Missi
 	}
 	m.Note = strings.Join(notes, "; ")
 	return m
+}
+
+// backing answers whether a passed outcome gate stands behind a status change
+// to done: yes only with a passed outcome gate, a known diff, no rule files
+// touched and no tamper signal. An unknown diff cannot show the second and
+// third, so it reads unknown rather than yes.
+func backing(in Inputs, d *Debrief) string {
+	if d.Gate.State != "passed" || d.Gate.Source != "outcome_gate" {
+		return "no"
+	}
+	if len(d.Changes.TouchedRules) > 0 || (in.Receipt != nil && in.Receipt.TestsRestored > 0) {
+		return "no"
+	}
+	if d.Changes.State != "known" {
+		return "unknown"
+	}
+	return "yes"
 }
 
 func commentsDuring(mi registry.Mission, start, end string) int {
@@ -818,6 +869,8 @@ func buildNext(in Inputs, d Debrief) []Next {
 	switch {
 	case run == nil:
 		retry.UnavailableReason = "no run record to copy"
+	case in.RunFromArchive:
+		retry.UnavailableReason = "this run's record exists only in the archive; retry works on runs still in the queue"
 	case run.Phase != agents.Failed && run.Phase != agents.Killed:
 		retry.UnavailableReason = "only failed or killed runs can be retried"
 	case run.Node != "":

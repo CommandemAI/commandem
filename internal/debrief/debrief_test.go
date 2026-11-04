@@ -234,6 +234,7 @@ func TestMissionStatusChangeAndGateBacking(t *testing.T) {
 	}
 	// Same change, no rule file in the numstat: a passed outcome gate backs it.
 	in := missionInputs(gatecontract.ResultPassed, true)
+	in.Receipt.Gate.Claims = []gatecontract.ClaimResult{{ClaimID: "c", Status: gatecontract.ResultPassed}}
 	in.Git = fakeGit{exists: true, files: []FileStat{{"main.go", 1, 0}},
 		toml: map[string]string{"agent/x": tomlAfter, "basesha": tomlBefore}}
 	if d := Build(in); d.Mission.BackedByGate != "yes" {
@@ -446,7 +447,7 @@ func TestLegacyReceiptVerificationSources(t *testing.T) {
 		{"rejected, run settings absent", func(r *agents.Receipt) { r.Reason = "max-turns"; r.VerifyFails = 3 }, nil, "failed", "unknown"},
 		{"vacuous flag", func(r *agents.Receipt) { r.Reason = "verified"; r.VacuousVerify = true }, nil, "vacuous", "verify_command"},
 		{"until", func(r *agents.Receipt) { r.Reason = "until" }, nil, "passed", "until_command"},
-		{"graded pass only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "pass" }, nil, "passed", "grade"},
+		{"graded pass only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "pass" }, nil, "unknown", "grade"},
 		{"graded fail only", func(r *agents.Receipt) { r.Reason = "error"; r.Graded = "fail"; r.GradeDetail = "build broke" }, nil, "failed", "grade"},
 		{"budget, run gone", func(r *agents.Receipt) { r.Reason = "budget" }, func(a *agents.AgentRun) {}, "unknown", "unknown"},
 		{"budget, nothing stored", func(r *agents.Receipt) { r.Reason = "budget" }, nil, "unknown", "unknown"},
@@ -525,7 +526,7 @@ func TestGradeNeverBacksMissionDone(t *testing.T) {
 	in := missionInputs("", false)
 	in.Receipt.Reason, in.Receipt.Graded = "error", "pass"
 	d := Build(in)
-	if d.Gate.Source != "grade" || d.Mission.BackedByGate != "no" {
-		t.Fatalf("%s %s", d.Gate.Source, d.Mission.BackedByGate)
+	if d.Gate.Source != "grade" || d.Gate.State != "unknown" || d.Mission.BackedByGate != "no" {
+		t.Fatalf("%s %s %s", d.Gate.Source, d.Gate.State, d.Mission.BackedByGate)
 	}
 }
