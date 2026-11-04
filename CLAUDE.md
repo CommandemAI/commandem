@@ -3066,6 +3066,10 @@ and **no silent execution**:
   only when *you* start it (never daemon/status-triggered). It is
   PLAN-ONLY by default (read-only); `--auto-execute` (off by
   default) is the explicit opt-in to also execute.
+  An approved run (`approve --run`, including through the launch card)
+  executes a stored `default` mode as `acceptEdits`; `runner --auto-execute`
+  has no per-run human and forwards `default` unchanged, where a headless
+  turn cannot edit files.
 - The `agents.RiskyToolDenylist` DEFAULT floor applies on every run, every
   mode (now the default content of the editable fleet policy -- see the
   `policy` verb: lifts exist but only via explicit `unsafe_allow` config,
