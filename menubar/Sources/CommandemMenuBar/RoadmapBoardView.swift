@@ -1266,7 +1266,7 @@ struct RoadmapBoardView: View {
                     }
                     groupByTheaterToggle
                     if !theaterFilter.isEmpty {
-                        Text("Shows only Missions in this theater's Campaigns, so totals differ from Week.")
+                        Text("Shows only Missions in this theater's Campaigns, so totals can differ from Week.")
                             .font(.caption2).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, Space.sm)
