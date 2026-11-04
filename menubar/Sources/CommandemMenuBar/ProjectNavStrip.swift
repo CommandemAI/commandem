@@ -113,7 +113,10 @@ struct ProjectNavStrip: View, Equatable {
         }
     }
 
-    private func label(_ entry: Entry) -> String {
-        entry == .roadmap(.news) && newsBadge > 0 ? "\(entry.title) \(newsBadge)" : entry.title
+    private func label(_ entry: Entry) -> String { Self.label(entry, newsBadge: newsBadge) }
+
+    /// The visible text of an entry (News carries its unread count).
+    static func label(_ entry: Entry, newsBadge: Int) -> String {
+        entry == .roadmap(.news) ? ProjectNewsBadge.label(entry.title, count: newsBadge) : entry.title
     }
 }
