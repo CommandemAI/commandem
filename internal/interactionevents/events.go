@@ -3,6 +3,7 @@
 package interactionevents
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/secrets"
@@ -23,9 +25,13 @@ import (
 )
 
 const (
-	SchemaVersion          = 1
-	DefaultMaxLines        = 20000
-	DefaultMaxReadBytes    = 8 << 20
+	SchemaVersion   = 1
+	DefaultMaxLines = 20000
+	// DefaultMaxReadBytes is also the writer's byte retention bound: a journal
+	// holding DefaultMaxLines rows of the measured ~514 B (10.3 MB) must be
+	// fully readable. The writer trims to this so the reader never silently
+	// hides rows the writer was allowed to keep.
+	DefaultMaxReadBytes    = 16 << 20
 	DefaultExportMaxEvents = 5000
 	DefaultRetention       = 30 * 24 * time.Hour
 )
@@ -244,22 +250,87 @@ func (j Journal) Append(event Event, incognito bool) (persisted bool, err error)
 	return true, nil
 }
 
+// minRowBytes is a conservative lower bound on one serialized event row (a
+// minimal valid event marshals to well over this; a test pins it). A journal
+// no larger than maxLines*minRowBytes cannot hold more than maxLines rows, so
+// the row count needs no scan.
+const minRowBytes = 120
+
+// trimSlackPercent lets the journal grow this far past its caps before one
+// trim rewrites it down to the cap, so the rewrite cost is amortized over many
+// appends instead of paid on every one at the cap.
+const trimSlackPercent = 15
+
+type journalSize struct {
+	size  int64
+	lines int
+}
+
+// journalSizes remembers, per path, the size and row count this process last
+// left the file at. It is only a hint: it is trusted only when the file's size
+// still matches, otherwise the next append counts rows once.
+var journalSizes = struct {
+	sync.Mutex
+	m map[string]journalSize
+}{m: map[string]journalSize{}}
+
 // appendRetained keeps the producer journal bounded by both count and age.
 // Invalid rows are retained until the count cap evicts them so a later reader
 // can report corruption rather than silently repairing evidence.
+//
+// An append does not re-read the file unless a cap may be exceeded: the row
+// count is tracked (validated against the file size), the oldest row's age is
+// checked with a small head read, and a trim rewrites the file only once it is
+// over its cap by trimSlackPercent, then down to the cap.
 func appendRetained(path string, line []byte, perm os.FileMode, maxLines int, maxAge time.Duration, now time.Time) error {
 	return store.WithLock(path, func() error {
+		var size0 int64
+		if info, err := os.Stat(path); err == nil {
+			size0 = info.Size()
+		}
 		if err := store.AppendLine(path, line, perm); err != nil {
 			return err
 		}
+		size1 := size0 + int64(len(line)) + 1
+		if info, err := os.Stat(path); err == nil {
+			size1 = info.Size()
+		}
+		byteCap := int64(DefaultMaxReadBytes)
+
+		journalSizes.Lock()
+		hint, hinted := journalSizes.m[path]
+		journalSizes.Unlock()
+
+		lines, linesKnown := 0, false
+		switch {
+		case hinted && hint.size == size0:
+			lines, linesKnown = hint.lines+1, true
+		case maxLines > 0 && size1 > int64(maxLines)*minRowBytes:
+			if data, err := os.ReadFile(path); err == nil {
+				lines, linesKnown = len(store.SplitLines(data)), true
+			}
+		}
+		slack := maxLines * trimSlackPercent / 100
+		needTrim := (linesKnown && maxLines > 0 && lines > maxLines+slack) ||
+			size1 > byteCap+byteCap*trimSlackPercent/100 ||
+			(maxAge > 0 && oldestRowExpired(path, now.Add(-maxAge)))
+		if !needTrim {
+			if linesKnown {
+				journalSizes.Lock()
+				journalSizes.m[path] = journalSize{size: size1, lines: lines}
+				journalSizes.Unlock()
+			}
+			return nil
+		}
+
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil // the append landed; pruning is best effort
 		}
-		lines := store.SplitLines(data)
-		keep := make([][]byte, 0, len(lines))
+		all := store.SplitLines(data)
+		keep := make([][]byte, 0, len(all))
 		cutoff := now.Add(-maxAge)
-		for _, raw := range lines {
+		for _, raw := range all {
 			var stamp struct {
 				ObservedAt time.Time `json:"observed_at"`
 			}
@@ -271,16 +342,56 @@ func appendRetained(path string, line []byte, perm os.FileMode, maxLines int, ma
 		if maxLines > 0 && len(keep) > maxLines {
 			keep = keep[len(keep)-maxLines:]
 		}
-		if len(keep) == len(lines) {
+		// Drop the oldest rows until the file fits the reader's byte limit.
+		var total int64
+		for _, raw := range keep {
+			total += int64(len(raw)) + 1
+		}
+		for len(keep) > 1 && total > byteCap {
+			total -= int64(len(keep[0])) + 1
+			keep = keep[1:]
+		}
+		if len(keep) == len(all) {
+			journalSizes.Lock()
+			journalSizes.m[path] = journalSize{size: size1, lines: len(all)}
+			journalSizes.Unlock()
 			return nil
 		}
-		out := make([]byte, 0, len(data))
+		out := make([]byte, 0, total)
 		for _, raw := range keep {
 			out = append(out, raw...)
 			out = append(out, '\n')
 		}
-		return store.WriteAtomic(path, out, perm)
+		if err := store.WriteAtomic(path, out, perm); err != nil {
+			return err
+		}
+		journalSizes.Lock()
+		journalSizes.m[path] = journalSize{size: int64(len(out)), lines: len(keep)}
+		journalSizes.Unlock()
+		return nil
 	})
+}
+
+// oldestRowExpired reads only the first row (at most 64 KiB) and reports
+// whether it is older than cutoff. Rows are appended in time order, so an
+// unexpired head means nothing needs age pruning. An unreadable or unparseable
+// head reports false; the next count-triggered trim still prunes by age.
+func oldestRowExpired(path string, cutoff time.Time) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, 64<<10)
+	n, _ := io.ReadFull(f, buf)
+	head := buf[:n]
+	if i := bytes.IndexByte(head, '\n'); i >= 0 {
+		head = head[:i]
+	}
+	var stamp struct {
+		ObservedAt time.Time `json:"observed_at"`
+	}
+	return json.Unmarshal(head, &stamp) == nil && !stamp.ObservedAt.IsZero() && stamp.ObservedAt.Before(cutoff)
 }
 
 type ReadStats struct {
