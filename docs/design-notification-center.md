@@ -463,3 +463,41 @@ run identity as the corresponding local items. The real CLI canary checks two
 reads, distinct stable episodes, ordinary-session negatives, and no mutating API
 calls. This is fixture evidence; it does not certify a live Managed workspace or
 the deferred Swift notification-center adoption.
+
+
+## Notification outbox (2026-11-04, Mission m-3e8cf49c)
+
+Trigger: Go posted banners through osascript, so they were attributed to
+Script Editor, a click opened a broken Script Editor document, and the
+quiet-by-default `interrupts` policy was bypassed. Evidence: every
+`sendNotification` call site in `cmd/commandem` (audit below).
+
+Mechanism: `internal/outbox` is a durable, line-capped JSONL file
+(`notification_outbox.jsonl`, schema field `v`, additive). Go appends a `note`
+(id, time, kind, level, title, body, destination); the app's
+`NotificationOutboxWatch` (polled from `AnnounceWatch`'s existing background
+loop) posts it natively through `NotificationManager`. A note is delivered by
+whoever appends the first `claim` line for its id under the file's flock, so
+the app and Go's osascript fallback cannot both post it, and a relaunch cannot
+repost it (claims are in the file). Claim-before-post is at-most-once, the
+same trade `internal/deployalert` makes.
+
+"App running" is a kernel flock the primary app holds on
+`.app-running.lock` for its whole life (`AppPresence`). The OS drops it on
+exit or crash, so a stale file cannot report a running app. Go probes it with a
+non-blocking try and releases it at once.
+
+| Path | App running | App closed |
+|---|---|---|
+| sign-in expired, deployment cap | outbox, banner | outbox, then osascript (claimed) |
+| CLI health, Claude version, directives changed, new screenshot | outbox, quiet | waits for the app |
+| attention (approvals, plans) | app posts; `notify` stays silent | osascript |
+| failed deploy | app claims it via `stream --deploy-alerts`; `notify` does not | `notify` claims, osascript |
+| owned reminders, `triggers` notify action | unchanged (osascript; reminders stay quiet unless `interrupts = all`) | unchanged |
+
+Bounds: a note older than 15 minutes is posted quietly; older than 7 days is
+claimed and dropped; a note trimmed by the 1000-line cap before the app ran is
+lost. An explicit per-kind "Off" in Settings mutes a note; with the banner
+master switch off an alert is posted quietly. There is no `screenshot`
+preference; `commandem screenshots --watch` is opt-in and its notes use the
+Update kind's settings.

@@ -64,6 +64,7 @@ enum AnnounceWatch {
     // destroy bytes we can't parse).
     static func tick() async {
         await ChatLimitResumeWatch.tick()
+        NotificationOutboxWatch.tick() // Go-originated notifications (internal/outbox)
         await NamedAnnounceWatch.tick()
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(

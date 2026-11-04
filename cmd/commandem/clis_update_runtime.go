@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Scarcrux/commandem/internal/outbox"
 	"io"
 	"os"
 	"os/exec"
@@ -19,7 +20,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentsignin"
 	"github.com/Scarcrux/commandem/internal/clitracking"
 	"github.com/Scarcrux/commandem/internal/cliupdate"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -309,7 +309,5 @@ func readCLILastUpdatesAt(root string) map[string]cliUpdateHistoryStatus {
 
 // Submission is bounded and audited; adapter acceptance is not proof of display.
 func notifyCLIHealth(title, body string) error {
-	err := sendOwnedNotification(context.Background(), title, body)
-	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "cli-health", notificationSurface(), err)
-	return err
+	return outboxSender(outbox.KindCLIHealth, "notifications")(title, body)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/outbox"
 	"net/http"
 	"os"
 	"strconv"
@@ -12,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 )
 
@@ -86,9 +86,8 @@ func cmdClaudeCheck(cmd *cobra.Command, _ []string) int {
 	}
 
 	if notify && newer {
-		err := sendNotification("Claude CLI",
+		_ = outboxSender(outbox.KindClaudeVersion, "notifications")("Claude CLI",
 			fmt.Sprintf("v%s available (you have %s). Run: claude update", latest, installed))
-		interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "claude-version", notificationSurface(), err)
 	}
 	return 0
 }

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/outbox"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -28,14 +28,13 @@ func alertAuthFailure(agent, _ string) {
 	}
 	_ = os.MkdirAll(filepath.Dir(marker), 0o700)
 	_ = os.WriteFile(marker, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600)
-	err := sendNotification(agent+" sign-in expired", "Agent runs are failing. Fix: "+agents.SignInFix(agent))
-	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "auth", notificationSurface(), err)
+	_ = outboxSender(outbox.KindSignIn, "notifications")(agent+" sign-in expired", "Agent runs are failing. Fix: "+agents.SignInFix(agent))
 }
 
 // alertAuthFailureNotice deliberately ignores native detail. Its durable marker
 // key separates admitted profiles and the explicit unknown bucket.
 func alertAuthFailureNotice(n agents.AuthFailureNotice) {
-	alertAuthFailureNoticeAt(n, support.Dir(), time.Now(), sendNotification)
+	alertAuthFailureNoticeAt(n, support.Dir(), time.Now(), outboxSender(outbox.KindSignIn, "notifications"))
 }
 
 func alertAuthFailureNoticeAt(n agents.AuthFailureNotice, dir string, now time.Time, send func(string, string) error) {
@@ -66,6 +65,7 @@ func alertAuthFailureNoticeAt(n agents.AuthFailureNotice, dir string, now time.T
 	if n.Profile != "" {
 		title = n.Agent + " authentication failed (profile " + n.Profile + ")"
 	}
-	err := send(title, "Agent runs are failing. Fix: "+n.Remedy())
-	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "auth", notificationSurface(), err)
+	// Delivery and its journal entry live in the router (the outbox sender
+	// journals only an osascript fallback; the app records native posts).
+	_ = send(title, "Agent runs are failing. Fix: "+n.Remedy())
 }

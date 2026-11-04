@@ -49,6 +49,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/outbox"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/fleet"
@@ -74,7 +75,7 @@ const deploymentEnforceNetworkTimeout = 20 * time.Second
 // notification or shells osascript during `go test` (the same reason
 // runNotifyWatcher takes `send notifySender` as a parameter rather than
 // calling sendNotification directly).
-var deploymentNotifySender notifySender = sendNotification
+var deploymentNotifySender notifySender = outboxSender(outbox.KindDeploymentCap, "notifications")
 
 // runDeploymentDailyCapEnforcement runs until ctx is cancelled, checking
 // every registered Managed Agents surface's deployments once immediately

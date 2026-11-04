@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/brief"
-	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -168,7 +167,6 @@ func checkDirectiveSync(send notifySender) error {
 	default: // "ask"
 		body := fmt.Sprintf("sync to %d project(s)? Run `commandem brief --apply`.", outOfDate)
 		serr := send("Directives changed", body)
-		interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "directive_sync", notificationSurface(), serr)
 		if serr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: directive-sync notification failed: %v\n", serr)
 		}

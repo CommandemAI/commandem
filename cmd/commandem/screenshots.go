@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/outbox"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/screenshot"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -190,8 +190,7 @@ func spotlightPollInterval(folder time.Duration) time.Duration {
 // analyze command; only spend claude quota when --analyze is set.
 func onNewScreenshot(ctx context.Context, path string, auto bool, model string) {
 	base := filepath.Base(path)
-	err := sendNotification("screenshot", "new: "+base)
-	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "screenshot", notificationSurface(), err)
+	_ = outboxSender(outbox.KindScreenshot, "")("screenshot", "new: "+base)
 	fmt.Printf("\ncommandem: new screenshot %s\n", base)
 	if !auto {
 		fmt.Printf("  analyze: commandem analyze %q\n", path)

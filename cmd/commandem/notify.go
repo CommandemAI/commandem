@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/outbox"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
@@ -80,7 +81,7 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 	// indefinitely after an install. No HTTP server here, so a plain
 	// clean exit (no extended grace) is enough.
 	startBinaryWatch(ctx, cancel, "notify", "", "", nil)
-	go runDirectiveSyncWatcher(ctx, interval, quietUnlessInterruptsAll(sendNotification))
+	go runDirectiveSyncWatcher(ctx, interval, outboxSender(outbox.KindDirectiveSync, "notifications"))
 	return runNotifyWithOwnedWatcher(ctx, func(watcherCtx context.Context) {
 		runOwnedReminderWatcher(watcherCtx, interval, agentreminders.Default(), ownedReminderOwnership, quietUnlessInterruptsAll(ownedReminderNotificationSender(watcherCtx)), time.Now)
 	}, func(attentionCtx context.Context) int {
@@ -164,6 +165,12 @@ func prefInterruptGate(p project.Project) bool {
 // retries; a crash between claim and send still loses the alert (at-most-once,
 // see deployalert.Release).
 func sendDeployFailures(p *deployalert.Poller, send notifySender) {
+	// The running app claims desktop deploy alerts and posts them natively.
+	// Not claiming here leaves the failure for it (and for the catch-up
+	// window if the app is gone by then), instead of a Script Editor banner.
+	if notifyAppRunning() {
+		return
+	}
 	for _, r := range p.Next(time.Now()) {
 		serr := send(r.Project, deployFailedBody(r))
 		interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
@@ -290,6 +297,13 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 				}
 				if gate != nil && !gate(curProjects[name]) {
 					fmt.Fprintf(os.Stderr, "commandem: notify: suppressed %s (interrupts=approvals; only a pending approval interrupts)\n", name)
+					continue
+				}
+				if gate != nil && notifyAppRunning() {
+					// Production only. The app's stream posts approvals and
+					// plans natively; an osascript banner would duplicate it
+					// and open Script Editor on click.
+					fmt.Fprintf(os.Stderr, "commandem: notify: app is running and posts %s natively; no banner from here\n", name)
 					continue
 				}
 				reason := notifyReason(curProjects, name)
