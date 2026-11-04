@@ -192,3 +192,28 @@ func TestPlanExecutionTaskLabelsHonestly(t *testing.T) {
 		t.Fatalf("auto-executed plan must not claim owner approval: %q", auto)
 	}
 }
+
+// Seed run 1793828387 (2026-11-04): the owner's default_mode preference is
+// "default", enqueue stored it, and approve forwarded it to a headless claude,
+// which denied every Edit ("requested permissions ... haven't granted it").
+// The run ended "agent made no changes". An approved run must execute with a
+// permission mode that can write.
+func TestApproveFromDefaultModePreferenceCanEdit(t *testing.T) {
+	_, _, argsLog := approveFixture(t)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "approve-default-1", Project: "role-fixture", Task: "edit it",
+		Plan: "the plan", Phase: agents.AwaitingApproval, Mode: "default"}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeRun(context.Background(), store, run, true); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	args, _ := os.ReadFile(argsLog)
+	if !strings.Contains(string(args), "--permission-mode\nacceptEdits") {
+		t.Fatalf("approved run did not execute in acceptEdits; args:\n%s", args)
+	}
+	if strings.Contains(string(args), "--permission-mode\ndefault") {
+		t.Fatalf("approved run executed in prompt-for-everything default mode:\n%s", args)
+	}
+}

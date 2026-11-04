@@ -67,8 +67,13 @@ func TestExecuteModeResolution(t *testing.T) {
 		"plan":              "acceptEdits",
 		"acceptEdits":       "acceptEdits",
 		"bypassPermissions": "bypassPermissions",
-		"default":           "default",
-		"  auto  ":          "auto",
+		// "default" asks a human before every edit; an unattended turn has
+		// none, so claude denies each write (seed run 1793828387, 2026-11-04:
+		// "requested permissions ... haven't granted it"). It resolves to the
+		// same safe write default as plan.
+		"default":    "acceptEdits",
+		"  default ": "acceptEdits",
+		"  auto  ":   "auto",
 	}
 	for in, want := range cases {
 		if got := executeMode(in); got != want {

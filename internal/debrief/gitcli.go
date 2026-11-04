@@ -113,6 +113,13 @@ func (g GitCLI) WorktreeDirty(branch string) string {
 			return "yes"
 		}
 	}
+	// No worktree has the branch checked out: an isolated run commits its
+	// work to the branch and removes its worktree, and a branch with no
+	// checkout cannot hold uncommitted changes. Only when the branch really
+	// exists; anything else stays unknown.
+	if _, c, e := g.run("rev-parse", "--verify", "--quiet", "refs/heads/"+branch); e == nil && c == 0 {
+		return "no"
+	}
 	return "unknown"
 }
 
