@@ -96,18 +96,23 @@ enum CommandemWeek {
         let state: String          // current | stale | not_checked
         let note: String
         let failedProjects: [String]
+        /// Projects whose lookup keeps failing: listed once, backed off, and they
+        /// do not make the whole list partial.
+        let problemProjects: [String]
         var isCurrent: Bool { state == "current" }
+        var hasProblem: Bool { !failedProjects.isEmpty || !problemProjects.isEmpty }
     }
 
     struct PRReviewsWire: Decodable, Equatable {
         let value: PRReviews?
-        private enum Keys: String, CodingKey { case state, note, failed_projects }
+        private enum Keys: String, CodingKey { case state, note, failed_projects, problem_projects }
         init(from decoder: Decoder) throws {
             guard let c = try? decoder.container(keyedBy: Keys.self),
                   let state = try? c.decode(String.self, forKey: .state) else { value = nil; return }
             let note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
             let failed = (try? c.decodeIfPresent([String].self, forKey: .failed_projects)) ?? []
-            value = PRReviews(state: state, note: note, failedProjects: failed)
+            let problem = (try? c.decodeIfPresent([String].self, forKey: .problem_projects)) ?? []
+            value = PRReviews(state: state, note: note, failedProjects: failed, problemProjects: problem)
         }
     }
 
@@ -681,12 +686,12 @@ struct WeekView: View {
             sectionHeader("Needs you", count: items.count, icon: "person.crop.circle.badge.exclamationmark",
                           subtitle: "Judgment before more agent work")
             if down("inbox") { unavailableLine("inbox") } else if items.isEmpty { emptyLine(snapshot?.needsYouPartial == true ? "Nothing waiting among what was checked." : "Nothing is waiting for you.") }
-            if let pr = snapshot?.prStatus, !pr.isCurrent {
+            if let pr = snapshot?.prStatus, !pr.isCurrent || pr.hasProblem {
                 // Not a warning banner: PRs come from a cache and the next
                 // open picks up the refresh. Only a failed refresh is amber.
-                Label(pr.note, systemImage: pr.failedProjects.isEmpty ? "clock" : "exclamationmark.triangle")
+                Label(pr.note, systemImage: pr.hasProblem ? "exclamationmark.triangle" : "clock")
                     .font(.caption)
-                    .foregroundStyle(pr.failedProjects.isEmpty ? Color.secondary : StatusPalette.warn)
+                    .foregroundStyle(pr.hasProblem ? StatusPalette.warn : Color.secondary)
             }
             ForEach(Array(items.prefix(8))) { item in
                 HStack(spacing: Space.sm) {

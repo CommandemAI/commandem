@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/filelock"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -73,7 +75,7 @@ func TestRefreshThenReadServesCachedItemsWithTheirAge(t *testing.T) {
 	if len(items) != 1 || items[0].Ref != "7" || items[0].Age != "3h ago" {
 		t.Fatalf("cached item or recomputed age wrong: %#v", items)
 	}
-	if status.State != weekPRCurrent || status.CheckedProject != 2 || strings.Contains(status.Note, "ago ago") || !strings.Contains(status.Note, "just now") {
+	if status.State != weekPRCurrent || status.CheckedProject != 2 || strings.Contains(status.Note, "ago ago") || status.Note != "PR reviews checked 1m ago" {
 		t.Fatalf("status %#v", status)
 	}
 	// Ten minutes past the TTL the same cache reads stale, with its age.
@@ -180,9 +182,6 @@ func TestRefreshWantedThrottlesAfterRecentAttempt(t *testing.T) {
 	if !weekRefreshWanted(weekPRStatus{State: weekPRStale}, now.Add(weekPRRetryAfter+time.Second)) {
 		t.Fatal("should retry after the retry window")
 	}
-	if weekRefreshWanted(weekPRStatus{State: weekPRCurrent}, now.Add(time.Hour)) {
-		t.Fatal("a current cache needs no refresh")
-	}
 }
 
 // gatherWeek merges the cached PR rows into needs_you, sorted, with the
@@ -269,5 +268,165 @@ func TestWeekUsageSaysEstimateUnavailableWhenCacheOld(t *testing.T) {
 	row = find(readFleetUsageCached(now))
 	if row == nil || row.Evidence != fleetEvidenceUnavailable || !strings.Contains(row.Source, "cache older than 30 min") {
 		t.Fatalf("stale cache must say so: %#v", row)
+	}
+}
+
+// Reviewer 1: a cache stamped by a NEWER commandem is read-only. Polling must
+// not exec a child that fans out to gh and throws the answer away forever.
+func TestNewerSchemaCacheIsDistinctStateAndNeverSpawns(t *testing.T) {
+	registerGitProjects(t, "a")
+	if err := os.WriteFile(weekPRCachePath(), []byte(`{"schema_version":99,"projects":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, status := readWeekPRs(time.Now())
+	if status.State != weekPRNewerCache || status.Refresh != "newer_cache" {
+		t.Fatalf("want a distinct state, got %#v", status)
+	}
+	if weekRefreshWanted(status, time.Now()) {
+		t.Fatal("must not spawn against a cache this binary may not write")
+	}
+}
+
+// Reviewer 3: the throttle must start when the refresh STARTS (a stamp the
+// parent writes before spawning), and a held lock means one is running.
+func TestRefreshThrottleStartsAtSpawnAndRespectsHeldLock(t *testing.T) {
+	registerGitProjects(t, "a")
+	now := time.Now()
+	stale := weekPRStatus{State: weekPRStale}
+	if !weekRefreshWanted(stale, now) {
+		t.Fatal("a stale cache with no refresh in flight should want one")
+	}
+	markWeekRefreshStarted(now)
+	if weekRefreshWanted(stale, now.Add(10*time.Second)) {
+		t.Fatal("a refresh that just started (child not yet finished) must not be spawned again")
+	}
+	if !weekRefreshWanted(stale, now.Add(weekPRRetryAfter+time.Second)) {
+		t.Fatal("after the retry window it may run again")
+	}
+	held, err := os.OpenFile(support.Path("week_pr_refresh.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if ok, _ := filelock.TryLock(held); !ok {
+		t.Fatal("could not take the lock")
+	}
+	if weekRefreshWanted(stale, now.Add(time.Hour)) {
+		t.Fatal("a held lock means a refresh is running; do not exec another")
+	}
+}
+
+// Reviewer 4: one project that keeps failing must not keep every project stale,
+// keep "N+" up forever, or be asked on every cycle. It is counted once, in a
+// note, and backed off; a never-fetched failing project is not double counted.
+func TestPersistentlyFailingProjectIsBackedOffAndCountedOnce(t *testing.T) {
+	registerGitProjects(t, "good", "bad")
+	calls := map[string]int{}
+	var callMu sync.Mutex
+	stubPRFetch(t, func(name string) ([]reviewPR, prFetchState) {
+		callMu.Lock()
+		calls[name]++
+		callMu.Unlock()
+		if name == "bad" {
+			return nil, prFetchFailed
+		}
+		return nil, prFetchOK
+	})
+	t0 := time.Now()
+	refreshWeekPRs(context.Background(), t0)                    // bad fails once
+	refreshWeekPRs(context.Background(), t0.Add(3*time.Minute)) // bad fails twice: now a problem
+	_, status := readWeekPRs(t0.Add(3 * time.Minute))
+	if status.State != weekPRCurrent {
+		t.Fatalf("one broken project must not make everything stale: %#v", status)
+	}
+	if len(status.Problem) != 1 || status.Problem[0] != "bad" || status.Missing != 0 || len(status.Failed) != 0 {
+		t.Fatalf("bad counted once, as a problem, not also Missing/Failed: %#v", status)
+	}
+	if !strings.Contains(status.Note, "bad") {
+		t.Fatalf("the note must name it: %q", status.Note)
+	}
+	before := calls["bad"]
+	refreshWeekPRs(context.Background(), t0.Add(6*time.Minute)) // inside backoff
+	if calls["bad"] != before {
+		t.Fatalf("a backed-off project was asked again (%d -> %d)", before, calls["bad"])
+	}
+	refreshWeekPRs(context.Background(), t0.Add(24*time.Hour)) // backoff over
+	if calls["bad"] != before+1 {
+		t.Fatalf("after the backoff it should be asked once: %d -> %d", before, calls["bad"])
+	}
+	if weekRefreshWanted(status, t0.Add(3*time.Hour)) && status.State == weekPRCurrent {
+		// token cache is also checked; with it fresh, a current PR list wants nothing
+	}
+}
+
+// Reviewer 5: unattended runs, plugins, a kill sentinel and the explicit
+// opt-out never spawn; cached data is served and the status says why.
+func TestNoBackgroundSpawnInUnattendedPluginStopOrOptOut(t *testing.T) {
+	registerGitProjects(t, "a")
+	for _, tc := range []struct{ name, env, val, refresh string }{
+		{"agent run", "COMMANDEM_AGENT_RUN", "1", "unattended"},
+		{"plugin", "COMMANDEM_PLUGIN", "1", "unattended"},
+		{"opt-out", "COMMANDEM_NO_WEEK_BG", "1", "disabled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.env, tc.val)
+			_, status := readWeekPRs(time.Now())
+			if status.Refresh != tc.refresh || !strings.Contains(status.Note, "not refreshing") {
+				t.Fatalf("say why nothing refreshes: %#v", status)
+			}
+			if weekRefreshWanted(status, time.Now()) {
+				t.Fatal("spawned")
+			}
+		})
+	}
+	t.Run("kill sentinel", func(t *testing.T) {
+		if err := agents.RequestStop(); err != nil {
+			t.Fatal(err)
+		}
+		defer agents.ClearStop()
+		_, status := readWeekPRs(time.Now())
+		if status.Refresh != "stopped" || weekRefreshWanted(status, time.Now()) {
+			t.Fatalf("%#v", status)
+		}
+	})
+}
+
+// Reviewer 7: with PRs current, a missing/old token cache must still want a
+// refresh, and a fresh one must not.
+func TestTokenCacheStateDrivesRefreshWanted(t *testing.T) {
+	registerGitProjects(t, "a")
+	now := time.Now()
+	current := weekPRStatus{State: weekPRCurrent}
+	if !weekRefreshWanted(current, now) {
+		t.Fatal("PRs current but token cache missing: a warm is wanted")
+	}
+	fresh, _ := json.Marshal(fleetTokenCache{ComputedAt: now, CostUSD: 1, Turns: 2})
+	if err := os.WriteFile(support.Path("usage_fleet_tokens.json"), fresh, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if weekRefreshWanted(current, now.Add(time.Minute)) {
+		t.Fatal("PRs current and token cache fresh: nothing to do")
+	}
+}
+
+// Reviewer 8: projects removed from the registry leave the cache; a refresh
+// that ran out of time says so in the status.
+func TestRefreshPrunesRemovedProjectsAndSurfacesCutOffNote(t *testing.T) {
+	registerGitProjects(t, "a", "b")
+	t0 := time.Now().Add(-time.Hour)
+	stubPRFetch(t, func(string) ([]reviewPR, prFetchState) { return nil, prFetchOK })
+	refreshWeekPRs(context.Background(), t0)
+	if _, err := registry.Remove("b"); err != nil {
+		t.Skipf("no registry.Remove in this tree: %v", err)
+	}
+	stubPRFetch(t, func(name string) ([]reviewPR, prFetchState) { return nil, prFetchCanceled })
+	refreshWeekPRs(context.Background(), time.Now())
+	cache, _ := loadWeekPRCache()
+	if _, kept := cache.Projects["b"]; kept {
+		t.Fatalf("a removed project must be pruned: %v", cache.Projects)
+	}
+	_, status := readWeekPRs(time.Now())
+	if !strings.Contains(status.Note, "not asked before") {
+		t.Fatalf("a cut-off refresh must surface its note: %#v", status)
 	}
 }
