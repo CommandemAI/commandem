@@ -1071,9 +1071,16 @@ struct CommandemWindowView: View {
     // ⌘⇧[ / ⌘⇧] page through every tab (not just the first nine ⌘-digit ones).
     private func cycleTab(_ delta: Int) {
         guard let sel = selection else { return }
-        let all = ProjectDetailView.Tab.allCases
         let vs = chatRegistry.viewState(for: sel)
-        guard let idx = all.firstIndex(of: vs.tab) else { return }
+        // Visible toolbar order (saved group order, hidden tabs skipped), not enum order.
+        let defaults = TestPrefsOverride.defaults
+        let all = ToolbarShortcuts.cycleOrder(
+            hiddenRaw: defaults.string(forKey: TabLayoutPrefs.hiddenKey) ?? "",
+            orderRaw: defaults.string(forKey: TabLayoutPrefs.orderKey) ?? "")
+        guard let idx = all.firstIndex(of: vs.tab) else {
+            if let first = all.first { vs.tab = first }
+            return
+        }
         vs.tab = all[(idx + delta + all.count) % all.count]
     }
 
@@ -1094,7 +1101,7 @@ struct CommandemWindowView: View {
     // sheet doesn't collide with the palette's own sheet.
     private var paletteCommands: [PaletteCommand] {
         [
-            PaletteCommand(title: "Overview") { selectProjectFromUser(nil) },
+            PaletteCommand(title: "All projects") { selectProjectFromUser(nil) },
             PaletteCommand(title: "Notifications (everything that needs you)") { openNeedsYou(.notifications) },
             PaletteCommand(title: "Week (weekly review)") { openWeek() },
             PaletteCommand(title: "Peer review workspace") {
@@ -1127,7 +1134,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
                 showAllGraph = true
             },
-            PaletteCommand(title: "Provider usage") { showUsage = true },
+            PaletteCommand(title: "Provider usage") { openMonitor(.providers) },
             PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
             PaletteCommand(title: "Configure Loadouts") { showLoadoutManager = true },
             PaletteCommand(title: "Configure Security") {
@@ -3030,19 +3037,16 @@ struct CommandemWindowView: View {
             // which is where its badge count now lives too
             // (NeedsYouCount.badge folds pendingApprovals in). See
             // docs/design-needs-you-view.md's affordance ledger.
-            Button { showUsage = true } label: {
-                Image(systemName: "chart.bar")
-            }
-            .help("Provider usage and subscription quota")
+            // The Usage (chart.bar) and gear buttons were folded away (owner
+            // 2026-11-04): usage lives in Monitor > Providers ("Usage details"),
+            // and Profiles / Loadouts / Security / Settings are the first
+            // section of the overflow menu below. Cmd-, still opens Settings.
             Menu {
-                Button {
-                    showProfileManager = true
-                } label: {
+                // Settings first (folded in from the retired gear button).
+                Button { showProfileManager = true } label: {
                     Text(ConfigurationDestination.profiles.title)
                 }
-                Button {
-                    showLoadoutManager = true
-                } label: {
+                Button { showLoadoutManager = true } label: {
                     Text(ConfigurationDestination.loadouts.title)
                 }
                 Button {
@@ -3052,39 +3056,21 @@ struct CommandemWindowView: View {
                 } label: {
                     Text(ConfigurationDestination.security.title)
                 }
+                Button { showSettingsPane() } label: { Text("Settings…") }
                 Divider()
-                Button {
-                    showSettingsPane()
-                } label: {
-                    Text(ConfigurationDestination.allSettings.title + "…")
-                }
-            } label: {
-                Image(systemName: "gearshape")
-            }
-            .menuStyle(.borderlessButton).fixedSize()
-            .help("Configure profiles, Loadouts, Security, and app settings")
-            Menu {
-                Button { openNeedsYou() } label: {
-                    Label("Inbox (approvals, review, notifications)", systemImage: "bell.badge")
-                }
+                // Plan, the Command Center and Inbox are visible top-bar icons,
+                // so their rows are gone from here (still on the bar and palette).
                 Button { openWeek() } label: { Text("Week (weekly review)") }
-                Button { showRoadmapBoard = true } label: { Label("Plan", systemImage: "rectangle.3.group") }
-                Divider()
-                Button { selectProjectFromUser(nil) } label: { Label("Overview", systemImage: "house") }
+                Button { selectProjectFromUser(nil) } label: { Label("All projects", systemImage: "rectangle.grid.2x2") }
                 Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
-                Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
                 Button {
                     if let sel = selection { chatRegistry.viewState(for: sel).tab = .stats }
                 } label: { Label("Stats (current project)", systemImage: "chart.pie") }
                 .disabled(selection == nil)
-                Button { showActivity = true } label: { Label("Activity log", systemImage: "clock.arrow.circlepath") }
+                Button { showActivity = true } label: { Label("All activity", systemImage: "clock.arrow.circlepath") }
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { openHome() } label: {
-                    Label(ProductWorkspace.commandCenter.title,
-                          systemImage: ProductWorkspace.commandCenter.systemImage)
-                }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
@@ -3148,7 +3134,7 @@ struct CommandemWindowView: View {
                         })
                 }
             }
-            .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
+            .help("Settings, All projects, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
@@ -3653,6 +3639,10 @@ struct CommandemWindowView: View {
                     onOpenProfiles: {
                         showMonitor = false
                         showProfileManager = true
+                    },
+                    onOpenUsage: {
+                        showMonitor = false
+                        showUsage = true
                     })
             }
 			.sheet(isPresented: $showExperiments) {
@@ -4228,7 +4218,7 @@ struct CommandemWindowView: View {
                                                                  presented: showGuidedNew, before: false)
 #endif
             case "allGraph": showAllGraph = true
-            case "usage": showUsage = true
+            case "usage": openMonitor(.providers)
             case "health", "monitor:projects": openMonitor(.projects)
             case "monitor": openMonitor(nil)
 			case "monitor:runs": openMonitor(.runs)

@@ -1389,13 +1389,12 @@ enum Snapshot {
 
                 Spacer(minLength: 8)
 
-                // Trailing group mock (usage / settings gear / overflow
-                // ellipsis -- CommandemWindow.swift:2986-3096). The
+                // Trailing group mock (the overflow ellipsis only: the usage and
+                // settings-gear buttons folded into Monitor and the overflow
+                // menu, 2026-11-04; see titlebarTrailingButtons). The
                 // standalone Approvals hand.raised icon that used to lead
                 // this group is gone (Option C).
                 HStack(spacing: 14) {
-                    Image(systemName: "chart.bar")
-                    Image(systemName: "gearshape")
                     Image(systemName: "ellipsis.circle")
                 }
                 .foregroundStyle(.secondary)
@@ -2589,7 +2588,7 @@ enum Snapshot {
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil), appCommands: [
                 PaletteCommand(title: "Peer review inbox") {},
-                PaletteCommand(title: "Roadmap board") {},
+                PaletteCommand(title: "Plan") {},
                 PaletteCommand(title: "Agent runs") {},
                 PaletteCommand(title: "Engineering health") {},
             ])

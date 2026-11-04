@@ -240,7 +240,7 @@ final class RenderStormGuardTests: XCTestCase {
         // merely re-labeled, so the ratchet's downward half applies.
         // Recorded as fixed debt so it can't silently regrow; the guard
         // fires again at 36.
-        "CommandemWindow.swift": 33,
+        "CommandemWindow.swift": 29,
         "CommandemApp.swift": 2,
         "RoadmapBoardView.swift": 2,
     ]

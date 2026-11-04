@@ -2201,17 +2201,10 @@ struct CommandemCommands: Commands {
                 .keyboardShortcut(.upArrow, modifiers: [.control, .option])
             Divider()
             Group {
-                Button("Chat") { run("tab:Chat") }
-                Button("Files") { run("tab:Files") }
-                Button("Diff") { run("tab:Diff") }
-                Button("Shell") { run("tab:Shell") }
-                Button("Roadmap") { run("tab:Roadmap") }
-                Button("Search") { run("tab:Search") }
-                Button("Activity") { run("tab:Activity") }
-                Button("History") { run("tab:History") }
-                Button(ProductWorkspace.matrix.title) { run("tab:Graph") }
-                Button("Config") { run("tab:Config") }
-                Button("Stats") { run("tab:Stats") }
+                // Every destination, in toolbar order (ToolbarShortcuts.menuOrder).
+                ForEach(ToolbarShortcuts.menuOrder, id: \.rawValue) { tab in
+                    Button(tab.displayName) { run("tab:\(tab.rawValue)") }
+                }
             }
             Divider()
             Menu("Theme") {
@@ -2288,7 +2281,7 @@ struct CommandemCommands: Commands {
             Group {
                 Button(ProductWorkspace.matrix.title + "…") { run("allGraph") }
                 Button("Insights…") { run("insights") }
-                Button("Roadmap Board…") { run("roadmapBoard") }
+                Button("Plan…") { run("roadmapBoard") }
                 Button("Discover Recipes / Plugins…") { run("discover") }
                 Button("Standing Directives…") { run("brief") }
                 Button("Manage Groups…") { run("manageGroups") }
