@@ -30,6 +30,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/claudemdaudit"
 	"github.com/Scarcrux/commandem/internal/experiment"
+	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -513,8 +514,8 @@ func checkGitClean(workingDir string) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-C", workingDir,
-		"status", "--porcelain")
+	cmd := gitro.Apply(exec.CommandContext(ctx, "git", "-C", workingDir,
+		"status", "--porcelain"))
 	out, err := cmd.Output()
 	if err != nil {
 		r.Status = StatusSkip
