@@ -530,3 +530,42 @@ func TestGradeNeverBacksMissionDone(t *testing.T) {
 		t.Fatalf("%s %s %s", d.Gate.Source, d.Gate.State, d.Mission.BackedByGate)
 	}
 }
+
+func TestCostReadsBudgetKeysByName(t *testing.T) {
+	rc := baseReceipt()
+	rc.CostUSD = 0.40
+	c := costFrom(rc, map[string]any{"cumulative_usd": 3.25}, map[string]any{"max_budget_usd": 5.0, "unreported_turns": 2})
+	if c.State != "reported" || c.USD != 3.25 || c.CapUSD != 5 || c.UnreportedTurns != 2 || !strings.Contains(c.Note, "not fully reported") {
+		t.Fatalf("%+v", c)
+	}
+	// No budget keys: unchanged behaviour, and no note.
+	c = costFrom(rc, rc, baseRun())
+	if c.USD != 0.40 || c.CapUSD != 0 || c.Note != "" {
+		t.Fatalf("%+v", c)
+	}
+	// Run-level spend is used when the receipt has no cumulative total.
+	c = costFrom(baseReceipt(), baseReceipt(), map[string]any{"spent_usd": 1.5})
+	if c.State != "reported" || c.USD != 1.5 {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestBudgetStopNamesCapAndSpend(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: func() *agents.Receipt { r := baseReceipt(); r.Reason = "budget"; r.CostUSD = 2; return r }()})
+	d.Cost.CapUSD, d.Cost.Note = 5, "cost not fully reported: 1 turn(s) reported no cost, so the total may be low"
+	lines := failureSummary(Inputs{Receipt: baseReceipt()}, d)
+	joined := strings.Join(lines, "\n")
+	if !strings.Contains(joined, "$5.00 budget cap") || !strings.Contains(joined, "$2.00 reported spent") || !strings.Contains(joined, "not fully reported") {
+		t.Fatalf("%s", joined)
+	}
+}
+
+func TestRetryEffectsMentionCapAndDroppedMission(t *testing.T) {
+	e := retryEffects(5)
+	if !strings.Contains(e, "$5.00 budget cap is kept") || !strings.Contains(e, "fresh budget") || !strings.Contains(e, "Mission link is dropped") {
+		t.Fatal(e)
+	}
+	if strings.Contains(retryEffects(0), "budget cap") {
+		t.Fatal("no cap, no cap text")
+	}
+}

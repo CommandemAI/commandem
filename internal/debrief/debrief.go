@@ -13,6 +13,7 @@
 package debrief
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -92,6 +93,12 @@ type Cost struct {
 	State string  `json:"state"` // reported | not_reported
 	USD   float64 `json:"usd"`
 	Turns int     `json:"turns"`
+	// CapUSD is the run's --max-budget-usd cap, 0 when none was recorded (additive).
+	CapUSD float64 `json:"cap_usd"`
+	// UnreportedTurns counts turns that reported no cost (additive).
+	UnreportedTurns int `json:"unreported_turns"`
+	// Note explains partial reporting, e.g. "cost not fully reported" (additive).
+	Note string `json:"note"`
 }
 
 type Mission struct {
@@ -323,13 +330,7 @@ func Build(in Inputs) Debrief {
 	d.Gate = buildGate(in, rc, run, terminal, &missing)
 	d.Changes = buildChanges(in, rc, run, &missing)
 	d.branchConfirmed = d.Changes.confirmed
-	d.Cost = Cost{State: "not_reported"}
-	if rc != nil {
-		d.Cost.Turns = rc.Turns
-		if rc.CostUSD > 0 {
-			d.Cost.State, d.Cost.USD = "reported", rc.CostUSD
-		}
-	}
+	d.Cost = buildCost(rc, run)
 	d.Mission = buildMission(in, &d)
 	d.FailureSummary = failureSummary(in, d)
 
@@ -772,6 +773,20 @@ func failureSummary(in Inputs, d Debrief) []string {
 		}
 		add(s)
 	}
+	if d.Result.StoppedBy == "budget_cap" {
+		cap := "the budget cap (not recorded on the run)"
+		if d.Cost.CapUSD > 0 {
+			cap = fmt.Sprintf("the $%.2f budget cap", d.Cost.CapUSD)
+		}
+		spend := "spend not reported"
+		if d.Cost.State == "reported" {
+			spend = fmt.Sprintf("$%.2f reported spent", d.Cost.USD)
+		}
+		add("Stopped at " + cap + "; " + spend)
+		if d.Cost.Note != "" {
+			add(d.Cost.Note)
+		}
+	}
 	if run != nil && run.Err != "" && (d.Result.Phase == "failed" || d.Result.Phase == "killed") {
 		add("Recorded error: " + run.Err)
 	}
@@ -865,7 +880,7 @@ func buildNext(in Inputs, d Debrief) []Next {
 
 	// retry: exactly the conditions the retry verb enforces.
 	retry := Next{ID: "retry", Label: "Retry with the same settings", Surface: "cli", Argv: []string{},
-		SideEffects: "Stages a NEW queued run copying this run's task and settings. It does not carry the Mission link over. Nothing starts until the runner. The brief cannot be changed."}
+		SideEffects: retryEffects(d.Cost.CapUSD)}
 	switch {
 	case run == nil:
 		retry.UnavailableReason = "no run record to copy"
@@ -944,4 +959,64 @@ func branchGone(d Debrief) bool {
 		}
 	}
 	return false
+}
+
+// jsonNum reads one numeric key from a struct's JSON form. The budget-cap
+// fields (cumulative_usd, max_budget_usd, spent_usd, unreported_turns) are
+// read by key so this compiles with or without the struct fields that carry
+// them; an absent key is 0.
+func jsonNum(v any, key string) float64 {
+	if v == nil {
+		return 0
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return 0
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return 0
+	}
+	var f float64
+	if raw, ok := m[key]; ok && json.Unmarshal(raw, &f) == nil {
+		return f
+	}
+	return 0
+}
+
+func buildCost(rc *agents.Receipt, run *agents.AgentRun) Cost {
+	return costFrom(rc, rc, run)
+}
+
+// costFrom takes the receipt and run as values to read budget keys from, so
+// tests can supply those keys on a branch whose structs do not declare them.
+func costFrom(rc *agents.Receipt, rcX, runX any) Cost {
+	c := Cost{State: "not_reported"}
+	if rc != nil {
+		c.Turns = rc.Turns
+		if rc.CostUSD > 0 {
+			c.State, c.USD = "reported", rc.CostUSD
+		}
+	}
+	// A capped run's receipt carries the run's TOTAL spend; per-receipt
+	// cost_usd only covers one stretch of it.
+	if cum := jsonNum(rcX, "cumulative_usd"); cum > 0 {
+		c.State, c.USD = "reported", cum
+	} else if spent := jsonNum(runX, "spent_usd"); spent > 0 {
+		c.State, c.USD = "reported", spent
+	}
+	c.CapUSD = jsonNum(runX, "max_budget_usd")
+	c.UnreportedTurns = int(jsonNum(runX, "unreported_turns"))
+	if c.UnreportedTurns > 0 {
+		c.Note = fmt.Sprintf("cost not fully reported: %d turn(s) reported no cost, so the total may be low", c.UnreportedTurns)
+	}
+	return c
+}
+
+func retryEffects(cap float64) string {
+	e := "Stages a NEW queued run copying this run's task and settings. The Mission link is dropped. Nothing starts until the runner. The brief cannot be changed."
+	if cap > 0 {
+		e += fmt.Sprintf(" The $%.2f budget cap is kept, with a fresh budget (earlier spend is not carried over).", cap)
+	}
+	return e
 }
