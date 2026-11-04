@@ -50,7 +50,9 @@ import (
 	"github.com/Scarcrux/commandem/internal/roadmapsyncstate"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/sources"
+	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
 // Urgency tiers, mirroring the rules.Urgency reason chain. Kept as local
@@ -454,9 +456,47 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 		items = filtered
 	}
 
+	items = scopeInboxToWorkspace(ctx, items)
 	sortInboxItems(items)
 	recordInboxElapsed(ctx, "finish", started)
 	return items, errs
+}
+
+// scopeInboxToWorkspace keeps only the items for projects visible under the
+// ACTIVE workspace, like snapshot.Fetch does for the view surface (CLAUDE.md:
+// no surface may leak an out-of-workspace project). This is the one seam every
+// inbox consumer shares (inbox, inbox --next, the web and MCP inboxes). With no
+// active workspace it is a no-op. A workspace with a smartgroup expression
+// resolves membership from the scoped snapshot; if that cannot be read, only
+// explicit and theater members stay (fail closed, never leak). Items with no
+// project are not project-scoped and stay.
+func scopeInboxToWorkspace(ctx context.Context, items []inboxItem) []inboxItem {
+	w := workspace.Active()
+	if w == nil {
+		return items
+	}
+	visible := workspace.MemberNames()
+	if visible == nil {
+		visible = map[string]bool{}
+	}
+	if w.Smartgroup != "" {
+		if snap, err := snapshot.Fetch(ctx); err == nil && snap != nil {
+			for _, p := range snap.Projects {
+				visible[p.Name] = true
+			}
+		}
+	}
+	return filterInboxByNames(items, visible)
+}
+
+func filterInboxByNames(items []inboxItem, visible map[string]bool) []inboxItem {
+	kept := make([]inboxItem, 0, len(items))
+	for _, it := range items {
+		if it.Project == "" || visible[it.Project] {
+			kept = append(kept, it)
+		}
+	}
+	return kept
 }
 
 // inboxByKind counts items per kind (the JSON `by_kind` map + the text footer).

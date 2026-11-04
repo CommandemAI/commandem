@@ -552,6 +552,16 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			accounted = false
 		}
 	}()
+	if cerr := store.CapsError(); cerr != nil {
+		// See executeRun: do not run under the $5 backstop when a cap may exist.
+		run.Phase = agents.Failed
+		run.Err = fmt.Sprintf("run cost caps cannot be verified (%v)", cerr)
+		run.Reason = "caps-unreadable"
+		run.EndedAt = time.Now().UTC()
+		_ = store.PutRun(run)
+		logf("run %s: refused, %s", run.RunID, run.Err)
+		return false
+	}
 	// Managed Agents dispatch (M3, design-agent-builder.md section 5.2): a
 	// run enqueued against a `commandem fleet add --kind managed-agents`
 	// surface (`enqueue <surface>:<project> ...`, enqueueManaged in

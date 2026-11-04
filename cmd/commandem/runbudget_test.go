@@ -329,3 +329,24 @@ func TestRunBudgetReceiptRecordsTheCap(t *testing.T) {
 		t.Fatalf("receipt cap = %v, want 1", rc.BudgetCapUSD)
 	}
 }
+
+// A run whose cap cannot be verified (unreadable run_caps.json) is not executed
+// under the $5 backstop: approve refuses and spawns nothing.
+func TestRunBudgetUnreadableCapsRefuseExecution(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.2")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	r := budgetRun(t, store, "bud-nocaps", 1, 0, agents.AwaitingApproval)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(agents.StorePath()), "run_caps.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store2, _ := agents.LoadStore() // sees the unreadable sidecar
+	err := executeRun(context.Background(), store2, r, false)
+	if err == nil || !strings.Contains(err.Error(), "cost caps cannot be verified") {
+		t.Fatalf("err = %v, want a cap-verification refusal", err)
+	}
+	if got := budgetArgs(t, log); len(got) != 0 {
+		t.Fatalf("a turn was spawned despite unverifiable caps: %v", got)
+	}
+}

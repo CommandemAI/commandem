@@ -157,6 +157,12 @@ func approveRuns(all bool, runID string, inPlace bool, contextDecision string) i
 // already running" while the owner was talking to it; and an approved run's
 // changes belong on a reviewable branch, not in the tree the chat is editing.
 func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, isolate bool) error {
+	// A run's cost cap lives in a sidecar older processes cannot strip. If that
+	// file cannot be read, a capped run's cap cannot be verified, and falling
+	// back to the $5 per-invocation backstop would silently ignore it.
+	if cerr := store.CapsError(); cerr != nil {
+		return fmt.Errorf("execute refused: run cost caps cannot be verified (%v); fix or remove run_caps.json in the support directory", cerr)
+	}
 	// Claim FIRST, atomically, before any worktree/spawn work: two concurrent
 	// approvals of the same run (the same project open in two panes, each
 	// independently offering "Approve & Execute" for the same underlying
