@@ -2,57 +2,143 @@ package main
 
 // `commandem inbox --next` is the navigation-only walk over what is waiting on
 // you: the existing inbox ranking merged with the existing stalled-session
-// list, each row carrying a short why. It adds no data source and writes
-// nothing. The app's next-item shortcut reads the same --json so web, iOS and
-// scripts see one ordering. Ordering, wraparound and wording live in
-// internal/nextitem (pure, tested); this file only gathers.
+// list and failing checks, each row carrying a short why. It adds no data
+// source and writes nothing. The app's next-item shortcut and Home read the
+// same --json so every shell sees one ordering. Ordering, wraparound and
+// wording live in internal/nextitem (pure, tested); this file only gathers.
+//
+// MUTE: ack/snooze hide stalled and failing-check rows (they are per-project
+// conditions the owner can mute). Approvals and plans IGNORE mute on purpose:
+// each blocks a turn and the inbox has never applied mute to them. The JSON
+// reports how many rows mute hid (`muted_count`); it counts stalled claude
+// sessions and failing-check projects only, so it undercounts codex/gemini/
+// local stalled rows and the PR summary row (which skips muted projects).
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/nextitem"
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 )
 
-// waitingItems gathers the merged, ordered list. Killed runs are left out:
+// nextSources are the inputs, injectable so each can be made to fail in tests.
+type nextSources struct {
+	inbox    func(ctx context.Context, cutoff time.Time, noPRs bool) ([]inboxItem, map[string]error)
+	snapshot func(ctx context.Context) (*snapshot.Snapshot, error)
+	state    func() *State
+	agents   func(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession
+}
+
+func realNextSources() nextSources {
+	return nextSources{
+		inbox: func(ctx context.Context, cutoff time.Time, noPRs bool) ([]inboxItem, map[string]error) {
+			return gatherInboxStatus(ctx, cutoff, "", noPRs)
+		},
+		snapshot: snapshot.Fetch,
+		state: func() *State {
+			st, _ := loadState()
+			if st == nil {
+				st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+			}
+			return st
+		},
+		agents: collectStalledAgents,
+	}
+}
+
+// waitingResult is everything the verb reports.
+type waitingResult struct {
+	Items      []nextitem.Item
+	Sources    map[string]nextitem.Source
+	MutedCount int
+}
+
+// errText is a short, redacted error description safe to print or emit.
+func errText(err error) string {
+	return clipLine(secrets.Apply(err.Error()), 120)
+}
+
+func okSource(n int) nextitem.Source { return nextitem.Source{Status: nextitem.SourceOK, Count: n} }
+
+func errSource(err error) nextitem.Source {
+	return nextitem.Source{Status: nextitem.SourceError, Error: errText(err)}
+}
+
+// gatherWaiting gathers the merged, ordered list. Killed runs are left out:
 // every kill is the owner's own action (see urgencyKilled), an FYI rather than
-// something waiting on a decision.
-func waitingItems(ctx context.Context, cutoff time.Time, noPRs bool) []nextitem.Item {
+// something waiting on a decision. A source that cannot be read is reported in
+// Sources and is never silently an empty list.
+func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs bool) waitingResult {
+	res := waitingResult{Sources: map[string]nextitem.Source{}}
+	raw, errs := src.inbox(ctx, cutoff, noPRs)
+	approvalRows, runRows := 0, 0
 	inbox := []nextitem.Item{}
-	for _, it := range gatherInbox(ctx, cutoff, "", noPRs) {
+	for _, it := range raw {
+		switch it.Kind {
+		case "approval":
+			approvalRows++
+		case "plan", "blocked", "run", "killed":
+			runRows++
+		}
 		tier, ok := nextitem.InboxTier(it.Kind, it.Detail)
 		if !ok {
 			continue
 		}
-		reason, rk := nextitem.InboxReason(it.Kind, it.Title, it.Detail, it.Age)
+		// Titles can carry task text or a command: redact and bound them. An
+		// approval's Title is "<tool>: <command>"; only the tool name goes in
+		// the reason, the (redacted, bounded) command goes in Detail.
+		title, detail := clipLine(secrets.Apply(it.Title), 80), ""
+		if it.Kind == "approval" {
+			tool, cmd, found := strings.Cut(it.Title, ": ")
+			title = clipLine(secrets.Apply(tool), 40)
+			if found {
+				detail = clipLine(secrets.Apply(cmd), 200)
+			}
+		}
+		reason, rk := nextitem.InboxReason(it.Kind, title, it.Detail, it.Age)
 		inbox = append(inbox, nextitem.Item{
 			ID: it.Kind + ":" + it.Project + ":" + it.Ref, Source: "inbox", Kind: it.Kind, Tier: tier,
 			Project: it.Project, Urgency: it.Urgency, Reason: reason, ReasonKind: rk,
-			Age: it.Age, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
+			Age: it.Age, Detail: detail, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
 		})
 	}
-	others := []nextitem.Item{}
-	checks := []nextitem.Item{}
-	prTotal := 0
-	if snap, err := snapshot.Fetch(ctx); err == nil {
-		st, _ := loadState()
-		if st == nil {
-			st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	for _, name := range []string{"approvals", "runs"} {
+		n := approvalRows
+		if name == "runs" {
+			n = runRows
 		}
+		if err := errs[name]; err != nil {
+			res.Sources[name] = errSource(err)
+		} else {
+			res.Sources[name] = okSource(n)
+		}
+	}
+
+	others, checks := []nextitem.Item{}, []nextitem.Item{}
+	prTotal, stalledRows := 0, 0
+	snap, err := src.snapshot(ctx)
+	if err != nil {
+		res.Sources["snapshot"] = errSource(err)
+		res.Sources["stalled"] = errSource(fmt.Errorf("needs the project snapshot: %w", err))
+	} else {
+		st := src.state()
 		now := time.Now()
 		rows := collectStalled(snap, st, now)
-		rows = append(rows, collectStalledAgents(snap, st, now)...)
+		rows = append(rows, src.agents(snap, st, now)...)
 		for _, s := range rows {
-			src := s.Source
-			if src == "" {
-				src = "claude"
+			stalledRows++
+			srcName := s.Source
+			if srcName == "" {
+				srcName = "claude"
 			}
 			others = append(others, nextitem.Item{
-				ID:     "stalled:" + s.Project + ":" + src + ":" + s.SessionID,
+				ID:     "stalled:" + s.Project + ":" + srcName + ":" + s.SessionID,
 				Source: "stalled", Kind: "stalled", Tier: nextitem.TierStalled, Project: s.Project,
 				Urgency: nextitem.StalledUrgency(s.State),
 				Reason:  s.Reason, ReasonKind: s.ReasonKind,
@@ -61,6 +147,12 @@ func waitingItems(ctx context.Context, cutoff time.Time, noPRs bool) []nextitem.
 		}
 		for _, p := range snap.Projects {
 			if muted, _ := isMuted(p, st, now); muted {
+				if rules.SessionState(p, now) != rules.StateParked {
+					res.MutedCount++
+				}
+				if rules.FailingChecks(p) {
+					res.MutedCount++
+				}
 				continue
 			}
 			if rules.FailingChecks(p) {
@@ -80,6 +172,8 @@ func waitingItems(ctx context.Context, cutoff time.Time, noPRs bool) []nextitem.
 				prTotal += p.GH.AwaitingMyReview
 			}
 		}
+		res.Sources["snapshot"] = okSource(len(snap.Projects))
+		res.Sources["stalled"] = okSource(stalledRows)
 	}
 	// With the PR fan-out skipped the inbox holds no PR rows, so the snapshot's
 	// cached per-repo "awaiting my review" counts stand in as ONE fleet-wide
@@ -93,7 +187,8 @@ func waitingItems(ctx context.Context, cutoff time.Time, noPRs bool) []nextitem.
 			Action: "commandem reviews",
 		})
 	}
-	return nextitem.FoldChecks(nextitem.Merge(inbox, others), checks)
+	res.Items = nextitem.FoldChecks(nextitem.Merge(inbox, others), checks)
+	return res
 }
 
 func cmdInboxNext(asJSON, noPRs bool, after, sinceStr string) int {
@@ -108,25 +203,48 @@ func cmdInboxNext(asJSON, noPRs bool, after, sinceStr string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	items := waitingItems(ctx, cutoff, noPRs)
-	item, idx, total, ok := nextitem.After(items, after)
-	line := nextitem.Line(idx, total, item.Reason)
-	if asJSON {
-		var next any // null when nothing is waiting
-		if ok {
-			next = item
+	res := gatherWaiting(ctx, realNextSources(), cutoff, noPRs)
+	return emitNext(res, asJSON, after)
+}
+
+// nextPayload is the --json body: pure so the contract is testable.
+func nextPayload(res waitingResult, after string) map[string]any {
+	item, idx, total, ok := nextitem.After(res.Items, after)
+	line := nextitem.LineFor(idx, total, item.Reason, nextitem.Failed(res.Sources))
+	var next any // null when nothing is waiting
+	if ok {
+		next = item
+	}
+	out := map[string]any{
+		"next": next, "index": idx, "total": total, "line": line, "items": res.Items,
+		"sources": res.Sources, "muted_count": res.MutedCount,
+	}
+	if after != "" {
+		found := false
+		for _, it := range res.Items {
+			if it.ID == after {
+				found = true
+				break
+			}
 		}
-		return emitJSON(map[string]any{
-			"next": next, "index": idx, "total": total, "line": line, "items": items,
-		})
+		out["after_found"] = found
 	}
-	if !ok {
-		fmt.Println(line)
-		return 0
+	return out
+}
+
+// emitNext prints the result. The exit code is 0 whatever the sources' state:
+// a broken source is reported in the output (and the line), not by failing.
+func emitNext(res waitingResult, asJSON bool, after string) int {
+	payload := nextPayload(res, after)
+	if asJSON {
+		return emitJSON(payload)
 	}
-	fmt.Printf("%s\n  %s  %s\n", line, item.Project, item.Kind)
-	if item.Action != "" {
-		fmt.Printf("  -> %s\n", item.Action)
+	fmt.Println(payload["line"])
+	if item, ok := payload["next"].(nextitem.Item); ok {
+		fmt.Printf("  %s  %s\n", item.Project, item.Kind)
+		if item.Action != "" {
+			fmt.Printf("  -> %s\n", item.Action)
+		}
 	}
 	return 0
 }

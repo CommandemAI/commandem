@@ -79,10 +79,14 @@ type Item struct {
 	Reason     string `json:"reason"`
 	ReasonKind string `json:"reason_kind"`
 	Age        string `json:"age,omitempty"`
-	Ref        string `json:"ref,omitempty"`
-	Action     string `json:"action,omitempty"`
-	URL        string `json:"url,omitempty"`
-	Node       string `json:"node,omitempty"`
+	// Detail is the bounded, redacted preview of what is asked (an approval's
+	// command). It is kept out of Reason so the one-line toast never shows
+	// command text.
+	Detail string `json:"detail,omitempty"`
+	Ref    string `json:"ref,omitempty"`
+	Action string `json:"action,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Node   string `json:"node,omitempty"`
 }
 
 // Merge orders rows by tier (the Home order), then by urgency, highest first.
@@ -103,7 +107,10 @@ func Merge(inbox, others []Item) []Item {
 		if ri, rj := rank(out[i]), rank(out[j]); ri != rj {
 			return ri < rj
 		}
-		return out[i].Urgency > out[j].Urgency
+		if out[i].Urgency != out[j].Urgency {
+			return out[i].Urgency > out[j].Urgency
+		}
+		return out[i].ID < out[j].ID // last tie-break: the order never flickers
 	})
 	return out
 }
@@ -172,6 +179,47 @@ func After(items []Item, afterID string) (item Item, index, total int, ok bool) 
 		}
 	}
 	return items[pos], pos + 1, total, true
+}
+
+// Source status values for a gather.
+const (
+	SourceOK    = "ok"
+	SourceError = "error"
+)
+
+// Source reports whether one input to the list could be read. A failed source
+// means the list may be incomplete; a consumer must not read "no rows" as
+// "nothing is waiting" when any source is in error.
+type Source struct {
+	Status string `json:"status"`
+	Count  int    `json:"count"`
+	Error  string `json:"error,omitempty"`
+}
+
+// Failed returns the names of sources in error, sorted.
+func Failed(sources map[string]Source) []string {
+	out := []string{}
+	for name, s := range sources {
+		if s.Status == SourceError {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// LineFor is Line, but honest about sources that could not be read: an empty
+// list with a failed source says what could not be checked instead of
+// "Nothing is waiting on you.", and a non-empty one appends it.
+func LineFor(index, total int, reason string, failed []string) string {
+	if len(failed) == 0 {
+		return Line(index, total, reason)
+	}
+	list := strings.Join(failed, ", ")
+	if total == 0 {
+		return "Nothing found, but couldn't check: " + list + "."
+	}
+	return Line(index, total, reason) + " (couldn't check: " + list + ")"
 }
 
 // Line is the small status line: "2 of 7: why". With nothing waiting it says

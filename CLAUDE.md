@@ -1060,6 +1060,9 @@ section above or in `commandem <verb> -h`.
   not raw urgency: approvals and plans, blocked or failed runs, stalled
   sessions, review (PRs, finished runs), failing checks (folded into a
   same-project row as "also N checks failing"); killed runs are left out.
+  `--json` also carries per-source status (`sources`: a failed source is named
+  in the line, never read as an empty list), `muted_count` (ack/snooze hides
+  stalled and check rows; approvals and plans ignore mute) and `after_found`.
   rules.Urgency and the inbox tiers are unchanged
   The app's next-waiting shortcut (default Cmd-J, rebindable) walks the same
   list. Reuses approvals.List + the
