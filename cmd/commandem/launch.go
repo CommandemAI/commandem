@@ -329,13 +329,7 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 	if rs, rerr := agents.RecentReceipts(0); rerr != nil {
 		receiptsErr = rerr
 	} else {
-		for _, r := range rs {
-			f := launch.ReceiptFact{Project: r.Project, MissionRef: r.MissionRef, Reason: r.Reason, CostUSD: r.CostUSD}
-			if r.Gate != nil {
-				f.GateStatus = string(r.Gate.Status)
-			}
-			recs = append(recs, f)
-		}
+		recs = launchReceiptFacts(rs)
 	}
 	history := launch.BuildHistory(cfg.Name, missionRef, recs)
 	if receiptsErr != nil {
@@ -530,4 +524,33 @@ func splitDenyEntries(v string) []string {
 		out = append(out, v[start:])
 	}
 	return out
+}
+
+// launchReceiptFacts turns receipts into history facts. A capped run's receipt
+// carries the run's TOTAL spend in cumulative_usd while cost_usd covers only
+// its last stretch (an approved run charges plan and execute to one ledger), so
+// the history shows the total, and one run that wrote several receipts counts
+// once (its latest receipt).
+func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
+	var recs []launch.ReceiptFact
+	byRun := map[string]int{}
+	for _, r := range rs {
+		cost := r.CostUSD
+		if r.CumulativeUSD > 0 {
+			cost = r.CumulativeUSD
+		}
+		f := launch.ReceiptFact{Project: r.Project, MissionRef: r.MissionRef, Reason: r.Reason, CostUSD: cost}
+		if r.Gate != nil {
+			f.GateStatus = string(r.Gate.Status)
+		}
+		if r.RunID != "" && r.CumulativeUSD > 0 {
+			if i, ok := byRun[r.RunID]; ok {
+				recs[i] = f
+				continue
+			}
+			byRun[r.RunID] = len(recs)
+		}
+		recs = append(recs, f)
+	}
+	return recs
 }

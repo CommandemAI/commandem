@@ -146,6 +146,8 @@ type Store struct {
 	saveMu sync.Mutex
 	data   map[string]*State
 	runs   map[string]*AgentRun // keyed by RunID; see runs.go
+	// capsErr: the run-caps sidecar could not be read (see runcaps.go).
+	capsErr error
 }
 
 type storeFile struct {
@@ -211,6 +213,7 @@ func loadStoreAt(path string, quarantine bool) (*Store, error) {
 			s.runs[r.RunID] = r
 		}
 	}
+	s.restoreCaps()
 	return s, nil
 }
 
@@ -463,6 +466,10 @@ func (s *Store) mutate(fn func() error) error {
 			opErr = ferr // fn refused the write; leave the store as reloaded
 			return
 		}
+		if cerr := s.writeCaps(); cerr != nil {
+			opErr = cerr
+			return
+		}
 		opErr = s.save()
 	})
 	return opErr
@@ -521,6 +528,7 @@ func (s *Store) reloadFromDisk() error {
 			s.runs[r.RunID] = r
 		}
 	}
+	s.restoreCaps()
 	return nil
 }
 
