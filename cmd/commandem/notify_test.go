@@ -371,7 +371,7 @@ func TestNotifyWatcher_RecordsNotificationEvidence(t *testing.T) {
 		t.Fatal("timed out waiting for the watcher to stop")
 	}
 
-	events, stats := interactionevents.Read(filepath.Join(home, "interaction_go.jsonl"))
+	events, stats := interactionevents.Read(filepath.Join(home, interactionevents.NotificationJournalFile))
 	if stats.Invalid != 0 {
 		t.Fatalf("unexpected invalid rows: %+v", stats)
 	}

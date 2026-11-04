@@ -38,6 +38,11 @@ var (
 // fire-and-forget shell-outs with no OS delivery acknowledgement, unlike the
 // native UserNotifications path that "accepted" is reserved for.
 func RecordGoNotification(journal Journal, source, surface string, sendErr error) {
+	// Every call site passes DefaultJournal(); route that to the dedicated
+	// notification file. An explicit custom path (tests) is honoured as given.
+	if journal.Path == DefaultJournal().Path {
+		journal.Path = NotificationJournal().Path
+	}
 	id := NewID()
 	requested := Event{
 		ID: NewID(), Family: "notification", Stage: "requested",
@@ -83,17 +88,25 @@ func validateNotificationEvent(event Event) error {
 }
 
 type NotificationMetrics struct {
-	Requests              int            `json:"requests"`
-	DuplicateRequests     int            `json:"duplicate_requests"`
-	DuplicateRequestRate  float64        `json:"duplicate_request_rate"`
-	Suppressed            int            `json:"suppressed"`
-	Submitted             int            `json:"submitted"`
-	NativeSubmissions     int            `json:"native_submissions"`
-	StaleSubmissions      int            `json:"stale_submissions"`
-	StaleSubmissionRate   float64        `json:"stale_submission_rate"`
-	Presented             int            `json:"presented"`
-	Opened                int            `json:"opened"`
+	Requests             int     `json:"requests"`
+	DuplicateRequests    int     `json:"duplicate_requests"`
+	DuplicateRequestRate float64 `json:"duplicate_request_rate"`
+	Suppressed           int     `json:"suppressed"`
+	Submitted            int     `json:"submitted"`
+	NativeSubmissions    int     `json:"native_submissions"`
+	StaleSubmissions     int     `json:"stale_submissions"`
+	StaleSubmissionRate  float64 `json:"stale_submission_rate"`
+	Presented            int     `json:"presented"`
+	Opened               int     `json:"opened"`
+	// Acted counts every acted row, dismissals included, so it is NOT "the
+	// notification led to the item". Its meaning is unchanged; Dismissed and
+	// ActedOnItem split it, and LedToItemRate is the share that reached the item.
 	Acted                 int            `json:"acted"`
+	Dismissed             int            `json:"dismissed"`
+	ActedOnItem           int            `json:"acted_on_item"`
+	Shown                 int            `json:"shown"`
+	LedToItem             int            `json:"led_to_item"`
+	LedToItemRate         float64        `json:"led_to_item_rate"`
 	Cleared               int            `json:"cleared"`
 	Failed                int            `json:"failed"`
 	SubmissionToOpenRate  float64        `json:"submission_to_open_rate"`
@@ -122,6 +135,8 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 	presentedIDs := map[string]bool{}
 	openedIDs := map[string]bool{}
 	actedIDs := map[string]bool{}
+	shownIDs := map[string]bool{}
+	ledIDs := map[string]bool{}
 	latestSubmitted := map[string]time.Time{}
 	acceptedNativeSubmissions := map[string]time.Time{}
 	latestPresented := map[string]time.Time{}
@@ -155,6 +170,7 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 		case "submitted":
 			metrics.Submitted++
 			submittedIDs[event.NotificationID] = true
+			shownIDs[event.NotificationID] = true
 			latestSubmitted[attemptKey] = event.ObservedAt
 			if event.Surface == "native" && event.Outcome == "accepted" {
 				acceptedNativeSubmissions[attemptKey] = event.ObservedAt
@@ -162,10 +178,12 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 		case "presented":
 			metrics.Presented++
 			presentedIDs[event.NotificationID] = true
+			shownIDs[event.NotificationID] = true
 			latestPresented[attemptKey] = event.ObservedAt
 		case "opened":
 			metrics.Opened++
 			openedIDs[event.NotificationID] = true
+			ledIDs[event.NotificationID] = true
 			latestTerminal[attemptKey] = event.ObservedAt
 			if start, ok := latestSubmitted[attemptKey]; ok &&
 				!openedLatencyIDs[attemptKey] && !event.ObservedAt.Before(start) {
@@ -175,6 +193,15 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 		case "acted":
 			metrics.Acted++
 			actedIDs[event.NotificationID] = true
+			switch event.ActionClass {
+			case "dismiss":
+				metrics.Dismissed++
+			case "settings", "mark_read", "clear_all":
+				// Acted, but not on the item the notification was about.
+			default:
+				metrics.ActedOnItem++
+				ledIDs[event.NotificationID] = true
+			}
 			metrics.Actions[event.ActionClass]++
 			latestTerminal[attemptKey] = event.ObservedAt
 			if start, ok := latestPresented[attemptKey]; ok &&
@@ -219,6 +246,18 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 			}
 		}
 		metrics.PresentationToAction = float64(actedPresentations) / float64(len(presentedIDs))
+	}
+	// Led to the item: of the notifications that reached the user (submitted
+	// or presented; suppressed ones never did), the share opened or acted on
+	// the item. Orphan opens/actions with no shown row are not counted.
+	metrics.Shown = len(shownIDs)
+	for id := range ledIDs {
+		if shownIDs[id] {
+			metrics.LedToItem++
+		}
+	}
+	if metrics.Shown > 0 {
+		metrics.LedToItemRate = float64(metrics.LedToItem) / float64(metrics.Shown)
 	}
 	sort.Slice(submissionToOpen, func(i, j int) bool { return submissionToOpen[i] < submissionToOpen[j] })
 	sort.Slice(presentationToAction, func(i, j int) bool { return presentationToAction[i] < presentationToAction[j] })

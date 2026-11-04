@@ -212,6 +212,16 @@ func DefaultJournal() Journal {
 	return Journal{Path: support.Path("interaction_go.jsonl"), MaxLines: DefaultMaxLines, Now: time.Now}
 }
 
+// NotificationJournalFile holds notification-family evidence in its own
+// bounded file. Notification rows are rare (tens a day) next to approval rows
+// (about a thousand an hour), and a shared journal's row cap evicted them
+// within a day, so a 30-day notification metric silently covered hours.
+const NotificationJournalFile = "interaction_notifications.jsonl"
+
+func NotificationJournal() Journal {
+	return Journal{Path: support.Path(NotificationJournalFile), MaxLines: DefaultMaxLines, Now: time.Now}
+}
+
 // Append is best effort at call sites. Incognito returns persisted=false and
 // never creates a file. Duplicate suppression happens in the read projection so
 // a telemetry write never scans or blocks the interaction hot path.

@@ -22,6 +22,7 @@ func interactionJournalPaths() []string {
 		support.Path("interaction_go.jsonl"),
 		support.Path("interaction_events.jsonl"),
 		support.Path("interaction_ios_import.jsonl"),
+		support.Path(interactionevents.NotificationJournalFile),
 	}
 }
 
@@ -248,7 +249,7 @@ func cmdReliability(family, posture string, asJSON bool) int {
 	}
 	fmt.Printf("Interactive reliability · %s · %s · %d invalid · %d duplicate · %d expired\n", report.Status, report.PrivacyMode, report.Invalid, report.Duplicates, report.Expired)
 	fmt.Printf("Retained window: %d days; at most %d rows and %d bytes per source\n", report.Retention.RetentionDays, report.Retention.MaxRowsPerSource, report.Retention.MaxBytesPerSource)
-	for _, name := range []string{"interaction_go.jsonl", "interaction_events.jsonl", "interaction_ios_import.jsonl"} {
+	for _, name := range []string{"interaction_go.jsonl", "interaction_events.jsonl", "interaction_ios_import.jsonl", interactionevents.NotificationJournalFile} {
 		if status, ok := report.SourceStatus[name]; ok {
 			fmt.Printf("  source %-32s %s\n", name, status)
 		}
