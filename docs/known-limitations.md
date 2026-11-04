@@ -455,23 +455,30 @@ miss.
   quarantined, so a full native run can still fail on them. Treat a failure
   in those eight methods as unexplained, not as proof of a regression or of
   flakiness.
-- **Weekly-only Claude accounts are handled by omission, not by
-  recognizing the plan** (as of `c9dcc8bca` on main). Some Claude plans
-  report a 7-day window and no 5-hour window. Today, when no 5-hour window
-  is reported, `usage`, the statusline (`n/a`) and the quota presentation
-  show no 5-hour value instead of a fabricated `0%`. Commandem does not
-  infer or record whether a given account really has no 5-hour window;
-  absence of the data is all it sees, and the commit states that
-  applicability inference and provenance are out of scope. Consequences:
-  a failover destination with no reported `five_hour` window is accepted if
-  its `seven_day` window is reported, fresh, has a live reset and is under
-  the destination ceiling. A missing `seven_day`, a stale window, no live
-  reset or an over-ceiling window still refuses it. So an account that does
-  have a 5-hour window but has not reported it could pass that check
-  without its 5-hour usage being evaluated. Follow-up work to track
-  per-account window shape with evidence (see
-  `docs/design-usage-window-shape.md`, in progress in a separate workbench,
-  not on main) is not shipped.
+- **Weekly-only Claude accounts: a missing 5-hour window is excused only on
+  account-bound evidence, and that evidence has real gaps** (behaviour of
+  `internal/agents/windowshape.go` on main; see
+  `docs/design-usage-window-shape.md`). Some Claude plans report a 7-day window
+  and no 5-hour window. Commandem records, per account, the `unifiedWindows`
+  key sets from live turns and treats `five_hour` as not applicable only after
+  10 distinct complete observations spanning at least 24 hours all lack it.
+  Until then, or with no evidence, the state is unknown and a failover
+  destination missing `five_hour` is refused. Plan, sign-in or CLI-build
+  changes start a new evidence epoch, and evidence expires (14 days; a claim
+  older than 6 hours relative to the usage signal is not honored). Known
+  limits: (1) the 10-observation / 24-hour bar is a conservative engineering
+  choice, not a measured false-positive rate, because no real `unifiedWindows`
+  key set from a plan that has a 5-hour window was captured to test it;
+  (2) a sign-in or sign-out done outside Commandem (`claude auth login` in a
+  plain terminal, `/login` inside a session), an expired or revoked token, or
+  swapped credentials are not seen immediately, only by the next
+  `--check-account` or the freshness bounds; (3) the interactive statusLine
+  `rate_limits` is not yet an input; (4) Codex window shape is not modeled, so
+  a Codex destination missing a window is refused; (5) the app still requires
+  both windows for an exact refresh success, so a weekly-only success can show
+  a "no exact percentage / possibly logged out" message, and Swift does not yet
+  see the verdicts; (6) the original-window-disappearing handback case and
+  some wording that assumes 5 hours are unchanged.
 
 ## How to use this doc
 
