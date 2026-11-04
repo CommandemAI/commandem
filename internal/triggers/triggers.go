@@ -316,7 +316,7 @@ func (c Config) CatchAllNotifyWarnings() []string {
 		if strings.TrimSpace(r.Contains) != "" || strings.TrimSpace(r.Schedule) != "" {
 			continue
 		}
-		if ev := strings.ToLower(strings.TrimSpace(r.Event)); ev != "" && ev != "attention" {
+		if ev := strings.ToLower(strings.TrimSpace(r.Event)); ev != "" && ev != string(rules.BucketAttention) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("rule %q is a catch-all notify rule (every project, no filter): it will interrupt on every attention entry, overriding \"only approvals interrupt\". Add a project or contains filter, or leave it if that is what you want.", r.Name))
