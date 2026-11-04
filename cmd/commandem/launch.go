@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -143,7 +144,7 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		return zero, 2
 	}
 	if via == launch.ViaEnqueue {
-		for _, name := range []string{"max-turns", "max-budget-usd", "worktree", "sandbox"} {
+		for _, name := range []string{"max-turns", "worktree", "sandbox"} {
 			if fl.Changed(name) {
 				fmt.Fprintf(os.Stderr, "commandem: --%s applies only with --via autopilot; enqueue cannot carry it, so it is refused rather than dropped.\n", name)
 				return zero, 2
@@ -151,6 +152,16 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		}
 	}
 
+	// enqueue carries a per-run cap; the same validation enqueue applies, so
+	// an above-backstop, zero, negative or NaN value is refused here too.
+	runCap := 0.0
+	if via == launch.ViaEnqueue {
+		var cerr error
+		if runCap, cerr = parseRunBudgetFlag(cmd); cerr != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", cerr)
+			return zero, 2
+		}
+	}
 	cfg, code := resolveConfig(pattern)
 	if cfg == nil {
 		return zero, code
@@ -335,7 +346,7 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		DoneMeans:     launch.Done(facts),
 		Limits: launch.Limits(launch.LimitInput{Via: via, Agent: row.Agent,
 			Sandbox: via == launch.ViaAutopilot && useSandbox, Worktree: worktree,
-			MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
+			MaxTurns: maxTurns, MaxBudgetUSD: maxBudget, RunCapUSD: runCap,
 			Policy: pol, FallbackAgents: fallback,
 			CodexExtraRoots: os.Getenv(agents.CodexWritableRootsEnv),
 			TurnTimeout:     agents.TurnTimeout().String()}),
@@ -366,6 +377,9 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 	}
 	if accountFlag != "" {
 		argv = append(argv, "--account", accountFlag)
+	}
+	if via == launch.ViaEnqueue && runCap > 0 {
+		argv = append(argv, "--max-budget-usd", strconv.FormatFloat(runCap, 'f', -1, 64))
 	}
 	if via == launch.ViaEnqueue && bound != nil {
 		argv = append(argv, "--gate", bound.ID, "--gate-revision", bound.Revision)

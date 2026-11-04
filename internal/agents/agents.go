@@ -1500,6 +1500,18 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		return "", "", 0, tierErr
 	}
 	base := claudeArgs(workingDir, task, mode, model, effort, allowWeb, allow)
+	// A run with its own cap (enqueue --max-budget-usd) hands each turn only
+	// what remains of it, replacing the per-invocation backstop for that run,
+	// and charges the turn's reported cost afterwards. Absent a ledger the
+	// backstop above is unchanged.
+	if rb := RunBudgetFrom(ctx); rb != nil {
+		rem, rerr := rb.Reserve()
+		if rerr != nil {
+			return "", "", 0, rerr
+		}
+		setMaxBudgetArg(base, rem)
+		defer func() { err = rb.Settle(costUSD, err) }()
+	}
 	base = append(TierHookArgs(base[:len(base)-1], tierCommand), task)
 	n := len(base)
 	withResume := make([]string, 0, n+2)

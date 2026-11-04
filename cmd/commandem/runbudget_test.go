@@ -1,0 +1,232 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
+
+// budgetFakeClaude logs every invocation's argv and reports `cost` per turn. If
+// the --max-budget-usd it was handed is below its cost it behaves like claude
+// hitting its own budget: an error result and a non-zero exit, with the cost.
+func budgetFakeClaude(t *testing.T, cost string) (bin, log string) {
+	t.Helper()
+	dir := t.TempDir()
+	log = filepath.Join(dir, "args.log")
+	bin = filepath.Join(dir, "claude")
+	script := "#!/bin/sh\n" +
+		`printf '%s\n' "$*" >> ` + log + "\n" +
+		`b=""; prev=""; for a in "$@"; do [ "$prev" = "--max-budget-usd" ] && b="$a"; prev="$a"; done` + "\n" +
+		`if [ -n "$b" ] && [ "$(awk -v c=` + cost + ` -v b="$b" 'BEGIN{print (c>b)?1:0}')" = 1 ]; then` + "\n" +
+		`  printf '%s\n' '{"type":"result","subtype":"error_max_budget_usd","is_error":true,"result":"budget","session_id":"s1","total_cost_usd":` + cost + `}'; exit 1; fi` + "\n" +
+		`printf '%s\n' '{"type":"result","subtype":"success","result":"PLAN OR DONE","session_id":"s1","total_cost_usd":` + cost + `}'` + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin, log
+}
+
+func budgetArgs(t *testing.T, log string) []string {
+	t.Helper()
+	b, _ := os.ReadFile(log)
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if line == "" {
+			continue
+		}
+		f := strings.Fields(line)
+		for i, a := range f {
+			if a == "--max-budget-usd" && i+1 < len(f) {
+				out = append(out, f[i+1])
+			}
+		}
+	}
+	return out
+}
+
+func budgetRun(t *testing.T, store *agents.Store, id string, capUSD, spent float64, phase agents.Phase) *agents.AgentRun {
+	t.Helper()
+	r := &agents.AgentRun{RunID: id, Project: "role-fixture", Task: "do the thing", Phase: phase, Unattended: true,
+		Mode: "plan", MaxBudgetUSD: capUSD, SpentUSD: spent, Plan: "the reviewed plan"}
+	if err := store.PutRun(r); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func lastReceipt(t *testing.T, id string) agents.Receipt {
+	t.Helper()
+	rs, err := agents.RecentReceipts(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := len(rs) - 1; i >= 0; i-- {
+		if rs[i].RunID == id {
+			return rs[i]
+		}
+	}
+	t.Fatalf("no receipt for %s", id)
+	return agents.Receipt{}
+}
+
+// approve --run path (executeRun): the turn is handed what REMAINS of the run
+// cap, not the $5 backstop, and the spend is charged to the run.
+func TestRunBudgetApprovePassesRemainingAndCharges(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.2")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	r := budgetRun(t, store, "bud-approve", 1, 0.7, agents.AwaitingApproval)
+	if err := executeRun(context.Background(), store, r, false); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	got := budgetArgs(t, log)
+	if len(got) != 1 || got[0] != "0.3000" {
+		t.Fatalf("per-turn --max-budget-usd = %v, want [0.3000] (cap 1 minus 0.7 spent)", got)
+	}
+	reloaded, _ := agents.LoadStore()
+	if run := reloaded.GetRun("bud-approve"); run == nil || run.SpentUSD < 0.89 || run.SpentUSD > 0.91 {
+		t.Fatalf("spent not charged: %+v", run)
+	}
+}
+
+// A run that has spent its cap starts no further turn (nothing is spawned),
+// and a turn that overruns it stops the run; both name "budget" on the receipt.
+func TestRunBudgetStopsAtTheCapAndNamesItOnTheReceipt(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.6")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+
+	spentOut := budgetRun(t, store, "bud-spent", 0.5, 0.5, agents.AwaitingApproval)
+	if err := executeRun(context.Background(), store, spentOut, false); err == nil {
+		t.Fatal("a run with its cap spent must not execute")
+	}
+	if len(budgetArgs(t, log)) != 0 {
+		t.Fatal("a turn was spawned although the cap was spent")
+	}
+	if got := lastReceipt(t, "bud-spent").Reason; got != "budget" {
+		t.Fatalf("receipt reason = %q, want budget", got)
+	}
+
+	over := budgetRun(t, store, "bud-over", 0.5, 0, agents.AwaitingApproval)
+	if err := executeRun(context.Background(), store, over, false); err == nil {
+		t.Fatal("a turn that overruns the cap must fail the run")
+	}
+	if got := budgetArgs(t, log); len(got) != 1 || got[0] != "0.5000" {
+		t.Fatalf("first turn flag = %v", got)
+	}
+	if rc := lastReceipt(t, "bud-over"); rc.CostUSD < 0.59 {
+		t.Fatalf("receipt cost %v: a capped run's receipt reports cumulative spend", rc.CostUSD)
+	}
+	if got := lastReceipt(t, "bud-over").Reason; got != "budget" {
+		t.Fatalf("overrun receipt reason = %q, want budget", got)
+	}
+	if run := func() *agents.AgentRun { s, _ := agents.LoadStore(); return s.GetRun("bud-over") }(); run == nil || run.Reason != "budget" {
+		t.Fatalf("run reason: %+v", run)
+	}
+}
+
+// The runner path: the PLAN turn counts toward the cap, and the execute turn
+// is handed only the remainder.
+func TestRunBudgetRunnerChargesPlanThenExecuteRemainder(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.4")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	run := budgetRun(t, store, "bud-runner", 1, 0, agents.Planning)
+	if !runnerExecuteClaimed(context.Background(), store, run, t.Logf, true, false, "") {
+		t.Fatal("not accounted")
+	}
+	// The plan turn runs under write confinement and cannot append to the
+	// fake's log, so its own flag is not observable here (covered by the
+	// unit test of the argv rewrite); its CHARGE is: the execute turn is
+	// handed 1 - 0.4 and the total reaches 0.8.
+	got := budgetArgs(t, log)
+	if len(got) != 1 || got[0] != "0.6000" {
+		t.Fatalf("execute flag = %v, want [0.6000] (the plan turn counted toward the cap)", got)
+	}
+	s, _ := agents.LoadStore()
+	if r := s.GetRun("bud-runner"); r == nil || r.SpentUSD < 0.79 || r.SpentUSD > 0.81 || r.Phase != agents.Done {
+		t.Fatalf("run: %+v", r)
+	}
+}
+
+func TestRunBudgetRunnerStopsWhenPlanExhaustsTheCap(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.4")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	run := budgetRun(t, store, "bud-runner2", 0.5, 0, agents.Planning)
+	runnerExecuteClaimed(context.Background(), store, run, t.Logf, true, false, "")
+	// plan spends 0.4 of 0.5; execute is handed 0.1 and its 0.4 overruns.
+	if got := budgetArgs(t, log); len(got) != 1 || got[0] != "0.1000" {
+		t.Fatalf("flags %v", got)
+	}
+	if got := lastReceipt(t, "bud-runner2").Reason; got != "budget" {
+		t.Fatalf("runner receipt reason = %q, want budget", got)
+	}
+}
+
+// Absent a cap, nothing changes: the $5 backstop is what claude is handed.
+func TestRunBudgetAbsentKeepsTheBackstop(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.2")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	r := budgetRun(t, store, "bud-none", 0, 0, agents.AwaitingApproval)
+	if err := executeRun(context.Background(), store, r, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := budgetArgs(t, log); len(got) != 1 || got[0] != agents.MaxBudgetUSD {
+		t.Fatalf("flags %v, want [%s]", got, agents.MaxBudgetUSD)
+	}
+}
+
+func TestEnqueueBudgetFlagValidationAndStorage(t *testing.T) {
+	roleFixture(t, "")
+	for _, bad := range []string{"0", "-1", "NaN", "5.01", "100", "Inf"} {
+		code, out := execVerb(t, "enqueue", "role-fixture", "task", "--max-budget-usd", bad)
+		if code != 2 {
+			t.Errorf("--max-budget-usd %s: exit %d, want refusal: %s", bad, code, out)
+		}
+	}
+	if code, out := execVerb(t, "enqueue", "role-fixture", "task", "--max-budget-usd", "5.01"); !strings.Contains(out, "can only lower") {
+		t.Errorf("above-backstop message: %d %s", code, out)
+	}
+	if code, out := execVerb(t, "enqueue", "--tag", "x", "task", "--max-budget-usd", "1"); code != 2 || !strings.Contains(out, "one project") {
+		t.Errorf("tag/group must refuse the cap: %d %s", code, out)
+	}
+	if code, out := execVerb(t, "enqueue", "role-fixture", "task", "--max-budget-usd", "1", "--force"); code != 0 {
+		t.Fatalf("valid cap refused: %d %s", code, out)
+	}
+	s, _ := agents.LoadStore()
+	runs := s.ListRuns()
+	if len(runs) != 1 || runs[0].MaxBudgetUSD != 1 || runs[0].SpentUSD != 0 {
+		t.Fatalf("stored: %+v", runs)
+	}
+	// An uncapped enqueue stores nothing (absent = today's behaviour).
+	execVerb(t, "enqueue", "role-fixture", "other task", "--force")
+	s, _ = agents.LoadStore()
+	for _, r := range s.ListRuns() {
+		if r.Task == "other task" && r.MaxBudgetUSD != 0 {
+			t.Fatalf("uncapped run carries a cap: %+v", r)
+		}
+	}
+}
+
+func TestRetryPreservesTheRunCapWithAFreshLedger(t *testing.T) {
+	src := &agents.AgentRun{RunID: "a", Project: "p", Task: "t", Phase: agents.Failed, MaxBudgetUSD: 1, SpentUSD: 0.9}
+	nr, err := retryRunFrom(src, "b", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nr.MaxBudgetUSD != 1 || nr.SpentUSD != 0 {
+		t.Fatalf("retry: %+v", nr)
+	}
+}

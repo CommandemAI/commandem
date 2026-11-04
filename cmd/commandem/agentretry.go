@@ -130,5 +130,7 @@ func retryRunFrom(source *agents.AgentRun, newID string, now time.Time) (*agents
 		Role: source.Role, RunID: newID, Project: source.Project, Task: source.Task,
 		Mode: source.Mode, Model: source.Model, Effort: source.Effort, Phase: agents.Queued,
 		Unattended: true, EnqueuedAt: now.UTC(), VerifyCmd: source.VerifyCmd,
+		// A retry is a new run with the same per-run cap and a fresh ledger.
+		MaxBudgetUSD: source.MaxBudgetUSD,
 	}, nil
 }

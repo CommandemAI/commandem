@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -169,6 +171,8 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	// hold onto their own r and expect it mutated in place.
 	r.Phase, r.PID, r.ProcStarted, r.StartedAt =
 		claimed.Phase, claimed.PID, claimed.ProcStarted, claimed.StartedAt
+	// A run with its own cap charges every turn below to one ledger.
+	ctx = withRunBudget(ctx, r)
 	if r.Node != "" {
 		// Reuse the atomic approval claim before any API call, so duplicate
 		// approvals cannot create multiple budgeted hosted sessions.
@@ -286,6 +290,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			execTask, execResume = quotaResumePrompt, r.SessionID
 		}
 		out, sessionID, cost, xerr = turn(ctx, execTask, execResume)
+		cost = receiptCost(r, cost)
 		if sessionID != "" {
 			r.SessionID = sessionID
 		}
@@ -332,7 +337,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		}
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()
-		r.Reason = firstNonEmpty(gateFailureReason, "error")
+		r.Reason = firstNonEmpty(gateFailureReason, runStopReason(xerr, "error"))
 		if _, _, resetAt, exhausted := agents.QuotaDetails(xerr); exhausted {
 			r.Reason = "quota_exhausted"
 			r.QuotaResetAt = firstNonEmpty(resetAt, r.QuotaResetAt)
@@ -413,6 +418,15 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	gateID, _ := cmd.Flags().GetString("gate")
 	expectedGateRevision, _ := cmd.Flags().GetString("gate-revision")
 	missionRaw, _ := cmd.Flags().GetString("mission")
+	maxBudget, budgetErr := parseRunBudgetFlag(cmd)
+	if budgetErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", budgetErr)
+		return 2
+	}
+	if maxBudget > 0 && (tag != "" || group != "") {
+		fmt.Fprintln(os.Stderr, "commandem: --max-budget-usd requires one project; refusing to drop it for --tag/--group.")
+		return 2
+	}
 	if expectedGateRevision != "" && gateID == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --gate-revision requires --gate")
 		return 2
@@ -479,8 +493,8 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			// an ordinary project enqueue. `commandem runner` is what
 			// dispatches it later (runnerExecuteManaged, runner.go).
 			if n.IsManaged() {
-				if gateID != "" || cmd.Flags().Changed("account") || agentName != "" || missionRaw != "" {
-					fmt.Fprintln(os.Stderr, "commandem: --gate/--account/--agent/--mission are not supported for a managed-agents enqueue target yet; refusing to drop them")
+				if gateID != "" || cmd.Flags().Changed("account") || agentName != "" || missionRaw != "" || maxBudget > 0 {
+					fmt.Fprintln(os.Stderr, "commandem: --gate/--account/--agent/--mission are not supported for a managed-agents enqueue target yet; refusing to drop them (--max-budget-usd included)")
 					return 2
 				}
 				task := strings.Join(args[1:], " ")
@@ -488,6 +502,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			}
 			if gateID != "" {
 				fmt.Fprintln(os.Stderr, "commandem: --gate is not yet carried by the fleet-node enqueue contract; refusing to drop it")
+				return 2
+			}
+			if maxBudget > 0 {
+				fmt.Fprintln(os.Stderr, "commandem: --max-budget-usd is not carried by the fleet-node enqueue contract; refusing to drop it")
 				return 2
 			}
 			if missionRaw != "" {
@@ -600,7 +618,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		EnqueuedAt:     time.Now().UTC(),
 		VerifyCmd:      verifyCmd,
 		GateContractID: gateID, GateContractRevision: gateRevision, GateContract: frozenGate,
-		MissionRef: missionRef,
+		MissionRef: missionRef, MaxBudgetUSD: maxBudget,
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)
@@ -1739,4 +1757,52 @@ func liveLineText(s string, n int) string {
 		return r
 	}, s)
 	return shorten(strings.Join(strings.Fields(s), " "), n)
+}
+
+// parseRunBudgetFlag reads enqueue --max-budget-usd. Absent means no per-run
+// cap (today's behaviour). The flag can only LOWER spend: zero, negative, NaN,
+// infinite and anything above the existing per-invocation backstop are refused,
+// so it cannot widen what a run may spend.
+func parseRunBudgetFlag(cmd *cobra.Command) (float64, error) {
+	if !cmd.Flags().Changed("max-budget-usd") {
+		return 0, nil
+	}
+	v, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	backstop, _ := strconv.ParseFloat(agents.MaxBudgetUSD, 64)
+	switch {
+	case math.IsNaN(v) || math.IsInf(v, 0) || v <= 0:
+		return 0, fmt.Errorf("--max-budget-usd %v: must be a positive number (0 is not 'uncapped' here; omit the flag for the default)", v)
+	case v > backstop:
+		return 0, fmt.Errorf("--max-budget-usd %v is above the $%s per-invocation backstop; this flag can only lower a run's spend", v, agents.MaxBudgetUSD)
+	}
+	return v, nil
+}
+
+// withRunBudget attaches the run's cost ledger to ctx when the run carries a
+// cap. Every provider turn started under the returned context is charged to
+// it and handed only the remainder; the total is written back to run.SpentUSD
+// (persisted by the caller's next PutRun). No cap: ctx is returned unchanged.
+func withRunBudget(ctx context.Context, run *agents.AgentRun) context.Context {
+	if run == nil || run.MaxBudgetUSD <= 0 {
+		return ctx
+	}
+	return agents.WithRunBudget(ctx, agents.NewRunBudget(run.MaxBudgetUSD, run.SpentUSD, func(spent float64) { run.SpentUSD = spent }))
+}
+
+// runStopReason is the receipt reason for a failed run: "budget" when the
+// run's own cap stopped it, else def.
+func runStopReason(err error, def string) string {
+	if errors.Is(err, agents.ErrRunBudget) {
+		return "budget"
+	}
+	return def
+}
+
+// receiptCost is the cost a receipt records. A capped run is charged across
+// every turn, so its receipt reports the cumulative spend, not the last turn's.
+func receiptCost(run *agents.AgentRun, turnCost float64) float64 {
+	if run != nil && run.MaxBudgetUSD > 0 && run.SpentUSD > turnCost {
+		return run.SpentUSD
+	}
+	return turnCost
 }
