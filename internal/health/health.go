@@ -30,6 +30,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/claudemdaudit"
 	"github.com/CommandemAI/commandem/internal/experiment"
+	"github.com/CommandemAI/commandem/internal/gitro"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
@@ -513,8 +514,8 @@ func checkGitClean(workingDir string) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-C", workingDir,
-		"status", "--porcelain")
+	cmd := gitro.Apply(exec.CommandContext(ctx, "git", "-C", workingDir,
+		"status", "--porcelain"))
 	out, err := cmd.Output()
 	if err != nil {
 		r.Status = StatusSkip
