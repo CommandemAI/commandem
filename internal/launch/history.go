@@ -99,3 +99,9 @@ func classify(r ReceiptFact) outcome {
 }
 
 func round4(f float64) float64 { return math.Round(f*10000) / 10000 }
+
+// UnknownHistory is the history when receipts could not be read. It is not
+// "none": absence of evidence is not evidence of absence.
+func UnknownHistory() History {
+	return History{State: HistoryUnknown, Label: HistoryLabel}
+}

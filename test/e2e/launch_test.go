@@ -90,7 +90,7 @@ func TestLaunchPreviewAndExecuteViaEnqueue(t *testing.T) {
 	if _, stderr, code := c.runEnv(env, "launch", "alpha", "--mission", id, "--execute"); code != 2 || !strings.Contains(stderr, "needs --revision") {
 		t.Fatalf("execute without revision: exit %d: %s", code, stderr)
 	}
-	if _, stderr, code := c.runEnv(env, "launch", "alpha", "--mission", id, "--execute", "--revision", l.Revision, "--agent", "codex"); code != 2 || !strings.Contains(stderr, "changed since the preview") {
+	if _, stderr, code := c.runEnv(env, "launch", "alpha", "--mission", id, "--execute", "--revision", l.Revision, "--effort", "high"); code != 2 || !strings.Contains(stderr, "changed since the preview") {
 		t.Fatalf("execute with a changed request: exit %d: %s", code, stderr)
 	}
 	if n := queueLen(); n != 0 {

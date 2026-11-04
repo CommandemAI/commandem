@@ -12,7 +12,7 @@ import (
 // The revision carries one short digest per section so that a refused
 // --execute can name WHAT changed even though a preview writes nothing and
 // the earlier facts are gone.
-var sections = []string{"target", "goal", "done_means", "limits", "who", "notes", "argv"}
+var sections = []string{"target", "goal", "done_means", "limits", "who", "policy", "notes", "argv"}
 
 const (
 	partHex    = 6  // hex chars kept per section digest
@@ -26,8 +26,10 @@ func sectionValues(l Launch) []any {
 			Project       string
 			MissionRef    string
 			Via           string
-		}{l.SchemaVersion, l.Project, l.MissionRef, l.Via},
-		l.Goal, l.DoneMeans, l.Limits, l.Who, l.Notes, l.Argv,
+			Launchable    bool
+			BlockedReason string
+		}{l.SchemaVersion, l.Project, l.MissionRef, l.Via, l.Launchable, l.BlockedReason},
+		l.Goal, l.DoneMeans, l.Limits, l.Who, l.Policy, l.Notes, l.Argv,
 	}
 }
 

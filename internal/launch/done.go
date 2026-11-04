@@ -51,7 +51,7 @@ func Done(g GateFacts) DoneMeans {
 	switch {
 	case g.Bound:
 		d.State = DoneGate
-		d.Plain = fmt.Sprintf("Gate %s will check the result. It is reviewed and preflighted, and is frozen at its current revision when queued.", name)
+		d.Plain = fmt.Sprintf("Gate %s will check the result. Its file records it as reviewed and preflighted (not re-verified here), and it is frozen at its current revision when queued.", name)
 	case g.Readiness == "preflighted" && g.BindBlocked != "":
 		d.State = DoneNoGate
 		d.Plain = fmt.Sprintf("Gate %s is ready, but it cannot be bound to this run (%s): nothing will check this.", name, Clean(g.BindBlocked, 300))

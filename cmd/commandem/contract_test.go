@@ -109,7 +109,7 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		launch.KernelSandbox, launch.AgentSandbox, launch.DenyList, launch.RunCap, launch.None, launch.Unknown,
 	}, v.LaunchEnforcedBy)
 	assertSetEqual(t, "launch_done_states", []string{launch.DoneGate, launch.DoneNoGate}, v.LaunchDoneStates)
-	assertSetEqual(t, "launch_history_states", []string{launch.HistoryKnown, launch.HistoryNone}, v.LaunchHistory)
+	assertSetEqual(t, "launch_history_states", []string{launch.HistoryKnown, launch.HistoryNone, launch.HistoryUnknown}, v.LaunchHistory)
 
 	assertSetEqual(t, "stream_events", []string{
 		stream.EventHello, stream.EventSnapshot, stream.EventAttentionEnter,

@@ -8,8 +8,8 @@ import (
 
 // ClaudeInvocationBudgetUSD mirrors agents.MaxBudgetUSD, the per-invocation
 // backstop every spawned `claude` receives. It is a parameter, not an import,
-// so this package stays pure; the cmd layer passes the real constant and a
-// test pins them equal.
+// so this package stays pure; a test pins it equal to the real constant and
+// to what claudeArgs actually emits.
 const ClaudeInvocationBudgetUSD = "5"
 
 // LimitInput is what Limits needs to label enforcement truthfully. Agent is
@@ -22,37 +22,65 @@ type LimitInput struct {
 	Worktree     bool
 	MaxTurns     int
 	MaxBudgetUSD float64
+	// Policy is the effective policy (derived from what claudeArgs emits).
+	Policy Policy
+	// FallbackAgents are limits.failover agent links, in order.
+	FallbackAgents []string
+	// CodexExtraRoots is COMMANDEM_CODEX_WRITABLE_ROOTS when set.
+	CodexExtraRoots string
+	// TurnTimeout is the per-turn wall-clock cap, formatted ("20m0s").
+	TurnTimeout string
 }
 
 // Limits states each bound a launch runs under and the mechanism that
-// enforces it. The labels were read off the code, per agent:
+// enforces it. The labels were read off the code, per agent, and the tests in
+// launch_test.go tie them to what the adapters really produce:
 //
 //   - claude: no OS sandbox unless autopilot --sandbox (internal/sandbox,
-//     seatbelt). Without it the only floor is claude's --disallowedTools list
-//     (agents.RiskyToolDenylist), which matches command NAMES and is
-//     best-effort: a wrapped command can evade it.
-//   - codex: `-s workspace-write` (agents.codexSandbox) is the agent's own
-//     kernel sandbox. Unattended runs can never be raised to full access
-//     (capUnattendedMode). It has no deny-by-name list.
-//   - gemini: headless `-s` with yolo inside it (agents.geminiAgent). The
-//     sandbox is gemini's own and, per the adapter comment, depends on it
-//     being available; a failure to start errors rather than running bare.
-//   - antigravity: the adapter passes --sandbox, but nothing in Commandem
-//     says what that confines, so egress/writes/commands are unknown.
-//   - goose: no sandbox of any kind; only a verifier gate (not carried by
-//     launch) guards it.
-//   - local: unattended turns are chat-only; no file or command tools are
-//     offered, so there is nothing for a limit to enforce.
-//   - anything else (api:, acp:, grok, an unrecognised name): unknown.
+//     seatbelt). Without it the only floor is claude's --disallowedTools list,
+//     built from the project's effective policy (floor minus unsafe_allow
+//     lifts, plus user denies, ask folded to deny). It matches command NAMES
+//     and is best-effort: a wrapped command can evade it.
+//   - codex: `-s workspace-write` is the agent's own sandbox; an unattended
+//     run can never be raised to full access. Network blocking rests on
+//     codex's default and the user's codex config.
+//   - gemini: headless `-s` with auto-approve inside it; gemini's own sandbox.
+//   - antigravity: the adapter passes --sandbox; what it confines is unverified.
+//   - goose: no sandbox. local: chat-only. Anything else: unknown.
 //
 // The enqueue path stages a run that executes later through approve/runner:
-// one agent invocation, claude acceptEdits under the same deny list, with the
-// per-invocation budget backstop. It cannot carry a turn or budget cap.
+// one agent invocation after a read-only planning turn, claude in
+// acceptEdits, with no turn cap of its own.
 func Limits(in LimitInput) []Limit {
 	agent := strings.ToLower(strings.TrimSpace(in.Agent))
 	out := agentBounds(agent, in)
-	out = append(out, turnLimit(agent, in), budgetLimit(agent, in))
-	return out
+	for i := range out {
+		out[i].Note += failoverSuffix(out[i], in)
+	}
+	return append(out, turnLimit(agent, in), budgetLimit(agent, in))
+}
+
+// failoverSuffix says what changes if limits.failover moves the run to
+// another agent mid-flight: that agent's limits apply instead.
+func failoverSuffix(l Limit, in LimitInput) string {
+	var parts []string
+	seen := map[string]bool{}
+	for _, fb := range in.FallbackAgents {
+		fb = strings.ToLower(strings.TrimSpace(fb))
+		if fb == "" || seen[fb] || fb == strings.ToLower(strings.TrimSpace(in.Agent)) {
+			continue
+		}
+		seen[fb] = true
+		for _, b := range agentBounds(fb, in) {
+			if b.Name == l.Name {
+				parts = append(parts, fmt.Sprintf("%s: %s", fb, b.EnforcedBy))
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ". limits.failover can switch this run to another agent mid-flight, and that agent's limits apply instead (" + strings.Join(parts, "; ") + ")"
 }
 
 func agentBounds(agent string, in LimitInput) []Limit {
@@ -62,34 +90,18 @@ func agentBounds(agent string, in LimitInput) []Limit {
 	}
 	switch agent {
 	case "claude":
-		if in.Sandbox {
-			return mk(
-				Limit{Value: "run directory only", EnforcedBy: KernelSandbox,
-					Note: "autopilot --sandbox applies one seatbelt profile; writes outside the run directory are refused by the kernel"},
-				Limit{Value: "loopback model-API proxy only", EnforcedBy: KernelSandbox,
-					Note: "the same profile; network egress other than the model-API proxy is refused by the kernel"},
-				Limit{Value: "all tools auto-approved except the denied-by-name floor", EnforcedBy: DenyList,
-					Note: "the deny list matches command names and is best-effort; a wrapped command can evade it. The sandbox still holds the filesystem and network"},
-			)
-		}
-		writes := Limit{Value: "any path this user account can write", EnforcedBy: None,
-			Note: "claude has no write boundary here. A worktree keeps your working tree untouched but does not stop writes elsewhere"}
-		if in.Via == ViaEnqueue {
-			writes.Note = "claude has no write boundary here. An approved run executes in an isolated worktree unless approved --in-place, which keeps your tree untouched but does not stop writes elsewhere; the runner may execute differently"
-		} else if in.Worktree {
-			writes.Note = "claude has no write boundary here. --worktree keeps your working tree untouched but does not stop writes elsewhere"
-		}
-		return mk(writes,
-			Limit{Value: "git push, gh, curl, wget, ssh/scp/rsync, package publish and cloud CLIs refused by name", EnforcedBy: DenyList,
-				Note: "best-effort: the list matches command names, so a wrapped command (git -C, sh -c) can evade it. It is not a boundary; --sandbox is"},
-			Limit{Value: "tools auto-approved except the denied-by-name floor", EnforcedBy: DenyList,
-				Note: "best-effort by name, as above"},
-		)
+		return claudeBounds(in, mk)
 	case "codex":
 		note := "the adapter passes -s workspace-write; an unattended run is never raised to full access. This preview does not probe that the sandbox starts"
+		writes := Limit{Value: "workspace and git metadata only", EnforcedBy: AgentSandbox, Note: note}
+		if in.CodexExtraRoots != "" {
+			writes.Value = "workspace, git metadata and extra roots"
+			writes.Note += ". COMMANDEM_CODEX_WRITABLE_ROOTS is set, so these extra directories are also writable: " + Clean(in.CodexExtraRoots, 300)
+		}
 		return mk(
-			Limit{Value: "workspace and git metadata only", EnforcedBy: AgentSandbox, Note: note},
-			Limit{Value: "network blocked", EnforcedBy: AgentSandbox, Note: note},
+			writes,
+			Limit{Value: "network blocked by codex's default", EnforcedBy: AgentSandbox,
+				Note: "this rests on codex's default sandbox behaviour; your codex configuration can change it, and Commandem does not pin it. " + note},
 			Limit{Value: "run inside codex's sandbox", EnforcedBy: AgentSandbox, Note: "no deny-by-name list applies to codex; its sandbox is the only floor"},
 		)
 	case "gemini":
@@ -107,7 +119,7 @@ func agentBounds(agent string, in LimitInput) []Limit {
 			Limit{Value: "not verified", EnforcedBy: Unknown, Note: note},
 		)
 	case "goose":
-		note := "goose has no sandbox and the deny list does not reach it; only a verifier gate guards it and launch does not carry one"
+		note := "goose has no sandbox and the deny list does not reach it; only a verifier gate guards it"
 		return mk(
 			Limit{Value: "anywhere", EnforcedBy: None, Note: note},
 			Limit{Value: "unrestricted", EnforcedBy: None, Note: note},
@@ -132,12 +144,66 @@ func agentBounds(agent string, in LimitInput) []Limit {
 	)
 }
 
+func claudeBounds(in LimitInput, mk func(w, e, c Limit) []Limit) []Limit {
+	policyTail := ""
+	if len(in.Policy.Lifted) > 0 {
+		policyTail += ". Your policy LIFTS: " + strings.Join(in.Policy.Lifted, ", ") + " (these are permitted, not refused)"
+	}
+	if in.Policy.FloorMode == "disclosed" {
+		policyTail += ". floor_mode is disclosed, so the owner's policy may lift hard-floor entries too"
+	}
+	addedTail := ""
+	if len(in.Policy.Added) > 0 {
+		addedTail = ". Your policy also denies: " + strings.Join(in.Policy.Added, ", ")
+	}
+	egress := "git push, gh, curl, wget, ssh/scp/rsync, package publish and cloud CLIs refused by name"
+	if len(in.Policy.Lifted) > 0 {
+		egress = "the default floor refused by name, except what your policy lifts"
+	}
+	commandsValue := "every tool auto-approved except the denied-by-name floor"
+	commandsNote := "claude runs in bypassPermissions, which skips its permission prompts; the deny list is best-effort by name"
+	if in.Via == ViaEnqueue {
+		commandsValue = "file edits auto-accepted; other tools depend on your Claude settings"
+		commandsNote = "an approved run executes in acceptEdits, not bypassPermissions: edits are accepted, and whether other tools run depends on the allow rules in your Claude settings. The deny list is best-effort by name"
+	}
+	commands := Limit{Value: commandsValue, EnforcedBy: DenyList, Note: commandsNote + addedTail}
+	if in.Sandbox {
+		return mk(
+			Limit{Value: "run directory only", EnforcedBy: KernelSandbox,
+				Note: "autopilot --sandbox applies one seatbelt profile that covers the agent's directly spawned tools; writes outside the run directory are refused by the kernel for those tools. It does not cover claude's own detached transcript helper (docs/known-limitations.md)"},
+			Limit{Value: "loopback model-API proxy only", EnforcedBy: KernelSandbox,
+				Note: "the same profile and the same scope: egress other than the model-API proxy is refused by the kernel for directly spawned tools, not for claude's detached transcript helper"},
+			commands,
+		)
+	}
+	writes := Limit{Value: "any path this user account can write", EnforcedBy: None,
+		Note: "claude has no write boundary here. A worktree keeps your working tree untouched but does not stop writes elsewhere"}
+	if in.Via == ViaEnqueue {
+		writes.Note = "claude has no write boundary here. An approved run executes in an isolated worktree unless approved --in-place, which keeps your tree untouched but does not stop writes elsewhere; the runner may execute differently"
+	} else if in.Worktree {
+		writes.Note = "claude has no write boundary here. --worktree keeps your working tree untouched but does not stop writes elsewhere"
+	}
+	return mk(writes,
+		Limit{Value: egress, EnforcedBy: DenyList,
+			Note: "best-effort: the list is built from your effective policy and matches command names, so a wrapped command (git -C, sh -c) can evade it. It is not a boundary; --sandbox is" + policyTail},
+		commands,
+	)
+}
+
 func turnLimit(agent string, in LimitInput) Limit {
 	l := Limit{Name: LimitTurns}
 	if in.Via == ViaEnqueue {
-		l.Value = "one execution turn after approval"
-		l.EnforcedBy = RunCap
-		l.Note = "an approved run executes as a single agent invocation, after a read-only planning turn. The agent may take many tool steps inside it. enqueue cannot carry --max-turns"
+		timeout := in.TurnTimeout
+		if timeout == "" {
+			timeout = "a fixed"
+		}
+		bound := "$" + ClaudeInvocationBudgetUSD + " per-invocation backstop and the " + timeout + " per-turn timeout"
+		if agent != "claude" {
+			bound = "the " + timeout + " per-turn timeout (claude's $" + ClaudeInvocationBudgetUSD + " backstop does not apply to this agent)"
+		}
+		l.Value = "no turn cap"
+		l.EnforcedBy = None
+		l.Note = "enqueue carries no --max-turns and an approved run is one execution turn after a read-only planning turn, but that is a shape, not a cap. In practice it is bounded by the " + bound + "; ESCALATE, quota and context-review resumes can start further turns"
 		return l
 	}
 	turns := in.MaxTurns
@@ -181,4 +247,21 @@ func budgetLimit(agent string, in LimitInput) Limit {
 	l.EnforcedBy = Unknown
 	l.Note = "checked against the cost this agent's adapter reports, which can be missing (codex under a subscription reports none); the turn cap is then the only stop"
 	return l
+}
+
+// FallbackAgents extracts the agent names from limits.failover links such as
+// "agent:codex" or "agent:gemini@work". Other link kinds keep the agent.
+func FallbackAgents(links []string) []string {
+	var out []string
+	for _, raw := range links {
+		kind, value, _ := strings.Cut(strings.TrimSpace(raw), ":")
+		if kind != "agent" {
+			continue
+		}
+		name, _, _ := strings.Cut(value, "@")
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
 }

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,9 +21,12 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/launch"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sandbox"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // launchDispatch runs one delegated verb (argv[0] is "commandem") through the
@@ -101,6 +105,10 @@ func cmdLaunch(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
+	if !l.Launchable {
+		fmt.Fprintf(os.Stderr, "commandem: this launch would not run: %s. Nothing was started.\n", l.BlockedReason)
+		return 2
+	}
 	if strings.TrimSpace(revision) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --execute needs --revision from a preview: run `commandem launch` without --execute, read it, then pass the revision it prints. Nothing was started.")
 		return 2
@@ -198,6 +206,30 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		notes = append(notes, "role super can be demoted by task complexity at dispatch; the binding shown is the undemoted one")
 	}
 
+	if strings.EqualFold(strings.TrimSpace(manifest.Missions[idx].Status), "done") {
+		notes = append(notes, "this Mission is already marked done")
+	}
+
+	// limits.failover can switch agents mid-run (agent:<name> links); resolve
+	// the rule exactly as autopilot does, so the card can name the fallback.
+	var fallback []string
+	if prefs, perr := support.LoadPreferences(); perr != nil {
+		notes = append(notes, "limits policy could not be read ("+perr.Error()+"), so a failover agent, if any, is not shown")
+	} else if rule, lerr := limitpolicy.Resolve(prefs.Limits, manifest.Limits, limitpolicy.Session{}); lerr != nil {
+		if via == launch.ViaAutopilot {
+			fmt.Fprintln(os.Stderr, "commandem: limits:", lerr)
+			return zero, 2
+		}
+		notes = append(notes, "limits policy did not resolve ("+lerr.Error()+"), so a failover agent, if any, is not shown")
+	} else {
+		fallback = launch.FallbackAgents(rule.Failover)
+	}
+	who.FallbackAgents = append([]string{}, fallback...)
+	if len(fallback) > 0 {
+		notes = append(notes, "limits.failover may switch this run to "+strings.Join(fallback, ", ")+" mid-run; that agent's limits differ from the ones shown for "+row.Agent+" (see each limit's note)")
+	}
+	pol := launchPolicyFacts(cfg.WorkingDir, via)
+
 	if via == launch.ViaAutopilot {
 		if _, aerr := resolveAutopilotAgent(row.Agent); aerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", aerr)
@@ -214,8 +246,9 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 			return zero, 2
 		}
 	}
+	blocked := ""
 	if herr := checkHealthy(cfg.Name, false); herr != nil {
-		notes = append(notes, "the project's checks are failing, so --execute will be refused by the delegate: "+strings.SplitN(herr.Error(), "\n", 2)[0])
+		blocked = "the project's checks are failing and the delegate refuses without --force: " + strings.SplitN(herr.Error(), "\n", 2)[0]
 	}
 
 	// Done means: inspect the Mission gate without running any control.
@@ -245,8 +278,28 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		}
 	}
 
+	// Approval of an enqueued run by a non-claude agent needs a verification
+	// floor (a frozen gate); without one it is refused at approve time. Ask the
+	// same functions the approve path asks, so the card never promises it.
+	if blocked == "" && via == launch.ViaEnqueue {
+		if _, aerr := resolveAutopilotAgent(row.Agent); aerr != nil {
+			blocked = aerr.Error()
+		} else {
+			floor := ""
+			if bound != nil {
+				floor = "frozen-gate:" + bound.Revision
+			}
+			if verr := validateAgentFlags(row.Agent, false, false, nil, nil, floor, false); verr != nil {
+				blocked = "approval of this staged run would be refused: " + verr.Error() + ". Only a preflighted Mission gate bound by launch counts as the verifier here"
+			}
+		}
+	}
+
 	var recs []launch.ReceiptFact
-	if rs, rerr := agents.RecentReceipts(0); rerr == nil {
+	receiptsErr := error(nil)
+	if rs, rerr := agents.RecentReceipts(0); rerr != nil {
+		receiptsErr = rerr
+	} else {
 		for _, r := range rs {
 			f := launch.ReceiptFact{Project: r.Project, MissionRef: r.MissionRef, Reason: r.Reason, CostUSD: r.CostUSD}
 			if r.Gate != nil {
@@ -254,6 +307,11 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 			}
 			recs = append(recs, f)
 		}
+	}
+	history := launch.BuildHistory(cfg.Name, missionRef, recs)
+	if receiptsErr != nil {
+		history = launch.UnknownHistory()
+		notes = append(notes, "run history could not be read: "+receiptsErr.Error())
 	}
 
 	l := launch.Launch{
@@ -265,10 +323,16 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		DoneMeans:     launch.Done(facts),
 		Limits: launch.Limits(launch.LimitInput{Via: via, Agent: row.Agent,
 			Sandbox: via == launch.ViaAutopilot && useSandbox, Worktree: worktree,
-			MaxTurns: maxTurns, MaxBudgetUSD: maxBudget}),
-		Who:     who,
-		History: launch.BuildHistory(cfg.Name, missionRef, recs),
-		Notes:   append([]string{}, notes...),
+			MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
+			Policy: pol, FallbackAgents: fallback,
+			CodexExtraRoots: os.Getenv(agents.CodexWritableRootsEnv),
+			TurnTimeout:     agents.TurnTimeout().String()}),
+		Who:           who,
+		Policy:        pol,
+		Launchable:    blocked == "",
+		BlockedReason: blocked,
+		History:       history,
+		Notes:         append([]string{}, notes...),
 	}
 
 	argv := []string{"commandem", via, "--mission", missionRef}
@@ -320,7 +384,9 @@ func printLaunch(l launch.Launch) {
 	}
 	fmt.Printf("\nWho:        %s / %s / %s  account=%s  (%s)\n", l.Who.Agent, l.Who.Model, l.Who.Effort, l.Who.Account, l.Who.Source)
 	h := l.History
-	if h.State == launch.HistoryNone {
+	if h.State == launch.HistoryUnknown {
+		fmt.Printf("History:    unknown, the receipts could not be read (%s)\n", h.Label)
+	} else if h.State == launch.HistoryNone {
 		fmt.Printf("History:    no earlier runs recorded (%s)\n", h.Label)
 	} else {
 		cost := "cost not reported"
@@ -330,8 +396,99 @@ func printLaunch(l launch.Launch) {
 		fmt.Printf("History:    %d run(s) for this %s: %d passed, %d failed, %d unchecked; %s (%s)\n",
 			h.Runs, h.Scope, h.Passed, h.Failed, h.Unchecked, cost, h.Label)
 	}
+	if !l.Launchable {
+		fmt.Printf("BLOCKED:    %s\n", l.BlockedReason)
+	}
 	for _, n := range l.Notes {
 		fmt.Printf("Note:       %s\n", n)
 	}
+	if !l.Launchable {
+		return
+	}
 	fmt.Printf("\nTo start it: commandem launch %s --mission %s --via %s [same flags] --execute --revision %s\n", l.Project, l.MissionRef, l.Via, l.Revision)
+}
+
+// launchPolicyFacts reads the effective deny list from what claudeArgs really
+// emits for this project (so the preview and the spawn cannot diverge) and
+// compares it with the default floor: entries missing from it are lifts,
+// entries beyond it are added denies. The effective policy supplies the
+// source of each and the floor mode.
+func launchPolicyFacts(workingDir, via string) launch.Policy {
+	mode := "bypassPermissions"
+	if via == launch.ViaEnqueue {
+		mode = agents.ExecuteModeFor("plan")
+	}
+	args := agents.ClaudeArgsFor(workingDir, mode)
+	have := map[string]bool{}
+	for i, a := range args {
+		if a == "--disallowedTools" && i+1 < len(args) {
+			for _, e := range splitDenyEntries(args[i+1]) {
+				have[e] = true
+			}
+		}
+	}
+	floor := map[string]bool{}
+	for _, e := range agents.EffectiveDenylist(false) {
+		floor[e] = true
+	}
+	eff := policy.EffectiveFor(workingDir)
+	src := map[string]string{}
+	for _, r := range append(append([]policy.Rule{}, eff.Deny...), eff.Ask...) {
+		src[r.Entry] = r.Source
+	}
+	for _, r := range eff.Lifts {
+		src[r.Entry] = r.Source
+	}
+	label := func(e string) string {
+		if s := src[e]; s != "" {
+			return fmt.Sprintf("%s (%s policy)", policy.FriendlyName(e), s)
+		}
+		return policy.FriendlyName(e)
+	}
+	p := launch.Policy{Lifted: []string{}, Added: []string{}, RefusedLifts: []string{}, FloorMode: eff.FloorMode}
+	for e := range floor {
+		if !have[e] {
+			p.Lifted = append(p.Lifted, label(e))
+		}
+	}
+	for e := range have {
+		if !floor[e] {
+			p.Added = append(p.Added, label(e))
+		}
+	}
+	for _, r := range eff.RefusedLifts {
+		p.RefusedLifts = append(p.RefusedLifts, policy.FriendlyName(r.Entry))
+	}
+	sort.Strings(p.Lifted)
+	sort.Strings(p.Added)
+	sort.Strings(p.RefusedLifts)
+	return p
+}
+
+// splitDenyEntries splits a --disallowedTools value on the spaces BETWEEN
+// entries, not the ones inside "Bash(git push:*)".
+func splitDenyEntries(v string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range v {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ' ':
+			if depth == 0 {
+				if i > start {
+					out = append(out, v[start:i])
+				}
+				start = i + 1
+			}
+		}
+	}
+	if start < len(v) {
+		out = append(out, v[start:])
+	}
+	return out
 }
