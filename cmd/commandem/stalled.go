@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/nextitem"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 )
@@ -42,6 +43,13 @@ type StalledSession struct {
 	// required for named Profiles because adopting a native id through another
 	// credential root may open a different conversation.
 	Account string `json:"account,omitempty"`
+	// Reason / ReasonKind say WHY it reads as stalled, from the session state
+	// the detector already computed (internal/nextitem owns the wording):
+	// "agent_silent" | "stopped_mid_job" | "unknown". A row the detector cannot
+	// classify (every non-claude session) says "unknown" rather than guessing.
+	// Additive; older consumers ignore both.
+	Reason     string `json:"reason,omitempty"`
+	ReasonKind string `json:"reason_kind,omitempty"`
 }
 
 func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession {
@@ -67,7 +75,10 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 			role = "assistant"
 		}
 		d := rules.StallElapsed(p)
+		reason, reasonKind := nextitem.StalledReason(state, formatDuration(d))
 		out = append(out, StalledSession{
+			Reason:      reason,
+			ReasonKind:  reasonKind,
 			Project:     p.Name,
 			Owned:       sess != "",
 			Role:        role,
@@ -147,7 +158,10 @@ func collectStalledProfileIndexes(snap *snapshot.Snapshot, st *State, now time.T
 			if idle < minIdle || idle > stalledAgentMaxAge {
 				continue
 			}
+			reason, reasonKind := nextitem.StalledReason("", formatDuration(idle))
 			out = append(out, StalledSession{
+				Reason:      reason,
+				ReasonKind:  reasonKind,
 				Project:     p.Name,
 				Owned:       false,
 				Role:        "idle",
@@ -181,7 +195,9 @@ func collectStalledLocal(snap *snapshot.Snapshot, st *State, now time.Time, minI
 		if idle < minIdle || idle > stalledAgentMaxAge {
 			continue
 		}
+		reason, reasonKind := nextitem.StalledReason("", formatDuration(idle))
 		out = append(out, StalledSession{
+			Reason: reason, ReasonKind: reasonKind,
 			Project: p.Name, Owned: false, Role: "idle", Source: "local", Account: "default",
 			IdleSeconds: int(idle.Seconds()), Idle: formatDuration(idle), SessionID: latest.ID,
 			Suggestion: stalledAdoptSuggestion(p.Name, "local", "default"),

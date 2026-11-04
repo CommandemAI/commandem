@@ -233,6 +233,20 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
+	next, _ := cmd.Flags().GetBool("next")
+	after, _ := cmd.Flags().GetString("after")
+	if after != "" && !next {
+		fmt.Fprintln(os.Stderr, "commandem: --after only applies with --next")
+		return 2
+	}
+	if next {
+		if kind != "" || swarmID != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --next walks everything waiting on you; it cannot be combined with --kind or --swarm")
+			return 2
+		}
+		return cmdInboxNext(asJSON, noPRs, after, sinceStr)
+	}
+
 	cutoff := time.Now().Add(-48 * time.Hour)
 	if sinceStr != "" {
 		d, err := time.ParseDuration(sinceStr)
