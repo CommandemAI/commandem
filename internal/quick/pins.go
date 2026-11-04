@@ -1,6 +1,8 @@
 package quick
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,44 +29,82 @@ type Pin struct {
 	PinnedAt time.Time `json:"pinned_at"`
 }
 
+type pinProject struct {
+	// WorkdirHash ties the pins to the folder they were made in, so a reused
+	// project name never inherits another folder's rows.
+	WorkdirHash string `json:"workdir_hash"`
+	Pins        []Pin  `json:"pins"`
+}
+
 type pinFile struct {
-	SchemaVersion int              `json:"schema_version"`
-	Projects      map[string][]Pin `json:"projects"`
+	SchemaVersion int                   `json:"schema_version"`
+	Projects      map[string]pinProject `json:"projects"`
 }
 
 // ErrNewerSchema is returned when a write would rewrite a file stamped by a
 // newer binary.
 var ErrNewerSchema = errors.New("quick: state file is from a newer commandem; refusing to rewrite")
 
-func readPinFile(path string) (pinFile, error) {
-	pf := pinFile{SchemaVersion: PinsSchemaVersion, Projects: map[string][]Pin{}}
+// WorkdirHash is a short stable identity for a project folder.
+func WorkdirHash(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	if a, err := filepath.Abs(dir); err == nil {
+		dir = a
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(dir)))
+	return hex.EncodeToString(sum[:])[:12]
+}
+
+// PinList is what ListPins found. Recovered means the file was corrupt and
+// was quarantined (pins were reset, not silently dropped: callers must say
+// so). Rejected means the stored pins belong to a different folder that used
+// the same project name and were ignored.
+type PinList struct {
+	Pins      []Pin
+	Recovered bool
+	Rejected  bool
+}
+
+func readPinFile(path string) (pf pinFile, recovered bool, err error) {
+	pf = pinFile{SchemaVersion: PinsSchemaVersion, Projects: map[string]pinProject{}}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return pf, nil
+			return pf, false, nil
 		}
-		return pf, err
+		return pf, false, err
 	}
 	var got pinFile
 	if err := json.Unmarshal(b, &got); err != nil {
 		_, _ = store.QuarantineCorrupt(path)
-		return pf, nil
+		return pf, true, nil
 	}
 	if got.Projects == nil {
-		got.Projects = map[string][]Pin{}
+		got.Projects = map[string]pinProject{}
 	}
-	return got, nil
+	return got, false, nil
 }
 
 // ListPins returns a project's pins in pinning order (oldest first).
-func ListPins(path, project string) ([]Pin, error) {
-	pf, err := readPinFile(path)
+func ListPins(path, project, workdirHash string) (PinList, error) {
+	pf, recovered, err := readPinFile(path)
 	if err != nil {
-		return nil, err
+		return PinList{}, err
 	}
-	pins := append([]Pin(nil), pf.Projects[project]...)
-	sort.SliceStable(pins, func(i, j int) bool { return pins[i].PinnedAt.Before(pins[j].PinnedAt) })
-	return pins, nil
+	out := PinList{Recovered: recovered}
+	pp, ok := pf.Projects[project]
+	if !ok {
+		return out, nil
+	}
+	if pp.WorkdirHash != workdirHash {
+		out.Rejected = true
+		return out, nil
+	}
+	out.Pins = append([]Pin(nil), pp.Pins...)
+	sort.SliceStable(out.Pins, func(i, j int) bool { return out.Pins[i].PinnedAt.Before(out.Pins[j].PinnedAt) })
+	return out, nil
 }
 
 func mutatePins(path string, fn func(pf *pinFile) bool) error {
@@ -81,7 +121,7 @@ func mutatePins(path string, fn func(pf *pinFile) bool) error {
 	}
 	defer filelock.Unlock(lk)
 
-	pf, err := readPinFile(path)
+	pf, _, err := readPinFile(path)
 	if err != nil {
 		return err
 	}
@@ -99,13 +139,18 @@ func mutatePins(path string, fn func(pf *pinFile) bool) error {
 	return store.WriteAtomic(path, b, 0o600)
 }
 
-// AddPin pins an item (idempotent by id).
-func AddPin(path, project string, p Pin) error {
+// AddPin pins an item (idempotent by id). Pins stored for a different folder
+// under the same name are replaced.
+func AddPin(path, project, workdirHash string, p Pin) error {
 	if p.ID == "" {
 		return fmt.Errorf("quick: pin needs an id")
 	}
 	return mutatePins(path, func(pf *pinFile) bool {
-		for _, e := range pf.Projects[project] {
+		pp := pf.Projects[project]
+		if pp.WorkdirHash != workdirHash {
+			pp = pinProject{WorkdirHash: workdirHash}
+		}
+		for _, e := range pp.Pins {
 			if e.ID == p.ID {
 				return false
 			}
@@ -113,18 +158,22 @@ func AddPin(path, project string, p Pin) error {
 		if p.PinnedAt.IsZero() {
 			p.PinnedAt = time.Now().UTC()
 		}
-		pf.Projects[project] = append(pf.Projects[project], p)
+		pp.Pins = append(pp.Pins, p)
+		pf.Projects[project] = pp
 		return true
 	})
 }
 
 // RemovePin removes a pin; reports whether one was removed.
-func RemovePin(path, project, id string) (bool, error) {
+func RemovePin(path, project, workdirHash, id string) (bool, error) {
 	removed := false
 	err := mutatePins(path, func(pf *pinFile) bool {
-		cur := pf.Projects[project]
-		out := cur[:0:0]
-		for _, e := range cur {
+		pp, ok := pf.Projects[project]
+		if !ok || pp.WorkdirHash != workdirHash {
+			return false
+		}
+		out := pp.Pins[:0:0]
+		for _, e := range pp.Pins {
 			if e.ID == id {
 				removed = true
 				continue
@@ -134,14 +183,57 @@ func RemovePin(path, project, id string) (bool, error) {
 		if !removed {
 			return false
 		}
+		pp.Pins = out
 		if len(out) == 0 {
 			delete(pf.Projects, project)
 		} else {
-			pf.Projects[project] = out
+			pf.Projects[project] = pp
 		}
 		return true
 	})
 	return removed, err
+}
+
+// PurgeFrequentPins deletes every stored Frequent pin (they hold prompt text)
+// for a project, whatever folder they were made in. Returns the count.
+func PurgeFrequentPins(path, project string) (int, error) {
+	n := 0
+	err := mutatePins(path, func(pf *pinFile) bool {
+		pp, ok := pf.Projects[project]
+		if !ok {
+			return false
+		}
+		keep := pp.Pins[:0:0]
+		for _, e := range pp.Pins {
+			if e.Section == "frequent" || e.Text != "" {
+				n++
+				continue
+			}
+			keep = append(keep, e)
+		}
+		if n == 0 {
+			return false
+		}
+		pp.Pins = keep
+		if len(keep) == 0 {
+			delete(pf.Projects, project)
+		} else {
+			pf.Projects[project] = pp
+		}
+		return true
+	})
+	return n, err
+}
+
+// PurgePins drops all of a project's pins (used by rename/remove).
+func PurgePins(path, project string) error {
+	return mutatePins(path, func(pf *pinFile) bool {
+		if _, ok := pf.Projects[project]; !ok {
+			return false
+		}
+		delete(pf.Projects, project)
+		return true
+	})
 }
 
 // PinnedItem is one row of the additive `pinned` section.
@@ -161,7 +253,12 @@ type PinnedItem struct {
 // PinnedSection is the `pinned` section, emitted first.
 type PinnedSection struct {
 	Section
-	Items []PinnedItem `json:"items"`
+	// Recovered: the pin file was corrupt, quarantined to
+	// quick_pins.json.corrupt, and the pins were reset. Rejected: the stored
+	// pins belong to a different folder that used this project name.
+	Recovered bool         `json:"recovered,omitempty"`
+	Rejected  bool         `json:"rejected,omitempty"`
+	Items     []PinnedItem `json:"items"`
 }
 
 // ResolvePins turns stored pins into rows. Saved/script pins are checked
