@@ -46,7 +46,7 @@ struct ProjectDashboardRegion: View {
         if controller.failure != nil {
             return displayed == nil ? "Overview could not be loaded" : "Refresh unavailable; showing the previous observation"
         }
-        return controller.phase == .loading ? "Refreshing saved observations…" : "Saved observations; liveness is not verified"
+        return controller.phase == .loading ? "Refreshing saved observations…" : "Saved records, not live status"
     }
     private func headerValue(_ value: String?, bytes: Int = 96) -> String {
         guard let value, !value.isEmpty else { return "Unknown" }
@@ -61,10 +61,16 @@ struct ProjectDashboardRegion: View {
             + " · Changes: " + changes + " · Ahead: \(git.ahead) · Behind: \(git.behind)", bytes: 384)
     }
     private var healthSourceSummary: String {
-        guard let value = displayed else { return "Saved health source: unavailable · As of: Unknown" }
-        return "Saved health source: " + headerValue(value.health.status.rawValue, bytes: 48)
-            + " · As of: " + headerValue(value.health.asOf, bytes: 64)
-            + " · Collection time does not establish freshness"
+        guard let value = displayed else { return "Saved health: not available" }
+        // Healthy and fresh says only how long ago; a problem says so plainly.
+        let h = value.health
+        let age = ProjectDashboardPresentation.age(h.asOf, now: Date())
+        switch h.status.rawValue {
+        case "available": return age.map { "Updated \($0)" } ?? "Saved health"
+        case "stale": return "Saved health may be out of date" + (age.map { " (updated \($0))" } ?? "")
+        case "missing": return "No saved health yet"
+        default: return "Saved health: " + headerValue(h.status.rawValue, bytes: 48)
+        }
     }
     private var style: ProjectDashboardDocument.Style {
         .init(key: .init("dashboard-region-system-v1-" + (colorScheme == .dark ? "dark" : "light")),

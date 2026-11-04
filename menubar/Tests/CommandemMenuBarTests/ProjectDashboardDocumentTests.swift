@@ -99,7 +99,7 @@ final class ProjectDashboardDocumentTests: XCTestCase {
         let value = Doc.Input(project: .init("synthetic-project"), publication: .init("snapshot-1"), sections: sections)
         let rendered = Doc.render(value, style: style())
         XCTAssertLessThanOrEqual(rendered.text.string.utf8.count, Doc.documentByteLimit)
-        XCTAssertEqual(rendered.ranges.count, 23)
+        XCTAssertEqual(rendered.ranges.count, 25) // needsYou limit 3 to 5: three items, subtitle, overflow line
         XCTAssertEqual(rendered.omittedBlocks, 10)
         XCTAssertEqual(rendered.routes.count, 1, "Healthy explicit read route must survive disabled opponents")
         XCTAssertTrue(rendered.text.string.contains("Steer — Unavailable: Exact target not supplied"))

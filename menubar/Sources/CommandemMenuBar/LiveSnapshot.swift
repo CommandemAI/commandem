@@ -1429,6 +1429,19 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
                 await settle(1.5) // roadmap payload load + document build
                 capture("live-15-roadmap-campaigns-tab")
+                // OVERVIEW tab (the per-project dashboard document): same real
+                // preference route, so the assembled window shows the quiet
+                // source voice and hierarchy over the user's real project data.
+                // Leave Roadmap first: the tab preference resolves on (re)mount.
+                ChatRegistry.shared.viewState(for: chatty).tab = .chat
+                await settle(0.8)
+                UserDefaults.standard.set(
+                    RoadmapTabPrefs.updating(roadmapTabRawBefore, project: chatty, tab: .overview),
+                    forKey: RoadmapTabPrefs.perProjectKey)
+                model.navigate(to: chatty)
+                ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
+                await settle(4.0) // dashboard CLI read + document build
+                capture("live-15b-roadmap-overview-tab")
                 UserDefaults.standard.set(roadmapTabRawBefore, forKey: RoadmapTabPrefs.perProjectKey)
                 await settle(0.3)
                 log("roadmap-campaigns-tab: restored per-project tab prefs")
