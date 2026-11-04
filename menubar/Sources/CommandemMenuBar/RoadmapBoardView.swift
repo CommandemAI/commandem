@@ -145,6 +145,12 @@ struct RoadmapBoardView: View {
     // change-detects the cards assign): as a per-call function this ran a
     // filter + sort once per column per body eval (perf-audit finding).
     @State private var columnCache: [String: [CommandemRoadmapBoard.Mission]] = [:]
+    // True once any card carries a derived `step`. False when the board was
+    // built from the `plan --json` fallback (which has no step on any
+    // Mission) or by an older CLI: the Step sort is then disabled with a
+    // reason rather than silently degrading to input order. Set only in
+    // recomputeColumns (on card change), only when it changes.
+    @State private var stepsAvailable = true
     private func column(_ status: String) -> [CommandemRoadmapBoard.Mission] {
         columnCache[status] ?? []
     }
@@ -154,6 +160,8 @@ struct RoadmapBoardView: View {
             next[status] = CommandemRoadmapBoard.cards(scopedCards, in: status, matching: searchText)
         }
         if columnCache != next { columnCache = next }
+        let steps = PlanBoardSteps.available(in: cards)
+        if stepsAvailable != steps { stepsAvailable = steps }
     }
 
     private var scopedCards: [CommandemRoadmapBoard.Mission] {
@@ -186,14 +194,12 @@ struct RoadmapBoardView: View {
         return RoadmapSortMenu.sorted(scoped, keys: Self.cardSortKey, mode: planSort)
     }
 
-    /// One Mission card's RoadmapSortMenu.SortKey. `due`/`priority` already
-    /// exist on the board card; `stepIndex` stays nil until a `step` field
-    /// is attached to CommandemRoadmapBoard.Mission (a separate, concurrent
-    /// change) -- `.step` sort degrades to the pinned-then-incoming-order
-    /// tiebreak until then, never crashing or misordering.
-    private static func cardSortKey(_ c: CommandemRoadmapBoard.Mission) -> RoadmapSortMenu.SortKey {
+    /// One Mission card's RoadmapSortMenu.SortKey. `stepIndex` is the
+    /// derived `step.step_index` that `roadmap --board --json` attaches; nil
+    /// (no `step` on the card) sorts LAST in Step mode, never as step 0.
+    static func cardSortKey(_ c: CommandemRoadmapBoard.Mission) -> RoadmapSortMenu.SortKey {
         RoadmapSortMenu.SortKey(pinned: c.pinned ?? false, priority: c.priority, due: c.due,
-                                 stepIndex: nil, updatedAt: c.lastCommentAt)
+                                 stepIndex: c.step?.step_index, updatedAt: c.lastCommentAt)
     }
 
     private var selectedCard: CommandemRoadmapBoard.Mission? {
@@ -272,7 +278,8 @@ struct RoadmapBoardView: View {
                 queueMenu
                 RoadmapSortMenuView(mode: Binding(
                     get: { planSort },
-                    set: { planSortRaw = $0.rawValue }), iconOnly: true)
+                    set: { planSortRaw = $0.rawValue }), iconOnly: true,
+                    stepUnavailable: !stepsAvailable)
                 Picker("", selection: $modeRaw) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
                 }
@@ -1193,6 +1200,7 @@ struct RoadmapBoardView: View {
             Text("Pri").frame(width: 26, alignment: .trailing)
             Text("Size").frame(width: 28, alignment: .leading)
             Text("Gate").frame(width: 52, alignment: .leading)
+            Text("Step").frame(width: PlanBoardSteps.columnWidth, alignment: .leading)
             Text("Tasks").frame(width: 32, alignment: .trailing)
             Text("Due").frame(width: 48, alignment: .trailing)
         }
@@ -2003,6 +2011,12 @@ private struct PlanTableRow: View {
                 Text(gateTableLabel(card.gateReadiness))
                     .font(.caption2.monospaced()).foregroundStyle(gateTableColor(card.gateReadiness))
                     .frame(width: 52, alignment: .leading)
+                // One plain Text over a string built from constants: no
+                // AttributedString, no per-row view. Absent step = "—".
+                Text(PlanBoardSteps.label(card.step))
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(width: PlanBoardSteps.columnWidth, alignment: .leading).lineLimit(1)
+                    .help(PlanBoardSteps.help(card.step))
                 if let done = card.tasksDone, let total = card.tasksTotal, total > 0 {
                     Text("\(done)/\(total)").font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
@@ -2319,6 +2333,10 @@ private struct BoardCard: View {
                         .lineLimit(1).fixedSize()
                         .help(dueIsOverdue(due) ? "Overdue (due \(due))" : "Due \(due)")
                 }
+                if card.step != nil {
+                    Text(PlanBoardSteps.label(card.step)).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).fixedSize().help(PlanBoardSteps.help(card.step))
+                }
                 if let priority = card.priority {
                     Text("P\(priority)").font(.caption2.monospaced()).foregroundStyle(.secondary)
                         .lineLimit(1).fixedSize().help("Shared planning priority")
@@ -2604,5 +2622,28 @@ struct OperationMissionToggle: View {
             .help(item == nil
                   ? "This Mission needs a stable ID and project root before it can be selected."
                   : "Include this Mission in an Operation preview. Nothing is queued or started.")
+    }
+}
+
+/// Step display for the Plan board: plain strings reusing the Roadmap pane's
+/// own pieces (`missionStepTrackString`, `TrustGlyph.character`), so the two
+/// surfaces cannot drift. Strings (not `missionProgressRun`'s colored
+/// AttributedString) because the table renders one per row on every eval.
+enum PlanBoardSteps {
+    static let columnWidth: CGFloat = 62
+    /// "●●●◦◦ ✓" style label; "—" when the card has no derived step (unknown,
+    /// never a fabricated step 0).
+    static func label(_ step: MissionStepJSON?) -> String {
+        guard let step else { return "\u{2014}" }
+        let (shape, _) = TrustGlyph.forTrust(step.trust)
+        return RoadmapView.missionStepTrackString(step.step_index) + " " + TrustGlyph.character(for: shape)
+    }
+    /// False only when there ARE cards and none carries a step.
+    static func available(in cards: [CommandemRoadmapBoard.Mission]) -> Bool {
+        cards.isEmpty || cards.contains { $0.step != nil }
+    }
+    static func help(_ step: MissionStepJSON?) -> String {
+        guard let step else { return "No step evidence computed for this Mission" }
+        return step.why.isEmpty ? "Step: \(step.step)" : step.why
     }
 }
