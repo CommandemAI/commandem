@@ -2657,6 +2657,12 @@ enum Snapshot {
           "needs_you":[{"kind":"plan","urgency":70,"project":"Pathem","title":"Approve the parser migration plan","ref":"run-7","action":"approve --run run-7"}],
           "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
           "carryover":[],
+          "checkpoints":[
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":505,"title":"Demo prep: Overview and Plan","due":"2026-11-03","state":"overdue","days":-1},
+            {"ref":"Commandem@m-22222222","project":"Commandem","mission":511,"title":"op155b qualified","due":"2026-11-04","state":"due_today","days":0},
+            {"ref":"Pathem@m-33333333","project":"Pathem","mission":12,"title":"Thursday demo rehearsal","due":"2026-11-05","state":"upcoming","days":1},
+            {"ref":"McBotem@m-44444444","project":"McBotem","mission":25,"title":"Benchmark report draft","due":"2026-11-02","state":"done","days":-2}
+          ],
           "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"unfinished"}],
           "candidates":[
             {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},

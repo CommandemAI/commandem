@@ -26148,4 +26148,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0e87d5d5"
     title = "Unit 13 (claude-loop-demo): demo loop runbook draft (loop-design/DEMO_LOOP_DRAFT.md) and these Missions; owner replaces DEMO_RUNBOOK.md after landings"
+
+[[mission]]
+  id = "m-31a9ea05"
+  title = "Week dated checkpoints derived from Mission due dates"
+  status = "now"
+  note = "Owner-approved 2026-11-03. Trigger: W45 demo commitments carried Nov 3/4/5 only as comment text. Evidence: weekCommitment has no date; Mission.Due exists, tasks have no due field. Mechanism: week --json gains additive checkpoints[] (upcoming|due_today|overdue|done) derived from committed+carryover Mission due; no new store, no write path. Set dates with roadmap --set N --due. Private, unlanded."
+  issue = 0
 # <<< commandem roadmap <<<

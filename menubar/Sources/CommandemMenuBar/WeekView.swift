@@ -37,6 +37,45 @@ enum CommandemWeek {
         var id: String { ref }
     }
 
+    // Checkpoint is a committed Mission's own `due` date with a state the Go
+    // core computed against today's date (week_checkpoints.go). Derived, never
+    // stored; this type only renders it.
+    struct Checkpoint: Decodable, Identifiable, Equatable {
+        let ref: String
+        let project: String
+        let mission: Int
+        let title: String
+        let due: String
+        let state: String   // upcoming | due_today | overdue | done
+        let days: Int
+        var id: String { ref }
+
+        static let maxVisible = 6
+
+        // The same short phrase `commandem week` prints: "Nov 3 overdue 1d".
+        var label: String {
+            let when: String
+            switch state {
+            case "overdue": when = "overdue \(-days)d"
+            case "due_today": when = "due today"
+            case "upcoming": when = "in \(days)d"
+            default: when = state
+            }
+            return "\(Self.shortDate(due)) \(when)"
+        }
+
+        static func shortDate(_ iso: String) -> String {
+            let parts = iso.split(separator: "-")
+            let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+            guard parts.count == 3, let m = Int(parts[1]), (1...12).contains(m), let d = Int(parts[2]) else { return iso }
+            return "\(names[m - 1]) \(d)"
+        }
+
+        static func visible(_ all: [Checkpoint]) -> (shown: [Checkpoint], hidden: Int) {
+            (Array(all.prefix(maxVisible)), max(0, all.count - maxVisible))
+        }
+    }
+
     struct Finished: Decodable, Identifiable, Equatable {
         let project: String
         let task: String
@@ -157,6 +196,8 @@ enum CommandemWeek {
         let generated_at: String
         let needs_you: [CommandemInbox.Item]
         let committed: [Commitment]
+        // Additive: absent from older cores, [] when nothing is dated.
+        let checkpoints: [Checkpoint]?
         let carryover: [Commitment]?
         let review: [Review]?
         let candidates: [Mission]
@@ -198,6 +239,8 @@ enum CommandemWeek {
             if Self.gatingSources.contains(source) { return true }
             return message.contains("section unavailable")
         }
+
+        var checkpointList: [Checkpoint] { checkpoints ?? [] }
 
         private static let gatingSources: Set<String> = ["committed", "carryover", "receipts"]
     }
@@ -345,6 +388,33 @@ struct TheaterProgressRow: View, Equatable {
     }
 }
 
+// WeekCheckpointRow: an equatable child struct (value data only) per the
+// render-performance doctrine. Color carries state; the text states it too.
+struct WeekCheckpointRow: View, Equatable {
+    let checkpoint: CommandemWeek.Checkpoint
+
+    private var tint: Color {
+        switch checkpoint.state {
+        case "overdue": return StatusPalette.bad
+        case "due_today": return StatusPalette.warn
+        case "done": return StatusPalette.good
+        default: return Color.secondary
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Circle().fill(tint).frame(width: 7, height: 7)
+            Text(checkpoint.label).font(.callout.monospacedDigit()).foregroundStyle(tint)
+            Text(checkpoint.title).font(.callout).lineLimit(1)
+            Text(checkpoint.project).font(.caption2).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct WeekView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void
@@ -403,6 +473,9 @@ struct WeekView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.lg) {
                         summary(snapshot)
+                        if !snapshot.checkpointList.isEmpty {
+                            checkpointsSection(snapshot.checkpointList)
+                        }
                         if !snapshot.theaterProgress.isEmpty {
                             theaterProgressSection(snapshot.theaterProgress)
                         }
@@ -510,6 +583,21 @@ struct WeekView: View {
                           subtitle: "Cross-project Mission/Campaign progress by theater")
             ForEach(rows) { row in
                 TheaterProgressRow(theater: row, onOpen: onOpenTheater)
+            }
+        }
+        .weekCard()
+    }
+
+    // One short, shallow line per checkpoint (capped, no per-row state or
+    // actions), so the render-performance doctrine's short-list exception holds.
+    private func checkpointsSection(_ all: [CommandemWeek.Checkpoint]) -> some View {
+        let split = CommandemWeek.Checkpoint.visible(all)
+        return VStack(alignment: .leading, spacing: Space.sm) {
+            sectionHeader("Checkpoints", count: all.count, icon: "flag",
+                          subtitle: "Due dates on committed Missions")
+            ForEach(split.shown) { WeekCheckpointRow(checkpoint: $0) }
+            if split.hidden > 0 {
+                Text("+\(split.hidden) more with due dates").font(.caption).foregroundStyle(.secondary)
             }
         }
         .weekCard()
