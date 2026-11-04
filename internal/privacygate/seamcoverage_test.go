@@ -57,6 +57,8 @@ var spawnSeams = map[string]seamStatus{
 		reason: "availability/auth preflight; no project context"},
 	"cmd/commandem/account.go": {
 		reason: "auth status and login; no project context"},
+	"internal/agents/windowshape_identity.go": {
+		reason: "fixed claude auth status --json argv only, with the credential-free status environment for the observed profile; no project payload or model prompt; output is reduced to a hash of method, plan, billing kind and org plus the plan string"},
 	"cmd/commandem/model.go": {
 		reason: "login status and model listing; no project context"},
 	"internal/setupstate/probe.go": {
