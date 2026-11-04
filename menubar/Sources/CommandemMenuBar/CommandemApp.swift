@@ -1186,6 +1186,12 @@ struct CommandemApp: App {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        if url.scheme == "commandem", url.host == "debrief",
+           let runID = url.pathComponents.dropFirst().first, !runID.isEmpty {
+            model.openDebrief(runID: runID)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         if url.scheme == "commandem", url.host == "context" {
             let parts = url.pathComponents.dropFirst()
             guard let owner = parts.first, !owner.isEmpty else { return }

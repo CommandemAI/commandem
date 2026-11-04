@@ -4818,6 +4818,24 @@ enum Snapshot {
             NeedsYouView(model: m, tab: .constant(.approvals))
         }
 
+        // Debrief page (work loop unit 7): success with a gate, no gate
+        // (Unverified), failed with a summary, evidence incomplete, and a run
+        // that touched its own rules. Fixtures follow the shared contract.
+        for (name, json) in [("success-gate", DebriefFixture.successWithGate),
+                             ("no-gate", DebriefFixture.noGate),
+                             ("failed", DebriefFixture.failed),
+                             ("evidence-incomplete", DebriefFixture.evidenceIncomplete),
+                             ("touched-rules", DebriefFixture.touchedRules)] {
+            guard let fixture = DebriefFixture.decoded(json) else { continue }
+            for (suffix, dark) in [("light", false), ("dark", true)] {
+                trace("27c-debrief-\(name)-\(suffix)")
+                shot("27c-debrief-\(name)-\(suffix)", into: dir, size: CGSize(width: 720, height: 660)) {
+                    DebriefView(model: m, runID: "r-100", previewData: fixture)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+
         // Review & Merge cockpit with one branch auto-expanded -- the shape
         // the 2026-08-10 field wedge shipped in (pendingReviewBranch opens a
         // branch's diff directly). Pins the FLAT budgeted diff card: no

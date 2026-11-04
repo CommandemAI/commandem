@@ -18,16 +18,20 @@ struct ReceiptsView: View {
     @State private var period: ReceiptReportPeriod = .sevenDays
     @State private var groupFilter: ReceiptGroupJSON?
     @State private var replayRunID: String?
+    @State private var debriefRunID: String?
+    private let initialDebriefRunID: String?
 
     /// `focusedRun`: opened for one run (finished-run notification). The
     /// receipt is written after the run ends, so it may legitimately not exist
     /// yet when the toast is clicked; the empty state then says so.
     private let focusedRun: Bool
 
-    init(model: CommandemModel, initialFilter: String = "", focusedRun: Bool = false) {
+    init(model: CommandemModel, initialFilter: String = "", focusedRun: Bool = false,
+         initialDebriefRunID: String? = nil) {
         self.model = model
         self.focusedRun = focusedRun
         _filter = State(initialValue: initialFilter)
+        self.initialDebriefRunID = initialDebriefRunID
     }
 
     /// Empty-state copy. Pure so the honest "not written yet" wording is tested.
@@ -142,6 +146,13 @@ struct ReceiptsView: View {
         }
         .accessibilityIdentifier("commandcenter.receipts")
         .frame(minWidth: 640, idealWidth: 760, minHeight: 440, idealHeight: 560)
+        .task {
+            // A nested sheet true on first render is often ignored: present once the pane is up.
+            if let id = initialDebriefRunID, DebriefDoc.isValidRunID(id), debriefRunID == nil {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                debriefRunID = id
+            }
+        }
         .task(id: period) {
             groupFilter = nil
             loadedOnce = false
@@ -154,11 +165,16 @@ struct ReceiptsView: View {
             }
         }
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "commandem", url.host == "replay",
+            guard url.scheme == "commandem",
                   let runID = url.pathComponents.dropFirst().first else { return .systemAction }
+            if url.host == "debrief" { debriefRunID = runID; return .handled }
+            guard url.host == "replay" else { return .systemAction }
             replayRunID = runID
             return .handled
         })
+        .sheet(isPresented: Binding(get: { debriefRunID != nil }, set: { if !$0 { debriefRunID = nil } })) {
+            if let debriefRunID { DebriefView(model: model, runID: debriefRunID) }
+        }
         .sheet(isPresented: Binding(get: { replayRunID != nil }, set: { if !$0 { replayRunID = nil } })) {
             if let replayRunID { ReplayView(model: model, runID: replayRunID) }
         }
@@ -405,6 +421,11 @@ struct ReceiptRow: View, Equatable {
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.durationLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
+                if let runID = r.run_id, !runID.isEmpty,
+                   let url = URL(string: "commandem://debrief/" + runID) {
+                    Link("Debrief", destination: url).font(.caption)
+                        .accessibilityIdentifier("commandcenter.receipts.debrief.\(r.accessibilitySuffix)")
+                }
                 if let runID = r.run_id, !runID.isEmpty,
                    let url = URL(string: "commandem://replay/" + runID) {
                     Link(ProductWorkspace.replay.title, destination: url).font(.caption)

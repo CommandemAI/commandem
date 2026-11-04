@@ -552,6 +552,7 @@ struct CommandemWindowView: View {
     /// Bumped on every open so re-opening for the SAME run while the sheet is up
     /// remounts the report and reloads it (the receipt may have landed since).
     @State private var receiptsOpenCount = 0
+    @State private var receiptsInitialDebrief: String?
     @State private var showCreateGroup = false
     // Bulk "Select" mode: rows become checkable, a bulk action bar acts
     // on the set. Kept separate from the single navigation selection so
@@ -2673,9 +2674,10 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = true }
     }
 
-    private func openReceipts(filter: String = "", focusedRun: Bool = false) {
+    private func openReceipts(filter: String = "", focusedRun: Bool = false, debrief: String? = nil) {
         receiptsInitialFilter = filter
         receiptsFocusedRun = focusedRun
+        receiptsInitialDebrief = debrief
         receiptsOpenCount += 1
         showReceipts = true
     }
@@ -3667,7 +3669,9 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showReceipts) {
                 ReceiptsView(model: model, initialFilter: receiptsInitialFilter,
-                             focusedRun: receiptsFocusedRun)
+                             focusedRun: receiptsFocusedRun,
+                             initialDebriefRunID: receiptsInitialDebrief)
+                    // openCount bumps on every open, so a second link to the SAME run remounts.
                     .id("\(receiptsInitialFilter)#\(receiptsOpenCount)")
             }
             .sheet(isPresented: Binding(get: { replayRunID != nil }, set: {
@@ -4245,6 +4249,9 @@ struct CommandemWindowView: View {
                 replayCompareRunID = model.pendingReplayCompareID
                 model.pendingReplayRunID = nil
                 model.pendingReplayCompareID = nil
+            case "debrief":
+                if let id = model.pendingDebriefRunID { openReceipts(debrief: id) // never filter the list behind a Debrief }
+                model.pendingDebriefRunID = nil
             case "context":
                 contextOwner = model.pendingContextOwner
                 contextTurn = model.pendingContextTurn
