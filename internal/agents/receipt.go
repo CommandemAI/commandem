@@ -92,8 +92,12 @@ type Receipt struct {
 	// --max-budget-usd). CostUSD keeps its per-receipt meaning so rollups that
 	// sum cost never double count a run that wrote several receipts.
 	CumulativeUSD float64 `json:"cumulative_usd,omitempty"`
-	DurationS     int     `json:"duration_s,omitempty"`
-	VerifyFails   int     `json:"verify_fails,omitempty"`
+	// BudgetCapUSD is the per-run cost cap the run was started with (autopilot
+	// --max-budget-usd), so a Debrief can show the cap of a run whose AgentRun
+	// record does not carry one. Additive/omitempty; 0 means none recorded.
+	BudgetCapUSD float64 `json:"budget_cap_usd,omitempty"`
+	DurationS    int     `json:"duration_s,omitempty"`
+	VerifyFails  int     `json:"verify_fails,omitempty"`
 	// RouteEscalationRefusals counts worker requests outside a frozen Operation route.
 	RouteEscalationRefusals  int    `json:"route_escalation_refusals,omitempty"`
 	RouteConfigurationSource string `json:"route_configuration_source,omitempty"`

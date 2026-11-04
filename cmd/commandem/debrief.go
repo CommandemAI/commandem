@@ -103,8 +103,24 @@ func loadDebriefInputs(id string) (*debrief.Inputs, error) {
 	}
 	if ref, ok := roadmap.ParseRef(missionRef); ok {
 		in.MissionProject = ref.Project
-		if p := byName(ref.Project); p != nil {
-			in.Missions, in.MissionsFound = p.Missions, true
+		// Read the Missions where `commandem roadmap` reads them: the
+		// project's live commandem.toml (uncommitted edits included), layered
+		// over a shared roadmap base. The registry entry's copy is only a
+		// materialized snapshot and is often stale or empty, which made
+		// Debrief claim a listed Mission "no longer exists". An unreadable
+		// manifest leaves MissionsFound false: unknown, not "removed".
+		if p := byName(ref.Project); p != nil && p.WorkingDir != "" {
+			if mcfg, merr := registry.LoadManifest(p.WorkingDir); merr == nil {
+				missions := mcfg.Missions
+				if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
+					if sp := byName(src); sp != nil && sp.WorkingDir != "" {
+						if scfg, e := registry.LoadManifest(sp.WorkingDir); e == nil {
+							missions = mergeSharedMissions(scfg.Missions, missions)
+						}
+					}
+				}
+				in.Missions, in.MissionsFound = missions, true
+			}
 		}
 	}
 	return in, nil

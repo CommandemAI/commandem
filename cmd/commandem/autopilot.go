@@ -1035,7 +1035,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		ProtectedFiles:    append([]string(nil), protectedReceiptPaths...),
 		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: failover.Model,
 		Agent: failover.Agent, Effort: effort,
-		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, BudgetCapUSD: maxBudget,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
 		SessionID:           out.SessionID,

@@ -351,8 +351,12 @@ func stoppedBy(reason string, run *agents.AgentRun) string {
 	switch reason {
 	case "sentinel":
 		return "goal"
-	case "verified", "until":
+	case "verified", "until", "gate-rejected", "gate-tampered", "gate-vacuous", "gate-inconclusive":
+		// The gate's verdict ended the run (a rejection ends it as failed
+		// after the agent's own turn finished).
 		return "gate"
+	case "gate-infrastructure-error":
+		return "error"
 	case "max-turns":
 		return "turn_cap"
 	case "budget":
@@ -1033,6 +1037,9 @@ func costFrom(rc *agents.Receipt, rcX, runX any) Cost {
 		c.State, c.USD = "reported", spent
 	}
 	c.CapUSD = jsonNum(runX, "max_budget_usd")
+	if c.CapUSD == 0 {
+		c.CapUSD = jsonNum(rcX, "budget_cap_usd")
+	}
 	c.UnreportedTurns = int(jsonNum(runX, "unreported_turns"))
 	if c.UnreportedTurns > 0 {
 		c.Note = fmt.Sprintf("cost not fully reported: %d turn(s) reported no cost, so the total may be low", c.UnreportedTurns)

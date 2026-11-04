@@ -569,3 +569,40 @@ func TestRetryEffectsMentionCapAndDroppedMission(t *testing.T) {
 		t.Fatal("no cap, no cap text")
 	}
 }
+
+// Seed run 1793828461 (autopilot, --max-budget-usd 1): the AgentRun record
+// carries no cap, so cap_usd read 0 for a run that had a $1 cap. The receipt
+// now records the configured cap and Debrief reads it when the run has none;
+// a cap recorded on the run still wins.
+func TestCostCapFallsBackToTheReceipt(t *testing.T) {
+	rc := baseReceipt()
+	rc.BudgetCapUSD = 1
+	if c := buildCost(rc, baseRun()); c.CapUSD != 1 {
+		t.Fatalf("receipt cap ignored: %+v", c)
+	}
+	if c := costFrom(rc, rc, map[string]any{"max_budget_usd": 3.0}); c.CapUSD != 3 {
+		t.Fatalf("run cap must win over the receipt: %+v", c)
+	}
+	if c := buildCost(baseReceipt(), baseRun()); c.CapUSD != 0 {
+		t.Fatalf("no cap anywhere must stay 0: %+v", c)
+	}
+}
+
+// Seed run 1793828387: reason gate-rejected read stopped_by "unknown". The
+// agent's turn ended by itself and the gate's verdict then ended the run, so
+// the gate is what stopped it. A gate that could not run is an error, and an
+// unrecognised reason stays unknown.
+func TestStoppedByNamesTheGateForGateVerdicts(t *testing.T) {
+	for reason, want := range map[string]string{
+		"gate-rejected":             "gate",
+		"gate-tampered":             "gate",
+		"gate-vacuous":              "gate",
+		"gate-inconclusive":         "gate",
+		"gate-infrastructure-error": "error",
+		"gate-something-new":        "unknown",
+	} {
+		if got := stoppedBy(reason, nil); got != want {
+			t.Errorf("stoppedBy(%q) = %q, want %q", reason, got, want)
+		}
+	}
+}
