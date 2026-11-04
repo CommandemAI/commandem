@@ -117,16 +117,6 @@ func List() ([]Entry, error) {
 	return listDir(d, true)
 }
 
-// ListReadOnly is List for read-only inspection of dir: it applies the same
-// expiry and owner-liveness filters but never unlinks a stale entry, so a
-// dashboard read cannot change state. A missing dir is an empty, healthy list.
-func ListReadOnly(dir string) ([]Entry, error) {
-	if dir == "" {
-		return nil, errors.New("approvals: could not resolve support dir")
-	}
-	return listDir(dir, false)
-}
-
 func listDir(d string, prune bool) ([]Entry, error) {
 	des, err := os.ReadDir(d)
 	if err != nil {

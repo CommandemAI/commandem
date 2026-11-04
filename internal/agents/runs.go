@@ -30,6 +30,29 @@ func ReconcileStaleRuns(s *Store) error {
 	return reconcileStale(s, pidAlive, ProcLstart, time.Now().UTC())
 }
 
+// RunWorkerGone reports whether an in-flight (planning/executing/waiting)
+// run's worker is gone: pid dead, or alive but a different process (start
+// time mismatch, or no recorded start for a legacy run). It is the one
+// definition reconcileStale uses, exported so a read-only reader can show
+// the same verdict without writing. A run with no pid is never "gone".
+func RunWorkerGone(r AgentRun, alive func(int) bool, lstart func(int) string) bool {
+	inFlight := r.Phase == Planning || r.Phase == Executing || r.Phase == WaitingQuota
+	if !inFlight || r.PID <= 0 {
+		return false
+	}
+	if !alive(r.PID) {
+		return true
+	}
+	// pid alive: check start time to defend against reuse. Empty
+	// ProcStarted (legacy run) is treated as stale so old runs self-heal,
+	// matching the lock.go pattern.
+	return r.ProcStarted == "" || lstart(r.PID) != r.ProcStarted
+}
+
+// PIDAlive is the platform liveness probe (signal 0 / OpenProcess), exported
+// for read-only callers of RunWorkerGone.
+func PIDAlive(pid int) bool { return pidAlive(pid) }
+
 // reconcileStale is the pure-logic core (injectable liveness + clock
 // + lstart) so the dead-pid sweep is unit-tested without spawning
 // processes. The lstart func defends against pid reuse: a pid can be
@@ -53,16 +76,7 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 			if !inFlight || r.PID <= 0 {
 				continue
 			}
-			stale := !alive(r.PID)
-			if !stale {
-				// pid alive: check start time to defend against reuse.
-				// Empty ProcStarted (legacy run) is treated as stale so
-				// old runs self-heal, matching the lock.go pattern.
-				if r.ProcStarted == "" || lstart(r.PID) != r.ProcStarted {
-					stale = true
-				}
-			}
-			if !stale {
+			if !RunWorkerGone(*r, alive, lstart) {
 				continue
 			}
 			if r.Phase == WaitingQuota {

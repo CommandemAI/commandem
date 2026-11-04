@@ -62,15 +62,7 @@ struct ProjectDashboardRegion: View {
     }
     private var healthSourceSummary: String {
         guard let value = displayed else { return "Saved health: not available" }
-        // Healthy and fresh says only how long ago; a problem says so plainly.
-        let h = value.health
-        let age = ProjectDashboardPresentation.age(h.asOf, now: Date())
-        switch h.status.rawValue {
-        case "available": return age.map { "Updated \($0)" } ?? "Saved health"
-        case "stale": return "Saved health may be out of date" + (age.map { " (updated \($0))" } ?? "")
-        case "missing": return "No saved health yet"
-        default: return "Saved health: " + headerValue(h.status.rawValue, bytes: 48)
-        }
+        return ProjectDashboardPresentation.headerLine(value, now: Date()) ?? "Saved records"
     }
     private var style: ProjectDashboardDocument.Style {
         .init(key: .init("dashboard-region-system-v1-" + (colorScheme == .dark ? "dark" : "light")),

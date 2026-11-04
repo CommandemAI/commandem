@@ -320,7 +320,7 @@ final class ProjectDashboardSnapshotControlTests: XCTestCase {
             try self.ready(f, contains: ["Agent tracker", "Saved data that may be out of date", "Last updated", "Refresh to update",
                 "queued", "not live status", "Stored task label only",
                 "Queued synthetic review; not current execution", "tracked yet"],
-                absent: ["Liveness verification reported", "Reported current task:"], header: "Saved health may be out of date")
+                absent: ["Liveness verification reported", "Reported current task:"], header: "health may be out of date")
         }
         try capture(f, name: "21-dashboard-region-stale-narrow-dark", stable: stale, expectDocument: true)
         XCTAssertEqual(f.capturedPNGNames, ["21-dashboard-region-stale-narrow-dark"])

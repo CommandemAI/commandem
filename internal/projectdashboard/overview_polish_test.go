@@ -1,12 +1,16 @@
 package projectdashboard
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func TestTaskPreviewSkipsEnvironmentPreambleGenerally(t *testing.T) {
@@ -98,5 +102,152 @@ func TestNeedsYouSurfacesExactProjectItemsOnly(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(d.NeedsYou.Reason), "nothing") {
 		t.Fatalf("non-empty must not say nothing: %q", d.NeedsYou.Reason)
+	}
+}
+
+// --- independent review blockers ---
+
+func TestPreambleStrippingRequiresTheGeneratedShape(t *testing.T) {
+	for _, keep := range []string{
+		"Setup CI for the repo\nGoal: green builds",
+		"Rules of the road for the parser\nTASK: not a preamble",
+		"environment (lowercase) notes\nTASK: x",
+		"Environment: prose\nGOAL: x",
+	} {
+		if got := displayTaskPreview(keep); got != keep {
+			t.Fatalf("a real title lost its first line: %q -> %q", keep, got)
+		}
+	}
+	if got := displayTaskPreview("ENVIRONMENT (read first): r\n\nTASK: real"); got != "TASK: real" {
+		t.Fatalf("generated shape must still strip: %q", got)
+	}
+	if got := displayTaskPreview("RULES: r\n\nGOAL: real"); got != "GOAL: real" {
+		t.Fatalf("RULES header: %q", got)
+	}
+}
+
+func TestRedactionCoversTheWholeTaskNotOnlyItsFirst4KiB(t *testing.T) {
+	key := "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretsecretsecret\n-----END RSA PRIVATE KEY-----"
+	long := "ENVIRONMENT: r\n\nTASK: " + strings.Repeat("x ", 3000) + key
+	if got := displayTaskPreview(long); strings.Contains(got, "BEGIN") || strings.Contains(got, "secretsecret") {
+		t.Fatalf("key past the old bound leaked: %q", got)
+	}
+	unterminated := "TASK: " + strings.Repeat("x ", 2200) + "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretsecretsecretsecret"
+	got := displayTaskPreview(unterminated)
+	if strings.Contains(got, "secretsecret") {
+		t.Fatalf("unterminated key bytes leaked: %q", got)
+	}
+	short := "TASK: -----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretsecretsecretsecret"
+	if got := displayTaskPreview(short); strings.Contains(got, "secretsecret") {
+		t.Fatalf("short unterminated key leaked: %q", got)
+	}
+}
+
+func TestNeedsYouIncludesBlockedAndKilledRunsLikeTheInbox(t *testing.T) {
+	in := needsInputs()
+	recent := in.Now.Add(-time.Hour)
+	in.Runs = []agents.AgentRun{
+		{RunID: "blocked1", Project: "target", Task: "impossible goal", Phase: agents.Done, EndedAt: recent},
+		{RunID: "k1", Project: "target", Task: "stopped one", Phase: agents.Killed, EndedAt: recent},
+		{RunID: "k2", Project: "target", Task: "stopped two", Phase: agents.Killed, EndedAt: recent.Add(time.Minute)},
+		{RunID: "kold", Project: "target", Task: "ancient kill", Phase: agents.Killed, EndedAt: in.Now.Add(-96 * time.Hour)},
+		{RunID: "kother", Project: "other", Task: "x", Phase: agents.Killed, EndedAt: recent},
+	}
+	in.Receipts = []agents.Receipt{{Project: "target", RunID: "blocked1", Reason: "blocked", BlockedNote: "needs a decision", FinishedAt: recent}}
+	d := Build(in)
+	if d.NeedsYou.Status != "available" || len(d.NeedsYou.Rows) != 2 {
+		t.Fatalf("want one blocked row and ONE collapsed killed row: %+v", d.NeedsYou)
+	}
+	kinds := map[string]NeedsItem{}
+	for _, r := range d.NeedsYou.Rows {
+		kinds[r.Kind] = r
+	}
+	if kinds["blocked"].Ref != "blocked1" || !strings.Contains(kinds["blocked"].Detail, "needs a decision") {
+		t.Fatalf("blocked: %+v", kinds["blocked"])
+	}
+	k := kinds["killed"]
+	if k.Ref != "k2" || !strings.Contains(k.Title+k.Detail, "2") {
+		t.Fatalf("kills must collapse to one row naming the count and the newest run: %+v", k)
+	}
+}
+
+func TestNeedsYouUnreadableReceiptsAreNotAClear(t *testing.T) {
+	in := needsInputs()
+	in.ReceiptSource = Source{Status: "invalid", Reason: "bad"}
+	if d := Build(in); d.NeedsYou.Status != "unavailable" || !strings.Contains(d.NeedsYou.Reason, "receipts") {
+		t.Fatalf("%+v", d.NeedsYou)
+	}
+	in.ReceiptSource = Source{Status: "missing"}
+	if d := Build(in); d.NeedsYou.Status != "available" {
+		t.Fatalf("no receipts file at all is a healthy empty: %+v", d.NeedsYou)
+	}
+}
+
+func TestNeedsYouShowsACrashedRunAsFailed(t *testing.T) {
+	in := needsInputs()
+	in.Runs = []agents.AgentRun{
+		{RunID: "dead", Project: "target", Task: "was running", Phase: agents.Executing, PID: 111, ProcStarted: "t0"},
+		{RunID: "alive", Project: "target", Task: "still running", Phase: agents.Executing, PID: 222, ProcStarted: "t1"},
+		{RunID: "reused", Project: "target", Task: "pid reused", Phase: agents.Planning, PID: 333, ProcStarted: "old"},
+	}
+	in.WorkerGone = func(r agents.AgentRun) bool {
+		return agents.RunWorkerGone(r, func(pid int) bool { return pid != 111 }, func(pid int) string {
+			if pid == 333 {
+				return "new"
+			}
+			return map[int]string{222: "t1"}[pid]
+		})
+	}
+	d := Build(in)
+	got := map[string]bool{}
+	for _, r := range d.NeedsYou.Rows {
+		got[r.Ref] = true
+		if !strings.Contains(r.Detail, "failed") {
+			t.Fatalf("a gone worker reads as failed: %+v", r)
+		}
+	}
+	if !got["dead"] || !got["reused"] || got["alive"] || len(d.NeedsYou.Rows) != 2 {
+		t.Fatalf("rows=%+v", d.NeedsYou.Rows)
+	}
+}
+
+func TestNeedsYouPartialApprovalsNeverReadAsClear(t *testing.T) {
+	in := needsInputs()
+	in.ApprovalSource = Source{Status: "partial", Reason: "2 approval files could not be read"}
+	d := Build(in)
+	if d.NeedsYou.Status != "partial" || !strings.Contains(d.NeedsYou.Reason, "not an all-clear") || strings.Contains(strings.ToLower(d.NeedsYou.Reason), "nothing is waiting") {
+		t.Fatalf("%+v", d.NeedsYou)
+	}
+	in.Approvals = []contract.ApprovalEntry{{ID: "a", Project: "target", Tool: "Bash"}}
+	d = Build(in)
+	if d.NeedsYou.Status != "partial" || len(d.NeedsYou.Rows) != 1 {
+		t.Fatalf("items found are still shown while partial: %+v", d.NeedsYou)
+	}
+}
+
+func TestCollectWiresApprovalStatsAndWorkerLivenessReadOnly(t *testing.T) {
+	root := t.TempDir()
+	paths := Paths{filepath.Join(root, "snapshot-cache.json"), filepath.Join(root, "chat_processes.json"), filepath.Join(root, "agents.json"), filepath.Join(root, "receipts.jsonl")}
+	runs := `{"schema_version":2,"runs":[{"run_id":"crashed","project":"target","task":"was running","phase":"executing","pid":2147483646,"proc_started":"x"}]}`
+	if err := os.WriteFile(paths.Runs, []byte(runs), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "approvals"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "approvals", "bad.json"), []byte("{broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := registry.ProjectConfig{Name: "target", WorkingDir: root}
+	d := Collect(context.Background(), cfg, paths, time.Now())
+	if d.NeedsYou.Status != "partial" || len(d.NeedsYou.Rows) != 1 || d.NeedsYou.Rows[0].Ref != "crashed" {
+		t.Fatalf("%+v", d.NeedsYou)
+	}
+	if _, err := os.Stat(filepath.Join(root, "approvals", "bad.json")); err != nil {
+		t.Fatal("the read must not touch the approvals dir")
+	}
+	after, _ := os.ReadFile(paths.Runs)
+	if string(after) != runs {
+		t.Fatal("the read must not rewrite agents.json")
 	}
 }
