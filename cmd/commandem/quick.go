@@ -83,9 +83,9 @@ func cmdQuick(cmd *cobra.Command, args []string) int {
 
 	switch {
 	case pinID != "":
-		return quickPin(cfg, pinID, false, jsonOut)
+		return quickPin(cfg, pinID, false, jsonOut, agent, profile)
 	case unpinID != "":
-		return quickPin(cfg, unpinID, true, jsonOut)
+		return quickPin(cfg, unpinID, true, jsonOut, agent, profile)
 	case saveName != "":
 		return quickSave(cfg, saveName, jsonOut)
 	case renderName != "":
@@ -722,7 +722,7 @@ func quickSave(cfg *registry.ProjectConfig, name string, jsonOut bool) int {
 // repeated here so the verb is safe on its own). Frequent items need their
 // text stored, so they are refused for projects whose classification forbids
 // persisting prompts.
-func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool) int {
+func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool, agent, profile string) int {
 	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
 		fmt.Fprintln(os.Stderr, "commandem: quick --pin/--unpin is refused inside an unattended agent run or a plugin. Run it yourself.")
 		return 1
@@ -752,16 +752,24 @@ func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool) int {
 			fmt.Fprintf(os.Stderr, "commandem: not pinning a Frequent prompt: project classification is %s, so prompt text is not persisted. Pin a saved template or script instead.\n", class)
 			return 1
 		}
+		// Resolve from the cache key of the listing the caller was looking
+		// at (agent/profile), then the unkeyed one, and only then scan.
 		text := ""
-		if cf, _ := quick.ReadCache(quick.CachePath(quickCacheDir(), cfg.Name, quick.WorkdirHash(cfg.WorkingDir), "", ""), quick.WorkdirHash(cfg.WorkingDir)); cf != nil {
-			for _, it := range cf.Quick.Frequent.Items {
-				if it.ID == id {
-					text = it.Text
+		wh := quick.WorkdirHash(cfg.WorkingDir)
+		for _, key := range [][2]string{{agent, profile}, {"", ""}} {
+			if text != "" {
+				break
+			}
+			if cf, _ := quick.ReadCache(quick.CachePath(quickCacheDir(), cfg.Name, wh, key[0], key[1]), wh); cf != nil {
+				for _, it := range cf.Quick.Frequent.Items {
+					if it.ID == id {
+						text = it.Text
+					}
 				}
 			}
 		}
 		if text == "" {
-			for _, it := range quickBuildFrequent(cfg, 30, "", "").Items {
+			for _, it := range quickBuildFrequent(cfg, 30, agent, profile).Items {
 				if it.ID == id {
 					text = it.Text
 				}

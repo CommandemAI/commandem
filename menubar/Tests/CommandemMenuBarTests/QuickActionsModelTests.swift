@@ -7,12 +7,15 @@ final class FakeQuickRunner: @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [[String]] = []
     var handler: @Sendable ([String]) async -> Data?
+    /// Which failing calls an old binary would reject as an unknown flag.
+    var unknownFlag: @Sendable ([String]) -> Bool = { _ in false }
     init(_ handler: @escaping @Sendable ([String]) async -> Data?) { self.handler = handler }
     var calls: [[String]] { lock.lock(); defer { lock.unlock() }; return _calls }
     var runner: QuickActionsModel.Runner {
         { [self] args in
             lock.lock(); _calls.append(args); lock.unlock()
-            return await handler(args)
+            let data = await handler(args)
+            return QuickRunOutput(data: data, unknownFlag: data == nil && unknownFlag(args))
         }
     }
 }
@@ -27,6 +30,12 @@ private func payloadJSON(cache: String = "live", cachedAt: String? = nil, freq: 
     } ?? ""
     let at = cachedAt.map { #","cached_at":"\#($0)""# } ?? ""
     return Data(#"{"quick":{"project":"P","cache":"\#(cache)"\#(at)\#(pinnedPart),"frequent":\#(sec(f)),"saved":\#(sec("")),"scripts":\#(sec("")),"context":\#(sec(""))\#(extra)}}"#.utf8)
+}
+
+/// Mutable flags shared with a Sendable fake-runner closure.
+final class Phase: @unchecked Sendable {
+    var reopened = false
+    var fullCalls = 0
 }
 
 @MainActor
@@ -158,6 +167,7 @@ final class QuickActionsModelTests: XCTestCase {
         let fake = FakeQuickRunner { args in
             (args.contains("--cached") || args.contains("--agent")) ? nil : old
         }
+        fake.unknownFlag = { $0.contains("--cached") || $0.contains("--agent") }
         let m = model(fake)
         await m.open(project: "P", agent: "claude", profile: "work")
         XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["hello"])
@@ -218,6 +228,148 @@ final class QuickActionsModelTests: XCTestCase {
         XCTAssertEqual(p.frequent.status, "unavailable")
         XCTAssertTrue(p.frequent.items.isEmpty)
         XCTAssertNotNil(p.frequent.reason)
+    }
+
+    // MARK: Review fixes (commit 96f57875e review)
+
+    private func withheldCached() -> Data {
+        Data(#"{"quick":{"project":"P","cache":"cached","age_seconds":5,"head_changed":false,"frequent":{"status":"unavailable","reason":"not cached: project classification is restricted","items":[]},"saved":{"status":"ok","items":[]},"scripts":{"status":"ok","items":[]},"context":{"status":"unavailable","reason":"not cached: project classification is restricted","items":[]}}}"#.utf8)
+    }
+
+    /// Mutable clock for the model (memory-cache TTL).
+    final class Clock: @unchecked Sendable {
+        var t = Date()
+    }
+
+    func testReopenReplacesStaleLivePayloadWithWithheldCachedRead() async {
+        let clock = Clock()
+        let gate = AsyncStream<Void>.makeStream()
+        let phase = Phase()
+        let withheld = withheldCached()
+        let fake = FakeQuickRunner { args in
+            if phase.reopened {
+                if args.contains("--cached") { return withheld }
+                for await _ in gate.stream { break }
+                return nil
+            }
+            if args.contains("--cached") { return payloadJSON(cache: "empty") }
+            return payloadJSON(freq: ["secretprompt"])
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: QuickActionsCache(), now: { clock.t })
+        await m.open(project: "P", agent: "claude", profile: "")
+        XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["secretprompt"])
+        clock.t = clock.t.addingTimeInterval(60)   // memory cache expired
+        phase.reopened = true
+        let task = Task { await m.open(project: "P", agent: "claude", profile: "") }
+        for _ in 0..<200 where m.payload?.frequent.status != "unavailable" { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(m.payload?.frequent.status, "unavailable", "withheld cached read must replace the old live rows")
+        XCTAssertTrue(m.payload?.frequent.items.isEmpty ?? false, "no prompt text may stay on screen")
+        gate.continuation.yield(); gate.continuation.finish()
+        await task.value
+    }
+
+    func testReopenDropsOldPayloadWhenCachedReadFails() async {
+        let clock = Clock()
+        let gate = AsyncStream<Void>.makeStream()
+        let phase = Phase()
+        let fake = FakeQuickRunner { args in
+            if phase.reopened {
+                if args.contains("--cached") { return nil }
+                for await _ in gate.stream { break }
+                return nil
+            }
+            if args.contains("--cached") { return payloadJSON(cache: "empty") }
+            return payloadJSON(freq: ["oldrow"])
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: QuickActionsCache(), now: { clock.t })
+        await m.open(project: "P", agent: "claude", profile: "")
+        clock.t = clock.t.addingTimeInterval(60)
+        phase.reopened = true
+        let task = Task { await m.open(project: "P", agent: "claude", profile: "") }
+        for _ in 0..<200 where m.payload != nil { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNil(m.payload, "an unverifiable old payload must not stay on screen")
+        XCTAssertNil(m.staleLabel)
+        gate.continuation.yield(); gate.continuation.finish()
+        await task.value
+    }
+
+    func testRefreshThatBeganBeforeAPinCannotUndoIt() async {
+        let gate = AsyncStream<Void>.makeStream()
+        let cache = QuickActionsCache()
+        let fake = FakeQuickRunner { args in
+            if args.contains("--cached") { return payloadJSON(cache: "cached", freq: ["a"], pinned: []) }
+            if args.contains("--pin") { return Data("{}".utf8) }
+            for await _ in gate.stream { break }
+            return payloadJSON(freq: ["a"], pinned: [])   // computed before the pin
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: cache)
+        let task = Task { await m.open(project: "P", agent: "claude", profile: "") }
+        for _ in 0..<200 where m.payload == nil { try? await Task.sleep(nanoseconds: 5_000_000) }
+        await m.togglePin(id: "freq:a")
+        XCTAssertEqual(m.payload?.isPinned("freq:a"), true)
+        gate.continuation.yield(); gate.continuation.finish()
+        await task.value
+        XCTAssertEqual(m.payload?.isPinned("freq:a"), true, "older refresh must not unpin in the view")
+        let key = QuickActionsCache.key(project: "P", agent: "claude", profile: "")
+        XCTAssertEqual(cache.cached(key: key)?.isPinned("freq:a"), true, "nor in the cache")
+    }
+
+    func testOlderOpenResultIsIgnored() async {
+        let gate = AsyncStream<Void>.makeStream()
+        let counter = Phase()
+        let fake = FakeQuickRunner { args in
+            if args.contains("--cached") { return payloadJSON(cache: "empty") }
+            counter.fullCalls += 1
+            if counter.fullCalls == 1 {
+                for await _ in gate.stream { break }
+                return payloadJSON(freq: ["old"])
+            }
+            return payloadJSON(freq: ["new"])
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: QuickActionsCache())
+        let first = Task { await m.open(project: "P", agent: "claude", profile: "") }
+        for _ in 0..<200 where counter.fullCalls < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
+        await m.open(project: "P", agent: "claude", profile: "")
+        XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["new"])
+        gate.continuation.yield(); gate.continuation.finish()
+        await first.value
+        XCTAssertEqual(m.payload?.frequent.items.map(\.text), ["new"], "the older open's result must be dropped")
+    }
+
+    func testTransientCachedFailureDoesNotDisablePinsOrFlags() async {
+        let clock = Clock()
+        let phase = Phase()
+        let fake = FakeQuickRunner { args in
+            if args.contains("--cached") {
+                return phase.reopened ? payloadJSON(cache: "cached", freq: ["a"], pinned: [])
+                                      : nil            // transient failure, NOT an unknown flag
+            }
+            if args.contains("--pin") { return Data("{}".utf8) }
+            return payloadJSON(freq: ["a"], pinned: [])
+        }
+        let m = QuickActionsModel(runner: fake.runner, cache: QuickActionsCache(), now: { clock.t })
+        await m.open(project: "P", agent: "claude", profile: "work")
+        let full = fake.calls.last!
+        XCTAssertTrue(full.contains("--agent"), "full call keeps its flags after a transient --cached failure: \(full)")
+        XCTAssertFalse(m.legacyBinary)
+        await m.togglePin(id: "freq:a")
+        XCTAssertEqual(m.payload?.isPinned("freq:a"), true, "pins still work")
+        clock.t = clock.t.addingTimeInterval(60)
+        phase.reopened = true
+        let before = fake.calls.count
+        await m.open(project: "P", agent: "claude", profile: "work")
+        XCTAssertTrue(fake.calls[before].contains("--cached"), "the next open retries --cached")
+    }
+
+    func testPinCallCarriesAgentAndProfileFlags() async {
+        let fake = FakeQuickRunner { args in
+            if args.contains("--pin") { return Data("{}".utf8) }
+            return payloadJSON(freq: ["a"], pinned: [])
+        }
+        let m = model(fake)
+        await m.open(project: "P", agent: "codex", profile: "work")
+        await m.togglePin(id: "freq:a")
+        XCTAssertTrue(fake.calls.contains(["quick", "P", "--pin", "freq:a", "--agent", "codex", "--profile", "work", "--json"]), "\(fake.calls)")
     }
 
     func testUpdatedLabel() {

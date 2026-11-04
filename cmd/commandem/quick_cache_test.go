@@ -600,3 +600,31 @@ func TestQuickRenameMigratesPins(t *testing.T) {
 		t.Fatalf("pins not migrated: %+v", q.Pinned)
 	}
 }
+
+// A pin from the app carries the same --agent/--profile as the listing that
+// showed the row. The id must resolve from THAT cache key without a
+// transcript scan (a scan is the slow path the cache exists to avoid, and it
+// can miss a boosted item).
+func TestQuickPinResolvesFromAgentProfileCacheWithoutScan(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qpinkey")
+	fakeInventory(t, []sessiongraph.ConvSession{convSession("x1", "codex", "work", "codex only prompt about the scheduler")})
+	if code, out := execVerb(t, "quick", cfg.Name, "--agent", "codex", "--profile", "work", "--json"); code != 0 {
+		t.Fatalf("live listing: %d %s", code, out)
+	}
+	// From here on any transcript scan returns nothing and is counted.
+	scans := fakeInventory(t, nil)
+	id := quick.FrequentID("codex only prompt about the scheduler")
+	code, out := execVerb(t, "quick", cfg.Name, "--pin", id, "--agent", "codex", "--profile", "work", "--json")
+	if code != 0 {
+		t.Fatalf("pin with agent/profile must resolve from the keyed cache: %d %s", code, out)
+	}
+	if *scans != 0 {
+		t.Errorf("pin scanned transcripts %d time(s); it must use the keyed cache", *scans)
+	}
+	_, out = execVerb(t, "quick", cfg.Name, "--cached", "--agent", "codex", "--profile", "work", "--json")
+	q := decodeQuick(t, out)
+	if len(q.Pinned.Items) != 1 || q.Pinned.Items[0].Text != "codex only prompt about the scheduler" {
+		t.Errorf("pin should carry its text: %+v", q.Pinned.Items)
+	}
+}
