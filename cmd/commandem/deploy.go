@@ -76,7 +76,7 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	promote, _ := cmd.Flags().GetString("promote")
 
 	if history {
-		return showDeployHistory(cfg.Name, envFlag, jsonOut)
+		return showDeployHistory(cfg.Name, envFlag, jsonOut, deployEnvNames(cfg))
 	}
 
 	if promote != "" {
@@ -424,10 +424,20 @@ func readDeployReceiptsEnv(project, environment string, n int) []deployReceipt {
 
 // showDeployHistory prints the recent deploy receipts for project (--json for the
 // machine-readable shape). Backs `commandem deploy <pat> --history [--env NAME]`.
-func showDeployHistory(project, environment string, jsonOut bool) int {
+// deployEnvNames lists the project's declared [[environment]] names, so a
+// client can tell "no deploy command" from "deploys only via --env".
+func deployEnvNames(cfg *registry.ProjectConfig) []string {
+	names := []string{}
+	for _, e := range cfg.Environments {
+		names = append(names, e.Name)
+	}
+	return names
+}
+
+func showDeployHistory(project, environment string, jsonOut bool, envNames []string) int {
 	receipts := readDeployReceiptsEnv(project, environment, 20)
 	if jsonOut {
-		return emitJSON(map[string]any{"project": project, "environment": environment, "deploys": receipts})
+		return emitJSON(map[string]any{"project": project, "environment": environment, "deploys": receipts, "environments": envNames})
 	}
 	if len(receipts) == 0 {
 		if environment != "" {

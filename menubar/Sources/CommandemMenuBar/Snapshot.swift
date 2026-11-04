@@ -2078,6 +2078,43 @@ enum Snapshot {
             }
         }
 
+        // Control pane (tab raw value "Actions"): full project and bare project,
+        // dark and light. Preview state skips every subprocess read.
+        for dark in [true, false] {
+            let tone = dark ? "dark" : "light"
+            let fullState = ControlPaneState(
+                hasManifest: true,
+                manifest: ControlManifest(runCommand: "go run ./cmd/server", deployCommand: "./deploy.sh",
+                                          checkCommand: "go test ./..."),
+                check: ControlCheck(ok: false, failing: ["lint", "unit tests"],
+                                    startedAt: Date().addingTimeInterval(-5400)),
+                deploy: ControlDeploy(at: Date().addingTimeInterval(-86400 * 3), ok: true, version: "v0.4.2"),
+                scripts: [QuickScriptItem(id: "script:lint", name: "lint", kind: "declared",
+                                          command: "make lint", description: nil, outward: false),
+                          QuickScriptItem(id: "script:seed", name: "seed data", kind: "declared",
+                                          command: "make seed", description: nil, outward: false)])
+            shot("01c-control-full-\(tone)", into: dir, size: CGSize(width: 760, height: 420)) {
+                ActionsPaneView(project: "Data Pipeline", workingDir: "/tmp", agent: nil,
+                                model: fixtureModel(), runningPID: 4242,
+                                preview: fullState, previewAgentOpen: false)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+            var failedState = fullState
+            failedState.failed = [.check, .deploy, .scripts]
+            shot("01c-control-failed-\(tone)", into: dir, size: CGSize(width: 760, height: 420)) {
+                ActionsPaneView(project: "Data Pipeline", workingDir: "/tmp", agent: nil,
+                                model: fixtureModel(), runningPID: 4242,
+                                preview: failedState, previewAgentOpen: false,
+                                previewGate: .couldntCheck)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+            shot("01c-control-bare-\(tone)", into: dir, size: CGSize(width: 760, height: 300)) {
+                ActionsPaneView(project: "Notes", workingDir: "/tmp", agent: nil,
+                                model: fixtureModel(),
+                                preview: ControlPaneState(hasManifest: false), previewAgentOpen: false)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
             // previewRolePayload: fixtureModel()'s commandemPath is deliberately
