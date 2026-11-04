@@ -9,6 +9,41 @@ enum AutomationsDoc {
         let arming: String
         let automations: [Automation]
         let history: [History]
+        // Rows that fail to decode are dropped and logged (schema drift): one
+        // bad row costs one row, never the whole pane.
+
+        private enum CodingKeys: String, CodingKey {
+            case schema_version, revision, config_path, arming, automations, history
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schema_version = try c.decode(Int.self, forKey: .schema_version)
+            revision = try c.decode(String.self, forKey: .revision)
+            config_path = try c.decode(String.self, forKey: .config_path)
+            arming = try c.decode(String.self, forKey: .arming)
+            var droppedRows = 0
+            if c.contains(.automations), try !c.decodeNil(forKey: .automations) {
+                var arr = try c.nestedUnkeyedContainer(forKey: .automations)
+                let r = try decodeLossyArray(Automation.self, from: &arr)
+                automations = r.items
+                droppedRows += r.dropped
+            } else {
+                automations = []
+            }
+            if c.contains(.history), try !c.decodeNil(forKey: .history) {
+                var arr = try c.nestedUnkeyedContainer(forKey: .history)
+                let r = try decodeLossyArray(History.self, from: &arr)
+                history = r.items
+                droppedRows += r.dropped
+            } else {
+                history = []
+            }
+            if droppedRows > 0 {
+                FileHandle.standardError.write(Data(
+                    "commandem-menubar: automations dropped \(droppedRows) malformed row(s) (schema drift?)\n".utf8))
+            }
+        }
     }
 
     struct Automation: Decodable, Identifiable {
@@ -29,6 +64,35 @@ enum AutomationsDoc {
         let retry_policy: String?
         let warnings: [String]
         let quota: Quota
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name, revision, kind, trigger, condition, scope, owner, profile
+            case arming_state, next_evaluation, effect, depends_on, fallback
+            case retry_policy, warnings, quota
+        }
+
+        // Go emits `depends_on` and `warnings` as null when the rule has none
+        // (a nil slice marshals to null). Treat null or missing as empty.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            revision = try c.decode(String.self, forKey: .revision)
+            kind = try c.decode(String.self, forKey: .kind)
+            trigger = try c.decode(String.self, forKey: .trigger)
+            condition = try c.decode(String.self, forKey: .condition)
+            scope = try c.decode(String.self, forKey: .scope)
+            owner = try c.decode(String.self, forKey: .owner)
+            profile = try c.decodeIfPresent(String.self, forKey: .profile)
+            arming_state = try c.decode(String.self, forKey: .arming_state)
+            next_evaluation = try c.decodeIfPresent(String.self, forKey: .next_evaluation)
+            effect = try c.decode(Effect.self, forKey: .effect)
+            depends_on = try c.decodeIfPresent([String].self, forKey: .depends_on) ?? []
+            fallback = try c.decodeIfPresent(String.self, forKey: .fallback)
+            retry_policy = try c.decodeIfPresent(String.self, forKey: .retry_policy)
+            warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
+            quota = try c.decode(Quota.self, forKey: .quota)
+        }
     }
 
     struct Effect: Decodable {
