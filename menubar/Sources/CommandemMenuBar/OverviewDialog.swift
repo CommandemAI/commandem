@@ -1,10 +1,16 @@
 import SwiftUI
 
-// OverviewView is the Docker-Desktop-style landing: a global
-// at-a-glance dashboard (status, bucket counts, live chat streams,
-// what needs you, recent activity, usage snapshot, quick actions)
-// instead of a bare "select a project" placeholder. Shown when no
-// project is selected or via the Home toolbar button.
+// OverviewView is the all-projects Home: one page that answers "what needs me,
+// what is working, what is my headroom" before it offers to start anything.
+// Shown when no project is selected or via the Home toolbar button.
+//
+// ALL-PROJECTS HOME REDESIGN, phase 1 (Mission m-3e8cf49c, owner-approved
+// 2026-11-04; committee synthesis in the orchestration evidence). Trigger: the
+// page opened on counts and a dispatch form with "what needs me" below them.
+// Order now: one-line header, Needs you (ranked, capped), Working now, one
+// vitals line, Start work (collapsed), conditional chips, then collapsed
+// Roadmap and Activity. Everything it replaced is an opt-in widget (see
+// HomeWidgetRegistry); nothing was deleted.
 struct OverviewView: View {
     let model: CommandemModel
     @ObservedObject var chatRegistry: ChatRegistry
@@ -24,9 +30,23 @@ struct OverviewView: View {
     // preserves the real Home data sources for every normal caller.
     var previewFleetFixture: HomeFleetFixture? = nil
     var previewLiveSessionCount: Int? = nil
+    // Snapshot/test seams: a fixed Needs you source (no polling) and the
+    // collapsed sections forced open. Nil / false in the real app.
+    var previewNeedsYou: NeedsYouSource? = nil
+    var previewStartWorkOpen = false
 
-    @State private var usageReport: CommandemUsage.Report?
-    private var usage: CommandemUsage.Totals? { usageReport?.total }
+    // What the data-owning siblings report upward. Assigned only on change.
+    @State private var summary = HomeFeedSummary()
+    @State private var tally: NeedsYouTally? = nil
+    // Collapse state survives the pane being torn down (SceneStorage, like the
+    // inlet's own draft) without subscribing to every defaults write.
+    @SceneStorage("commandem.home.startWorkOpen") private var startWorkStored = false
+    @SceneStorage("commandem.home.roadmapOpen") private var roadmapOpen = false
+    @SceneStorage("commandem.home.activityOpen") private var activityOpen = false
+
+    private var startWorkOpen: Binding<Bool> {
+        Binding(get: { previewStartWorkOpen || startWorkStored }, set: { startWorkStored = $0 })
+    }
 
     var body: some View {
         let _ = RenderWatch.mark("home")
@@ -39,34 +59,14 @@ struct OverviewView: View {
         // the parent already decided the geometry; consulting the content was
         // never needed.
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 10) {
-                    // The mascot is the brand face; its expression reflects live
-                    // state (resting quiet, smiling while agents run, wide-eyed
-                    // on attention, asleep offline) -- the same face the Dock and
-                    // menu bar wear.
-                    Image(nsImage: MascotFace.image(MascotExpr.from(bearMood(model)), form: .icon, px: 44))
-                        .resizable().frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.md))
-                        .help(bearMood(model).label)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Commandem").font(.title).bold()
-                        // The span claim as copy (review S7): the cross-view IS
-                        // the product, so the screen that embodies it says so.
-                        // Every number here is live and checkable.
-                        Text(spanLine)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Circle()
-                        .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
-                        .frame(width: 8, height: 8)
-                        .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
-                    Text(ConnectionStatusBar.text(for: model)).font(.caption).foregroundStyle(.secondary)
-                }
-
-                ReviewQueueSummary(count: model.reviewTotal, onOpen: onReviewQueue)
-                    .equatable()
+            VStack(alignment: .leading, spacing: Space.lg) {
+                // ONE line: name, repo span, live agents, quota, connection.
+                // The connection text lives in this leaf (it reads the stream's
+                // lastUpdated), so the page below does not subscribe to it.
+                HomeHeaderLine(model: model,
+                               liveAgents: (previewLiveSessionCount ?? chatRegistry.activeChats.count)
+                                   + summary.running,
+                               quota: summary.quota)
 
                 if model.projects.isEmpty {
                     VStack(spacing: Space.md) {
@@ -97,140 +97,38 @@ struct OverviewView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Space.xl)
                 } else {
-                    // Glance stats first -- the at-a-glance hero, each tappable to
-                    // jump to that bucket. Kept at the top so the overview reads
-                    // top-down (glance -> act -> what's live) instead of burying
-                    // the counts below a long feed.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.md)],
-                              spacing: Space.md) {
-                        stat("Projects needing attention", model.attentionProjects.count, StatusPalette.warn) {
-                            if let p = model.attentionProjects.first { onSelect(p.name) }
-                        }
-                        stat("Active", model.activeProjects.count, StatusPalette.info) {
-                            if let p = model.activeProjects.first { onSelect(p.name) }
-                        }
-                        stat("Idle", model.quietProjects.count, .secondary) {
-                            if let p = model.quietProjects.first { onSelect(p.name) }
-                        }
-                        stat("Projects", model.projects.count, .primary) {}
+                    // NEEDS YOU: the one ranked list (approvals, blocked or
+                    // failed runs, stalled sessions, review, checks), capped.
+                    // When nothing needs you the section says so and names the
+                    // next real due date.
+                    NeedsYouPanel(model: model, onSelect: onSelect, due: summary.due,
+                                  onTally: { t in if t != tally { tally = t } },
+                                  preview: previewNeedsYou ?? previewFleetFixture.map {
+                                      // A fixture-driven Home never polls: its Needs you
+                                      // rows come from the same fixture's inbox / stalled.
+                                      .ok(NeedsYouBuilder.fallbackWire(inbox: $0.inbox, stalled: $0.stalled))
+                                  })
+
+                    // WORKING NOW, the vitals line, Start work, chips and the
+                    // opt-in widgets. This feed owns the polling; it reports
+                    // running / quota / due upward through onSummary.
+                    HomeFleetFeed(model: model, onSelect: onSelect, fixture: previewFleetFixture,
+                                  tally: tally, startWork: AnyView(startWorkSection),
+                                  onSummary: { s in if s != summary { summary = s } },
+                                  onReviewQueue: onReviewQueue, onUsage: onUsage)
+
+                    // Collapsed by default: neither mounts (so neither fetches)
+                    // until opened.
+                    HomeCollapsible("Roadmap", summary: "Now, Next and Later across your projects",
+                                    systemImage: "map", expanded: $roadmapOpen) {
+                        HomeRoadmapSummary(model: model, onBoard: onBoard, showsHeader: false)
                     }
-
-                    // THE HERO (review S1): the urgency-ranked attention list
-                    // -- the one irreplaceable output -- sits directly under
-                    // the glance layer, each row carrying its suggested action
-                    // and a one-tap dispatch. When nothing needs you, the
-                    // section claims the victory instead of vanishing: for a
-                    // proactive product, "all clear" is the deliverable.
-                    attentionHero
-
-                    // The one place to act from home -- BELOW what needs you
-                    // (attention outranks dispatch on a command center).
-                    HomeCommandBar(model: model, onSelect: onSelect,
-                                   previewRolePayload: previewRolePayload)
-
-                    // Connect your phone: the first-class mobile-pairing flow
-                    // (starts the app-supervised web server, shows the QR +
-                    // code, lists devices). Its own view + sheet, so it never
-                    // grows CommandemWindow.body.
-                    HomeConnectPhoneButton(model: model)
-
-                    // Upcoming commandem reminders (snoozes, focus) -- cancellable;
-                    // hidden when there are none.
-                    HomeRemindersPanel(model: model)
-
-                    // Stuck Claude sessions -- Open (adopt) any, Nudge the owned
-                    // ones; hidden when nothing is stuck.
-                    HomeStuckSessionsPanel(model: model, onSelect: onSelect)
-
-                    // NOTE (review C3): the Live-sessions card grid is gone.
-                    // Home carried three chat frames (this grid, the Chats
-                    // rows, the Live flow with its own composer); the fleet
-                    // feed's Chats + Live flow are the read-mostly "agents
-                    // live" surface, with the flow's single composer.
-
-                    // Live cross-project runtime: fleet in flight, approvals,
-                    // branches to review, git across projects.
-                    HomeFleetFeed(model: model, onSelect: onSelect, fixture: previewFleetFixture)
-
-                    // Quota worker: turn unused weekly allowance into a
-                    // reviewable batch of roadmap work (button-triggered; no
-                    // spawn on home open). Sits between the live fleet and the
-                    // roadmap glance -- it turns roadmap missions into fleet runs.
-                    HomeSaturatePanel(model: model)
-
-                    // Lightweight roadmap glance (load-once rollup + Now lane).
-                    // The heavy embedded board (15s poll + per-project task
-                    // fan-out + full kanban) was too much for the always-visible
-                    // home view; the full board is one tap away via onBoard.
-                    HomeRoadmapSummary(model: model, onBoard: onBoard)
-
-                    // The project-history news feed -- curated to the signal
-                    // (failures, recoveries, deploys, finished runs, commits);
-                    // routine check polling is folded away by default.
-                    ActivityFeedView(model: model)
-                }
-
-                if let u = usage {
-                    Divider()
-                    HStack {
-                        Text("Usage").font(.headline)
-                        Spacer()
-                        Button("Details") { onUsage() }
-                    }
-                    Text("\(dialogsGrouped(u.sessions)) sessions · you \(dialogsGrouped(u.userMessages)) / agent \(dialogsGrouped(u.assistantMessages)) · \(dialogsGrouped(u.outputTokens)) output tokens")
-                        .font(.callout).foregroundStyle(.secondary)
-
-                    // REAL subscription usage (from `commandem statusline`), when
-                    // available -- the same numbers Claude's own /usage shows.
-                    if let r = usageReport?.real {
-                        RealUsageBars(real: r)
-                    }
-
-                    if let w = usageReport?.window, let pct = w.pctUsed {
-                        VStack(alignment: .leading, spacing: Space.xs) {
-                            HStack {
-                                Text("Window: \(w.type.replacingOccurrences(of: "_", with: " "))")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Spacer()
-                                let resetFmt: String = {
-                                    guard let d = dialogsISOPlain.date(from: w.resetsAt) else {
-                                        return w.resetsAt.prefix(16).description
-                                    }
-                                    return "resets \(dialogsShortTimeFmt.string(from: d))"
-                                }()
-                                Text(resetFmt)
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    RoundedRectangle(cornerRadius: Radius.sm)
-                                        .fill(Color.secondary.opacity(0.15))
-                                    RoundedRectangle(cornerRadius: Radius.sm)
-                                        .fill(pct > 80 ? StatusPalette.warn : Color.accentColor)
-                                        .frame(width: geo.size.width
-                                               * CGFloat(min(pct, 100)) / 100)
-                                }
-                            }
-                            .frame(height: 8)
-                            .accessibilityLabel("Usage: approximately \(pct) percent of window used")
-                            HStack {
-                                Text("~\(pct)% of window used (commandem estimate)")
-                                    .font(.caption2)
-                                    .foregroundStyle(pct > 80 ? StatusPalette.warn : .secondary)
-                                if w.overage {
-                                    Text("(on overage)")
-                                        .font(.caption2).foregroundStyle(StatusPalette.bad)
-                                }
-                                Spacer()
-                            }
-                        }
-                        .padding(10)
-                        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
-                                       in: RoundedRectangle(cornerRadius: Radius.md))
+                    HomeCollapsible("Activity", summary: "Commits, runs, checks and deploys",
+                                    systemImage: "clock.arrow.circlepath", expanded: $activityOpen) {
+                        ActivityFeedView(model: model)
                     }
                 }
 
-                Divider()
                 HStack(spacing: 10) {
                     Button { onAdd() } label: {
                         Label("Add Project", systemImage: "plus")
@@ -249,6 +147,7 @@ struct OverviewView: View {
                     }
                     Spacer()
                 }
+                .controlSize(.small)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,63 +164,22 @@ struct OverviewView: View {
         // WINDOW-GRAPH ATTRIBUTION (2026-08-19): pairs with the sidebar's
         // probe; whichever region the wedge re-measures shows entries>exits.
         .background(LayoutBeaconProbe(counter: .content, sub: .home))
-        .task {
-            // The overview is a glance; treat a fetch failure as empty here
-            // (the dedicated Activity / Usage panes surface the error). The
-            // project-history feed is owned by ActivityFeedView (its own fetch).
-            usageReport = await CommandemUsage.fetch(
-                commandemPath: model.commandemPath)
-        }
+        // A Broadcast / Run entry point anywhere (palette, toolbar, app menu)
+        // targets the inlet, which lives inside the collapsed Start work line:
+        // open it so the request is consumed, never dropped.
+        .onAppear { if model.pendingInletMode != nil { startWorkStored = true } }
+        .onChange(of: model.pendingInletMode) { _, mode in if mode != nil { startWorkStored = true } }
     }
 
-    // The live, checkable span line under the brand header (S7).
-    private var spanLine: String {
-        var parts = ["\(model.projects.count) repos"]
-        let live = previewLiveSessionCount ?? chatRegistry.activeChats.count
-        if live > 0 { parts.append("\(live) live session\(live == 1 ? "" : "s")") }
-        parts.append("all on your machine")
-        return parts.joined(separator: " · ")
-    }
-
-    // The attention hero: project + suggested action + one-tap dispatch, or
-    // the all-clear claim. Rows are Equatable child structs (render doctrine:
-    // home holds live state, so a row must skip when ITS project didn't
-    // change).
-    @ViewBuilder private var attentionHero: some View {
-        if model.attentionProjects.isEmpty {
-            HStack(spacing: Space.sm) {
-                Image(systemName: "checkmark.circle")
-                    .foregroundStyle(StatusPalette.good)
-                Text("All clear across \(model.projects.count) repos")
-                    .font(.callout.weight(.semibold))
-                Text("nothing needs you")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(Space.md)
-            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
-                           in: RoundedRectangle(cornerRadius: Radius.md))
-        } else {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                SectionHeader("Needs attention")
-                ForEach(model.attentionProjects.prefix(5)) { p in
-                    AttentionHeroRow(
-                        name: p.name, reason: summary(of: p),
-                        emoji: p.iconEmoji, imagePath: p.iconImage,
-                        colorHex: p.iconColor, monogram: p.monogram,
-                        onOpen: { onSelect(p.name) },
-                        onDismiss: { model.dismissAttention(p) },
-                        onSnooze: {
-                            CommandemDispatch.snooze(commandemPath: model.commandemPath,
-                                                     project: p.name, duration: SnoozePrefs.defaultDuration)
-                            model.flash("Snoozed \(p.name) 24h")
-                        })
-                        .equatable()
-                }
-                if model.attentionProjects.count > 5 {
-                    Text("+\(model.attentionProjects.count - 5) more in the sidebar")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+    // START WORK: one collapsed line that expands to the existing dispatch
+    // modes (segmented picker kept) and the quota worker.
+    private var startWorkSection: some View {
+        HomeCollapsible("Start work", summary: "Broadcast a goal, run a command, queue a task, message a project",
+                        systemImage: "paperplane", expanded: startWorkOpen) {
+            VStack(alignment: .leading, spacing: Space.md) {
+                HomeCommandBar(model: model, onSelect: onSelect,
+                               previewRolePayload: previewRolePayload, embedded: true)
+                HomeSaturatePanel(model: model)
             }
         }
     }
@@ -341,27 +199,6 @@ struct OverviewView: View {
                     : "\(args.first ?? "Setup") failed: \(detail.prefix(140))")
             }
         }
-    }
-
-    @ViewBuilder
-    private func stat(_ label: String, _ n: Int, _ color: Color,
-                      _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text("\(n)").font(.system(.largeTitle, weight: .bold))
-                    .foregroundStyle(color)
-                Text(label).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Space.md)
-            .themedSurface(.elevated, fallback: Color.secondary.opacity(0.08),
-                           in: RoundedRectangle(cornerRadius: Radius.md))
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label): \(n)")
-        .accessibilityHint(n > 0 ? "Tap to view" : "")
     }
 }
 

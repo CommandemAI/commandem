@@ -161,7 +161,9 @@ final class HomeInletResponsiveTests: XCTestCase {
             XCTAssertEqual(model.reviewTotal, 7)
             XCTAssertEqual(model.attentionProjects.count, 1)
             XCTAssertEqual(model.notificationCount, 3)
-            let (window, host) = mount(ReviewQueueSnapshotFixture(model: model).frame(width: width, height: 760), width: width, height: 760)
+            // Start work is collapsed by default on the redesigned Home; this test is
+            // about the inlet's own controls, so it opens the section.
+            let (window, host) = mount(ReviewQueueSnapshotFixture(model: model, startWorkOpen: true).frame(width: width, height: 760), width: width, height: 760)
             defer { window.contentView = nil; window.close() }
             let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }.first)
             let frame = host.convert(scroll.bounds, from: scroll)
