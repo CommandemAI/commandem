@@ -562,3 +562,16 @@ func TestLaunchBlocksACapOnAnAgentWhoseCostIsNotTracked(t *testing.T) {
 		t.Fatalf("commands note must disclose the ESCALATE resume mode: %s", cmds.Note)
 	}
 }
+
+func TestLaunchBlocksACapWithAFailoverToAnUntrackedAgent(t *testing.T) {
+	opGateFixtureEnv(t)
+	body := "check_command = \"true\"\n\n[limits]\non_exhausted = \"failover\"\nfailover = [\"agent:codex\"]\n\n[[mission]]\nid = \"" + launchMissionID + "\"\ntitle = \"Cap\"\nstatus = \"now\"\n"
+	opGitProject(t, "launchc", body)
+	l := launchPreview(t, "launchc", "--mission", launchMissionID, "--max-budget-usd", "1")
+	if l.Launchable || !strings.Contains(l.BlockedReason, "limits.failover can switch") {
+		t.Fatalf("launchable=%v reason=%q", l.Launchable, l.BlockedReason)
+	}
+	if !strings.Contains(launchLimit(l, "budget").Note, "stops rather than failing over or waiting on quota") {
+		t.Fatalf("budget note: %s", launchLimit(l, "budget").Note)
+	}
+}
