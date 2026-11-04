@@ -98,7 +98,9 @@ type Changes struct {
 type Cost struct {
 	State string  `json:"state"` // reported | not_reported
 	USD   float64 `json:"usd"`
-	Turns int     `json:"turns"`
+	// Turns is the agent turns the run took; null when the receipt cannot say
+	// (runner receipts record none, so 0 there would be a claim).
+	Turns *int `json:"turns"`
 	// CapUSD is the run's --max-budget-usd cap, 0 when none was recorded (additive).
 	CapUSD float64 `json:"cap_usd"`
 	// UnreportedTurns counts turns that reported no cost (additive).
@@ -334,6 +336,11 @@ func Build(in Inputs) Debrief {
 	}
 
 	d.Gate = buildGate(in, rc, run, terminal, &missing)
+	if d.Result.StoppedBy == "unknown" && d.Result.Reason == "done" && d.Gate.State == "passed" && d.Gate.Source == "outcome_gate" {
+		// A gated run only finishes done when its passed outcome gate lets it,
+		// so the gate's verdict is what ended it (as for "verified").
+		d.Result.StoppedBy = "gate"
+	}
 	d.Changes = buildChanges(in, rc, run, &missing)
 	if run != nil && strings.TrimSpace(run.Mode) == "default" && d.Changes.Files == 0 && d.Changes.BaseNote == "" &&
 		(run.Phase == agents.Done || run.Phase == agents.Failed) {
@@ -1038,7 +1045,10 @@ func buildCost(rc *agents.Receipt, run *agents.AgentRun) Cost {
 func costFrom(rc *agents.Receipt, rcX, runX any) Cost {
 	c := Cost{State: "not_reported"}
 	if rc != nil {
-		c.Turns = rc.Turns
+		if rc.Kind != "runner" {
+			t := rc.Turns
+			c.Turns = &t
+		}
 		if rc.CostUSD > 0 {
 			c.State, c.USD = "reported", rc.CostUSD
 		}

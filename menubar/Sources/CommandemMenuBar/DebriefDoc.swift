@@ -373,7 +373,14 @@ enum DebriefDoc {
         if r?.reason == "blocked" { head = "Blocked, did not finish"; tone = .warn }
         var stopLine: String
         switch stop {
-        case nil, "", "unknown": stopLine = "Stop reason not recorded."
+        case nil, "", "unknown":
+            // A passed outcome gate is what let a gated run finish, even from a
+            // Debrief that did not name it as the stop.
+            if phase == "done" && gate?.state == "passed" && gate?.source == "outcome_gate" {
+                stopLine = "Stopped when its own check passed."
+            } else {
+                stopLine = "Stop reason not recorded."
+            }
         case "gate":
             if phase == "failed" {
                 // Key on the recorded reason: stopped_by gate only says the
