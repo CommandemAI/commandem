@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -35,22 +36,35 @@ type weekCheckpoint struct {
 	Days    int    `json:"days"`  // calendar days from today to Due (negative = past)
 }
 
+// weekCheckpointBudget bounds the manifest reads behind the due lookup so a
+// slow or huge manifest cannot hold the Week call past its own deadline.
+var weekCheckpointBudget = 5 * time.Second
+
 // buildWeekCheckpoints turns dated commitments into checkpoints. Missing
-// commitments and unparseable dates are skipped rather than guessed at.
-// Open checkpoints sort by date, then project and Mission; done ones follow.
-func buildWeekCheckpoints(items []weekCommitment, dueOf func(weekCommitment) string, now time.Time) []weekCheckpoint {
-	out := []weekCheckpoint{}
+// commitments are skipped; a ref repeated in items counts once (first wins,
+// so pass Committed before Carryover). A Mission whose due date is not a real
+// YYYY-MM-DD is never guessed at: it is returned in unreadable ("ref (due)")
+// so the caller can say so. Open checkpoints sort by date, then project and
+// Mission; done ones follow.
+func buildWeekCheckpoints(items []weekCommitment, dueOf func(weekCommitment) string, now time.Time) (out []weekCheckpoint, unreadable []string) {
+	out = []weekCheckpoint{}
 	if dueOf == nil {
-		return out
+		return out, nil
 	}
 	today := civilDay(now.Year(), now.Month(), now.Day())
+	seen := map[string]bool{}
 	for _, item := range items {
-		if item.Missing {
+		if item.Missing || seen[item.Ref] {
 			continue
 		}
+		seen[item.Ref] = true
 		due := dueOf(item)
+		if due == "" {
+			continue
+		}
 		parsed, err := time.Parse("2006-01-02", due)
 		if err != nil || parsed.Format("2006-01-02") != due {
+			unreadable = append(unreadable, fmt.Sprintf("%s (%q)", item.Ref, due))
 			continue
 		}
 		days := int(parsed.Sub(today) / (24 * time.Hour))
@@ -78,7 +92,7 @@ func buildWeekCheckpoints(items []weekCommitment, dueOf func(weekCommitment) str
 		}
 		return a.Mission < b.Mission
 	})
-	return out
+	return out, unreadable
 }
 
 func civilDay(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
@@ -139,4 +153,49 @@ func weekCheckpointLine(c weekCheckpoint) string {
 		when = fmt.Sprintf("in %dd", c.Days)
 	}
 	return fmt.Sprintf("%s %s  %s (%s)", date, when, c.Title, c.Project)
+}
+
+// gatherWeekCheckpoints fills snapshot.Checkpoints after the sections join. The
+// due lookup reads manifests, so it runs under weekCheckpointBudget and a
+// timeout reports "section unavailable" instead of an empty list. An upstream
+// committed/carryover failure is reported the same way (empty is not "none
+// due"), and unreadable due dates are counted in source_errors, never dropped
+// silently.
+func gatherWeekCheckpoints(snapshot *weekSnapshot, dueOf func(weekCommitment) string, now time.Time) {
+	started := time.Now()
+	dated := append(append([]weekCommitment{}, snapshot.Committed...), snapshot.Carryover...)
+	type result struct {
+		items []weekCheckpoint
+		bad   []string
+	}
+	done := make(chan result, 1)
+	go func() {
+		items, bad := buildWeekCheckpoints(dated, dueOf, now)
+		done <- result{items, bad}
+	}()
+	timer := time.NewTimer(weekCheckpointBudget)
+	defer timer.Stop()
+	var notes []string
+	select {
+	case r := <-done:
+		snapshot.Checkpoints = r.items
+		if len(r.bad) > 0 {
+			notes = append(notes, fmt.Sprintf("%d Mission(s) have an unreadable due date and are not shown: %s", len(r.bad), strings.Join(r.bad, ", ")))
+		}
+	case <-timer.C:
+		notes = append(notes, fmt.Sprintf("timed out after %s; %s, not fresh data", weekCheckpointBudget.Round(time.Millisecond), weekUnavailableMarker))
+	}
+	var down []string
+	for _, source := range []string{"committed", "carryover"} {
+		if _, failed := snapshot.SourceErrors[source]; failed {
+			down = append(down, source)
+		}
+	}
+	if len(down) > 0 {
+		notes = append(notes, fmt.Sprintf("%s did not load; checkpoints %s", strings.Join(down, " and "), weekUnavailableMarker))
+	}
+	if len(notes) > 0 {
+		snapshot.SourceErrors["checkpoints"] = strings.Join(notes, "; ")
+	}
+	snapshot.SourceMS["checkpoints"] = time.Since(started).Milliseconds()
 }

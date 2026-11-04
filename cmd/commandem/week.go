@@ -678,10 +678,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	snapshot.Review = buildWeekReviewChecked(snapshot.Committed, snapshot.Finished, !receiptsDown)
 	snapshot.Checkpoints = []weekCheckpoint{}
 	if collectors.missionDue != nil {
-		started := time.Now()
-		dated := append(append([]weekCommitment{}, snapshot.Committed...), snapshot.Carryover...)
-		snapshot.Checkpoints = buildWeekCheckpoints(dated, collectors.missionDue, now)
-		snapshot.SourceMS["checkpoints"] = time.Since(started).Milliseconds()
+		gatherWeekCheckpoints(&snapshot, collectors.missionDue, now)
 	}
 	return snapshot
 }

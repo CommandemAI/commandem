@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,7 +30,10 @@ func TestBuildWeekCheckpointsStatesAndOrder(t *testing.T) {
 		"P@m-00000004": "2026-11-05", "P@m-00000006": "2026-11-04", "P@m-00000007": "11/05",
 		"P@m-00000008": "2026-11-03",
 	}
-	got := buildWeekCheckpoints(items, func(i weekCommitment) string { return due[i.Ref] }, now)
+	got, bad := buildWeekCheckpoints(items, func(i weekCommitment) string { return due[i.Ref] }, now)
+	if len(bad) != 1 || !strings.Contains(bad[0], "P@m-00000007") || !strings.Contains(bad[0], "11/05") {
+		t.Fatalf("unreadable = %#v", bad)
+	}
 	type row struct {
 		ref, state string
 		days       int
@@ -59,7 +63,7 @@ func TestBuildWeekCheckpointsStatesAndOrder(t *testing.T) {
 }
 
 func TestBuildWeekCheckpointsEmptyIsNonNil(t *testing.T) {
-	if got := buildWeekCheckpoints(nil, nil, time.Now()); got == nil || len(got) != 0 {
+	if got, bad := buildWeekCheckpoints(nil, nil, time.Now()); got == nil || len(got) != 0 || len(bad) != 0 {
 		t.Fatalf("got %#v", got)
 	}
 }
@@ -147,5 +151,78 @@ func TestWeekCheckpointLineIsOneShortLine(t *testing.T) {
 		if got != want {
 			t.Fatalf("%s: %q want %q", state, got, want)
 		}
+	}
+}
+
+func TestBuildWeekCheckpointsDedupesByRefFirstWins(t *testing.T) {
+	now := time.Date(2026, 11, 4, 9, 0, 0, 0, time.Local)
+	items := []weekCommitment{
+		{Ref: "P@m-00000001", Project: "P", Mission: 1, Title: "Same", Status: "now"},
+		{Ref: "P@m-00000001", Project: "P", Mission: 1, Title: "Same", Status: "done"},
+	}
+	got, _ := buildWeekCheckpoints(items, func(weekCommitment) string { return "2026-11-04" }, now)
+	if len(got) != 1 || got[0].State != checkpointToday {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestBuildWeekCheckpointsReportsMalformedDates(t *testing.T) {
+	now := time.Date(2026, 11, 4, 9, 0, 0, 0, time.Local)
+	items := []weekCommitment{
+		{Ref: "P@m-00000001", Project: "P", Title: "Short", Status: "now"},
+		{Ref: "P@m-00000002", Project: "P", Title: "Impossible", Status: "now"},
+		{Ref: "P@m-00000003", Project: "P", Title: "Fine", Status: "now"},
+	}
+	due := map[string]string{"P@m-00000001": "2026-11-3", "P@m-00000002": "2026-11-31", "P@m-00000003": "2026-11-05"}
+	got, bad := buildWeekCheckpoints(items, func(i weekCommitment) string { return due[i.Ref] }, now)
+	if len(got) != 1 || len(bad) != 2 {
+		t.Fatalf("got %#v bad %#v", got, bad)
+	}
+}
+
+func checkpointCollectors(due func(weekCommitment) string) weekCollectors {
+	c := legacyWeekCollectorsNoTheater()
+	c.committed = func() ([]weekCommitment, error) {
+		return []weekCommitment{{Ref: "P@m-00000001", Project: "P", Mission: 1, Title: "A", Status: "now"}}, nil
+	}
+	c.missionDue = due
+	return c
+}
+
+func TestGatherWeekReportsUnreadableDueInSourceErrors(t *testing.T) {
+	c := checkpointCollectors(func(weekCommitment) string { return "2026-11-31" })
+	got := gatherWeek(context.Background(), time.Date(2026, 11, 3, 12, 0, 0, 0, time.Local), c)
+	msg := got.SourceErrors["checkpoints"]
+	if !strings.Contains(msg, "unreadable") || !strings.Contains(msg, "P@m-00000001") || strings.Contains(msg, weekUnavailableMarker) {
+		t.Fatalf("source_errors = %#v", got.SourceErrors)
+	}
+	if len(got.Checkpoints) != 0 {
+		t.Fatalf("checkpoints = %#v", got.Checkpoints)
+	}
+}
+
+func TestGatherWeekMarksCheckpointsUnavailableWhenCommittedDidNotLoad(t *testing.T) {
+	c := checkpointCollectors(func(weekCommitment) string { return "2026-11-05" })
+	c.committed = func() ([]weekCommitment, error) { return nil, errors.New("corrupt Week state") }
+	got := gatherWeek(context.Background(), time.Date(2026, 11, 3, 12, 0, 0, 0, time.Local), c)
+	if !strings.Contains(got.SourceErrors["checkpoints"], weekUnavailableMarker) {
+		t.Fatalf("source_errors = %#v", got.SourceErrors)
+	}
+}
+
+func TestGatherWeekBoundsSlowDueLookup(t *testing.T) {
+	old := weekCheckpointBudget
+	weekCheckpointBudget = 50 * time.Millisecond
+	defer func() { weekCheckpointBudget = old }()
+	release := make(chan struct{})
+	defer close(release)
+	c := checkpointCollectors(func(weekCommitment) string { <-release; return "2026-11-05" })
+	started := time.Now()
+	got := gatherWeek(context.Background(), time.Date(2026, 11, 3, 12, 0, 0, 0, time.Local), c)
+	if time.Since(started) > 2*time.Second {
+		t.Fatalf("lookup was not bounded: %s", time.Since(started))
+	}
+	if !strings.Contains(got.SourceErrors["checkpoints"], weekUnavailableMarker) || got.Checkpoints == nil || len(got.Checkpoints) != 0 {
+		t.Fatalf("source_errors = %#v checkpoints = %#v", got.SourceErrors, got.Checkpoints)
 	}
 }
