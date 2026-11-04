@@ -1125,6 +1125,48 @@ enum Snapshot {
         }
     }
 
+    /// The Mission LAUNCH CARD (work-loop unit 10): a gate, no gate, and mixed
+    /// enforcement, each in light and dark. Rendered from contract-shaped
+    /// fixtures through the production sheet; nothing is fetched or launched.
+    static func renderLaunchCardSamples(into dir: String) {
+        let trace = { (name: String) in
+            FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
+        }
+        let samples: [(String, String, MissionLaunchPreview, String?, MissionLaunchModel.Notice?)] = [
+            ("gate", "Make the fleet board sort by Mission step",
+             MissionLaunchFixtures.preview(MissionLaunchFixtures.gate), nil, nil),
+            ("capped", "Ship the thing",
+             MissionLaunchFixtures.preview(MissionLaunchFixtures.unitNineCappedSample), nil, nil),
+            ("no-gate", "Make the fleet board sort by Mission step",
+             MissionLaunchFixtures.preview(MissionLaunchFixtures.noGate), nil, nil),
+            ("blocked", "Make the fleet board sort by Mission step",
+             MissionLaunchFixtures.preview(MissionLaunchFixtures.blocked), "Codex deep work", nil),
+            ("mixed-enforcement", "Make the fleet board sort by Mission step",
+             MissionLaunchFixtures.preview(MissionLaunchFixtures.mixed), "Codex deep work",
+             MissionLaunchModel.Notice(
+                headline: "Nothing was queued. This launch changed after the card was built.",
+                detail: "commandem: the launch changed since the preview you reviewed: limits differ(s). Nothing was started.",
+                changes: ["Turns changed: 25 (run cap) is now 40 (run cap)."])),
+        ]
+        for (name, title, preview, loadout, notice) in samples {
+            for (suffix, dark) in [("light", false), ("dark", true)] {
+                let shotName = "launch-card-\(name)-\(suffix)"
+                trace(shotName)
+                shot(shotName, into: dir, size: CGSize(width: 640, height: 700)) {
+                    MissionLaunchSheet(
+                        model: MissionLaunchModel(
+                            project: "Commandem", missionID: "m-1a2b3c4d", fixture: preview,
+                            inputs: MissionLaunchInputs(agent: preview.who.agent, model: preview.who.model,
+                                                        effort: preview.who.effort, account: preview.who.account,
+                                                        maxBudgetUSD: name == "capped" ? "1" : ""),
+                            loadoutName: loadout, notice: notice),
+                        missionTitle: title, onClose: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+    }
+
     /// A minimal, directly-seeded composer mock for
     /// `renderOptionsMultiComposerSample` below. `ChatPaneView.draft` is a
     /// private `@State` with no init parameter and no external Binding
@@ -1606,6 +1648,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
+        renderLaunchCardSamples(into: dir)
         renderProjectDashboardSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.

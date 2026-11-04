@@ -39,6 +39,10 @@ final class WireVocabTests: XCTestCase {
         let mission_steps: [String]
         let mission_trust: [String]
         let mission_verify_sources: [String]
+        // Launch card (unit 9): optional until its keys land in this tree.
+        let launch_enforced_by: [String]?
+        let launch_done_states: [String]?
+        let launch_history_states: [String]?
     }
 
     private func loadFixture() throws -> Vocab {
@@ -243,5 +247,22 @@ extension WireVocabTests {
     func assertSetForExtension(_ name: String, _ got: [String], _ want: [String]) {
         XCTAssertEqual(Set(got), Set(want),
             "\(name): Swift WireVocab drifted from contract/vocab.json")
+    }
+}
+
+extension WireVocabTests {
+    /// Launch card enums. Uses the same fixture loader as every other vocab
+    /// test (vocab.json also carries non-array keys, so a [String:[String]]
+    /// cast would always fail). Skips only while this tree lacks the keys.
+    func testLaunchVocabMatchesContractWhenPresent() throws {
+        let v = try loadFixtureForExtension()
+        guard let enforced = v.launch_enforced_by,
+              let done = v.launch_done_states,
+              let hist = v.launch_history_states else {
+            throw XCTSkip("launch_* keys not in this tree's vocab.json yet")
+        }
+        assertSetForExtension("launch_enforced_by", LaunchEnforcedByVocab.allCases.map(\.rawValue), enforced)
+        assertSetForExtension("launch_done_states", LaunchDoneStateVocab.allCases.map(\.rawValue), done)
+        assertSetForExtension("launch_history_states", LaunchHistoryStateVocab.allCases.map(\.rawValue), hist)
     }
 }

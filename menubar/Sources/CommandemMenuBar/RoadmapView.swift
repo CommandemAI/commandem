@@ -484,6 +484,8 @@ extension RoadmapView {
             }
             out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
                            link: glanceLink("chat", idx)))
+            out.append(run("  Launch\u{2026}", small, .tertiaryLabelColor,
+                           link: glanceLink("launch", idx)))
             out.append(run("  \(ConversationLanguage.tracker)\u{2197}", small, .tertiaryLabelColor,
                            link: glanceLink("promote", idx)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
@@ -1557,6 +1559,8 @@ struct RoadmapView: View {
     /// The mission whose DETAIL sheet is open. Same Identifiable-wrapper pattern
     /// as detailCampaign -- nil means closed.
     @State private var detailMission: MissionRef?
+    /// The Mission whose launch card is open (work-loop unit 10).
+    @State private var launchMission: MissionRef?
     @State private var localCommentTarget: LocalCommentTarget?
     @State private var localCommentCounts = LocalCommentCountIndex()
 
@@ -2087,8 +2091,28 @@ struct RoadmapView: View {
                     DispatchQueue.main.async { localCommentTarget = target }
                 },
                 onWorkOnIt: { detailMission = nil; sendToChat(missionPrompt(ref.index)) },
+                onLaunch: {
+                    detailMission = nil
+                    DispatchQueue.main.async { openLaunchCard(ref.index) }
+                },
                 onClose: { detailMission = nil },
                 onTasksChanged: { Task { await reload() } })
+        }
+        .sheet(item: $launchMission) { ref in
+            // Resolve by the Mission's stable id, never by list position: if the
+            // list reordered, the header and the launched Mission must still agree.
+            if let i = missions.firstIndex(where: { $0.stableID != nil && $0.stableID == ref.stableID }) {
+                MissionLaunchHost(
+                    project: project, missionID: ref.stableID, commandemPath: model.commandemPath,
+                    missionTitle: missions[i].title,
+                    onClose: { launchMission = nil })
+            } else {
+                VStack(spacing: Space.md) {
+                    Text("This Mission is no longer in the roadmap.")
+                    Button("Close") { launchMission = nil }
+                }
+                .padding(Space.xl)
+            }
         }
         .sheet(item: $detailCampaign) { ref in
             CampaignDetailSheet(
@@ -3659,6 +3683,8 @@ struct RoadmapView: View {
                     // like it had lost them. Link runs are attributes, so
                     // putting them back costs no layout at all.
                     sendToChat(missionPrompt(a))
+                case "launch":
+                    openLaunchCard(a)
                 case "localcommentmission":
                     openLocalComments(kind: .mission, index: a)
                 case "promote":
@@ -3689,7 +3715,8 @@ struct RoadmapView: View {
                     guard loadedProject == target.project, loadFence.activeProject == target.project else { return }
                     openLocalComments(target)
                 }
-                return comments + [(pinned ? "Unpin" : "Pin", { Task { await togglePinMission(idx) } })]
+                return comments + [("Launch\u{2026}", { openLaunchCard(idx) }),
+                                   (pinned ? "Unpin" : "Pin", { Task { await togglePinMission(idx) } })]
             })
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -3924,6 +3951,10 @@ struct RoadmapView: View {
             rowActionButton("Work on this mission in \(project)'s chat",
                             ConversationLanguage.workInChatIcon) {
                 sendToChat(missionPrompt(idx))
+            }
+            rowActionButton("Launch this mission: review what it would be bound by first",
+                            "paperplane") {
+                openLaunchCard(idx)
             }
             rowActionButton(
                 (missions[idx].pinned ?? false) ? "Unpin this mission" : "Pin this mission",
@@ -4718,6 +4749,17 @@ struct RoadmapView: View {
         ChatRegistry.shared.viewState(for: project).tab = .chat
         ChatRegistry.shared.chat(for: project).pendingDraft = t
         model.flash("Drafted in \(project) chat — review and send")
+    }
+
+    /// Opens the launch card for a Mission. Needs the durable id: a Mission
+    /// without one cannot be named to `launch --mission`, and says so.
+    private func openLaunchCard(_ idx: Int) {
+        guard missions.indices.contains(idx) else { return }
+        guard missions[idx].stableID != nil else {
+            model.flash("This Mission has no durable id yet, so it cannot be launched")
+            return
+        }
+        launchMission = MissionRef(index: idx, stableID: missions[idx].stableID)
     }
 
     private func missionPrompt(_ idx: Int) -> String {

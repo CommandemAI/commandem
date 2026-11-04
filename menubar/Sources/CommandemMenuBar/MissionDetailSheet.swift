@@ -18,6 +18,8 @@ struct MissionDetailSheet: View {
     var localCommentCount: Int = 0
     var onOpenLocalComments: () -> Void = {}
     var onWorkOnIt: () -> Void
+    /// Opens the launch card (nil hides the action, e.g. in the snapshot harness).
+    var onLaunch: (() -> Void)? = nil
     var onClose: () -> Void
 
     // The design BODY is fetched here, for this one mission, when the sheet
@@ -111,6 +113,15 @@ struct MissionDetailSheet: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("\(ConversationLanguage.workInChat): \(mission.title)")
                 .accessibilityIdentifier("mission-detail.work-in-chat")
+                if let onLaunch {
+                    Button(action: onLaunch) {
+                        Label("Launch\u{2026}", systemImage: "paperplane")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Review what a launch would be bound by before anything starts")
+                    .accessibilityLabel("Launch: \(mission.title)")
+                    .accessibilityIdentifier("mission-detail.launch")
+                }
                 Button("Done", action: onClose)
                     .keyboardShortcut(.defaultAction)
             }
