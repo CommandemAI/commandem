@@ -311,6 +311,9 @@ struct BranchReviewView: View {
             model.pendingReviewBranch = nil
             if let row = rows.first(where: { $0.id == want }) {
                 await toggleDiff(row)
+            } else {
+                let branch = want.split(separator: "\t").last.map(String.init) ?? want
+                notice = "Branch \(branch) is not in this list. It may already be merged or deleted."
             }
         }
     }
