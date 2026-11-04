@@ -348,3 +348,21 @@ func TestNotificationRowsSurviveApprovalChatter(t *testing.T) {
 		t.Fatalf("approval chatter evicted notification evidence (%d rows left)", len(events))
 	}
 }
+
+// osascript and notify-send always show a banner, so the Go producer records
+// interruption "alert"; and a failed-deploy banner is a known source (it used
+// to be silently dropped as unknown).
+func TestRecordGoNotification_RecordsAlertInterruptionAndDeployFailedSource(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify.jsonl")
+	journal := Journal{Path: path, MaxLines: 20, Now: func() time.Time { return time.Unix(100, 0) }}
+	RecordGoNotification(journal, "deploy_failed", "osascript", nil)
+	events, stats := Read(path)
+	if stats.Invalid != 0 || len(events) != 2 {
+		t.Fatalf("events=%+v stats=%+v", events, stats)
+	}
+	for _, e := range events {
+		if e.Interruption != "alert" {
+			t.Fatalf("Go banners are alerts, got %+v", e)
+		}
+	}
+}

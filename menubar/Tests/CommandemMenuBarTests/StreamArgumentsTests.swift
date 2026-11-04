@@ -10,6 +10,6 @@ final class StreamArgumentsTests: XCTestCase {
     }
 
     func testStreamKeepsItsCadenceAndMonitor() {
-        XCTAssertEqual(CommandemStream.streamArguments, ["stream", "--interval", "3s", "--monitor"])
+        XCTAssertEqual(CommandemStream.streamArguments, ["stream", "--interval", "3s", "--monitor", "--deploy-alerts"])
     }
 }

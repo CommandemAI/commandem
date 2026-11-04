@@ -48,7 +48,7 @@ final class CommandemStream {
     /// The `commandem stream` argv the app runs. A static so a probe test can
     /// pin that it excludes agent-workbench lanes (see the comment at the
     /// spawn site for the 2026-10-14 lag this reverted).
-    static let streamArguments = ["stream", "--interval", "3s", "--monitor"]
+    static let streamArguments = ["stream", "--interval", "3s", "--monitor", "--deploy-alerts"]
 
     // App-lifetime reference so the app delegate can stop the stream
     // on quit (applicationWillTerminate). Set by CommandemApp.start().

@@ -178,6 +178,46 @@ func Claim(channel string, rs []Receipt, now time.Time) ([]Receipt, error) {
 	return out, innerErr
 }
 
+// Release gives a claimed receipt back to channel, for a consumer whose send
+// failed, so the next poll retries it. AT-MOST-ONCE otherwise: a claim is
+// persisted BEFORE the banner is sent, so a crash between claim and send loses
+// that alert (accepted: the failure stays in deploys.jsonl and the activity
+// feed, and doubling is worse). Only an ordinary send error is releasable.
+func Release(channel string, r Receipt) error {
+	path := support.Path(cursorFile)
+	var werr error
+	err := store.WithLock(path, func() error {
+		cur := loadCursor(path)
+		if cur.SchemaVersion > cursorSchemaVersion {
+			werr = ErrNewerCursor
+			return nil
+		}
+		ch := cur.Channels[channel]
+		if ch == nil || ch.Claimed[r.Project] == nil {
+			return nil
+		}
+		if _, ok := ch.Claimed[r.Project][r.Key()]; !ok {
+			return nil
+		}
+		delete(ch.Claimed[r.Project], r.Key())
+		b, err := json.Marshal(cur)
+		if err != nil {
+			werr = err
+			return nil
+		}
+		werr = store.WriteAtomic(path, b, 0o644)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return werr
+}
+
+// Forget drops the cached file stat so the next Next re-reads deploys.jsonl
+// (used after Release).
+func (p *Poller) Forget() { p.polled = false; p.size = 0; p.mod = time.Time{} }
+
 func loadCursor(path string) cursor {
 	empty := cursor{SchemaVersion: cursorSchemaVersion, Channels: map[string]*channelCursor{}}
 	data, err := os.ReadFile(path)

@@ -165,3 +165,29 @@ func TestParseSkipsMalformed(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// A banner that failed to send must not burn the claim: Release returns the
+// receipt to the channel so the next poll alerts again.
+func TestReleaseLetsAFailedSendRetry(t *testing.T) {
+	d := home(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	p := &Poller{Channel: ChannelDesktop}
+	p.Next(now)
+	bad := rcpt("api", 0, now.Add(time.Second), false)
+	line, _ := json.Marshal(bad)
+	os.WriteFile(filepath.Join(d, "deploys.jsonl"), append(line, '\n'), 0o644)
+	got := p.Next(now.Add(2 * time.Second))
+	if len(got) != 1 {
+		t.Fatalf("claim: %v", got)
+	}
+	if err := Release(ChannelDesktop, got[0]); err != nil {
+		t.Fatal(err)
+	}
+	p.Forget() // re-read next tick even though the file is unchanged
+	if again := p.Next(now.Add(3 * time.Second)); len(again) != 1 {
+		t.Fatalf("a released receipt must alert again: %v", again)
+	}
+	if more := p.Next(now.Add(4 * time.Second)); len(more) != 0 {
+		t.Fatalf("and then only once: %v", more)
+	}
+}

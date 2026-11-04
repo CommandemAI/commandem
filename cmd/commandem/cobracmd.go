@@ -280,6 +280,7 @@ func subcommands() []*cobra.Command {
 				fs.String("listen", "", "Host:port to serve over TCP (loopback bind only). Empty = stdout.")
 				fs.Bool("monitor", false, "Add typed Monitor snapshots and deltas at a bounded cadence.")
 				fs.Bool("include-workbenches", false, "Include agent-workbench lanes (commandem workbench new) in every snapshot; hidden by default.")
+				fs.Bool("deploy-alerts", false, "Emit deploy_failed events and take the desktop deploy-alert claim. The app passes it; a plain stream must not.")
 			}, cmdStream),
 		leafCobra("ui", "Interactive terminal UI (SSH-friendly); live status + dispatch.",
 			func(fs *pflag.FlagSet) {

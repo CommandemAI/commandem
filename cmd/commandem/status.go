@@ -984,6 +984,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	listen, _ := cmd.Flags().GetString("listen")
 	includeMonitor, _ := cmd.Flags().GetBool("monitor")
 	includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
+	deployAlerts, _ := cmd.Flags().GetBool("deploy-alerts")
 
 	interval, err := time.ParseDuration(intervalStr)
 	if err != nil {
@@ -1056,7 +1057,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	startBinaryWatch(ctx, cancel, "stream", "COMMANDEM_STREAM_NO_BINARY_WATCH", "COMMANDEM_STREAM_BINARY_WATCH_INTERVAL", nil)
 
 	if listen == "" {
-		_ = streamConnOptionsFull(ctx, os.Stdout, interval, includeMonitor, includeWorkbenches)
+		_ = streamConnOptionsAlerts(ctx, os.Stdout, interval, includeMonitor, includeWorkbenches, deployAlerts)
 		return 0
 	}
 
@@ -1094,7 +1095,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 			// and block the write forever -- pinning this goroutine, its
 			// watcher, and the fd until restart. A write timeout instead
 			// ends streamConn, firing the defers (c.Close + watcher.Close).
-			_ = streamConnOptionsFull(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval, includeMonitor, includeWorkbenches)
+			_ = streamConnOptionsAlerts(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval, includeMonitor, includeWorkbenches, deployAlerts)
 		}(conn)
 	}
 }
@@ -1139,6 +1140,14 @@ func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration,
 // streamConnOptions so the pre-existing stale-first-paint tests
 // (stream_stale_test.go) keep compiling against the signature they pin.
 func streamConnOptionsFull(ctx context.Context, w io.Writer, interval time.Duration, includeMonitor, includeWorkbenches bool) error {
+	return streamConnOptionsAlerts(ctx, w, interval, includeMonitor, includeWorkbenches, false)
+}
+
+// streamConnOptionsAlerts is streamConnOptionsFull plus deployAlerts: only the
+// app's connection (`--deploy-alerts`) takes the persisted desktop claim on
+// failed-deploy receipts. A plain stream (`stream | jq`) must not, or it would
+// steal the alert the app is there to show.
+func streamConnOptionsAlerts(ctx context.Context, w io.Writer, interval time.Duration, includeMonitor, includeWorkbenches, deployAlerts bool) error {
 	opts := snapshot.Options{IncludeWorkbenches: includeWorkbenches}
 	enc := stream.NewEncoder(w)
 	enc.Hello()
@@ -1199,8 +1208,10 @@ func streamConnOptionsFull(ctx context.Context, w io.Writer, interval time.Durat
 	}
 	st.attention = attentionSet(snap.Projects, state, now)
 	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
-	st.deploys = &deployalert.Poller{Channel: deployalert.ChannelDesktop}
-	emitDeployFailures(enc, st.deploys) // creates the cursor, or catches up a failure from while we were down
+	if deployAlerts {
+		st.deploys = &deployalert.Poller{Channel: deployalert.ChannelDesktop}
+		emitDeployFailures(enc, st.deploys) // creates the cursor, or catches up a failure from while we were down
+	}
 	if includeMonitor {
 		monitorSnapshot := gatherObserve(ctx, time.Now(), defaultObserveCollectors(50))
 		enc.MonitorSnapshot(monitorSnapshot.Generation, monitorSnapshot)
