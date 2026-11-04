@@ -13,7 +13,7 @@ var (
 	})
 	notificationSourceSet = stringSet([]string{
 		"update", "approval", "plan", "fleet", "attention", "killed", "review",
-		"run", "message", "blocked", "system", "directive_sync",
+		"run", "message", "blocked", "system", "directive_sync", "deploy_failed",
 		"auth", "claude-version", "cli-health", "screenshot",
 	})
 	notificationSurfaceSet = stringSet([]string{
@@ -48,6 +48,7 @@ func RecordGoNotification(journal Journal, source, surface string, sendErr error
 		ID: NewID(), Family: "notification", Stage: "requested",
 		NotificationID: id, Source: source, Surface: surface, Attempt: 1,
 		Producer: "go_cli", Redaction: "content-free",
+		Interruption: "alert", // osascript / notify-send always show a banner
 	}
 	_, _ = journal.Append(requested, false)
 	stage, outcome := "submitted", "attempted"
@@ -58,6 +59,7 @@ func RecordGoNotification(journal Journal, source, surface string, sendErr error
 		ID: NewID(), Family: "notification", Stage: stage, Outcome: outcome,
 		NotificationID: id, Source: source, Surface: surface, Attempt: 1,
 		Producer: "go_cli", Redaction: "content-free",
+		Interruption: "alert",
 	}
 	_, _ = journal.Append(terminal, false)
 }

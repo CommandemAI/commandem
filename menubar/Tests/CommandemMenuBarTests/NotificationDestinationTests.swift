@@ -83,6 +83,24 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(model.pendingWindowCommand, "inbox")
     }
 
+    // The delivery level is taken once at post time and carried in userInfo, so
+    // a Settings change between stages cannot make one notification's rows
+    // disagree. Approval defaults to "alert" now; the stored "passive" must win.
+    func testClickRecordsTheLevelCarriedFromPostTime() throws {
+        let info = NotificationManager.content(
+            title: "t", body: "b", kind: .approval, passive: true,
+            interruption: "passive").userInfo
+        XCTAssertEqual(info["commandem_interruption"] as? String, "passive")
+        var rows: [InteractionEventRecord] = []
+        let effects = NotificationManager.ResponseEffects(
+            privacyMode: { _ in .standard }, record: { rows.append($0) },
+            openApproval: { _, _ in }, openRoute: { _ in }, activate: {})
+        NotificationManager.handleResponse(
+            identifier: "x", actionIdentifier: UNNotificationDefaultActionIdentifier,
+            info: info, effects: effects, completion: {})
+        XCTAssertEqual(try XCTUnwrap(rows.first).interruption, "passive")
+    }
+
     func testStaleProjectIsNotNavigatedAndSaysSo() {
         let model = CommandemModel()
         NotificationRouteApplier.apply(.project("gone-project"), model: model)
@@ -94,6 +112,8 @@ final class NotificationDestinationTests: XCTestCase {
     func testSettingsCopyNamesFailedDeploysAndAuthorizationState() {
         XCTAssertTrue(NotificationSettingsCopy.alertTypes.contains("failed deploys"))
         XCTAssertTrue(NotificationSettingsCopy.alertTypes.contains("applies to the next notification"))
+        XCTAssertTrue(NotificationSettingsCopy.alertTypes.contains("next launch"),
+                      "a CLI change must not be promised immediate in the app")
         XCTAssertNil(NotificationSettingsCopy.authorizationNote(authorized: true))
         XCTAssertNotNil(NotificationSettingsCopy.authorizationNote(authorized: false))
     }
