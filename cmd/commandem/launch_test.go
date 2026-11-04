@@ -584,3 +584,16 @@ func TestLaunchBlocksACapWithAFailoverToAnUntrackedAgent(t *testing.T) {
 		t.Fatalf("budget note: %s", launchLimit(l, "budget").Note)
 	}
 }
+
+// Real gated run 1793833529: cost_usd 0.08 was the last stretch, cumulative_usd
+// 0.20 the run's total. Launch history must show the total, once per run.
+func TestLaunchHistoryUsesCumulativeCostOncePerRun(t *testing.T) {
+	facts := launchReceiptFacts([]agents.Receipt{
+		{RunID: "a", Project: "P", CostUSD: 0.08, CumulativeUSD: 0.20, Reason: "done"},
+		{RunID: "a", Project: "P", CostUSD: 0.05, CumulativeUSD: 0.25, Reason: "done"},
+		{RunID: "b", Project: "P", CostUSD: 0.10, Reason: "sentinel"},
+	})
+	if len(facts) != 2 || facts[0].CostUSD != 0.25 || facts[1].CostUSD != 0.10 {
+		t.Fatalf("facts = %+v, want [0.25 (run a total, once), 0.10]", facts)
+	}
+}
