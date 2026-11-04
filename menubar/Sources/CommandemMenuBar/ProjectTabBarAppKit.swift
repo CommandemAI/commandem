@@ -605,12 +605,14 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     static func title(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab,
                       roadmapSub: RoadmapTab, newsUnread: Int) -> String {
         let name: String
+        var isNews = false
         if group.isActive(activeTab) && group.tabs.count > 1 {
             name = activeTab == .roadmap ? roadmapSub.label : activeTab.displayName
+            isNews = activeTab == .roadmap && roadmapSub == .news
         } else {
             name = group.title
         }
-        return ProjectNewsBadge.label(name, count: newsUnread)
+        return ProjectNewsBadge.chipLabel(name, count: newsUnread, isNews: isNews)
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,

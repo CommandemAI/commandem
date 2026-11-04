@@ -275,14 +275,19 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(ProjectNewsBadge.label("News", count: 3), "News 3")
         XCTAssertEqual(ProjectNewsBadge.label("News", count: 0), "News")
         let project = ProjectTabBar.groups[1]
-        // Chip: another group selected -> "Project 4"; Roadmap selected -> the sub-tab's name.
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 4), "Project 4")
+        // Chip: another group selected -> "Project · 4 news"; Roadmap selected -> the sub-tab's name.
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 4), "Project \u{00B7} 4 news")
         XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 0), "Project")
         XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 0), "Campaigns")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 10),
+                       "Campaigns \u{00B7} 10 news", "a count beside Campaigns must not read as ten campaigns")
+        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .missions, newsUnread: 10),
+                       "Missions \u{00B7} 10 news")
+        XCTAssertEqual(ProjectGroupChipView.title(group: ProjectTabBar.groups[2], activeTab: .chat, roadmapSub: .missions, newsUnread: 0), "Code")
         XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .news, newsUnread: 2), "News 2")
         XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Overview")
         XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .graph, roadmapSub: .missions, newsUnread: 1),
-                       ProductWorkspace.matrix.title + " 1")
+                       ProductWorkspace.matrix.title + " \u{00B7} 1 news")
         XCTAssertEqual(ProjectGroupChipView.title(group: ProjectTabBar.groups[2], activeTab: .files, roadmapSub: .missions, newsUnread: 0),
                        "Files", "the bar passes the count only to the group holding Roadmap")
         // A REAL chip view reports the same text through accessibility.
