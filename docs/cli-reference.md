@@ -360,10 +360,11 @@ List recent screenshots, or --watch for new ones to analyze.
 | flag | meaning |
 |---|---|
 | `--analyze` | With --watch, auto-analyze each new screenshot (spends quota). |
+| `--folder` | List only the configured folder, once (works even when detection is off; never uses Spotlight). |
 | `--interval` | Poll cadence for --watch (floor 1s). |
 | `--json` | Emit machine-readable JSON. |
 | `--model` | Claude model for --analyze (default: claude's own). |
-| `--watch` | Watch the screenshot dir; notify on each new screenshot. |
+| `--watch` | Watch for new screenshots (folder and/or Spotlight); notify on each. |
 
 ### `commandem search [flags] <query>`
 
