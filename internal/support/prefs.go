@@ -343,7 +343,8 @@ type Preferences struct {
 	RecallScope string `json:"recall_scope,omitempty" toml:"recall_scope,omitempty"`
 
 	// ScreenshotSources selects which detectors `commandem screenshots`
-	// uses: "folder+spotlight" (default), "folder", or "spotlight". An
+	// uses: "folder+spotlight" (default), "folder", "spotlight", or "off"
+	// (watching disabled). An
 	// unknown value degrades to the default at read time. See
 	// docs/screenshot-detection.md.
 	ScreenshotSources string `json:"screenshot_sources,omitempty" toml:"screenshot_sources,omitempty"`
@@ -657,7 +658,7 @@ const ScreenshotSourcesDefault = "folder+spotlight"
 // unknown (hand-edited) value degrades to the default rather than failing.
 func ScreenshotSourcesOrDefault(raw string) string {
 	switch v := strings.ToLower(strings.TrimSpace(raw)); v {
-	case "folder", "spotlight", "folder+spotlight":
+	case "folder", "spotlight", "folder+spotlight", "off":
 		return v
 	}
 	return ScreenshotSourcesDefault
@@ -761,7 +762,7 @@ func validatePreferences(p Preferences) error {
 		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", \"project+general\", \"theater\", or \"theater:<name>\")", p.RecallScope)
 	}
 	if v := strings.ToLower(strings.TrimSpace(p.ScreenshotSources)); v != "" && ScreenshotSourcesOrDefault(v) != v {
-		return fmt.Errorf("invalid screenshot_sources %q (want \"folder+spotlight\", \"folder\", or \"spotlight\")", p.ScreenshotSources)
+		return fmt.Errorf("invalid screenshot_sources %q (want \"folder+spotlight\", \"folder\", \"spotlight\", or \"off\")", p.ScreenshotSources)
 	}
 	for _, t := range p.AttentionExcludeTags {
 		if strings.TrimSpace(t) == "" {

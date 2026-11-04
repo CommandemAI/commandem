@@ -56,9 +56,9 @@ has `source` (`folder`, `spotlight` or `folder+spotlight`), and a top-level
 
 ## Preferences
 
-`commandem prefs screenshot_sources folder+spotlight|folder|spotlight`
+`commandem prefs screenshot_sources folder+spotlight|folder|spotlight|off`
 (`settings.toml` key `screenshot_sources`, shown in `prefs --json`). Default
-`folder+spotlight`. An invalid hand-edited value degrades to the default. There
+`folder+spotlight`. `off` disables detection: `screenshots --watch` prints which preference to change and exits 0 without reading settings, spawning `mdfind` or posting a notification. A plain `screenshots` says detection is off and still lists the configured folder (a one-time list, not a watcher). Nothing starts the watcher automatically (no app code, launchd job or daemon runs it; `--analyze` exists only inside `--watch`), so `off` holds everywhere. An invalid hand-edited value degrades to the default. There
 is no extra-folders preference; Spotlight covers other folders. A native
 Settings row is a follow-up.
 
