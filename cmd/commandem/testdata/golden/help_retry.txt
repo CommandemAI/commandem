@@ -1,4 +1,4 @@
-Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.
+Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).
 
 Usage:
   commandem retry [flags]

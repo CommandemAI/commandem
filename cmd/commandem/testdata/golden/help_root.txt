@@ -127,7 +127,7 @@ Agent runtime:
   queue                  List queued/in-flight/finished runner runs.
   recall                 Search memory across every project (the cross-project moat).
   remember               Record a cross-project lesson from a project (decision/mistake/pattern/fix).
-  retry                  Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.
+  retry                  Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract. A per-run --max-budget-usd cap is kept but the retry starts with a fresh ledger (the failed run's spend is not carried over).
   review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
   roles                  Show or set role bindings and task preferences (manifest > theater > global > default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
