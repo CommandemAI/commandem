@@ -71,9 +71,16 @@ func Unavailable(reason string) Section { return Section{Status: StatusUnavailab
 // FrequentItem is one retrieved prior-prompt suggestion (internal/suggest's
 // Suggestion, trimmed to what the composer menu needs).
 type FrequentItem struct {
+	// ID is the stable pin id: "freq:" + hash of the normalized text.
+	ID     string  `json:"id,omitempty"`
 	Text   string  `json:"text"`
 	Reason string  `json:"reason,omitempty"`
 	Score  float64 `json:"score,omitempty"`
+	// Agent/Profile name the transcript source the prompt came from; used
+	// only for the bounded ranking boost, never as a filter.
+	Agent   string `json:"agent,omitempty"`
+	Profile string `json:"profile,omitempty"`
+	Pinned  bool   `json:"pinned,omitempty"`
 }
 
 // FrequentSection is the top ~6 of the user's own frequent/relevant past
@@ -85,6 +92,8 @@ type FrequentSection struct {
 
 // SavedItem is one user prompt template from the recipe library.
 type SavedItem struct {
+	ID          string `json:"id,omitempty"`
+	Pinned      bool   `json:"pinned,omitempty"`
 	Name        string `json:"name"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -128,6 +137,7 @@ type ScriptItem struct {
 	// Outward marks a script that is outward-facing (today: the manifest's
 	// deploy_command) -- `--run` refuses it without --yes.
 	Outward bool `json:"outward,omitempty"`
+	Pinned  bool `json:"pinned,omitempty"`
 }
 
 // ScriptsSection lists runnable scripts from the manifest commands,
@@ -163,7 +173,14 @@ type ContextSection struct {
 // array, so schema_version-style metadata can grow later without breaking a
 // consumer that decodes this shape).
 type Quick struct {
-	Project  string          `json:"project"`
+	Project string `json:"project"`
+	// Cache is "live" (computed now), "cached" (served by --cached) or
+	// "empty" (--cached with nothing usable on disk).
+	Cache    string          `json:"cache,omitempty"`
+	CachedAt string          `json:"cached_at,omitempty"`
+	Stale    bool            `json:"stale,omitempty"`
+	SourceMS *SourceMS       `json:"source_ms,omitempty"`
+	Pinned   *PinnedSection  `json:"pinned,omitempty"`
 	Frequent FrequentSection `json:"frequent"`
 	Saved    SavedSection    `json:"saved"`
 	Scripts  ScriptsSection  `json:"scripts"`

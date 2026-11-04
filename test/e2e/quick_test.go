@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestQuickJSONOnFreshProjectHasFourSections(t *testing.T) {
@@ -162,5 +163,147 @@ func TestQuickHelpListed(t *testing.T) {
 	}
 	if !strings.Contains(out, "--render") || !strings.Contains(out, "--run") || !strings.Contains(out, "--save") {
 		t.Errorf("quick --help missing documented flags: %s", out)
+	}
+}
+
+func quickDecode(t *testing.T, out string) map[string]any {
+	t.Helper()
+	var d struct {
+		Quick map[string]any `json:"quick"`
+	}
+	if err := json.Unmarshal([]byte(out), &d); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	return d.Quick
+}
+
+func TestQuickLiveWritesCacheThenCachedServesIt(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("quick-cache")
+
+	out, stderr, code := c.run("quick", "quick-cache", "--cached", "--json")
+	if code != 0 {
+		t.Fatalf("--cached (empty) exit %d: %s", code, stderr)
+	}
+	if q := quickDecode(t, out); q["cache"] != "empty" {
+		t.Fatalf("cache before any live run = %v", q["cache"])
+	}
+	if _, stderr, code := c.run("quick", "quick-cache", "--json"); code != 0 {
+		t.Fatalf("live exit %d: %s", code, stderr)
+	}
+	out, stderr, code = c.run("quick", "quick-cache", "--cached", "--json")
+	if code != 0 {
+		t.Fatalf("--cached exit %d: %s", code, stderr)
+	}
+	q := quickDecode(t, out)
+	if q["cache"] != "cached" || q["stale"] != true || q["cached_at"] == nil || q["source_ms"] == nil {
+		t.Fatalf("cached payload: %v", q)
+	}
+}
+
+func TestQuickCachedIgnoresUnreadableTranscriptDir(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("quick-nodisk")
+	if _, stderr, code := c.run("quick", "quick-nodisk", "--json"); code != 0 {
+		t.Fatalf("seed: %s", stderr)
+	}
+	claude := filepath.Join(c.home, ".claude")
+	if err := os.MkdirAll(filepath.Join(claude, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(claude, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(claude, 0o755) })
+	start := time.Now()
+	out, stderr, code := c.run("quick", "quick-nodisk", "--cached", "--json")
+	if code != 0 || time.Since(start) > 3*time.Second {
+		t.Fatalf("exit %d after %v: %s", code, time.Since(start), stderr)
+	}
+	if quickDecode(t, out)["cache"] != "cached" {
+		t.Fatal("expected a cache hit")
+	}
+}
+
+func TestQuickPinUnpinCLI(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("quick-pin")
+	out, stderr, code := c.run("quick", "quick-pin", "--pin", "saved:review-diff", "--json")
+	if code != 0 {
+		t.Fatalf("pin exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, `"pinned": "saved:review-diff"`) {
+		t.Fatalf("pin output: %s", out)
+	}
+	if _, _, code := c.run("quick", "quick-pin", "--pin", "saved:does-not-exist"); code == 0 {
+		t.Fatal("unknown id must fail")
+	}
+	out, _, _ = c.run("quick", "quick-pin", "--cached", "--json")
+	pinned, _ := quickDecode(t, out)["pinned"].(map[string]any)
+	items, _ := pinned["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("pinned items: %v", pinned)
+	}
+	if _, _, code := c.run("quick", "quick-pin", "--unpin", "saved:review-diff"); code != 0 {
+		t.Fatal("unpin failed")
+	}
+	out, _, _ = c.run("quick", "quick-pin", "--cached", "--json")
+	pinned, _ = quickDecode(t, out)["pinned"].(map[string]any)
+	if items, _ := pinned["items"].([]any); len(items) != 0 {
+		t.Fatalf("after unpin: %v", pinned)
+	}
+}
+
+func TestQuickPinRefusedInAgentRunAndPlugin(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("quick-gate")
+	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+		if _, _, code := c.runEnv([]string{env}, "quick", "quick-gate", "--pin", "saved:review-diff"); code == 0 {
+			t.Errorf("--pin must be refused under %s", env)
+		}
+		if _, _, code := c.runEnv([]string{env}, "quick", "quick-gate", "--cached", "--json"); code != 0 {
+			t.Errorf("--cached must stay allowed under %s", env)
+		}
+	}
+}
+
+func TestQuickAgentProfileFlagsAccepted(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("quick-agent")
+	out, stderr, code := c.run("quick", "quick-agent", "--agent", "codex", "--profile", "work", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if quickDecode(t, out)["cache"] != "live" {
+		t.Fatal("expected live")
+	}
+	out, _, _ = c.run("quick", "quick-agent", "--cached", "--json")
+	if quickDecode(t, out)["cache"] != "empty" {
+		t.Fatal("codex/work cache must not satisfy the default key")
+	}
+	out, _, _ = c.run("quick", "quick-agent", "--cached", "--agent", "codex", "--profile", "work", "--json")
+	if quickDecode(t, out)["cache"] != "cached" {
+		t.Fatal("codex/work key should hit")
+	}
+}
+
+func TestQuickJSONReportsSourceMS(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("quick-ms")
+	out, _, code := c.run("quick", "quick-ms", "--json")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	ms, _ := quickDecode(t, out)["source_ms"].(map[string]any)
+	for _, k := range []string{"pinned", "frequent", "saved", "scripts", "context", "cache_read", "total"} {
+		if _, ok := ms[k]; !ok {
+			t.Errorf("source_ms missing %q: %v", k, ms)
+		}
 	}
 }

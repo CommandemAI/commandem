@@ -244,7 +244,7 @@ func agentSelfGate(args []string) (bool, int) {
 	// plugin), the same execution class exec/release-apply guard; the bare
 	// listing (frequent/saved/scripts/context) and --render/--save (which
 	// only read or write a prompt template, never run anything) stay allowed.
-	quickRunEffect := verb == "quick" && argsHaveFlag(args, "run")
+	quickRunEffect := verb == "quick" && (argsHaveFlag(args, "run") || argsHaveFlag(args, "pin") || argsHaveFlag(args, "unpin"))
 	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
@@ -318,6 +318,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if pluginExecuteGatedVerbs[verb] && argsHaveFlag(args, "execute") {
 		fmt.Fprintf(os.Stderr, "commandem: `%s --execute` is refused for a plugin-invoked commandem -- a plugin may PREVIEW a fan-out but not DISPATCH it. Drop --execute (dry-run is allowed) or run it yourself.\n", verb)
+		return true, 1
+	}
+	if verb == "quick" && (argsHaveFlag(args, "pin") || argsHaveFlag(args, "unpin")) {
+		fmt.Fprintln(os.Stderr, "commandem: `quick --pin/--unpin` is refused for a plugin-invoked commandem -- pins are the owner's. Run it yourself.")
 		return true, 1
 	}
 	if verb == "quick" && argsHaveFlag(args, "run") {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,12 +13,21 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/polarisignore"
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/quick"
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/suggest"
+	"github.com/Scarcrux/commandem/internal/support"
 )
+
+// quickGatherInventory is the transcript reader behind the Frequent section.
+// A var so tests can prove `--cached` never reaches it.
+var quickGatherInventory = gatherConversationInventory
+
+func quickCacheDir() string { return filepath.Join(support.Dir(), "quick_cache") }
+func quickPinsPath() string { return filepath.Join(support.Dir(), "quick_pins.json") }
 
 // cmdQuick is the composer's QUICK ACTIONS data source (owner request
 // 2026-10-29: "the actions menu seems like a dud so far ... frequent and
@@ -34,6 +44,11 @@ func cmdQuick(cmd *cobra.Command, args []string) int {
 	saveName, _ := cmd.Flags().GetString("save")
 	yes, _ := cmd.Flags().GetBool("yes")
 	timeout, _ := cmd.Flags().GetDuration("timeout")
+	cached, _ := cmd.Flags().GetBool("cached")
+	agent, _ := cmd.Flags().GetString("agent")
+	profile, _ := cmd.Flags().GetString("profile")
+	pinID, _ := cmd.Flags().GetString("pin")
+	unpinID, _ := cmd.Flags().GetString("unpin")
 
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem quick <project>` needs a project.")
@@ -42,13 +57,16 @@ func cmdQuick(cmd *cobra.Command, args []string) int {
 	pattern := args[0]
 
 	actions := 0
-	for _, a := range []string{renderName, runID, saveName} {
+	for _, a := range []string{renderName, runID, saveName, pinID, unpinID} {
 		if a != "" {
 			actions++
 		}
 	}
+	if cached {
+		actions++
+	}
 	if actions > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: use only one of --render, --run, or --save at a time.")
+		fmt.Fprintln(os.Stderr, "commandem: use only one of --cached, --render, --run, --save, --pin, or --unpin at a time.")
 		return 2
 	}
 
@@ -64,6 +82,10 @@ func cmdQuick(cmd *cobra.Command, args []string) int {
 	}
 
 	switch {
+	case pinID != "":
+		return quickPin(cfg, pinID, false, jsonOut)
+	case unpinID != "":
+		return quickPin(cfg, unpinID, true, jsonOut)
 	case saveName != "":
 		return quickSave(cfg, saveName, jsonOut)
 	case renderName != "":
@@ -71,7 +93,7 @@ func cmdQuick(cmd *cobra.Command, args []string) int {
 	case runID != "":
 		return quickRun(cfg, runID, yes, timeout, jsonOut)
 	default:
-		return quickList(cfg, jsonOut)
+		return quickList(cfg, jsonOut, cached, agent, strings.TrimSpace(profile))
 	}
 }
 
@@ -84,15 +106,104 @@ const (
 	quickContextPreviewCap = 4096
 )
 
-// quickList assembles the full four-section payload.
-func quickList(cfg *registry.ProjectConfig, jsonOut bool) int {
-	q := quick.Quick{
-		Project:  cfg.Name,
-		Frequent: quickBuildFrequent(cfg, quickFrequentLimit),
-		Saved:    quickBuildSaved(),
-		Scripts:  quickBuildScripts(cfg, listPlugins()),
-		Context:  quickBuildContext(cfg),
+// quickSensitive reports whether the project's [privacy] classification
+// forbids persisting prompt text outside the transcripts (confidential or
+// restricted -- the same pair registry.MemorySharedOrDefault treats as
+// privacy-sensitive). Returns the classification name for the disclosure.
+func quickSensitive(cfg *registry.ProjectConfig) (string, bool) {
+	switch c := cfg.Privacy.EffectiveClassification(); c {
+	case privacydata.ClassificationConfidential, privacydata.ClassificationRestricted:
+		return string(c), true
 	}
+	return "", false
+}
+
+func quickMS(since time.Time) int64 { return time.Since(since).Milliseconds() }
+
+// quickList assembles the payload. cached=true serves the per-key cache file
+// and NEVER reads transcripts, runs git or writes anything; otherwise every
+// section is computed live and the cache is refreshed (best effort).
+func quickList(cfg *registry.ProjectConfig, jsonOut, cached bool, agent, profile string) int {
+	begin := time.Now()
+	ms := &quick.SourceMS{}
+	cachePath := quick.CachePath(quickCacheDir(), cfg.Name, agent, profile)
+
+	var q quick.Quick
+	if cached {
+		t0 := time.Now()
+		cf, _ := quick.ReadCache(cachePath)
+		ms.CacheRead = quickMS(t0)
+		if cf != nil {
+			q = cf.Quick
+			q.Project = cfg.Name
+			q.Cache = "cached"
+			q.CachedAt = cf.CachedAt.UTC().Format(time.RFC3339)
+			q.Stale = true
+		} else {
+			const why = "no cache yet; run without --cached"
+			q = quick.Quick{
+				Project:  cfg.Name,
+				Cache:    "empty",
+				Frequent: quick.FrequentSection{Section: quick.Unavailable(why), Items: []quick.FrequentItem{}},
+				Saved:    quick.SavedSection{Section: quick.Unavailable(why), Items: []quick.SavedItem{}},
+				Scripts:  quick.ScriptsSection{Section: quick.Unavailable(why), Items: []quick.ScriptItem{}},
+				Context:  quick.ContextSection{Section: quick.Unavailable(why), Items: []quick.ContextItem{}},
+			}
+		}
+	} else {
+		q = quick.Quick{Project: cfg.Name, Cache: "live"}
+		t := time.Now()
+		q.Frequent = quickBuildFrequent(cfg, quickFrequentLimit, agent, profile)
+		ms.Frequent = quickMS(t)
+		t = time.Now()
+		q.Saved = quickBuildSaved()
+		ms.Saved = quickMS(t)
+		t = time.Now()
+		q.Scripts = quickBuildScripts(cfg, listPlugins())
+		ms.Scripts = quickMS(t)
+		t = time.Now()
+		q.Context = quickBuildContext(cfg)
+		ms.Context = quickMS(t)
+
+		// Refresh the cache. Content is what quick already returns (redacted);
+		// a sensitive project's prompt text is withheld from the file.
+		toCache := q
+		if class, sensitive := quickSensitive(cfg); sensitive {
+			toCache = quick.WithholdFrequent(q, class)
+		}
+		if q.Frequent.Status != quick.StatusUnavailable || toCache.Frequent.Status == quick.StatusUnavailable {
+			_ = quick.WriteCache(cachePath, toCache, time.Now())
+		}
+	}
+
+	// Pins resolve live in both modes (pin file + cheap recipe/manifest reads;
+	// no transcripts), so they show even with an empty cache.
+	t := time.Now()
+	pins, _ := quick.ListPins(quickPinsPath(), cfg.Name)
+	var savedAll quick.SavedSection
+	var scriptsAll quick.ScriptsSection
+	needSaved, needScripts := false, false
+	for _, p := range pins {
+		needSaved = needSaved || p.Section == "saved"
+		needScripts = needScripts || p.Section == "scripts"
+	}
+	if needSaved {
+		savedAll = quickBuildSavedAll()
+	}
+	if needScripts {
+		scriptsAll = quickBuildScripts(cfg, listPlugins())
+	}
+	pinned := quick.ResolvePins(pins, savedAll, scriptsAll)
+	ids := map[string]bool{}
+	for _, p := range pins {
+		ids[p.ID] = true
+	}
+	quick.MarkPinned(ids, &q.Frequent, &q.Saved, &q.Scripts)
+	ms.Pinned = quickMS(t)
+	q.Pinned = &pinned
+	ms.Total = quickMS(begin)
+	q.SourceMS = ms
+
 	if jsonOut {
 		return emitJSON(map[string]any{"quick": q})
 	}
@@ -102,6 +213,16 @@ func quickList(cfg *registry.ProjectConfig, jsonOut bool) int {
 
 func printQuickHuman(q quick.Quick) {
 	fmt.Printf("%s - quick actions:\n", q.Project)
+	if q.Pinned != nil && len(q.Pinned.Items) > 0 {
+		fmt.Printf("  Pinned (%d):\n", len(q.Pinned.Items))
+		for _, it := range q.Pinned.Items {
+			mark := ""
+			if !it.Available {
+				mark = " [unavailable: " + it.Reason + "]"
+			}
+			fmt.Printf("    - %s%s\n", it.Title, mark)
+		}
+	}
 	printQuickSection("Frequent", q.Frequent.Status, q.Frequent.Reason, len(q.Frequent.Items), func() {
 		for _, it := range q.Frequent.Items {
 			fmt.Printf("    - %s\n", it.Text)
@@ -140,27 +261,43 @@ func printQuickSection(label string, status quick.Status, reason string, n int, 
 // past messages for this project -- internal/suggest's retrieval ranking
 // over harvested prior prompts. Free: no --generate, no model call, no
 // embedding (so the composer's lazy-load has no network/subprocess cost).
-func quickBuildFrequent(cfg *registry.ProjectConfig, limit int) quick.FrequentSection {
+func quickBuildFrequent(cfg *registry.ProjectConfig, limit int, agent, profile string) quick.FrequentSection {
 	ignorePatterns, err := polarisignore.Load(cfg.WorkingDir)
 	if err != nil {
 		return quick.FrequentSection{Section: quick.Unavailable(err.Error()), Items: []quick.FrequentItem{}}
 	}
-	inventory := gatherConversationInventory(cfg.WorkingDir, 40, 200)
+	inventory := quickGatherInventory(cfg.WorkingDir, 40, 200)
 	if len(inventory) == 0 {
 		return quick.FrequentSection{Section: quick.Empty("no tracked chat sessions yet"), Items: []quick.FrequentItem{}}
 	}
-	prompts := suggest.HarvestPrompts(inventory, ignorePatterns)
+	harvested := suggest.HarvestPrompts(inventory, ignorePatterns)
+	prompts := harvested[:0:0]
+	for _, p := range harvested {
+		if !quick.IsNoise(p.Text) {
+			prompts = append(prompts, p)
+		}
+	}
 	if len(prompts) == 0 {
 		return quick.FrequentSection{Section: quick.Empty("no reusable prior prompts yet"), Items: []quick.FrequentItem{}}
 	}
-	sugs := suggest.Retrieve(prompts, "", limit, nil, loadAcceptFeedback())
+	// With an agent/profile preference, rank a wider pool so a boosted item
+	// just outside the top N can rise into it.
+	pool := limit
+	if agent != "" || profile != "" {
+		pool = limit * 4
+	}
+	sugs := suggest.Retrieve(prompts, "", pool, nil, loadAcceptFeedback())
 	if len(sugs) == 0 {
 		return quick.FrequentSection{Section: quick.Empty("no reusable prior prompts yet"), Items: []quick.FrequentItem{}}
 	}
 	items := make([]quick.FrequentItem, 0, len(sugs))
 	for _, s := range sugs {
-		items = append(items, quick.FrequentItem{Text: s.Text, Reason: s.Reason, Score: s.Score})
+		items = append(items, quick.FrequentItem{
+			ID: quick.FrequentID(s.Text), Text: s.Text, Reason: s.Reason, Score: s.Score,
+			Agent: s.Provider, Profile: s.Profile,
+		})
 	}
+	items = quick.BoostFrequent(items, agent, profile, limit)
 	return quick.FrequentSection{Section: quick.OK(), Items: items}
 }
 
@@ -170,6 +307,14 @@ func quickBuildFrequent(cfg *registry.ProjectConfig, limit int) quick.FrequentSe
 // excluded -- those scaffold a NEW project, not a chat message for an
 // existing one.
 func quickBuildSaved() quick.SavedSection {
+	return quickBuildSavedLimited(quickSavedLimit, quickSavedBuiltinCap)
+}
+
+// quickBuildSavedAll is the uncapped list, used only to decide whether a
+// pinned saved template still exists.
+func quickBuildSavedAll() quick.SavedSection { return quickBuildSavedLimited(1<<30, 1<<30) }
+
+func quickBuildSavedLimited(savedLimit, builtinCap int) quick.SavedSection {
 	recipes, err := recipe.Load()
 	if err != nil {
 		return quick.SavedSection{Section: quick.Unavailable(err.Error()), Items: []quick.SavedItem{}}
@@ -187,14 +332,14 @@ func quickBuildSaved() quick.SavedSection {
 	}
 	var items []quick.SavedItem
 	for _, r := range user {
-		if len(items) >= quickSavedLimit {
+		if len(items) >= savedLimit {
 			break
 		}
 		items = append(items, quickSavedItem(r))
 	}
 	bcount := 0
 	for _, r := range builtin {
-		if len(items) >= quickSavedLimit || bcount >= quickSavedBuiltinCap {
+		if len(items) >= savedLimit || bcount >= builtinCap {
 			break
 		}
 		items = append(items, quickSavedItem(r))
@@ -208,7 +353,7 @@ func quickBuildSaved() quick.SavedSection {
 
 func quickSavedItem(r recipe.Recipe) quick.SavedItem {
 	return quick.SavedItem{
-		Name: r.Name, Title: r.Title, Description: r.Description,
+		ID: quick.SavedID(r.Name), Name: r.Name, Title: r.Title, Description: r.Description,
 		Builtin: r.Builtin, NeedsInput: quick.NeedsInput(r.Template),
 	}
 }
@@ -448,5 +593,97 @@ func quickSave(cfg *registry.ProjectConfig, name string, jsonOut bool) int {
 		return emitJSON(map[string]any{"project": cfg.Name, "saved": name})
 	}
 	fmt.Printf("commandem: saved quick message %q. `commandem quick %s --render %s` to use it.\n", name, cfg.Name, name)
+	return 0
+}
+
+// quickPin pins or unpins one item. Pin writes are refused for an unattended
+// agent run and for a plugin-invoked commandem (also at the dispatch gates;
+// repeated here so the verb is safe on its own). Frequent items need their
+// text stored, so they are refused for projects whose classification forbids
+// persisting prompts.
+func quickPin(cfg *registry.ProjectConfig, id string, unpin, jsonOut bool) int {
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+		fmt.Fprintln(os.Stderr, "commandem: quick --pin/--unpin is refused inside an unattended agent run or a plugin. Run it yourself.")
+		return 1
+	}
+	path := quickPinsPath()
+	if unpin {
+		removed, err := quick.RemovePin(path, cfg.Name, id)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"project": cfg.Name, "unpinned": id, "removed": removed})
+		}
+		if removed {
+			fmt.Printf("commandem: unpinned %s.\n", id)
+		} else {
+			fmt.Printf("commandem: %s was not pinned.\n", id)
+		}
+		return 0
+	}
+
+	var pin quick.Pin
+	switch {
+	case strings.HasPrefix(id, "freq:"):
+		if class, sensitive := quickSensitive(cfg); sensitive {
+			fmt.Fprintf(os.Stderr, "commandem: not pinning a Frequent prompt: project classification is %s, so prompt text is not persisted. Pin a saved template or script instead.\n", class)
+			return 1
+		}
+		text := ""
+		if cf, _ := quick.ReadCache(quick.CachePath(quickCacheDir(), cfg.Name, "", "")); cf != nil {
+			for _, it := range cf.Quick.Frequent.Items {
+				if it.ID == id {
+					text = it.Text
+				}
+			}
+		}
+		if text == "" {
+			for _, it := range quickBuildFrequent(cfg, 30, "", "").Items {
+				if it.ID == id {
+					text = it.Text
+				}
+			}
+		}
+		if text == "" {
+			fmt.Fprintf(os.Stderr, "commandem: no Frequent item %s for %s (see `commandem quick %s --json`).\n", id, cfg.Name, cfg.Name)
+			return 1
+		}
+		pin = quick.Pin{ID: id, Section: "frequent", Title: text, Text: text}
+	case strings.HasPrefix(id, "saved:"):
+		found := false
+		for _, it := range quickBuildSavedAll().Items {
+			if it.ID == id {
+				pin = quick.Pin{ID: id, Section: "saved", Title: it.Name}
+				found = true
+			}
+		}
+		if !found {
+			fmt.Fprintf(os.Stderr, "commandem: no saved template %q for %s.\n", strings.TrimPrefix(id, "saved:"), cfg.Name)
+			return 1
+		}
+	default:
+		found := false
+		for _, it := range quickBuildScripts(cfg, listPlugins()).Items {
+			if it.ID == id {
+				pin = quick.Pin{ID: id, Section: "scripts", Title: it.Name}
+				found = true
+			}
+		}
+		if !found {
+			fmt.Fprintf(os.Stderr, "commandem: nothing to pin with id %q for %s (see `commandem quick %s --json` for ids).\n", id, cfg.Name, cfg.Name)
+			return 1
+		}
+	}
+	pin.PinnedAt = time.Now().UTC()
+	if err := quick.AddPin(path, cfg.Name, pin); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"project": cfg.Name, "pinned": id, "section": pin.Section})
+	}
+	fmt.Printf("commandem: pinned %s.\n", id)
 	return 0
 }
