@@ -542,7 +542,8 @@ final class CommandemStream {
         // because the stream protocol carries the attention event
         // without the reason text.
         let reason = attentionReason(for: project)
-        notifyAttention(project: project, reason: reason)
+        notifyAttention(project: project, reason: reason,
+                        kind: attentionNotifKind(projects: model.projects, project: project))
     }
 
     private func attentionReason(for project: String) -> String {
@@ -687,7 +688,16 @@ func approvalNotificationCopy(_ item: ApprovalItem) -> (title: String, body: Str
 /// reason is a contextual phrase the caller derives from snapshot state
 /// ("finished", "check failing", "needs attention"); it goes verbatim
 /// after the project name in the body text.
-private func notifyAttention(project: String, reason: String) {
+func attentionNotifKind(projects: [CommandemProject], project: String) -> NotifKind {
+    // Go's SuggestAction says "approve" only when its reason chain reached an
+    // agent plan awaiting approval (pending tool approvals report "open" and
+    // have their own `approvals` event). A plan is an approval, so it keeps
+    // the plan kind and interrupts under interrupts=approvals; every other
+    // attention entry stays the quiet attention kind.
+    projects.first(where: { $0.name == project })?.action?.kind == "approve" ? .plan : .attention
+}
+
+private func notifyAttention(project: String, reason: String, kind: NotifKind) {
     // Posted through NotificationManager so a CLICK activates Commandem, not
     // Script Editor (the old osascript-attribution bug). It falls back to
     // osascript when there's no usable app bundle / authorization.
@@ -696,10 +706,11 @@ private func notifyAttention(project: String, reason: String) {
     // the proactive layer telling you what needs you, so it speaks AS the named
     // agent. The body stays the factual reason. AgentIdentityPrefs.name is read
     // at post time, so a rename in Settings flows here immediately.
-    NotificationManager.shared.post(kind: .attention,
+    NotificationManager.shared.post(kind: kind,
                                     title: AgentIdentityPrefs.name,
                                     body: project + " " + reason,
-                                    destination: NotificationDestination.project,
+                                    destination: kind == .plan ? NotificationDestination.inbox
+                                                               : NotificationDestination.project,
                                     project: project)
 }
 

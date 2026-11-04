@@ -116,8 +116,25 @@ func newID() string {
 	return "ob-" + hex.EncodeToString(b[:])
 }
 
-// New builds a note for kind, stamping id, time and the policy level.
+// Size bounds, in runes. A banner shows far less; an unbounded string from a
+// caller must not bloat the file or the app's notification.
+const (
+	MaxTitleRunes = 120
+	MaxBodyRunes  = 500
+)
+
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
+
+// New builds a note for kind, stamping id, time and the policy level. Title
+// and body are clipped to MaxTitleRunes and MaxBodyRunes.
 func New(kind, title, body, destination, project string, now time.Time) Note {
+	title, body = clip(title, MaxTitleRunes), clip(body, MaxBodyRunes)
 	return Note{
 		V: SchemaVersion, Type: "note", ID: newID(),
 		TS:   now.UTC().Format(time.RFC3339Nano),
@@ -190,7 +207,9 @@ func read(path string) []Note {
 	var out []Note
 	for _, l := range store.SplitLines(data) {
 		var n Note
-		if json.Unmarshal(l, &n) != nil || n.ID == "" {
+		// A line from a newer schema (or with none) is skipped, never
+		// misread through fields whose meaning may have changed.
+		if json.Unmarshal(l, &n) != nil || n.ID == "" || n.V != SchemaVersion {
 			continue
 		}
 		out = append(out, n)

@@ -52,10 +52,21 @@ struct OutboxPost: Equatable {
 enum NotificationOutbox {
     static let fileName = "notification_outbox.jsonl"
     static let presenceFileName = ".app-running.lock"
+    /// A quiet note older than this is not worth its own banner on relaunch.
     static let staleAfter: TimeInterval = 15 * 60
+    /// An alert-level note (sign-in expired, deployment cap) was one Go chose
+    /// not to osascript because it saw the app running. If the app exited
+    /// before reading it, it still matters, so it keeps its alert level for
+    /// much longer than a quiet note.
+    static let alertStaleAfter: TimeInterval = 24 * 3600
     static let dropAfter: TimeInterval = 7 * 24 * 3600
-    /// Notes handled per tick; the rest stay unclaimed for the next one.
-    static let batch = 50
+    /// Notes handled per tick. The file is capped at 1000 lines, so one tick
+    /// covers it and stale quiet notes collapse into one summary per kind.
+    static let batch = 1000
+    /// More fresh quiet notes of one kind than this in one tick collapse too.
+    static let freshIndividualPerKind = 5
+    static let maxTitle = 200
+    static let maxBody = 1000
 
     // MARK: Mapping and policy
 
@@ -80,7 +91,12 @@ enum NotificationOutbox {
                              defaults: any NotificationPreferenceStore = UserDefaults.standard)
         -> NativeNotificationPresentation? {
         let kind = notifKind(for: note.kind)
-        if defaults.string(forKey: NotificationPreferences.deliveryKey(kind)) == NotificationDelivery.off.rawValue {
+        // An explicit per-kind "Off" mutes quiet notes. It does not mute an
+        // alert-level note: sign-in expired and deployment cap share the Update
+        // kind with screenshot and CLI noise, and Go's own osascript path for
+        // them ignores Off, so muting Updates must not lose them.
+        if note.level != "alert",
+           defaults.string(forKey: NotificationPreferences.deliveryKey(kind)) == NotificationDelivery.off.rawValue {
             return nil
         }
         let quiet = NativeNotificationPresentation(playsSound: false, passive: true)
@@ -97,16 +113,67 @@ enum NotificationOutbox {
                      defaults: any NotificationPreferenceStore = UserDefaults.standard) -> OutboxPost? {
         let age = noteDate(note).map { now.timeIntervalSince($0) }
         if let age, age > dropAfter { return nil }
-        let stale = age.map { $0 > staleAfter } ?? true // unreadable time: never a banner
+        let stale = age.map { $0 > staleBound(for: note) } ?? true // unreadable time: never a banner
         guard let p = presentation(for: note, stale: stale, defaults: defaults) else { return nil }
-        let title = (note.title ?? "").isEmpty ? "Commandem" : note.title!
+        let title = (note.title ?? "").isEmpty ? "Commandem" : String(note.title!.prefix(maxTitle))
         return OutboxPost(
             identifier: "commandem-outbox:" + note.id, kind: notifKind(for: note.kind),
-            title: title, body: note.body ?? "",
+            title: title, body: String((note.body ?? "").prefix(maxBody)),
             destination: (note.destination ?? "").isEmpty ? nil : note.destination,
             reference: (note.reference ?? "").isEmpty ? nil : note.reference,
             project: (note.project ?? "").isEmpty ? nil : note.project,
             presentation: p)
+    }
+
+    static func staleBound(for note: OutboxNote) -> TimeInterval {
+        note.level == "alert" ? alertStaleAfter : staleAfter
+    }
+
+    /// Every post for one claimed batch. Stale quiet notes (and fresh quiet
+    /// ones beyond `freshIndividualPerKind` of a kind) collapse to ONE summary
+    /// per kind, so a relaunch after a long absence cannot flood Notification
+    /// Center; the newest of them stays reachable through the summary's
+    /// destination. Alert-level notes always stay individual.
+    static func posts(for notes: [OutboxNote], now: Date,
+                      defaults: any NotificationPreferenceStore = UserDefaults.standard) -> [OutboxPost] {
+        var individual: [OutboxPost] = []
+        var collapsed: [String: [OutboxNote]] = [:]
+        var freshQuiet: [String: [OutboxNote]] = [:]
+        for note in notes {
+            let age = noteDate(note).map { now.timeIntervalSince($0) }
+            if let age, age > dropAfter { continue }
+            let isStale = age.map { $0 > staleBound(for: note) } ?? true
+            if note.level == "alert" {
+                if let p = post(for: note, now: now, defaults: defaults) { individual.append(p) }
+            } else if isStale {
+                collapsed[note.kind ?? "", default: []].append(note)
+            } else {
+                freshQuiet[note.kind ?? "", default: []].append(note)
+            }
+        }
+        for (kind, group) in freshQuiet {
+            let over = max(0, group.count - freshIndividualPerKind)
+            collapsed[kind, default: []].append(contentsOf: group.prefix(over))
+            for note in group.dropFirst(over) {
+                if let p = post(for: note, now: now, defaults: defaults) { individual.append(p) }
+            }
+        }
+        for (_, group) in collapsed.sorted(by: { $0.key < $1.key }) {
+            guard let latest = group.last else { continue }
+            if group.count == 1 {
+                if let p = post(for: latest, now: now, defaults: defaults) { individual.append(p) }
+                continue
+            }
+            // Always quiet: that is the point of collapsing.
+            guard var p = post(for: latest, now: now.addingTimeInterval(staleAfter * 2), defaults: defaults) else { continue }
+            p = OutboxPost(identifier: "commandem-outbox:summary:" + latest.id, kind: p.kind,
+                           title: "\(group.count) older notes",
+                           body: "Latest: " + (p.title == "Commandem" ? p.body : p.title + (p.body.isEmpty ? "" : ": " + p.body)),
+                           destination: p.destination, reference: p.reference, project: p.project,
+                           presentation: p.presentation)
+            individual.append(p)
+        }
+        return individual
     }
 
     static func noteDate(_ note: OutboxNote) -> Date? {
@@ -125,7 +192,8 @@ enum NotificationOutbox {
         var notes: [OutboxNote] = []
         let dec = JSONDecoder()
         for line in data.split(separator: 0x0A, omittingEmptySubsequences: true) {
-            guard let n = try? dec.decode(OutboxNote.self, from: Data(line)), !n.id.isEmpty else { continue }
+            // A line from a newer schema (or none) is skipped, never misread.
+            guard let n = try? dec.decode(OutboxNote.self, from: Data(line)), !n.id.isEmpty, n.v == 1 else { continue }
             if n.type == "claim" { claimed.insert(n.id) } else if n.type == "note" { notes.append(n) }
         }
         return notes.filter { !claimed.contains($0.id) }
@@ -134,7 +202,8 @@ enum NotificationOutbox {
     /// Claims up to `batch` unclaimed notes under the shared flock and returns
     /// the ones this caller won. Returns [] if the lock cannot be taken (never
     /// risk a double delivery to make progress).
-    static func claimPending(file: URL, now: Date) -> [OutboxNote] {
+    static func claimPending(file: URL, now: Date,
+                             accept: (OutboxNote) -> Bool = { _ in true }) -> [OutboxNote] {
         let lockFD = open(file.path + ".lck", O_CREAT | O_RDWR, 0o644)
         guard lockFD >= 0 else { return [] }
         defer { close(lockFD) }
@@ -142,7 +211,7 @@ enum NotificationOutbox {
         defer { flock(lockFD, LOCK_UN) }
 
         guard let data = try? Data(contentsOf: file) else { return [] }
-        let won = Array(unclaimed(in: data).prefix(batch))
+        let won = Array(unclaimed(in: data).filter(accept).prefix(batch))
         guard !won.isEmpty else { return [] }
 
         let stamp = ISO8601DateFormatter()
@@ -180,8 +249,12 @@ enum AppPresence {
     @discardableResult
     static func acquire(in dir: URL, retries: Int = 200) -> Int32 {
         let path = dir.appendingPathComponent(NotificationOutbox.presenceFileName).path
-        let f = open(path, O_CREAT | O_RDWR, 0o644)
+        let f = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
         guard f >= 0 else { return -1 }
+        // Explicit, not inferred: a child this app spawns must never inherit
+        // the lock, or it would outlive the app and make Go believe the app
+        // is still open forever (stranding must-deliver notes).
+        _ = fcntl(f, F_SETFD, FD_CLOEXEC)
         for _ in 0..<retries {
             if flock(f, LOCK_EX | LOCK_NB) == 0 { fd = f; return f }
             usleep(10_000)
@@ -202,10 +275,17 @@ enum NotificationOutboxWatch {
     }
 
     private static var isTestOrSnapshotProcess: Bool {
-        if NSClassFromString("XCTestCase") != nil { return true }
-        let env = ProcessInfo.processInfo.environment
-        return env["XCTestConfigurationFilePath"] != nil || env["POLARIS_SNAPSHOT"] != nil
-            || env["COMMANDEM_SNAPSHOT"] != nil
+        NSClassFromString("XCTestCase") != nil || isDevInstance(ProcessInfo.processInfo.environment)
+    }
+
+    /// A second instance (test, snapshot, live snapshot, soak) must never claim
+    /// a real note: it would swallow it from the owner's app.
+    static func isDevInstance(_ env: [String: String]) -> Bool {
+        if env["XCTestConfigurationFilePath"] != nil { return true }
+        for name in ["SNAPSHOT", "LIVE_SNAPSHOT", "SOAK"] {
+            if env["COMMANDEM_" + name] != nil || env["POLARIS_" + name] != nil { return true }
+        }
+        return false
     }
 
     static func resetForTesting() { lastSignature = nil }
@@ -219,6 +299,7 @@ enum NotificationOutboxWatch {
     /// One poll. `deliver` defaults to the real notification manager; tests pass a sink.
     static func tick(now: Date = Date(),
                      defaults: any NotificationPreferenceStore = UserDefaults.standard,
+                     nativeReady: () -> Bool = { NotificationManager.shared.nativeSubmissionAuthorized },
                      deliver: (OutboxPost) -> Void = { p in
                          NotificationManager.shared.post(
                              kind: p.kind, title: p.title, body: p.body, identifier: p.identifier,
@@ -230,14 +311,18 @@ enum NotificationOutboxWatch {
         if fileOverride == nil, isTestOrSnapshotProcess { return }
         let url = file
         guard let sig = signature(url), sig != lastSignature else { return }
-        let won = NotificationOutbox.claimPending(file: url, now: now)
+        // Claim only what can be shown. An alert-level note always can (the
+        // manager falls back to a system banner); a quiet note cannot be shown
+        // when native notifications are not authorized, so it stays unclaimed
+        // rather than being claimed and lost.
+        let ready = nativeReady()
+        let won = NotificationOutbox.claimPending(file: url, now: now) { ready || $0.level == "alert" }
         // Our own claim lines change the signature; remember the post-claim state.
         lastSignature = signature(url)
-        for note in won {
-            guard let post = NotificationOutbox.post(for: note, now: now, defaults: defaults) else { continue }
+        for post in NotificationOutbox.posts(for: won, now: now, defaults: defaults) {
             deliver(post)
         }
-        // A full batch means more may be waiting: read again next tick.
-        if won.count >= NotificationOutbox.batch { lastSignature = nil }
+        // Held-back notes (not ready) or a full batch: read again next tick.
+        if !ready || won.count >= NotificationOutbox.batch { lastSignature = nil }
     }
 }

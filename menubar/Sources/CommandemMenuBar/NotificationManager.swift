@@ -209,6 +209,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         FileHandle.standardError.write(Data("commandem-notify: \(s)\n".utf8))
     }
 
+    /// Test seam: when set, `post` hands the request here and does nothing
+    /// else, so stream-level tests can assert what a real event would post.
+    struct PostRequest: Equatable {
+        let kind: NotifKind, title: String, body: String
+        let destination: String?, project: String?
+    }
+    nonisolated(unsafe) static var postInterceptor: ((PostRequest) -> Void)?
+
     /// Post a notification. Uses UNUserNotificationCenter when available +
     /// authorized (click -> Commandem); otherwise falls back to osascript.
     func post(kind: NotifKind = .system,
@@ -219,6 +227,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 #if DEBUG
         guard !OperationLiveFixture.active else { return }
 #endif
+        if let tap = Self.postInterceptor {
+            tap(PostRequest(kind: kind, title: title, body: body, destination: destination, project: project))
+            return
+        }
         let requestID = identifier ?? UUID().uuidString.lowercased()
         // The delivery level is taken ONCE, here, and carried through userInfo so
         // every stage of this notification (requested, submitted, presented,

@@ -1061,6 +1061,11 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // rules.Urgency (Go-computed): higher = more urgent. Ranks the attention
     // list most-urgent-first. nil/0 for non-attention or an older Go binary.
     var urgency: Int? = nil
+    // rules.SuggestAction (Go-computed, already on the wire): the structured
+    // next step for an attention project. Only its `kind` is read here: the
+    // notification path maps kind "approve" (an agent plan awaiting approval)
+    // to the plan kind so it interrupts. Go owns the reason; Swift renders.
+    var action: SuggestedActionRef? = nil
     // rules.Stalled (Go-computed): a Claude session commandem owns went quiet
     // past its window. Drives the row template's {stall} token. nil/false from
     // an older Go binary or a non-stalled project.
@@ -1147,7 +1152,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, urgency, monogram
+        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, urgency, monogram, action
         case boardUnread = "board_unread"
         case chatWaitingInput = "chat_waiting_input"
         case chatWaitingAgent = "chat_waiting_agent"
@@ -1205,6 +1210,12 @@ struct ApprovalItem: Codable, Identifiable, Hashable {
     // show the pattern the gate would write, never derive its own.
     var pattern: String? = nil
     var kind: String? = nil
+}
+
+/// The `action` object of a stream project (internal/contract.SuggestionAction).
+/// Unknown keys are ignored; only `kind` matters to notifications.
+struct SuggestedActionRef: Codable, Hashable {
+    let kind: String
 }
 
 struct CheckResult: Codable, Hashable {

@@ -495,9 +495,38 @@ non-blocking try and releases it at once.
 | failed deploy | app claims it via `stream --deploy-alerts`; `notify` does not | `notify` claims, osascript |
 | owned reminders, `triggers` notify action | unchanged (osascript; reminders stay quiet unless `interrupts = all`) | unchanged |
 
-Bounds: a note older than 15 minutes is posted quietly; older than 7 days is
+Review fixes (2026-11-04, independent review of 2555d46d5):
+
+- Plans awaiting approval interrupt again. Go's `SuggestAction` kind
+  `approve` (already on the stream) means the reason chain reached a plan;
+  the app maps it to the plan kind (inbox destination). Other attention
+  entries stay quiet. Failed deploys still arrive on the `deploy_failed` event.
+- Sign-in expired and deployment cap ignore an explicit Updates "Off"; quiet
+  notes honour it. The banner master switch still downgrades them to quiet.
+- An alert-level note keeps its alert level for 24 hours (a quiet note, 15
+  minutes), covering an app that exited before it polled. Past that it is
+  quiet; past 7 days it is dropped.
+- A quiet note is claimed only when native notifications are authorized
+  (otherwise it stays in the outbox). An alert is always claimed: the manager
+  falls back to a system banner.
+- `notify` remembers attention entries it left to the running app. If the app
+  quits while the item is still pending it banners it once; an item resolved in
+  the meantime is forgotten. If the app already showed it, this repeats a
+  still-unanswered item once.
+- Go's presence probe retries briefly, so another probe holding the lock is
+  not mistaken for the app. The app sets `FD_CLOEXEC` on the lock explicitly;
+  a test spawns a child and shows it does not keep the lock.
+- Stale quiet notes collapse to one summary per kind ("12 older notes", the
+  latest stays reachable); more than 5 fresh quiet notes of one kind collapse
+  the overflow. Alerts stay individual.
+- Test, snapshot, live-snapshot and soak processes never claim a note.
+- Title is clipped to 120 and body to 500 characters in Go (200 and 1000 in
+  the app); a line whose `v` is not 1 is skipped.
+
+Bounds: a quiet note older than 15 minutes is posted quietly (collapsed per
+kind); an alert-level note older than 24 hours likewise; older than 7 days is
 claimed and dropped; a note trimmed by the 1000-line cap before the app ran is
-lost. An explicit per-kind "Off" in Settings mutes a note; with the banner
-master switch off an alert is posted quietly. There is no `screenshot`
-preference; `commandem screenshots --watch` is opt-in and its notes use the
-Update kind's settings.
+lost. An explicit per-kind "Off" in Settings mutes a quiet note; with the
+banner master switch off an alert is posted quietly. There is no `screenshot`
+preference on this branch; `agent/claude-screenshots` adds
+`screenshot_sources = off`, which stops detection before any note is written.

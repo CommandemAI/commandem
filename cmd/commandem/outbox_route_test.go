@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 type routeHarness struct {
 	path     string
-	running  bool
+	running  atomic.Bool
 	banners  []string
 	sendErr  error
 	restores []func()
@@ -30,7 +31,7 @@ func newRouteHarness(t *testing.T) *routeHarness {
 	}
 	h := &routeHarness{path: filepath.Join(t.TempDir(), outbox.FileName)}
 	oldRun, oldSend, oldPath := notifyAppRunning, osascriptSend, outboxPath
-	notifyAppRunning = func() bool { return h.running }
+	notifyAppRunning = func() bool { return h.running.Load() }
 	osascriptSend = func(title, body string) error {
 		h.banners = append(h.banners, title+"|"+body)
 		return h.sendErr
@@ -74,7 +75,7 @@ func TestClosedAppOtherKindsWaitForTheApp(t *testing.T) {
 func TestRunningAppGetsTheNoteAndNoOsascript(t *testing.T) {
 	for _, kind := range []string{outbox.KindSignIn, outbox.KindDeploymentCap, outbox.KindCLIHealth} {
 		h := newRouteHarness(t)
-		h.running = true
+		h.running.Store(true)
 		_ = outboxSender(kind, "notifications")("t", "b")
 		if len(h.banners) != 0 {
 			t.Fatalf("%s: a running app posts natively; got osascript %v", kind, h.banners)
@@ -125,14 +126,14 @@ func TestDeployFailuresAreLeftUnclaimedWhileTheAppRuns(t *testing.T) {
 	var sent []string
 	send := func(project, reason string) error { sent = append(sent, project); return nil }
 
-	h.running = true
+	h.running.Store(true)
 	sendDeployFailures(p, send)
 	if len(sent) != 0 {
 		t.Fatalf("no Go banner while the app runs (it claims and posts natively): %v", sent)
 	}
 	// The failure was not claimed, so if the app is gone the next poll still
 	// announces it, exactly once.
-	h.running = false
+	h.running.Store(false)
 	p.Forget()
 	sendDeployFailures(p, send)
 	sendDeployFailures(p, send)
@@ -143,12 +144,12 @@ func TestDeployFailuresAreLeftUnclaimedWhileTheAppRuns(t *testing.T) {
 
 func TestAttentionBannersAreSkippedWhileTheAppRunsOnlyForGatedWatchers(t *testing.T) {
 	h := newRouteHarness(t)
-	h.running = true
+	h.running.Store(true)
 	_, sent := runOneAttentionEntry(t, true)
 	if sent != 0 {
 		t.Fatalf("gated (production) watcher must not banner while the app runs, sent %d", sent)
 	}
-	h.running = false
+	h.running.Store(false)
 	if _, sent = runOneAttentionEntry(t, true); sent != 1 {
 		t.Fatalf("app closed: an approval must still banner via osascript, sent %d", sent)
 	}
@@ -189,4 +190,88 @@ func runOneAttentionEntry(t *testing.T, gated bool) (struct{}, int) {
 	mu.Lock()
 	defer mu.Unlock()
 	return struct{}{}, sent
+}
+
+// The app was trusted to announce an approval and then quit while it was still
+// pending: notify must banner it once at that transition, not lose it.
+func TestSkippedAttentionIsBanneredOnceWhenTheAppQuits(t *testing.T) {
+	h := newRouteHarness(t)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	h.running.Store(true)
+	tick0 := &snapshot.Snapshot{Projects: []project.Project{{Name: "idle", WorkingDir: "/tmp/idle"}}}
+	tick1 := &snapshot.Snapshot{Projects: []project.Project{
+		{Name: "idle", WorkingDir: "/tmp/idle"},
+		{Name: "approval-proj", WorkingDir: "/tmp/a", PendingApprovals: 1},
+	}}
+	var mu sync.Mutex
+	calls, sent := 0, 0
+	fetch := func(context.Context) (*snapshot.Snapshot, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if calls == 1 {
+			return tick0, nil
+		}
+		return tick1, nil
+	}
+	send := func(string, string) error { mu.Lock(); sent++; mu.Unlock(); return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		done <- runNotifyWatcherGated(ctx, 10*time.Millisecond, fetch, send, func(project.Project) bool { return true })
+	}()
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	if sent != 0 {
+		mu.Unlock()
+		t.Fatalf("no banner while the app runs, sent %d", sent)
+	}
+	mu.Unlock()
+	h.running.Store(false) // the app quits; the approval is still pending
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if sent != 1 {
+		t.Fatalf("want exactly one banner after the app quit, got %d", sent)
+	}
+}
+
+func TestSkippedAttentionThatResolvedWhileTheAppRanIsNotBannered(t *testing.T) {
+	h := newRouteHarness(t)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	h.running.Store(true)
+	idle := []project.Project{{Name: "idle", WorkingDir: "/tmp/idle"}}
+	withApproval := append(append([]project.Project{}, idle...), project.Project{Name: "a", WorkingDir: "/tmp/a", PendingApprovals: 1})
+	var mu sync.Mutex
+	calls, sent := 0, 0
+	fetch := func(context.Context) (*snapshot.Snapshot, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		switch {
+		case calls == 1:
+			return &snapshot.Snapshot{Projects: idle}, nil
+		case calls < 8:
+			return &snapshot.Snapshot{Projects: withApproval}, nil
+		}
+		return &snapshot.Snapshot{Projects: idle}, nil // answered in the app
+	}
+	send := func(string, string) error { mu.Lock(); sent++; mu.Unlock(); return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		done <- runNotifyWatcherGated(ctx, 10*time.Millisecond, fetch, send, func(project.Project) bool { return true })
+	}()
+	time.Sleep(250 * time.Millisecond)
+	h.running.Store(false)
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if sent != 0 {
+		t.Fatalf("an approval answered while the app ran must not banner later, sent %d", sent)
+	}
 }
