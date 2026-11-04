@@ -14,9 +14,13 @@ func ClaudeArgsFor(workingDir, mode string) []string {
 	return claudeArgs(workingDir, "task", mode, "", "", false, nil)
 }
 
-// ExecuteModeFor is the permission mode an approved enqueued run executes in
-// for a stored mode ("plan" and "" become acceptEdits).
-func ExecuteModeFor(mode string) string { return executeMode(mode) }
+// ExecuteModeFor is the permission mode a human-approved enqueued run executes
+// in for a stored mode ("plan", "" and "default" become acceptEdits).
+// runner --auto-execute uses executeMode, which leaves "default" alone.
+func ExecuteModeFor(mode string) string { return ApprovedExecuteMode(mode) }
+
+// RunnerExecuteModeFor is the mode runner --auto-execute uses for a stored mode.
+func RunnerExecuteModeFor(mode string) string { return executeMode(mode) }
 
 // TurnTimeout is the per-turn wall-clock cap for a headless claude turn.
 func TurnTimeout() time.Duration { return turnTimeout() }

@@ -333,6 +333,7 @@ enum DebriefDoc {
         switch raw {
         case "yes": return "The run left uncommitted changes in the working tree."
         case "no": return "The working tree was left clean."
+        case "no_checkout": return "No checkout of this branch remains."
         case "unknown": return "Whether it left uncommitted changes is unknown."
         case nil: return nil
         default: return "Uncommitted changes: \(unknownLabel(raw))."
@@ -350,6 +351,8 @@ enum DebriefDoc {
         case "budget": return "the budget cap was reached"
         case "quota_exhausted": return "the provider quota ran out"
         case "verify-failed": return "its own check kept failing"
+        // The stop line already says which way the check went.
+        case "gate-rejected", "gate-vacuous", "gate-inconclusive", "gate-tampered": return nil
         case "stopped": return "it was stopped"
         default: return phase == "failed" ? cap(reason, lineCap) : nil
         }
@@ -373,7 +376,14 @@ enum DebriefDoc {
         case nil, "", "unknown": stopLine = "Stop reason not recorded."
         case "gate":
             if phase == "failed" {
-                stopLine = "Stopped when its own check failed."
+                // Key on the recorded reason: stopped_by gate only says the
+                // check's verdict ended the run, not which verdict.
+                switch r?.reason {
+                case "gate-rejected": stopLine = "Its check failed."
+                case "gate-vacuous", "gate-inconclusive": stopLine = "Its check ran but could not confirm the work."
+                case "gate-tampered": stopLine = "Its check was tampered with."
+                default: stopLine = "Its check did not pass."
+                }
             } else {
                 stopLine = "Stopped when its own check passed."
                 if gate?.state == "vacuous" { stopLine += " That check passes without the work too." }

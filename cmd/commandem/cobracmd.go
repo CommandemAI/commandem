@@ -658,7 +658,7 @@ func subcommands() []*cobra.Command {
 				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
 				fs.String("agent", "", "Provider override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).")
-				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
+				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+"). Approving a run executes default as acceptEdits (a headless turn cannot answer default's prompts); runner --auto-execute keeps default as is.")
 				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")

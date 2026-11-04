@@ -310,4 +310,26 @@ final class DebriefTests: XCTestCase {
         struct Box: Decodable { let d: Decoder; init(from decoder: Decoder) throws { d = decoder } }
         return try JSONDecoder().decode(Box.self, from: Data(json.utf8)).d
     }
+
+    /// stopped_by "gate" on a failed run must not claim more than the recorded reason says.
+    func testFailedGateStopLineKeysOnReason() throws {
+        func line(_ reason: String) -> String {
+            DebriefDoc.resultReading(DebriefData.Result.make(phase: "failed", stopped_by: "gate", reason: reason)).text
+        }
+        XCTAssertTrue(line("gate-rejected").contains("Its check failed."))
+        XCTAssertTrue(line("gate-vacuous").contains("Its check ran but could not confirm the work."))
+        XCTAssertTrue(line("gate-inconclusive").contains("Its check ran but could not confirm the work."))
+        XCTAssertTrue(line("gate-tampered").contains("Its check was tampered with."))
+        for reason in ["gate-rejected", "gate-vacuous", "gate-inconclusive", "gate-tampered"] {
+            XCTAssertFalse(line(reason).contains("Stopped when its own check failed"), reason)
+            XCTAssertFalse(line(reason).contains("Because gate-"), "raw receipt reason printed: \(reason)")
+        }
+        XCTAssertFalse(line("verify-failed").contains("tampered"))
+    }
+
+    func testNoCheckoutDirtyReading() {
+        XCTAssertEqual(DebriefDoc.dirtyReading("no_checkout"), "No checkout of this branch remains.")
+        XCTAssertEqual(DebriefDoc.dirtyReading("no"), "The working tree was left clean.")
+        XCTAssertFalse((DebriefDoc.dirtyReading("no_checkout") ?? "").contains("clean"))
+    }
 }

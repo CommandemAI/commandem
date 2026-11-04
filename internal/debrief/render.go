@@ -47,7 +47,11 @@ func Render(d Debrief) string {
 		}
 		w("Changes:   unknown%s", extra)
 	}
-	w("Left dirty: %s", d.Changes.LeftDirty)
+	if d.Changes.LeftDirty == "no_checkout" {
+		w("Left dirty: no checkout of this branch remains")
+	} else {
+		w("Left dirty: %s", d.Changes.LeftDirty)
+	}
 	if d.Changes.BaseNote != "" {
 		w("  (%s)", d.Changes.BaseNote)
 	}
