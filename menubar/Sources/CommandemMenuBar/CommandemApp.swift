@@ -64,6 +64,8 @@ enum InstanceGuard {
         guard fd >= 0 else { return }   // can't open the lock file -> don't block startup
         if flock(fd, LOCK_EX | LOCK_NB) == 0 {
             lockFD = fd                 // primary: hold the fd (and the lock) forever
+            // The "app is running" signal Go reads before choosing osascript.
+            AppPresence.acquire(in: dir)
             return
         }
         // Lock is held by another live instance -> we're the duplicate.
