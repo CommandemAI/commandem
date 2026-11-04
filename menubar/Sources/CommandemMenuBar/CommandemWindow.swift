@@ -4219,6 +4219,7 @@ struct CommandemWindowView: View {
 #endif
             case "allGraph": showAllGraph = true
             case "usage": openMonitor(.providers)
+            case "monitorLiveClose" where LiveSnapshot.enabled: showMonitor = false
             case "health", "monitor:projects": openMonitor(.projects)
             case "monitor": openMonitor(nil)
 			case "monitor:runs": openMonitor(.runs)
