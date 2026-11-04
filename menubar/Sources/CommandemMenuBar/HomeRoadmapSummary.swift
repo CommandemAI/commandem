@@ -10,6 +10,8 @@ struct HomeRoadmapSummary: View {
     let model: CommandemModel
     let onBoard: () -> Void
     var previewCards: [CommandemRoadmapBoard.Mission]? = nil
+    // False when a collapsible card already supplies the "Roadmap" title.
+    var showsHeader = true
 
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var loaded = false
@@ -38,7 +40,7 @@ struct HomeRoadmapSummary: View {
             } else {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     HStack {
-                        SectionHeader("Roadmap")
+                        if showsHeader { SectionHeader("Roadmap") }
                         Spacer()
                         Button("Open Plan") { onBoard() }.font(.caption)
                     }
