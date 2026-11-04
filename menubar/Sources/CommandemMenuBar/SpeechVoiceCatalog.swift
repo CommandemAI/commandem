@@ -213,6 +213,18 @@ final class SpeechVoiceCatalogSession: ObservableObject {
         catalog.detach(self, ticket: retired)
     }
 
+    /// `stop()` for `.onDisappear`: `isLive` is @Published, so writing it
+    /// inside a layout pass can raise AppKit's "layout requested while layout
+    /// in progress". Runs on the next main-queue turn, and only if this is
+    /// still the same subscription (a re-`start()` mints a new ticket).
+    func stopDeferred() {
+        guard let retired = ticket else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.ticket == retired else { return }
+            self.stop()
+        }
+    }
+
     @discardableResult
     func refresh() -> Bool {
         guard isLive, let ticket else { return false }
