@@ -422,7 +422,7 @@ private struct WrapChips: View {
 }
 
 // FlowLayout is a minimal wrapping HStack (macOS 14 Layout protocol).
-private struct FlowLayout: Layout {
+struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
