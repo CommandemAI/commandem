@@ -3996,6 +3996,10 @@ struct CommandemWindowView: View {
             // project" should survive passing through the no-selection state.
             if let sel {
                 lastSelectionRaw = sel
+                // One News-unread refresh per project SELECTION (and again on each
+                // app activation): window level, never per pane mount, no timer,
+                // and no other project is scanned.
+                ProjectNewsUnreadStore.noteSelected(project: sel, commandemPath: model.commandemPath)
                 // Per-switch latency probe: stamp the moment the switch
                 // lands; the transcript's first committed frame closes it.
                 SwitchProbe.begin(sel)
@@ -6785,9 +6789,6 @@ struct ProjectDetailView: View {
         .task(id: project.name) {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
             recomputeHasManifest()
-            // One News-unread refresh for the selected project (and again on
-            // each app activation): no timer, no other project is scanned.
-            ProjectNewsUnreadStore.noteSelected(project: project.name, commandemPath: model.commandemPath)
         }
         .task(id: "project-comments:\(project.name)") {
             if let previewLocalCommentCount {
