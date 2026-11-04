@@ -40,6 +40,9 @@ var (
 	StoppedByValues = []string{"goal", "gate", "turn_cap", "budget_cap", "kill", "error", "unknown"}
 	NextIDs         = []string{"mark_done", "retry", "new_task", "park", "merge", "discard", "replay"}
 	TriState        = []string{"yes", "no", "unknown"}
+	// LeftDirtyStates are the values of Changes.LeftDirty: yes, no (a live
+	// checkout is clean), no_checkout (no worktree has the branch) and unknown.
+	LeftDirtyStates = []string{"yes", "no", "no_checkout", "unknown"}
 )
 
 type AskedFor struct {
