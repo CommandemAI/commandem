@@ -414,8 +414,19 @@ func localEditFile(path, oldText, newText string) localchat.ToolResult {
 	return localchat.ToolResult{Text: "Edited " + path}
 }
 
+// localShellPath is the shell the local tool executor runs commands under:
+// /bin/zsh where it exists (always on macOS, unchanged there), else POSIX
+// /bin/sh, so the tool still works on a Linux host without zsh instead of
+// failing every command with "fork/exec /bin/zsh: no such file".
+func localShellPath() string {
+	if _, err := os.Stat("/bin/zsh"); err == nil {
+		return "/bin/zsh"
+	}
+	return "/bin/sh"
+}
+
 func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
-	cmd := exec.CommandContext(ctx, "/bin/zsh", "-lc", command)
+	cmd := exec.CommandContext(ctx, localShellPath(), "-lc", command)
 	cmd.Dir = cwd
 	// internal/stashguard: the local tool executor is one of the four agent
 	// classes the guard names explicitly. Note the honest gap recorded in
