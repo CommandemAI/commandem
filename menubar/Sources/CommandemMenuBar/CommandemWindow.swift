@@ -543,6 +543,9 @@ struct CommandemWindowView: View {
     @State private var showReviews = false
     @State private var initialReviewID: String?
     @State private var showRoadmapBoard = false
+    // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
+    @State private var workPane: WorkPane?
+    @State private var workPaneHost = WorkPaneHost()
     @State private var showReceipts = false
     @State private var receiptsInitialFilter = ""
     /// True when Run Reports was opened for ONE run (a finished-run notification),
@@ -2596,6 +2599,7 @@ struct CommandemWindowView: View {
         showGuidedNew = false
         homeActive = false
         weekActive = false
+        workPane = nil
         settingsActive = false
         needsYouActive = false
         openSidebarActivity(.projects)
@@ -2621,15 +2625,47 @@ struct CommandemWindowView: View {
     private func openHome(inlet: String? = nil) {
         model.cancelCreatedProjectOpen()
         weekActive = false
+        workPane = nil
         settingsActive = false
         needsYouActive = false
         if let inlet { model.pendingInletMode = inlet }
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
     }
 
+    // The ONE opener for every WorkPane: closes the sibling super-panes first
+    // (only one up at a time), then slides the pane in like Home.
+    private func openWorkPane(_ pane: WorkPane) {
+        workPaneHost.close = { closeWorkPane() }
+        model.cancelCreatedProjectOpen()
+        homeActive = false
+        weekActive = false
+        settingsActive = false
+        needsYouActive = false
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = pane }
+    }
+
+    private func closeWorkPane() {
+        guard workPane != nil else { return }
+        withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = nil }
+    }
+
+    @ViewBuilder private func workPaneContent(_ pane: WorkPane) -> some View {
+        SuperPaneChrome(title: pane.title, icon: pane.icon, onClose: { closeWorkPane() }) {
+            workPaneBody(pane)
+        }
+    }
+
+    // One arm per converted view; pass `workPaneHost` to the view's `paneHost`.
+    private func workPaneBody(_ pane: WorkPane) -> AnyView {
+        switch pane {
+        case ._placeholderNeverPresented: return AnyView(EmptyView())
+        }
+    }
+
     private func showSettingsPane() {
         model.cancelCreatedProjectOpen()
         weekActive = false
+        workPane = nil
         homeActive = false
         needsYouActive = false
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
@@ -2638,6 +2674,7 @@ struct CommandemWindowView: View {
     private func openWeek() {
         model.cancelCreatedProjectOpen()
         homeActive = false
+        workPane = nil
         settingsActive = false
         needsYouActive = false
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = true }
@@ -2654,6 +2691,7 @@ struct CommandemWindowView: View {
     private func openNeedsYou(_ tab: NeedsYouTab? = nil) {
         model.cancelCreatedProjectOpen()
         weekActive = false
+        workPane = nil
         homeActive = false
         settingsActive = false
         needsYouTab = tab ?? NeedsYouTab.defaultTab(
@@ -3170,6 +3208,7 @@ struct CommandemWindowView: View {
             // when it's up. Cmd-Shift-H.
             Button {
                 needsYouActive = false
+                workPane = nil
                 model.cancelCreatedProjectOpen()
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
             } label: {
@@ -3888,6 +3927,7 @@ struct CommandemWindowView: View {
                     // does not grow past the type-check ceiling.
                     if needsYouActive { needsYouSuperPane }
                     if weekActive { weekSuperPane }
+                    if let workPane { workPaneContent(workPane) }
                     // Recent-project switcher HUD (phase 165). Folded into this
                     // EXISTING overlay closure rather than added as a new
                     // .overlay modifier, so CommandemWindow.body does not grow
@@ -4031,6 +4071,7 @@ struct CommandemWindowView: View {
             // detail is revealed -- double-clicking a project in the sidebar
             // "enters" it rather than leaving the command screen floating over
             // it. The Home button (Cmd-Shift-H) brings the command center back.
+            if WorkPane.shouldDismiss(onSelection: sel, current: workPane) { closeWorkPane() }
             if sel != nil, homeActive {
                 // Instant (no animation) during the launch window: a
                 // scene-restored selection lands moments after home defaults
@@ -4198,6 +4239,9 @@ struct CommandemWindowView: View {
             case "projectCreatedOpenWaiting": receiveCreatedProjectOpen(waiting: true)
             case "projectCreatedOpen": receiveCreatedProjectOpen(waiting: false)
             case "palette": showPalette = true
+            case WorkPane.closeCommand: closeWorkPane()
+            case let c where WorkPane.forCommand(c) != nil:
+                if let pane = WorkPane.forCommand(c) { openWorkPane(pane) }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
             case "nextWaiting": NextWaitingController.shared.press(model: model)
             // Selecting a project does not close the Needs You overlay (only Home
