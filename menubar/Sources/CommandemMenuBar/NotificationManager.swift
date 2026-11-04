@@ -214,7 +214,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     func post(kind: NotifKind = .system,
               title: String, body: String, identifier: String? = nil,
               destination: String? = nil, reference: String? = nil,
-              project: String? = nil) {
+              project: String? = nil,
+              presentationOverride: NativeNotificationPresentation? = nil) {
 #if DEBUG
         guard !OperationLiveFixture.active else { return }
 #endif
@@ -222,7 +223,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         // The delivery level is taken ONCE, here, and carried through userInfo so
         // every stage of this notification (requested, submitted, presented,
         // opened, acted) records the same level even if Settings changes later.
-        let presentationNow = NotificationPreferences.nativePresentation(for: kind)
+        let presentationNow = presentationOverride ?? NotificationPreferences.nativePresentation(for: kind)
         let level: String? = presentationNow.map { $0.passive ? "passive" : "alert" }
         let attempt = NotificationEvidence.beginRequest(
             identifier: requestID, kind: kind, project: project, interruption: level)
