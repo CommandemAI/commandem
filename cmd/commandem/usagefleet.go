@@ -404,6 +404,20 @@ func readFleetUsage(now time.Time) fleetUsageReport {
 }
 
 func readFleetUsageContext(ctx context.Context, now time.Time) fleetUsageReport {
+	return readFleetUsageMode(ctx, now, false)
+}
+
+// readFleetUsageCached is readFleetUsage that never recomputes the 7-day token
+// estimate: it uses the cache when it is fresh (<30 min) and otherwise omits
+// the estimate row. Week uses it because a cold recompute measured 18.9 s at
+// load 77 (2026-11-04), as long as Week's own section deadline, and an
+// abandoned computation never writes the cache, so Week alone could never warm
+// it. The Home widget's `usage --fleet` tick keeps the cache warm.
+func readFleetUsageCached(now time.Time) fleetUsageReport {
+	return readFleetUsageMode(context.Background(), now, true)
+}
+
+func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) fleetUsageReport {
 	receipts, err := agents.RecentReceipts(0)
 	claudeProfiles := fleetProfiles("claude")
 	claudeAccounts := make([]fleetClaudeAccount, 0, len(claudeProfiles))
@@ -430,7 +444,7 @@ func readFleetUsageContext(ctx context.Context, now time.Time) fleetUsageReport 
 	}
 	exhausted, at := agents.GeminiQuotaObservation()
 	in := fleetUsageInputs{Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: fleetModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: fleetAWSConfigured()}
-	in.TokenCost, in.TokenCostAt = fleetTokenEstimate(now)
+	in.TokenCost, in.TokenCostAt = fleetTokenEstimateMode(now, cacheOnly)
 	in.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY") != ""
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
 	demotions, escalations := agents.RoleRoutingCounts(now, "")
@@ -457,6 +471,12 @@ type fleetTokenCache struct {
 var fleetTokenCacheRefresh = false
 
 func fleetTokenEstimate(now time.Time) (*float64, time.Time) {
+	return fleetTokenEstimateMode(now, false)
+}
+
+// fleetTokenEstimateMode: cacheOnly returns (nil, zero) instead of recomputing
+// when the cache is missing or stale, so no estimate is ever shown unlabeled.
+func fleetTokenEstimateMode(now time.Time, cacheOnly bool) (*float64, time.Time) {
 	path := support.Path("usage_fleet_tokens.json")
 	if !fleetTokenCacheRefresh {
 		if b, err := os.ReadFile(path); err == nil {
@@ -469,6 +489,9 @@ func fleetTokenEstimate(now time.Time) (*float64, time.Time) {
 				return &v, c.ComputedAt
 			}
 		}
+	}
+	if cacheOnly {
+		return nil, time.Time{}
 	}
 	configs, err := registry.Load()
 	if err != nil {

@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func weekPerfCollectors(inbox func(context.Context, time.Time) []inboxItem, digest func() json.RawMessage) weekCollectors {
@@ -139,5 +142,73 @@ func TestTimedOutSnapshotKeepsRequiredKeysAndNeverDerivesUnverified(t *testing.T
 	}
 	if len(got.Review) != 1 || got.Review[0].Status != "not_checked" {
 		t.Fatalf("receipts unavailable must yield not_checked, got %#v", got.Review)
+	}
+}
+
+// Trigger (review): a digest that returned nothing read as "0 projects,
+// 0 commits" because no source error accompanied the empty default.
+func TestNilDigestIsReportedUnavailable(t *testing.T) {
+	c := weekPerfCollectors(
+		func(context.Context, time.Time) []inboxItem { return nil },
+		func() json.RawMessage { return nil },
+	)
+	got := gatherWeek(context.Background(), time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC), c)
+	if !strings.Contains(got.SourceErrors["digest"], weekUnavailableMarker) {
+		t.Fatalf("nil digest must be marked unavailable: %v", got.SourceErrors)
+	}
+}
+
+// Trigger (review): a committed source that fails with an ERROR (corrupt Week
+// state) must surface in source_errors so clients stop offering Missions that
+// may already be committed.
+func TestCorruptWeekStateSurfacesCommittedError(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	path := weekStatePath(isoWeekID(now))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := weekPerfCollectors(
+		func(context.Context, time.Time) []inboxItem { return nil },
+		func() json.RawMessage { return json.RawMessage(`{"projects":[]}`) },
+	)
+	c.committed = defaultWeekCollectors(now).committed
+	got := gatherWeek(context.Background(), now, c)
+	if got.SourceErrors["committed"] == "" {
+		t.Fatalf("corrupt week state not surfaced: %v", got.SourceErrors)
+	}
+}
+
+// Trigger (review): a cold token-estimate cache cost 18.9 s inside Week's 22 s
+// deadline, and an abandoned recompute never writes the cache. Week must
+// never recompute: no cache, no estimate row, no file written; a fresh cache
+// is used and labeled.
+func TestWeekUsageNeverRecomputesTokenEstimate(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Now()
+	hasEstimate := func(r fleetUsageReport) bool {
+		for _, row := range r.Rows {
+			if row.Provider == "claude" && row.Kind == "estimate" {
+				return true
+			}
+		}
+		return false
+	}
+	cold := readFleetUsageCached(now)
+	if hasEstimate(cold) {
+		t.Fatalf("cold cache produced an estimate: %#v", cold.Rows)
+	}
+	if _, err := os.Stat(support.Path("usage_fleet_tokens.json")); err == nil {
+		t.Fatal("Week wrote the token cache (it must only read it)")
+	}
+	b, _ := json.Marshal(fleetTokenCache{ComputedAt: now.Add(-5 * time.Minute), CostUSD: 12.5, Turns: 3})
+	if err := os.WriteFile(support.Path("usage_fleet_tokens.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !hasEstimate(readFleetUsageCached(now)) {
+		t.Fatal("a fresh cache should yield the labeled estimate row")
 	}
 }

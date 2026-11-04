@@ -176,21 +176,30 @@ enum CommandemWeek {
 
         var theaterProgress: [TheaterProgress] { theater_progress?.rows ?? [] }
 
-        /// True when the core reports this source produced no data (it timed
-        /// out). Matches internal weekUnavailableMarker in cmd/commandem/week.go.
-        /// A merely partial source (e.g. "lower bound") is NOT unavailable.
         /// Missions offerable to commit, or nil when the committed source is
-        /// unavailable: without it we cannot tell which are already committed,
-        /// and offering them would allow committing twice.
+        /// unavailable (timed out OR failed to load): without it we cannot tell
+        /// which are already committed, and offering them would allow committing
+        /// twice.
         func agentReadyCandidates() -> [Mission]? {
             if isUnavailable("committed") { return nil }
             let refs = Set(committed.map(\.ref))
             return candidates.filter { !refs.contains($0.ref) }
         }
 
+        /// True when this source cannot be trusted to be complete. Sources that
+        /// GATE an action or a claim (committed, carryover, receipts) are
+        /// unavailable on ANY source error, including a plain load failure such
+        /// as corrupt Week state: an error is not an empty result. Other
+        /// sources are unavailable only when the core says they produced no data
+        /// (a timeout or empty digest, the "section unavailable" marker); a
+        /// merely partial source (e.g. "lower bound", "incomplete") is not.
         func isUnavailable(_ source: String) -> Bool {
-            source_errors?[source]?.contains("section unavailable") == true
+            guard let message = source_errors?[source] else { return false }
+            if Self.gatingSources.contains(source) { return true }
+            return message.contains("section unavailable")
         }
+
+        private static let gatingSources: Set<String> = ["committed", "carryover", "receipts"]
     }
 
     static func fetch(commandemPath: String?) async -> LoadResult {
@@ -377,10 +386,6 @@ struct WeekView: View {
         _loading = State(initialValue: preview == nil)
     }
 
-    private var committedRefs: Set<String> {
-        Set(snapshot?.committed.map(\.ref) ?? [])
-    }
-
     private func down(_ source: String) -> Bool { snapshot?.isUnavailable(source) ?? false }
 
     private func unavailableLine(_ source: String) -> some View {
@@ -438,10 +443,11 @@ struct WeekView: View {
                 Text("Weekly Review").font(.title2.bold())
                 Text(s.week.replacingOccurrences(of: "-", with: " · "))
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                if s.isUnavailable("digest") {
+                if s.isUnavailable("digest") || s.digest.active_count == nil || s.digest.total_commits == nil {
                     Text("Commit summary unavailable").font(.caption).foregroundStyle(StatusPalette.warn)
                 } else {
-                    Text("\(s.digest.active_count ?? 0) active projects · \(s.digest.total_commits ?? 0) commits")
+                    Text("\(s.digest.active_count ?? 0) active projects · \(s.digest.total_commits ?? 0) commits"
+                         + (s.digest.dropped > 0 ? " · \(s.digest.dropped) project row(s) unreadable" : ""))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

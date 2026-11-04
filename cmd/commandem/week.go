@@ -143,7 +143,7 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 		},
 		theaterProgress: roadmap.TheaterRollup,
 		reminders:       collectReminders,
-		usage:           readFleetUsage,
+		usage:           readFleetUsageCached,
 		digest: func() json.RawMessage {
 			ctx, cancel := context.WithTimeout(context.Background(), weekDigestBudget)
 			defer cancel()
@@ -606,8 +606,12 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		snapshot.Reminders = []Reminder{}
 	}
 	if snapshot.Digest == nil {
-		// Keep the keys clients require; absence is told by source_errors.
+		// Keep the keys clients require, and say the digest produced nothing:
+		// without this a failed digest reads as "0 projects, 0 commits".
 		snapshot.Digest = json.RawMessage(`{"projects":[]}`)
+		if _, has := snapshot.SourceErrors["digest"]; !has {
+			snapshot.SourceErrors["digest"] = "digest returned no data; " + weekUnavailableMarker
+		}
 	}
 	if snapshot.Usage.Rows == nil {
 		snapshot.Usage.Rows = []fleetUsageRow{}
