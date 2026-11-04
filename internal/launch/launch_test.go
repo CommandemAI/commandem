@@ -439,7 +439,7 @@ func TestRunCapBudgetLabels(t *testing.T) {
 		t.Fatalf("claude: %+v", c)
 	}
 	x := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "codex", RunCapUSD: 1}))[LimitBudget]
-	if x.EnforcedBy != Unknown || !strings.Contains(x.Note, "not enforced") {
+	if x.EnforcedBy != Unknown || !strings.Contains(x.Note, "refuses the flag") {
 		t.Fatalf("a cap on an agent that may report no cost must not claim enforcement: %+v", x)
 	}
 	turns := byName(Limits(LimitInput{Via: ViaEnqueue, Agent: "claude", RunCapUSD: 1}))[LimitTurns]

@@ -88,8 +88,12 @@ type Receipt struct {
 	Reason         string   `json:"reason"`
 	Turns          int      `json:"turns,omitempty"`
 	CostUSD        float64  `json:"cost_usd,omitempty"`
-	DurationS      int      `json:"duration_s,omitempty"`
-	VerifyFails    int      `json:"verify_fails,omitempty"`
+	// CumulativeUSD is a capped run's TOTAL reported spend so far (enqueue
+	// --max-budget-usd). CostUSD keeps its per-receipt meaning so rollups that
+	// sum cost never double count a run that wrote several receipts.
+	CumulativeUSD float64 `json:"cumulative_usd,omitempty"`
+	DurationS     int     `json:"duration_s,omitempty"`
+	VerifyFails   int     `json:"verify_fails,omitempty"`
 	// RouteEscalationRefusals counts worker requests outside a frozen Operation route.
 	RouteEscalationRefusals  int    `json:"route_escalation_refusals,omitempty"`
 	RouteConfigurationSource string `json:"route_configuration_source,omitempty"`

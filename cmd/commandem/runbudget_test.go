@@ -121,8 +121,8 @@ func TestRunBudgetStopsAtTheCapAndNamesItOnTheReceipt(t *testing.T) {
 	if got := budgetArgs(t, log); len(got) != 1 || got[0] != "0.5000" {
 		t.Fatalf("first turn flag = %v", got)
 	}
-	if rc := lastReceipt(t, "bud-over"); rc.CostUSD < 0.59 {
-		t.Fatalf("receipt cost %v: a capped run's receipt reports cumulative spend", rc.CostUSD)
+	if rc := lastReceipt(t, "bud-over"); rc.CumulativeUSD < 0.59 || rc.CostUSD > 0.61 {
+		t.Fatalf("receipt cost=%v cumulative=%v: cost keeps its per-turn meaning, cumulative_usd carries the total", rc.CostUSD, rc.CumulativeUSD)
 	}
 	if got := lastReceipt(t, "bud-over").Reason; got != "budget" {
 		t.Fatalf("overrun receipt reason = %q, want budget", got)
@@ -226,7 +226,63 @@ func TestRetryPreservesTheRunCapWithAFreshLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nr.MaxBudgetUSD != 1 || nr.SpentUSD != 0 {
+	if nr.MaxBudgetUSD != 1 || nr.SpentUSD != 0 || nr.UnreportedTurns != 0 {
 		t.Fatalf("retry: %+v", nr)
+	}
+}
+
+// THE central failure: a provider that reports no cost must not leave a capped
+// run unbounded. The plan turn reports nothing, so the execute turn is refused.
+func TestRunBudgetZeroCostFakeClaudeFailsClosedOnTheRunner(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	run := budgetRun(t, store, "bud-zero", 1, 0, agents.Planning)
+	runnerExecuteClaimed(context.Background(), store, run, t.Logf, true, false, "")
+	if n := len(budgetArgs(t, log)); n != 0 {
+		t.Fatalf("the execute turn must not start after an unreported plan turn; execute flags seen: %d", n)
+	}
+	s, _ := agents.LoadStore()
+	r := s.GetRun("bud-zero")
+	if r == nil || r.Phase != agents.Failed || r.Reason != "budget" || r.UnreportedTurns != 1 || !strings.Contains(r.Err, "could not be tracked") {
+		t.Fatalf("run: %+v", r)
+	}
+	if rc := lastReceipt(t, "bud-zero"); rc.Reason != "budget" || rc.CostUSD != 0 {
+		t.Fatalf("receipt: %+v", rc)
+	}
+}
+
+func TestRunBudgetZeroCostApproveRecordsTheUnreportedTurn(t *testing.T) {
+	roleFixture(t, "")
+	bin, _ := budgetFakeClaude(t, "0")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	r := budgetRun(t, store, "bud-zero-approve", 1, 0, agents.AwaitingApproval)
+	if err := executeRun(context.Background(), store, r, false); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := agents.LoadStore()
+	if got := s.GetRun("bud-zero-approve"); got == nil || got.UnreportedTurns != 1 {
+		t.Fatalf("the unreported turn must be recorded on the run: %+v", got)
+	}
+	// A resumed run that already has an unreported turn starts nothing.
+	again := budgetRun(t, store, "bud-zero-resume", 1, 0, agents.AwaitingApproval)
+	again.UnreportedTurns = 1
+	_ = store.PutRun(again)
+	if err := executeRun(context.Background(), store, again, false); err == nil {
+		t.Fatal("a run with an unreported turn must not start another")
+	}
+}
+
+func TestEnqueueBudgetRefusesAgentsWhoseCostIsNotTracked(t *testing.T) {
+	roleFixture(t, "")
+	code, out := execVerb(t, "enqueue", "role-fixture", "task", "--agent", "codex", "--max-budget-usd", "1", "--force")
+	if code != 2 || !strings.Contains(out, "not enforceable") {
+		t.Fatalf("inert cap accepted: %d %s", code, out)
+	}
+	s, _ := agents.LoadStore()
+	if len(s.ListRuns()) != 0 {
+		t.Fatal("a refused enqueue staged a run")
 	}
 }

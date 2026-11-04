@@ -125,8 +125,10 @@ var thresholdEvents = map[string]bool{
 //	                    run STARTED -- AgentRun carries no exact
 //	                    phase-entry timestamp, so this is a best-effort
 //	                    floor on wait time, not an exact one.
-//	"budget_capped"     a run completed because it hit --max-budget-usd
-//	                    (Phase done, Reason "budget" -- the same Reason
+//	"budget_capped"     a run stopped because it hit its budget cap
+//	                    (Reason "budget": Phase done for autopilot-style
+//	                    runs, Phase failed for a queued run's own
+//	                    enqueue --max-budget-usd cap -- the same Reason
 //	                    `queue`/`queue --receipts` already surfaces).
 //	"verify_failed"     a run reached Phase failed because its OWN
 //	                    --verify gate exited non-zero (AgentRun.
@@ -503,7 +505,7 @@ func (c Config) MatchRuns(runs []RunState, now time.Time) []Firing {
 					continue
 				}
 			case "budget_capped":
-				if r.Phase != RunPhaseDone || r.Reason != "budget" {
+				if (r.Phase != RunPhaseDone && r.Phase != RunPhaseFailed) || r.Reason != "budget" {
 					continue
 				}
 			case "awaiting_approval":

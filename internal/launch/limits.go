@@ -167,7 +167,7 @@ func claudeBounds(in LimitInput, mk func(w, e, c Limit) []Limit) []Limit {
 	commandsNote := "claude runs in bypassPermissions, which skips its permission prompts; the deny list is best-effort by name"
 	if in.Via == ViaEnqueue {
 		commandsValue = "file edits auto-accepted; other tools depend on your Claude settings"
-		commandsNote = "an approved run executes in acceptEdits, not bypassPermissions: edits are accepted, and whether other tools run depends on the allow rules in your Claude settings. The deny list is best-effort by name"
+		commandsNote = "an approved run executes in acceptEdits, not bypassPermissions: edits are accepted, and whether other tools run depends on the allow rules in your Claude settings. If the agent ESCALATEs, the worker resume runs in bypassPermissions (roleWorkerTurn), which skips prompts for that turn. The deny list is best-effort by name"
 	}
 	commands := Limit{Value: commandsValue, EnforcedBy: DenyList, Note: commandsNote + addedTail}
 	if in.Sandbox {
@@ -231,11 +231,11 @@ func budgetLimit(agent string, in LimitInput) Limit {
 		l.Value = fmt.Sprintf("$%.2f per run", in.RunCapUSD)
 		if agent == "claude" {
 			l.EnforcedBy = RunCap
-			l.Note = "a cap across every turn of this run, plan turns included. Each turn is handed only what remains and no further turn starts once it is spent, so the run stops with reason budget. It relies on the cost claude reports and can overshoot by up to the final turn's cost; the $" + ClaudeInvocationBudgetUSD + " per-invocation backstop no longer applies to this run, since the cap is lower"
+			l.Note = "stops at this total; if a turn reports no cost (or dies before its result) the run stops, so the bound is the known spend plus at most one turn's remaining budget (claude's own per-turn cap). The run stops with reason budget and needs attention. It counts agent turns only (plan, execute, ESCALATE and resumes); the runner and approve paths make no other model calls, and commands a gate or verify check runs are not counted. Cost is what claude reports, so one turn can overshoot; the $" + ClaudeInvocationBudgetUSD + " per-invocation backstop no longer applies to this run, since the cap is lower"
 			return l
 		}
 		l.EnforcedBy = Unknown
-		l.Note = "this cap is charged to the cost the agent reports. " + agent + " may report none (for example under a subscription), in which case the cap cannot trip and is not enforced"
+		l.Note = "this cap is charged to the cost the agent reports, which " + agent + " does not track yet, so enqueue refuses the flag for it: the cap would be inert"
 		return l
 	}
 	if in.Via == ViaEnqueue {

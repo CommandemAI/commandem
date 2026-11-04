@@ -17,20 +17,24 @@ var ErrRunBudget = errors.New("run budget exhausted")
 // RunBudget is one run's cumulative cost ledger. It is carried in a context so
 // every provider turn started under that context -- whichever code path starts
 // it -- is charged to the same cap and handed only what remains. Cost is what
-// the provider REPORTS; a turn that reports none (a non-Claude agent under a
-// subscription) is counted as unreported and cannot be enforced.
+// the provider REPORTS. It FAILS CLOSED: once any turn's cost is unknown (the
+// provider reported none, or the turn died before its result event: a stall
+// kill, a timeout, a start failure) no further turn starts, because the true
+// spend can no longer be bounded by the ledger. The bound is therefore the
+// known spend plus at most one turn's remaining budget (claude's own
+// per-turn --max-budget-usd still bounds the turn in flight).
 type RunBudget struct {
 	mu         sync.Mutex
 	cap, spent float64
 	unreported int
-	onSpend    func(spent float64)
+	onSpend    func(spent float64, unreported int)
 }
 
-// NewRunBudget starts a ledger at spent (a resumed run keeps what it already
-// used). onSpend, when non-nil, is told the new total after every turn so the
-// caller can persist it on the AgentRun.
-func NewRunBudget(capUSD, spent float64, onSpend func(float64)) *RunBudget {
-	return &RunBudget{cap: capUSD, spent: spent, onSpend: onSpend}
+// NewRunBudget starts a ledger at spent and unreported (a resumed run keeps
+// what it already used and already knew). onSpend, when non-nil, is told the
+// totals after every turn so the caller can persist them on the AgentRun.
+func NewRunBudget(capUSD, spent float64, unreported int, onSpend func(float64, int)) *RunBudget {
+	return &RunBudget{cap: capUSD, spent: spent, unreported: unreported, onSpend: onSpend}
 }
 
 type runBudgetKey struct{}
@@ -62,6 +66,10 @@ func (b *RunBudget) Unreported() int {
 func (b *RunBudget) Reserve() (float64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.unreported > 0 {
+		return 0, fmt.Errorf("%w: the spend could not be tracked (%d turn(s) reported no cost); $%.2f is known of the $%.2f run cap, so no further turn starts",
+			ErrRunBudget, b.unreported, b.spent, b.cap)
+	}
 	rem := b.cap - b.spent
 	if rem <= 0 {
 		return 0, fmt.Errorf("%w: $%.2f of the $%.2f run cap is already spent, so no further turn starts", ErrRunBudget, b.spent, b.cap)
@@ -81,14 +89,16 @@ func (b *RunBudget) Settle(cost float64, err error) error {
 	} else {
 		b.unreported++
 	}
-	spent := b.spent
+	spent, unreported := b.spent, b.unreported
 	cb := b.onSpend
 	b.mu.Unlock()
 	if cb != nil {
-		cb(spent)
+		cb(spent, unreported)
 	}
 	if err != nil && !errors.Is(err, ErrRunBudget) && spent >= b.cap {
-		return fmt.Errorf("%w: $%.2f spent of the $%.2f run cap (%v)", ErrRunBudget, spent, b.cap, err)
+		// %w twice: the budget stop AND the original error stay inspectable, so
+		// a quota error still reaches QuotaDetails and failover semantics hold.
+		return fmt.Errorf("%w: $%.2f spent of the $%.2f run cap: %w", ErrRunBudget, spent, b.cap, err)
 	}
 	return err
 }

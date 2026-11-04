@@ -522,7 +522,7 @@ func TestLaunchCarriesTheRunCapThroughToTheStagedRun(t *testing.T) {
 	plain := launchPreview(t, project, "--mission", launchMissionID)
 	l := launchPreview(t, project, "--mission", launchMissionID, "--max-budget-usd", "1")
 	b := launchLimit(l, "budget")
-	if b.Value != "$1.00 per run" || b.EnforcedBy != launch.RunCap || !strings.Contains(b.Note, "plan turns included") || !strings.Contains(b.Note, "overshoot") {
+	if b.Value != "$1.00 per run" || b.EnforcedBy != launch.RunCap || !strings.Contains(b.Note, "if a turn reports no cost") || !strings.Contains(b.Note, "overshoot") {
 		t.Fatalf("budget limit: %+v", b)
 	}
 	if !strings.Contains(strings.Join(l.Argv, " "), "--max-budget-usd 1 ") {
@@ -544,5 +544,21 @@ func TestLaunchCarriesTheRunCapThroughToTheStagedRun(t *testing.T) {
 		if code, out := execVerb(t, "launch", project, "--mission", launchMissionID, "--max-budget-usd", bad); code != 2 {
 			t.Errorf("--max-budget-usd %s: exit %d %s", bad, code, out)
 		}
+	}
+}
+
+func TestLaunchBlocksACapOnAnAgentWhoseCostIsNotTracked(t *testing.T) {
+	project, _, _ := launchFixture(t)
+	l := launchPreview(t, project, "--mission", launchMissionID, "--agent", "codex", "--max-budget-usd", "1")
+	if l.Launchable || !strings.Contains(l.BlockedReason, "not enforceable") {
+		t.Fatalf("launchable=%v reason=%q", l.Launchable, l.BlockedReason)
+	}
+	c := launchPreview(t, project, "--mission", launchMissionID, "--max-budget-usd", "1")
+	b := launchLimit(c, "budget")
+	if !strings.Contains(b.Note, "if a turn reports no cost") || !strings.Contains(b.Note, "agent turns only") {
+		t.Fatalf("budget note must state the fail-closed bound and its scope: %s", b.Note)
+	}
+	if cmds := launchLimit(c, "commands"); !strings.Contains(cmds.Note, "ESCALATE") || !strings.Contains(cmds.Note, "bypassPermissions") {
+		t.Fatalf("commands note must disclose the ESCALATE resume mode: %s", cmds.Note)
 	}
 }

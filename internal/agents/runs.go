@@ -312,6 +312,9 @@ type AgentRun struct {
 	// keeps counting. Both additive/omitempty.
 	MaxBudgetUSD float64 `json:"max_budget_usd,omitempty"`
 	SpentUSD     float64 `json:"spent_usd,omitempty"`
+	// UnreportedTurns counts turns that reported no cost (or died before their
+	// result). Any is fatal to a capped run's next turn: the ledger fails closed.
+	UnreportedTurns int `json:"unreported_turns,omitempty"`
 }
 
 // NOTE: deliberately NOT given a MarshalJSON that omits EnqueuedAt/
