@@ -1199,8 +1199,8 @@ func streamConnOptionsFull(ctx context.Context, w io.Writer, interval time.Durat
 	}
 	st.attention = attentionSet(snap.Projects, state, now)
 	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
-	st.deploys = &deployalert.Tracker{}
-	emitDeployFailures(enc, st.deploys) // baseline only: old failures stay quiet
+	st.deploys = &deployalert.Poller{Channel: deployalert.ChannelDesktop}
+	emitDeployFailures(enc, st.deploys) // creates the cursor, or catches up a failure from while we were down
 	if includeMonitor {
 		monitorSnapshot := gatherObserve(ctx, time.Now(), defaultObserveCollectors(50))
 		enc.MonitorSnapshot(monitorSnapshot.Generation, monitorSnapshot)
@@ -1275,7 +1275,7 @@ type streamState struct {
 	reviewAt        time.Time
 	monitorSnapshot *observeSnapshot
 	monitorAt       time.Time
-	deploys         *deployalert.Tracker // new failed deploy receipts, once each
+	deploys         *deployalert.Poller // new failed deploy receipts (desktop channel, persisted claims)
 }
 
 // reviewPullInterval throttles the stream's review-queue recomputation the
@@ -1500,10 +1500,12 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 	return st, nil
 }
 
-// emitDeployFailures emits one `deploy_failed` event per NEW failed receipt in
-// deploys.jsonl. The first call (stream start) only records history.
-func emitDeployFailures(enc *stream.Encoder, tr *deployalert.Tracker) {
-	for _, r := range tr.Observe(deployalert.Read()) {
+// emitDeployFailures emits one `deploy_failed` event per failed receipt this
+// channel has not announced. Claims are persisted (deploy_alerts.json) and
+// shared with `notify`/`daemon --notify`, so the app and a notify daemon raise
+// ONE desktop alert and a binary swap neither loses nor repeats one.
+func emitDeployFailures(enc *stream.Encoder, tr *deployalert.Poller) {
+	for _, r := range tr.Next(time.Now()) {
 		enc.DeployFailed(r.Project, r.Version, r.Environment, r.Forced, r.TS)
 	}
 }
