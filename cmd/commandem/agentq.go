@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
@@ -23,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/swarm"
 	"github.com/Scarcrux/commandem/internal/wiretime"
@@ -1138,6 +1142,11 @@ const liveActivityTailBytes = 1 << 20 // 1MB
 func liveActivityScan(workingDir, sessionID string) string {
 	path, mod, ok := claudesrc.SessionFileByID(workingDir, sessionID)
 	if !ok {
+		if rd := resolvedDir(workingDir); rd != workingDir {
+			path, mod, ok = claudesrc.SessionFileByID(rd, sessionID)
+		}
+	}
+	if !ok {
 		return ""
 	}
 	age := time.Since(mod)
@@ -1149,11 +1158,11 @@ func liveActivityScan(workingDir, sessionID string) string {
 		return ""
 	}
 	last := turns[len(turns)-1]
-	snippet := shorten(last.Text, 56)
+	snippet := liveLineText(last.Text, 56)
 	if snippet == "" {
-		snippet = last.Role
+		snippet = liveLineText(last.Role, 20)
 	}
-	return last.Role + ": " + snippet + "  (" + shortAge(age) + " ago)"
+	return liveLineText(last.Role, 20) + ": " + snippet + "  (" + shortAge(age) + " ago)"
 }
 
 // liveActivity is the terminal-rendered form: the plain summary with a dim
@@ -1650,7 +1659,7 @@ func matchesSwarmFacet(id string, resolved []string) bool {
 // directory we do not know, and only Claude transcripts have a cheap reader.
 // Those cases stay empty rather than guessed.
 func runLiveLine(r *agents.AgentRun, workingDir string) string {
-	if r == nil || r.Node != "" || workingDir == "" || r.SessionID == "" || r.Account != "" {
+	if r == nil || r.Node != "" || workingDir == "" || (r.SessionID == "" && r.LiveSessionID == "") || r.Account != "" {
 		return ""
 	}
 	if r.Agent != "" && r.Agent != "claude" {
@@ -1661,26 +1670,73 @@ func runLiveLine(r *agents.AgentRun, workingDir string) string {
 	default:
 		return ""
 	}
+	sid := r.LiveSessionID
+	if sid == "" {
+		sid = r.SessionID // also this run's own (recorded at a turn end / resume)
+	}
+	if sid == "" {
+		return ""
+	}
 	if r.WorktreePath != "" {
 		workingDir = r.WorktreePath // Claude keys transcripts by the cwd it ran in
 	}
-	return liveActivityPlain(workingDir, r.SessionID)
+	return liveActivityPlain(workingDir, sid)
 }
 
-// sessionRecorder returns the in-flight session observer for a run: ONE store
-// write when the id first appears (the stream's init event), not per event.
-// It goes through PutRun, so a run another process already moved to a
-// terminal phase is never resurrected (ErrTerminalRun is the benign race).
-// isolated records the worktree path so the live line can find the session.
-func sessionRecorder(store *agents.Store, run *agents.AgentRun, dir string, isolated bool) func(string) {
+// sessionRecorder returns the in-flight session observer for a run. It runs
+// on the stream reader's goroutine, so it only sets fields on the worker's
+// own copy inline (so the worker's later whole-record PutRun keeps them) and
+// hands the persistence to a goroutine: a narrow store write that sets just
+// LiveSessionID/WorktreePath on freshly loaded state and refuses terminal
+// runs. SessionID is never touched. A failure never affects the turn but is
+// logged. The worktree path is stored symlink-resolved, since Claude keys
+// transcripts by the resolved cwd (MkdirTemp's /var/folders is /private/var).
+func sessionRecorder(store *agents.Store, run *agents.AgentRun, dir string, isolated bool, logf func(string, ...any)) func(string) {
 	return func(id string) {
-		if store == nil || run == nil || id == "" || id == run.SessionID {
+		if store == nil || run == nil || id == "" || id == run.LiveSessionID {
 			return
 		}
-		run.SessionID = id
+		path := ""
 		if isolated {
-			run.WorktreePath = dir
+			path = resolvedDir(dir)
 		}
-		_ = store.PutRun(run) // best-effort hint; terminal-phase refusal is expected
+		run.LiveSessionID = id
+		if path != "" {
+			run.WorktreePath = path
+		}
+		runID := run.RunID
+		go func() {
+			defer func() {
+				if r := recover(); r != nil && logf != nil {
+					logf("run %s: live session record panicked, ignored: %v", runID, r)
+				}
+			}()
+			if err := store.SetRunLiveSession(runID, id, path); err != nil && !errors.Is(err, agents.ErrTerminalRun) && logf != nil {
+				logf("run %s: could not record live session (live line stays blank): %v", runID, err)
+			}
+		}()
 	}
+}
+
+func resolvedDir(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
+	}
+	return dir
+}
+
+// liveLineText redacts secrets and flattens control characters in transcript
+// text before it is shown on the queue, /api/queue or the terminal.
+func liveLineText(s string, n int) string {
+	if len(s) > 2000 {
+		s = s[:2000]
+	}
+	s, _ = secrets.Redact(s)
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return shorten(strings.Join(strings.Fields(s), " "), n)
 }

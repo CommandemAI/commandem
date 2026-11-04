@@ -745,7 +745,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	quotaResumePhase := agents.Executing
 	if rec != nil && agentStore != nil {
 		innerTurn := turn
-		record := sessionRecorder(agentStore, rec, runDir, wt != nil)
+		record := sessionRecorder(agentStore, rec, runDir, wt != nil, func(f string, a ...any) { fmt.Fprintf(os.Stderr, "commandem: "+f+"\n", a...) })
 		turn = func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 			return innerTurn(agents.WithSessionObserver(ctx, record), task, resumeID)
 		}

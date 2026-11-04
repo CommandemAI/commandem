@@ -894,6 +894,15 @@ func WithSessionObserver(ctx context.Context, fn func(sessionID string)) context
 	return context.WithValue(ctx, sessionObserverKey{}, fn)
 }
 
+// NotifySessionObserver delivers a session id to the observer on ctx, as the
+// real stream parser does. Exported so a caller-level test can drive the real
+// context wiring with a fake turn. No-op without an observer.
+func NotifySessionObserver(ctx context.Context, id string) {
+	if fn := sessionObserverFrom(ctx); fn != nil {
+		fn(id)
+	}
+}
+
 func sessionObserverFrom(ctx context.Context) func(string) {
 	fn, _ := ctx.Value(sessionObserverKey{}).(func(string))
 	return fn
