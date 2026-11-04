@@ -424,5 +424,6 @@ func TestDebriefVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "debrief_evidence_states", debrief.EvidenceStates, v["debrief_evidence_states"])
 	assertSetEqual(t, "debrief_stopped_by", debrief.StoppedByValues, v["debrief_stopped_by"])
 	assertSetEqual(t, "debrief_tristate", debrief.TriState, v["debrief_tristate"])
+	assertSetEqual(t, "debrief_left_dirty", debrief.LeftDirtyStates, v["debrief_left_dirty"])
 	assertSetEqual(t, "debrief_next_ids", debrief.NextIDs, v["debrief_next_ids"])
 }
