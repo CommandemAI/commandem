@@ -327,3 +327,26 @@ func TestLaunchDoesNotPromiseAGateEnqueueCannotLoad(t *testing.T) {
 		t.Fatalf("argv binds a gate enqueue would refuse: %v", l.Argv)
 	}
 }
+
+// A run finishing between preview and execute leaves the launch valid; the
+// gate changing does not.
+func TestLaunchRevisionSurvivesNewReceiptButNotGateChange(t *testing.T) {
+	opGateFixtureEnv(t)
+	root := opGateFixtureProject(t, "launchr", launchMissionID, "Rev me", "")
+	l := launchPreview(t, "launchr", "--mission", launchMissionID)
+	if err := agents.AppendReceipt(agents.Receipt{Project: "launchr", Task: "t", Kind: "autopilot", Reason: "verified", CostUSD: 1, MissionRef: "launchr@" + launchMissionID}); err != nil {
+		t.Fatal(err)
+	}
+	after := launchPreview(t, "launchr", "--mission", launchMissionID)
+	if after.History.Runs != 1 || after.Revision != l.Revision {
+		t.Fatalf("history moved the revision: runs=%d %s vs %s", after.History.Runs, after.Revision, l.Revision)
+	}
+	opGateFixtureContract(t, root, "launchr", launchMissionID, "mission-outcome.json", "true")
+	code, out := execVerb(t, "launch", "launchr", "--mission", launchMissionID, "--execute", "--revision", l.Revision)
+	if code != 2 || !strings.Contains(out, "done_means") {
+		t.Fatalf("a new gate must invalidate the preview: exit %d: %s", code, out)
+	}
+	if len(queuedRuns(t)) != 0 {
+		t.Fatal("refused launch staged a run")
+	}
+}
