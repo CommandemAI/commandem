@@ -174,6 +174,25 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// Between willStart/didEnd live-scroll (trackpad gesture, scroller drag).
         var liveScrolling = false
         var lastOriginY: CGFloat = 0
+        /// >0 while OUR OWN code moves the viewport (rebuild, anchor restore,
+        /// page load, settle). Those moves can arrive mid-gesture and carry
+        /// negative deltas; they are never user input.
+        var ownMove = 0
+
+        /// Distance of the viewport's bottom edge above the document bottom.
+        func distanceFromBottom(_ scroll: NSScrollView) -> CGFloat {
+            guard let doc = scroll.documentView else { return 0 }
+            return doc.bounds.height - scroll.documentVisibleRect.maxY
+        }
+
+        /// Geometry may only HEAL toward pinned, never unpin: when no gesture
+        /// is in progress and the reader sits at the bottom, follow again
+        /// (covers a shrunk or resized document, a missed re-pin).
+        func healPin(_ scroll: NSScrollView, reason: String) {
+            guard !pinnedToLatest, userInput == 0, !liveScrolling, ownMove == 0,
+                  distanceFromBottom(scroll) <= 24 else { return }
+            setPinned(true, reason)
+        }
         var userScrollObservers: [NSObjectProtocol] = []
 
         func setPinned(_ value: Bool, _ reason: String) {
@@ -204,11 +223,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// landing within the bottom slack pins again. Programmatic moves
         /// (glide, anchor restore, growth) never reach here.
         func userScrolled(_ scroll: NSScrollView, delta: CGFloat) {
-            guard let doc = scroll.documentView else { return }
-            if delta < -0.5 {
+            let distance = distanceFromBottom(scroll)
+            if delta < -0.5 && distance > 24 {
+                // Only a move that ENDS outside the bottom slack is a scroll
+                // away. Jitter inside the slack and elastic overscroll snapping
+                // back to the end are not.
                 if pinnedToLatest { cancelFollow(scroll) }
                 setPinned(false, "user-scroll-up")
-            } else if scroll.documentVisibleRect.maxY >= doc.bounds.height - 24 {
+            } else if delta > 0 && distance <= 24 {
                 setPinned(true, "user-reached-bottom")
             }
         }
@@ -227,8 +249,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 ctx.allowsImplicitAnimation = false
                 scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: target))
             }
+            ownMove += 1
             scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
             scroll.reflectScrolledClipView(scroll.contentView)
+            ownMove -= 1
             AutoScrollTrace.note("settled short follow (\(reason)) -> y=\(Int(target))")
             reportScrolledUp(scroll)
         }
@@ -308,6 +332,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
             loadingMore = true
             defer { loadingMore = false }
 
+            ownMove += 1
+            defer { ownMove -= 1 }
             let before = doc.bounds.height
             let y = scroll.contentView.bounds.origin.y
             extraPages += 1
@@ -348,8 +374,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         func scrollToLatest(_ scroll: NSScrollView) {
             guard let doc = scroll.documentView else { return }
             let y = max(0, doc.bounds.height - scroll.contentView.bounds.height)
+            ownMove += 1
             scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
             scroll.reflectScrolledClipView(scroll.contentView)
+            ownMove -= 1
             reportScrolledUp(scroll)
         }
 
@@ -657,7 +685,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
             let y = scroll.contentView.bounds.origin.y
             let delta = y - c.lastOriginY
             c.lastOriginY = y
-            if c.userInput > 0 || c.liveScrolling { c.userScrolled(scroll, delta: delta) }
+            if c.ownMove > 0 {
+                // our own move: never user input
+            } else if c.userInput > 0 || c.liveScrolling {
+                c.userScrolled(scroll, delta: delta)
+            } else {
+                c.healPin(scroll, reason: "heal-bounds-at-bottom")
+            }
             c.maybeLoadMore(scroll)
             c.reportScrolledUp(scroll)
         }
@@ -675,8 +709,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 c?.liveScrolling = true
             },
             NotificationCenter.default.addObserver(
-                forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak c] _ in
-                c?.liveScrolling = false
+                forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak c, weak scroll] _ in
+                guard let c, let scroll else { return }
+                c.liveScrolling = false
+                c.healPin(scroll, reason: "heal-gesture-ended-at-bottom")
             },
         ]
         return scroll
@@ -809,6 +845,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
             guard let tv else { return }
             let y = scroll.contentView.bounds.origin.y
             let anchor = c.scrolledUp ? self.captureAnchor(tv, scroll: scroll, c: c) : nil
+            c.ownMove += 1
+            defer { c.ownMove -= 1 }
             tv.textStorage?.setAttributedString(self.document(c))
             if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
             if anchor.map({ self.restoreAnchor($0, tv: tv, scroll: scroll, c: c) }) != true {
@@ -850,6 +888,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             c.followInFlight = false
             AutoScrollTrace.note("followInFlight expired without glide completion")
         }
+        c.healPin(scroll, reason: "heal-update-at-bottom")
         // The explicit pinned intent decides, NOT geometry (see Coordinator.pinnedToLatest).
         let wasAtBottom = c.pinnedToLatest
         AutoScrollTrace.decision(trigger: firstPaintTrigger(c: c, navigationChanged: navigationChanged,
@@ -868,6 +907,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         let readerOrigin = scroll.contentView.bounds.origin
         let readerAnchor = !firstPaint && !wasAtBottom ? captureAnchor(tv, scroll: scroll, c: c) : nil
 
+        c.ownMove += 1
         tv.textStorage?.setAttributedString(document(c))
         if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
         if !firstPaint {
@@ -878,6 +918,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
         }
+        c.ownMove -= 1
         applyFindTarget(scroll, tv: tv, c: c)
         c.reportScrolledUp(scroll)
 
@@ -980,8 +1021,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
         let rect = lm.boundingRect(forGlyphRange: glyphs, in: container)
         DispatchQueue.main.async {
+            c.ownMove += 1
             scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, rect.minY - 40)))
             scroll.reflectScrolledClipView(scroll.contentView)
+            c.ownMove -= 1
             // Pulse the message you jumped to, then clear -- landing somewhere
             // in a wall of text with no confirmation is the thing find-in-chat
             // gets wrong everywhere. Paint-only; the storage is never touched.

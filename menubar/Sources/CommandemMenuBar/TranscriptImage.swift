@@ -118,6 +118,11 @@ class TranscriptTextView: NSTextView {
         if let scope = userScrollScope { scope(body) } else { body() }
     }
     override func scrollWheel(with event: NSEvent) { asUserScroll { super.scrollWheel(with: event) } }
+    override func autoscroll(with event: NSEvent) -> Bool {
+        var moved = false
+        asUserScroll { moved = super.autoscroll(with: event) }
+        return moved
+    }
     override func scrollPageUp(_ sender: Any?) { asUserScroll { super.scrollPageUp(sender) } }
     override func scrollPageDown(_ sender: Any?) { asUserScroll { super.scrollPageDown(sender) } }
     override func scrollLineUp(_ sender: Any?) { asUserScroll { super.scrollLineUp(sender) } }
