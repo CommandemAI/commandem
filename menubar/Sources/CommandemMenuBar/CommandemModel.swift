@@ -641,6 +641,9 @@ final class CommandemModel {
     // approvals). Auto-cleared once the window dispatches it.
     var pendingWindowCommand: String? = nil
     var pendingReplayRunID: String? = nil
+    /// Run id a finished-run notification wants Run Reports filtered to; read and
+    /// cleared by the window's "receipts" command (see NotificationRouteApplier).
+    var pendingReceiptsRunID: String? = nil
     var pendingReplayCompareID: String? = nil
     var pendingContextOwner: String? = nil
     var pendingContextTurn: Int? = nil

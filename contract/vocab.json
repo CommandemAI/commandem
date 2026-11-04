@@ -37,6 +37,7 @@
     "approvals",
     "monitor_snapshot",
     "monitor_delta",
+    "deploy_failed",
     "error"
   ],
   "chat_modes": [

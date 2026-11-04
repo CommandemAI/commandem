@@ -114,7 +114,7 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "stream_events", []string{
 		stream.EventHello, stream.EventSnapshot, stream.EventAttentionEnter,
 		stream.EventAttentionLeave, stream.EventApprovals, stream.EventMonitorSnapshot,
-		stream.EventMonitorDelta, stream.EventError,
+		stream.EventMonitorDelta, stream.EventDeployFailed, stream.EventError,
 	}, v.StreamEvents)
 }
 

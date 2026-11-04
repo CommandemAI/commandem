@@ -12,11 +12,83 @@ final class NotificationPreferencesTests: XCTestCase {
 
     func testDefaultsMatchTheProductPriorityContract() {
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .approval), .critical)
-        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .review), .alert)
-        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .blocked), .alert)
-        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .directiveSync), .alert)
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .plan), .alert)
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .review), .silent)
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .blocked), .silent)
+        XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .directiveSync), .silent)
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .run), .silent)
         XCTAssertEqual(NotificationPreferences.defaultDelivery(for: .message), .silent)
+    }
+
+    // Owner decision 2026-11-04: ONLY pending approvals can interrupt. Interrupt
+    // is defined as a native banner (NotificationPreferences.defaultDelivery doc):
+    // every other kind must produce no native presentation at all by default.
+    func testOnlyApprovalsInterruptByDefault() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        PrefsSync.interruptsMode = "approvals"
+        // `.plan` is an approval ("Approve run"); `.blocked` is a policy denial
+        // and stays quiet. Everything else quiet, killed/system off.
+        let interrupting: Set<NotifKind> = [.approval, .plan, .deployFailed]
+        for kind in NotifKind.allCases {
+            XCTAssertEqual(NotificationPreferences.interrupts(kind, defaults: defaults),
+                           interrupting.contains(kind),
+                           "\(kind.rawValue)")
+            let presentation = NotificationPreferences.nativePresentation(for: kind, defaults: defaults)
+            if interrupting.contains(kind) {
+                XCTAssertEqual(presentation?.passive, false, kind.rawValue)
+            } else if NotificationPreferences.defaultDelivery(for: kind) == .off {
+                XCTAssertNil(presentation, kind.rawValue)
+            } else {
+                XCTAssertEqual(presentation,
+                               NativeNotificationPresentation(playsSound: false, passive: true),
+                               "\(kind.rawValue) must be passive with no sound")
+            }
+        }
+        // Only the approval keeps its sound.
+        XCTAssertEqual(NotificationPreferences.nativePresentation(for: .approval, defaults: defaults),
+                       NativeNotificationPresentation(playsSound: true))
+        XCTAssertEqual(NotificationPreferences.nativePresentation(for: .plan, defaults: defaults),
+                       NativeNotificationPresentation(playsSound: false))
+    }
+
+    // `prefs interrupts all` is the way back to the earlier tiers.
+    func testInterruptsAllRestoresEarlierTiers() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite); PrefsSync.interruptsMode = "approvals" }
+        PrefsSync.interruptsMode = "all"
+        XCTAssertTrue(NotificationPreferences.interrupts(.review, defaults: defaults))
+        XCTAssertTrue(NotificationPreferences.interrupts(.attention, defaults: defaults))
+        XCTAssertFalse(NotificationPreferences.interrupts(.run, defaults: defaults))
+    }
+
+    func testPassiveContentAndForegroundPresentation() {
+        let quiet = NotificationManager.content(title: "t", body: "b", kind: .run, passive: true)
+        XCTAssertEqual(quiet.interruptionLevel, .passive)
+        XCTAssertNil(quiet.sound)
+        // Even if sound was requested, passive never plays one.
+        XCTAssertNil(NotificationManager.content(title: "t", body: "b", playsSound: true,
+                                                 kind: .run, passive: true).sound)
+        XCTAssertEqual(NotificationManager.presentationOptions(passive: true, hasSound: false), [.list])
+        XCTAssertEqual(NotificationManager.presentationOptions(passive: false, hasSound: true),
+                       [.banner, .sound])
+        let loud = NotificationManager.content(title: "t", body: "b", kind: .approval)
+        XCTAssertEqual(loud.interruptionLevel, .active)
+    }
+
+    // Quieting must not reshuffle the feed: ORDER keeps the former tiers, and an
+    // explicit Settings choice still moves a kind.
+    func testQuietDefaultsKeepFeedOrderAndExplicitChoiceStillWins() {
+        let (defaults, suite) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertGreaterThan(NotificationPreferences.orderRank(for: .approval, defaults: defaults),
+                             NotificationPreferences.orderRank(for: .plan, defaults: defaults))
+        XCTAssertGreaterThan(NotificationPreferences.orderRank(for: .plan, defaults: defaults),
+                             NotificationPreferences.orderRank(for: .run, defaults: defaults))
+        XCTAssertTrue(NotificationPreferences.interrupts(.fleet, defaults: defaults) == false)
+        NotificationPreferences.setDelivery(.alert, for: .fleet, defaults: defaults)
+        XCTAssertTrue(NotificationPreferences.interrupts(.fleet, defaults: defaults),
+                      "an explicit owner opt-in is honored")
     }
 
     // The 2026-10-13 notification-center redesign's headline fix
@@ -51,7 +123,9 @@ final class NotificationPreferencesTests: XCTestCase {
         XCTAssertNil(NotificationPreferences.nativePresentation(for: .approval, defaults: defaults))
         defaults.set(true, forKey: NotificationPreferences.bannerKey)
         NotificationPreferences.setDelivery(.silent, for: .approval, defaults: defaults)
-        XCTAssertNil(NotificationPreferences.nativePresentation(for: .approval, defaults: defaults))
+        // Silent now means quiet-but-delivered: passive, no banner, no sound.
+        XCTAssertEqual(NotificationPreferences.nativePresentation(for: .approval, defaults: defaults),
+                       NativeNotificationPresentation(playsSound: false, passive: true))
     }
 
     func testTypePolicyFiltersAndReordersTheSharedFeed() {

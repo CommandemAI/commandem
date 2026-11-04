@@ -460,3 +460,23 @@ func TestClosedActionSetHoldsForRunLifecycleEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestCatchAllNotifyWarnings(t *testing.T) {
+	cfg := Config{Rules: []Rule{
+		{Name: "notify-all", Project: "*", Do: "notify"},
+		{Name: "blank-project", Project: "", Do: "notify"},
+		{Name: "filtered-project", Project: "api", Do: "notify"},
+		{Name: "filtered-contains", Project: "*", Contains: "failing", Do: "notify"},
+		{Name: "slack-all", Project: "*", Do: "slack"},
+		{Name: "off", Project: "*", Do: "notify", Disabled: true},
+		{Name: "scheduled", Project: "*", Do: "notify", Schedule: "@daily"},
+		{Name: "stalled-only", Project: "*", Do: "notify", Event: "stalled"},
+	}}
+	got := cfg.CatchAllNotifyWarnings()
+	if len(got) != 2 || !strings.Contains(got[0], `"notify-all"`) || !strings.Contains(got[1], `"blank-project"`) {
+		t.Fatalf("want warnings for notify-all and blank-project only, got %v", got)
+	}
+	if !strings.Contains(got[0], "only approvals interrupt") {
+		t.Errorf("warning must name the override: %s", got[0])
+	}
+}
