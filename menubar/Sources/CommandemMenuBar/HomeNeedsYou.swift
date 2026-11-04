@@ -38,12 +38,29 @@ struct NextItemWire: Decodable, Equatable {
     var action: String? = nil
     var url: String? = nil
     var node: String? = nil
+    /// Only the fallback path knows this (from `stalled --json`); a newer
+    /// `--next` may add it. Absent means unknown, never "external".
+    var owned: Bool? = nil
+    /// Go's tier ("decide", "blocked", "stalled", "review", "check"). Carried
+    /// for display only; the list is already in Go's order.
+    var tier: String? = nil
+    /// For an approval this holds the command; never rendered.
+    var detail: String? = nil
+}
+
+/// One input to the list (`sources.approvals`, `runs`, `snapshot`, `stalled`).
+struct NextSourceWire: Decodable, Equatable {
+    var status: String? = nil
+    var count: Int? = nil
+    var error: String? = nil
 }
 
 struct NextItemEnvelope: Decodable, Equatable {
     var items: [NextItemWire]? = nil
     var total: Int? = nil
     var line: String? = nil
+    var sources: [String: NextSourceWire]? = nil
+    var muted_count: Int? = nil
 }
 
 // MARK: - Items
@@ -53,9 +70,11 @@ struct NeedsYouItem: Identifiable, Equatable {
         case approval, plan, blocked, failedRun, stalled, review
         case finishedRun, conflict, reminder, check, other
 
-        /// Spec order: approval (and a plan awaiting approval, the other kind
-        /// the interrupt policy treats as a decision), then a blocked or
-        /// failed run, then stalled, then review, then a failing check.
+        /// FALLBACK ONLY. Ranking belongs to `internal/nextitem` (Go); on the
+        /// `--next` path the shell keeps the binary's order untouched. This
+        /// small local order is used solely when the binary has no `--next`
+        /// (a stopgap until it lands): approval and plan, blocked or failed
+        /// run, stalled, review, check.
         var rank: Int {
             switch self {
             case .approval, .plan: return 0
@@ -90,11 +109,20 @@ struct NeedsYouItem: Identifiable, Equatable {
             }
         }
 
+        /// Worded for where the button really goes today: a LIST, not the
+        /// exact item (the alerts lane's seam will do that). A PR row with a
+        /// URL opens the PR itself.
         var primaryLabel: String {
             switch self {
-            case .approval, .plan, .finishedRun, .review: return "Review"
-            case .failedRun: return "See run"
-            default: return "Open"
+            case .approval: return "Review approvals"
+            case .plan: return "Review plans"
+            case .failedRun, .finishedRun: return "Open run reports"
+            case .review: return "Open reviews"
+            case .stalled, .blocked: return "Open chat"
+            case .conflict: return "Open roadmap"
+            case .check: return "Open project"
+            case .reminder: return "Open inbox"
+            case .other: return "Open"
             }
         }
 
@@ -118,6 +146,8 @@ struct NeedsYouItem: Identifiable, Equatable {
     var url: String? = nil
     var node: String? = nil
     var sessionID: String? = nil
+    /// nil = unknown. Only an owned session may be resumed.
+    var owned: Bool? = nil
 }
 
 /// A project that is in the attention bucket, reduced to what a row needs.
@@ -146,6 +176,7 @@ enum NeedsYouBuilder {
         case "conflict": return .conflict
         case "reminder": return .reminder
         case "stalled": return .stalled
+        case "check": return .check
         case "run":
             // nextitem words a failed run "run failed: ..." and a finished one
             // "run finished, needs your review". The kind field alone cannot
@@ -185,24 +216,29 @@ enum NeedsYouBuilder {
                             reason: reasonWithoutAge(reasonText, age: w.age),
                             age: (w.age ?? "").isEmpty ? nil : w.age,
                             agent: (agent ?? "").isEmpty ? nil : agent,
-                            ref: w.ref, url: w.url, node: w.node, sessionID: session)
+                            ref: w.ref, url: w.url, node: w.node, sessionID: session,
+                            owned: w.owned)
     }
 
-    /// Merge: the binary's rows, then live approvals it has not caught up
-    /// with, then attention projects not already listed; tiered by kind with
-    /// the incoming order kept inside a tier.
+    /// Merge. ORDER-PRESERVING by default (the `--next` path): live approvals
+    /// the binary has not caught up with first, then the binary's rows exactly
+    /// as ranked, then attention projects not already listed. `tiered: true`
+    /// is the FALLBACK path only: a stable local sort by `Kind.rank`.
     static func merged(wire: [NextItemWire],
                        approvals: [NeedsYouApprovalInput] = [],
-                       attention: [NeedsYouAttentionInput] = []) -> [NeedsYouItem] {
+                       attention: [NeedsYouAttentionInput] = [],
+                       tiered: Bool = false) -> [NeedsYouItem] {
         var items = wire.map(item(from:))
+        var live: [NeedsYouItem] = []
         for a in approvals
         where !items.contains(where: { $0.kind == .approval && $0.ref == a.id }) {
-            items.append(NeedsYouItem(id: "approval:\(a.project):\(a.id)", kind: .approval,
+            live.append(NeedsYouItem(id: "approval:\(a.project):\(a.id)", kind: .approval,
                                       project: a.project,
                                       reason: a.tool.isEmpty ? "waiting on your approval"
                                           : "waiting on your approval: \(a.tool)",
                                       ref: a.id))
         }
+        items = live + items
         // A project already listed for a decision, stall or failed run is not
         // repeated as a check row: its row opens the same project.
         let listed = Set(items.map(\.project))
@@ -210,6 +246,7 @@ enum NeedsYouBuilder {
             items.append(NeedsYouItem(id: "check:\(p.name)", kind: .check, project: p.name,
                                       reason: p.reason))
         }
+        guard tiered else { return items }
         return items.enumerated()
             .sorted { l, r in
                 if l.element.kind.rank != r.element.kind.rank { return l.element.kind.rank < r.element.kind.rank }
@@ -231,9 +268,14 @@ enum NeedsYouBuilder {
         }
         out += stalled.map { s in
             let src = s.source ?? "claude"
+            // Plain sentences from idle and owned. `suggestion` is a shell
+            // command ("adopt with commandem chat ...") and never shown.
+            let reason = s.owned
+                ? "Session went quiet; you can nudge it to continue"
+                : "External session went quiet; open its chat to pick it up"
             return NextItemWire(id: "stalled:\(s.project):\(src):\(s.sessionID ?? "")", source: "stalled",
                                 kind: "stalled", project: s.project,
-                                reason: s.suggestion, age: s.idle, ref: s.sessionID, action: s.suggestion)
+                                reason: reason, age: s.idle, ref: s.sessionID, owned: s.owned)
         }
         return out
     }
@@ -263,7 +305,10 @@ enum NeedsYouRoute: Equatable {
             if let u = item.url, !u.isEmpty { return .url(u) }
             return .windowCommand("reviews")
         case .stalled:
-            if let s = item.sessionID, !s.isEmpty {
+            // Resume only a session Commandem owns. An external live session
+            // cannot be resumed (the provider refuses), so open the project's
+            // Chat, whose session list lets the user choose.
+            if item.owned == true, let s = item.sessionID, !s.isEmpty {
                 return .adoptSession(project: item.project, session: s, agent: item.agent ?? "claude")
             }
             return .projectTab(item.project, .chat)
@@ -283,6 +328,18 @@ struct NeedsYouTally: Equatable {
 enum NeedsYouSource: Equatable {
     case loading
     case ok([NextItemWire])
+    /// Rows from the older `inbox` + `stalled` verbs (binary without `--next`).
+    case fallback([NextItemWire])
+    /// A real `inbox --next` read. `failed` names sources Go could not read
+    /// (the list may be incomplete, so it is never "nothing needs you");
+    /// `muted` counts rows hidden by ack or snooze.
+    case next([NextItemWire], failed: [String], muted: Int)
+
+    /// Maps the binary's envelope without reordering anything.
+    static func read(_ env: NextItemEnvelope) -> NeedsYouSource {
+        let failed = (env.sources ?? [:]).filter { $0.value.status == "error" }.keys.sorted()
+        return .next(env.items ?? [], failed: failed, muted: env.muted_count ?? 0)
+    }
     /// `last` are the rows from the previous good read, still shown but marked.
     case failed(last: [NextItemWire]?, lastAt: Date?, message: String)
 }
@@ -385,7 +442,7 @@ struct NeedsYouPanel: View {
     private var wire: [NextItemWire] {
         switch source {
         case .loading: return []
-        case .ok(let w): return w
+        case .ok(let w), .fallback(let w), .next(let w, _, _): return w
         case .failed(let last, _, _): return last ?? []
         }
     }
@@ -397,20 +454,41 @@ struct NeedsYouPanel: View {
         let attention = model.attentionProjects.map {
             NeedsYouAttentionInput(name: $0.name, reason: summary(of: $0))
         }
-        return NeedsYouBuilder.merged(wire: wire, approvals: approvals, attention: attention)
+        // On a real --next read Go already folds checks in and ranks, so the
+        // shell adds no attention rows and does not reorder.
+        var isNext = false
+        if case .next = source { isNext = true }
+        return NeedsYouBuilder.merged(wire: wire, approvals: approvals,
+                                      attention: isNext ? [] : attention, tiered: isFallback)
             .filter { !hidden.contains($0.id) }
+    }
+
+    private var isFallback: Bool {
+        if case .fallback = source { return true }
+        if case .failed = source, nextUnsupported { return true }
+        return false
     }
 
     private var tally: NeedsYouTally {
         let n = items.count
         switch source {
         case .loading: return NeedsYouTally(total: n, phase: .loading)
-        case .ok: return NeedsYouTally(total: n, phase: .ok)
+        case .ok, .fallback: return NeedsYouTally(total: n, phase: .ok)
+        case .next(_, let failed, _):
+            return NeedsYouTally(total: n, phase: failed.isEmpty ? .ok : .failed)
         case .failed: return NeedsYouTally(total: n, phase: .failed)
         }
     }
 
+    private var mutedCount: Int {
+        if case .next(_, _, let m) = source { return m }
+        return 0
+    }
+
     private var failure: (message: String, staleNote: String?)? {
+        if case .next(_, let failed, _) = source, !failed.isEmpty {
+            return ("couldn't check: " + failed.joined(separator: ", "), nil)
+        }
         guard case .failed(let last, let lastAt, let message) = source else { return nil }
         let stale: String? = last == nil ? nil
             : "Showing the last read" + (lastAt.map { " from \(Self.clock.string(from: $0))" } ?? "") + "."
@@ -431,8 +509,10 @@ struct NeedsYouPanel: View {
                     HomeEmptyLine(title: "Checking what needs you", detail: "", systemImage: "ellipsis.circle",
                                   tone: .neutral)
                 } else {
-                    HomeEmptyLine(title: "Nothing needs you across \(model.projects.count) repos",
-                                  detail: Self.dueLine(due) ?? "")
+                    HomeEmptyLine(title: Self.quietTitle(fallback: isFallback, repos: model.projects.count,
+                                                         reviewTotal: model.reviewTotal),
+                                  detail: [Self.mutedLine(mutedCount), Self.dueLine(due)]
+                                      .compactMap { $0 }.joined(separator: " "))
                 }
             } else if list.isEmpty, let fail {
                 HomeFailureLine(source: "what's waiting on you", detail: fail.message,
@@ -453,6 +533,9 @@ struct NeedsYouPanel: View {
                         .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                         .help("Open the full inbox")
                     }
+                    if let m = Self.mutedLine(mutedCount) {
+                        Text(m).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                    }
                 }
             }
         }
@@ -464,6 +547,19 @@ struct NeedsYouPanel: View {
                 try? await Task.sleep(nanoseconds: 20 * 1_000_000_000)
             }
         }
+    }
+
+    /// The fallback path never read PRs, so it must not claim "nothing needs
+    /// you" unless the review queue is known to be empty.
+    static func quietTitle(fallback: Bool, repos: Int, reviewTotal: Int?) -> String {
+        if fallback && reviewTotal != 0 {
+            return "No approvals, runs or stalled sessions across \(repos) repos"
+        }
+        return "Nothing needs you across \(repos) repos"
+    }
+
+    static func mutedLine(_ n: Int) -> String? {
+        n > 0 ? "\(n) muted by ack or snooze." : nil
     }
 
     static func dueLine(_ due: HomeDueSummary?) -> String? {
@@ -528,7 +624,7 @@ struct NeedsYouPanel: View {
                                                 ["inbox", "--next", "--json", "--no-prs"], timeout: 20)
             if r.ok, let d = r.output.data(using: .utf8),
                let env = try? JSONDecoder().decode(NextItemEnvelope.self, from: d) {
-                next = .ok(env.items ?? [])
+                next = NeedsYouSource.read(env)
             } else if !r.ok, (r.stderr + r.output).lowercased().contains("unknown flag") {
                 // An older binary without `inbox --next`: remember, and use the
                 // two older verbs from now on.
@@ -546,7 +642,8 @@ struct NeedsYouPanel: View {
 
     private func failed(_ message: String) -> NeedsYouSource {
         switch source {
-        case .ok(let w): return .failed(last: w, lastAt: Date(), message: message)
+        case .ok(let w), .fallback(let w), .next(let w, _, _):
+            return .failed(last: w, lastAt: Date(), message: message)
         case .failed(let last, let at, _): return .failed(last: last, lastAt: at, message: message)
         case .loading: return .failed(last: nil, lastAt: nil, message: message)
         }
@@ -568,7 +665,7 @@ struct NeedsYouPanel: View {
         guard let inbox, let stalled else {
             return failed(inbox == nil ? "the inbox could not be read" : "stalled sessions could not be read")
         }
-        return .ok(NeedsYouBuilder.fallbackWire(inbox: inbox.items ?? [], stalled: stalled.stalled ?? []))
+        return .fallback(NeedsYouBuilder.fallbackWire(inbox: inbox.items ?? [], stalled: stalled.stalled ?? []))
     }
 
     private func firstLine(_ s: String, fallback: String) -> String {

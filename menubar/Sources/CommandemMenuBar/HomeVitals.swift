@@ -51,7 +51,9 @@ enum HomeQuotaState: Equatable {
 
     var tone: HomeTone {
         switch self {
-        case .unavailable: return .failed
+        // A failed read is muted, not red: the one red banner lives with the
+        // list that failed.
+        case .unavailable: return .neutral
         case .reported(_, let pct) where pct >= 85: return .needsYou
         default: return .neutral
         }
@@ -158,7 +160,7 @@ enum HomeVitals {
                                  help: "Things waiting on you", command: "inbox"))
         case .failed:
             let n = tally?.total ?? 0
-            out.append(HomeVital(id: "waiting", label: "Waiting", value: "\(n)?", tone: .failed,
+            out.append(HomeVital(id: "waiting", label: "Waiting", value: "\(n)?", tone: .neutral,
                                  help: "The list could not be refreshed; this is the last known count",
                                  command: "inbox"))
         }
@@ -169,7 +171,7 @@ enum HomeVitals {
                                  help: "Reading the run queue", command: "runMonitor"))
         } else if summary.runsStale {
             out.append(HomeVital(id: "running", label: "Running", value: "\(summary.running) (stale)",
-                                 tone: .failed,
+                                 tone: .neutral,
                                  help: "The run queue could not be read; this is the last known count",
                                  command: "runMonitor"))
         } else {
@@ -177,13 +179,7 @@ enum HomeVitals {
                                  help: "Agent runs in flight", command: "runMonitor"))
         }
 
-        // Quota: always shown, with an honest unknown.
-        out.append(HomeVital(id: "quota", label: "Quota", value: summary.quota.text,
-                             tone: summary.quota.tone, fraction: summary.quota.fraction,
-                             help: summary.quota == .unreported
-                                 ? "No provider reports a usage percentage right now"
-                                 : "Tightest reported subscription window",
-                             command: "usage"))
+        // Quota lives in the header only (one place, with its honest unknown).
 
         if summary.queued > 0 {
             out.append(HomeVital(id: "queued", label: "Queued", value: "\(summary.queued)",
@@ -214,7 +210,6 @@ struct HomeVitalsLine: View {
                 Text(v.label).font(HomeType.label).foregroundStyle(HomeType.secondaryColor)
                 Text(v.value).font(HomeType.value)
                     .foregroundStyle(v.tone == .neutral ? Color.primary : v.tone.color)
-                if v.id == "quota" { HomeMeter(fraction: v.fraction) }
             }
             .contentShape(Rectangle())
         }
@@ -262,7 +257,7 @@ enum HomeChips {
         var out: [HomeChip] = []
 
         if failed.contains("machine") {
-            out.append(HomeChip(id: "machine", text: "Machine status unavailable", tone: .failed,
+            out.append(HomeChip(id: "machine", text: "Machine status unavailable", tone: .neutral,
                                 systemImage: "exclamationmark.triangle", command: "health"))
         } else if let m = machine {
             let drift = (m.clis ?? []).filter {
@@ -281,7 +276,7 @@ enum HomeChips {
         }
 
         if failed.contains("monitors") {
-            out.append(HomeChip(id: "monitors", text: "Monitors unavailable", tone: .failed,
+            out.append(HomeChip(id: "monitors", text: "Monitors unavailable", tone: .neutral,
                                 systemImage: "exclamationmark.triangle", command: "monitor"))
         } else if let mon = monitors {
             let down = (mon.checks ?? []).filter { $0.status != "up" }
@@ -302,7 +297,7 @@ enum HomeChips {
         }
 
         if failed.contains("reminders") {
-            out.append(HomeChip(id: "reminders", text: "Reminders unavailable", tone: .failed,
+            out.append(HomeChip(id: "reminders", text: "Reminders unavailable", tone: .neutral,
                                 systemImage: "exclamationmark.triangle", command: "notifications"))
         } else if let r = reminders {
             let due = r.filter {
@@ -316,7 +311,7 @@ enum HomeChips {
         }
 
         if failed.contains("repos") {
-            out.append(HomeChip(id: "git", text: "Git status unavailable", tone: .failed,
+            out.append(HomeChip(id: "git", text: "Git status unavailable", tone: .neutral,
                                 systemImage: "exclamationmark.triangle", command: "gitRollup"))
         } else if let g = git, g.behind > 0 {
             out.append(HomeChip(id: "behind", text: "Git behind: \(g.behind)", tone: .neutral,
@@ -590,7 +585,9 @@ struct HomeHygieneLine: View, Equatable {
 
     var body: some View {
         if failed {
-            HomeFailureLine(source: "repository status", onRetry: nil).homeCardSurface()
+            // The "Git status unavailable" chip already says it; no second
+            // banner.
+            EmptyView()
         } else if let s = summary {
             Button(action: onOpen) {
                 HStack(spacing: Space.sm) {

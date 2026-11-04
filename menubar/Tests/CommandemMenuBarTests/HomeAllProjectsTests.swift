@@ -36,13 +36,83 @@ final class HomeAllProjectsTests: XCTestCase {
         try JSONDecoder().decode(NextItemEnvelope.self, from: Data(Self.nextJSON.utf8)).items ?? []
     }
 
-    private func merged() throws -> [NeedsYouItem] {
+    private func merged(tiered: Bool = true) throws -> [NeedsYouItem] {
         NeedsYouBuilder.merged(
             wire: try wire(),
             approvals: [NeedsYouApprovalInput(id: "ap-1", project: "Pathem", tool: "Bash"),
                         NeedsYouApprovalInput(id: "ap-2", project: "Atlas", tool: "Edit")],
             attention: [NeedsYouAttentionInput(name: "Claimem", reason: "investigate failing check: container"),
-                        NeedsYouAttentionInput(name: "Huntem", reason: "investigate failing check: lint")])
+                        NeedsYouAttentionInput(name: "Huntem", reason: "investigate failing check: lint")],
+            tiered: tiered)
+    }
+
+    // The real shape of `inbox --next --json` (internal/nextitem on main):
+    // tier, detail, per-source status and muted_count. One source failed.
+    private static let realShapeFailedJSON = #"""
+    {"index":1,"total":2,"line":"1 of 2: waiting on your approval (couldn't check: runs)","muted_count":2,
+     "sources":{"approvals":{"status":"ok","count":1},"runs":{"status":"error","count":0,"error":"queue unreadable"},
+                "snapshot":{"status":"ok","count":1},"stalled":{"status":"ok","count":0}},
+     "items":[
+      {"id":"approval:Pathem:ap-1","source":"inbox","kind":"approval","tier":"decide","project":"Pathem","urgency":100,
+       "reason":"waiting on your approval: git push (12m)","reason_kind":"waiting_on_you","age":"12m","detail":"git push origin main","ref":"ap-1"},
+      {"id":"check:Cardem","source":"snapshot","kind":"check","tier":"check","project":"Cardem","urgency":50,
+       "reason":"2 checks failing","reason_kind":"waiting_on_you","action":"commandem check Cardem"}]}
+    """#
+
+    func testRealShapeFailedSourceIsNeverNothingNeedsYou() throws {
+        let env = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(Self.realShapeFailedJSON.utf8))
+        let src = NeedsYouSource.read(env)
+        XCTAssertEqual(src, .next(env.items ?? [], failed: ["runs"], muted: 2))
+        let items = NeedsYouBuilder.merged(wire: env.items ?? [])
+        XCTAssertEqual(items.map(\.kind), [.approval, .check], "Go's order is kept; checks are Go's own rows")
+        XCTAssertEqual(items.first?.reason, "waiting on your approval: git push", "detail (the command) is never the reason")
+        XCTAssertEqual(NeedsYouPanel.mutedLine(2), "2 muted by ack or snooze.")
+        XCTAssertNil(NeedsYouPanel.mutedLine(0))
+        let empty = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(
+            #"{"items":[],"sources":{"runs":{"status":"error","error":"x"}}}"#.utf8))
+        if case .next(let w, let failed, _) = NeedsYouSource.read(empty) {
+            XCTAssertTrue(w.isEmpty); XCTAssertEqual(failed, ["runs"])
+        } else { XCTFail("expected .next") }
+    }
+
+    func testNextPathPreservesTheBinarysOrder() throws {
+        // Ranking belongs to Go: on the --next path the shell adds only live
+        // approvals (first) and unlisted checks (last), and never reorders.
+        let items = try merged(tiered: false)
+        XCTAssertEqual(items.map(\.project),
+                       ["Atlas", "Pathem", "Huntem", "Mids-api", "Cardem", "Quill-web", "Relay-api", "Claimem"])
+    }
+
+    func testFallbackStalledRowsAreSentencesNotShellCommands() throws {
+        let stalled = try JSONDecoder().decode(StalledWidgetEnvelope.self, from: Data(#"""
+        {"stalled":[{"project":"H","owned":false,"idle":"5h","suggestion":"adopt with `commandem chat H --agent codex`","source":"codex","session_id":"s"},
+                    {"project":"M","owned":true,"idle":"1h","suggestion":"nudge with `commandem nudge M`","source":"claude","session_id":"t"}]}
+        """#.utf8)).stalled ?? []
+        let items = NeedsYouBuilder.merged(wire: NeedsYouBuilder.fallbackWire(inbox: [], stalled: stalled), tiered: true)
+        for i in items { XCTAssertFalse(i.reason.contains("commandem"), i.reason); XCTAssertFalse(i.reason.contains("`")) }
+        XCTAssertEqual(items[0].reason, "External session went quiet; open its chat to pick it up")
+        XCTAssertEqual(items[1].reason, "Session went quiet; you can nudge it to continue")
+        // Only an OWNED session is resumed; an external one opens the Chat.
+        XCTAssertEqual(NeedsYouRoute.route(for: items[0]), .projectTab("H", .chat))
+        XCTAssertEqual(NeedsYouRoute.route(for: items[1]), .adoptSession(project: "M", session: "t", agent: "claude"))
+    }
+
+    func testFallbackQuietLineDoesNotClaimWhatItDidNotRead() {
+        XCTAssertEqual(NeedsYouPanel.quietTitle(fallback: true, repos: 56, reviewTotal: nil),
+                       "No approvals, runs or stalled sessions across 56 repos")
+        XCTAssertEqual(NeedsYouPanel.quietTitle(fallback: true, repos: 56, reviewTotal: 3),
+                       "No approvals, runs or stalled sessions across 56 repos")
+        XCTAssertEqual(NeedsYouPanel.quietTitle(fallback: true, repos: 56, reviewTotal: 0),
+                       "Nothing needs you across 56 repos")
+        XCTAssertEqual(NeedsYouPanel.quietTitle(fallback: false, repos: 56, reviewTotal: nil),
+                       "Nothing needs you across 56 repos")
+    }
+
+    func testRowButtonsDoNotPromiseTheExactItem() {
+        for k in [NeedsYouItem.Kind.approval, .plan, .failedRun, .finishedRun, .review, .stalled, .check] {
+            XCTAssertNotEqual(k.primaryLabel, "Review", "\(k)")
+            XCTAssertNotEqual(k.primaryLabel, "Open", "\(k)")
+        }
     }
 
     // MARK: - Needs you ordering
@@ -65,9 +135,9 @@ final class HomeAllProjectsTests: XCTestCase {
         // (70) and a failed run (50); the tiering corrects that, and keeps the
         // binary's own order inside a tier.
         XCTAssertEqual(items.map(\.project),
-                       ["Pathem", "Cardem", "Atlas", "Relay-api", "Huntem", "Mids-api", "Quill-web", "Claimem"])
+                       ["Atlas", "Pathem", "Cardem", "Relay-api", "Huntem", "Mids-api", "Quill-web", "Claimem"])
         XCTAssertEqual(items.map(\.kind),
-                       [.approval, .plan, .approval, .failedRun, .stalled, .stalled, .review, .check])
+                       [.approval, .approval, .plan, .failedRun, .stalled, .stalled, .review, .check])
         XCTAssertEqual(items.map { $0.kind.rank }, items.map { $0.kind.rank }.sorted(),
                        "ranks must be non-decreasing top to bottom")
     }
@@ -115,7 +185,7 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertEqual(route("Pathem"), .windowCommand("approvals"))
         XCTAssertEqual(route("Cardem"), .windowCommand("inbox"))
         XCTAssertEqual(route("Relay-api"), .windowCommand("receipts"))
-        XCTAssertEqual(route("Huntem"), .adoptSession(project: "Huntem", session: "s-9", agent: "codex"))
+        XCTAssertEqual(route("Huntem"), .projectTab("Huntem", .chat), "owner unknown: never resume")
         XCTAssertEqual(route("Quill-web"), .url("https://example.test/pr/41"))
         XCTAssertEqual(route("Claimem"), .project("Claimem"))
     }
@@ -164,21 +234,21 @@ final class HomeAllProjectsTests: XCTestCase {
 
     func testQuietVitalsShowOnlyTheThreeAlwaysOnes() {
         let v = HomeVitals.build(tally: NeedsYouTally(total: 0, phase: .ok), summary: summary())
-        XCTAssertEqual(v.map(\.id), ["waiting", "running", "quota"])
+        XCTAssertEqual(v.map(\.id), ["waiting", "running"], "quota lives in the header only")
         XCTAssertEqual(v.first { $0.id == "waiting" }?.tone, .neutral, "zero waiting is not amber")
-        XCTAssertEqual(v.first { $0.id == "quota" }?.value, "unreported", "an unknown quota says so, never 0%")
-        XCTAssertNil(v.first { $0.id == "quota" }?.fraction)
+        XCTAssertEqual(HomeQuotaState.unreported.text, "unreported", "an unknown quota says so, never 0%")
+        XCTAssertNil(HomeQuotaState.unreported.fraction)
     }
 
     func testQueuedAndDueSoonAppearOnlyWhenNonzero() {
         let due = HomeDueSummary(soonCount: 3, overdueCount: 1, next: nil)
         let v = HomeVitals.build(tally: NeedsYouTally(total: 4, phase: .ok),
                                  summary: summary(running: 2, queued: 1, quota: .reported(label: "claude 5h", pct: 91), due: due))
-        XCTAssertEqual(v.map(\.id), ["waiting", "running", "quota", "queued", "due"])
+        XCTAssertEqual(v.map(\.id), ["waiting", "running", "queued", "due"])
         XCTAssertEqual(v.first { $0.id == "waiting" }?.tone, .needsYou)
         XCTAssertEqual(v.first { $0.id == "due" }?.tone, .needsYou, "overdue is a need")
-        XCTAssertEqual(v.first { $0.id == "quota" }?.tone, .needsYou)
-        XCTAssertEqual(v.first { $0.id == "quota" }?.fraction ?? 0, 0.91, accuracy: 0.001)
+        XCTAssertEqual(HomeQuotaState.reported(label: "claude 5h", pct: 91).tone, .needsYou)
+        XCTAssertEqual(HomeQuotaState.reported(label: "claude 5h", pct: 91).fraction ?? 0, 0.91, accuracy: 0.001)
         let zeroDue = HomeVitals.build(tally: NeedsYouTally(total: 0, phase: .ok),
                                        summary: summary(due: HomeDueSummary(soonCount: 0, overdueCount: 0, next: nil)))
         XCTAssertFalse(zeroDue.contains { $0.id == "due" })
@@ -188,13 +258,14 @@ final class HomeAllProjectsTests: XCTestCase {
         let v = HomeVitals.build(tally: NeedsYouTally(total: 2, phase: .failed),
                                  summary: summary(running: 3, stale: true, quota: .unavailable))
         XCTAssertEqual(v.first { $0.id == "waiting" }?.value, "2?")
-        XCTAssertEqual(v.first { $0.id == "waiting" }?.tone, .failed)
+        // Muted, not red: the one red banner belongs to the list that failed.
+        XCTAssertEqual(v.first { $0.id == "waiting" }?.tone, .neutral)
         XCTAssertEqual(v.first { $0.id == "running" }?.value, "3 (stale)")
-        XCTAssertEqual(v.first { $0.id == "running" }?.tone, .failed)
-        XCTAssertEqual(v.first { $0.id == "quota" }?.value, "unavailable")
-        XCTAssertEqual(v.first { $0.id == "quota" }?.tone, .failed)
+        XCTAssertEqual(v.first { $0.id == "running" }?.tone, .neutral)
+        XCTAssertEqual(HomeQuotaState.unavailable.text, "unavailable")
+        XCTAssertEqual(HomeQuotaState.unavailable.tone, .neutral)
         let loading = HomeVitals.build(tally: nil, summary: summary(loaded: false, quota: .loading))
-        XCTAssertEqual(loading.map(\.value), ["…", "…", "…"], "loading is not zero either")
+        XCTAssertEqual(loading.map(\.value), ["…", "…"], "loading is not zero either")
     }
 
     func testQuotaStateFromFleetUsageRows() {
@@ -278,7 +349,8 @@ final class HomeAllProjectsTests: XCTestCase {
         let chips = HomeChips.build(machine: nil, monitors: nil, boardUnread: 0, reminders: nil, git: nil,
                                     failed: ["machine", "monitors", "reminders", "repos"])
         XCTAssertEqual(chips.map(\.id), ["machine", "monitors", "reminders", "git"])
-        XCTAssertTrue(chips.allSatisfy { $0.tone == .failed && $0.text.contains("unavailable") })
+        XCTAssertTrue(chips.allSatisfy { $0.tone == .neutral && $0.text.contains("unavailable") },
+                      "a failed source is a muted chip, not a stack of red")
         // Not yet read (nil, not failed) is silent: loading is not an alarm.
         XCTAssertEqual(HomeChips.build(machine: nil, monitors: nil, boardUnread: 0, reminders: nil, git: nil, failed: []), [])
     }
@@ -316,6 +388,46 @@ final class HomeAllProjectsTests: XCTestCase {
                        "the duplicate pollers are not mounted on Home")
     }
 
+    func testTheFixedHomeSectionsAreMountedUnconditionally() throws {
+        // The default Home is built from always-on elements, not widgets. If a
+        // refactor gates one behind the layout pref (or drops it), this fails
+        // even though a fresh layout mounts no widget at all.
+        let overview = try source("OverviewDialog.swift")
+        for needle in ["HomeHeaderLine(", "NeedsYouPanel(", "HomeFleetFeed(", "startWorkSection",
+                       "HomeCollapsible(\"Roadmap\"", "HomeCollapsible(\"Activity\""] {
+            XCTAssertTrue(overview.contains(needle), "Overview lost \(needle)")
+        }
+        let feed = try source("HomeCommandCenter.swift")
+        let body = try XCTUnwrap(feed.range(of: "var body: some View {\n        let _ = RenderWatch.tick(\"HomeFleetFeed\")"))
+        let tail = String(feed[body.lowerBound...])
+        let masonry = try XCTUnwrap(tail.range(of: "// OPT-IN WIDGETS (everything"))
+        let fixed = String(tail[..<masonry.lowerBound])
+        for needle in ["HomeWorkingNowCard(", "HomeVitalsLine(", "HomeChipsRow(", "HomeHygieneLine("] {
+            XCTAssertTrue(fixed.contains(needle), "\(needle) must come before, and outside, the optional widget columns")
+        }
+        XCTAssertFalse(fixed.contains("layout.mounted()"), "fixed sections must not depend on the widget layout")
+    }
+
+    func testClassicInboxAndStalledAreHiddenOnceAndStayHiddenUntilOptedIn() {
+        var saved = HomeLayout().normalized()
+        saved.toggle("inbox"); saved.toggle("stalled"); saved.toggle("fleet")
+        let (migrated, version) = saved.migratingDefaultVisibility(fromStoredVersion: 2)
+        XCTAssertEqual(version, HomeLayout.currentMigrationVersion)
+        XCTAssertFalse(migrated.items.first { $0.id == "inbox" }!.visible, "Needs you already covers it")
+        XCTAssertFalse(migrated.items.first { $0.id == "stalled" }!.visible)
+        XCTAssertTrue(migrated.items.first { $0.id == "fleet" }!.visible, "other choices survive")
+        var optedIn = migrated
+        optedIn.toggle("inbox")
+        XCTAssertEqual(optedIn.migratingDefaultVisibility(fromStoredVersion: version).layout, optedIn,
+                       "an explicit opt-in afterwards is never undone")
+        let classic = migrated.showingClassicWidgets()
+        XCTAssertTrue(classic.items.first { $0.id == "fleet" }!.visible)
+        XCTAssertFalse(classic.items.first { $0.id == "inbox" }!.visible)
+        let feed = (try? source("HomeCommandCenter.swift")) ?? ""
+        XCTAssertTrue(feed.contains("Hide all widgets (new default)"))
+        XCTAssertTrue(feed.contains("Show classic widgets"))
+    }
+
     func testFailedReadsAreMarkedNotSwallowed() throws {
         let stuck = try source("HomeStuckSessionsPanel.swift")
         XCTAssertTrue(stuck.contains("failedRead = true"))
@@ -338,7 +450,7 @@ final class HomeAllProjectsTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { if supplied == nil { try? FileManager.default.removeItem(at: root) } }
         let cases = Snapshot.homeRedesignCases()
-        XCTAssertEqual(cases.count, 7)
+        XCTAssertEqual(cases.count, 12)
         for c in cases {
             let host = NSHostingView(rootView: c.make().frame(width: c.size.width, height: c.size.height)
                 .background(Color(nsColor: .windowBackgroundColor)))

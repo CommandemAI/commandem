@@ -1114,7 +1114,8 @@ struct HomeFleetFeed: View {
             }
         }
         Divider()
-        Button("Reset Home layout") { homeWidgetsRaw = HomeLayout().normalized().encoded }
+        Button("Show classic widgets") { homeWidgetsRaw = layout.showingClassicWidgets().encoded }
+        Button("Hide all widgets (new default)") { homeWidgetsRaw = HomeLayout().normalized().encoded }
     }
 
     private func openWidgetChat(_ project: String) {
