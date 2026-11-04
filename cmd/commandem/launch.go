@@ -75,7 +75,7 @@ func cmdLaunch(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if execute && launchRefused() {
-		fmt.Fprintln(os.Stderr, "commandem: `launch --execute` is refused inside an unattended agent run or a plugin: starting work is a human act. Run it yourself.")
+		fmt.Fprintln(os.Stderr, "commandem: `launch --execute` is refused inside an unattended agent run or a plugin: starting work is a human act. Run it yourself. Nothing was started.")
 		return 1
 	}
 	if strings.TrimSpace(missionRaw) == "" {
