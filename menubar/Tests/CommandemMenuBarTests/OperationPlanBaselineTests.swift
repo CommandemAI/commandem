@@ -42,12 +42,12 @@ final class OperationPlanBaselineTests: XCTestCase {
         return result
     }
     private func actualMode(_ fixture: Fixture) throws -> String? {
-        // The persisted mode value "Board" is displayed as "Kanban" once the
-        // names change lands; accept exactly one of those two labels in that
-        // slot and report the PERSISTED name so callers compare raw modes.
+        // The persisted mode value "Board" is displayed as "Kanban"; that slot
+        // must show "Kanban" and the PERSISTED name is reported so callers
+        // compare raw modes.
         let choices = ["Table", "Board", "Timeline", "Dependencies"]
         func matchesSlot(_ label: String?, _ index: Int) -> Bool {
-            index == 1 ? (label == "Board" || label == "Kanban") : label == choices[index]
+            index == 1 ? label == "Kanban" : label == choices[index]
         }
         let matches = try nativeViews(fixture.host).compactMap { $0 as? NSSegmentedControl }.filter { control in
             control.segmentCount == choices.count && choices.indices.allSatisfy { matchesSlot(control.label(forSegment: $0), $0) }
