@@ -2614,17 +2614,9 @@ struct CommandemWindowView: View {
     }
 
     private func statusToast(_ message: String) -> some View {
-        HStack(spacing: Space.md) {
-            Text(message).font(.callout)
-            if let action = model.flashAction {
-                Button(action.title) { model.performFlashAction(id: action.id) }
-                    .buttonStyle(.borderless)
-                    .fontWeight(.semibold)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, Space.sm)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
+        StatusToastView(message: message,
+                        actionTitle: model.flashAction?.title,
+                        onAction: { if let action = model.flashAction { model.performFlashAction(id: action.id) } })
         .padding(.bottom, 36)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -4211,6 +4203,20 @@ struct CommandemWindowView: View {
             case "projectCreatedOpenWaiting": receiveCreatedProjectOpen(waiting: true)
             case "projectCreatedOpen": receiveCreatedProjectOpen(waiting: false)
             case "palette": showPalette = true
+            // Next item waiting on you (navigation only; see NextWaiting.swift).
+            case "nextWaiting": NextWaitingController.shared.press(model: model)
+            // Selecting a project does not close the Needs You overlay (only Home
+            // closes on selection), and re-selecting the current project fires
+            // no onChange at all, so the walker closes both overlays itself.
+            case let c where c.hasPrefix("nextWaitingProject:"):
+                let name = String(c.dropFirst("nextWaitingProject:".count))
+                if model.projects.contains(where: { $0.name == name }) {
+                    needsYouActive = false
+                    homeActive = false
+                    selection = name
+                } else {
+                    openNeedsYou(.inbox)
+                }
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
             case "toggleSecondPane": toggleSecondPane()

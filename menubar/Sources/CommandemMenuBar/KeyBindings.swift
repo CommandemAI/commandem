@@ -212,6 +212,11 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("nextChatTab", "Next tab", "chatTab:next"),
         .init("previousVisibleProject", "Previous project", "project:prev"),
         .init("nextVisibleProject", "Next project", "project:next"),
+        // Free chord (checked against every default and hard-coded shortcut). Not
+        // plain Cmd-J: that is "Jump to Selection" in text views.
+        // rebindable like the rest. The toolbar lane owns the digit chords.
+        .init("nextWaiting", "Next item waiting on you", "nextWaiting",
+              KeyBinding(key: "j", cmd: true, shift: true)),
         .init("closeCurrentTab", "Close tab", "chatTab:close"),
         .init("undoClosedTab", "Undo close tab", "chatTab:undoClose"),
         .init("toggleSidebar", "Toggle current / condensed sidebar", "sidebar:toggle",

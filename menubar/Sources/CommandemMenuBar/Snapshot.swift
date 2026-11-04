@@ -1614,6 +1614,25 @@ enum Snapshot {
         }
     }
 
+    /// The "2 of 7: why" line the next-item shortcut flashes, through the same
+    /// StatusToastView the window's toast uses. Synthetic reasons only.
+    static func renderNextWaitingLine(into dir: String) {
+        let lines = [
+            NextWaitingWalker.line(index: 2, total: 7, reason: "waiting on your approval: Bash: go test ./... (3m)"),
+            NextWaitingWalker.line(index: 4, total: 7, reason: "stopped mid-job: the agent finished a step and nothing moved (idle 12m)"),
+            NextWaitingWalker.line(index: 7, total: 7, reason: "session went quiet; cause unknown (idle 41m)"),
+            NextWaitingWalker.line(index: 0, total: 0, reason: ""),
+        ]
+        FileHandle.standardError.write(Data("commandem-snapshot: rendering 23h-next-waiting-line (synthetic).\n".utf8))
+        for (suffix, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
+            shot("23h-next-waiting-line-\(suffix)", into: dir, size: CGSize(width: 680, height: 260)) {
+                VStack(alignment: .leading, spacing: 14) { ForEach(lines, id: \.self) { StatusToastView(message: $0) } }
+                    .padding(.horizontal, 20)
+                    .preferredColorScheme(scheme)
+            }
+        }
+    }
+
     /// Six passive synthetic Region shots, not a Roadmap/root routing proof.
     static func renderProjectDashboardSamples(into dir: String) {
         let samples: [ProjectDashboardSnapshotFixtures.Sample]
@@ -1649,6 +1668,7 @@ enum Snapshot {
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
+        renderNextWaitingLine(into: dir)
         renderProjectDashboardSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
