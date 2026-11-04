@@ -295,6 +295,10 @@ func TestNotificationMetricsSplitDismissedFromActedOnItem(t *testing.T) {
 		notificationEvent("settings", "acted", "update", "notification_center", "settings"),
 		notificationEvent("muted", "suppressed", "update", "native", ""),
 		notificationEvent("orphan", "acted", "system", "notification_center", "open"),
+		// CLI-sent notifications (osascript, notify-send) cannot report an open,
+		// so they must not sit in the rate's denominator.
+		notificationEvent("cli-1", "submitted", "cli-health", "osascript", ""),
+		notificationEvent("cli-2", "submitted", "cli-health", "notify_send", ""),
 	}
 	m := buildNotificationMetrics(events, time.Unix(20, 0))
 	// Existing meaning is unchanged: every acted row, dismissals included.
@@ -304,10 +308,12 @@ func TestNotificationMetricsSplitDismissedFromActedOnItem(t *testing.T) {
 	if m.Dismissed != 1 || m.ActedOnItem != 2 {
 		t.Fatalf("dismissed=%d acted_on_item=%d: %+v", m.Dismissed, m.ActedOnItem, m)
 	}
-	// Shown: dismissed, approved, clicked, ignored, settings (suppressed and
-	// the orphan never reached the user). Led to the item: approved, clicked.
-	if m.Shown != 5 || m.LedToItem != 2 || m.LedToItemRate != 0.4 {
-		t.Fatalf("shown=%d led=%d rate=%v: %+v", m.Shown, m.LedToItem, m.LedToItemRate, m)
+	// Shown: a submitted or presented row exists (suppressed and the orphan have none). Led to the item: approved, clicked.
+	if m.Shown != 7 || m.ShownOpenable != 5 || m.ShownUnopenable != 2 {
+		t.Fatalf("shown=%d openable=%d unopenable=%d: %+v", m.Shown, m.ShownOpenable, m.ShownUnopenable, m)
+	}
+	if m.LedToItem != 2 || m.LedToItemRate != 0.4 || m.OrphanLed != 1 {
+		t.Fatalf("led=%d rate=%v orphan=%d: %+v", m.LedToItem, m.LedToItemRate, m.OrphanLed, m)
 	}
 }
 
