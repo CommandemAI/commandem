@@ -2639,6 +2639,8 @@ struct CommandemWindowView: View {
     // (only one up at a time), then slides the pane in like Home.
     private func openWorkPane(_ pane: WorkPane) {
         workPaneHost.close = { closeWorkPane() }
+        workPaneHost.handoff = { performWorkPaneHandoff($0) }
+        workPaneHost.reset()
         model.cancelCreatedProjectOpen()
         homeActive = false
         weekActive = false
@@ -2652,9 +2654,44 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = nil }
     }
 
+    // The chrome is Equatable and ignores its content closure, so a window
+    // re-evaluation that changes nothing rebuilds nothing. `workPaneContentKey`
+    // must change whenever a pane's content should be rebuilt.
     @ViewBuilder private func workPaneContent(_ pane: WorkPane) -> some View {
-        SuperPaneChrome(title: pane.title, icon: pane.icon, onClose: { closeWorkPane() }) {
+        SuperPaneChrome(title: pane.title, icon: pane.icon, host: workPaneHost,
+                        contentKey: workPaneContentKey(pane)) {
             workPaneBody(pane)
+        }
+        .equatable()
+    }
+
+    // One arm per pane whose content depends on window state (e.g. an initial
+    // scope); the default is the pane's identity.
+    private func workPaneContentKey(_ pane: WorkPane) -> String {
+        switch pane {
+        case ._placeholderNeverPresented: return pane.rawValue
+        }
+    }
+
+    // Executes a pane hand-off's steps (the mapping itself is WorkPaneHandoff.steps).
+    private func performWorkPaneHandoff(_ handoff: WorkPaneHandoff) {
+        for step in handoff.steps {
+            switch step {
+            case .closePane: closeWorkPane()
+            case .openPane(let pane): openWorkPane(pane)
+            case .openNeedsYouApprovals: openNeedsYou(.approvals)
+            case .openSheet(let sheet):
+                // MERGE POINT: a lane that converts one of these to a pane
+                // deletes its arm and its WorkPaneSheet case.
+                switch sheet {
+                case .agents: showAgents = true
+                case .replay(let id):
+                    replayRunID = id
+                    replayCompareRunID = nil
+                case .receipts(let filter): openReceipts(filter: filter)
+                case .profiles: showProfileManager = true
+                }
+            }
         }
     }
 
@@ -4076,7 +4113,7 @@ struct CommandemWindowView: View {
             // detail is revealed -- double-clicking a project in the sidebar
             // "enters" it rather than leaving the command screen floating over
             // it. The Home button (Cmd-Shift-H) brings the command center back.
-            if WorkPane.shouldDismiss(onSelection: sel, current: workPane) { closeWorkPane() }
+            if WorkPane.shouldDismiss(onSelection: sel, current: workPane) { workPaneHost.requestClose() }
             if sel != nil, homeActive {
                 // Instant (no animation) during the launch window: a
                 // scene-restored selection lands moments after home defaults
@@ -5124,12 +5161,16 @@ struct CommandemWindowView: View {
 
     private func navigateToProject(_ nav: String) -> Bool {
         if model.projects.contains(where: { $0.name == nav }) {
+            // Navigating to the ALREADY selected project fires no selection
+            // change, so the pane must be left explicitly.
+            if workPane != nil { workPaneHost.requestClose() }
             selection = nav
             return true
         }
         if let match = model.projects.first(where: {
             $0.name.localizedCaseInsensitiveContains(nav)
         }) {
+            if workPane != nil { workPaneHost.requestClose() }
             selection = match.name
             return true
         }

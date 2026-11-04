@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // WorkPane: working views that open as an elevated SUPER-PANE over the main
@@ -20,8 +21,14 @@ import SwiftUI
 //   1. Add a case below with its title, SF Symbol and the existing
 //      pendingWindowCommand string (keep it so saved shortcuts keep working).
 //   2. In the view, take `paneHost: WorkPaneHost? = nil` (NOT an onClose
-//      closure: see WorkPaneHost) and `private var inPane: Bool { paneHost != nil }`.
-//      Where it called dismiss(), call `paneHost.close()` when inPane. When
+//      closure and NOT per-hand-off closures: see WorkPaneHost) and
+//      `private var inPane: Bool { paneHost != nil }`. Where it called
+//      dismiss(), call `paneHost.close()` when inPane; every hand-off out
+//      (open a sheet, another pane, Approvals) is `paneHost.handoff(...)`.
+//      A view with unsaved work sets `paneHost.hasUnsavedWork` (and
+//      `unsavedWorkSummary`) in onAppear and calls `paneHost.reset()` in
+//      onDisappear; a view that wants Esc to clear a filter sets
+//      `paneHost.escapeConsumer`. Esc itself is bound once in the chrome. When
 //      inPane hide the view's own Done button and own title (the chrome owns
 //      both) and replace any fixed `.frame(minWidth:idealWidth:...)` with
 //      maxWidth/maxHeight .infinity.
@@ -35,7 +42,9 @@ import SwiftUI
 //   5. In CommandemWindow.swift: delete the `.sheet(isPresented:)` and its
 //      `@State`; point every entry point (palette, onX callbacks) at
 //      `openWorkPane(.case)`; the pendingWindowCommand route is automatic
-//      through `WorkPane.forCommand`. Add the case to `workPaneBody`.
+//      through `WorkPane.forCommand`. Add the case to `workPaneBody`, and
+//      give `workPaneContent`'s `contentKey` every input that should rebuild
+//      the pane (the chrome is Equatable and ignores its content closure).
 //   6. Nested sheets in the view attach to the main window; the pane stays
 //      mounted beneath them.
 //   7. Do NOT put an accessibilityIdentifier on a container: on a plain stack
@@ -92,40 +101,165 @@ enum WorkPane: String, CaseIterable, Identifiable {
     }
 }
 
-/// Stable close handle handed to a pane's view INSTEAD of an `onClose` closure.
-/// A closure property is never equal to its previous value, so every
-/// CommandemWindow body evaluation (it re-evaluates about once a second) would
-/// force the pane view's body, and with it every row, to re-render. A
-/// reference that is the same instance each time compares equal, so SwiftUI
-/// can skip the body. (Measured on the Plan pane prototype with the closure:
-/// 45-47 PlanTableRow renders/s steady while idle; the reference variant is
-/// the intended fix but its post-fix measurement was not obtained.)
+/// Where a pane sends the user next. Pure data, so the mapping to window
+/// actions is unit-testable (`steps`) and the window only executes steps.
+///
+/// MERGE POINT (lane order A, B, C): `WorkPaneSheet` names the destinations
+/// that are still SHEETS on the window. A lane that converts one to a pane
+/// deletes its `WorkPaneSheet` case and its `performWorkPaneHandoff` arm and
+/// switches the caller to `.pane(.thatPane)`; nothing else changes.
+enum WorkPaneHandoff: Equatable {
+    case pane(WorkPane)
+    case sheet(WorkPaneSheet)
+    /// The Inbox super-pane on its Approvals tab.
+    case approvals
+
+    var steps: [WorkPaneStep] {
+        switch self {
+        // Super-panes replace one another through the window's own opener.
+        case .pane(let p): return [.openPane(p)]
+        case .approvals: return [.openNeedsYouApprovals]
+        // The pane closes BEFORE a sheet is presented: a sheet is never opened
+        // from a closing presentation.
+        case .sheet(let s): return [.closePane, .openSheet(s)]
+        }
+    }
+}
+
+enum WorkPaneSheet: Equatable {
+    case agents
+    case replay(runID: String)
+    case receipts(filter: String)
+    case profiles
+}
+
+enum WorkPaneStep: Equatable {
+    case closePane
+    case openPane(WorkPane)
+    case openSheet(WorkPaneSheet)
+    case openNeedsYouApprovals
+}
+
+/// The ONE stable object a pane view and its chrome share. Everything a pane
+/// needs to do to the window goes through it, so no pane view or chrome takes a
+/// per-evaluation closure: a closure property is never equal to its previous
+/// value, so every CommandemWindow body evaluation (about once a second)
+/// would force the pane's body, and every row, to re-render (Plan prototype:
+/// 45-47 PlanTableRow renders/s idle). A reference that is the same instance
+/// compares equal, so SwiftUI can skip the body.
+///
+/// Observable only for `confirmingDiscard`, which only the chrome reads.
 @MainActor
+@Observable
 final class WorkPaneHost {
-    var close: () -> Void = {}
+    /// Set once by the window's opener (`openWorkPane`).
+    @ObservationIgnored var close: () -> Void = {}
+    @ObservationIgnored var handoff: (WorkPaneHandoff) -> Void = { _ in }
+
+    // MARK: Unsaved work guard
+    /// A pane with unsaved work (a Brief draft, a Reviews comment, a paid AI
+    /// result) sets this. User-initiated closes (x, Esc, selecting a project)
+    /// then ask before closing. Programmatic hand-offs close without asking:
+    /// the pane chose them.
+    @ObservationIgnored var hasUnsavedWork: () -> Bool = { false }
+    @ObservationIgnored var unsavedWorkSummary: String = "This pane has unsaved work."
+    /// Drives the chrome's confirmation dialog.
+    var confirmingDiscard = false
+
+    /// x button / sidebar selection: close, or ask first when dirty.
+    func requestClose() {
+        if hasUnsavedWork() { confirmingDiscard = true } else { close() }
+    }
+
+    /// The dialog's "Discard": close regardless.
+    func confirmDiscard() {
+        confirmingDiscard = false
+        close()
+    }
+
+    func cancelDiscard() { confirmingDiscard = false }
+
+    /// Reset when the pane unmounts so a stale guard never leaks into the next pane.
+    func reset() {
+        hasUnsavedWork = { false }
+        unsavedWorkSummary = "This pane has unsaved work."
+        escapeConsumer = nil
+        confirmingDiscard = false
+    }
+
+    // MARK: Esc
+    /// A view may absorb Esc (e.g. clear a filter). Returns true when it did.
+    @ObservationIgnored var escapeConsumer: (() -> Bool)?
+
+    /// Esc, in this order, one step per press:
+    ///   1. a nested sheet or alert owns Esc: do nothing here;
+    ///   2. the view's own consumer (clear a filter) ;
+    ///   3. a focused text input resigns first (never clears: it may hold work);
+    ///   4. close, asking first when there is unsaved work.
+    /// The three environment reads are seams so the order is unit-tested.
+    func escape(sheetIsUp: () -> Bool = WorkPaneHost.systemSheetIsUp,
+                textInputFocused: () -> Bool = WorkPaneHost.systemTextInputFocused,
+                resignTextInput: () -> Void = WorkPaneHost.systemResignTextInput) {
+        if sheetIsUp() { return }
+        if escapeConsumer?() == true { return }
+        if textInputFocused() { resignTextInput(); return }
+        requestClose()
+    }
+
+    static func systemSheetIsUp() -> Bool {
+        guard let key = NSApp.keyWindow else { return false }
+        return key.isSheet || key.attachedSheet != nil
+    }
+
+    static func systemTextInputFocused() -> Bool {
+        NSApp.keyWindow?.firstResponder is NSTextView
+    }
+
+    static func systemResignTextInput() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
 }
 
 /// Header + surface shared by every work pane: Home's chrome (title row, x
-/// close bound to Esc, hairline + shadow at the sidebar seam, slide-down).
-struct SuperPaneChrome<Content: View>: View {
+/// close, hairline + shadow at the sidebar seam, slide-down). Esc is bound once
+/// here (see WorkPaneHost.escape); no view handles it.
+///
+/// Equatable on (title, icon, host identity, contentKey) and applied with
+/// `.equatable()`, so a window re-evaluation that changes nothing does not
+/// re-run this body or rebuild the pane's content: `content` is deliberately
+/// NOT compared (a fresh closure each time). `contentKey` is therefore part
+/// of the contract: it MUST change whenever the pane's content should be
+/// rebuilt (e.g. "monitor|<scope>").
+struct SuperPaneChrome<Content: View>: View, Equatable {
     let title: String
     let icon: String
-    let onClose: () -> Void
+    let host: WorkPaneHost
+    var contentKey: String = ""
     @ViewBuilder let content: () -> Content
 
+    static func == (a: SuperPaneChrome, b: SuperPaneChrome) -> Bool {
+        a.title == b.title && a.icon == b.icon && a.host === b.host && a.contentKey == b.contentKey
+    }
+
     var body: some View {
+        let _ = RenderWatch.tick("SuperPaneChrome")
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: icon).foregroundStyle(Color.accentColor)
                 Text(title).font(.headline)
                 Spacer()
-                Button(action: onClose) {
+                Button { host.requestClose() } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
                 }
                 .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("workpane.close")
                 .help("Close \(title) (Esc)")
+                .background {
+                    // The one Esc binding. A nested sheet or alert is its own
+                    // key window and takes Esc before this main-window button.
+                    Button("") { host.escape() }.keyboardShortcut(.cancelAction)
+                        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
@@ -138,6 +272,15 @@ struct SuperPaneChrome<Content: View>: View {
         }
         .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
         .transition(.move(edge: .top).combined(with: .opacity))
+        .confirmationDialog("Discard unsaved work?",
+                            isPresented: Binding(get: { host.confirmingDiscard },
+                                                 set: { if !$0 { host.cancelDiscard() } }),
+                            titleVisibility: .visible) {
+            Button("Discard and close", role: .destructive) { host.confirmDiscard() }
+            Button("Keep editing", role: .cancel) { host.cancelDiscard() }
+        } message: {
+            Text(host.unsavedWorkSummary)
+        }
         // No container-level accessibilityIdentifier: see the recipe, item 7.
     }
 }

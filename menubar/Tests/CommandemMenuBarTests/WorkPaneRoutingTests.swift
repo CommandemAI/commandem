@@ -87,4 +87,98 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertTrue(c.contains(#".accessibilityIdentifier("workpane.close")"#))
         XCTAssertFalse(c.contains(#".accessibilityIdentifier("workpane.\(title"#))
     }
+
+    // MARK: Helper v2: stable chrome, hand-offs, Esc order, unsaved-work guard
+
+    func testHandoffStepsCloseThePaneBeforeAnySheet() {
+        XCTAssertEqual(WorkPaneHandoff.sheet(.agents).steps, [.closePane, .openSheet(.agents)])
+        XCTAssertEqual(WorkPaneHandoff.sheet(.replay(runID: "r1")).steps, [.closePane, .openSheet(.replay(runID: "r1"))])
+        XCTAssertEqual(WorkPaneHandoff.sheet(.receipts(filter: "r2")).steps, [.closePane, .openSheet(.receipts(filter: "r2"))])
+        XCTAssertEqual(WorkPaneHandoff.sheet(.profiles).steps, [.closePane, .openSheet(.profiles)])
+        XCTAssertEqual(WorkPaneHandoff.approvals.steps, [.openNeedsYouApprovals])
+        XCTAssertEqual(WorkPaneHandoff.pane(._placeholderNeverPresented).steps, [.openPane(._placeholderNeverPresented)])
+        for sheet: WorkPaneSheet in [.agents, .replay(runID: "x"), .receipts(filter: "x"), .profiles] {
+            XCTAssertEqual(WorkPaneHandoff.sheet(sheet).steps.first, .closePane, "\(sheet)")
+        }
+    }
+
+    @MainActor
+    func testHostDispatchesHandoffsToTheOneStableHandler() {
+        let host = WorkPaneHost()
+        var seen: [WorkPaneHandoff] = []
+        host.handoff = { seen.append($0) }
+        host.handoff(.sheet(.agents)); host.handoff(.approvals)
+        XCTAssertEqual(seen, [.sheet(.agents), .approvals])
+    }
+
+    /// Esc, one step per press: a sheet owns it; then the view's consumer; then
+    /// a focused text input resigns; only then the pane closes.
+    @MainActor
+    func testEscapeOrder() {
+        let host = WorkPaneHost()
+        var closed = 0
+        host.close = { closed += 1 }
+        var consumed = true
+        host.escapeConsumer = { let c = consumed; consumed = false; return c }
+        var focused = true
+        var resigned = 0
+
+        host.escape(sheetIsUp: { true }, textInputFocused: { focused }, resignTextInput: { resigned += 1 })
+        XCTAssertEqual(closed, 0); XCTAssertEqual(resigned, 0); XCTAssertTrue(consumed, "a nested sheet takes Esc first")
+
+        host.escape(sheetIsUp: { false }, textInputFocused: { focused }, resignTextInput: { resigned += 1; focused = false })
+        XCTAssertFalse(consumed, "view consumer first"); XCTAssertEqual(resigned, 0); XCTAssertEqual(closed, 0)
+
+        host.escape(sheetIsUp: { false }, textInputFocused: { focused }, resignTextInput: { resigned += 1; focused = false })
+        XCTAssertEqual(resigned, 1, "then the focused text input resigns"); XCTAssertEqual(closed, 0)
+
+        host.escape(sheetIsUp: { false }, textInputFocused: { focused }, resignTextInput: { resigned += 1 })
+        XCTAssertEqual(closed, 1, "only a later Esc closes")
+    }
+
+    @MainActor
+    func testDirtyPaneAsksBeforeUserInitiatedCloseAndCleanPaneDoesNot() {
+        let host = WorkPaneHost()
+        var closed = 0
+        host.close = { closed += 1 }
+        host.requestClose()
+        XCTAssertEqual(closed, 1); XCTAssertFalse(host.confirmingDiscard, "clean: closes without asking")
+
+        host.hasUnsavedWork = { true }
+        host.requestClose()
+        XCTAssertEqual(closed, 1, "dirty: does not close"); XCTAssertTrue(host.confirmingDiscard)
+        host.cancelDiscard()
+        XCTAssertFalse(host.confirmingDiscard); XCTAssertEqual(closed, 1, "Keep editing")
+        host.escape(sheetIsUp: { false }, textInputFocused: { false }, resignTextInput: {})
+        XCTAssertTrue(host.confirmingDiscard, "Esc on a dirty pane asks too")
+        host.confirmDiscard()
+        XCTAssertEqual(closed, 2, "Discard closes"); XCTAssertFalse(host.confirmingDiscard)
+
+        host.hasUnsavedWork = { true }; host.escapeConsumer = { true }
+        host.reset()
+        XCTAssertFalse(host.hasUnsavedWork()); XCTAssertNil(host.escapeConsumer)
+    }
+
+    /// The chrome ignores its (fresh-every-time) content closure and compares
+    /// only identity inputs, so an unchanged window evaluation rebuilds nothing.
+    @MainActor
+    func testChromeIsEqualAcrossFreshClosuresAndDiffersOnRealInputs() {
+        let host = WorkPaneHost()
+        let a = SuperPaneChrome(title: "T", icon: "i", host: host, contentKey: "k") { Text("one") }
+        let b = SuperPaneChrome(title: "T", icon: "i", host: host, contentKey: "k") { Text("two") }
+        XCTAssertEqual(a, b)
+        XCTAssertNotEqual(a, SuperPaneChrome(title: "T", icon: "i", host: host, contentKey: "k2") { Text("one") })
+        XCTAssertNotEqual(a, SuperPaneChrome(title: "T2", icon: "i", host: host, contentKey: "k") { Text("one") })
+        XCTAssertNotEqual(a, SuperPaneChrome(title: "T", icon: "i", host: WorkPaneHost(), contentKey: "k") { Text("one") })
+    }
+
+    func testWindowRoutesUserClosesThroughTheGuard() throws {
+        let w = try source("CommandemWindow.swift")
+        XCTAssertTrue(w.contains("workPaneHost.handoff = { performWorkPaneHandoff($0) }"))
+        XCTAssertTrue(w.contains("{ workPaneHost.requestClose() }"), "sidebar selection asks when dirty")
+        XCTAssertTrue(w.contains(".equatable()"))
+        let nav = try XCTUnwrap(w.range(of: "private func navigateToProject"))
+        XCTAssertTrue(String(w[nav.lowerBound...].prefix(400)).contains("workPaneHost.requestClose()"),
+                      "navigating to the already selected project still leaves the pane")
+    }
 }
