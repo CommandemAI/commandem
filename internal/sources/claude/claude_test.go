@@ -703,3 +703,24 @@ func TestSessionPathRejectsTraversal(t *testing.T) {
 		t.Error("traversal-ish ids must be invalid")
 	}
 }
+
+func TestSessionFileByID(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const wd = "/fake/byid"
+	dir := filepath.Join(home, ".claude", "projects", EncodePath(wd))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "abc.jsonl"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := SessionFileByID(wd, "abc"); !ok {
+		t.Error("existing id: ok=false")
+	}
+	for _, id := range []string{"", "missing", "../abc", "a/b", "abc.jsonl"} {
+		if _, _, ok := SessionFileByID(wd, id); ok {
+			t.Errorf("id %q: ok=true, want false", id)
+		}
+	}
+}
