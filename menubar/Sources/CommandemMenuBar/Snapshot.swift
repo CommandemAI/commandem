@@ -754,15 +754,17 @@ enum Snapshot {
             for (suffix, dark) in [("light", false), ("dark", true)] {
                 let name = "composer-row-icons-\(density)-\(suffix)"
                 FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
-                shot(name, into: dir, size: CGSize(width: 820, height: 220)) {
-                    ChatPaneView(
-                        project: "Composer redesign fixture", model: m, chat: CommandemChat(),
-                        mode: .constant("default"), chatModel: .constant("opus"),
-                        chatEffort: .constant("high"), chatAgent: .constant("claude"),
-                        chatWorkbench: .constant(false), pick: .constant(.auto),
-                        reloadNonce: .constant(0), findRequest: .constant(0))
-                        .composerBox
-                        .preferredColorScheme(dark ? .dark : .light)
+                withAppearancePref(dark: dark) {
+                    shot(name, into: dir, size: CGSize(width: 820, height: 220)) {
+                        ChatPaneView(
+                            project: "Composer redesign fixture", model: m, chat: CommandemChat(),
+                            mode: .constant("default"), chatModel: .constant("opus"),
+                            chatEffort: .constant("high"), chatAgent: .constant("claude"),
+                            chatWorkbench: .constant(false), pick: .constant(.auto),
+                            reloadNonce: .constant(0), findRequest: .constant(0))
+                            .composerBox
+                            .preferredColorScheme(dark ? .dark : .light)
+                    }
                 }
             }
         }
@@ -793,10 +795,12 @@ enum Snapshot {
 
         for (suffix, dark) in [("light", false), ("dark", true)] {
             trace("composer-00a-idle-\(suffix)")
-            shot("composer-00a-idle-\(suffix)", into: dir, size: CGSize(width: 820, height: 220)) {
-                pane(chat: CommandemChat())
-                    .composerBox
-                    .preferredColorScheme(dark ? .dark : .light)
+            withAppearancePref(dark: dark) {
+                shot("composer-00a-idle-\(suffix)", into: dir, size: CGSize(width: 820, height: 220)) {
+                    pane(chat: CommandemChat())
+                        .composerBox
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
             }
         }
 
@@ -1595,7 +1599,6 @@ enum Snapshot {
 #endif
         renderComposerRedesignSamples(into: dir)
         renderComposerRowIconSamples(into: dir)
-        if ProcessInfo.processInfo.environment["TMP_COMPOSER_ONLY"] != nil { return }
         renderComposerV2Samples(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
@@ -7958,6 +7961,25 @@ enum Snapshot {
             ComposerWeeklyQuotaMeter(chat: chat, agent: "claude", claudeUsage: report,
                                      codexQuota: nil)
         }
+    }
+
+    /// Pin the appearance-mode pref for ONE render, in the process-local
+    /// argument domain (the same layer a `-commandem.appearanceMode light`
+    /// launch argument uses): never written to the stored defaults. The
+    /// composer bar is hosted in a NESTED AppKit host whose appearance comes
+    /// only from this pref (IsolatedHost.colorScheme); a root
+    /// .preferredColorScheme does not reach it, so with the pref at "system"
+    /// a light case drew its icons with the machine's ambient (dark)
+    /// appearance, near-white on white. Proven against the live window
+    /// (docs: composer light-mode icons verdict 2026-11-04).
+    private static func withAppearancePref(dark: Bool, _ body: () -> Void) {
+        let d = UserDefaults.standard
+        let prior = d.volatileDomain(forName: UserDefaults.argumentDomain)
+        var merged = prior
+        merged[ThemePrefs.modeKey] = dark ? "dark" : "light"
+        d.setVolatileDomain(merged, forName: UserDefaults.argumentDomain)
+        defer { d.setVolatileDomain(prior, forName: UserDefaults.argumentDomain) }
+        body()
     }
 
     private static func shot(_ name: String, into dir: String,
