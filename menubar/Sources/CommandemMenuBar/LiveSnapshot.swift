@@ -1648,11 +1648,18 @@ enum LiveSnapshot {
             // The retired top-right Usage button now lands here: the "usage"
             // command opens Monitor scoped to Providers, whose header carries
             // the "Usage details" action. Dismiss the sheet before moving on.
+            let windowBeforeMonitor = mainWindow()
             model.pendingWindowCommand = "usage"
-            await settle(1.2)
-            capture("live-09c-monitor-providers-usage")
-            if let w = mainWindow(), let sheet = w.attachedSheet { w.endSheet(sheet); sheet.orderOut(nil) }
-            await settle(0.4)
+            await settle(1.5)
+            // The Monitor is a sheet: capture ITS window (the main window under
+            // it only shows the dimmed pane), then close it through the same
+            // SwiftUI state a Done press would clear.
+            let monitorSheet = NSApp.windows.first { $0.isVisible && $0 !== windowBeforeMonitor
+                && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
+            log("monitor-providers sheet window: \(monitorSheet != nil ? "found" : "NOT FOUND, falling back to the main window")")
+            capture("live-09c-monitor-providers-usage", window: monitorSheet)
+            model.pendingWindowCommand = "monitorLiveClose"
+            await settle(0.8)
 
             // Settings super-pane + each tab. Opening settings closes the notif
             // center (the command cases are mutually exclusive). Cycling the
