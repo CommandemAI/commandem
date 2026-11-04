@@ -208,6 +208,14 @@ var knownPrefs = []struct {
 		Valid: []string{"fleet", "project", "project+general", "theater"},
 	},
 	{
+		Key: "interrupts",
+		Desc: "which notifications may interrupt you with a banner or sound: approvals (default; only a " +
+			"pending tool approval or plan awaiting approval) or all (every kind, the earlier behavior). " +
+			"Honored by the app, `notify`/`daemon --notify` and web push. Other kinds stay in the feed " +
+			"and badges. Trigger notify/slack actions you declared and agent-owned reminders are exempt.",
+		Valid: []string{"approvals", "all"},
+	},
+	{
 		Key: "directive_sync",
 		Desc: "how a changed brief directives source propagates into every project's managed " +
 			"CLAUDE.md/AGENTS.md/GEMINI.md block: ask (default; one confirm-before-apply notification " +
@@ -552,6 +560,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.OpAutoIntegrate
 	case "forge":
 		return prefs.Forge
+	case "interrupts":
+		return support.InterruptsOrDefault(prefs.Interrupts)
 	case "directive_sync":
 		return support.DirectiveSyncOrDefault(prefs.DirectiveSync)
 	case "recall_scope":
@@ -773,6 +783,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.OpAutoIntegrate = value // knownPrefs.Valid already gated it to auto|manual
 	case "forge":
 		prefs.Forge = value // SavePreferences validates github|none
+	case "interrupts":
+		prefs.Interrupts = value // knownPrefs.Valid gates approvals|all
 	case "directive_sync":
 		prefs.DirectiveSync = value // SavePreferences validates ask|auto|off
 	case "recall_scope":
@@ -912,6 +924,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.OpAutoIntegrate = ""
 	case "forge":
 		prefs.Forge = ""
+	case "interrupts":
+		prefs.Interrupts = ""
 	case "directive_sync":
 		prefs.DirectiveSync = ""
 	case "recall_scope":

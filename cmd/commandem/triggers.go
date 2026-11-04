@@ -62,6 +62,13 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	catchAll := cfg.CatchAllNotifyWarnings()
+	if catchAll == nil {
+		catchAll = []string{}
+	}
+	for _, w := range catchAll {
+		fmt.Fprintf(os.Stderr, "commandem: warning: %s\n", w)
+	}
 	if len(cfg.Rules) == 0 {
 		fmt.Println("commandem: no triggers configured. Run `commandem triggers --init` to scaffold one.")
 		return 0
@@ -148,7 +155,7 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 		for _, f := range firings {
 			out = append(out, fjson{f.Rule.Name, f.Project, f.Rule.Do, f.Reason, f.RunID})
 		}
-		return emitJSON(map[string]any{"rules": len(cfg.Rules), "would_fire": out})
+		return emitJSON(map[string]any{"rules": len(cfg.Rules), "would_fire": out, "warnings": catchAll})
 	}
 
 	fmt.Printf("commandem: %d trigger rule(s) loaded.\n", len(cfg.Rules))

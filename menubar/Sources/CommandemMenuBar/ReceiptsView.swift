@@ -19,9 +19,28 @@ struct ReceiptsView: View {
     @State private var groupFilter: ReceiptGroupJSON?
     @State private var replayRunID: String?
 
-    init(model: CommandemModel, initialFilter: String = "") {
+    /// `focusedRun`: opened for one run (finished-run notification). The
+    /// receipt is written after the run ends, so it may legitimately not exist
+    /// yet when the toast is clicked; the empty state then says so.
+    private let focusedRun: Bool
+
+    init(model: CommandemModel, initialFilter: String = "", focusedRun: Bool = false) {
         self.model = model
+        self.focusedRun = focusedRun
         _filter = State(initialValue: initialFilter)
+    }
+
+    /// Empty-state copy. Pure so the honest "not written yet" wording is tested.
+    static func emptyState(filter: String, focusedRun: Bool, anyReceipts: Bool)
+        -> (title: String, detail: String) {
+        if focusedRun && !filter.isEmpty {
+            return ("No receipt for run \(filter) yet.",
+                    "A receipt is written after a run ends, so it may still be arriving. Refresh in a moment. A run that never wrote one (for example one that was stopped abruptly) will not appear here. Clear the filter to see all reports.")
+        }
+        if !anyReceipts {
+            return ("No receipts yet.", "Autopilot and the runner write one per finished run.")
+        }
+        return ("No receipts match \"\(filter)\".", "")
     }
 
     private var filtered: [ReceiptJSON] {
@@ -84,12 +103,14 @@ struct ReceiptsView: View {
             } else if filtered.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "tray").font(.title).foregroundStyle(.secondary)
-                    if receipts.isEmpty {
-                        Text("No receipts yet.").foregroundStyle(.secondary)
-                        Text("Autopilot and the runner write one per finished run.")
+                    let empty = Self.emptyState(filter: filter, focusedRun: focusedRun,
+                                                anyReceipts: !receipts.isEmpty)
+                    Text(empty.title).foregroundStyle(.secondary)
+                    if !empty.detail.isEmpty {
+                        Text(empty.detail)
                             .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text("No receipts match \"\(filter)\".").foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -125,6 +146,12 @@ struct ReceiptsView: View {
             groupFilter = nil
             loadedOnce = false
             await load()
+            // The toast can fire before the receipt lands: look once more shortly
+            // after, bounded to one retry, cancelled with the view.
+            if focusedRun, !filter.isEmpty, filtered.isEmpty {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if !Task.isCancelled { await load() }
+            }
         }
         .environment(\.openURL, OpenURLAction { url in
             guard url.scheme == "commandem", url.host == "replay",

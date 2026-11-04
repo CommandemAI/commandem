@@ -84,6 +84,10 @@ final class PrefsSync {
     /// pref; `commandem prefs directive_sync <v>` is the authoring surface).
     /// "ask" when unset, matching the Go-side default.
     nonisolated(unsafe) static var directiveSyncMode: String = "ask"
+    /// settings.toml `interrupts` ("approvals" | "all"; see
+    /// support.InterruptsOrDefault), adopted at launch. NotificationPreferences
+    /// reads it to decide which kinds may banner. "approvals" when unset.
+    nonisolated(unsafe) static var interruptsMode: String = "approvals"
 
     /// parseGoDuration handles the Go duration syntax settings.toml uses
     /// ("45m", "2h", "1h30m", "90s", "1.5h"). Returns seconds, or nil on
@@ -114,6 +118,7 @@ final class PrefsSync {
             let snoozeDuration: String?
             let agent: String?
             let directiveSync: String?
+            let interrupts: String?
             let autoResumeAfterLimit: Bool?
         }
         let settings: Settings
@@ -183,6 +188,10 @@ final class PrefsSync {
             if let sd = env.settings.snoozeDuration, !sd.isEmpty {
                 guard expectedRevision == savedSettingsRevision else { return }
                 Self.snoozeDuration = sd
+            }
+            if let ip = env.settings.interrupts, !ip.isEmpty {
+                guard expectedRevision == savedSettingsRevision else { return }
+                Self.interruptsMode = ip.lowercased()
             }
             if let ds = env.settings.directiveSync, !ds.isEmpty {
                 guard expectedRevision == savedSettingsRevision else { return }

@@ -343,7 +343,7 @@ final class CommandemStream {
     // sync with the switch in handle(line:).
     nonisolated static let handledEvents: Set<String> = [
         "hello", "snapshot", "attention_enter", "attention_leave",
-        "approvals", "monitor_snapshot", "monitor_delta", "error",
+        "approvals", "monitor_snapshot", "monitor_delta", "deploy_failed", "error",
     ]
 
     /// Apply the whole pendingMonitorDeltas run in ONE
@@ -483,6 +483,15 @@ final class CommandemStream {
                 if payload.items != model.pendingApprovals {
                     model.pendingApprovals = payload.items
                 }
+            }
+        case "deploy_failed":
+            if let payload = try? JSONDecoder().decode(DeployFailedPayload.self, from: data) {
+                let post = DeployFailedPayload.notification(for: payload)
+                NotificationManager.shared.post(
+                    kind: .deployFailed, title: post.title, body: post.body,
+                    identifier: post.identifier,
+                    destination: NotificationDestination.deployFailed, project: payload.project)
+                model.flash(post.body)
             }
         case "monitor_snapshot":
             do {
@@ -625,6 +634,25 @@ private struct ProjectPayload: Decodable {
     let project: String
 }
 
+/// One new failed deploy receipt (Go: internal/deployalert, stream.EventDeployFailed).
+struct DeployFailedPayload: Decodable, Equatable {
+    let project: String
+    var version: String? = nil
+    var environment: String? = nil
+    var forced: Bool? = nil
+    var receipt_ts: String? = nil
+
+    /// Wording and identity. Counts only a nonzero deploy_command exit; it does
+    /// not claim anything about post-deploy monitor checks (unknown here).
+    static func notification(for p: DeployFailedPayload) -> (title: String, body: String, identifier: String) {
+        var body = "\(p.project) deploy failed"
+        if let v = p.version, !v.isEmpty { body += " (\(v))" }
+        if p.forced == true { body += ", forced past the readiness gate" }
+        return ("Deploy failed", body,
+                "commandem-deploy:\(p.project):\(p.environment ?? ""):\(p.receipt_ts ?? "")")
+    }
+}
+
 private struct ApprovalsPayload: Decodable {
     let items: [ApprovalItem]
 }
@@ -671,6 +699,7 @@ private func notifyAttention(project: String, reason: String) {
     NotificationManager.shared.post(kind: .attention,
                                     title: AgentIdentityPrefs.name,
                                     body: project + " " + reason,
+                                    destination: NotificationDestination.project,
                                     project: project)
 }
 

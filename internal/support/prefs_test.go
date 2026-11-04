@@ -564,3 +564,23 @@ func TestAttentionExcludeTagsPrefRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("clearing attention_exclude_tags failed: %#v (err %v)", got.AttentionExcludeTags, err)
 	}
 }
+
+func TestInterruptsPreference(t *testing.T) {
+	if InterruptsOrDefault("") != "approvals" || InterruptsAll("") {
+		t.Fatal("default must be approvals")
+	}
+	if !InterruptsAll(" ALL ") {
+		t.Fatal("all must resolve case/space-insensitively")
+	}
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := SavePreferences(Preferences{Interrupts: "bogus"}); err == nil {
+		t.Fatal("invalid interrupts must be rejected")
+	}
+	if err := SavePreferences(Preferences{Interrupts: "all"}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := LoadPreferences()
+	if p.Interrupts != "all" {
+		t.Fatalf("round trip lost interrupts: %+v", p)
+	}
+}

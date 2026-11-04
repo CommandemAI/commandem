@@ -22,6 +22,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/Scarcrux/commandem/internal/deployalert"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/lastaction"
@@ -1198,6 +1199,8 @@ func streamConnOptionsFull(ctx context.Context, w io.Writer, interval time.Durat
 	}
 	st.attention = attentionSet(snap.Projects, state, now)
 	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
+	st.deploys = &deployalert.Tracker{}
+	emitDeployFailures(enc, st.deploys) // baseline only: old failures stay quiet
 	if includeMonitor {
 		monitorSnapshot := gatherObserve(ctx, time.Now(), defaultObserveCollectors(50))
 		enc.MonitorSnapshot(monitorSnapshot.Generation, monitorSnapshot)
@@ -1272,6 +1275,7 @@ type streamState struct {
 	reviewAt        time.Time
 	monitorSnapshot *observeSnapshot
 	monitorAt       time.Time
+	deploys         *deployalert.Tracker // new failed deploy receipts, once each
 }
 
 // reviewPullInterval throttles the stream's review-queue recomputation the
@@ -1476,6 +1480,9 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 	}
 	st.attention = cur
 	st.apprSig = emitApprovals(enc, st.apprSig)
+	if st.deploys != nil {
+		emitDeployFailures(enc, st.deploys)
+	}
 	if includeMonitor && (st.monitorSnapshot == nil || time.Since(st.monitorAt) >= monitorStreamInterval) {
 		nextMonitor := gatherObserve(ctx, time.Now(), defaultObserveCollectors(50))
 		if st.monitorSnapshot == nil {
@@ -1491,6 +1498,14 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 		return st, err
 	}
 	return st, nil
+}
+
+// emitDeployFailures emits one `deploy_failed` event per NEW failed receipt in
+// deploys.jsonl. The first call (stream start) only records history.
+func emitDeployFailures(enc *stream.Encoder, tr *deployalert.Tracker) {
+	for _, r := range tr.Observe(deployalert.Read()) {
+		enc.DeployFailed(r.Project, r.Version, r.Environment, r.Forced, r.TS)
+	}
 }
 
 // emitApprovals emits the `approvals` event iff the pending set changed

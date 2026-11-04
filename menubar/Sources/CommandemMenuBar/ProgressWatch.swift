@@ -66,8 +66,9 @@ enum ProgressWatch {
             guard let run = runs.first(where: { $0.run_id == id }) else { continue }
             guard NotificationClassification.shouldNotifyRunCompletion(
                 phase: run.phase, kind: run.kind) else { continue }
-            let label = "\(run.project) agent run finished (\(run.phase))"
-            await emit(label, title: "Agent run finished", project: run.project, model: model)
+            let note = finishedNotification(for: run)
+            await emit(note.body, title: note.title, project: run.project, model: model,
+                       destination: note.destination, reference: note.reference)
         }
         seenInFlight = inFlightIDs
 
@@ -82,6 +83,18 @@ enum ProgressWatch {
             await emit(statusLine(inFlight), title: AgentIdentityPrefs.name,
                        project: nil, model: model)
         }
+    }
+
+    /// The run-finished notification, including WHERE a click goes. The run id
+    /// rides in `reference` so the click can open Run Reports filtered to this
+    /// run (NotificationDestination.finishedRunRoute is the single seam unit 7
+    /// repoints at the Debrief page). Pure, so the payload is unit-tested.
+    static func finishedNotification(for run: AgentRunJSON)
+        -> (title: String, body: String, destination: String, reference: String) {
+        ("Agent run finished",
+         "\(run.project) agent run finished (\(run.phase))",
+         NotificationDestination.run,
+         run.run_id)
     }
 
     // statusLine is the FREE ping: project/phase/tokens from the queue JSON.
@@ -105,10 +118,12 @@ enum ProgressWatch {
     }
 
     private static func emit(_ msg: String, title: String, project: String?,
-                             model: CommandemModel?) async {
+                             model: CommandemModel?, destination: String? = nil,
+                             reference: String? = nil) async {
         if let sink { sink(msg); return }
         await MainActor.run { model?.flash(msg) }
         NotificationManager.shared.post(kind: .run, title: title, body: msg,
+                                        destination: destination, reference: reference,
                                         project: project)
     }
 }

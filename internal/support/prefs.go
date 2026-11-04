@@ -238,6 +238,17 @@ type Preferences struct {
 	// --apply`). See DirectiveSyncOrDefault.
 	DirectiveSync string `json:"directive_sync,omitempty" toml:"directive_sync,omitempty"`
 
+	// Interrupts decides which notifications may INTERRUPT you ("approvals" |
+	// "all"; empty = InterruptsDefault = "approvals"). Owner decision
+	// 2026-11-04: by default only a pending approval (a tool Allow/Deny, or a
+	// plan awaiting approval) produces a banner or sound. Everything else is
+	// still delivered quietly (feed, badges, passive Notification Center
+	// entry). "all" restores the earlier behavior. One setting, honored by
+	// the app, `notify`/`daemon --notify` and web push. User-declared trigger
+	// notify/slack actions and agent-owned reminders are deliberate
+	// exceptions: the person asked for those.
+	Interrupts string `json:"interrupts,omitempty" toml:"interrupts,omitempty"`
+
 	// UsageAutoRefresh, when true, lets `commandem usage` opportunistically keep
 	// the EXACT rate-limit % fresh: when the cached number is stale it spawns one
 	// minimal headless probe turn in the background, rate-limited by a cooldown.
@@ -537,6 +548,21 @@ func DirectiveSyncOrDefault(raw string) string {
 	return v
 }
 
+// InterruptsDefault is "approvals": only pending approvals interrupt.
+const InterruptsDefault = "approvals"
+
+// InterruptsOrDefault resolves the interrupts preference.
+func InterruptsOrDefault(raw string) string {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" {
+		return InterruptsDefault
+	}
+	return v
+}
+
+// InterruptsAll reports whether every notification kind may interrupt.
+func InterruptsAll(raw string) bool { return InterruptsOrDefault(raw) == "all" }
+
 // ValidRecallScopes duplicates internal/memory's Scope vocabulary as plain
 // strings. internal/memory already depends on internal/store +
 // internal/support (support.Path), so support importing memory back would
@@ -709,6 +735,9 @@ func validatePreferences(p Preferences) error {
 	if d := strings.ToLower(strings.TrimSpace(p.DirectiveSync)); d != "" && d != "ask" && d != "auto" && d != "off" {
 		return fmt.Errorf("invalid directive_sync %q (want \"ask\", \"auto\", or \"off\")", p.DirectiveSync)
 	}
+	if v := strings.ToLower(strings.TrimSpace(p.Interrupts)); v != "" && v != "approvals" && v != "all" {
+		return fmt.Errorf("invalid interrupts %q (want \"approvals\" or \"all\")", p.Interrupts)
+	}
 	if !ValidRecallScopeValue(p.RecallScope) {
 		return fmt.Errorf("invalid recall_scope %q (want \"fleet\", \"project\", \"project+general\", \"theater\", or \"theater:<name>\")", p.RecallScope)
 	}
@@ -855,6 +884,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("agent_name", strings.TrimSpace(p.AgentName), strings.TrimSpace(cur.AgentName))
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("directive_sync", p.DirectiveSync, cur.DirectiveSync)
+	setStr("interrupts", p.Interrupts, cur.Interrupts)
 	setStr("recall_scope", p.RecallScope, cur.RecallScope)
 	setStr("roadmap_design", p.RoadmapDesign, cur.RoadmapDesign)
 	setStr("agent", p.Agent, cur.Agent)

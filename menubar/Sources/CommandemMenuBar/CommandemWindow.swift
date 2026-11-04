@@ -546,6 +546,12 @@ struct CommandemWindowView: View {
     @State private var showRoadmapBoard = false
     @State private var showReceipts = false
     @State private var receiptsInitialFilter = ""
+    /// True when Run Reports was opened for ONE run (a finished-run notification),
+    /// so an empty result can say "not written yet" rather than "no match".
+    @State private var receiptsFocusedRun = false
+    /// Bumped on every open so re-opening for the SAME run while the sheet is up
+    /// remounts the report and reloads it (the receipt may have landed since).
+    @State private var receiptsOpenCount = 0
     @State private var showCreateGroup = false
     // Bulk "Select" mode: rows become checkable, a bulk action bar acts
     // on the set. Kept separate from the single navigation selection so
@@ -2667,8 +2673,10 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = true }
     }
 
-    private func openReceipts(filter: String = "") {
+    private func openReceipts(filter: String = "", focusedRun: Bool = false) {
         receiptsInitialFilter = filter
+        receiptsFocusedRun = focusedRun
+        receiptsOpenCount += 1
         showReceipts = true
     }
 
@@ -3658,8 +3666,9 @@ struct CommandemWindowView: View {
                 RoadmapBoardView(model: model)
             }
             .sheet(isPresented: $showReceipts) {
-                ReceiptsView(model: model, initialFilter: receiptsInitialFilter)
-                    .id(receiptsInitialFilter)
+                ReceiptsView(model: model, initialFilter: receiptsInitialFilter,
+                             focusedRun: receiptsFocusedRun)
+                    .id("\(receiptsInitialFilter)#\(receiptsOpenCount)")
             }
             .sheet(isPresented: Binding(get: { replayRunID != nil }, set: {
                 if !$0 { replayRunID = nil; replayCompareRunID = nil }
@@ -4260,7 +4269,15 @@ struct CommandemWindowView: View {
             case "agents": showAgents = true
             case "runner": showRunner = true
             case "runMonitor": openMonitor(.runs)
-            case "receipts": openReceipts()
+            case "receipts":
+                // A finished-run notification names its run (NotificationRouteApplier);
+                // consume it so a later plain "receipts" open is unfiltered.
+                if let run = model.pendingReceiptsRunID {
+                    model.pendingReceiptsRunID = nil
+                    openReceipts(filter: run, focusedRun: true)
+                } else {
+                    openReceipts()
+                }
             case "commandCenter": openHome(inlet: "goal")
             case "brief": showBrief = true
             case "discover": showDiscover = true

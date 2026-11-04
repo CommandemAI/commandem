@@ -66,6 +66,10 @@ const (
 	KindBlocked       = "blocked"
 	KindSystem        = "system"
 	KindDirectiveSync = "directive_sync"
+	// KindDeployFailed: a new failed `commandem deploy` receipt (deploy_command
+	// exited nonzero, forced or not). One of the few kinds allowed to interrupt.
+	// Produced by internal/deployalert, not the inbox.
+	KindDeployFailed = "deploy_failed"
 )
 
 // defaultOn is the closed notification/activity split -- the redesign's
@@ -94,6 +98,7 @@ var defaultOn = map[string]bool{
 	KindBlocked:       true,
 	KindSystem:        false,
 	KindDirectiveSync: true,
+	KindDeployFailed:  true,
 }
 
 // DefaultOn reports whether kind is a notification by default (true) or

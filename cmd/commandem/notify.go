@@ -11,12 +11,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agentreminders"
+	"github.com/Scarcrux/commandem/internal/deployalert"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // cmdNotify watches the attention bucket and sends macOS notifications
@@ -78,11 +80,11 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 	// indefinitely after an install. No HTTP server here, so a plain
 	// clean exit (no extended grace) is enough.
 	startBinaryWatch(ctx, cancel, "notify", "", "", nil)
-	go runDirectiveSyncWatcher(ctx, interval, sendNotification)
+	go runDirectiveSyncWatcher(ctx, interval, quietUnlessInterruptsAll(sendNotification))
 	return runNotifyWithOwnedWatcher(ctx, func(watcherCtx context.Context) {
-		runOwnedReminderWatcher(watcherCtx, interval, agentreminders.Default(), ownedReminderOwnership, ownedReminderNotificationSender(watcherCtx), time.Now)
+		runOwnedReminderWatcher(watcherCtx, interval, agentreminders.Default(), ownedReminderOwnership, quietUnlessInterruptsAll(ownedReminderNotificationSender(watcherCtx)), time.Now)
 	}, func(attentionCtx context.Context) int {
-		return runNotifyWatcher(attentionCtx, interval, snapshot.Fetch, sendNotification)
+		return runNotifyWatcherGated(attentionCtx, interval, snapshot.Fetch, sendNotification, prefInterruptGate)
 	})
 }
 
@@ -140,6 +142,51 @@ func runNotifyLoop(interval time.Duration, fetch notifyFetcher, send notifySende
 // Returns the exit code (0 on clean shutdown, 1 on initial snapshot
 // failure).
 func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyFetcher, send notifySender) int {
+	return runNotifyWatcherGated(ctx, interval, fetch, send, nil)
+}
+
+// interruptGate decides whether a project that just entered attention may
+// raise an interrupting banner. nil allows everything (the tested legacy
+// behavior of runNotifyWatcher itself).
+type interruptGate func(p project.Project) bool
+
+// prefInterruptGate is the production gate: with the default `interrupts`
+// preference ("approvals") only a project blocked on a pending approval
+// raises a banner; `prefs interrupts all` restores every attention entry.
+// Read on every decision so a pref change applies without a restart.
+func prefInterruptGate(p project.Project) bool {
+	prefs, _ := support.LoadPreferences()
+	return support.InterruptsAll(prefs.Interrupts) ||
+		rules.AttentionReason(p) == rules.ReasonApprovals
+}
+
+// deployFailedBody words a failed deploy receipt. It counts only a nonzero
+// deploy_command exit (a forced deploy too); see internal/deployalert.
+func deployFailedBody(r deployalert.Receipt) string {
+	body := "deploy failed"
+	if r.Version != "" {
+		body += " (" + r.Version + ")"
+	}
+	if r.Forced {
+		body += ", forced past the readiness gate"
+	}
+	return body
+}
+
+// quietUnlessInterruptsAll wraps a banner-only sender (no project context)
+// so it is skipped, with a logged reason, unless interrupts=all.
+func quietUnlessInterruptsAll(send notifySender) notifySender {
+	return func(project, reason string) error {
+		prefs, _ := support.LoadPreferences()
+		if !support.InterruptsAll(prefs.Interrupts) {
+			fmt.Fprintf(os.Stderr, "commandem: notify: suppressed (interrupts=approvals) %s: %s\n", project, reason)
+			return nil
+		}
+		return send(project, reason)
+	}
+}
+
+func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch notifyFetcher, send notifySender, gate interruptGate) int {
 	fmt.Fprintf(os.Stderr, "commandem: notify watcher started (interval=%s). Ctrl-C to stop.\n", interval)
 
 	// Initial snapshot: seed the attention set so we only notify on
@@ -166,6 +213,16 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 	}
 	last := attentionSet(snap.Projects, state, time.Now())
 
+	// Failed deploys are one of the few things allowed to interrupt, and they
+	// have no attention reason of their own. Gated (production) watchers only,
+	// so the legacy ungated loop keeps its tested behavior. The first Observe
+	// records history so old failures stay quiet.
+	var deploys *deployalert.Tracker
+	if gate != nil {
+		deploys = &deployalert.Tracker{}
+		deploys.Observe(deployalert.Read())
+	}
+
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -189,6 +246,12 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 			if state == nil {
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}
+			if deploys != nil {
+				for _, r := range deploys.Observe(deployalert.Read()) {
+					serr := send(r.Project, deployFailedBody(r))
+					interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
+				}
+			}
 			cur := attentionSet(next.Projects, state, time.Now())
 			curProjects := projectMap(next.Projects)
 
@@ -202,6 +265,10 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 				}
 				if focused != "" && name != focused {
 					log.Debugf("notify: suppressed %s (focus active on %s)", name, focused)
+					continue
+				}
+				if gate != nil && !gate(curProjects[name]) {
+					fmt.Fprintf(os.Stderr, "commandem: notify: suppressed %s (interrupts=approvals; only a pending approval interrupts)\n", name)
 					continue
 				}
 				reason := notifyReason(curProjects, name)

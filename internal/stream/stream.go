@@ -63,6 +63,7 @@ const (
 	EventApprovals       = "approvals"
 	EventMonitorSnapshot = "monitor_snapshot"
 	EventMonitorDelta    = "monitor_delta"
+	EventDeployFailed    = "deploy_failed"
 	EventError           = "error"
 )
 
@@ -236,6 +237,16 @@ func (e *Encoder) AttentionLeave(project string) {
 // produces so this package doesn't import internal/approvals.
 func (e *Encoder) Approvals(items any) {
 	e.Emit(EventApprovals, map[string]any{"items": items})
+}
+
+// DeployFailed announces ONE new failed deploy receipt (additive event, no
+// schema bump). The payload names the project and what failed; it is an
+// edge, not state, so a consumer must not re-derive "failed" from it later.
+func (e *Encoder) DeployFailed(project, version, environment string, forced bool, ts string) {
+	e.Emit(EventDeployFailed, map[string]any{
+		"project": project, "version": version, "environment": environment,
+		"forced": forced, "receipt_ts": ts,
+	})
 }
 
 func (e *Encoder) MonitorSnapshot(generation string, snapshot any) {

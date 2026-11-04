@@ -298,6 +298,32 @@ func (c Config) Revision() string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// CatchAllNotifyWarnings names enabled `do = "notify"` rules that match every
+// project on every attention entry (project "" or "*", no `contains`, no
+// schedule, event attention). Such a rule banners on each attention entry, so
+// it overrides the owner decision that only approvals interrupt. It is a
+// deliberate user-declared exception and is NEVER changed or refused; this is
+// the plain warning the person gets so the override is not a surprise.
+func (c Config) CatchAllNotifyWarnings() []string {
+	var out []string
+	for _, r := range c.Rules {
+		if r.Disabled || Action(strings.ToLower(strings.TrimSpace(r.Do))) != ActionNotify {
+			continue
+		}
+		if p := strings.TrimSpace(r.Project); p != "" && p != "*" {
+			continue
+		}
+		if strings.TrimSpace(r.Contains) != "" || strings.TrimSpace(r.Schedule) != "" {
+			continue
+		}
+		if ev := strings.ToLower(strings.TrimSpace(r.Event)); ev != "" && ev != "attention" {
+			continue
+		}
+		out = append(out, fmt.Sprintf("rule %q is a catch-all notify rule (every project, no filter): it will interrupt on every attention entry, overriding \"only approvals interrupt\". Add a project or contains filter, or leave it if that is what you want.", r.Name))
+	}
+	return out
+}
+
 // DependencyWarnings reports edges that would be unsafe or ambiguous to arm.
 // Dependencies are descriptive today; they never cause another rule to run.
 func (c Config) DependencyWarnings() map[string][]string {

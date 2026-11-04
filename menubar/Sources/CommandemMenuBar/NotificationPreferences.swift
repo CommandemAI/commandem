@@ -48,6 +48,9 @@ enum NotificationDelivery: String, CaseIterable, Identifiable {
 
 struct NativeNotificationPresentation: Equatable {
     let playsSound: Bool
+    /// Quiet: delivered to Notification Center as a passive notification (no
+    /// banner, no sound). Never routed through the osascript fallback.
+    var passive: Bool = false
 }
 
 enum NotificationPreferences {
@@ -64,29 +67,59 @@ enum NotificationPreferences {
         deliveryPrefix + kind.rawValue
     }
 
+    /// WHAT "INTERRUPT" MEANS HERE (owner decision 2026-11-04: only pending
+    /// approvals can interrupt). Defined from what the code can actually do:
+    /// an interruption is a native macOS notification that banners (UN request
+    /// at the default `.active` level, shown even while Commandem is frontmost,
+    /// or the osascript fallback), plus a sound when delivery is Critical.
+    /// Commandem holds neither the Critical Alerts nor the Time Sensitive
+    /// entitlement and cannot break through Focus, so banner (+ sound) is the
+    /// whole of it. QUIET is a UN request at `interruptionLevel = .passive`
+    /// with no sound: it goes to Notification Center without a banner, stays
+    /// clickable (see NotificationDestination), and also feeds the in-app list
+    /// and Dock/menu counts. The osascript fallback is closed to quiet kinds
+    /// because it cannot be passive.
+    ///
+    /// Defaults (setting `interrupts`, settings.toml, default "approvals"):
+    ///   approval -> critical (banner + sound)
+    ///   deployFailed -> alert (banner): owner addition 2026-11-04. Counts only a
+    ///               nonzero deploy_command exit (forced included); see
+    ///               internal/deployalert for what is NOT counted.
+    ///   plan     -> alert    (banner): a plan awaiting approval is labelled
+    ///               "Approve run", i.e. an approval
+    ///   blocked  -> quiet: it is a policy DENIAL of a command (Allow
+    ///               here/everywhere), not a pending tool approval, which is
+    ///               the `.approval` kind
+    ///   every other kind -> quiet
+    /// With `interrupts = all` the earlier tiers return. An explicit per-kind
+    /// choice in Settings always wins: that is the owner opting in.
     static func defaultDelivery(for kind: NotifKind) -> NotificationDelivery {
+        if PrefsSync.interruptsMode == "all" { return legacyDefaultDelivery(for: kind) }
         switch kind {
-        case .approval: .critical
-        // reminder joins the .alert tier with plan/blocked/etc: a due,
-        // owner-authored reminder is actionable the moment it appears, like
-        // a plan awaiting approval -- not a passive completion (.silent).
-        // conflict joins the same tier: a pending roadmap<->GitHub sync
-        // conflict needs a decision, like a plan or a blocked command, not
-        // a passive completion.
-        case .plan, .fleet, .attention, .review, .blocked, .directiveSync, .reminder, .conflict: .alert
-        case .update, .run, .message: .silent
-        // killed/system default OFF (the 2026-10-13 notification-center
-        // redesign, docs/design-notification-center.md): every code path
-        // that sets a run's phase to Killed is the owner's OWN deliberate
-        // `commandem kill`, never a surprise (a crash reconciles to Failed
-        // instead), and `system` is a developer render/hang diagnostic, not
-        // an owner decision. Both previously defaulted .critical despite
-        // being structurally non-actionable -- the single highest-noise bug
-        // the investigation traced (40 of 43 live inbox items were killed
-        // runs on the owner's machine). Mirrors notifications.DefaultOn's
-        // false entries for KindKilled/KindSystem.
-        case .killed, .system: .off
+        case .approval: return .critical
+        case .plan, .deployFailed: return .alert
+        case .killed, .system: return .off
+        case .fleet, .attention, .review, .blocked, .directiveSync, .reminder,
+             .conflict, .update, .run, .message: return .silent
         }
+    }
+
+    /// The tiers before 2026-11-04, kept for `interrupts = all`.
+    static func legacyDefaultDelivery(for kind: NotifKind) -> NotificationDelivery {
+        switch kind {
+        case .approval: return .critical
+        case .plan, .fleet, .attention, .review, .blocked, .directiveSync, .reminder, .conflict, .deployFailed: return .alert
+        case .update, .run, .message: return .silent
+        case .killed, .system: return .off
+        }
+    }
+
+    /// True when this kind, under the effective preferences, produces a native
+    /// banner (the definition of interrupting above).
+    static func interrupts(_ kind: NotifKind,
+                           defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Bool {
+        guard let presentation = nativePresentation(for: kind, defaults: defaults) else { return false }
+        return !presentation.passive
     }
 
     static func delivery(for kind: NotifKind,
@@ -133,15 +166,37 @@ enum NotificationPreferences {
                                    defaults: any NotificationPreferenceStore = UserDefaults.standard)
         -> NativeNotificationPresentation? {
         let delivery = delivery(for: kind, defaults: defaults)
+        // Quiet kinds still reach Notification Center (passive, no banner, no
+        // sound), so the banner master switch does not apply to them.
+        if delivery == .silent { return NativeNotificationPresentation(playsSound: false, passive: true) }
         guard bannersEnabled(defaults), delivery.requestsBanner else { return nil }
         return NativeNotificationPresentation(
             playsSound: soundsEnabled(defaults) && delivery.requestsSound)
     }
 
+    /// Feed ORDER is not delivery. Before 2026-11-04 the default delivery tier
+    /// doubled as the sort key (approval > alert kinds > silent kinds); making
+    /// non-approvals quiet must not reshuffle the feed, so an unset kind keeps
+    /// its former tier here and only an explicit Settings choice moves it.
+    static func orderRank(for kind: NotifKind,
+                          defaults: any NotificationPreferenceStore = UserDefaults.standard) -> Int {
+        if let raw = defaults.string(forKey: deliveryKey(kind)),
+           let explicit = NotificationDelivery(rawValue: raw) {
+            return explicit.rank
+        }
+        switch kind {
+        case .approval: return NotificationDelivery.critical.rank
+        case .plan, .fleet, .attention, .review, .blocked, .directiveSync,
+             .reminder, .conflict, .deployFailed: return NotificationDelivery.alert.rank
+        case .update, .run, .message: return NotificationDelivery.silent.rank
+        case .killed, .system: return NotificationDelivery.off.rank
+        }
+    }
+
     static func sort(_ items: [NotifItem], defaults: any NotificationPreferenceStore = UserDefaults.standard) -> [NotifItem] {
         items.sorted { left, right in
-            let leftRank = delivery(for: left.kind, defaults: defaults).rank
-            let rightRank = delivery(for: right.kind, defaults: defaults).rank
+            let leftRank = orderRank(for: left.kind, defaults: defaults)
+            let rightRank = orderRank(for: right.kind, defaults: defaults)
             if leftRank != rightRank { return leftRank > rightRank }
             if left.urgency != right.urgency { return left.urgency > right.urgency }
             if left.project != right.project { return left.project < right.project }
@@ -177,6 +232,7 @@ extension NotifKind {
         case .directiveSync: "Directive sync"
         case .reminder: "Reminders"
         case .conflict: "Sync conflicts"
+        case .deployFailed: "Failed deploys"
         }
     }
 
@@ -196,6 +252,7 @@ extension NotifKind {
         case .directiveSync: "Your standing directives changed and projects are out of date."
         case .reminder: "A due reminder an agent set for you is ready."
         case .conflict: "A roadmap entry and its linked GitHub issue disagree and need a decision."
+        case .deployFailed: "A deploy command exited with an error."
         }
     }
 
@@ -215,6 +272,7 @@ extension NotifKind {
         case .directiveSync: "arrow.triangle.2.circlepath"
         case .reminder: "bell"
         case .conflict: "arrow.triangle.branch"
+        case .deployFailed: "shippingbox"
         }
     }
 }
@@ -249,7 +307,7 @@ struct NotificationSettingsSections: View {
                 NotificationDeliveryRow(kind: kind,
                                         preferencesChanged: preferencesChanged)
             }
-            Text("Critical plays a sound and shows a banner. Alert shows a banner. Silent stays in Commandem and contributes to badges. Off hides that type. These use normal macOS notification permission, not Apple's Critical Alerts entitlement.")
+            Text("Only approvals and plans awaiting approval interrupt by default (`commandem prefs interrupts all` restores every type). Critical plays a sound and shows a banner. Alert shows a banner. Silent delivers quietly to Notification Center (no banner, no sound) and contributes to badges. Off hides that type. These use normal macOS notification permission, not Apple's Critical Alerts entitlement.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -33,9 +33,11 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
+	"github.com/Scarcrux/commandem/internal/deployalert"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 const (
@@ -122,6 +124,15 @@ func pushUrgency(reason rules.Reason) webpush.Urgency {
 		return webpush.UrgencyHigh
 	}
 	return webpush.UrgencyNormal
+}
+
+// pushMayInterrupt applies the `interrupts` preference to Web Push. A push
+// always shows a notification on the phone (`silent` can still show a banner
+// and iOS may ignore it), so a quiet push does not exist: with the default
+// ("approvals") only a pending approval is pushed at all; `prefs interrupts
+// all` restores a push for every attention entry.
+func pushMayInterrupt(reason rules.Reason, interruptsAll bool) bool {
+	return interruptsAll || reason == rules.ReasonApprovals
 }
 
 // pushManager owns the VAPID keys, the subscription set, and the dedup state.
@@ -317,14 +328,22 @@ func (pm *pushManager) Watch(ctx context.Context) {
 	ticker := time.NewTicker(pushWatchInterval)
 	defer ticker.Stop()
 	prev := map[string]bool{}
+	// A failed deploy is allowed to interrupt (owner decision 2026-11-04).
+	// The first Observe records history so old failures are not pushed.
+	deploys := &deployalert.Tracker{}
+	deploys.Observe(deployalert.Read())
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+		failedDeploys := deploys.Observe(deployalert.Read())
 		if !pm.hasSubs() {
 			continue // nothing to send to; skip the fetch entirely
+		}
+		for _, r := range failedDeploys {
+			pm.broadcast(ctx, r.Project, deployFailedBody(r), webpush.UrgencyHigh)
 		}
 		snap, err := snapshot.Fetch(ctx)
 		if err != nil {
@@ -341,6 +360,10 @@ func (pm *pushManager) Watch(ctx context.Context) {
 			cur[p.Name] = true
 			if prev[p.Name] {
 				continue // still in attention -> not a new episode
+			}
+			prefs, _ := support.LoadPreferences()
+			if !pushMayInterrupt(rules.AttentionReason(p), support.InterruptsAll(prefs.Interrupts)) {
+				continue // quiet by owner decision: not pushed (interrupts=approvals)
 			}
 			if pm.shouldNotify(p.Name, now) {
 				pm.broadcast(ctx, p.Name, rules.Suggest(p), pushUrgency(rules.AttentionReason(p)))

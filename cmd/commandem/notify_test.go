@@ -11,7 +11,9 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // TestAttentionDiff_NewEntriesTriggerNotification verifies that projects
@@ -421,5 +423,124 @@ func TestFocusSuppression_NoFocusAllNotified(t *testing.T) {
 
 	if len(sent) != 3 {
 		t.Errorf("expected all 3 projects notified, got %d: %v", len(sent), sent)
+	}
+}
+
+// Owner decision 2026-11-04: the standalone/daemon watcher osascripts on every
+// attention entry, which is an interruption. With the default `interrupts`
+// preference only a project blocked on a pending approval may do that; the
+// rest are logged `suppressed`. `all` is the way back.
+func TestNotifyWatcher_GateSuppressesNonApprovalAttention(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	failing := false
+	run := func(gate interruptGate) []string {
+		tick0 := &snapshot.Snapshot{Projects: []project.Project{{Name: "idle-proj", WorkingDir: "/tmp/idle"}}}
+		tick1 := &snapshot.Snapshot{Projects: []project.Project{
+			{Name: "idle-proj", WorkingDir: "/tmp/idle"},
+			{Name: "checks-proj", WorkingDir: "/tmp/c", IsPeriodic: true, CheckOK: &failing,
+				CheckResults: []project.CheckResult{{Name: "test", OK: false}}},
+			{Name: "approval-proj", WorkingDir: "/tmp/a", PendingApprovals: 1},
+		}}
+		var mu sync.Mutex
+		calls := 0
+		fetch := func(ctx context.Context) (*snapshot.Snapshot, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			calls++
+			if calls == 1 {
+				return tick0, nil
+			}
+			return tick1, nil
+		}
+		var smu sync.Mutex
+		var got []string
+		send := func(proj, reason string) error {
+			smu.Lock()
+			got = append(got, proj)
+			smu.Unlock()
+			return nil
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan int, 1)
+		go func() { done <- runNotifyWatcherGated(ctx, 10*time.Millisecond, fetch, send, gate) }()
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+		<-done
+		smu.Lock()
+		defer smu.Unlock()
+		return append([]string(nil), got...)
+	}
+	if got := run(nil); len(got) != 2 {
+		t.Fatalf("ungated watcher keeps legacy behavior (2 sends), got %v", got)
+	}
+	got := run(func(p project.Project) bool {
+		return rules.AttentionReason(p) == rules.ReasonApprovals
+	})
+	if len(got) != 1 || got[0] != "approval-proj" {
+		t.Fatalf("gated watcher must send only the approval project, got %v", got)
+	}
+}
+
+func TestPrefInterruptGateFollowsPreference(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	checks := project.Project{Name: "c", IsPeriodic: true, CheckResults: []project.CheckResult{{Name: "t", OK: false}}}
+	approval := project.Project{Name: "a", PendingApprovals: 1}
+	if prefInterruptGate(checks) {
+		t.Error("default must suppress a non-approval project")
+	}
+	if !prefInterruptGate(approval) {
+		t.Error("default must allow an approval project")
+	}
+	if err := support.SavePreferences(support.Preferences{Interrupts: "all"}); err != nil {
+		t.Fatal(err)
+	}
+	if !prefInterruptGate(checks) {
+		t.Error("interrupts=all must allow every project")
+	}
+}
+
+// A failed deploy interrupts. The gated watcher alerts once for a NEW failed
+// receipt, not for failures already in history at startup, not for a success.
+func TestNotifyWatcher_DeployFailureAlertsOnceAndBaselinesHistory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	path := filepath.Join(home, "deploys.jsonl")
+	write := func(lines ...string) {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		for _, l := range lines {
+			f.WriteString(l + "\n")
+		}
+	}
+	write(`{"ts":"2026-11-01T00:00:00Z","project":"old","version":"v1","ok":false}`)
+
+	snap := &snapshot.Snapshot{Projects: []project.Project{{Name: "idle", WorkingDir: "/tmp/i"}}}
+	fetch := func(ctx context.Context) (*snapshot.Snapshot, error) { return snap, nil }
+	var mu sync.Mutex
+	var got []string
+	send := func(proj, reason string) error {
+		mu.Lock()
+		got = append(got, proj+": "+reason)
+		mu.Unlock()
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		done <- runNotifyWatcherGated(ctx, 10*time.Millisecond, fetch, send, func(project.Project) bool { return false })
+	}()
+	time.Sleep(150 * time.Millisecond)
+	write(`{"ts":"2026-11-04T00:00:00Z","project":"web","version":"v2","ok":true}`,
+		`{"ts":"2026-11-04T01:00:00Z","project":"api","version":"v3","ok":false,"forced":true}`)
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "api: deploy failed (v3)") || !strings.Contains(got[0], "forced") {
+		t.Fatalf("want exactly one alert for the new failed api deploy, got %v", got)
 	}
 }
