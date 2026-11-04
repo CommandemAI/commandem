@@ -91,6 +91,33 @@ final class WeekViewTests: XCTestCase {
         XCTAssertNil(snapshot.agentReadyCandidates(), "committed unavailable: candidates must be withheld")
     }
 
+    // A committed source that FAILS (corrupt Week state) carries no timeout
+    // marker but must still withhold candidates; carryover/receipts errors also
+    // count as unavailable; a partial inbox/digest does not. A digest with no
+    // totals is not "0 commits".
+    func testAnySourceErrorOnGatingSourcesIsUnavailable() throws {
+        let data = Data(#"""
+        {
+          "schema_version":1,"week":"2026-W45","generated_at":"2026-11-03T12:00:00Z",
+          "needs_you":[],"committed":[],"finished":[],"reminders":[],
+          "candidates":[{"project":"P","working_dir":"/tmp/p","id":"m-12abcdef","index":1,"title":"Ship","status":"next"}],
+          "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},
+          "source_errors":{"committed":"decode Week state: invalid character",
+                           "carryover":"read failed","receipts":"read failed",
+                           "inbox":"PR review items incomplete: gh did not finish within the budget",
+                           "digest":"diffstat incomplete (lower bound) for: Big"}
+        }
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
+        XCTAssertNil(snapshot.agentReadyCandidates())
+        XCTAssertTrue(snapshot.isUnavailable("carryover"))
+        XCTAssertTrue(snapshot.isUnavailable("receipts"))
+        XCTAssertFalse(snapshot.isUnavailable("inbox"))
+        XCTAssertFalse(snapshot.isUnavailable("digest"), "lower bound is partial, not unavailable")
+        XCTAssertNil(snapshot.digest.total_commits)
+        XCTAssertNil(snapshot.digest.active_count)
+    }
+
     // Theater synergy #2's Swift half (task claude-th-progress-ui): three
     // decode cases per the design -- present, absent, and a malformed row
     // dropped rather than failing the whole Week decode.
