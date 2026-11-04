@@ -14,6 +14,8 @@ struct MonitorView: View {
     var onOpenApprovals: (() -> Void)? = nil
     var onOpenReceipt: ((String) -> Void)? = nil
     var onOpenProfiles: (() -> Void)? = nil
+    /// Providers scope only: opens the existing usage dialog.
+    var onOpenUsage: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var snapshot: CommandemMonitor.Snapshot?
@@ -207,6 +209,10 @@ struct MonitorView: View {
             .background(RoundedRectangle(cornerRadius: Radius.sm)
                 .fill(Color.secondary.opacity(0.10)))
             if loading { ProgressView().controlSize(.small) }
+            if scope == .providers, let onOpenUsage {
+                Button("Usage details", action: onOpenUsage)
+                    .help("Subscription quota and per-provider usage")
+            }
             Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Refresh all \(ProductWorkspace.monitor.title) sources")
                 .keyboardShortcut("r", modifiers: .command)

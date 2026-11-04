@@ -62,7 +62,7 @@ enum CoreStageDestination: String, CaseIterable, Identifiable {
 
     var help: String {
         switch self {
-        case .plan: "Plan: the cross-project roadmap board"
+        case .plan: "Plan: the cross-project roadmap (table, kanban, timeline)"
         case .monitor: "Monitor: health, activity, and recovery across every project"
         case .week: "Week: your weekly review"
         }

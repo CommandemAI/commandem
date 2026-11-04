@@ -129,6 +129,10 @@ struct RoadmapBoardView: View {
         case board = "Board"
         case timeline = "Timeline"
         case dependencies = "Dependencies"
+
+        /// Display only: "Board" stays the persisted raw value
+        /// (commandem.plan.view) so a saved mode keeps working.
+        var label: String { self == .board ? "Kanban" : rawValue }
     }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
     // becomes a plan-only `commandem enqueue <project> "<mission title>"`.
@@ -270,7 +274,7 @@ struct RoadmapBoardView: View {
                     get: { planSort },
                     set: { planSortRaw = $0.rawValue }), iconOnly: true)
                 Picker("", selection: $modeRaw) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+                    ForEach(Mode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
@@ -862,7 +866,7 @@ struct RoadmapBoardView: View {
             Image(systemName: "checklist").foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(operationSelection.isEmpty
-                     ? "0 Missions selected. Select in Table or Board to preview an Operation."
+                     ? "0 Missions selected. Select in Table or Kanban to preview an Operation."
                      : "\(operationSelection.count) Mission\(operationSelection.count == 1 ? "" : "s") selected")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("operation.selection-summary")
