@@ -772,7 +772,7 @@ struct VoiceCommandPreview: View {
             }
             active = false
             confirmationVoice.cancel()
-            speaker.stop()
+            speaker.stopDeferred()
         }
     }
 
