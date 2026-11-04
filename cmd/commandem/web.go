@@ -1031,11 +1031,8 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 			var live string
 			// Live activity for in-flight runs only, resolved through the
 			// registry working-dir map (same enrichment as `commandem queue
-			// --json` -- reuses liveActivityPlain, no second implementation).
-			switch run.Phase {
-			case agents.Queued, agents.Planning, agents.Executing, agents.WaitingQuota:
-				live = liveActivityPlain(dirByName[run.Project])
-			}
+			// --json` -- reuses runLiveLine, no second implementation).
+			live = runLiveLine(run, dirByName[run.Project])
 			resp.Runs = append(resp.Runs, runToWebJSON(run, "", live))
 		}
 	}
