@@ -352,7 +352,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 			Agent: r.Agent, Effort: r.Effort,
-			Reason: r.Reason, CostUSD: cost, CumulativeUSD: cumulativeUSD(r), RunID: r.RunID, SessionID: sessionID,
+			Reason: r.Reason, CostUSD: cost, CumulativeUSD: cumulativeUSD(r), BudgetCapUSD: capOf(r), RunID: r.RunID, SessionID: sessionID,
 			Gate: gateResult, MissionRef: r.MissionRef,
 		}.WithCheck(runCheck(r, ""), approvedFailureOutcome(runCheck(r, ""), gateResult, r.VerifyFailed)))
 		return xerr
@@ -369,7 +369,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 		Agent: r.Agent, Effort: r.Effort,
-		Reason: "done", CostUSD: cost, CumulativeUSD: cumulativeUSD(r), RunID: r.RunID, SessionID: sessionID,
+		Reason: "done", CostUSD: cost, CumulativeUSD: cumulativeUSD(r), BudgetCapUSD: capOf(r), RunID: r.RunID, SessionID: sessionID,
 		Gate: gateResult, MissionRef: r.MissionRef,
 	}.WithCheck(runCheck(r, ""), passedOutcome(runCheck(r, ""))))
 }
@@ -1847,4 +1847,13 @@ func capFailoverRefusal(fallbackAgents []string) string {
 		}
 	}
 	return ""
+}
+
+// capOf is the per-run cost cap recorded on a receipt so a Debrief can show it
+// even if the run record later loses it (0 = none).
+func capOf(run *agents.AgentRun) float64 {
+	if run == nil {
+		return 0
+	}
+	return run.MaxBudgetUSD
 }

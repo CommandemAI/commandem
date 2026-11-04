@@ -67,9 +67,9 @@ func Render(d Debrief) string {
 		if d.Cost.CapUSD > 0 {
 			capNote = fmt.Sprintf(" (cap $%.2f)", d.Cost.CapUSD)
 		}
-		w("Cost:      $%.2f total%s over %d turn(s)", d.Cost.USD, capNote, d.Cost.Turns)
+		w("Cost:      $%.2f total%s over %s", d.Cost.USD, capNote, turnsText(d.Cost.Turns))
 	} else {
-		w("Cost:      not reported (%d turn(s))", d.Cost.Turns)
+		w("Cost:      not reported (%s)", turnsText(d.Cost.Turns))
 	}
 	if d.Cost.Note != "" {
 		w("  (%s)", d.Cost.Note)
@@ -137,4 +137,11 @@ func toIf(s string) string {
 		return ""
 	}
 	return " to " + s
+}
+
+func turnsText(t *int) string {
+	if t == nil {
+		return "an unknown number of turns"
+	}
+	return fmt.Sprintf("%d turn(s)", *t)
 }
