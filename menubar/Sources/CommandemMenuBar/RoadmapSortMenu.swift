@@ -137,6 +137,10 @@ struct RoadmapSortMenuView: View {
     /// keeps the label -- the mode name is useful context there and the
     /// row has room for it.
     var iconOnly: Bool = false
+    /// The Plan board sets this when no card carries a derived `step` (the
+    /// `plan --json` fallback or an older CLI): Step is shown disabled with
+    /// its reason instead of silently sorting by input order.
+    var stepUnavailable: Bool = false
 
     private var modes: [RoadmapSortMode] {
         showsManual ? RoadmapSortMode.allCases : RoadmapSortMode.allCases.filter { $0 != .manual }
@@ -152,8 +156,10 @@ struct RoadmapSortMenuView: View {
                 Button {
                     mode = m
                 } label: {
-                    menuCheck(m.label, selected: m == mode)
+                    menuCheck(m == .step && stepUnavailable ? "Step (unavailable: no step data)" : m.label,
+                              selected: m == mode)
                 }
+                .disabled(m == .step && stepUnavailable)
             }
         } label: {
             // Two concrete label types (icon-only vs title+icon), so this

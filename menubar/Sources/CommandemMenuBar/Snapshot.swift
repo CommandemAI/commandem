@@ -456,6 +456,15 @@ enum Snapshot {
                 tasksDone: status == "done" ? 4 : 2, tasksTotal: 4, due: nil,
                 priority: status == "now" ? 1 : 2, estimate: projectIndex.isMultiple(of: 3) ? "M" : "S")
             if projectIndex == 2 && !secondary { card.dependsOn = ["Cedar API@m-60000000"] }
+            // Derived Mission step (A1): varied steps/trust, and every 5th
+            // card has none, to show the absent-step "—" rendering.
+            let stepNames = ["shape", "build", "verify", "land", "done"]
+            let trusts = ["verified", "ungated", "legacy", "unknown"]
+            if (projectIndex + ordinal) % 5 != 0 {
+                let si = status == "done" ? 4 : (projectIndex + ordinal) % 4
+                card.step = MissionStepJSON(step: stepNames[si], step_index: si,
+                    trust: trusts[(projectIndex + ordinal) % trusts.count], why: "Synthetic step evidence")
+            }
             tasks[card.id] = checklist
             cards.append(card)
         }
@@ -4408,6 +4417,16 @@ enum Snapshot {
             var card = card
             if card.project == "commandem" && card.index == 3 { card.dependencyIssues = [] }
             if card.project == "api" && card.index == 6 { card.missionID = "m-87654321" }
+            // A1: derived Mission step on most rows; web#2 deliberately has
+            // none so the absent-step dash is on screen too.
+            let steps: [String: MissionStepJSON] = [
+                "commandem#1": MissionStepJSON(step: "done", step_index: 4, trust: "verified", why: "Landed with a passing gate"),
+                "commandem#2": MissionStepJSON(step: "done", step_index: 4, trust: "legacy", why: "Predates evidence convention"),
+                "commandem#3": MissionStepJSON(step: "build", step_index: 1, trust: "ungated", why: "Work in progress, no gate"),
+                "api#4": MissionStepJSON(step: "shape", step_index: 0, trust: "unknown", why: "No evidence yet"),
+                "api#6": MissionStepJSON(step: "verify", step_index: 2, trust: "verified", why: "Tests passing"),
+            ]
+            card.step = steps["\(card.project)#\(card.index)"]
             return card
         }
         let planCapacityClean = planCapacity.filter { $0.provider != "gemini" }
