@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/deployalert"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/rules"
@@ -574,5 +576,29 @@ func TestNotifyWatcher_DeployFailureAlertsOnceAndBaselinesHistory(t *testing.T) 
 	defer mu.Unlock()
 	if len(got) != 1 {
 		t.Fatalf("a restart must not repeat the claimed failure, got %v", got)
+	}
+}
+
+// A failed banner send gives its claim back and retries on the next tick.
+func TestSendDeployFailuresRetriesAfterASendError(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	p := &deployalert.Poller{Channel: deployalert.ChannelDesktop}
+	p.Next(time.Now())
+	line := `{"ts":"` + time.Now().UTC().Add(time.Second).Format(time.RFC3339) + `","project":"api","version":"v1","ok":false}` + "\n"
+	if err := os.WriteFile(filepath.Join(home, "deploys.jsonl"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	failing := func(string, string) error { calls++; return errors.New("osascript missing") }
+	sendDeployFailures(p, failing)
+	ok := func(string, string) error { calls++; return nil }
+	sendDeployFailures(p, ok)
+	if calls != 2 {
+		t.Fatalf("want the failed send retried once (2 calls), got %d", calls)
+	}
+	sendDeployFailures(p, ok)
+	if calls != 2 {
+		t.Fatalf("a delivered alert must not repeat, got %d calls", calls)
 	}
 }

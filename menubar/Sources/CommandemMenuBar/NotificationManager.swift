@@ -13,30 +13,33 @@ enum NotificationEvidence {
     /// ordinal. Private-retention requests never enter or influence the
     /// Standard-mode counter.
     static func beginRequest(identifier: String, kind: NotifKind,
-                             project: String?) -> Int {
+                             project: String?, interruption: String? = nil) -> Int {
         let privacyMode = PrivacyModePrefs.effective(project: project)
         guard !privacyMode.usesEphemeralRetention else { return 1 }
         let attempt = attempts.next(for: token(identifier))
         record(identifier: identifier, kind: kind, stage: "requested",
                surface: "native", outcome: "attempted", project: project,
-               attempt: attempt)
+               attempt: attempt, interruption: interruption)
         return attempt
     }
 
     static func record(identifier: String, kind: NotifKind, stage: String,
                        surface: String, action: String? = nil,
                        outcome: String? = nil, failureClass: String? = nil,
-                       project: String? = nil, attempt: Int = 1) {
+                       project: String? = nil, attempt: Int = 1,
+                       interruption: String? = nil) {
         append(row(identifier: identifier, kind: kind, stage: stage,
                    surface: surface, action: action, outcome: outcome,
-                   failureClass: failureClass, project: project, attempt: attempt))
+                   failureClass: failureClass, project: project, attempt: attempt,
+                   interruption: interruption))
     }
 
     static func row(identifier: String, kind: NotifKind, stage: String,
                     surface: String, action: String? = nil,
                     outcome: String? = nil, failureClass: String? = nil,
                     project: String? = nil, attempt: Int = 1,
-                    privacyMode: PrivacyMode? = nil) -> InteractionEventRecord {
+                    privacyMode: PrivacyMode? = nil,
+                    interruption: String? = nil) -> InteractionEventRecord {
         let privacyMode = privacyMode ?? PrivacyModePrefs.effective(project: project)
         let token = token(identifier)
         return InteractionEventRecord(
@@ -44,7 +47,11 @@ enum NotificationEvidence {
             outcome: outcome, failureClass: failureClass,
             notificationID: token, surface: surface, source: kind.rawValue,
             actionClass: action, privacyMode: privacyMode.rawValue,
-            interruption: interruptionLevel(for: kind))
+            // The level taken ONCE at post time rides the notification
+            // (userInfo), so every stage of one notification agrees even if
+            // Settings changes in between. Only item-based records, which have
+            // no post, fall back to the effective preference now.
+            interruption: interruption ?? interruptionLevel(for: kind))
     }
 
     static func append(_ row: InteractionEventRecord) {
@@ -212,13 +219,18 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         guard !OperationLiveFixture.active else { return }
 #endif
         let requestID = identifier ?? UUID().uuidString.lowercased()
+        // The delivery level is taken ONCE, here, and carried through userInfo so
+        // every stage of this notification (requested, submitted, presented,
+        // opened, acted) records the same level even if Settings changes later.
+        let presentationNow = NotificationPreferences.nativePresentation(for: kind)
+        let level: String? = presentationNow.map { $0.passive ? "passive" : "alert" }
         let attempt = NotificationEvidence.beginRequest(
-            identifier: requestID, kind: kind, project: project)
-        guard let presentation = NotificationPreferences.nativePresentation(for: kind) else {
+            identifier: requestID, kind: kind, project: project, interruption: level)
+        guard let presentation = presentationNow else {
             Self.log("suppressed kind=\(kind.rawValue) by delivery preferences")
             NotificationEvidence.record(identifier: requestID, kind: kind,
                                         stage: "suppressed", surface: "native",
-                                        project: project, attempt: attempt)
+                                        project: project, attempt: attempt, interruption: level)
             return
         }
         guard Self.usable, nativeSubmissionAuthorized else {
@@ -230,7 +242,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "suppressed", surface: "native",
                                             outcome: "passive_unavailable",
-                                            project: project, attempt: attempt)
+                                            project: project, attempt: attempt, interruption: level)
                 return
             }
             Self.osascriptFallback(title: title, body: body,
@@ -238,13 +250,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             NotificationEvidence.record(identifier: requestID, kind: kind,
                                         stage: "submitted", surface: "osascript",
                                         outcome: "attempted", project: project,
-                                        attempt: attempt)
+                                        attempt: attempt, interruption: level)
             return
         }
         let content = Self.content(title: title, body: body, destination: destination,
                                    reference: reference, project: project,
                                    playsSound: presentation.playsSound, kind: kind,
-                                   attempt: attempt, passive: presentation.passive)
+                                   attempt: attempt, passive: presentation.passive,
+                                   interruption: level)
         let req = UNNotificationRequest(identifier: requestID,
                                         content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
@@ -253,22 +266,23 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "failed", surface: "native",
                                             outcome: "failed", failureClass: "submission",
-                                            project: project, attempt: attempt)
+                                            project: project, attempt: attempt, interruption: level)
                 guard !presentation.passive else { return }
                 Self.osascriptFallback(title: title, body: body,
                                         playsSound: presentation.playsSound)
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "submitted", surface: "osascript",
                                             outcome: "attempted", project: project,
-                                            attempt: attempt)
+                                            attempt: attempt, interruption: level)
             } else {
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "submitted", surface: "native",
                                             outcome: "accepted", project: project,
-                                            attempt: attempt)
+                                            attempt: attempt, interruption: level)
                 Self.observeDelivered(center: center,
                                       identifier: requestID, kind: kind,
-                                      project: project, attempt: attempt)
+                                      project: project, attempt: attempt,
+                                      interruption: level)
             }
         }
     }
@@ -284,7 +298,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
         NotificationEvidence.record(identifier: notification.request.identifier,
                                     kind: kind, stage: "presented", surface: "native",
-                                    project: info["project"] as? String, attempt: attempt)
+                                    project: info["project"] as? String, attempt: attempt,
+                                    interruption: info["commandem_interruption"] as? String)
         handler(Self.presentationOptions(
             passive: notification.request.content.interruptionLevel == .passive,
             hasSound: notification.request.content.sound != nil))
@@ -344,12 +359,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         if actionIdentifier == UNNotificationDismissActionIdentifier {
             effects.record(NotificationEvidence.row(
                 identifier: identifier, kind: kind, stage: "acted", surface: "native",
-                action: "dismiss", project: project, attempt: attempt, privacyMode: privacyMode))
+                action: "dismiss", project: project, attempt: attempt, privacyMode: privacyMode,
+                interruption: info["commandem_interruption"] as? String))
             return
         } else {
             effects.record(NotificationEvidence.row(
                 identifier: identifier, kind: kind, stage: "opened", surface: "native",
-                action: "default", project: project, attempt: attempt, privacyMode: privacyMode))
+                action: "default", project: project, attempt: attempt, privacyMode: privacyMode,
+                interruption: info["commandem_interruption"] as? String))
         }
         switch NotificationDestination.route(
             destination: info["destination"] as? String,
@@ -368,7 +385,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static func content(title: String, body: String, destination: String? = nil,
                         reference: String? = nil, project: String? = nil,
                         playsSound: Bool = true, kind: NotifKind = .system,
-                        attempt: Int = 1, passive: Bool = false)
+                        attempt: Int = 1, passive: Bool = false,
+                        interruption: String? = nil)
         -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
@@ -383,6 +401,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         if let destination { info["destination"] = destination }
         if let reference { info["reference"] = reference }
         if let project { info["project"] = project }
+        if let interruption { info["commandem_interruption"] = interruption }
         content.userInfo = info
         return content
     }
@@ -392,7 +411,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// present in Notification Center.
     private static func observeDelivered(center: UNUserNotificationCenter,
                                          identifier: String, kind: NotifKind,
-                                         project: String?, attempt: Int) {
+                                         project: String?, attempt: Int,
+                                         interruption: String?) {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(400)) {
             center.getDeliveredNotifications { notifications in
                 let identifiers = notifications.map { $0.request.identifier }
@@ -400,7 +420,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 NotificationEvidence.record(
                     identifier: identifier, kind: kind, stage: "presented",
                     surface: "notification_center", outcome: "observed",
-                    project: project, attempt: attempt)
+                    project: project, attempt: attempt, interruption: interruption)
             }
         }
     }

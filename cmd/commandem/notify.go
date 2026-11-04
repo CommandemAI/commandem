@@ -159,6 +159,22 @@ func prefInterruptGate(p project.Project) bool {
 	return support.InterruptsAll(prefs.Interrupts) || reasonMayInterrupt(rules.AttentionReason(p))
 }
 
+// sendDeployFailures banners each newly claimed failed deploy. A send that
+// errors gives its claim back (and forgets the file stat) so the next tick
+// retries; a crash between claim and send still loses the alert (at-most-once,
+// see deployalert.Release).
+func sendDeployFailures(p *deployalert.Poller, send notifySender) {
+	for _, r := range p.Next(time.Now()) {
+		serr := send(r.Project, deployFailedBody(r))
+		interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
+		if serr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: deploy-failure notification failed for %s: %v (will retry)\n", r.Project, serr)
+			_ = deployalert.Release(p.Channel, r)
+			p.Forget()
+		}
+	}
+}
+
 // deployFailedBody words a failed deploy receipt. It counts only a nonzero
 // deploy_command exit (a forced deploy too); see internal/deployalert.
 func deployFailedBody(r deployalert.Receipt) string {
@@ -228,10 +244,7 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 		deploys = &deployalert.Poller{Channel: deployalert.ChannelDesktop}
 		// Creates the cursor, or catches up a failure from while no desktop
 		// consumer was running (within 24h, once).
-		for _, r := range deploys.Next(time.Now()) {
-			serr := send(r.Project, deployFailedBody(r))
-			interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
-		}
+		sendDeployFailures(deploys, send)
 	}
 
 	ticker := time.NewTicker(interval)
@@ -258,10 +271,7 @@ func runNotifyWatcherGated(ctx context.Context, interval time.Duration, fetch no
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}
 			if deploys != nil {
-				for _, r := range deploys.Next(time.Now()) {
-					serr := send(r.Project, deployFailedBody(r))
-					interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "deploy_failed", notificationSurface(), serr)
-				}
+				sendDeployFailures(deploys, send)
 			}
 			cur := attentionSet(next.Projects, state, time.Now())
 			curProjects := projectMap(next.Projects)
