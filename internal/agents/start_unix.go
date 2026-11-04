@@ -3,6 +3,7 @@
 package agents
 
 import (
+	"context"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -19,6 +20,19 @@ func ProcLstart(pid int) string {
 		return ""
 	}
 	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// ProcLstartCtx is ProcLstart bounded by ctx: the ps child is killed when ctx
+// ends, so a wedged ps cannot leak a process or hold a caller.
+func ProcLstartCtx(ctx context.Context, pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	out, err := exec.CommandContext(ctx, "ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
 	if err != nil {
 		return ""
 	}

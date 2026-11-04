@@ -40,4 +40,8 @@ Unreadable runs, receipts or approvals make the section unavailable and name whi
 
 Task previews skip a leading generated preamble: an upper-case ENVIRONMENT, PREAMBLE or RULES header followed by `(` or `:`, up to the first TASK, GOAL or OBJECTIVE line. A title that merely starts with those words keeps its first line. The whole stored text is redacted (an unterminated private-key block is cut at its header), then bounded to 256 bytes; the byte count still names the whole stored text.
 
-The Overview header shows when the oldest feeding source (lanes, runs, receipts, snapshot) last changed. File modification time is weak evidence of currency, so it is never called fresh; a section whose own age differs from that by more than an hour says when it changed.
+The Overview header says when this view read its sources ("Read just now", "Read 3m ago"): the collection time, nothing more. It does not say the data is current. A section whose own source last changed more than an hour ago says so in plain words ("Last changed 20d ago"). File modification time is weak evidence of currency and a quiet project's old time is not a problem, so nothing is ever called fresh and the header never reports an old source. A stale or missing health snapshot still gets a visible warning in the header and in its section.
+
+Cost bounds: a task is scanned, redacted and previewed within a 64 KiB window (a private-key header whose END lies beyond the window is cut at the header). All approval owner checks share one 3 second deadline and all run-liveness checks share another; entries or runs not checked in time are counted, never guessed, and make Needs-you partial.
+
+Known limit: a `receipts.jsonl` with more than 8192 lines or more than 8 MiB is refused whole, which keeps Needs-you unavailable (named as unreadable receipts) until the file is trimmed or the reader gains a tail read. This is a follow-up, not handled here.

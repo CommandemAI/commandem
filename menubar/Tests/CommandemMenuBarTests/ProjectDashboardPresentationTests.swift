@@ -342,23 +342,28 @@ final class ProjectDashboardPresentationTests: XCTestCase {
 
     // MARK: Independent-review blockers
 
-    func testHeaderShowsTheOldestFeedingSourceAndSectionsDifferingWidelyGetTheirOwnNote() throws {
+    func testHeaderSaysWhenTheViewReadAndSectionsSayWhenTheirSourceChangedOnlyIfOlderThanAnHour() throws {
         let now = ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z")!
         var value = raw()
+        value["observed_at"] = "2026-11-03T11:57:00Z"
         value["sources"] = [
             "lanes": ["status": "available", "as_of": "2026-11-03T11:58:00Z", "reason": "x"],
-            "runs": ["status": "available", "as_of": "2026-11-03T11:59:00Z", "reason": "x"],
-            "receipts": ["status": "available", "as_of": "2026-11-01T12:00:00Z", "reason": "x"],
-            "snapshot": ["status": "available", "as_of": "2026-11-03T11:57:00Z", "reason": "x"]]
+            "runs": ["status": "available", "as_of": "2026-10-13T12:00:00Z", "reason": "x"],
+            "snapshot": ["status": "available", "as_of": "2026-10-13T12:00:00Z", "reason": "x"]]
+        value["health"] = ["status": "available", "as_of": "2026-10-13T12:00:00Z", "reason": "x", "project": NSNull()]
+        value["missions"] = section([], status: "available", asOf: "2026-11-03T11:30:00Z")
         let snap = try snapshot(value)
-        XCTAssertEqual(ProjectDashboardPresentation.headerLine(snap, now: now), "Oldest source changed 2d ago · health unavailable")
-        value["missions"] = section([], status: "available", asOf: "2026-11-03T11:00:00Z")
-        value["health"] = ["status": "available", "as_of": "2026-11-03T11:57:00Z", "reason": "x", "project": NSNull()]
+        XCTAssertEqual(ProjectDashboardPresentation.headerLine(snap, now: now), "Read 3m ago",
+                       "an old source on a quiet project does not alarm the header")
+        value["observed_at"] = "2026-11-03T12:00:00Z"
+        XCTAssertEqual(ProjectDashboardPresentation.headerLine(try snapshot(value), now: now), "Read just now")
         let input = try make(value, now: now)
-        XCTAssertTrue(try text(input, .health).contains("Last changed 3m ago"), "newer than the header by days: its own note")
-        XCTAssertTrue(try text(input, .nowNext).contains("Last changed 1h ago"), "a section far from the header's oldest age says when it changed")
-        value["sources"] = ["runs": ["status": "available", "as_of": "2026-11-03T11:59:00Z", "reason": "x"]]
-        XCTAssertEqual(ProjectDashboardPresentation.headerLine(try snapshot(value), now: now), "Oldest source changed 1m ago")
+        XCTAssertTrue(try text(input, .health).contains("Last changed 21d ago"))
+        XCTAssertFalse(try text(input, .nowNext).contains("Last changed"), "30 minutes is not older than an hour")
+        XCTAssertFalse(try text(input, .tracker).contains("Last changed"), "the newest tracker store changed 2 minutes ago")
+        XCTAssertFalse(try text(input, .tracker).lowercased().contains("fresh"))
+        value["health"] = ["status": "stale", "as_of": "2026-10-13T12:00:00Z", "reason": "x", "project": NSNull()]
+        XCTAssertEqual(ProjectDashboardPresentation.headerLine(try snapshot(value), now: now), "Read just now · health may be out of date")
     }
 
     func testNoFetchRecordedIsNotUpToDate() throws {

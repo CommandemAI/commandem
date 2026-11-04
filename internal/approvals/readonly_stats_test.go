@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestListReadOnlyStatsCountsWhatItCouldNotSee(t *testing.T) {
@@ -56,5 +57,28 @@ func TestListReadOnlyStatsCleanDirIsComplete(t *testing.T) {
 	_, st, err := ListReadOnlyStats(t.TempDir())
 	if err != nil || st.Incomplete() {
 		t.Fatalf("%+v %v", st, err)
+	}
+}
+
+func TestListReadOnlyStatsHasOneOverallPSDeadline(t *testing.T) {
+	d := t.TempDir()
+	pid := strconv.Itoa(os.Getpid())
+	for i := 0; i < 60; i++ {
+		_ = os.WriteFile(filepath.Join(d, "e"+strconv.Itoa(i)+".json"), []byte(`{"id":"e`+strconv.Itoa(i)+`","project":"p","tool":"Bash","owner_pid":`+pid+`,"proc_started":"s"}`), 0o600)
+	}
+	oldPS, oldOverall := psStart, psOverall
+	defer func() { psStart, psOverall = oldPS, oldOverall }()
+	psOverall = 150 * time.Millisecond
+	psStart = func(ctx context.Context, _ int) (string, error) { <-ctx.Done(); return "", ctx.Err() }
+	t0 := time.Now()
+	got, st, err := ListReadOnlyStats(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if el := time.Since(t0); el > 2*time.Second {
+		t.Fatalf("60 entries took %v; one overall deadline must bound all ps checks", el)
+	}
+	if st.PSFailed != 60 || len(got) != 60 || !st.Incomplete() {
+		t.Fatalf("every unchecked entry is kept and counted: got=%d stats=%+v", len(got), st)
 	}
 }

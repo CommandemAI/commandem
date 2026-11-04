@@ -251,3 +251,61 @@ func TestCollectWiresApprovalStatsAndWorkerLivenessReadOnly(t *testing.T) {
 		t.Fatal("the read must not rewrite agents.json")
 	}
 }
+
+// --- second review: real shape, cost bounds, deadlines ---
+
+func realGeneratedTask() string {
+	pre := "ENVIRONMENT (read first): you are an unattended Commandem autopilot run in an isolated git worktree, inside the codex workspace-write sandbox. You have NO network.\n"
+	for i := 0; i < 14; i++ {
+		pre += "- Rule " + strings.Repeat("x", 120) + "\n"
+	}
+	pre += "\nVERIFY (the harness runs this):\ngo build ./... && go test ./internal/cache/\n\n"
+	return pre + `TASK (Mission 586 task 1, "Inventory the writers of the managed guidance block"): list every writer and its marker handling. ` + strings.Repeat("Detail. ", 50)
+}
+
+func TestRealParenthesizedTaskShapeIsStripped(t *testing.T) {
+	in := realGeneratedTask()
+	if len(in) < 2400 || len(in) > 3200 {
+		t.Fatalf("fixture should be the real ~2.7 KB shape, got %d", len(in))
+	}
+	got := displayTaskPreview(in)
+	if !strings.HasPrefix(got, `TASK (Mission 586 task 1, "Inventory the writers`) {
+		t.Fatalf("the canonical TASK (...) shape stayed raw: %.120q", got)
+	}
+}
+
+func TestRedactionCostIsBoundedAndTheWindowGuaranteeHolds(t *testing.T) {
+	huge := "ENVIRONMENT: r\n\nTASK: " + strings.Repeat("lorem ipsum ", 700000) // ~8.4 MB
+	start := time.Now()
+	got := displayTaskPreview(huge)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("an 8 MiB task cost %v; the work must be bounded by the window", d)
+	}
+	if !strings.HasPrefix(got, "TASK: lorem") || !strings.Contains(got, "[preview;") {
+		t.Fatalf("preview shape: %.80q", got)
+	}
+	pad := strings.Repeat("y", 60<<10)
+	crossing := "TASK: " + pad + "-----BEGIN RSA PRIVATE KEY-----\nAAAAsecretsecretsecretAAAA\n" + strings.Repeat("z", 20<<10) + "\n-----END RSA PRIVATE KEY-----"
+	if out := redactTask(crossing); strings.Contains(out, "secretsecret") || strings.Contains(out, "-----BEGIN") {
+		t.Fatalf("a BEGIN whose END is outside the window must be cut at its header")
+	}
+	whole := "x -----BEGIN RSA PRIVATE KEY-----\nAAAAsecretsecretsecretAAAA\n-----END RSA PRIVATE KEY----- y"
+	if out := redactTask(whole); strings.Contains(out, "secretsecret") {
+		t.Fatalf("complete block must be masked: %q", out)
+	}
+	many := strings.Repeat("-----BEGIN X-----\n", 20000) + "-----END X-----"
+	start = time.Now()
+	_ = redactTask(many)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("BEGIN/END check must be linear, took %v", d)
+	}
+}
+
+func TestNeedsYouIsPartialWhenWorkersCouldNotBeChecked(t *testing.T) {
+	in := needsInputs()
+	in.WorkerUnverified = func() int { return 2 }
+	d := Build(in)
+	if d.NeedsYou.Status != "partial" || !strings.Contains(d.NeedsYou.Reason, "not an all-clear") || !strings.Contains(d.NeedsYou.Reason, "2 running run(s)") {
+		t.Fatalf("%+v", d.NeedsYou)
+	}
+}

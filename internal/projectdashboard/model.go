@@ -136,6 +136,10 @@ type Inputs struct {
 	// WorkerGone, when set, says an in-flight run's worker process is gone
 	// (read-only liveness; nothing is written). Nil means no inference.
 	WorkerGone func(agents.AgentRun) bool `json:"-"`
+	// WorkerUnverified, when set, reports how many in-flight runs could not be
+	// liveness-checked before the overall deadline; a nonzero count makes
+	// Needs-you partial rather than clear.
+	WorkerUnverified func() int `json:"-"`
 }
 
 func text(s string) *string {
@@ -152,7 +156,7 @@ const TaskPreviewByteLimit = 256
 
 var (
 	preambleHead = regexp.MustCompile(`^\s*(ENVIRONMENT|PREAMBLE|RULES)\s*[(:]`)
-	taskMarker   = regexp.MustCompile(`(?m)^(TASK|GOAL|OBJECTIVE|YOUR TASK)\b[^\n:]{0,48}:`)
+	taskMarker   = regexp.MustCompile(`(?m)^(TASK|GOAL|OBJECTIVE|YOUR TASK)(\b[^\n:]{0,48}:|\s*\([^\n]{0,400}\):)`)
 )
 
 // taskBody skips a leading agent-prompt preamble (an "ENVIRONMENT ..." rules
@@ -167,27 +171,49 @@ func taskBody(s string) string {
 	if first < 0 {
 		return s
 	}
-	loc := taskMarker.FindStringIndex(s[first+1:])
+	// The generated preamble is short; searching only a bounded window keeps an
+	// enormous stored task from costing a full multi-megabyte scan.
+	win := s[first+1:]
+	if len(win) > taskWindowBytes {
+		win = win[:taskWindowBytes]
+	}
+	loc := taskMarker.FindStringIndex(win)
 	if loc == nil {
 		return s
 	}
 	return s[first+1+loc[0]:]
 }
 
+// taskWindowBytes bounds what is scanned, redacted and previewed for one task.
+// Only 256 bytes are ever shown; 64 KiB leaves room for the marker search and
+// for a secret that straddles the visible cut.
+const taskWindowBytes = 64 << 10
+
 // redactTask masks secrets across the WHOLE stored text (it is already bounded
 // by the 8 MiB source read), never just a prefix: a key placed after an early
 // cut would otherwise survive. A private-key header with no END marker is cut
 // at the header, since the masker only recognizes complete blocks.
 func redactTask(s string) string {
+	if len(s) > taskWindowBytes {
+		cut := taskWindowBytes
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
 	s = secrets.Apply(s)
 	const begin, end = "-----BEGIN ", "-----END "
+	// Linear: a BEGIN is complete only if some END follows it, i.e. the LAST END
+	// in the window is after it. A BEGIN whose END lies outside the window (or
+	// never appears) is cut at its header.
+	lastEnd := strings.LastIndex(s, end)
 	for from := 0; ; {
 		i := strings.Index(s[from:], begin)
 		if i < 0 {
 			return s
 		}
 		i += from
-		if strings.Contains(s[i:], end) {
+		if lastEnd > i {
 			from = i + len(begin)
 			continue
 		}
@@ -530,15 +556,24 @@ func needsYou(in Inputs) Section[NeedsItem] {
 		a, b := items[i].Created, items[j].Created
 		return a != nil && b != nil && a.After(*b)
 	})
+	var why []string
+	if partialApprovals {
+		why = append(why, "approvals could not be fully read ("+in.ApprovalSource.Reason+")")
+	}
+	if in.WorkerUnverified != nil {
+		if n := in.WorkerUnverified(); n > 0 {
+			why = append(why, fmt.Sprintf("%d running run(s) could not be checked in time", n))
+		}
+	}
 	src := Source{Status: "available", AsOf: in.RunSource.AsOf}
 	switch {
-	case partialApprovals:
+	case len(why) > 0:
 		src.Status = "partial"
-		why := "approvals could not be fully read (" + in.ApprovalSource.Reason + ")"
+		joined := strings.Join(why, "; ")
 		if len(items) == 0 {
-			src.Reason = "Nothing found, but " + why + "; this is not an all-clear. Open Inbox to check."
+			src.Reason = "Nothing found, but " + joined + "; this is not an all-clear. Open Inbox to check."
 		} else {
-			src.Reason = "Approvals, plans and runs, but " + why + "." + cover
+			src.Reason = "Approvals, plans and runs, but " + joined + "." + cover
 		}
 	case len(items) == 0:
 		src.Reason = "Nothing is waiting on you from approvals, plans or runs." + cover
