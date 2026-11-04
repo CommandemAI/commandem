@@ -51,17 +51,16 @@ final class ProjectDashboardPresentationTests: XCTestCase {
         let input = try presentation(rawValue)
         XCTAssertEqual(input.sections.map(\.section), [.needsYou, .tracker, .nowNext, .news, .health])
         let tracker = try text(input, .tracker)
-        XCTAssertTrue(tracker.contains("Agent: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Observed model: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Account: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Account slots: used Unknown; limit Unknown"))
+        XCTAssertTrue(tracker.contains("unknown agent"))
+        XCTAssertFalse(tracker.contains("· account "), "An unsupplied account is omitted, never invented")
+        XCTAssertTrue(tracker.contains("Per-account limits and usage aren't tracked yet."))
         XCTAssertFalse(tracker.contains("used 0")); XCTAssertFalse(tracker.contains("limit 0"))
-        XCTAssertTrue(tracker.contains("Source as of: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Collection observed at: synthetic-collection-time (collection time only)"))
-        XCTAssertTrue(tracker.contains("Synthetic usage unavailable"))
+        XCTAssertFalse(tracker.contains("Source status:"), "Plain-text source plumbing is not shown")
+        XCTAssertFalse(tracker.contains("Collection observed at"))
+        // Usage reasons are no longer echoed: one plain line says it is not tracked.
         let needs = try text(input, .needsYou), news = try text(input, .news)
         XCTAssertTrue(needs.contains("Synthetic Inbox unavailable")); XCTAssertTrue(news.contains("Synthetic News unavailable"))
-        XCTAssertTrue(needs.contains("not an all-clear")); XCTAssertTrue(news.contains("Synthetic News unavailable"))
+        XCTAssertTrue(needs.contains("not an all-clear")); XCTAssertTrue(news.contains("not an all-clear"))
         XCTAssertTrue(input.sections.flatMap(\.blocks).allSatisfy { $0.action == nil })
     }
 
@@ -72,16 +71,17 @@ final class ProjectDashboardPresentationTests: XCTestCase {
                                    status: "stale", reason: "Synthetic stale observation", asOf: "synthetic-source-time")
         value["account_slots"] = ["status": "available", "reason": "Synthetic explicit zeros", "used": 0, "limit": 0]
         let input = try presentation(value), tracker = try text(input, .tracker)
-        XCTAssertTrue(tracker.contains("Observed model: reported-model")); XCTAssertTrue(tracker.contains("Account: reported-profile"))
-        XCTAssertTrue(tracker.contains("Account: other-reported-profile"))
+        XCTAssertTrue(tracker.contains("reported-model")); XCTAssertTrue(tracker.contains("account reported-profile"))
+        XCTAssertTrue(tracker.contains("account other-reported-profile"))
         XCTAssertEqual(try blocks(input, .tracker).count, 3, "Same-provider supplied rows are displayed separately, never merged")
-        XCTAssertTrue(tracker.contains("Reported state: busy")); XCTAssertTrue(tracker.contains("Liveness: Unverified"))
-        XCTAssertTrue(tracker.contains("Reported current task: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Last completed task: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Source status: stale")); XCTAssertTrue(tracker.contains("Source as of: synthetic-source-time"))
+        XCTAssertTrue(tracker.contains("· busy")); XCTAssertTrue(tracker.contains("not live status"))
+        XCTAssertFalse(tracker.contains("Reported current task:"))
+        XCTAssertFalse(tracker.contains("Last completed task:"))
+        XCTAssertTrue(tracker.contains("no task recorded"))
+        XCTAssertTrue(tracker.contains("Saved data that may be out of date")); XCTAssertTrue(tracker.contains("synthetic-source-time"))
         XCTAssertTrue(tracker.contains("used 0; limit 0"), "Actual supplied zero remains distinct from null")
-        XCTAssertTrue(tracker.contains("Steer — Unavailable: exact native route and authority are not bound"))
-        XCTAssertTrue(tracker.contains("Stop — Unavailable: exact native route and authority are not bound"))
+        XCTAssertTrue(tracker.contains("To control a lane, open its chat."), "the limitation is stated once, at the top of the section")
+        XCTAssertEqual(tracker.components(separatedBy: "not live status").count - 1, 1, "and never repeated per row")
         XCTAssertTrue(try blocks(input, .tracker).allSatisfy { $0.action == nil }, "Even all-true Go capability hints are not routes")
     }
 
@@ -92,13 +92,12 @@ final class ProjectDashboardPresentationTests: XCTestCase {
             ["id": "synthetic-duplicate", "title": "Second supplied", "status": "now", "done": 9, "total": 2]
         ], status: "available")
         let input = try presentation(value), missionBlocks = try blocks(input, .nowNext)
-        XCTAssertTrue(missionBlocks[1].text.contains("First supplied")); XCTAssertTrue(missionBlocks[2].text.contains("Second supplied"))
-        XCTAssertTrue(missionBlocks[1].text.contains("Reported status: later"))
-        XCTAssertTrue(missionBlocks[1].text.contains("Reported progress: -1/0"))
-        XCTAssertTrue(missionBlocks[2].text.contains("Reported progress: 9/2"))
-        XCTAssertEqual(missionBlocks[1].id, missionBlocks[2].id, "Duplicate source identities remain duplicate for Document refusal")
+        XCTAssertTrue(missionBlocks[0].text.contains("First supplied")); XCTAssertTrue(missionBlocks[1].text.contains("Second supplied"))
+        XCTAssertTrue(missionBlocks[0].text.contains("Later · -1 of 0 tasks done"), "raw progress stays literal, in plain words")
+        XCTAssertTrue(missionBlocks[1].text.contains("Now · 9 of 2 tasks done"))
+        XCTAssertEqual(missionBlocks[0].id, missionBlocks[1].id, "Duplicate source identities remain duplicate for Document refusal")
         let otherProject = try presentation(value, project: "synthetic-other-owner")
-        XCTAssertNotEqual(missionBlocks[1].id, try blocks(otherProject, .nowNext)[1].id)
+        XCTAssertNotEqual(missionBlocks[0].id, try blocks(otherProject, .nowNext)[0].id)
         let composed = try presentation(value, project: "é"), decomposed = try presentation(value, project: "e\u{301}")
         XCTAssertNotEqual(try blocks(composed, .nowNext)[1].id, try blocks(decomposed, .nowNext)[1].id,
                           "Byte-exact project identity must survive key qualification")
@@ -121,13 +120,13 @@ final class ProjectDashboardPresentationTests: XCTestCase {
         let input = try presentation(value)
         let all = input.sections.flatMap(\.blocks).map(\.text).joined(separator: "\n")
         XCTAssertFalse(all.contains("NEVER_DISPLAY_OPAQUE")); XCTAssertFalse(all.contains("file:///")); XCTAssertFalse(all.contains("https://"))
-        XCTAssertTrue(try text(input, .tracker).contains("Last completed task: Supplied completed task"))
-        XCTAssertTrue(try text(input, .tracker).contains("Reported current task: Unknown (not supplied)"))
-        XCTAssertTrue(try text(input, .health).contains("Saved Git branch: saved-branch"))
-        XCTAssertTrue(try text(input, .health).contains("Saved monitor status: down"))
-        XCTAssertTrue(try text(input, .health).contains("Source status: stale"))
+        XCTAssertTrue(try text(input, .tracker).contains("Supplied completed task"))
+        XCTAssertFalse(try text(input, .tracker).contains("Reported current task:"))
+        XCTAssertTrue(try text(input, .health).contains("saved-branch · uncommitted changes · 2 ahead, 1 behind origin"))
+        XCTAssertTrue(try text(input, .health).contains("Monitor: down"))
+        XCTAssertTrue(try text(input, .health).contains("Saved data that may be out of date"))
         XCTAssertTrue(try text(input, .health).contains("source-map-time"))
-        XCTAssertTrue(try text(input, .health).contains("does not establish current healthy status"))
+        XCTAssertFalse(try text(input, .health).contains("Source limit"), "the header already says these are saved records")
         let news = try blocks(input, .news)
         XCTAssertTrue(news[1].text.contains("First saved update")); XCTAssertTrue(news[2].text.contains("Second saved update"))
         XCTAssertEqual(news[1].id, news[2].id, "Duplicate source IDs remain ambiguous, never occurrence/seen identity")
@@ -142,9 +141,9 @@ final class ProjectDashboardPresentationTests: XCTestCase {
         let input = try presentation(value, navigation: [.news: nav])
         XCTAssertEqual(try blocks(input, .tracker).count, Doc.Section.tracker.limit)
         XCTAssertEqual(try blocks(input, .nowNext).count, Doc.Section.nowNext.limit)
-        XCTAssertTrue(try text(input, .tracker).contains("Displaying 7 of 12 supplied rows"))
-        XCTAssertTrue(try text(input, .nowNext).contains("Displaying 3 of 8 supplied rows"))
-        XCTAssertTrue(try text(input, .tracker).contains("additional rows beyond this response; total is unknown"))
+        XCTAssertTrue(try text(input, .tracker).contains("Showing 7 of 12+"))
+        XCTAssertTrue(try text(input, .nowNext).contains("Showing 3 of 8+"))
+        XCTAssertTrue(try text(input, .tracker).contains("Open the full lane list for all"))
         let actions = input.sections.flatMap(\.blocks).compactMap(\.action)
         XCTAssertEqual(actions.count, 1); XCTAssertEqual(actions.first?.id, nav.id)
         XCTAssertEqual(try blocks(input, .news).last?.action?.title, "Open News")
@@ -163,12 +162,12 @@ final class ProjectDashboardPresentationTests: XCTestCase {
         let input = try presentation(value, navigation: [.nowNext: nav])
         let missions = try text(input, .nowNext)
         XCTAssertTrue(missions.contains("Supplied mission 0")); XCTAssertTrue(missions.contains("Supplied mission 3"))
-        XCTAssertFalse(missions.contains("Mission: Supplied mission 1"))
-        XCTAssertTrue(missions.contains("Now summary: 1 of 3 supplied rows; Next summary: 1 of 3 supplied rows"))
-        XCTAssertTrue(missions.contains("no complete Next-list claim"))
+        XCTAssertFalse(missions.contains("Supplied mission 1"))
+        XCTAssertTrue(missions.contains("Showing 2 of 6+. Open Missions for all."))
         let tracker = try text(input, .tracker)
-        XCTAssertTrue(tracker.contains("Reported current task: Unknown (not supplied)"))
-        XCTAssertTrue(tracker.contains("Stored task label (not execution evidence): Stored queued task"))
+        XCTAssertFalse(tracker.contains("Reported current task:"))
+        XCTAssertTrue(tracker.contains("Stored queued task"))
+        XCTAssertTrue(tracker.contains("Stored task label only; not evidence this work ran."))
         XCTAssertFalse(tracker.contains("Reported current task: Stored queued task"))
     }
 
@@ -190,8 +189,8 @@ final class ProjectDashboardPresentationTests: XCTestCase {
                                      "Mandatory metadata/coverage must fit before the document applies its own cap")
             XCTAssertFalse(block.text.unicodeScalars.contains { $0.value == 0xFFFD })
         }
-        XCTAssertTrue(tracker[0].text.contains("additional rows beyond this response; total is unknown"))
-        XCTAssertTrue(tracker[0].text.contains("Usage source:"))
+        XCTAssertTrue(tracker[0].text.contains("Showing"))
+        XCTAssertTrue(tracker[0].text.contains("Account slots: used"))
     }
 
     func testBoundedGoShapedTaskPreviewsSurviveEachFieldAndAllThreeTogether() throws {
@@ -215,17 +214,17 @@ final class ProjectDashboardPresentationTests: XCTestCase {
             if field == "current" || field == "all" {
                 let actual = try XCTUnwrap(decodedRow.currentTask)
                 XCTAssertEqual(actual, supplied); XCTAssertTrue(actual.hasSuffix(suffix))
-                expected.append(("Reported current task: ", actual))
+                expected.append(("", actual))
             }
             if field == "recorded" || field == "all" {
                 let actual = try XCTUnwrap(decodedRow.recordedTask)
                 XCTAssertEqual(actual, supplied); XCTAssertTrue(actual.hasSuffix(suffix))
-                expected.append(("Stored task label (not execution evidence): ", actual))
+                expected.append(("", actual))
             }
             if field == "completed" || field == "all" {
                 let actual = try XCTUnwrap(decodedRow.lastCompleted?.task)
                 XCTAssertEqual(actual, supplied); XCTAssertTrue(actual.hasSuffix(suffix))
-                expected.append(("Last completed task: ", actual))
+                expected.append(("", actual))
             }
             let input = ProjectDashboardPresentation.make(decoded, project: .init("synthetic-owner-project"),
                 publication: .init("synthetic-publication"))
@@ -249,14 +248,95 @@ final class ProjectDashboardPresentationTests: XCTestCase {
             XCTAssertFalse(result.contains("Task text is an excerpt; full stored descriptions are not shown."))
             XCTAssertFalse(result.contains("[preview;"))
             if short {
-                XCTAssertTrue(result.contains("Reported current task: Synthetic short current"))
-                XCTAssertTrue(result.contains("Stored task label (not execution evidence): Synthetic short stored"))
-                XCTAssertTrue(result.contains("Last completed task: Synthetic short completed"))
+                XCTAssertTrue(result.contains("Synthetic short current\n"), "the current task is the row title")
+                XCTAssertTrue(result.contains("Stored label: Synthetic short stored"))
+                XCTAssertTrue(result.contains("Last completed: Synthetic short completed"))
             } else {
-                XCTAssertTrue(result.contains("Reported current task: Unknown (not supplied)"))
-                XCTAssertTrue(result.contains("Stored task label (not execution evidence): Unknown (not supplied)"))
-                XCTAssertTrue(result.contains("Last completed task: Unknown (not supplied)"))
+                XCTAssertTrue(result.contains("no task recorded"))
+                XCTAssertFalse(result.contains("Reported current task:"))
+                XCTAssertFalse(result.contains("Last completed task:"))
             }
         }
+    }
+
+    // MARK: Overview polish (quiet healthy sources, plain problems, real Needs-you)
+
+    private func make(_ raw: [String: Any], now: Date) throws -> Doc.Input {
+        ProjectDashboardPresentation.make(try snapshot(raw), project: .init("synthetic-owner-project"),
+                                          publication: .init("synthetic-publication"), now: now)
+    }
+
+    func testHealthySourceSaysNothingBeyondCompactAgeAndProblemsStayLoud() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z")!
+        var value = raw()
+        value["missions"] = section([], status: "available", reason: "Saved local observation; no live probe performed.",
+                                    asOf: "2026-11-03T11:55:00Z")
+        value["news"] = section([], status: "stale", reason: "Synthetic stale News", asOf: "2026-11-03T08:00:00Z")
+        let input = try make(value, now: now)
+        let missions = try text(input, .nowNext)
+        XCTAssertFalse(missions.contains("Updated"), "a healthy section is quiet; the header carries the one Updated line")
+        for plumbing in ["Source status", "Source as of", "Source reason", "Collection observed", "no live probe performed"] {
+            XCTAssertFalse(missions.contains(plumbing), "healthy source must not print \(plumbing)")
+        }
+        let news = try text(input, .news)
+        XCTAssertTrue(news.contains("may be out of date")); XCTAssertTrue(news.contains("Last updated 4h ago"))
+        XCTAssertTrue(news.contains("Synthetic stale News"), "the supplied reason is kept")
+        XCTAssertEqual(try blocks(input, .news)[0].role, .warning)
+        XCTAssertEqual(try blocks(input, .nowNext)[0].role, .secondary)
+    }
+
+    func testAgeFormatting() {
+        let now = ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z")!
+        XCTAssertEqual(ProjectDashboardPresentation.age("2026-11-03T11:59:50Z", now: now), "just now")
+        XCTAssertEqual(ProjectDashboardPresentation.age("2026-11-03T11:00:00Z", now: now), "1h ago")
+        XCTAssertEqual(ProjectDashboardPresentation.age("2026-11-01T12:00:00Z", now: now), "2d ago")
+        XCTAssertNil(ProjectDashboardPresentation.age("not-a-time", now: now))
+        XCTAssertEqual(ProjectDashboardPresentation.age("2026-11-03T11:55:00.000Z", now: now), "5m ago")
+    }
+
+    func testUnknownAccountSlotsAreOneLineReasonNotAWallOfUnknown() throws {
+        let tracker = try text(presentation(raw()), .tracker)
+        XCTAssertTrue(tracker.contains("aren't tracked yet"))
+        XCTAssertFalse(tracker.contains("used Unknown")); XCTAssertFalse(tracker.contains("limit Unknown"))
+        XCTAssertEqual(tracker.components(separatedBy: "Unknown").count - 1, 0, "no wall of Unknown")
+    }
+
+    func testNeedsYouClearReadsClearAndRealItemsAreShownByTitle() throws {
+        var value = raw()
+        value["needs_you"] = section([], status: "available",
+                                     reason: "Nothing is waiting on you from approvals, plans or runs.")
+        let clear = try text(presentation(value), .needsYou)
+        XCTAssertTrue(clear.contains("Nothing is waiting on you")); XCTAssertFalse(clear.contains("not an all-clear"))
+        value["needs_you"] = section([["kind": "plan", "title": "Approve the migration plan", "detail": "plan awaiting your approval", "ref": "r1"]],
+                                     status: "available", reason: "Saved approvals, plans and runs that need you.")
+        let input = try presentation(value)
+        let rows = try blocks(input, .needsYou)
+        XCTAssertEqual(rows[1].text, "Approve the migration plan\nplan · plan awaiting your approval")
+        XCTAssertTrue(rows[1].emphasizeFirstLine)
+        value["needs_you"] = section([], status: "unavailable", reason: "Could not read saved runs.")
+        let down = try text(presentation(value), .needsYou)
+        XCTAssertTrue(down.contains("Could not read saved runs")); XCTAssertTrue(down.contains("not an all-clear"))
+    }
+
+    func testHealthReadsAsPlainFactsNewsHashJoinsDetailLineAndEmptyCountIsOmitted() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z")!
+        var value = raw()
+        value["health"] = ["status": "available", "as_of": "2026-11-03T11:58:00Z", "reason": "x",
+            "project": ["git": ["branch": "main", "dirty": true, "ahead": 0, "behind": 0, "dirty_file_count": 6,
+                                "fetched_at": "2026-11-03T11:50:00Z"],
+                        "monitor": NSNull(), "last_action": "check passed", "last_action_time": "2026-11-03T11:00:00Z",
+                        "workbench_count": 2]]
+        value["news"] = section([["id": "n1", "kind": "commit", "project": "synthetic-project", "ts": "2026-11-03T10:00:00Z",
+                                  "title": "Update README.md", "detail": "af817b5f"]], status: "available")
+        value["missions"] = section([["id": "m1", "title": "Define the roadmap", "status": "now", "done": 0, "total": 0]], status: "available")
+        let input = try make(value, now: now)
+        let health = try text(input, .health)
+        XCTAssertTrue(health.contains("main · 6 uncommitted · up to date with origin · fetched 10m ago"))
+        XCTAssertTrue(health.contains("Last check: check passed · 1h ago"))
+        for audit in ["Saved Git branch", "dirty:", "fetched as of", "does not establish"] {
+            XCTAssertFalse(health.lowercased().contains(audit.lowercased()))
+        }
+        XCTAssertEqual(try blocks(input, .news)[0].text, "Update README.md\ncommit · 2h ago · af817b5f")
+        XCTAssertEqual(try blocks(input, .nowNext)[0].text, "Define the roadmap\nNow")
     }
 }

@@ -3,6 +3,11 @@ import Foundation
 
 /// Pure formatting of the supplied Go projection. No decoder, joins, urgency
 /// classification, opaque-value inspection, route lookup or action authority.
+///
+/// Voice: truthful but quiet. A healthy source says at most "Updated 5m ago";
+/// a stale, partial, missing or unavailable source says so in plain language
+/// and keeps the supplied reason. Limitations that stay true of healthy data
+/// (rows are stored records, not proof of running work) are one short line.
 enum ProjectDashboardPresentation {
     typealias Document = ProjectDashboardDocument
     typealias Snapshot = ProjectDashboardSnapshot
@@ -10,15 +15,16 @@ enum ProjectDashboardPresentation {
     /// `project` and `publication` belong to the receiving owner. Only root's
     /// existing safe navigation routes may populate `navigation`. Tracker action
     /// capability hints never populate it and never authorize Steer or Stop.
+    /// `now` only phrases relative ages ("Updated 5m ago"); it grants nothing.
     static func make(_ snapshot: Snapshot, project: Document.Key, publication: Document.Key,
-                     navigation: [Document.Section: Document.Action] = [:]) -> Document.Input {
+                     navigation: [Document.Section: Document.Action] = [:],
+                     now: Date = Date()) -> Document.Input {
         let sections: [Document.SectionInput] = [
-            opaqueSection(.needsYou, value: snapshot.needsYou, observedAt: snapshot.observedAt,
-                          project: project, navigation: navigation[.needsYou]),
-            tracker(snapshot, project: project, navigation: navigation[.tracker]),
-            missions(snapshot, project: project, navigation: navigation[.nowNext]),
-            news(snapshot, project: project, navigation: navigation[.news]),
-            health(snapshot, project: project, navigation: navigation[.health])
+            needsYou(snapshot, project: project, navigation: navigation[.needsYou], now: now),
+            tracker(snapshot, project: project, navigation: navigation[.tracker], now: now),
+            missions(snapshot, project: project, navigation: navigation[.nowNext], now: now),
+            news(snapshot, project: project, navigation: navigation[.news], now: now),
+            health(snapshot, project: project, navigation: navigation[.health], now: now)
         ]
         return Document.Input(project: project, publication: publication, sections: sections)
     }
@@ -56,96 +62,222 @@ enum ProjectDashboardPresentation {
         guard let text, !text.isEmpty else { return "Unknown (not supplied)" }
         return bounded(text, limit: limit)
     }
+    private static func present(_ text: String?, limit: Int = 128) -> String? {
+        guard let text, !text.isEmpty else { return nil }
+        return bounded(text, limit: limit)
+    }
     private static func count(_ value: Int?) -> String { value.map(String.init) ?? "Unknown" }
-    private static func source(status: Snapshot.SourceStatus, asOf: String?, reason: String,
-                               observedAt: String) -> String {
-        "Source status: \(value(status.rawValue, limit: 64))\n"
-            + "Source as of: \(value(asOf, limit: 64))\n"
-            + "Collection observed at: \(value(observedAt, limit: 64)) (collection time only)\n"
-            + "Source reason: \(value(reason, limit: 160))"
+
+    // MARK: Time and source voice
+
+    private static func parse(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = withFraction.date(from: text) { return d }
+        return ISO8601DateFormatter().date(from: text)
     }
-    private static func coverage(shown: Int, supplied: Int, hasMore: Bool) -> String {
-        var text = "Displaying \(shown) of \(supplied) supplied rows."
-        if hasMore { text += " Source reports additional rows beyond this response; total is unknown." }
-        if shown < supplied { text += " Remaining supplied rows are outside this summary." }
-        return text
+    /// "5m ago" style age; nil when the supplied time does not parse.
+    static func age(_ text: String?, now: Date) -> String? {
+        guard let date = parse(text) else { return nil }
+        let s = max(0, Int(now.timeIntervalSince(date)))
+        if s < 60 { return "just now" }
+        if s < 3600 { return "\(s / 60)m ago" }
+        if s < 86_400 { return "\(s / 3600)h ago" }
+        return "\(s / 86_400)d ago"
     }
-    private static func metadata(_ text: String, project: Document.Key,
-                                 section: Document.Section) -> Document.Block {
-        Document.Block(id: key(project: project, section: section, kind: "local", supplied: "source-summary"),
-                       text: text, role: .secondary)
+    /// Where a time is shown for a reader: a short date or the supplied text.
+    private static func when(_ text: String?, now: Date) -> String {
+        if let a = age(text, now: now) { return a }
+        return value(text, limit: 32)
+    }
+
+    struct Note { let text: String; let problem: Bool }
+
+    /// Nil never means "hidden limitation": it is returned only for a source
+    /// that reports available. Everything else gets a plain-language line that
+    /// keeps the supplied reason and says what to do.
+    static func sourceNote(status: Snapshot.SourceStatus, asOf: String?, reason: String, now: Date) -> Note? {
+        let why = bounded(reason, limit: 160)
+        let ago = age(asOf, now: now)
+        let raw = present(asOf, limit: 48)
+        let last = ago.map { " Last updated \($0)." } ?? raw.map { " Last updated \($0)." } ?? ""
+        switch status.rawValue {
+        case "available":
+            return nil // The header carries one "Updated" line; a healthy section adds nothing.
+        case "stale":
+            return Note(text: "Saved data that may be out of date.\(last) \(why) Refresh to update.", problem: true)
+        case "missing":
+            return Note(text: "Nothing has been saved for this yet. \(why)", problem: true)
+        case "invalid":
+            return Note(text: "Saved data could not be read. \(why) Open the detailed view to check.", problem: true)
+        case "unavailable":
+            return Note(text: "Not available. \(why)", problem: true)
+        default:
+            return Note(text: "Source state not recognized (\(bounded(status.rawValue, limit: 32))). \(why)", problem: true)
+        }
+    }
+    private static func coverage(shown: Int, supplied: Int, hasMore: Bool, destination: String) -> String? {
+        guard hasMore || shown < supplied else { return nil }
+        return "Showing \(shown) of \(supplied)\(hasMore ? "+" : ""). Open \(destination) for all."
+    }
+    /// Nil when there is nothing to say: quiet sections carry no note block.
+    private static func metadata(_ lines: [String], problem: Bool, project: Document.Key,
+                                 section: Document.Section) -> Document.Block? {
+        let text = lines.filter { !$0.isEmpty }.joined(separator: "\n")
+        guard !text.isEmpty else { return nil }
+        return Document.Block(id: key(project: project, section: section, kind: "local", supplied: "source-summary"),
+                       text: text, role: problem ? .warning : .secondary)
     }
     private static func appendNavigation(_ action: Document.Action?, to blocks: inout [Document.Block],
                                          project: Document.Key, section: Document.Section) {
-        guard let action else { return }
+        // A destination that cannot open says nothing here; the section text already
+        // says what to do. An openable one is just its link.
+        guard let action, action.enabled else { return }
         blocks.append(Document.Block(id: key(project: project, section: section, kind: "local", supplied: "navigation"),
-                                     text: "Open the existing detailed destination", role: .secondary, action: action))
+                                     text: "", role: .secondary, action: action))
     }
-    private static func opaqueSection(_ section: Document.Section, value sectionValue: Snapshot.Section<Snapshot.OpaqueValue>,
-                                      observedAt: String, project: Document.Key,
-                                      navigation: Document.Action?) -> Document.SectionInput {
-        var text = source(status: sectionValue.status, asOf: sectionValue.asOf,
-                          reason: sectionValue.reason, observedAt: observedAt)
-        // No populated row schema is published in the draft. Presence is not
-        // absence, and unavailable [] never means no work or no unread updates.
-        if !sectionValue.rows.isEmpty {
-            text += "\n\(sectionValue.rows.count) supplied records are not displayed: row details are unsupported by this adapter."
-        } else { text += "\nNo supported row detail is displayed; this is not an all-clear." }
-        if sectionValue.hasMore { text += "\nSource reports more records; lifetime total is unknown." }
-        var blocks = [metadata(text, project: project, section: section)]
+
+    // MARK: Sections
+
+    private static func needsYou(_ snapshot: Snapshot, project: Document.Key,
+                                 navigation: Document.Action?, now: Date) -> Document.SectionInput {
+        let section = Document.Section.needsYou
+        let value = snapshot.needsYou
+        var blocks: [Document.Block] = []
+        var rows: [(title: String, detail: String, id: String)] = []
+        let avail = section.limit - 1 - (navigation?.enabled == true ? 1 : 0)
+        let rowRoom = value.rows.count > avail ? avail - 1 : avail
+        for row in value.rows.prefix(max(0, rowRoom)) {
+            guard case .object(let o) = row, case .string(let title)? = o["title"] else { continue }
+            var detail = ""
+            if case .string(let kind)? = o["kind"] { detail = bounded(kind, limit: 24) }
+            if case .string(let d)? = o["detail"], !d.isEmpty { detail += (detail.isEmpty ? "" : " · ") + bounded(d, limit: 160) }
+            var id = ""
+            if case .string(let r)? = o["ref"] { id = r }
+            rows.append((bounded(title, limit: 200), detail, id))
+        }
+        let parsedAll = rows.count == min(value.rows.count, max(0, rowRoom))
+        if value.status.isAvailable && rows.isEmpty && value.rows.isEmpty {
+            // A clear result reads as clear. Its reason names what was read.
+            blocks.append(contentsOf: metadata([bounded(value.reason, limit: 240)], problem: false, project: project, section: section).map { [$0] } ?? [])
+        } else if value.status.isAvailable && parsedAll {
+            blocks.append(contentsOf: metadata([bounded(value.reason, limit: 240)], problem: false, project: project, section: section).map { [$0] } ?? [])
+            for r in rows {
+                blocks.append(Document.Block(id: key(project: project, section: section, kind: "row", supplied: r.id),
+                                             text: r.title + (r.detail.isEmpty ? "" : "\n" + r.detail),
+                                             role: .body, emphasizeFirstLine: true))
+            }
+            if value.hasMore || value.rows.count > rows.count {
+                blocks.append(Document.Block(id: key(project: project, section: section, kind: "local", supplied: "more"),
+                                             text: value.rows.count > rows.count ? "\(value.rows.count - rows.count) more. Open Inbox." : "More are waiting. Open Inbox.", role: .secondary))
+            }
+        } else {
+            var lines = [sourceNote(status: value.status, asOf: value.asOf, reason: value.reason, now: now)?.text ?? ""]
+            if !value.rows.isEmpty { lines.append("\(value.rows.count) supplied records could not be shown here. Open Inbox.") }
+            else { lines.append("Empty here is not an all-clear. Open Inbox to check.") }
+            blocks.append(contentsOf: metadata(lines, problem: true, project: project, section: section).map { [$0] } ?? [])
+        }
         appendNavigation(navigation, to: &blocks, project: project, section: section)
         return Document.SectionInput(section: section, blocks: blocks)
     }
+
+    private static func slotsLines(_ snapshot: Snapshot) -> [String] {
+        let slots = snapshot.accountSlots, usage = snapshot.usage
+        var lines: [String] = []
+        let slotsUnknown = slots.used == nil && slots.limit == nil
+        if slotsUnknown && !usage.status.isAvailable {
+            // Verified 2026-11-03: no account-bound limit, lane count or usage is recorded anywhere.
+            lines.append("Per-account limits and usage aren't tracked yet.")
+        } else {
+            if slotsUnknown { lines.append("Per-account lane limits aren't tracked yet.") }
+            else {
+                lines.append("Account slots: used \(count(slots.used)); limit \(count(slots.limit))")
+                if !slots.status.isAvailable { lines.append("Account-slot source: \(value(slots.status.rawValue, limit: 48)); \(value(slots.reason, limit: 120))") }
+            }
+            if usage.status.isAvailable {
+                if !usage.rows.isEmpty { lines.append("Usage details unsupported: \(usage.rows.count) supplied records are not displayed.") }
+            } else { lines.append("Per-account usage isn't tracked yet.") }
+        }
+        if usage.hasMore { lines.append("Usage source reports more records; total is unknown.") }
+        return lines
+    }
+
+    /// A task as a title: stored prompts often start "TASK:" or "TASK WIN-1:".
+    private static func taskTitle(_ text: String, limit: Int = 512) -> String {
+        var t = text
+        if let r = t.range(of: #"^(?i:task|goal|objective)\b[^\n:]{0,48}:\s*"#, options: .regularExpression) {
+            t.removeSubrange(r)
+        }
+        return bounded(t, limit: limit)
+    }
+
     private static func tracker(_ snapshot: Snapshot, project: Document.Key,
-                                navigation: Document.Action?) -> Document.SectionInput {
+                                navigation: Document.Action?, now: Date) -> Document.SectionInput {
         let section = Document.Section.tracker
-        let availableRows = section.limit - 1 - (navigation == nil ? 0 : 1)
+        let availableRows = section.limit - 1 - (navigation?.enabled == true ? 1 : 0)
         let rows = Array(snapshot.tracker.rows.prefix(availableRows))
-        let slots = snapshot.accountSlots
-        let usage = snapshot.usage
-        var text = source(status: snapshot.tracker.status, asOf: snapshot.tracker.asOf,
-                          reason: snapshot.tracker.reason, observedAt: snapshot.observedAt)
-        text += "\nAccount slots: used \(count(slots.used)); limit \(count(slots.limit))"
-        text += "\nAccount-slot source: \(value(slots.status.rawValue, limit: 48)); \(value(slots.reason, limit: 48))"
-        text += "\nUsage source: \(value(usage.status.rawValue, limit: 48)); as of \(value(usage.asOf, limit: 64)); \(value(usage.reason, limit: 48))"
-        if !usage.rows.isEmpty { text += "\nUsage details unsupported: \(usage.rows.count) supplied records are not displayed." }
-        if usage.hasMore { text += "\nUsage source reports more records; total is unknown." }
-        text += "\n" + coverage(shown: rows.count, supplied: snapshot.tracker.rows.count, hasMore: snapshot.tracker.hasMore)
-        var blocks = [metadata(text, project: project, section: section)]
+        let note = sourceNote(status: snapshot.tracker.status, asOf: snapshot.tracker.asOf,
+                              reason: snapshot.tracker.reason, now: now)
+        var lines: [String] = []
+        if let note { lines.append(note.text) }
+        if snapshot.tracker.status.isAvailable || snapshot.tracker.status.rawValue == "stale" {
+            // One statement of the limitation, instead of a repeat under every row.
+            lines.append("These are saved records, not live status. To control a lane, open its chat.")
+        }
+        lines += slotsLines(snapshot)
+        if let c = coverage(shown: rows.count, supplied: snapshot.tracker.rows.count, hasMore: snapshot.tracker.hasMore, destination: "the full lane list") { lines.append(c) }
+        var blocks: [Document.Block] = metadata(lines, problem: note?.problem ?? false, project: project, section: section).map { [$0] } ?? []
         for row in rows {
-            var body = "Record kind: \(value(row.kind, limit: 32))\nAgent: \(value(row.agent, limit: 32))\nObserved model: \(value(row.model, limit: 32))"
-            body += "\nAccount: \(value(row.account, limit: 32))\nReported state: \(value(row.state, limit: 32))"
-            body += row.liveVerified
-                ? "\nLiveness verification reported: true (not independently checked by this view)"
-                : "\nLiveness: Unverified (source reports false)"
-            body += "\nReported current task: \(value(row.currentTask, limit: 512))"
-            body += "\nStored task label (not execution evidence): \(value(row.recordedTask, limit: 512))"
-            if let last = row.lastCompleted {
-                // Go supplied this association. Do not search runs/receipts or reuse
-                // the recorded completed task as current/queued work.
-                body += "\nLast completed task: \(value(last.task, limit: 512))"
-                body += "\nCompleted run: \(value(last.runID, limit: 32)); finished: \(value(last.finishedAt, limit: 32))"
-                body += "\nCompletion reason: \(value(last.reason, limit: 32))"
-            } else { body += "\nLast completed task: Unknown (not supplied)" }
+            let kind = bounded(row.kind, limit: 32)
+            let kindWord = kind.isEmpty ? "Record" : kind.prefix(1).uppercased() + kind.dropFirst()
+            var facts = [kindWord]
+            if let a = present(row.agent, limit: 32) { facts.append(a) } else { facts.append("unknown agent") }
+            if let m = present(row.model, limit: 32) { facts.append(m) }
+            if let a = present(row.account, limit: 32) { facts.append("account \(a)") }
+            let state = value(row.state, limit: 32)
+            let task = present(row.currentTask, limit: 512) ?? present(row.recordedTask, limit: 512)
+                ?? present(row.lastCompleted?.task, limit: 512)
+            let rowKey = key(project: project, section: section, kind: "row", supplied: row.id)
+            guard let task else {
+                // No task: one line, no separate rows' worth of boilerplate.
+                var line = facts.joined(separator: " · ") + " · \(state) · no task recorded"
+                if row.liveVerified { line += " · live status reported (not independently checked)" }
+                blocks.append(Document.Block(id: rowKey, text: line, role: .secondary))
+                continue
+            }
+            if row.currentTask != nil { facts.append("in progress (\(state))") }
+            else if let last = row.lastCompleted {
+                facts.append("\(state) \(when(last.finishedAt, now: now))")
+                facts.append(value(last.reason, limit: 32))
+            } else { facts.append(state) }
+            var body = taskTitle(task) + "\n" + facts.joined(separator: " · ")
+            // Shown only when it differs from the title.
+            if let last = row.lastCompleted, let lt = present(last.task, limit: 512),
+               taskTitle(lt) != taskTitle(task), row.currentTask != nil || row.recordedTask != nil {
+                body += "\nLast completed: \(taskTitle(lt))"
+            }
+            if row.currentTask != nil, let rt = present(row.recordedTask, limit: 512), taskTitle(rt) != taskTitle(task) {
+                body += "\nStored label: \(taskTitle(rt))"
+            }
             let taskFields = [row.currentTask, row.recordedTask, row.lastCompleted?.task]
             if taskFields.contains(where: { ($0?.utf8.prefix(513).count ?? 0) > 512 }) {
                 body += "\nTask text is an excerpt; full stored descriptions are not shown."
             }
-            body += "\nOpen source hint: \(row.actions.open.available ? "available" : "unavailable"); \(value(row.actions.open.reason, limit: 32))"
-            body += "\nSteer — Unavailable: exact native route and authority are not bound. Source hint: "
-                + (row.actions.steer.available ? "available" : "unavailable") + "; " + value(row.actions.steer.reason, limit: 32)
-            body += "\nStop — Unavailable: exact native route and authority are not bound. Source hint: "
-                + (row.actions.stop.available ? "available" : "unavailable") + "; " + value(row.actions.stop.reason, limit: 32)
-            blocks.append(Document.Block(id: key(project: project, section: section, kind: "row", supplied: row.id),
-                                         text: body, role: .body))
+            // A per-row note only where this row departs from the section rule.
+            if row.liveVerified { body += "\nLive status reported (not independently checked by this view)." }
+            else if row.currentTask == nil && row.lastCompleted == nil && row.recordedTask != nil {
+                body += "\nStored task label only; not evidence this work ran."
+            }
+            blocks.append(Document.Block(id: rowKey, text: body, role: .body, emphasizeFirstLine: true))
         }
         appendNavigation(navigation, to: &blocks, project: project, section: section)
         return Document.SectionInput(section: section, blocks: blocks)
     }
     private static func missions(_ snapshot: Snapshot, project: Document.Key,
-                                 navigation: Document.Action?) -> Document.SectionInput {
+                                 navigation: Document.Action?, now: Date) -> Document.SectionInput {
         let section = Document.Section.nowNext
-        let limit = section.limit - 1 - (navigation == nil ? 0 : 1)
+        let limit = section.limit - 1 - (navigation?.enabled == true ? 1 : 0)
         let supplied = snapshot.missions.rows
         var selected: Set<Int> = []
         // Display grouping only. Preserve supplied order within the selected
@@ -157,76 +289,101 @@ enum ProjectDashboardPresentation {
         }
         for index in supplied.indices where selected.count < limit { selected.insert(index) }
         let rows = supplied.enumerated().filter { selected.contains($0.offset) }.map(\.element)
-        let shownNow = rows.filter { $0.status == "now" }.count
-        let shownNext = rows.filter { $0.status == "next" }.count
-        let suppliedNow = supplied.filter { $0.status == "now" }.count
-        let suppliedNext = supplied.filter { $0.status == "next" }.count
-        let text = source(status: snapshot.missions.status, asOf: snapshot.missions.asOf,
-                          reason: snapshot.missions.reason, observedAt: snapshot.observedAt)
-            + "\n" + coverage(shown: rows.count, supplied: supplied.count, hasMore: snapshot.missions.hasMore)
-            + "\nNow summary: \(shownNow) of \(suppliedNow) supplied rows; Next summary: \(shownNext) of \(suppliedNext) supplied rows."
-            + " Bounded summary; no complete Next-list claim."
-        var blocks = [metadata(text, project: project, section: section)]
+        let note = sourceNote(status: snapshot.missions.status, asOf: snapshot.missions.asOf,
+                              reason: snapshot.missions.reason, now: now)
+        var lines: [String] = []
+        if let note { lines.append(note.text) }
+        if let c = coverage(shown: rows.count, supplied: supplied.count, hasMore: snapshot.missions.hasMore, destination: "Missions") { lines.append(c) }
+        if rows.isEmpty && !(note?.problem ?? false) { lines.append("Nothing planned yet.") }
+        var blocks: [Document.Block] = metadata(lines, problem: note?.problem ?? false, project: project, section: section).map { [$0] } ?? []
         for row in rows {
-            let body = "Mission: \(value(row.title, limit: 512))\nReported status: \(value(row.status))"
-                + "\nReported progress: \(row.done)/\(row.total)\nSaved roadmap intent; not execution evidence."
+            let status = value(row.status)
+            let body = "\(value(row.title, limit: 512))\n\(status.prefix(1).uppercased() + status.dropFirst())\(row.total == 0 && row.done == 0 ? "" : " · \(row.done) of \(row.total) tasks done")"
             blocks.append(Document.Block(id: key(project: project, section: section, kind: "row", supplied: row.id),
-                                         text: body, role: .body))
+                                         text: body, role: .body, emphasizeFirstLine: true))
         }
         appendNavigation(navigation, to: &blocks, project: project, section: section)
         return Document.SectionInput(section: section, blocks: blocks)
     }
     private static func news(_ snapshot: Snapshot, project: Document.Key,
-                             navigation: Document.Action?) -> Document.SectionInput {
+                             navigation: Document.Action?, now: Date) -> Document.SectionInput {
         let section = Document.Section.news
-        let limit = section.limit - 1 - (navigation == nil ? 0 : 1)
+        let limit = section.limit - 1 - (navigation?.enabled == true ? 1 : 0)
         let rows = Array(snapshot.news.rows.prefix(limit))
-        let text = source(status: snapshot.news.status, asOf: snapshot.news.asOf,
-                          reason: snapshot.news.reason, observedAt: snapshot.observedAt)
-            + "\n" + coverage(shown: rows.count, supplied: snapshot.news.rows.count, hasMore: snapshot.news.hasMore)
-            + "\nSaved source updates; display does not acknowledge seen or establish unread totals."
-        var blocks = [metadata(text, project: project, section: section)]
+        let note = sourceNote(status: snapshot.news.status, asOf: snapshot.news.asOf,
+                              reason: snapshot.news.reason, now: now)
+        var lines: [String] = []
+        if let note { lines.append(note.text) }
+        if !snapshot.news.status.isAvailable && snapshot.news.rows.isEmpty { lines.append("Empty here is not an all-clear.") }
+        if let c = coverage(shown: rows.count, supplied: snapshot.news.rows.count, hasMore: snapshot.news.hasMore, destination: "News") { lines.append(c) }
+        if rows.isEmpty && snapshot.news.status.isAvailable { lines.append("No recent activity.") }
+        var blocks: [Document.Block] = metadata(lines, problem: note?.problem ?? false, project: project, section: section).map { [$0] } ?? []
         for row in rows {
-            let body = "Update: \(value(row.title, limit: 512))\nReported kind: \(value(row.kind, limit: 64))"
-                + "\nSource timestamp: \(value(row.ts, limit: 64)); reported project: \(value(row.project, limit: 64))"
-                + "\nDetail: \(value(row.detail, limit: 256))"
+            var body = "\(value(row.title, limit: 512))\n\(value(row.kind, limit: 64)) · \(when(row.ts, now: now))"
+            if row.project != snapshot.project.name, let p = present(row.project, limit: 64) { body += " · \(p)" }
+            if let d = present(row.detail, limit: 256) {
+                // A short detail (a hash) joins the detail line; prose gets its own.
+                body += d.count <= 24 ? " · \(d)" : "\n\(d)"
+            }
             // Equal source event IDs remain equal/ambiguous presentation keys.
             // No occurrence token, index identity, URL route or seen fact is minted.
             blocks.append(Document.Block(id: key(project: project, section: section, kind: "row", supplied: row.id),
-                                         text: body, role: .body))
+                                         text: body, role: .body, emphasizeFirstLine: true))
         }
         appendNavigation(navigation, to: &blocks, project: project, section: section)
         return Document.SectionInput(section: section, blocks: blocks)
     }
     private static func health(_ snapshot: Snapshot, project: Document.Key,
-                               navigation: Document.Action?) -> Document.SectionInput {
+                               navigation: Document.Action?, now: Date) -> Document.SectionInput {
         let section = Document.Section.health
-        var text = source(status: snapshot.health.status, asOf: snapshot.health.asOf,
-                          reason: snapshot.health.reason, observedAt: snapshot.observedAt)
+        let note = sourceNote(status: snapshot.health.status, asOf: snapshot.health.asOf,
+                              reason: snapshot.health.reason, now: now)
+        var lines: [String] = []
+        if let note { lines.append(note.text) }
+        // Only sources with something to say; healthy sources stay quiet.
+        var problem = note?.problem ?? false
         let sourceKeys = snapshot.sources.keys.sorted()
-        for name in sourceKeys.prefix(2) {
-            guard let fact = snapshot.sources[name] else { continue }
-            text += "\nSource \(value(name, limit: 32)): \(value(fact.status.rawValue, limit: 32)); as of \(value(fact.asOf, limit: 48)); \(value(fact.reason, limit: 80))"
+        var listed = 0
+        for name in sourceKeys {
+            guard let fact = snapshot.sources[name], let n = sourceNote(status: fact.status, asOf: fact.asOf, reason: fact.reason, now: now), n.problem else { continue }
+            guard listed < 2 else { lines.append("Additional source notes are not displayed."); break }
+            lines.append("Source \(value(name, limit: 32)): \(n.text)")
+            problem = true; listed += 1
         }
-        if sourceKeys.count > 2 { text += "\nAdditional supplied source entries are not displayed." }
-        var details = "Saved observations only; this does not establish current healthy status."
+        // Plain facts; the header already says these are saved records.
+        var details: [String] = []
         if let facts = snapshot.health.project {
             if let git = facts.git {
-                details += "\nSaved Git branch: \(value(git.branch, limit: 64)); dirty: \(git.dirty); ahead: \(git.ahead); behind: \(git.behind)"
-                details += "\nGit fetched as of: \(value(git.fetchedAt, limit: 64)); dirty file count: \(count(git.dirtyFileCount))"
-            } else { details += "\nSaved Git observation: Unknown (not supplied)" }
+                var parts = [value(git.branch, limit: 64)]
+                if git.dirty {
+                    parts.append(git.dirtyFileCount.map { "\($0) uncommitted" } ?? "uncommitted changes")
+                } else { parts.append("clean") }
+                if git.ahead == 0 && git.behind == 0 { parts.append("up to date with origin") }
+                else {
+                    var d: [String] = []
+                    if git.ahead > 0 { d.append("\(git.ahead) ahead") }
+                    if git.behind > 0 { d.append("\(git.behind) behind") }
+                    parts.append(d.joined(separator: ", ") + " origin")
+                }
+                if let f = present(git.fetchedAt, limit: 64) { parts.append("fetched \(when(f, now: now))") }
+                details.append(parts.joined(separator: " · "))
+            } else { details.append("No saved Git state.") }
             if let monitor = facts.monitor {
-                details += "\nSaved monitor status: \(value(monitor.status, limit: 64)); checked as of: \(value(monitor.lastChecked, limit: 64))"
-                details += "\nSaved monitor latency ms: \(monitor.latencyMS.map(String.init) ?? "Unknown")"
-            } else { details += "\nSaved monitor observation: Unknown (not supplied)" }
-            details += "\nSaved last action: \(value(facts.lastAction, limit: 96)); as of: \(value(facts.lastActionTime, limit: 64))"
-            details += "\nReported workbenches: \(facts.workbenchCount) (not occupied agent slots)"
-        } else { details += "\nSaved health observation details not supplied; health is unknown." }
-        for limitation in snapshot.limits.prefix(3) { details += "\nSource limit: " + value(limitation, limit: 80) }
-        if snapshot.limits.count > 3 { details += "\nAdditional supplied source limits are not displayed." }
-        var blocks = [metadata(text, project: project, section: section),
+                var m = "Monitor: \(value(monitor.status, limit: 32))"
+                if let c = present(monitor.lastChecked, limit: 64) { m += " · checked \(when(c, now: now))" }
+                if let l = monitor.latencyMS { m += " · \(l) ms" }
+                details.append(m)
+            }
+            if let act = present(facts.lastAction, limit: 96) {
+                var l = "Last check: \(act)"
+                if let t = present(facts.lastActionTime, limit: 64) { l += " · \(when(t, now: now))" }
+                details.append(l)
+            }
+            if facts.workbenchCount > 0 { details.append("\(facts.workbenchCount) workbenches (not occupied agent slots)") }
+        } else { details.append("No saved health details yet.") }
+        var blocks = (metadata(lines, problem: problem, project: project, section: section).map { [$0] } ?? []) + [
                       Document.Block(id: key(project: project, section: section, kind: "local", supplied: "saved-details"),
-                                     text: details, role: .secondary)]
+                                     text: details.joined(separator: "\n"), role: .body)]
         appendNavigation(navigation, to: &blocks, project: project, section: section)
         return Document.SectionInput(section: section, blocks: blocks)
     }

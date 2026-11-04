@@ -86,7 +86,7 @@ final class ProjectDashboardTaskBudgetTests: XCTestCase {
         }
         let rendered = Doc.render(.init(project: .init("synthetic-owner"), publication: .init("synthetic-budget"),
                                          sections: sections), style: style())
-        XCTAssertEqual(rendered.ranges.count, 23); XCTAssertEqual(rendered.omittedBlocks, 10)
+        XCTAssertEqual(rendered.ranges.count, 25) // needsYou limit 3 to 5: three items, subtitle, overflow line; XCTAssertEqual(rendered.omittedBlocks, 10)
         XCTAssertTrue(rendered.routes.isEmpty)
         XCTAssertLessThanOrEqual(rendered.text.string.utf8.count, 64 * 1024)
         for section in Doc.Section.allCases {

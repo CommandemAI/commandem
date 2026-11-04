@@ -214,6 +214,95 @@ enum ProjectDashboardSnapshotFixtures {
             && controller.counts.returnedLoads == 1 && controller.counts.valuePublications == 1
     }
 
+    // MARK: Healthy, realistic-shape samples (Overview polish)
+    // Synthetic data in the shape the Go projection emits for a busy project:
+    // fresh sources (so the document says only "Updated Nm ago"), a Needs-you
+    // item or a clear inbox, real task titles. Not part of `cases`: the six
+    // logical prewarms the hidden-capture controls count are unchanged.
+    enum HealthyKind { case needsItem, clear }
+    static func healthyPayload(_ kind: HealthyKind, project: String) throws -> Data {
+        func iso(_ minutesAgo: Double) -> String {
+            ISO8601DateFormatter().string(from: Date().addingTimeInterval(-minutesAgo * 60))
+        }
+        let none = NSNull()
+        let hints: [String: Any] = [
+            "open": ["available": false, "reason": "Exact native route must be resolved by the client."],
+            "steer": ["available": false, "reason": "Delivery authority not established."],
+            "stop": ["available": false, "reason": "Exact live target not verified."]]
+        func lane(_ agent: String, _ state: String) -> [String: Any] {
+            ["kind": "lane", "id": "\(agent)@fixture-\(state)", "agent": agent, "model": none, "account": none,
+             "state": state, "live_verified": false, "current_task": none, "recorded_task": none, "run_id": none,
+             "session_id": "fixture-session-\(agent)", "last_completed": none, "actions": hints]
+        }
+        func run(_ id: String, task: String, agent: String, model: String) -> [String: Any] {
+            ["kind": "run", "id": id, "agent": agent, "model": model, "account": "work", "state": "done",
+             "live_verified": false, "current_task": none, "recorded_task": task, "run_id": id,
+             "session_id": "fixture-session-\(id)",
+             "last_completed": ["run_id": id, "task": task, "reason": "verified", "finished_at": iso(190)],
+             "actions": hints]
+        }
+        let tracker: [String: Any] = ["status": "available", "as_of": iso(2),
+            "reason": "Stored lane/run observations; liveness and delivery are not verified.",
+            "rows": [lane("codex", "busy"), lane("claude", "idle"),
+                     run("run-1", task: "TASK: Mission 772 audit fixes for the swarm template store (internal/swarmtemplate)", agent: "codex", model: "gpt-6-astra"),
+                     run("run-2", task: "TASK WIN-1: make internal/store and internal/policy compile for Windows behind a portable file-lock package", agent: "codex", model: "gpt-6-astra")],
+            "has_more": false]
+        let needs: [String: Any]
+        switch kind {
+        case .needsItem:
+            needs = ["status": "available", "as_of": iso(2),
+                "reason": "Approvals, plans and runs. PR reviews, reminders and sync conflicts are in Inbox.",
+                "rows": [["kind": "plan", "title": "Add a per-project Overview polish pass", "detail": "plan awaiting your approval", "ref": "run-9"],
+                         ["kind": "run", "title": "Fix flaky registry test", "detail": "failed: exit status 1", "ref": "run-7"]],
+                "has_more": false]
+        case .clear:
+            needs = ["status": "available", "as_of": iso(2),
+                "reason": "Nothing is waiting on you from approvals, plans or runs. PR reviews, reminders and sync conflicts are in Inbox.",
+                "rows": [], "has_more": false]
+        }
+        let root: [String: Any] = [
+            "schema_version": 1,
+            "project": ["name": project, "working_dir": "/synthetic/dashboard/no-manifest"],
+            "observed_at": iso(0), "tracker": tracker,
+            "account_slots": ["status": "unavailable", "reason": "Account-bound lane capacity is not delivered.", "used": none, "limit": none],
+            "missions": ["status": "available", "as_of": iso(30), "reason": "Saved local observation; no live probe performed.",
+                "rows": [["id": "m-1", "title": "Build a per-project dashboard with agent tracking and honest source state", "status": "now", "done": 2, "total": 4],
+                         ["id": "m-2", "title": "Group transcript activity consistently across agents", "status": "now", "done": 4, "total": 10],
+                         ["id": "m-3", "title": "Design relevant contextual menus across macOS surfaces", "status": "next", "done": 3, "total": 7]],
+                "has_more": false],
+            "news": ["status": "available", "as_of": iso(12), "reason": "Exact-project bounded retained activity.",
+                "rows": [["id": "n-1", "kind": "commit", "project": project, "ts": iso(12), "title": "fix(cli): read Needs-you from stored evidence", "detail": "2 files changed"],
+                         ["id": "n-2", "kind": "commit", "project": project, "ts": iso(95), "title": "feat(ui): group tool activity per message", "detail": ""]],
+                "has_more": false],
+            "needs_you": needs,
+            "health": ["status": "available", "as_of": iso(3), "reason": "Saved snapshot Git/monitor facts.",
+                "project": ["git": ["branch": "main", "dirty": false, "ahead": 2, "behind": 0, "dirty_file_count": 0,
+                                    "fetched_at": none, "last_commit_time": iso(12), "last_commit_subject": "fix(cli): read Needs-you"],
+                            "monitor": none, "last_action": "check passed", "last_action_time": iso(40), "workbench_count": 6]],
+            "usage": ["status": "unavailable", "as_of": none, "reason": "No account-bound saved usage evidence; no provider probe was made.", "rows": [], "has_more": false],
+            "limits": ["Saved observations do not verify process liveness, delivery, or account capacity."],
+            "sources": ["lanes": ["status": "available", "as_of": iso(2), "reason": "Stored lane ledger only"],
+                        "runs": ["status": "available", "as_of": iso(2), "reason": "Saved local observation"],
+                        "snapshot": ["status": "available", "as_of": iso(3), "reason": "Saved snapshot"]]]
+        return try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+    }
+    static func makeHealthySample(_ kind: HealthyKind, name: String, width: CGFloat, dark: Bool) throws -> Sample {
+        let project = "Dashboard Synthetic"
+        let value = try ProjectDashboardSnapshot.decode(healthyPayload(kind, project: project),
+            expectedProject: project, expectedWorkingDirectory: "/synthetic/dashboard/no-manifest")
+        let context = Controller.Context(project: project, executable: "/synthetic/not-an-executable", mountID: UUID())
+        let delivery = Delivery(expected: context, value: value)
+        let controller = Controller(loader: { request in await delivery.respond(request) })
+        controller.configure(context); controller.setVisible(true)
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        while controller.currentTask != nil && ProcessInfo.processInfo.systemUptime < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        guard controller.value == value else { controller.deactivate(); throw Failure.prewarmDidNotSettle }
+        return Sample(name: name, size: CGSize(width: width, height: 1150), dark: dark,
+                      state: .knownNoManifest, project: project, controller: controller)
+    }
+
     /// Existing synchronous app snapshot route. Its scheduling primitive and deadline stay unchanged.
     static func makeSamples() throws -> [Sample] {
         var samples: [Sample] = []

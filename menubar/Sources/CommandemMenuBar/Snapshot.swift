@@ -1543,8 +1543,14 @@ enum Snapshot {
             FileHandle.standardError.write(Data("commandem-snapshot: dashboard fixture did not settle; required images were not rendered.\n".utf8))
             preconditionFailure("Synthetic dashboard snapshot fixture did not settle")
         }
-        defer { samples.forEach { $0.retire() } }
-        for sample in samples {
+        var all = samples
+        // Healthy realistic-shape cases (Overview polish): quiet fresh sources.
+        for (kind, name, width, dark) in [(ProjectDashboardSnapshotFixtures.HealthyKind.needsItem, "22-dashboard-healthy-needs-wide-dark", CGFloat(900), true),
+                                          (.clear, "22-dashboard-healthy-clear-narrow-light", CGFloat(420), false)] {
+            if let extra = try? ProjectDashboardSnapshotFixtures.makeHealthySample(kind, name: name, width: width, dark: dark) { all.append(extra) }
+        }
+        defer { all.forEach { $0.retire() } }
+        for sample in all {
             FileHandle.standardError.write(Data("commandem-snapshot: rendering \(sample.name) (synthetic Region only).\n".utf8))
             shot(sample.name, into: dir, size: sample.size) { sample.view }
         }

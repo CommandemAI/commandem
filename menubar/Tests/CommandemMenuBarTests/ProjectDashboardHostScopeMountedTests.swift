@@ -569,7 +569,7 @@ final class ProjectDashboardHostScopeMountedTests: XCTestCase {
             if ancestor { f.container.isHidden = false } else { f.window.setIsVisible(true) }
             try await f.visible(true, after: showReceipt)
             try await f.until("visible-cache-or-forbidden-hidden-refresh-unresolved") {
-                try f.text("Saved observations; liveness is not verified") || f.dashboards().count > before
+                try f.text("Saved records, not live status") || f.dashboards().count > before
             }
             XCTAssertEqual(try f.dashboards().count, before, "Hidden stream invalidation must not queue an automatic Dashboard refresh")
             let phase = "refresh\(index + 1)"
