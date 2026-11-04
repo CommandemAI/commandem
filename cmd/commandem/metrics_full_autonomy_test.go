@@ -18,8 +18,8 @@ func retainedFullCountCommandFixture(t *testing.T) ([]string, map[string][]byte)
 	t.Setenv("COMMANDEM_HOME", root)
 	t.Setenv("POLARIS_HOME", root)
 	paths := interactionJournalPaths()
-	if len(paths) != 3 {
-		t.Fatal("INSTRUMENT_INVALID: expected three private journal paths")
+	if len(paths) != 4 {
+		t.Fatal("INSTRUMENT_INVALID: expected four private journal paths")
 	}
 	for _, path := range paths {
 		if filepath.Dir(path) != root {
@@ -102,7 +102,7 @@ func TestMetricsFullAutonomyCountHumanAndJSON(t *testing.T) {
 		for _, want := range []string{
 			"Full-autonomy auto-approvals recorded: 2 (retained evidence, up to 30 days; not an executed-command count).",
 			"Approval history is not exhaustive: incognito excluded; asynchronous capture, retention and bounded reads apply",
-			"1 missing sources, 0 unavailable sources, 1 invalid rows, 1 expired rows",
+			"2 missing sources, 0 unavailable sources, 1 invalid rows, 1 expired rows",
 			"3 recorded capture losses",
 		} {
 			if !strings.Contains(output, want) {
@@ -173,7 +173,7 @@ func TestMetricsFullAutonomyMissingEvidenceIsNotObserved(t *testing.T) {
 	t.Setenv("POLARIS_HOME", root)
 	paths := interactionJournalPaths()
 	code, output := execVerb(t, "metrics", "--family", "approval")
-	if code != 0 || !strings.Contains(output, "Full-autonomy auto-approvals: not observed in retained evidence.") || strings.Contains(output, "auto-approvals recorded: 0") || !strings.Contains(output, "3 missing sources") || !strings.Contains(output, "not exhaustive") {
+	if code != 0 || !strings.Contains(output, "Full-autonomy auto-approvals: not observed in retained evidence.") || strings.Contains(output, "auto-approvals recorded: 0") || !strings.Contains(output, "4 missing sources") || !strings.Contains(output, "not exhaustive") {
 		t.Fatalf("MISSING_HISTORY_SILENT_ZERO: %d %s", code, output)
 	}
 	code, output = execVerb(t, "metrics", "--family", "approval", "--json")

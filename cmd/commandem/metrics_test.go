@@ -65,3 +65,28 @@ func TestMetricsDiagnosticExportRefusesStdoutAndUnboundedVolume(t *testing.T) {
 		}
 	}
 }
+
+// Trigger (unit 5): Go-side notification evidence moved to its own file; the
+// verb must read it, or `metrics --family notification` reports nothing.
+func TestMetricsNotificationFamilyReadsDedicatedJournal(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "attention", "osascript", nil)
+	code, stdout := execVerb(t, "metrics", "--family", "notification", "--json")
+	if code != 0 {
+		t.Fatalf("code=%d output=%q", code, stdout)
+	}
+	var out struct {
+		Metrics struct {
+			Notifications struct {
+				Requests int `json:"requests"`
+				Shown    int `json:"shown"`
+			} `json:"notifications"`
+		} `json:"metrics"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("%v: %s", err, stdout)
+	}
+	if out.Metrics.Notifications.Requests != 1 || out.Metrics.Notifications.Shown != 1 {
+		t.Fatalf("notification evidence not read: %s", stdout)
+	}
+}
