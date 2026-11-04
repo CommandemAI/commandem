@@ -743,6 +743,31 @@ enum Snapshot {
     /// and both themes. A SEPARATE function block (not inlined into the
     /// already-enormous `renderAll`) so a future merge touching either side
     /// stays clean, per this Mission's own instructions.
+    /// The input row's icon-only controls (attach, quick actions, "/", loadout)
+    /// side by side at two densities in both schemes: the loadout icon was
+    /// reported smaller than its neighbours.
+    static func renderComposerRowIconSamples(into dir: String) {
+        let m = fixtureModel()
+        for density in ["regular", "compact"] {
+            ControlDensityPrefs.override = density
+            defer { ControlDensityPrefs.override = nil }
+            for (suffix, dark) in [("light", false), ("dark", true)] {
+                let name = "composer-row-icons-\(density)-\(suffix)"
+                FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
+                shot(name, into: dir, size: CGSize(width: 820, height: 220)) {
+                    ChatPaneView(
+                        project: "Composer redesign fixture", model: m, chat: CommandemChat(),
+                        mode: .constant("default"), chatModel: .constant("opus"),
+                        chatEffort: .constant("high"), chatAgent: .constant("claude"),
+                        chatWorkbench: .constant(false), pick: .constant(.auto),
+                        reloadNonce: .constant(0), findRequest: .constant(0))
+                        .composerBox
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+    }
+
     static func renderComposerRedesignSamples(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -1569,6 +1594,8 @@ enum Snapshot {
         renderGuidedCreatedDestination(into: dir)
 #endif
         renderComposerRedesignSamples(into: dir)
+        renderComposerRowIconSamples(into: dir)
+        if ProcessInfo.processInfo.environment["TMP_COMPOSER_ONLY"] != nil { return }
         renderComposerV2Samples(into: dir)
         renderComposerMetricClaritySamples(into: dir)
         renderComposerRefinementSamples(into: dir)
