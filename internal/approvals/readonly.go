@@ -17,6 +17,10 @@ const (
 	psTimeout            = 2 * time.Second
 )
 
+// psOverall is ONE deadline for every ps check in a listing (a var so tests can
+// shrink it); past it the remaining owner checks are counted as failed, not run.
+var psOverall = 3 * time.Second
+
 // Stats says what a read-only listing could NOT see, so a caller can refuse to
 // call the result an all-clear.
 type Stats struct {
@@ -60,6 +64,7 @@ func ListReadOnlyStats(dir string) ([]Entry, Stats, error) {
 	}
 	var out []Entry
 	seen := 0
+	deadline := time.Now().Add(psOverall)
 	for _, de := range des {
 		if de.IsDir() || filepath.Ext(de.Name()) != ".json" {
 			continue
@@ -91,15 +96,22 @@ func ListReadOnlyStats(dir string) ([]Entry, Stats, error) {
 			continue
 		}
 		if e.ProcStarted != "" {
-			ctx, cancel := context.WithTimeout(context.Background(), psTimeout)
-			got, perr := psStart(ctx, e.OwnerPID)
-			cancel()
-			switch {
-			case perr != nil || got == "":
-				// Cannot disprove the owner: keep the entry and say so.
-				st.PSFailed++
-			case got != e.ProcStarted:
-				continue // pid reused by another process
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				st.PSFailed++ // overall budget spent: cannot disprove the owner
+			} else {
+				if remaining > psTimeout {
+					remaining = psTimeout
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), remaining)
+				got, perr := psStart(ctx, e.OwnerPID)
+				cancel()
+				switch {
+				case perr != nil || got == "":
+					st.PSFailed++ // cannot disprove the owner: keep the entry and say so
+				case got != e.ProcStarted:
+					continue // pid reused by another process
+				}
 			}
 		}
 		out = append(out, e)

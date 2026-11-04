@@ -119,36 +119,29 @@ enum ProjectDashboardPresentation {
             return Note(text: "Source state not recognized (\(bounded(status.rawValue, limit: 32))). \(why)", problem: true)
         }
     }
-    // MARK: When the saved sources last changed
+    // MARK: When this view read, and when a section's source last changed
 
-    /// The oldest of the sources that feed the page (lanes, runs, receipts, snapshot).
     /// File modification time is weak evidence: it says when a store last changed, not
-    /// that its contents are current, so nothing here calls a source "fresh".
-    static func oldestSource(_ snapshot: Snapshot) -> Date? {
-        ["lanes", "runs", "receipts", "snapshot"].compactMap { name -> Date? in
+    /// that its contents are current, and a quiet project's old time is not a problem.
+    /// So nothing here is called fresh, and age is only said per section.
+    private static func latestChange(_ snapshot: Snapshot, _ names: [String]) -> Date? {
+        names.compactMap { name -> Date? in
             guard let s = snapshot.sources[name], s.status.isAvailable || s.status.rawValue == "stale" else { return nil }
             return parse(s.asOf)
-        }.min()
+        }.max()
     }
-    /// A source group's own oldest time (the tracker is fed by lanes, runs and receipts).
-    private static func trackerSources(_ snapshot: Snapshot) -> Date? {
-        ["lanes", "runs", "receipts"].compactMap { name -> Date? in
-            guard let s = snapshot.sources[name], s.status.isAvailable || s.status.rawValue == "stale" else { return nil }
-            return parse(s.asOf)
-        }.min()
-    }
-    /// A quiet note only where a section's own age differs widely from the header's.
+    private static func trackerSources(_ snapshot: Snapshot) -> Date? { latestChange(snapshot, ["lanes", "runs", "receipts"]) }
+    /// Said only when the section's source last changed more than an hour ago.
     private static func changedNote(_ own: Date?, snapshot: Snapshot, now: Date) -> String {
-        guard let own, let overall = oldestSource(snapshot), abs(own.timeIntervalSince(overall)) > 3600,
+        guard let own, now.timeIntervalSince(own) > 3600,
               let a = age(ISO8601DateFormatter().string(from: own), now: now) else { return "" }
         return "Last changed \(a)"
     }
-    /// Header line: the OLDEST feeding source's age, plus a plain note if health is not healthy.
+    /// Header line: when THIS VIEW read its sources (the collection time), plus a plain
+    /// note if health is not healthy.
     static func headerLine(_ snapshot: Snapshot, now: Date) -> String? {
         var parts: [String] = []
-        if let o = oldestSource(snapshot), let a = age(ISO8601DateFormatter().string(from: o), now: now) {
-            parts.append("Oldest source changed \(a)")
-        }
+        if let a = age(snapshot.observedAt, now: now) { parts.append(a == "just now" ? "Read just now" : "Read \(a)") }
         switch snapshot.health.status.rawValue {
         case "available": break
         case "stale": parts.append("health may be out of date")

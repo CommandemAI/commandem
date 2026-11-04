@@ -24,6 +24,9 @@ import (
 
 const sourceByteLimit = 8 << 20
 
+// livenessBudget is the overall deadline for all run-liveness (ps) checks in one read.
+const livenessBudget = 3 * time.Second
+
 // Paths is explicit so fixture collectors never consult the owner's store.
 // InspectionPath intentionally avoids normal startup's support migration.
 type Paths struct {
@@ -153,10 +156,35 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 			}
 		}
 	}
-	// Read-only worker liveness (same verdict ReconcileStaleRuns would write).
+	// Read-only worker liveness (the verdict ReconcileStaleRuns would write), under ONE
+	// overall deadline. Past it, or when ps itself fails, a run is counted as unverified
+	// (Needs-you turns partial) instead of being guessed alive or gone.
+	liveCtx, cancelLive := context.WithTimeout(ctx, livenessBudget)
+	defer cancelLive()
+	unverified := 0
 	in.WorkerGone = func(r agents.AgentRun) bool {
-		return agents.RunWorkerGone(r, agents.PIDAlive, boundedLstart)
+		if !(r.PID > 0 && (r.Phase == agents.Planning || r.Phase == agents.Executing || r.Phase == agents.WaitingQuota)) {
+			return false
+		}
+		if liveCtx.Err() != nil {
+			unverified++
+			return false
+		}
+		failed := false
+		gone := agents.RunWorkerGone(r, agents.PIDAlive, func(pid int) string {
+			st := agents.ProcLstartCtx(liveCtx, pid)
+			if st == "" && liveCtx.Err() != nil {
+				failed = true
+			}
+			return st
+		})
+		if failed {
+			unverified++
+			return false
+		}
+		return gone
 	}
+	in.WorkerUnverified = func() int { return unverified }
 	data, s := readBounded(paths.Receipts)
 	in.ReceiptSource = s
 	if available(s) {
@@ -216,18 +244,4 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 		}
 	}
 	return Build(in)
-}
-
-// boundedLstart is agents.ProcLstart with a 2s ceiling so a wedged ps cannot
-// stall the dashboard read; a timeout reads as "no start time" (the same
-// verdict a failed ps gives ReconcileStaleRuns).
-func boundedLstart(pid int) string {
-	ch := make(chan string, 1)
-	go func() { ch <- agents.ProcLstart(pid) }()
-	select {
-	case s := <-ch:
-		return s
-	case <-time.After(2 * time.Second):
-		return ""
-	}
 }
