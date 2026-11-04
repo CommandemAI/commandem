@@ -36,6 +36,30 @@ func copyExecutable(t *testing.T, dst string) {
 	if err := out.Close(); err != nil {
 		t.Fatalf("close %s: %v", dst, err)
 	}
+	waitExecutable(t, dst)
+}
+
+// waitExecutable blocks until dst can be exec'd. On Linux, exec of a freshly
+// written file fails with ETXTBSY while a PARALLEL test's fork still holds an
+// inherited copy of the (now closed) write fd; that copy is dropped at the
+// child's own exec (golang/go#22315). No new copy can appear after close, so
+// once one probe exec gets past ETXTBSY every later Start is safe. macOS never
+// reports ETXTBSY, so there the first probe already succeeds.
+func waitExecutable(t *testing.T, dst string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		probe := exec.Command(dst, "--version")
+		probe.Env = []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}
+		err := probe.Run()
+		if !errors.Is(err, syscall.ETXTBSY) {
+			return // started (any exit status is fine; only exec-ability matters)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s still ETXTBSY after 10s", dst)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // atomicReplaceExecutable simulates the install shape the binary-swap

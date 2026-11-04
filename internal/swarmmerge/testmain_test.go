@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -22,6 +23,26 @@ import (
 // every fixture executable_filter_unsupported. Tests that exercise filters
 // configure them repository-locally. The Go caches are pinned first so gate
 // commands that run `go` keep using the real caches.
+//
+// SYSTEM config cannot be neutralized the same way: GIT_CONFIG_NOSYSTEM is
+// deliberately not on the engine's environment allowlist, so a machine-wide
+// `git lfs install --system` (/etc/gitconfig carries filter.lfs.*, as on
+// some Linux CI images and containers) makes the engine refuse every fixture,
+// correctly. systemGitFilterSkipReason detects that once so engine fixtures
+// skip with the reason instead of failing on the machine, not the change.
+var systemGitFilterSkipReason = sync.OnceValue(func() string {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		return ""
+	}
+	out, err := exec.Command(git, "config", "--system", "--name-only", "--get-regexp", `^filter\..*\.(clean|smudge|process|required)$`).Output()
+	names := strings.Fields(string(out))
+	if err != nil || len(names) == 0 {
+		return ""
+	}
+	return "system git config defines executable filters (" + strings.Join(names, ", ") + "); the engine refuses any repository whose effective config runs a filter (executable_filter_unsupported), and system config cannot be isolated through its env allowlist. Run without them, e.g. after `git lfs uninstall --system`."
+})
+
 func TestMain(m *testing.M) {
 	if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
 		os.Setenv("TMPDIR", dir)
