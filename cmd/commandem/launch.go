@@ -200,7 +200,7 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 	}
 	var notes []string
 	if via == launch.ViaEnqueue && agentFlag == "" {
-		notes = append(notes, "enqueue stores no agent unless --agent is given: the runner re-resolves the role binding when it dispatches, so who may differ if roles change before then")
+		notes = append(notes, "the agent shown is pinned on the staged run; its model and effort are still resolved from the role binding when the runner dispatches")
 	}
 	if role == "super" && agentFlag == "" && modelFlag == "" {
 		notes = append(notes, "role super can be demoted by task complexity at dispatch; the binding shown is the undemoted one")
@@ -223,8 +223,20 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 		notes = append(notes, "limits policy did not resolve ("+lerr.Error()+"), so a failover agent, if any, is not shown")
 	} else {
 		fallback = launch.FallbackAgents(rule.Failover)
+		who.FailoverLinks = append([]string{}, rule.Failover...)
+		for _, link := range rule.Failover {
+			switch kind, _, _ := strings.Cut(strings.TrimSpace(link), ":"); kind {
+			case "account":
+				notes = append(notes, "limits.failover link "+link+" may switch the account mid-run, which changes who is billed")
+			case "model":
+				notes = append(notes, "limits.failover link "+link+" may switch the model mid-run")
+			}
+		}
 	}
 	who.FallbackAgents = append([]string{}, fallback...)
+	if who.FailoverLinks == nil {
+		who.FailoverLinks = []string{}
+	}
 	if len(fallback) > 0 {
 		notes = append(notes, "limits.failover may switch this run to "+strings.Join(fallback, ", ")+" mid-run; that agent's limits differ from the ones shown for "+row.Agent+" (see each limit's note)")
 	}
@@ -336,8 +348,15 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 	}
 
 	argv := []string{"commandem", via, "--mission", missionRef}
-	if agentFlag != "" {
+	switch {
+	case agentFlag != "":
 		argv = append(argv, "--agent", agentFlag)
+	case via == launch.ViaEnqueue && row.Agent != "":
+		// Pin the agent the card showed, so the runner cannot resolve a
+		// different one. enqueue --agent with the role binding's own agent
+		// keeps its model, effort and account (resolveRunRole only clears
+		// them when the agent differs); model stays role-resolved.
+		argv = append(argv, "--agent", row.Agent)
 	}
 	if modelFlag != "" {
 		argv = append(argv, "--model", modelFlag)
