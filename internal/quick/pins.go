@@ -225,6 +225,20 @@ func PurgeFrequentPins(path, project string) (int, error) {
 	return n, err
 }
 
+// RenamePins moves a project's pins to a new name (same folder, so the
+// folder hash travels with them). An existing entry under newName is replaced.
+func RenamePins(path, oldName, newName string) error {
+	return mutatePins(path, func(pf *pinFile) bool {
+		pp, ok := pf.Projects[oldName]
+		if !ok || oldName == newName {
+			return false
+		}
+		delete(pf.Projects, oldName)
+		pf.Projects[newName] = pp
+		return true
+	})
+}
+
 // PurgePins drops all of a project's pins (used by rename/remove).
 func PurgePins(path, project string) error {
 	return mutatePins(path, func(pf *pinFile) bool {

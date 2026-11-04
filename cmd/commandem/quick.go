@@ -127,7 +127,15 @@ func quickSensitive(cfg *registry.ProjectConfig) (string, bool) {
 		return 0
 	}
 	best := cfg.Privacy.EffectiveClassification()
-	if m, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+	if _, statErr := os.Stat(registry.ManifestPath(cfg.WorkingDir)); statErr == nil || !os.IsNotExist(statErr) {
+		// A manifest exists (or cannot even be statted). If it cannot be
+		// decoded its classification is unknown, so FAIL CLOSED: treat the
+		// project as sensitive rather than caching prompts on a guess. Only a
+		// missing manifest falls back to the registry copy.
+		m, err := registry.LoadManifest(cfg.WorkingDir)
+		if err != nil {
+			return "unknown (manifest unreadable)", true
+		}
 		if c := m.Privacy.EffectiveClassification(); rank(c) > rank(best) {
 			best = c
 		}

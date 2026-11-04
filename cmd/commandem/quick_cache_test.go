@@ -541,3 +541,62 @@ func TestQuickRemovePurgesCacheAndPins(t *testing.T) {
 		t.Error("pin text survived remove")
 	}
 }
+
+// Fail closed: a manifest that exists but cannot be decoded must not read as
+// non-sensitive, even if it says restricted.
+func TestQuickUnreadableManifestFailsClosed(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qbadtoml")
+	const prompt = "outline the settlement strategy for counsel"
+	fakeInventory(t, []sessiongraph.ConvSession{convSession("s1", "claude", "", prompt)})
+	m := filepath.Join(cfg.WorkingDir, "commandem.toml")
+	b, _ := os.ReadFile(m)
+	os.WriteFile(m, append(b, []byte("\n[privacy]\nclassification = \"restricted\"\nbroken = = oops\n")...), 0o644)
+
+	if code, out := execVerb(t, "quick", cfg.Name, "--json"); code != 0 {
+		t.Fatal(out)
+	}
+	entries, _ := os.ReadDir(filepath.Join(support.Dir(), "quick_cache"))
+	for _, e := range entries {
+		b, _ := os.ReadFile(filepath.Join(support.Dir(), "quick_cache", e.Name()))
+		if strings.Contains(string(b), "settlement strategy") || strings.Contains(string(b), "untracked") {
+			t.Fatalf("undecodable manifest: prompt/context was persisted in %s", e.Name())
+		}
+	}
+	_, out := execVerb(t, "quick", cfg.Name, "--cached", "--json")
+	if strings.Contains(out, "settlement strategy") {
+		t.Fatalf("leaked:\n%s", out)
+	}
+	if code, _ := execVerb(t, "quick", cfg.Name, "--pin", quick.FrequentID(prompt)); code == 0 {
+		t.Error("frequent pin must be refused when the manifest is unreadable")
+	}
+}
+
+// A project with no in-repo manifest at all falls back to the registry copy.
+func TestQuickMissingManifestFallsBackToRegistry(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qnomanifest")
+	os.Remove(filepath.Join(cfg.WorkingDir, "commandem.toml"))
+	if _, sensitive := quickSensitive(cfg); sensitive {
+		t.Fatal("missing manifest + unclassified registry copy must not be sensitive")
+	}
+	cfg.Privacy.Classification = "restricted"
+	if _, sensitive := quickSensitive(cfg); !sensitive {
+		t.Fatal("registry copy classification must still apply without a manifest")
+	}
+}
+
+func TestQuickRenameMigratesPins(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := registerQuickProject(t, "qold")
+	fakeInventory(t, nil)
+	execVerb(t, "quick", cfg.Name, "--pin", "check")
+	if code, out := execVerb(t, "rename", "qold", "qnew"); code != 0 {
+		t.Fatalf("rename: %d %s", code, out)
+	}
+	_, out := execVerb(t, "quick", "qnew", "--cached", "--json")
+	q := decodeQuick(t, out)
+	if len(q.Pinned.Items) != 1 || q.Pinned.Items[0].ID != "check" {
+		t.Fatalf("pins not migrated: %+v", q.Pinned)
+	}
+}
