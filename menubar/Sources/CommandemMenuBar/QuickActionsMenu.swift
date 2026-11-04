@@ -384,6 +384,17 @@ final class QuickActionsModel {
         return (try? JSONDecoder().decode(QuickActionsEnvelope.self, from: data))?.quick
     }
 
+    /// True when `cached` no longer carries Frequent text or Context that
+    /// `shown` is displaying: the CLI withheld it (project reclassified) or
+    /// deleted the cache. The cached read then replaces what is on screen.
+    private static func withholdsContent(_ cached: QuickActionsPayload, comparedTo shown: QuickActionsPayload) -> Bool {
+        let showsText = !shown.frequent.items.isEmpty || !shown.context.items.isEmpty
+        guard showsText else { return false }
+        if cached.cache == "empty" { return true }
+        return (cached.frequent.status == "unavailable" && !shown.frequent.items.isEmpty)
+            || (cached.context.status == "unavailable" && !shown.context.items.isEmpty)
+    }
+
     /// Re-applies every pin the user made AFTER a read began, so the older
     /// read cannot overwrite it.
     private func reconciled(_ p: QuickActionsPayload, readStartedAtEpoch start: Int) -> QuickActionsPayload {
@@ -410,6 +421,17 @@ final class QuickActionsModel {
         if let hit = cache.cached(key: newKey, now: now()) {
             swapPayload(hit)
             staleLabel = nil
+            // The hit is at most 20 s old, but the project may have been
+            // reclassified in that window. Re-read the CLI's own cached view
+            // in the background and swap if it now withholds content.
+            let out = await runner(["quick", project] + flags + ["--cached", "--json"])
+            guard gen == generation else { return }
+            if out.unknownFlag { legacyBinary = true }
+            if let c = Self.decode(out.data), Self.withholdsContent(c, comparedTo: hit) {
+                cache.invalidate(project: project)
+                swapPayload(reconciled(c, readStartedAtEpoch: startEpoch))
+                staleLabel = quickActionsUpdatedLabel(cachedAt: c.cachedAt, now: now())
+            }
             return
         }
         isLoading = true
