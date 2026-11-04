@@ -961,7 +961,7 @@ func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 			if r.Node != "" {
 				rj.Live = remoteLive[r.RunID] // remote live comes over the wire
 			} else if r.Phase == agents.Planning || r.Phase == agents.Executing || r.Phase == agents.WaitingQuota {
-				rj.Live = liveActivityPlain(dirByName[r.Project])
+				rj.Live = runLiveLine(r, dirByName[r.Project])
 			}
 			enriched[i] = rj
 		}
@@ -1035,7 +1035,7 @@ func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
 				}
 			} else if ph == agents.Planning || ph == agents.Executing || ph == agents.WaitingQuota {
-				if act := liveActivity(dirByName[r.Project]); act != "" {
+				if act := liveActivityLine(r, dirByName[r.Project]); act != "" {
 					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
 				}
 			}
@@ -1075,23 +1075,24 @@ func projectDirMap() map[string]string {
 // phone, and `queue --watch` re-renders every 2s. The TTL collapses that to
 // at most one scan per project per liveActivityTTL regardless of poller
 // count; a few seconds of staleness is invisible in a "(3m ago)" line.
-func liveActivityPlain(workingDir string) string {
-	if workingDir == "" {
+func liveActivityPlain(workingDir, sessionID string) string {
+	if workingDir == "" || sessionID == "" {
 		return ""
 	}
+	key := workingDir + "\x00" + sessionID
 	now := time.Now()
 	liveActCache.mu.Lock()
-	if e, ok := liveActCache.m[workingDir]; ok && now.Before(e.expires) {
+	if e, ok := liveActCache.m[key]; ok && now.Before(e.expires) {
 		liveActCache.mu.Unlock()
 		return e.val
 	}
 	liveActCache.mu.Unlock()
-	v := liveActivityFetch(workingDir)
+	v := liveActivityFetch(workingDir, sessionID)
 	liveActCache.mu.Lock()
 	if len(liveActCache.m) > liveActCacheMaxEntries { // bound: keys are registry dirs, but a long-lived server never grows stale keys unbounded
 		liveActCache.m = map[string]liveActEntry{}
 	}
-	liveActCache.m[workingDir] = liveActEntry{val: v, expires: now.Add(liveActivityTTL)}
+	liveActCache.m[key] = liveActEntry{val: v, expires: now.Add(liveActivityTTL)}
 	liveActCache.mu.Unlock()
 	return v
 }
@@ -1134,8 +1135,8 @@ const liveActivityTailBytes = 1 << 20 // 1MB
 // reads at most liveActivityTailBytes of it. File mtime IS last activity
 // for a session claude is actively appending to; a newest-file that is an
 // abandoned zero-turn spawn yields no turns and degrades to "".
-func liveActivityScan(workingDir string) string {
-	path, mod, ok := claudesrc.NewestSessionFile(workingDir)
+func liveActivityScan(workingDir, sessionID string) string {
+	path, mod, ok := claudesrc.SessionFileByID(workingDir, sessionID)
 	if !ok {
 		return ""
 	}
@@ -1157,8 +1158,8 @@ func liveActivityScan(workingDir string) string {
 
 // liveActivity is the terminal-rendered form: the plain summary with a dim
 // tree-branch prefix.
-func liveActivity(workingDir string) string {
-	if s := liveActivityPlain(workingDir); s != "" {
+func liveActivityLine(r *agents.AgentRun, workingDir string) string {
+	if s := runLiveLine(r, workingDir); s != "" {
 		return dim("└ " + s)
 	}
 	return ""
@@ -1636,4 +1637,29 @@ func resolveSwarmFacet(cmd *cobra.Command) (string, error) {
 
 func matchesSwarmFacet(id string, resolved []string) bool {
 	return len(resolved) == 0 || resolved[0] == "" || id == resolved[0]
+}
+
+// runLiveLine is the live line for ONE run, or "" when the run cannot be tied
+// to a transcript. Never borrows: the project's newest session may belong to
+// another chat, a worktree run (different directory) or another agent.
+//
+// What a run knows, and when: Agent/Account/WorktreeBranch are set at
+// enqueue/start; SessionID is recorded only once a turn returns (or on a
+// quota resume), and no worktree PATH is stored at all. So an in-flight first
+// turn has no key and shows nothing, a worktree run's session lives under a
+// directory we do not know, and only Claude transcripts have a cheap reader.
+// Those cases stay empty rather than guessed.
+func runLiveLine(r *agents.AgentRun, workingDir string) string {
+	if r == nil || r.Node != "" || workingDir == "" || r.SessionID == "" || r.Account != "" {
+		return ""
+	}
+	if r.Agent != "" && r.Agent != "claude" {
+		return ""
+	}
+	switch r.Phase {
+	case agents.Planning, agents.Executing, agents.WaitingQuota:
+	default:
+		return ""
+	}
+	return liveActivityPlain(workingDir, r.SessionID)
 }

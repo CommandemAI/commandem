@@ -1004,6 +1004,27 @@ func NewestSessionFileAt(configDir, workingDir string) (path string, mod time.Ti
 	return path, mod, ok
 }
 
+// SessionFileByID returns the transcript of ONE named session inside a
+// project's session dir by a single stat (no directory listing, no parse).
+// ok=false when the id is not a plain file stem (separators, dots) or the
+// file does not exist there. It exists so a polled surface can show THAT
+// session's activity instead of "the newest one in the directory".
+func SessionFileByID(workingDir, id string) (path string, mod time.Time, ok bool) {
+	if id == "" || strings.ContainsAny(id, "/\\.\x00") {
+		return "", time.Time{}, false
+	}
+	dir, found := sessionDirAt("", workingDir)
+	if !found {
+		return "", time.Time{}, false
+	}
+	p := filepath.Join(dir, id+".jsonl")
+	info, err := os.Stat(p)
+	if err != nil || info.IsDir() {
+		return "", time.Time{}, false
+	}
+	return p, info.ModTime(), true
+}
+
 // OwnedSessionID reports the session id commandem can resume to nudge a project:
 // lastChat (a chat proxy's last session id) IFF it is the project's CURRENT
 // newest transcript on disk, else "". A match means commandem owns the live

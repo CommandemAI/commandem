@@ -26,11 +26,12 @@ func TestShortAge(t *testing.T) {
 // liveActivity degrades to empty on an unknown/empty dir (no panic, no
 // spurious output).
 func TestLiveActivityEmptyDir(t *testing.T) {
-	if got := liveActivity(""); got != "" {
-		t.Errorf("liveActivity(\"\") = %q, want empty", got)
+	r := &agents.AgentRun{Phase: agents.Executing, SessionID: "s"}
+	if got := liveActivityLine(r, ""); got != "" {
+		t.Errorf("liveActivityLine(empty dir) = %q, want empty", got)
 	}
-	if got := liveActivity("/nonexistent/does/not/exist"); got != "" {
-		t.Errorf("liveActivity(missing) = %q, want empty", got)
+	if got := liveActivityLine(r, "/nonexistent/does/not/exist"); got != "" {
+		t.Errorf("liveActivityLine(missing) = %q, want empty", got)
 	}
 }
 
@@ -48,7 +49,7 @@ func TestLiveActivityCache(t *testing.T) {
 	}()
 
 	calls := 0
-	liveActivityFetch = func(dir string) string {
+	liveActivityFetch = func(dir, sid string) string {
 		calls++
 		return "assistant: working  (2s ago)"
 	}
@@ -59,7 +60,7 @@ func TestLiveActivityCache(t *testing.T) {
 	const dir = "/fake/project"
 	// First call scans; the next N within the TTL are cache hits.
 	for i := 0; i < 5; i++ {
-		if got := liveActivityPlain(dir); got != "assistant: working  (2s ago)" {
+		if got := liveActivityPlain(dir, "s"); got != "assistant: working  (2s ago)" {
 			t.Fatalf("liveActivityPlain = %q", got)
 		}
 	}
@@ -68,23 +69,23 @@ func TestLiveActivityCache(t *testing.T) {
 	}
 
 	// A different project is its own key (no cross-project bleed).
-	if liveActivityPlain("/fake/other"); calls != 2 {
+	if liveActivityPlain("/fake/other", "s"); calls != 2 {
 		t.Errorf("second project: scan calls = %d, want 2", calls)
 	}
 
 	// Expire the first entry: the next call refetches.
 	liveActCache.mu.Lock()
-	e := liveActCache.m[dir]
+	e := liveActCache.m[dir+"\x00s"]
 	e.expires = time.Now().Add(-time.Second)
-	liveActCache.m[dir] = e
+	liveActCache.m[dir+"\x00s"] = e
 	liveActCache.mu.Unlock()
-	liveActivityPlain(dir)
+	liveActivityPlain(dir, "s")
 	if calls != 3 {
 		t.Errorf("post-expiry: scan calls = %d, want 3 (TTL must refetch)", calls)
 	}
 
 	// Empty dir short-circuits without scanning or caching.
-	if got := liveActivityPlain(""); got != "" || calls != 3 {
+	if got := liveActivityPlain("", "s"); got != "" || calls != 3 {
 		t.Errorf("empty dir: got %q calls=%d, want empty and no scan", got, calls)
 	}
 }
@@ -100,7 +101,7 @@ func TestLiveActivityCacheConcurrent(t *testing.T) {
 		liveActCache.m = map[string]liveActEntry{}
 		liveActCache.mu.Unlock()
 	}()
-	liveActivityFetch = func(dir string) string { return "assistant: busy  (1s ago)" }
+	liveActivityFetch = func(dir, sid string) string { return "assistant: busy  (1s ago)" }
 	liveActCache.mu.Lock()
 	liveActCache.m = map[string]liveActEntry{}
 	liveActCache.mu.Unlock()
@@ -112,7 +113,7 @@ func TestLiveActivityCacheConcurrent(t *testing.T) {
 			defer wg.Done()
 			dirs := [...]string{"/fake/a", "/fake/b", "/fake/c"}
 			for j := 0; j < 200; j++ {
-				if got := liveActivityPlain(dirs[(i+j)%len(dirs)]); got == "" {
+				if got := liveActivityPlain(dirs[(i+j)%len(dirs)], "s"); got == "" {
 					t.Errorf("concurrent liveActivityPlain returned empty")
 					return
 				}
