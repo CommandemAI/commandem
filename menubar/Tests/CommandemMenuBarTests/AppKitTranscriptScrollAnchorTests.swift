@@ -207,8 +207,7 @@ final class AppKitTranscriptScrollAnchorTests: XCTestCase {
     }
 
     private func scroll(_ scroll: NSScrollView, to y: CGFloat) {
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-        scroll.reflectScrolledClipView(scroll.contentView)
+        UserScrollForTests.scroll(scroll, to: y)   // a reader scrolling is user input
     }
 
     private func middle(_ scroll: NSScrollView) {

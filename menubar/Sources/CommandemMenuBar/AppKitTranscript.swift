@@ -133,7 +133,20 @@ struct AppKitTranscriptView: NSViewRepresentable {
     static let glideDuration: CFAbsoluteTime = 0.18
     nonisolated(unsafe) static var followInFlightSlack: CFAbsoluteTime = 0.5
     nonisolated(unsafe) static var suppressGlideCompletionForTests = false
+    /// Test seams: the animator never commits (no movement, no completion), and
+    /// a never-ordered test window counts as visible.
+    nonisolated(unsafe) static var simulateDeadGlideForTests = false
+    nonisolated(unsafe) static var treatWindowAsVisibleForTests = false
     static var followInFlightDeadline: CFAbsoluteTime { glideDuration + followInFlightSlack }
+
+    /// Animating into a window nobody can see (occluded/minimized/background
+    /// Space) is where an animator group is most likely to drop its commit;
+    /// jump there instead.
+    static func windowIsVisible(_ scroll: NSScrollView) -> Bool {
+        if treatWindowAsVisibleForTests { return true }
+        guard let w = scroll.window else { return false }
+        return w.isVisible && w.occlusionState.contains(.visible)
+    }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var key: Int = 0
@@ -148,6 +161,77 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// drops the follow (and its generation bump cancels the pending one).
         /// Counted as "at bottom" by the next update's decision.
         var followInFlight = false
+        /// STICKY INTENT (replaces "was the reader at the bottom?" read from
+        /// geometry at each update). True on open/latest; ONLY a user-input
+        /// move up (wheel, scroller drag, keyboard paging), find, or explicit
+        /// navigation away clears it; the reader reaching the bottom again, the
+        /// jump-to-latest pill, or opening re-pins it. Geometry never clears
+        /// it, so a glide that did not land, content growth, a slow frame or an
+        /// occluded window cannot make following stop.
+        var pinnedToLatest = true
+        /// >0 while a user-input scroll (wheel / keyboard paging) is applied.
+        var userInput = 0
+        /// Between willStart/didEnd live-scroll (trackpad gesture, scroller drag).
+        var liveScrolling = false
+        var lastOriginY: CGFloat = 0
+        var userScrollObservers: [NSObjectProtocol] = []
+
+        func setPinned(_ value: Bool, _ reason: String) {
+            guard value != pinnedToLatest else { return }
+            pinnedToLatest = value
+            AutoScrollTrace.pin(value, reason: reason)
+        }
+
+        /// Stop any in-flight glide and invalidate the queued follow hop. The
+        /// invalidation is immediate (generation bump, so the pending hop and
+        /// a glide completion do nothing); the animator is stopped on the next
+        /// runloop turn, once the user's own scroll has finished applying,
+        /// by pinning the animation to wherever the viewport now is.
+        func cancelFollow(_ scroll: NSScrollView) {
+            followGeneration &+= 1
+            followInFlight = false
+            DispatchQueue.main.async { [weak scroll] in
+                guard let scroll else { return }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0
+                    ctx.allowsImplicitAnimation = false
+                    scroll.contentView.animator().setBoundsOrigin(scroll.contentView.bounds.origin)
+                }
+            }
+        }
+
+        /// Bounds changed while user input is being applied. Moving UP unpins;
+        /// landing within the bottom slack pins again. Programmatic moves
+        /// (glide, anchor restore, growth) never reach here.
+        func userScrolled(_ scroll: NSScrollView, delta: CGFloat) {
+            guard let doc = scroll.documentView else { return }
+            if delta < -0.5 {
+                if pinnedToLatest { cancelFollow(scroll) }
+                setPinned(false, "user-scroll-up")
+            } else if scroll.documentVisibleRect.maxY >= doc.bounds.height - 24 {
+                setPinned(true, "user-reached-bottom")
+            }
+        }
+
+        /// A follow must END at the bottom even if the animator never
+        /// committed (dropped frames, occluded window, interrupted group).
+        func settle(_ scroll: NSScrollView, reason: String) {
+            guard pinnedToLatest, let doc = scroll.documentView else { return }
+            if let tv = doc as? NSTextView, let lm = tv.layoutManager, let tc = tv.textContainer {
+                lm.ensureLayout(for: tc)
+            }
+            let target = max(0, doc.bounds.height - scroll.contentView.bounds.height)
+            guard target - scroll.contentView.bounds.origin.y > 1 else { return }
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                ctx.allowsImplicitAnimation = false
+                scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: target))
+            }
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            AutoScrollTrace.note("settled short follow (\(reason)) -> y=\(Int(target))")
+            reportScrolledUp(scroll)
+        }
         /// When the in-flight follow was scheduled. The flag is bounded by
         /// `followInFlightDeadline` from this instant, so a glide whose
         /// completion never fires cannot make it stick.
@@ -570,9 +654,31 @@ struct AppKitTranscriptView: NSViewRepresentable {
             forName: NSView.boundsDidChangeNotification,
             object: scroll.contentView, queue: .main) { [weak scroll, weak c] _ in
             guard let scroll, let c else { return }
+            let y = scroll.contentView.bounds.origin.y
+            let delta = y - c.lastOriginY
+            c.lastOriginY = y
+            if c.userInput > 0 || c.liveScrolling { c.userScrolled(scroll, delta: delta) }
             c.maybeLoadMore(scroll)
             c.reportScrolledUp(scroll)
         }
+        // USER-INPUT signals (never geometry): wheel (delivered to the hit-tested
+        // text view) + keyboard paging are bracketed by userInput; trackpad gestures and scroller drags by the
+        // live-scroll notifications.
+        tv.userScrollScope = { [weak c] body in
+            c?.userInput += 1
+            body()
+            c?.userInput -= 1
+        }
+        c.userScrollObservers = [
+            NotificationCenter.default.addObserver(
+                forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main) { [weak c] _ in
+                c?.liveScrolling = true
+            },
+            NotificationCenter.default.addObserver(
+                forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak c] _ in
+                c?.liveScrolling = false
+            },
+        ]
         return scroll
     }
 
@@ -583,6 +689,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             NotificationCenter.default.removeObserver(o)
             coordinator.scrollObserver = nil
         }
+        coordinator.userScrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        coordinator.userScrollObservers = []
+        (scroll.documentView as? TranscriptTextView)?.userScrollScope = nil
     }
 
     /// The document, built with whatever expansion state the coordinator holds.
@@ -660,6 +769,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             c.pinnedStart = nil
             c.paintedStart = nil
             c.followInFlight = false
+            c.setPinned(true, "navigation")
         }
         // Jump-to-latest wiring, handled BEFORE the key guard so a pill tap
         // (token bump) or a callback change is honored even when the document
@@ -668,6 +778,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         if scrollToLatestToken != c.lastScrollToLatestToken {
             c.lastScrollToLatestToken = scrollToLatestToken
             c.followGeneration &+= 1
+            c.setPinned(true, "jump-to-latest")
             c.scrollToLatest(scroll)
         }
         let previousMessages = c.messages
@@ -713,7 +824,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         key ^= (ChatAppearancePrefs.showTimestamp ? 16 : 0)
         key ^= (canRewind ? 32 : 0)
         let hasNewFindTarget = findScrollTarget != nil && findScrollTarget != c.lastFindTarget
-        if hasNewFindTarget { c.followGeneration &+= 1 }
+        if hasNewFindTarget {
+            c.followGeneration &+= 1
+            c.setPinned(false, "find")
+        }
         guard navigationChanged || c.key != key else {
             // Find is explicit navigation; unchanged text must not swallow it.
             applyFindTarget(scroll, tv: tv, c: c)
@@ -736,11 +850,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
             c.followInFlight = false
             AutoScrollTrace.note("followInFlight expired without glide completion")
         }
-        let wasAtBottom = geometricallyAtBottom || c.followInFlight
+        // The explicit pinned intent decides, NOT geometry (see Coordinator.pinnedToLatest).
+        let wasAtBottom = c.pinnedToLatest
         AutoScrollTrace.decision(trigger: firstPaintTrigger(c: c, navigationChanged: navigationChanged,
                                                             previous: previousMessages),
                                  scroll: scroll, geometricallyAtBottom: geometricallyAtBottom,
-                                 followInFlight: c.followInFlight, mode: autoScrollMode)
+                                 followInFlight: c.followInFlight, pinned: c.pinnedToLatest,
+                                 mode: autoScrollMode)
 
         // A style/marker/permission rebuild is not new transcript activity.
         // Compare the cached message array so resizing or changing appearance
@@ -785,11 +901,16 @@ struct AppKitTranscriptView: NSViewRepresentable {
             //   settled message reads as twitching. 0.18s is motion, not
             //   animation for its own sake, and Reduce Motion collapses it
             //   back to the jump.
+            // Jump (no animation) when a glide is already running, the window
+            // is not visible, or Reduce Motion is on: those are the cases an
+            // animator group can fail to commit.
+            let animate = !c.followInFlight && Self.windowIsVisible(scroll)
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             c.followInFlight = true
             c.followScheduledAt = CFAbsoluteTimeGetCurrent()
             DispatchQueue.main.async {
                 guard generation == c.followGeneration,
-                      firstPaint || (ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: wasAtBottom)
+                      firstPaint || (ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: c.pinnedToLatest)
                                     && !TranscriptDoc.hasPendingOptionSelection),
                       let doc = scroll.documentView else {
                     // Superseded by a newer update (which owns the flag now) or
@@ -803,24 +924,36 @@ struct AppKitTranscriptView: NSViewRepresentable {
                     lm.ensureLayout(for: tc)
                 }
                 let target = NSPoint(x: 0, y: max(0, doc.bounds.height - scroll.contentView.bounds.height))
-                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                if !animate {
                     scroll.contentView.scroll(to: target)
                     scroll.reflectScrolledClipView(scroll.contentView)
                     if generation == c.followGeneration { c.followInFlight = false }
+                } else if Self.simulateDeadGlideForTests {
+                    // glide that never commits: no movement, no completion
                 } else {
                     NSAnimationContext.runAnimationGroup { ctx in
-                        ctx.duration = 0.18
+                        ctx.duration = Self.glideDuration
                         ctx.allowsImplicitAnimation = true
                         scroll.contentView.animator().setBoundsOrigin(target)
                     } completionHandler: {
                         // Only the newest follow may release the flag.
                         if Self.suppressGlideCompletionForTests { return }
-                        if generation == c.followGeneration { c.followInFlight = false }
+                        if generation == c.followGeneration {
+                            c.followInFlight = false
+                            c.settle(scroll, reason: "glide-completion")
+                        }
                     }
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
-                AutoScrollTrace.follow(issued: true, scroll: scroll, note: "target=\(Int(target.y))")
+                AutoScrollTrace.follow(issued: true, scroll: scroll,
+                                       note: "target=\(Int(target.y)) animate=\(animate)")
                 c.reportScrolledUp(scroll) // new content landed at the bottom -> hide the pill
+                // VERIFY: whatever the animator did, the follow ends at the bottom.
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.glideDuration + 0.1) {
+                    guard generation == c.followGeneration else { return }
+                    c.followInFlight = false
+                    c.settle(scroll, reason: "deadline")
+                }
             }
         }
     }
@@ -909,3 +1042,4 @@ struct AppKitTranscriptView: NSViewRepresentable {
     nonisolated(unsafe) static var mountCountForTesting = 0
     #endif
 }
+

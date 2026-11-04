@@ -111,6 +111,25 @@ enum TranscriptImage {
 /// decision reads AppKit's own resolution instead of re-deriving a hit test
 /// (TranscriptImageDoubleClickProbeTests drives a real event through this).
 class TranscriptTextView: NSTextView {
+    /// Brackets keyboard paging as USER input for the transcript's pinned-to-
+    /// latest intent (set by AppKitTranscriptView; nil elsewhere).
+    var userScrollScope: ((() -> Void) -> Void)?
+    private func asUserScroll(_ body: () -> Void) {
+        if let scope = userScrollScope { scope(body) } else { body() }
+    }
+    override func scrollWheel(with event: NSEvent) { asUserScroll { super.scrollWheel(with: event) } }
+    override func scrollPageUp(_ sender: Any?) { asUserScroll { super.scrollPageUp(sender) } }
+    override func scrollPageDown(_ sender: Any?) { asUserScroll { super.scrollPageDown(sender) } }
+    override func scrollLineUp(_ sender: Any?) { asUserScroll { super.scrollLineUp(sender) } }
+    override func scrollLineDown(_ sender: Any?) { asUserScroll { super.scrollLineDown(sender) } }
+    override func pageUp(_ sender: Any?) { asUserScroll { super.pageUp(sender) } }
+    override func pageDown(_ sender: Any?) { asUserScroll { super.pageDown(sender) } }
+    override func scrollToBeginningOfDocument(_ sender: Any?) { asUserScroll { super.scrollToBeginningOfDocument(sender) } }
+    override func scrollToEndOfDocument(_ sender: Any?) { asUserScroll { super.scrollToEndOfDocument(sender) } }
+    override func moveToBeginningOfDocument(_ sender: Any?) { asUserScroll { super.moveToBeginningOfDocument(sender) } }
+    override func moveToEndOfDocument(_ sender: Any?) { asUserScroll { super.moveToEndOfDocument(sender) } }
+    override func moveUp(_ sender: Any?) { asUserScroll { super.moveUp(sender) } }
+    override func moveDown(_ sender: Any?) { asUserScroll { super.moveDown(sender) } }
     var onOpenImage: ((URL) -> Void)?
     var onOpenChatAppearanceSettings: (() -> Void)?
     var chatHistoryContextMenuRoutes: ChatHistoryContextMenu.Routes? {
