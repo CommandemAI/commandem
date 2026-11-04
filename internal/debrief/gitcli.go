@@ -115,3 +115,11 @@ func (g GitCLI) WorktreeDirty(branch string) string {
 	}
 	return "unknown"
 }
+
+func (g GitCLI) HeadName() string {
+	out, code, err := g.run("symbolic-ref", "-q", "--short", "HEAD")
+	if err != nil || code != 0 {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}

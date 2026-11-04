@@ -39,7 +39,9 @@
       "left_dirty": "no",
       "touched_rules": [
         ".commandem/gates/g.json"
-      ]
+      ],
+      "touched_rules_truncated": false,
+      "base_note": "diff is the branch against its merge-base with the project's current checkout (main), not a base recorded at run start; if that checkout is not the branch the run started from, unrelated files can appear"
     },
     "cost": {
       "state": "reported",
@@ -73,13 +75,16 @@
           "Demo",
           "--set",
           "1",
+          "--expect-id",
+          "m-aaaaaaaa",
           "--status",
           "done"
         ],
         "side_effects": "Sets the Mission status to done in commandem.toml. This Mission is linked to GitHub issue #42, which roadmap sync will close (it also runs automatically after roadmap edits). No passing gate backs this run (failed).",
         "available": true,
         "unavailable_reason": "",
-        "surface": "cli"
+        "surface": "cli",
+        "runnable": true
       },
       {
         "id": "retry",
@@ -90,10 +95,11 @@
           "--run",
           "r-1"
         ],
-        "side_effects": "Stages a NEW queued run copying this run's task and settings. Nothing starts until the runner. The brief cannot be changed.",
+        "side_effects": "Stages a NEW queued run copying this run's task and settings. It does not carry the Mission link over. Nothing starts until the runner. The brief cannot be changed.",
         "available": true,
         "unavailable_reason": "",
-        "surface": "cli"
+        "surface": "cli",
+        "runnable": true
       },
       {
         "id": "new_task",
@@ -101,16 +107,17 @@
         "argv": [
           "commandem",
           "enqueue",
-          "Demo",
-          "\u003cnew task text\u003e",
           "--mission",
-          "Demo@m-aaaaaaaa"
+          "Demo@m-aaaaaaaa",
+          "--",
+          "Demo"
         ],
-        "side_effects": "Stages a queued run for the project; nothing starts until the runner.",
+        "side_effects": "Stages a queued run for the project; nothing starts until the runner. Not directly runnable: argv is the command without the task text, which a person must write and append as the last argument.",
         "available": true,
         "unavailable_reason": "",
         "surface": "cli",
-        "needs_input": "task"
+        "needs_input": "task text, appended as the last argument",
+        "runnable": false
       },
       {
         "id": "park",
@@ -121,13 +128,16 @@
           "Demo",
           "--set",
           "1",
+          "--expect-id",
+          "m-aaaaaaaa",
           "--status",
           "later"
         ],
         "side_effects": "Sets the Mission status to later in commandem.toml. It does not close a linked GitHub issue.",
         "available": true,
         "unavailable_reason": "",
-        "surface": "cli"
+        "surface": "cli",
+        "runnable": true
       },
       {
         "id": "merge",
@@ -136,7 +146,8 @@
         "side_effects": "Opens Branch Review in the app; a merge lands the branch in the project's main checkout and fires that repo's post-merge hook.",
         "available": false,
         "unavailable_reason": "only a finished run's branch is offered for merge",
-        "surface": "app"
+        "surface": "app",
+        "runnable": false
       },
       {
         "id": "discard",
@@ -145,7 +156,8 @@
         "side_effects": "Opens Branch Review in the app; discarding deletes the branch and its commits.",
         "available": true,
         "unavailable_reason": "",
-        "surface": "app"
+        "surface": "app",
+        "runnable": false
       },
       {
         "id": "replay",
@@ -158,7 +170,8 @@
         "side_effects": "Read-only.",
         "available": true,
         "unavailable_reason": "",
-        "surface": "cli"
+        "surface": "cli",
+        "runnable": true
       }
     ]
   }
