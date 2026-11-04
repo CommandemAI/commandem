@@ -37,12 +37,16 @@ enum SignalsDoc {
     }
 
     static func line(_ signal: CommandemMonitor.Signal, index: Int, now: Date) -> AttributedString {
-        var out = AttributedString("\(clip(signal.severity)) · \(clip(signal.kind)) · \(clip(signal.state))\n")
-        out.foregroundColor = color(signal.severity)
+        let isStale = signal.isStaleNow(at: now)
+        // A stale signal never reads as critical: plain "stale" label, the
+        // original severity kept in parentheses and in the data.
+        let head = isStale ? "stale (was \(clip(signal.severity)))" : clip(signal.severity)
+        var out = AttributedString("\(head) · \(clip(signal.kind)) · \(clip(signal.state))\n")
+        out.foregroundColor = color(isStale ? "stale" : signal.severity)
         var title = AttributedString(clip(signal.summary))
         title.link = URL(string: "commandem-signal://select/\(index)")
         out += title
-        out += AttributedString("\n\(clip(signal.evidence))\n\(clip(signal.project ?? signal.node ?? signal.provider ?? "fleet")) · \(clip(signal.observedAt))\(signal.isStale(at: now) ? " · stale" : "")  ")
+        out += AttributedString("\n\(clip(signal.evidence))\n\(clip(signal.project ?? signal.node ?? signal.provider ?? "fleet")) · \(clip(signal.observedAt))\(freshnessNote(signal, isStale: isStale, now: now))  ")
         if CommandemMonitor.sourceRoute(for: signal) != .unavailable {
             var open = AttributedString("Open canonical source")
             open.link = URL(string: "commandem-signal://open/\(index)")
@@ -50,6 +54,18 @@ enum SignalsDoc {
         }
         out += AttributedString("\n\n")
         return out
+    }
+
+    /// The trailing freshness phrase for a row. A condition not rechecked reads
+    /// "last known down, checked 6h ago" (never calm); an aged-out event reads
+    /// "stale"; an undated signal says its age is unknown.
+    static func freshnessNote(_ signal: CommandemMonitor.Signal, isStale: Bool, now: Date) -> String {
+        if isStale { return " · stale, observed \(monitorAgo(signal.observedAt, now: now))" }
+        if signal.ageUnknown == true { return " · age unknown" }
+        if signal.unconfirmed == true {
+            return " · last known \(clip(signal.state)), checked \(monitorAgo(signal.observedAt, now: now))"
+        }
+        return ""
     }
 
     static func build(_ signals: [CommandemMonitor.Signal], selectedID: String? = nil,
@@ -87,8 +103,8 @@ struct SelectedSignalRow: View, Equatable {
     var body: some View {
         let _ = Self.bodyEvalProbe?(signal.id)
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(SignalsDoc.clip(signal.severity)) · \(SignalsDoc.clip(signal.state))")
-                .foregroundStyle(SignalsDoc.color(signal.severity))
+            Text("\(signal.isStaleNow(at: Date()) ? "stale" : SignalsDoc.clip(signal.severity)) · \(SignalsDoc.clip(signal.state))")
+                .foregroundStyle(SignalsDoc.color(signal.isStaleNow(at: Date()) ? "stale" : signal.severity))
             Text(SignalsDoc.clip(signal.summary)).fontWeight(.semibold)
             Text(SignalsDoc.clip(signal.evidence)).foregroundStyle(.secondary)
             Text(SignalsDoc.clip(signal.project ?? signal.node ?? signal.provider ?? "fleet"))
