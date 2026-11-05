@@ -13,6 +13,9 @@ struct ReceiptsView: View {
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
     @State private var gate = LoadGate()
+    /// The window this view is hosted in, so the Debrief's readiness checks look
+    /// at THIS window and not at an unrelated window's sheet.
+    @State private var hostWindow = HostWindowBox()
     @State private var paneGeneration: Int? = nil
     /// Everything the pane shows from a read, in one value so a period change
     /// clears it as a unit (ReceiptsPaneData). A failed read keeps its reason
@@ -38,8 +41,10 @@ struct ReceiptsView: View {
     private let focusedRun: Bool
 
     init(model: CommandemModel, initialFilter: String = "", focusedRun: Bool = false,
-         initialDebriefRunID: String? = nil, paneHost: WorkPaneHost? = nil) {
+         initialDebriefRunID: String? = nil, initialPeriod: ReceiptReportPeriod = .sevenDays,
+         paneHost: WorkPaneHost? = nil) {
         self.model = model
+        _period = State(initialValue: initialPeriod)
         self.paneHost = paneHost
         self.focusedRun = focusedRun
         _filter = State(initialValue: initialFilter)
@@ -183,12 +188,13 @@ struct ReceiptsView: View {
             }
         }
         .accessibilityIdentifier("commandcenter.receipts")
+        .background(HostWindowReader(box: hostWindow))
         .frame(minWidth: inPane ? 0 : 640, idealWidth: inPane ? nil : 760,
                maxWidth: inPane ? .infinity : nil,
                minHeight: inPane ? 0 : 440, idealHeight: inPane ? nil : 560,
                maxHeight: inPane ? .infinity : nil)
         .onAppear {
-            paneGeneration = paneHost?.generation
+            paneGeneration = paneHost?.claimMount()
             // The helper's own guard: a selection change (a scene-restored one at
             // launch) must not close the pane out from under a Debrief that is
             // about to present or is up. User-initiated closes then ask first.
@@ -219,9 +225,14 @@ struct ReceiptsView: View {
                 // window is nil whenever the app is not frontmost (a notification
                 // click at launch, the live harness), which must not stall this.
                 let windows = NSApp.windows
+                let readiness = DebriefOpenPlan.readiness(
+                    hosted: inPane,
+                    hostVisible: hostWindow.window.map { $0.isVisible },
+                    hostSheetUp: hostWindow.window.map { $0.attachedSheet != nil } ?? false,
+                    anyVisible: windows.contains { $0.isVisible && !($0 is NSPanel) },
+                    anySheetUp: windows.contains { $0.attachedSheet != nil })
                 switch DebriefOpenPlan.step(
-                    windowReady: windows.contains { $0.isVisible && !($0 is NSPanel) },
-                    sheetUp: windows.contains { $0.attachedSheet != nil }, waited: waited) {
+                    windowReady: readiness.ready, sheetUp: readiness.sheetUp, waited: waited) {
                 case .present:
                     debriefRunID = id
                     debriefPending = false
@@ -258,7 +269,7 @@ struct ReceiptsView: View {
             guard url.host == "replay" else { return .systemAction }
             // In a pane, Replay replaces this pane; the sheet is the fallback
             // for a host-less (snapshot) mount.
-            if let paneHost { paneHost.handoff(.replay(runID: runID)) } else { replayRunID = runID }
+            if let paneHost { paneHost.handoff(.replayFrom(runID: runID, back: .receipts(filter: filter, period: period))) } else { replayRunID = runID }
             return .handled
         })
         .sheet(isPresented: Binding(get: { debriefRunID != nil }, set: { if !$0 { debriefRunID = nil } })) {
@@ -359,8 +370,45 @@ struct ReceiptsPaneData: Equatable {
 
 /// When the Debrief sheet may present from a Run Reports pane: the window is up
 /// and no other sheet is. Pure so the wait/announce/give-up rules are tested.
+/// Remembers the NSWindow a view is hosted in (weakly).
+@MainActor
+final class HostWindowBox {
+    weak var window: NSWindow?
+}
+
+struct HostWindowReader: NSViewRepresentable {
+    let box: HostWindowBox
+    func makeNSView(context: Context) -> NSView {
+        let v = HostWindowProbeView()
+        v.box = box
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? HostWindowProbeView)?.box = box
+        box.window = nsView.window
+    }
+}
+
+final class HostWindowProbeView: NSView {
+    weak var box: HostWindowBox?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        box?.window = window
+    }
+}
+
 enum DebriefOpenPlan {
     enum Step: Equatable { case present, wait(announce: Bool), giveUp }
+
+    /// Readiness for the Debrief sheet. In a pane it is THIS window's visibility
+    /// and THIS window's attached sheet: a sheet open in another window neither
+    /// blocks this one nor does another window being visible make this one ready.
+    /// A host-less (snapshot) mount keeps the application-wide check.
+    static func readiness(hosted: Bool, hostVisible: Bool?, hostSheetUp: Bool,
+                          anyVisible: Bool, anySheetUp: Bool) -> (ready: Bool, sheetUp: Bool) {
+        if hosted { return (hostVisible ?? false, hostSheetUp) }
+        return (anyVisible, anySheetUp)
+    }
     static let announceAfter = 0.5
     static let giveUpAfter = 120.0
     static func step(windowReady: Bool, sheetUp: Bool, waited: Double) -> Step {
