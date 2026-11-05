@@ -33,15 +33,60 @@ func TestMapAntigravityToolCallReplaceFileContent(t *testing.T) {
 }
 
 func TestMapAntigravityToolCallUnknownToolStillGated(t *testing.T) {
-	// An unrecognized tool must never silently resolve to an ungated shape --
-	// it still maps to a visible, matchable (Write) tool rather than being
-	// dropped or causing the caller to skip gating entirely.
+	// An unrecognized tool must never resolve to an allowed shape: it maps to
+	// the antigravity:<name> class, which the gate always asks about.
 	tool, input := MapAntigravityToolCall("some_future_tool", json.RawMessage(`{"weird":"shape"}`))
-	if tool != "Write" {
-		t.Fatalf("tool = %q, want a gated fallback", tool)
+	if tool != antigravityOtherToolPrefix+"some_future_tool" {
+		t.Fatalf("tool = %q, want the antigravity: class", tool)
 	}
-	if input["file_path"] == "" {
-		t.Fatalf("expected a non-empty descriptive file_path, got %+v", input)
+	if input["kind"] != "unrecognised" {
+		t.Fatalf("kind = %v", input["kind"])
+	}
+}
+
+// agy 1.5.1's real file tools (live test 2026-11-05) are write_file and
+// edit_file with a "Path" argument.
+func TestMapAntigravityToolCallAgy151FileTools(t *testing.T) {
+	tool, input := MapAntigravityToolCall("write_file", json.RawMessage(`{"Path":"/r/new.txt"}`))
+	if tool != "Write" || input["file_path"] != "/r/new.txt" {
+		t.Fatalf("write_file: tool=%q input=%+v", tool, input)
+	}
+	tool, input = MapAntigravityToolCall("edit_file", json.RawMessage(`{"Path":"/r/README.md"}`))
+	if tool != "Edit" || input["file_path"] != "/r/README.md" {
+		t.Fatalf("edit_file: tool=%q input=%+v", tool, input)
+	}
+}
+
+// The recurrence guard: the only tools that pass without a decision are the
+// explicit read-only allowlist. Every state-changing tool seen in agy 1.5.1,
+// and a never-seen name, must NOT map to the allowed class.
+func TestAntigravityUnknownAndStateChangingToolsAreNeverReadOnly(t *testing.T) {
+	for _, name := range []string{"manage_task", "schedule", "send_message", "invoke_subagent",
+		"define_subagent", "manage_subagents", "search_web", "browser_click", "brand_new_tool_2027", "READ_FILE_AND_DELETE", ""} {
+		if AntigravityToolIsReadOnly(name) {
+			t.Errorf("%q treated as read-only", name)
+		}
+		tool, _ := MapAntigravityToolCall(name, json.RawMessage(`{}`))
+		if tool == "Read" {
+			t.Errorf("%q mapped to the allowed Read class", name)
+		}
+	}
+	for _, name := range []string{"read_file", "view_file", "list_dir", "grep_search", "find_by_name", "ask_question"} {
+		if tool, _ := MapAntigravityToolCall(name, json.RawMessage(`{}`)); tool != "Read" {
+			t.Errorf("%q = %q, want Read", name, tool)
+		}
+	}
+	for _, name := range []string{"manage_task", "schedule", "send_message", "invoke_subagent", "define_subagent", "manage_subagents"} {
+		_, in := MapAntigravityToolCall(name, json.RawMessage(`{}`))
+		if in["kind"] != "state-changing" {
+			t.Errorf("%q kind = %v", name, in["kind"])
+		}
+	}
+}
+
+func TestAntigravityHookMatcherMatchesEveryTool(t *testing.T) {
+	if antigravityHookMatcher != "*" {
+		t.Fatalf("matcher = %q; a name list silently ungates any renamed tool", antigravityHookMatcher)
 	}
 }
 

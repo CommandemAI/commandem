@@ -182,10 +182,8 @@ final class ChatOptionsMenuTests: XCTestCase {
     }
 
     func testAntigravityPermissionDisclosureNamesHookBackedApprovalsAndPlanBoundary() {
-        // Default/acceptEdits/bypassPermissions all now go through Commandem's
-        // installed PreToolUse hook (internal/agents/antigravityapproval.go),
-        // so they share one disclosure; Plan alone keeps the old
-        // "no enforcement" language since no hook runs there.
+        // Watched non-Plan modes can use the hook, but automatic decisions
+        // differ by mode. Plan is inert under the current headless flags.
         XCTAssertTrue(
             ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "default")?
                 .contains("approval cards") == true)
@@ -200,7 +198,7 @@ final class ChatOptionsMenuTests: XCTestCase {
                 .contains("PreToolUse hook") == true)
         XCTAssertEqual(
             ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "plan"),
-            "Plan is a planning instruction, not a read-only boundary")
+            "Plan has no effect in headless Antigravity")
         XCTAssertTrue(
             ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "plan")?
                 .contains("No Commandem approval hook runs in plan mode") == true)
