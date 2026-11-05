@@ -807,8 +807,10 @@ enum CommandemRoadmapBoard {
     // move rewrites a card's mission status (the drag-to-restatus action).
     @discardableResult
     static func move(commandemPath: String?, card: Mission, to status: String) async -> Bool {
+        if status == "done", !(await MissionDoneEvidence.allow(commandemPath: commandemPath,
+            project: card.project, missionID: card.missionID)) { return false }
         let r = await CommandemExec.capture(commandemPath: commandemPath,
-            ["roadmap", card.project, "--set", String(card.index), "--status", status])
+            MissionDoneEvidence.guarded(["roadmap", card.project, "--set", String(card.index), "--status", status], missionID: card.missionID))
         return r.ok
     }
 
