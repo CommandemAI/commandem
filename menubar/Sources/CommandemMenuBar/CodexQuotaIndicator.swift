@@ -85,6 +85,9 @@ struct CodexQuotaIndicator: View {
     let outputTokens: Int
     let tokensReported: Bool
     var account: String = "default"
+    /// When set, the detail popover offers "See usage details" (nil in Settings,
+    /// where the link would have nowhere to go: Settings is not a pane host).
+    var model: CommandemModel? = nil
     @State private var report: CodexQuotaReport?
     @State private var checked = false
     @State private var showDetail = false
@@ -117,7 +120,8 @@ struct CodexQuotaIndicator: View {
         .popover(isPresented: $showDetail, arrowEdge: .bottom) {
             Self.detailPopover(account: account, windows: windows, checked: checked, now: now,
                                inputTokens: inputTokens, outputTokens: outputTokens,
-                               tokensReported: tokensReported)
+                               tokensReported: tokensReported,
+                               model: model, isPresented: $showDetail)
         }
             .task(id: (commandemPath ?? "") + "|" + account) {
                 report = nil; checked = false
@@ -158,7 +162,8 @@ struct CodexQuotaIndicator: View {
     /// Ownership/fetching remains with each caller; opening this adds no reader.
     static func detailPopover(account: String, windows: [ProviderQuotaWindow], checked: Bool,
                               now: Date, inputTokens: Int, outputTokens: Int,
-                              tokensReported: Bool) -> some View {
+                              tokensReported: Bool, model: CommandemModel? = nil,
+                              isPresented: Binding<Bool> = .constant(false)) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(account == "default" ? "Codex subscription quota" : "Codex quota · \(account)").font(.headline)
             Text("Not the conversation context (that's the token meter, top-right).")
@@ -175,8 +180,38 @@ struct CodexQuotaIndicator: View {
                 .font(.caption2).foregroundStyle(.secondary)
             Text("Refreshes every 30 seconds while this chat is visible.")
                 .font(.caption2).foregroundStyle(.secondary)
+            SeeUsageDetailsButton(model: model, isPresented: isPresented)
         }
         .padding(14)
         .frame(width: 300)
+    }
+}
+
+/// The way from a quota popover to the Usage pane: closes the popover and asks
+/// the window to open `WorkPane.usage` through its one command route
+/// (`usageDetails`; the bare `usage` command goes to Monitor's Providers). The
+/// pane opens on the selected project's own provider (the window's
+/// `preferredUsageProvider`). Writes one model field and reads nothing, so it
+/// adds no subscription to the popover.
+struct SeeUsageDetailsButton: View {
+    let model: CommandemModel?
+    @Binding var isPresented: Bool
+
+    @MainActor static func open(on model: CommandemModel) {
+        model.pendingWindowCommand = WorkPane.usage.command
+    }
+
+    var body: some View {
+        if let model {
+            Divider()
+            Button("See usage details") {
+                isPresented = false
+                Self.open(on: model)
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+            .accessibilityIdentifier("quota.seeUsageDetails")
+            .help("Open the Usage pane")
+        }
     }
 }
