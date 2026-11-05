@@ -45,6 +45,13 @@ func buildCLIUpdatePlan(report cliReport, install cliInstall) cliUpdatePlan {
 	}
 	if install.Method == "unknown" || len(install.Command) == 0 {
 		plan.Reason = "owning_package_manager_unknown"
+		if report.Name == "antigravity" {
+			// agy runs its own background updater (observed 2026-11-05: 1.4.9
+			// became 1.5.1 within a minute of a "skipped" receipt). Commandem
+			// does not own or drive that update, so a skipped receipt here does
+			// not mean the installed version will stay put.
+			plan.Reason = "owning_package_manager_unknown_cli_self_updates_not_owned_by_commandem"
+		}
 		return plan
 	}
 	if install.Method != "npm" {
