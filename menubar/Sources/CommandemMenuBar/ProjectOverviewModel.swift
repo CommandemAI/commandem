@@ -375,8 +375,14 @@ enum OverviewTiles {
             return OverviewTile(id: id, label: label, value: "Unknown", detail: r, systemImage: image,
                                 unknown: true, destination: .usage, destinationLabel: "Details")
         case .ok(let t):
+            if t.total == 0 && t.isLowerBound {
+                let causes = t.coverageNotes + (t.notRead.isEmpty ? [] : ["Not read: " + t.notRead.joined(separator: ", ")])
+                return OverviewTile(id: id, label: label, value: "Unknown",
+                                    detail: (["Totals are incomplete"] + causes).joined(separator: "\n"),
+                                    systemImage: image, unknown: true, destination: .usage, destinationLabel: "Details")
+            }
             if t.total == 0 {
-                return OverviewTile(id: id, label: label, value: "None", detail: "No usage found",
+                return OverviewTile(id: id, label: label, value: "None", detail: (["No usage found"] + t.coverageNotes).joined(separator: "\n"),
                                     systemImage: image, destination: .usage, destinationLabel: "Details")
             }
             var line1 = t.perAgent.map { "\($0.name) \(OverviewNumbers.compact($0.tokens))" }.joined(separator: ", ")
@@ -385,10 +391,13 @@ enum OverviewTiles {
             if let usd = t.claudeEstUSD { line2 = "Claude only: about \(compactUSD(usd)) at list price, not an invoice" }
             var help = t.perAgent.map { "\($0.name): \($0.tokens.formatted()) tokens" }.joined(separator: "\n")
             if !t.notRead.isEmpty { help += "\nNot read: " + t.notRead.joined(separator: ", ") }
-            let pendingLine = t.isLowerBound ? "Pending: \(t.pendingFiles) transcripts not read yet" : ""
-            if t.isLowerBound { help += "\n\(t.pendingFiles) transcripts are not in the cache yet, so this is a lower bound." }
+            let pendingLine = t.pendingFiles > 0 ? "Pending: \(t.pendingFiles) transcripts not read yet" : ""
+            if t.pendingFiles > 0 { help += "\n\(t.pendingFiles) transcripts are not in the cache yet, so this is a lower bound." }
+            if !t.coverageNotes.isEmpty { help += "\n" + t.coverageNotes.joined(separator: "\n") }
+            if t.coverageIncomplete { help += "\nTotals are a lower bound because coverage is incomplete." }
             return OverviewTile(id: id, label: label, value: OverviewNumbers.compact(t.total) + (t.isLowerBound ? "+" : ""),
-                                detail: [line1, line2, pendingLine, t.notRead.isEmpty ? "" : "Not read: " + t.notRead.joined(separator: ", ")]
+                                detail: ([line1, line2, pendingLine, t.notRead.isEmpty ? "" : "Not read: " + t.notRead.joined(separator: ", ")]
+                                    + t.coverageNotes + (t.coverageIncomplete ? ["Totals are a lower bound"] : []))
                                     .filter { !$0.isEmpty }.joined(separator: "\n"),
                                 systemImage: image, destination: .usage, destinationLabel: "Details", help: help)
         }
@@ -453,7 +462,9 @@ struct OverviewTokens: Equatable, Sendable {
     /// Transcripts the cached read has not parsed yet. Above zero the total is a
     /// lower bound.
     var pendingFiles: Int = 0
-    var isLowerBound: Bool { pendingFiles > 0 }
+    var coverageIncomplete = false
+    var coverageNotes: [String] = []
+    var isLowerBound: Bool { pendingFiles > 0 || coverageIncomplete }
 }
 
 enum OverviewTokensParse {
@@ -461,16 +472,17 @@ enum OverviewTokensParse {
         struct Total: Decodable { let tokens: Int64; let cacheReadShare: Double?
             enum CodingKeys: String, CodingKey { case tokens, cacheReadShare = "cache_read_share" } }
         struct Row: Decodable { let provider: String; let tokens: Int64 }
-        struct Coverage: Decodable { let provider: String; let evidence: String }
+        typealias Coverage = UsageTokens.Coverage
         struct Cache: Decodable { let filesPending: Int
             enum CodingKeys: String, CodingKey { case filesPending = "files_pending" } }
         let total: Total
         let byAgent: [Row]
         let estCostUSD: Double?
         let coverage: [Coverage]
+        let evidence: String?
         let cache: Cache?
         enum CodingKeys: String, CodingKey {
-            case total, byAgent = "by_agent", estCostUSD = "est_cost_usd", coverage, cache
+            case total, byAgent = "by_agent", estCostUSD = "est_cost_usd", coverage, cache, evidence
         }
     }
     private struct Envelope: Decodable { let allAgents: Report?
@@ -504,13 +516,35 @@ enum OverviewTokensParse {
             .sorted { $0.tokens != $1.tokens ? $0.tokens > $1.tokens : $0.name < $1.name }
         let unread = r.coverage.filter { $0.evidence == "not_read" || $0.evidence == "unknown" }
             .map { name($0.provider) }
+        func bounded(_ text: String) -> String {
+            String(text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ").prefix(240))
+        }
+        let incomplete = r.evidence == "partial" || r.evidence == "unknown" || r.coverage.contains {
+            $0.partial || $0.evidence == "unknown" || $0.filesPending > 0 || $0.filesUnreadable > 0 || $0.linesSkipped > 0
+        }
+        var notes: [String] = []
+        for c in r.coverage.prefix(64) where c.evidence != "not_read" {
+            var causes: [String] = []
+            if c.evidence == "unknown" { causes.append("source could not be read") }
+            if c.filesUnreadable > 0 { causes.append("\(c.filesUnreadable) unreadable transcripts") }
+            if c.linesSkipped > 0 { causes.append("\(c.linesSkipped) usage records could not be parsed") }
+            causes += (c.gaps ?? []).prefix(3).map(bounded)
+            let partial = c.partial || c.evidence == "unknown" || c.filesPending > 0 || c.filesUnreadable > 0 || c.linesSkipped > 0
+            if partial && causes.isEmpty { causes.append("some records were not counted") }
+            guard !causes.isEmpty else { continue }
+            let source = bounded(name(c.provider)) + (c.profile.isEmpty ? "" : " (\(bounded(c.profile)))")
+            notes.append(source + (partial ? " is partial: " : " coverage: ") + causes.joined(separator: "; "))
+        }
+        if incomplete && notes.isEmpty && unread.isEmpty && pending == 0 {
+            notes.append("Archive totals are partial; some records were not counted")
+        }
         let share = r.total.cacheReadShare.flatMap { f -> String? in
             guard f >= 0, f <= 1 else { return nil }
             return OverviewNumbers.percent(part: Int64((f * 1_000_000).rounded()), of: 1_000_000)
         }
         return .ok(OverviewTokens(total: r.total.tokens, perAgent: agents, cacheReadShare: share,
                                   claudeEstUSD: r.estCostUSD, notRead: Array(Set(unread)).sorted(),
-                                  pendingFiles: pending))
+                                  pendingFiles: pending, coverageIncomplete: incomplete, coverageNotes: notes))
     }
 }
 

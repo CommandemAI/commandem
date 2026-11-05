@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 /// Shared `cacheDisplay` call site for every permission-free (no Screen
@@ -406,6 +407,232 @@ enum LiveSnapshot {
         return view
     }
 
+    // DEBUG fixture-only observations of this process's exact project roots.
+    @MainActor private static func combinedNodes(_ window: NSWindow) throws -> [NSObject] {
+        guard let root = window.contentView, root.window === window, window.isVisible else {
+            throw setupCaptureFailure("combined window detached")
+        }
+        return try setupNodes(root)
+    }
+    @MainActor private static func combinedID(_ node: NSObject) -> String? {
+        setupSelectorText(node, "accessibilityIdentifier")
+            ?? (node.accessibilityAttributeValue(.identifier) as? String)
+    }
+    @MainActor private static func combinedVisible(_ node: NSObject, _ window: NSWindow) -> Bool {
+        guard let root = window.contentView else { return false }
+        let frame: NSRect?
+        if let view = node as? NSView {
+            guard view.window === window, !view.isHiddenOrHasHiddenAncestor else { return false }
+            frame = window.convertToScreen(view.convert(view.bounds, to: nil))
+        } else if let ax = node as? any NSAccessibilityProtocol { frame = ax.accessibilityFrame() }
+        else { let ax: AnyObject = node; frame = ax.accessibilityFrame?() }
+        let bounds = window.convertToScreen(root.convert(root.bounds, to: nil))
+        guard let frame, [frame.minX, frame.minY, frame.width, frame.height].allSatisfy({ $0.isFinite }),
+              frame.width > 0, frame.height > 0 else { return false }
+        let clipped = bounds.intersection(frame)
+        return !clipped.isNull && clipped.width > 0 && clipped.height > 0
+    }
+    @MainActor private static func combinedProjectNodes(_ window: NSWindow, _ project: String,
+        secondary: Bool = false) throws -> [NSObject] {
+        let all = try combinedNodes(window)
+        let id = "combined.project.detail." + ChatRegistry.storageKey(for: project, secondary: secondary)
+        let roots = all.filter { combinedID($0) == id && combinedVisible($0, window) }
+        guard roots.count == 1, let root = roots.first else { return [] }
+        return all.filter { node in
+            var current: NSObject? = node, seen = Set<ObjectIdentifier>()
+            for _ in 0..<64 {
+                guard let item = current, seen.insert(ObjectIdentifier(item)).inserted else { return false }
+                if item === root { return true }
+                current = ((item as? any NSAccessibilityProtocol)?.accessibilityParent() as? NSObject)
+                    ?? (item.accessibilityAttributeValue(.parent) as? NSObject) ?? (item as? NSView)?.superview
+            }
+            return false // Unknown ancestry is never another pane's evidence.
+        }
+    }
+    @MainActor private static func combinedLoading(_ nodes: [NSObject], _ window: NSWindow) -> Bool {
+        nodes.contains { combinedVisible($0, window) && (setupRole($0) == .progressIndicator
+            || setupTexts($0).contains { $0.localizedCaseInsensitiveContains("Loading") }) }
+    }
+    @MainActor private static func combinedOverviewCards(_ window: NSWindow,
+        project: String = "Data Pipeline", secondary: Bool = false) throws -> Bool {
+        let nodes = try combinedProjectNodes(window, project, secondary: secondary)
+        func matches(_ id: String) -> [NSObject] {
+            nodes.filter { combinedID($0) == id && combinedVisible($0, window) }
+        }
+        let tokens = matches("combined.overview.tile.tokens")
+        return !combinedLoading(nodes, window) && matches("project.dashboard.region").count == 1
+            && matches("combined.overview.agents").count == 1 && tokens.count == 1
+            && setupRole(tokens[0]) == .button
+            && setupTexts(tokens[0]).contains(where: { $0.hasPrefix("Tokens, 30 days:") })
+            && !setupTexts(tokens[0]).contains(where: { $0.localizedCaseInsensitiveContains("Loading") })
+    }
+
+    /// Data admission only; provenance remains the outer actual-CLI receipt.
+    static func combinedRealProjects(from bytes: Data) throws -> [CommandemProject] {
+        guard !bytes.isEmpty, bytes.count <= 65536 else { throw setupCaptureFailure("real-projects size") }
+        let projects = try JSONDecoder().decode([CommandemProject].self, from: bytes)
+        guard projects.count == 2, Set(projects.map(\.name)).count == 2,
+              projects.filter({ $0.name == "Commandem" }).count == 1,
+              projects.filter({ $0.name != "Commandem" && $0.bucket == "quiet" }).count == 1,
+              projects.allSatisfy({ !$0.name.isEmpty && !$0.name.contains("\0")
+                  && $0.workingDir.hasPrefix("/") && !$0.workingDir.contains("\0") }) else {
+            throw setupCaptureFailure("expected Commandem plus one exact quiet project")
+        }
+        return projects
+    }
+
+    @MainActor private static func captureCombinedRealOverview(model: CommandemModel,
+        root: URL, window: NSWindow, cli: String) async throws {
+        let input = root.appendingPathComponent("real-projects.json")
+        let fd = open(input.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW)
+        guard fd >= 0 else { throw setupCaptureFailure("real-projects missing") }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_uid == getuid(), info.st_nlink == 1, (info.st_mode & 0o777) == 0o600,
+              info.st_size > 0, info.st_size <= 65536,
+              let bytes = try file.read(upToCount: 65537), bytes.count == Int(info.st_size) else {
+            throw setupCaptureFailure("real-projects unsafe or oversized")
+        }
+        let projects = try combinedRealProjects(from: bytes)
+        let deadline = ProcessInfo.processInfo.systemUptime + 230
+        var rows: [[String: String]] = []
+        func record(_ project: String, _ check: String, _ status: String, _ detail: String = "") {
+            let row = ["project": project, "check": check, "status": status, "detail": detail]
+            rows.append(row)
+            if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]),
+               let text = String(data: data, encoding: .utf8) { log("COMBINED_REAL_MATRIX " + text) }
+        }
+        func wait(_ reason: String, _ predicate: () throws -> Bool) async throws {
+            let until = min(deadline, ProcessInfo.processInfo.systemUptime + 30)
+            while try !predicate() {
+                guard ProcessInfo.processInfo.systemUptime < until else {
+                    throw setupCaptureFailure("combined timeout: " + reason)
+                }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        func settle(_ seconds: Double) async throws {
+            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
+        func scoped(_ name: String) throws -> Bool {
+            guard mainWindow() === window else { return false }
+            return try !combinedProjectNodes(window, name).isEmpty
+        }
+        func overview(_ project: String) async throws {
+            model.pendingWindowCommand = WorkPane.closeCommand
+            try await settle(0.15)
+            model.pendingWindowCommand = "tab:" + ProjectDetailView.Tab.overview.rawValue
+            try await wait("real cards for " + project) {
+                try scoped(project) && ChatRegistry.shared.viewState(for: project).tab == .overview
+                    && combinedOverviewCards(window, project: project)
+            }
+        }
+        func shot(_ name: String) throws {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                throw setupCaptureFailure("combined overall bound")
+            }
+            let before = outcomes.count
+            capture(name, window: window)
+            guard outcomes.count == before + 1, let result = outcomes.last, result.name == name,
+                  result.source != "none", result.fraction >= WindowSelfCapture.completenessFloor else {
+                throw setupCaptureFailure("combined incomplete image: " + name)
+            }
+        }
+        // Close only the observed saved-view fixture's own secondary pane.
+        if try !combinedProjectNodes(window, "Data Pipeline", secondary: true).isEmpty {
+            model.pendingWindowCommand = "toggleSecondPane"
+            try await wait("second pane closed") {
+                try combinedProjectNodes(window, "Data Pipeline", secondary: true).isEmpty
+            }
+        }
+        model.projects = projects
+        model.commandemPath = cli
+        for (index, project) in projects.sorted(by: { $0.name == "Commandem" && $1.name != "Commandem" }).enumerated() {
+            let name = project.name, prefix = "live-combined-real-\(index)"
+            model.navigate(to: name, reason: "private combined capture")
+            try await wait("exact project") { try scoped(name) }
+            try await overview(name)
+            try shot(prefix + "-overview")
+            record(name, "cards-tokens-agents", "OBSERVED", "Actual mounted cards; token Loading rejected")
+            record(name, "initial-loading", "UNVERIFIED", "No artificial delay or fixture reply injected")
+            for (route, id) in [("diff", "tile.uncommitted"), ("missions", "missions"),
+                                 ("news", "news"), ("chat", "chat"), ("usage", "tile.tokens")] {
+                try await overview(name)
+                let matches = try combinedProjectNodes(window, name).filter {
+                    combinedID($0) == "combined.overview." + id && setupRole($0) == .button
+                }
+                let candidates = route == "chat" ? matches.filter { combinedVisible($0, window) } : matches
+                guard (route == "chat" ? !candidates.isEmpty : candidates.count == 1),
+                      let button = candidates.first else {
+                    record(name, route, matches.isEmpty ? "UNAVAILABLE" : "UNVERIFIED",
+                        route == "chat" ? "No visible scoped Chat action" : "Actual control missing or ambiguous"); continue
+                }
+                guard combinedVisible(button, window) else {
+                    record(name, route, "UNVERIFIED", "Actual control lies outside visible viewport"); continue
+                }
+                try pressSetupButton(button, in: window)
+                if route == "usage" {
+                    try await wait("Usage pane terminal presentation") {
+                        let nodes = try combinedNodes(window)
+                        return try scoped(name) && LiveSnapshotPaneChecks.paneIsUp(window)
+                            && !combinedLoading(nodes, window)
+                            && nodes.contains { setupTexts($0).contains("Usage") }
+                    }
+                    try await settle(0.5)
+                    try shot(prefix + "-usage")
+                    record(name, route, "PANE_OBSERVED", "Actual Tokens button pressed")
+                    record(name, "usage-real-data-scope", "UNVERIFIED", "Provider/account/source/loaded data needs independent source join")
+                } else {
+                    try await wait("destination " + route) {
+                        guard try scoped(name) else { return false }
+                        let tab = ChatRegistry.shared.viewState(for: name).tab
+                        if route == "diff" { return tab == .diff }
+                        if route == "chat" { return tab == .chat }
+                        let raw = UserDefaults.standard.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
+                        return tab == .roadmap && RoadmapTabPrefs.rawSubTab(for: name, mapRaw: raw) == route
+                    }
+                    try await settle(0.4)
+                    try shot(prefix + "-" + route)
+                    record(name, route, "ROUTE_OBSERVED", route == "chat"
+                        ? "First visible project-scoped Chat action; exact lane NOT proved"
+                        : "Actual control and exact project/tab; document data separately reviewed")
+                }
+            }
+            try await overview(name)
+            // Arrange the existing secondary Overview state, then exercise the
+            // normal pane toggle. This is not a claim of a tab-button click.
+            ChatRegistry.shared.viewState(for: name, secondary: true).tab = .overview
+            if try combinedProjectNodes(window, name, secondary: true).isEmpty {
+                model.pendingWindowCommand = "toggleSecondPane"
+            }
+            var stableSince: TimeInterval? = nil
+            try await wait("second pane mounted and settled") {
+                let own = try combinedProjectNodes(window, name, secondary: true)
+                var ready = own.count > 1 && !combinedLoading(own, window)
+                if ChatRegistry.shared.viewState(for: name, secondary: true).tab == .overview {
+                    ready = try ready && combinedOverviewCards(window, project: name, secondary: true)
+                }
+                if !ready { stableSince = nil; return false }
+                let now = ProcessInfo.processInfo.systemUptime
+                if stableSince == nil { stableSince = now }
+                return now - (stableSince ?? now) >= 0.5
+            }
+            try shot(prefix + "-second-pane")
+            record(name, "second-pane", "PANE_OBSERVED", "Own secondary Overview root/cards; no Loading sampled for 0.5s; tab state arranged before native toggle")
+            model.pendingWindowCommand = "toggleSecondPane"
+            try await wait("second pane closed") { try combinedProjectNodes(window, name, secondary: true).isEmpty }
+            try await overview(name)
+        }
+        let output = root.appendingPathComponent("captures/combined-real-matrix.json")
+        let result: [String: Any] = ["schema": 1, "rows": rows,
+            "input_sha256_required_in_outer_receipt": true, "all_requirements_passed": false]
+        let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: output, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: output.path)
+    }
+
     /// Executes only in the normal assembled saved-views window; its existing
     /// service-suppression branch remains in force throughout this fixture.
     @MainActor
@@ -417,6 +644,8 @@ enum LiveSnapshot {
               let home = env["HOME"], home == env["CFFIXED_USER_HOME"], home == NSHomeDirectory(),
               let bundleID = Bundle.main.bundleIdentifier,
               bundleID.hasPrefix("org.commandem.fixture.chat-tabs."),
+              (env["COMMANDEM_COMBINED_REAL_OVERVIEW_CAPTURE"] == nil
+                || (env["COMMANDEM_COMBINED_REAL_OVERVIEW_CAPTURE"] == "1" && mode == .normal)),
               env["COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE"] == nil,
               env["POLARIS_LIVE_SNAPSHOT_ALLOW_INCOMPLETE"] == nil else { throw Failure.admission }
         let homeURL = URL(fileURLWithPath: home, isDirectory: true)
@@ -484,9 +713,7 @@ enum LiveSnapshot {
             guard model.commandemPath == cli,
                   model.projects.first?.workingDir == workspace,
                   window.contentView === content else { return false }
-            let documents = descendants(ProjectDashboardDocument.TextView.self, in: content)
-            return documents.contains { $0.window === window && !$0.isHidden
-                && $0.bounds.width > 0 && $0.bounds.height > 0 && !$0.string.isEmpty }
+            return (try? combinedOverviewCards(window)) == true
         }
         capture("live-chat-tab-redesign-project-overview-" + mode.rawValue, window: window)
         model.pendingWindowCommand = "tab:" + ProjectDetailView.Tab.chat.rawValue
@@ -497,7 +724,10 @@ enum LiveSnapshot {
               captured.allSatisfy({ $0.fraction >= WindowSelfCapture.completenessFloor && $0.source != "none" }) else {
             throw Failure.capture
         }
-        log("chat-tab-redesign: fixed private mode=\(mode.rawValue) duplicateAgent=true projectDocument=true captures=2 providerStartPolicy=SOAK-suppressed")
+        log("chat-tab-redesign: fixed private mode=\(mode.rawValue) duplicateAgent=true projectCards=true captures=2 providerStartPolicy=SOAK-suppressed")
+        if env["COMMANDEM_COMBINED_REAL_OVERVIEW_CAPTURE"] == "1" {
+            try await captureCombinedRealOverview(model: model, root: root, window: window, cli: cli)
+        }
     }
 #endif
 
