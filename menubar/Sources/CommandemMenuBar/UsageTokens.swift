@@ -40,31 +40,50 @@ extension KeyedDecodingContainer {
     }
 }
 
+/// Missing, negative or malformed numeric evidence is unknown. Keeping this
+/// separate from tolerant text/bools prevents format drift inventing a zero.
+@propertyWrapper
+struct UsageNumber<T: Decodable & Numeric & Comparable>: Decodable, Equatable {
+    var wrappedValue: T?
+    init(wrappedValue: T?) {
+        self.wrappedValue = wrappedValue.flatMap { $0 >= .zero ? $0 : nil }
+    }
+    init(from decoder: Decoder) throws {
+        let value = try? decoder.singleValueContainer().decode(T.self)
+        self.init(wrappedValue: value)
+    }
+}
+extension KeyedDecodingContainer {
+    func decode<T>(_ type: UsageNumber<T>.Type, forKey key: Key) throws -> UsageNumber<T> {
+        try decodeIfPresent(type, forKey: key) ?? UsageNumber(wrappedValue: nil)
+    }
+}
+
 // MARK: - Wire models
 
 enum UsageTokens {
     struct AgentDay: Decodable, Equatable {
         @UsageTol var provider: String
-        @UsageTol var tokens: Int64
-        @UsageTol var cacheRead: Int64
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var cacheRead: Int64?
         enum CodingKeys: String, CodingKey { case provider, tokens, cacheRead = "cache_read_tokens" }
     }
 
     struct Day: Decodable, Equatable {
         @UsageTol var day: String
-        @UsageTol var tokens: Int64
-        @UsageTol var cacheRead: Int64
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var cacheRead: Int64?
         var byAgent: [AgentDay]?
         enum CodingKeys: String, CodingKey { case day, tokens, cacheRead = "cache_read_tokens", byAgent = "by_agent" }
     }
 
     struct ProjectRow: Decodable, Equatable {
         @UsageTol var project: String
-        @UsageTol var tokens: Int64
-        @UsageTol var cacheReadShare: Double
-        @UsageTol var claudeCost: Double
-        @UsageTol var events: Int
-        @UsageTol var transcripts: Int
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var cacheReadShare: Double?
+        @UsageNumber var claudeCost: Double?
+        @UsageNumber var events: Int?
+        @UsageNumber var transcripts: Int?
         var lastActivity: String?
         enum CodingKeys: String, CodingKey {
             case project, tokens, events, transcripts
@@ -75,10 +94,10 @@ enum UsageTokens {
     struct ModelRow: Decodable, Equatable {
         @UsageTol var provider: String
         @UsageTol var model: String
-        @UsageTol var tokens: Int64
-        @UsageTol var cacheReadShare: Double
-        @UsageTol var events: Int
-        var estCost: Double?
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var cacheReadShare: Double?
+        @UsageNumber var events: Int?
+        @UsageNumber var estCost: Double?
         var lastActivity: String?
         enum CodingKeys: String, CodingKey {
             case provider, model, tokens, events
@@ -89,11 +108,11 @@ enum UsageTokens {
     struct AccountRow: Decodable, Equatable {
         @UsageTol var provider: String
         @UsageTol var profile: String
-        @UsageTol var tokens: Int64
-        @UsageTol var cacheReadShare: Double
-        @UsageTol var events: Int
-        @UsageTol var transcripts: Int
-        var estCost: Double?
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var cacheReadShare: Double?
+        @UsageNumber var events: Int?
+        @UsageNumber var transcripts: Int?
+        @UsageNumber var estCost: Double?
         var lastActivity: String?
         enum CodingKeys: String, CodingKey {
             case provider, profile, tokens, events, transcripts
@@ -115,9 +134,9 @@ enum UsageTokens {
     }
 
     struct Total: Decodable, Equatable {
-        @UsageTol var tokens: Int64
-        @UsageTol var cacheReadShare: Double
-        @UsageTol var transcripts: Int
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var cacheReadShare: Double?
+        @UsageNumber var transcripts: Int?
         enum CodingKeys: String, CodingKey { case tokens, transcripts, cacheReadShare = "cache_read_share" }
     }
 
@@ -133,12 +152,12 @@ enum UsageTokens {
     }
 
     struct Unattributed: Decodable, Equatable {
-        @UsageTol var tokens: Int64
+        @UsageNumber var tokens: Int64?
     }
 
     struct Archive: Decodable, Equatable {
         var total: Total?
-        var estCostUSD: Double?
+        @UsageNumber var estCostUSD: Double?
         var daily: [Day]?
         @UsageTol var dailyTZ: String
         var byProject: [ProjectRow]?
@@ -164,10 +183,10 @@ enum UsageTokens {
         @UsageTol var model: String
         @UsageTol var account: String
         @UsageTol var missionRef: String
-        var tokens: Int64?
-        var costUSD: Double?
-        var turns: Int?
-        var durationS: Int?
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var costUSD: Double?
+        @UsageNumber var turns: Int?
+        @UsageNumber var durationS: Int?
         var finishedAt: String?
         enum CodingKeys: String, CodingKey {
             case project, task, agent, model, account, tokens, turns
@@ -180,13 +199,13 @@ enum UsageTokens {
         @UsageTol var missionRef: String
         @UsageTol var title: String
         @UsageTol var project: String
-        @UsageTol var runs: Int
-        var tokens: Int64?
+        @UsageNumber var runs: Int?
+        @UsageNumber var tokens: Int64?
         @UsageTol var runsWithoutTokens: Int
-        var costUSD: Double?
+        @UsageNumber var costUSD: Double?
         @UsageTol var runsWithoutCost: Int
-        var turns: Int?
-        var durationS: Int?
+        @UsageNumber var turns: Int?
+        @UsageNumber var durationS: Int?
         @UsageTol var latestTask: String
         enum CodingKeys: String, CodingKey {
             case title, project, runs, tokens, turns
@@ -198,11 +217,11 @@ enum UsageTokens {
 
     struct ReceiptProject: Decodable, Equatable {
         @UsageTol var project: String
-        @UsageTol var runs: Int
-        var tokens: Int64?
-        var costUSD: Double?
-        var turns: Int?
-        var durationS: Int?
+        @UsageNumber var runs: Int?
+        @UsageNumber var tokens: Int64?
+        @UsageNumber var costUSD: Double?
+        @UsageNumber var turns: Int?
+        @UsageNumber var durationS: Int?
         enum CodingKeys: String, CodingKey {
             case project, runs, tokens, turns
             case costUSD = "cost_usd", durationS = "duration_s"
@@ -212,7 +231,7 @@ enum UsageTokens {
     struct Receipts: Decodable, Equatable {
         @UsageTol var evidence: String
         @UsageTol var truncated: Bool
-        @UsageTol var inWindow: Int
+        @UsageNumber var inWindow: Int?
         @UsageTol var runsListed: Int
         var byMission: [ReceiptMission]?
         var byProject: [ReceiptProject]?
@@ -418,6 +437,15 @@ struct UsageChartDay: Equatable, Identifiable {
 }
 
 enum UsageChart {
+    static func numericIssue(_ daily: [UsageTokens.Day]?) -> String? {
+        guard let daily else { return "Daily usage is unknown; dated records were not reported." }
+        if daily.contains(where: { $0.tokens == nil || $0.cacheRead == nil ||
+            ($0.byAgent ?? []).contains(where: { $0.tokens == nil || $0.cacheRead == nil }) }) {
+            return "Daily usage is unknown; some numeric fields could not be read."
+        }
+        return nil
+    }
+
     /// Agents in their fixed stacking order (also their fixed colour slots).
     /// An agent outside this list is appended in name order and drawn grey, so
     /// a future provider never silently takes another agent's colour.
@@ -456,6 +484,7 @@ enum UsageChart {
     /// a few points wide.
     static func days(_ daily: [UsageTokens.Day], period: UsageTokens.Period, tz: String,
                      now: Date = Date(), maxBars: Int = 62) -> [UsageChartDay] {
+        guard numericIssue(daily) == nil else { return [] }
         let cal = calendar(tz.isEmpty || tz == "Local" ? TimeZone.current.identifier : tz)
         let today = cal.startOfDay(for: now)
         let byKey = Dictionary(daily.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
@@ -475,7 +504,7 @@ enum UsageChart {
             let k = key(d, cal)
             let row = byKey[k]
             var per: [String: Int64] = [:]
-            for a in row?.byAgent ?? [] { per[a.provider, default: 0] += a.tokens }
+            for a in row?.byAgent ?? [] { per[a.provider, default: 0] += a.tokens ?? 0 }
             out.append(UsageChartDay(key: k, label: fmt.string(from: d), perAgent: per, cacheRead: row?.cacheRead ?? 0))
             guard let next = cal.date(byAdding: .day, value: 1, to: d) else { break }
             d = next
@@ -523,12 +552,12 @@ enum UsageTiles {
     static func make(_ report: UsageTokens.Report) -> [UsageTile] {
         let a = report.allAgents
         let total = a?.total
-        let tokens = total.map { UsageFormat.tokens($0.tokens) } ?? "unknown"
-        let cache = total.map { $0.tokens > 0 ? UsageFormat.percent($0.cacheReadShare) : "unknown" } ?? "unknown"
+        let tokens = UsageFormat.tokensOrUnknown(total?.tokens)
+        let cache = (total?.tokens ?? 0) > 0 ? total?.cacheReadShare.map(UsageFormat.percent) ?? "unknown" : "unknown"
         var runsValue = "unknown", runsNote = "Runs Commandem dispatched; chats you started yourself are not counted."
         if let r = report.receipts {
-            if r.evidence == "reported" { runsValue = "\(r.inWindow)" }
-            else if r.evidence == "partial", r.inWindow > 0 { runsValue = "at least \(r.inWindow)" }
+            if r.evidence == "reported", let n = r.inWindow { runsValue = "\(n)" }
+            else if r.evidence == "partial", let n = r.inWindow, n > 0 { runsValue = "at least \(n)" }
             if r.evidence != "reported" { runsNote += " Receipt data is incomplete; this is not a complete run count." }
             if r.truncated { runsNote += " The receipt log is full, so older runs may be missing." }
         }
@@ -598,32 +627,32 @@ enum UsageTable {
         case .project:
             let runsByProject = Dictionary((report.receipts?.byProject ?? []).map { ($0.project, $0) }, uniquingKeysWith: { first, _ in first })
             return (a?.byProject ?? []).map { p in
-                var detail = "\(p.events.formatted()) events"
-                if let r = runsByProject[p.project] { detail += " · \(r.runs) run\(r.runs == 1 ? "" : "s")" }
+                var detail = p.events.map { "\($0.formatted()) events" } ?? "Events unknown"
+                if let r = runsByProject[p.project] { detail += r.runs.map { " · \($0) run\($0 == 1 ? "" : "s")" } ?? " · Run count unknown" }
                 return UsageRow(id: "p|" + p.project, name: p.project, subtitle: "", tokens: p.tokens,
-                                cacheShare: p.tokens > 0 ? p.cacheReadShare : nil,
-                                cost: p.claudeCost > 0 ? p.claudeCost : nil, detail: detail,
+                                cacheShare: (p.tokens ?? 0) > 0 ? p.cacheReadShare : nil,
+                                cost: (p.claudeCost ?? 0) > 0 ? p.claudeCost : nil, detail: detail,
                                 destination: openURL(project: p.project))
             }
         case .model:
             return (a?.byModel ?? []).map { m in
                 UsageRow(id: "m|\(m.provider)|\(m.model)", name: UsageFormat.model(m.model),
                          subtitle: UsageFormat.agent(m.provider), tokens: m.tokens,
-                         cacheShare: m.tokens > 0 ? m.cacheReadShare : nil, cost: m.estCost,
-                         detail: "\(m.events.formatted()) events", destination: nil)
+                         cacheShare: (m.tokens ?? 0) > 0 ? m.cacheReadShare : nil, cost: m.estCost,
+                         detail: m.events.map { "\($0.formatted()) events" } ?? "Events unknown", destination: nil)
             }
         case .account:
             return (a?.byAccount ?? []).map { c in
                 UsageRow(id: "a|\(c.provider)|\(c.profile)",
                          name: c.profile.isEmpty ? "default" : c.profile,
                          subtitle: UsageFormat.agent(c.provider), tokens: c.tokens,
-                         cacheShare: c.tokens > 0 ? c.cacheReadShare : nil, cost: c.estCost,
-                         detail: "\(c.transcripts.formatted()) transcripts", destination: nil)
+                         cacheShare: (c.tokens ?? 0) > 0 ? c.cacheReadShare : nil, cost: c.estCost,
+                         detail: c.transcripts.map { "\($0.formatted()) transcripts" } ?? "Transcripts unknown", destination: nil)
             }
         case .mission:
             return (report.receipts?.byMission ?? []).map { m in
                 let tied = !m.missionRef.isEmpty
-                var bits = ["\(m.runs) run\(m.runs == 1 ? "" : "s")"]
+                var bits = [m.runs.map { "\($0) run\($0 == 1 ? "" : "s")" } ?? "Run count unknown"]
                 if let t = m.turns { bits.append("\(t) turns") }
                 if let d = m.durationS { bits.append(UsageFormat.duration(d)) }
                 if m.runsWithoutTokens > 0 { bits.append("\(m.runsWithoutTokens) reported no tokens") }
@@ -728,8 +757,8 @@ enum UsageNotices {
             out.append("Receipt data is incomplete; the run count may be unknown or a lower bound.")
             out += (r.notes ?? []).prefix(4).map { "Receipts: " + boundedNote($0) }
         }
-        if let u = report.allAgents?.unattributed, u.tokens > 0 {
-            out.append("\(UsageFormat.tokens(u.tokens)) more tokens ran outside every registered project. They are not in these totals or in any project row.")
+        if let n = report.allAgents?.unattributed?.tokens, n > 0 {
+            out.append("\(UsageFormat.tokens(n)) more tokens ran outside every registered project. They are not in these totals or in any project row.")
         }
         return out
     }

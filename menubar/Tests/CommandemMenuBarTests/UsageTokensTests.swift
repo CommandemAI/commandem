@@ -23,9 +23,9 @@ final class UsageTokensTests: XCTestCase {
 
     func testDriftedFieldsDegradeInsteadOfBlanking() {
         // A string where a number belongs, and a missing array: one number
-        // shows 0/empty, the report still decodes.
+        // shows unknown/empty, the report still decodes.
         let r = UsageTokens.decode(#"{"all_agents":{"total":{"tokens":"many","transcripts":3},"by_project":[{"project":"P","tokens":5}]}}"#)
-        XCTAssertEqual(r?.allAgents?.total?.tokens, 0)
+        XCTAssertNil(r?.allAgents?.total?.tokens)
         XCTAssertEqual(r?.allAgents?.total?.transcripts, 3)
         XCTAssertEqual(r?.allAgents?.byProject?.first?.tokens, 5)
         XCTAssertNil(r?.allAgents?.daily)
