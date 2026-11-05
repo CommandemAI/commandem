@@ -1657,7 +1657,7 @@ enum LiveSnapshot {
                     ProjectSectionNav.navigate(to: .roadmap(.campaigns), project: chatty)
                 await settle(1.5)
                 capture("live-15e2-bar7-plan-campaigns-via-strip")
-                pressProjectButton("Monitor")       // default: Control
+                pressProjectButton(ProductWorkspace.monitor.title)       // default: Control
                 await settle(1.5)
                 capture("live-15f-bar7-4-monitor-control")
                 ChatRegistry.shared.viewState(for: chatty).tab =
@@ -1665,7 +1665,7 @@ enum LiveSnapshot {
                 await settle(1.2)
                 pressProjectButton("Overview")
                 await settle(1.2)
-                pressProjectButton("Monitor")       // remembered: Log
+                pressProjectButton(ProductWorkspace.monitor.title)       // remembered: Log
                 await settle(1.5)
                 capture("live-15f2-bar7-monitor-reopens-log")
                 pressProjectButton("Review")        // default: News (same Roadmap tab as Plan)
@@ -1688,11 +1688,11 @@ enum LiveSnapshot {
                 // REVIEW FOLLOW-UP: the cycle route. Control remembered, cycle to Log
                 // (cycleTab only sets the tab), click the LIT Monitor button: the pane
                 // must not change.
-                pressProjectButton("Monitor")
+                pressProjectButton(ProductWorkspace.monitor.title)
                 await settle(0.8)
                 ChatRegistry.shared.viewState(for: chatty).tab = .log
                 await settle(0.6)
-                pressProjectButton("Monitor")
+                pressProjectButton(ProductWorkspace.monitor.title)
                 await settle(0.6)
                 let afterLitClick = ChatRegistry.shared.viewState(for: chatty).tab
                 log("lit-button-click: tab after clicking lit Monitor on Log = \(afterLitClick.rawValue) "
