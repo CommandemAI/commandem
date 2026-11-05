@@ -38,11 +38,11 @@ struct ProjectOverviewContent: View, Equatable {
             needsYou
             if wide && agentsHaveRows {
                 HStack(alignment: .top, spacing: Space.md) {
-                    agents.frame(maxWidth: .infinity, alignment: .topLeading)
+                    agents.accessibilityIdentifier("combined.overview.agents").frame(maxWidth: .infinity, alignment: .topLeading)
                     missions.frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             } else {
-                agents
+                agents.accessibilityIdentifier("combined.overview.agents")
                 missions
             }
             activity
@@ -156,6 +156,7 @@ struct ProjectOverviewContent: View, Equatable {
         case .ok(let list):
             HomeCard("Missions", systemImage: "flag", count: list.rows.count, accessory: {
                 Button("Open Missions") { open(.missions) }.buttonStyle(.link).font(HomeType.secondary)
+                    .accessibilityIdentifier("combined.overview.missions")
             }, content: {
                 VStack(alignment: .leading, spacing: Space.md) {
                     ForEach(list.rows) { r in OverviewMissionRowView(row: r, open: open) }
@@ -232,6 +233,7 @@ struct ProjectOverviewContent: View, Equatable {
                             .foregroundStyle(n == 0 ? HomeType.secondaryColor : .primary)
                     }
                     Button("Open News") { open(.news) }.buttonStyle(.link).font(HomeType.secondary)
+                        .accessibilityIdentifier("combined.overview.news")
                 }
             }, content: {
                 OverviewChangesList(changes: c, open: open)
@@ -293,6 +295,7 @@ private struct OverviewTileView: View {
                 .accessibilityLabel("\(tile.label): \(tile.value). \(tile.detail?.replacingOccurrences(of: "\n", with: ". ") ?? "")")
                 .accessibilityHint("Opens \(tile.destinationLabel ?? "details")")
                 .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("combined.overview.tile." + tile.id)
         } else {
             card
                 .help(tile.help ?? "")
@@ -377,6 +380,7 @@ private struct OverviewAgentRowView: View {
                 if let r = row.result { OverviewOutcomeChip(outcome: r.outcome, text: r.text, note: r.note) }
                 if let d = row.destination, let l = row.destinationLabel {
                     Button(l) { open(d) }.controlSize(.small)
+                        .accessibilityIdentifier(d == .chat ? "combined.overview.chat" : "combined.overview.other")
                 }
             }
             if let n = row.stateNote {
