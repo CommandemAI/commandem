@@ -91,13 +91,13 @@ final class WorkPaneRoutingTests: XCTestCase {
     // MARK: Helper v2: stable chrome, hand-offs, Esc order, unsaved-work guard
 
     func testHandoffStepsCloseThePaneBeforeAnySheet() {
-        XCTAssertEqual(WorkPaneHandoff.sheet(.agents).steps, [.closePane, .openSheet(.agents)])
+        XCTAssertEqual(WorkPaneHandoff.pane(.agents).steps, [.openPane(.agents)], "Agents is a pane now, not a sheet")
         XCTAssertEqual(WorkPaneHandoff.sheet(.replay(runID: "r1")).steps, [.closePane, .openSheet(.replay(runID: "r1"))])
         XCTAssertEqual(WorkPaneHandoff.sheet(.receipts(filter: "r2")).steps, [.closePane, .openSheet(.receipts(filter: "r2"))])
         XCTAssertEqual(WorkPaneHandoff.sheet(.profiles).steps, [.closePane, .openSheet(.profiles)])
         XCTAssertEqual(WorkPaneHandoff.approvals.steps, [.openNeedsYouApprovals])
         XCTAssertEqual(WorkPaneHandoff.pane(._placeholderNeverPresented).steps, [.openPane(._placeholderNeverPresented)])
-        for sheet: WorkPaneSheet in [.agents, .replay(runID: "x"), .receipts(filter: "x"), .profiles] {
+        for sheet: WorkPaneSheet in [.replay(runID: "x"), .receipts(filter: "x"), .profiles] {
             XCTAssertEqual(WorkPaneHandoff.sheet(sheet).steps.first, .closePane, "\(sheet)")
         }
     }
@@ -107,8 +107,8 @@ final class WorkPaneRoutingTests: XCTestCase {
         let host = WorkPaneHost()
         var seen: [WorkPaneHandoff] = []
         host.handoff = { seen.append($0) }
-        host.handoff(.sheet(.agents)); host.handoff(.approvals)
-        XCTAssertEqual(seen, [.sheet(.agents), .approvals])
+        host.handoff(.pane(.agents)); host.handoff(.approvals)
+        XCTAssertEqual(seen, [.pane(.agents), .approvals])
     }
 
     /// Esc, one step per press: a sheet owns it; then the view's consumer; then
@@ -223,5 +223,80 @@ final class WorkPaneRoutingTests: XCTestCase {
         }
         XCTAssertFalse(try source("MonitorDialog.swift").contains("@AppStorage(\""), "no defaults subscription in the main window")
         XCTAssertTrue(try source("ProviderAccountView.swift").contains("UsageView(model: model"), "Settings keeps its sheet")
+    }
+
+    // MARK: Agents, Reviews, Automations, Experiments, Runner
+
+    private let group: [WorkPane] = [.agents, .reviews, .automations, .experiments, .runner]
+
+    func testGroupKeepsTheSavedShortcutCommands() {
+        XCTAssertEqual(WorkPane.agents.command, "agents")
+        XCTAssertEqual(WorkPane.reviews.command, "reviews")
+        XCTAssertEqual(WorkPane.automations.command, "automations")
+        XCTAssertEqual(WorkPane.experiments.command, "experiments")
+        XCTAssertEqual(WorkPane.runner.command, "runner")
+        for pane in group { XCTAssertEqual(WorkPane.forCommand(pane.command), pane) }
+    }
+
+    /// The five sheets and their @State are gone; every entry point reaches the one opener.
+    func testGroupEntryPointsRouteThroughOpenWorkPane() throws {
+        let w = try source("CommandemWindow.swift")
+        for flag in ["showAgents", "showRunner", "showExperiments", "showAutomations", "showReviews"] {
+            XCTAssertFalse(w.contains(flag), "leftover sheet flag \(flag)")
+        }
+        for v in ["AgentsView(model: model", "RunnerPanelView(model: model", "AutomationsView(model: model",
+                  "ExperimentsView(model: model", "ReviewsDialog(model: model"] {
+            XCTAssertEqual(w.components(separatedBy: v).count - 1, 1, "\(v) mounted exactly once")
+        }
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Agent runs") { openWorkPane(.agents) }"#), "palette agents")
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Runner control") { openWorkPane(.runner) }"#), "palette runner")
+        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) }"), "palette automations")
+        XCTAssertTrue(w.contains("PaletteCommand(title: ProductWorkspace.experiments.title) { openWorkPane(.experiments) }"), "palette experiments")
+        XCTAssertTrue(w.contains("Button { openWorkPane(.agents) } label: { Label(\"Agents\""), "toolbar agents")
+        XCTAssertTrue(w.contains("Button { openWorkPane(.runner) } label"), "toolbar runner")
+        XCTAssertTrue(w.contains("Button { openWorkPane(.automations) } label"), "toolbar automations")
+        XCTAssertTrue(w.contains("SidebarAgentRunsPanel(model: model) { openWorkPane(.agents) }"), "sidebar panel")
+        XCTAssertTrue(w.contains("case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))"))
+        XCTAssertTrue(w.contains("case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))"))
+        XCTAssertTrue(w.contains("case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))"))
+        XCTAssertTrue(w.contains("case .experiments: return AnyView(ExperimentsView(model: model, paneHost: workPaneHost))"))
+        // Panes use the stable host reference, never a per-evaluation closure.
+        XCTAssertFalse(w.contains("onClose: { closeWorkPane() })\n            case"), "no closure handed to a pane view")
+    }
+
+    /// Opening Reviews focused on a PR (Needs You rows, `reviewsFocus:` from the
+    /// next-item walker) goes through one function that sets the focus; the
+    /// plain "reviews" command clears any earlier focus.
+    func testReviewsStillOpensFocusedOnAPR() throws {
+        let w = try source("CommandemWindow.swift")
+        XCTAssertTrue(w.contains(#"openReviews(focus: "\(project)#\(number)")"#), "Needs You row")
+        XCTAssertTrue(w.contains(#"openReviews(focus: String(c.dropFirst("reviewsFocus:".count)))"#), "reviewsFocus: command")
+        XCTAssertTrue(w.contains(#"case "reviews": openReviews(focus: nil)"#), "plain reviews clears focus")
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Peer review workspace") {"#))
+        let r = try XCTUnwrap(w.range(of: "private func openReviews(focus: String?)"))
+        let body = String(w[r.lowerBound...].prefix(160))
+        XCTAssertTrue(body.contains("initialReviewID = focus") && body.contains("openWorkPane(.reviews)"))
+        XCTAssertFalse(w.contains(".id(initialReviewID"), "re-focusing must not remount the pane")
+        // The plain "reviews" arm must come BEFORE the generic forCommand arm.
+        let plain = try XCTUnwrap(w.range(of: #"case "reviews": openReviews(focus: nil)"#))
+        let generic = try XCTUnwrap(w.range(of: "case let c where WorkPane.forCommand(c) != nil:"))
+        XCTAssertTrue(plain.lowerBound < generic.lowerBound, "plain reviews arm precedes the generic pane arm")
+    }
+
+    /// In pane mode each view drops its own title and Done/Close and its fixed frame.
+    func testGroupViewsHideOwnChromeAndFixedFramesInPane() throws {
+        let files = ["AgentsDialog.swift", "ReviewsDialog.swift", "AutomationsView.swift",
+                     "ExperimentsView.swift", "RunnerDialog.swift"]
+        for f in files {
+            let t = try source(f)
+            XCTAssertTrue(t.contains("var paneHost: WorkPaneHost? = nil"), f)
+            XCTAssertTrue(t.contains("private var inPane: Bool { paneHost != nil }"), f)
+            XCTAssertFalse(t.contains("onClose"), "\(f) must not take a closure")
+            XCTAssertTrue(t.contains("minWidth: inPane ? nil"), "\(f) fixed width only outside a pane")
+            XCTAssertTrue(t.contains("maxWidth: inPane ? .infinity"), f)
+            XCTAssertTrue(t.contains("if !inPane"), "\(f) own title/button hidden in pane")
+        }
+        let a = try source("AutomationsView.swift")
+        XCTAssertTrue(a.contains(".paneHorizontallyScrollable(minWidth: 520, enabled: inPane, showsIndicators: false)"))
     }
 }
