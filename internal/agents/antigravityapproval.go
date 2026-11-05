@@ -274,7 +274,17 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	// A shared permission never lifts the floor. Check before any grant lookup.
-	if _, isFloor := MatchFloorTool(p.ToolName, cmd); isFloor {
+	shell := antigravityShellAnalysis{}
+	if p.ToolName == "Bash" {
+		shell = antigravityAnalyzeShell(cmd)
+	}
+	_, isFloor := MatchFloorTool(p.ToolName, cmd)
+	for _, words := range shell.Commands {
+		if _, matched := MatchFloorTool("Bash", strings.Join(words, " ")); matched {
+			isFloor = true
+		}
+	}
+	if isFloor {
 		// No override-arming mechanism is wired for Antigravity approvals in
 		// this design: the hard guardrail floor is NEVER lifted here, unlike
 		// claude's chat (--allow-override) which has an explicit, logged,
@@ -295,7 +305,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// reuses or creates a shared grant either: there is no stable resource to
 	// scope one to, so each call is its own decision.
 	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
-	oneCallOnly := uncertainEdit || other
+	oneCallOnly := uncertainEdit || other || shell.Uncertain
 	var actions []policy.GrantAction
 	if !oneCallOnly {
 		actions = sharedActions(g.workingDir, p)
@@ -316,7 +326,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	switch {
-	case g.mode == "bypassPermissions":
+	case g.mode == "bypassPermissions" && !shell.Uncertain:
 		// Preserves the pre-existing "Full access: every tool is
 		// auto-approved" promise -- minus the hard floor, which this gate
 		// never lifts (handled above). A strict safety IMPROVEMENT over the
@@ -334,6 +344,9 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
+	if shell.Uncertain {
+		preview = "Shell execution cannot be classified by the name guard; review this call once. " + preview
+	}
 	if other {
 		preview = antigravityOtherToolPreview(p)
 	}
