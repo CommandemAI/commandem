@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -196,6 +198,36 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 		}
 		st := agents.ProcLstartCtx(liveCtx, r.PID)
 		return st != "" && st == r.ProcStarted
+	}
+	// Trust an app lifecycle observation only when the recorded live owner and
+	// proxy generations match, and the OS still reports that parent-child
+	// relationship. A different viewing app must not rebind another app's lane.
+	// No transcript or hot chat state is read; this adds no delivery authority.
+	births := map[int]string{}
+	birth := func(pid int) string {
+		if value, ok := births[pid]; ok {
+			return value
+		}
+		value := agents.ProcLstartCtx(liveCtx, pid)
+		births[pid] = value
+		return value
+	}
+	in.LaneOwned = func(l chatlanes.Entry) bool {
+		if liveCtx.Err() != nil || l.OwnerPID == nil || *l.OwnerPID <= 0 ||
+			l.OwnerLstart == nil || *l.OwnerLstart == "" || l.PID == nil || *l.PID <= 0 ||
+			l.Lstart == nil || *l.Lstart == "" {
+			return false
+		}
+		owner, pid := int(*l.OwnerPID), int(*l.PID)
+		if !agents.PIDAlive(owner) || !agents.PIDAlive(pid) {
+			return false
+		}
+		if birth(owner) != *l.OwnerLstart || birth(pid) != *l.Lstart {
+			return false
+		}
+		out, err := exec.CommandContext(liveCtx, "ps", "-p", strconv.Itoa(pid), "-o", "ppid=").Output()
+		parent, parseErr := strconv.Atoi(strings.TrimSpace(string(out)))
+		return err == nil && parseErr == nil && parent == owner && liveCtx.Err() == nil
 	}
 	data, s := readBounded(paths.Receipts)
 	in.ReceiptSource = s
