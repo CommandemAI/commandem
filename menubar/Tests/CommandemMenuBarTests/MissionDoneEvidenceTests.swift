@@ -80,4 +80,18 @@ final class MissionDoneEvidenceTests: XCTestCase {
         XCTAssertEqual(MissionDoneEvidence.guarded(args, missionID: "m-12345678"), args + ["--expect-id", "m-12345678"])
     }
 
+    func testReceiptFinishCannotOutrankAFullRunByIncomparableStartTime() throws {
+        let runs = try JSONDecoder().decode([MissionDoneEvidence.Run].self, from: Data(#"""
+        [
+            {"run_id":"new-run","mission_ref":"P@m-12345678","enqueued_at":"2026-11-02T02:00:00Z","ended_at":"2026-11-02T04:00:00Z"},
+            {"run_id":"legacy-receipt","mission_ref":"P@m-12345678","finished_at":"2026-11-02T03:00:00Z"}
+        ]
+        """#.utf8))
+        // The receipt may describe a long older run. Start order is unknown.
+        XCTAssertThrowsError(try MissionDoneEvidence.newestRun(runs, missionRef: ref))
+        var earlier = runs
+        earlier[1].finished_at = "2026-11-02T01:00:00Z"
+        XCTAssertEqual(try MissionDoneEvidence.newestRun(earlier, missionRef: ref), "new-run")
+    }
+
 }

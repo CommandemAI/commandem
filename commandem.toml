@@ -26318,6 +26318,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Commit 6a774f9cf passed its normal focused gate. The combined final development cohort now passes 100 Swift methods, including 11 Mission evidence controls, 35 Debrief, 15 PlanMutation, 34 launch, and 5 chat draft methods. Final identity guards and future-schema/unknown preview handling are covered by the built source and ordinary gate; native alert text/buttons and roadmap link tooltip are scripted checks. Physical gestures and assembled owner app remain unverified. Handbook source stamp still needs review/restamp after integration."
     at = "2026-11-05T21:12:55Z"
 
+  [[mission.comment]]
+    text = "Final review found a real chronology gap in the first committed reader: a receipt-only finish time could outrank a full run enqueue time, although the receipt might describe a longer older run. The new regression failed once before treatment (chronology-red.log). Overlapping mixed clocks and multiple summary-only records now stay unknown; a receipt that finished before the latest full run started stays orderable. Final combined cohort: 101 focused Swift methods pass (chronology-green.log). The disclosure remains overridable; no historical ordering is invented."
+    at = "2026-11-05T21:16:30Z"
+
 [[mission]]
   id = "m-52ed1459"
   title = "Name completion checks in Work in Chat drafts"
