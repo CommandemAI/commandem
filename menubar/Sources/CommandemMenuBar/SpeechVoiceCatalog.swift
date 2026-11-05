@@ -192,6 +192,7 @@ final class SpeechVoiceCatalogSession: ObservableObject {
 
     private let catalog: SpeechVoiceCatalog
     private var ticket: UUID?
+    private var stopGeneration = 0
 
     fileprivate init(catalog: SpeechVoiceCatalog) {
         self.catalog = catalog
@@ -199,6 +200,9 @@ final class SpeechVoiceCatalogSession: ObservableObject {
     }
 
     func start() {
+        // A disappear/reappear within one turn: the pending deferred stop
+        // belongs to the view instance that is coming back. Cancel it first.
+        stopGeneration += 1
         guard !isLive else { return }
         let next = UUID()
         ticket = next
@@ -216,11 +220,14 @@ final class SpeechVoiceCatalogSession: ObservableObject {
     /// `stop()` for `.onDisappear`: `isLive` is @Published, so writing it
     /// inside a layout pass can raise AppKit's "layout requested while layout
     /// in progress". Runs on the next main-queue turn, and only if this is
-    /// still the same subscription (a re-`start()` mints a new ticket).
+    /// still the same subscription: `start()` (even a no-op one on a live session)
+    /// bumps `stopGeneration` and so cancels a pending deferral.
     func stopDeferred() {
         guard let retired = ticket else { return }
+        stopGeneration += 1
+        let generation = stopGeneration
         Task { @MainActor [weak self] in
-            guard let self, self.ticket == retired else { return }
+            guard let self, self.stopGeneration == generation, self.ticket == retired else { return }
             self.stop()
         }
     }
