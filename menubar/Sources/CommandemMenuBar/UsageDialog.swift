@@ -71,9 +71,10 @@ struct UsageView: View {
     @State private var provider: String
     @State private var account: String
     @State private var accounts: [AgentAccountProfiles.Account]
-    @State private var report: CommandemUsage.Report?
-    @State private var quotaFailed = false
-    @State private var loading = true
+    @State private var quota: UsageQuotaState
+    private var report: CommandemUsage.Report? { quota.report(for: account) }
+    private var quotaFailed: Bool { quota.didFail(for: account) }
+    private var loading: Bool { quota.isLoading(for: account) }
     @State private var reload = 0
     @State private var seg = 0  // 0 = local (commandem), 1 = claude.ai live
 
@@ -96,8 +97,7 @@ struct UsageView: View {
         let selected = initialAccount.isEmpty ? "default" : initialAccount
         _account = State(initialValue: selected)
         _accounts = State(initialValue: [.init(name: selected, managed: false)])
-        _report = State(initialValue: claudePreview)
-        _loading = State(initialValue: claudePreview == nil)
+        _quota = State(initialValue: UsageQuotaState(account: selected, report: claudePreview))
     }
 
     static func normalizedProvider(_ provider: String) -> String {
@@ -149,16 +149,11 @@ struct UsageView: View {
         }
         .task(id: "\(provider)|\(account)|\(reload)") {
             guard provider == "claude", claudePreview == nil else { return }
-            if report == nil { loading = true }
-            // A Retry (reload > 0) forces past the fetch cache in case the first
-            // attempt cached a miss.
+            let ticket = quota.begin(account: account)
             let r = await CommandemUsage.fetch(commandemPath: model.commandemPath,
                                                account: account, force: reload > 0)
-            if r == nil { if !quotaFailed { quotaFailed = true } } else {
-                if quotaFailed { quotaFailed = false }
-                report = r
-            }
-            if loading { loading = false }
+            guard !Task.isCancelled else { return }
+            quota.finish(r, request: ticket)
         }
     }
 
@@ -213,7 +208,7 @@ struct UsageView: View {
         if loading {
             ProgressView().controlSize(.small)
         } else if quotaFailed && report == nil {
-            HomeFailureLine(source: "Claude quota", onRetry: { loading = true; reload += 1 })
+            HomeFailureLine(source: "Claude quota", onRetry: { quota.loading = true; reload += 1 })
         } else if let r = report {
             let now = Date()
             let windows = ClaudeQuotaPresentation.windows(usage: r, rateLimit: nil)
