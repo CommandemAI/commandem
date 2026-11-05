@@ -114,6 +114,7 @@ func ReadAgentsActivity(path, selectedAgent string) ActivityEvidence {
 	}
 	f, err := openActivityFile(path)
 	if err != nil {
+		unknown.Reason = "agents_store_open_failed"
 		if os.IsNotExist(err) {
 			unknown.Reason = "agents_store_no_record"
 			unknown.Coverage.NoRecord = true
@@ -122,7 +123,12 @@ func ReadAgentsActivity(path, selectedAgent string) ActivityEvidence {
 	}
 	defer f.Close()
 	before, err := f.Stat()
-	if err != nil || before.Size() > MaxAgentsActivityBytes {
+	if err != nil {
+		unknown.Reason = "agents_store_stat_failed"
+		return unknown
+	}
+	if before.Size() > MaxAgentsActivityBytes {
+		unknown.Reason = "agents_store_oversize"
 		return unknown
 	}
 	result := DecodeAgentsActivity(f, selectedAgent)
@@ -149,6 +155,15 @@ func activityReadStable(before, after, current os.FileInfo) bool {
 // legacy executed records conservatively reserve the selected provider.
 func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 	unknown := ActivityEvidence{Reason: "agents_store_invalid"}
+	// refuse returns Unknown with a reason naming the exact check that refused.
+	// Every early return below used to share "agents_store_invalid", which made a
+	// parseable store indistinguishable from a corrupt one (live test 2026-11-05:
+	// 84 of 705 records were per-project States with no phase and no waiting flag,
+	// which hit the last of these checks). The checks themselves are unchanged.
+	refuse := func(reason string) ActivityEvidence {
+		unknown.Reason = reason
+		return unknown
+	}
 	if !knownAgent(selectedAgent) || r == nil {
 		unknown.Reason = "activity_target_invalid"
 		return unknown
@@ -163,11 +178,11 @@ func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 		return unknown
 	}
 	if !utf8.Valid(raw) {
-		return unknown
+		return refuse("agents_store_not_utf8")
 	}
 	doc, ok := activityObject(raw)
 	if !ok {
-		return unknown
+		return refuse("agents_store_not_object")
 	}
 	if value, exists := doc["schema_version"]; exists {
 		var version int
@@ -179,13 +194,13 @@ func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 	states, hasStates := doc["agents"]
 	runs, hasRuns := doc["runs"]
 	if !hasStates && !hasRuns {
-		return unknown
+		return refuse("agents_store_no_sections")
 	}
 	var records []json.RawMessage
 	if hasStates {
 		entries, valid := activityObject(states)
 		if !valid {
-			return unknown
+			return refuse("agents_store_agents_section_invalid")
 		}
 		for _, value := range entries {
 			records = append(records, value)
@@ -194,7 +209,7 @@ func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 	if hasRuns {
 		var entries []json.RawMessage
 		if bytes.Equal(runs, []byte("null")) || json.Unmarshal(runs, &entries) != nil {
-			return unknown
+			return refuse("agents_store_runs_section_invalid")
 		}
 		records = append(records, entries...)
 	}
@@ -206,7 +221,7 @@ func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 	for _, value := range records {
 		fields, valid := activityObject(value)
 		if !valid {
-			return unknown
+			return refuse("agents_store_record_not_object")
 		}
 		var record struct {
 			Agent             string            `json:"agent"`
@@ -217,30 +232,30 @@ func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 			ChatWaitingOwners map[string]string `json:"chat_waiting_owners"`
 		}
 		if json.Unmarshal(value, &record) != nil {
-			return unknown
+			return refuse("agents_store_record_field_type")
 		}
 		// JSON null is not a trustworthy zero value for policy-bearing scalars.
 		for _, key := range []string{"agent", "phase", "waiting_input", "chat_waiting_input", "chat_waiting_agent"} {
 			if bytes.Equal(fields[key], []byte("null")) {
-				return unknown
+				return refuse("agents_store_record_null_field")
 			}
 		}
 		waiting := record.WaitingInput && selectedAgent == "claude"
 		if record.ChatWaitingInput {
 			if record.ChatWaitingAgent == "" && len(record.ChatWaitingOwners) == 0 {
-				return unknown
+				return refuse("agents_store_waiting_unattributed")
 			}
 			waiting = waiting || record.ChatWaitingAgent == selectedAgent
 		}
 		for owner, agent := range record.ChatWaitingOwners {
 			if owner == "" || agent == "" {
-				return unknown
+				return refuse("agents_store_waiting_owner_empty")
 			}
 			waiting = waiting || agent == selectedAgent
 		}
 		if owners, exists := fields["chat_waiting_owners"]; exists && !bytes.Equal(owners, []byte("null")) {
 			if _, valid := activityObject(owners); !valid {
-				return unknown
+				return refuse("agents_store_waiting_owners_invalid")
 			}
 		}
 		if waiting {
@@ -249,7 +264,7 @@ func DecodeAgentsActivity(r io.Reader, selectedAgent string) ActivityEvidence {
 		if record.Phase == "" {
 			// Waiting-only States are legitimately upserted without a task phase.
 			if !record.WaitingInput && !record.ChatWaitingInput && len(record.ChatWaitingOwners) == 0 {
-				return unknown
+				return refuse("agents_store_record_no_phase")
 			}
 			continue
 		}
