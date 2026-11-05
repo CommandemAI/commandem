@@ -289,25 +289,32 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			cfg.MaxBudgetUSD = budget
 		}
 	}
-	for {
-		// Poll before the turn comparison so a raise at the old cap can
-		// extend the run, including after a rejected verification.
-		applyCaps()
-		if out.Turns >= cfg.MaxTurns {
-			break
-		}
-		// Pre-turn stop checks (cheap; avoid spending a turn we'd discard).
+	checkStop := func() bool {
 		if err := ctx.Err(); err != nil {
 			out.Reason = "stopped"
 			if !errors.Is(err, context.Canceled) {
 				out.Reason, out.Err = "error", err
 			}
-			return out
+			return true
 		}
 		if h.ShouldStop != nil && h.ShouldStop() {
 			out.Reason = "stopped"
+			return true
+		}
+		return false
+	}
+	for {
+		// Poll before the turn comparison so a raise at the old cap can
+		// extend the run, including after a rejected verification.
+		applyCaps()
+		if checkStop() {
 			return out
 		}
+		if out.Turns >= cfg.MaxTurns {
+			break
+		}
+		// Pre-turn stop checks (cheap; avoid spending a turn we'd discard).
+
 		// An --until that is ALREADY satisfied ends before turn 1 -- don't
 		// spend a turn proving an already-true goal.
 		if h.GoalMet != nil && h.GoalMet() {
@@ -409,9 +416,7 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			out.Err = err
 			// Only an observed parent cancellation or kill signal identifies
 			// a human stop. Provider-local cancellation and deadlines are errors.
-			if errors.Is(ctx.Err(), context.Canceled) ||
-				(ctx.Err() == nil && h.ShouldStop != nil && h.ShouldStop()) {
-				out.Reason = "stopped"
+			if checkStop() {
 				return out
 			}
 			out.Reason = "error"
@@ -453,6 +458,9 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		// blocked run never touches the Verify gate -- it is not claiming
 		// done, so there is nothing to verify.
 		if ContainsBlocked(result) {
+			if checkStop() {
+				return out
+			}
 			out.Reason = "blocked"
 			out.BlockedNote = blockedNote(result)
 			if h.Log != nil {
@@ -502,6 +510,11 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		}
 		if h.GoalMet != nil && h.GoalMet() {
 			out.Reason = "until"
+			return out
+		}
+		// Completion has already returned. An observed stop at this unfinished
+		// boundary must not be hidden by the last-turn or cost cap.
+		if checkStop() {
 			return out
 		}
 		applyCaps()
