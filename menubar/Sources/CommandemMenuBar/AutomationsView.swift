@@ -286,22 +286,28 @@ struct AutomationsView: View {
             }
             Spacer()
             Text(index.arming.replacingOccurrences(of: "-", with: " ")).font(.caption).foregroundStyle(.secondary)
-        }.padding().frame(width: 250)
+        }.padding().frame(width: inPane ? 200 : 250)
     }
 
     private func inspector(_ automation: AutomationsDoc.Automation, index: AutomationsDoc.Index) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(automation.name).font(.title3.bold())
-                        Text("\(automation.kind.uppercased()) · \(automation.arming_state.replacingOccurrences(of: "-", with: " ").uppercased()) · \(shortRevision(automation.revision))")
-                            .font(.caption.monospaced()).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                // In a pane the title and the three buttons stack (the buttons keep their
+                // full labels); in a sheet they share one row as before.
+                let titleBlock = VStack(alignment: .leading, spacing: 3) {
+                    Text(automation.name).font(.title3.bold())
+                    Text("\(automation.kind.uppercased()) · \(automation.arming_state.replacingOccurrences(of: "-", with: " ").uppercased()) · \(shortRevision(automation.revision))")
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+                let actionButtons = HStack {
                     Button("Edit Contract") { NSWorkspace.shared.open(URL(fileURLWithPath: index.config_path)) }
                     Button("Preview Run") { Task { await run(automation, apply: false) } }
                     Button("Run Now…") { pendingApply = automation }
+                }.fixedSize()
+                if inPane {
+                    VStack(alignment: .leading, spacing: 8) { titleBlock; actionButtons }
+                } else {
+                    HStack { titleBlock; Spacer(); actionButtons }
                 }
                 if let actionText { Text(actionText).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
                 effectGraph(automation)

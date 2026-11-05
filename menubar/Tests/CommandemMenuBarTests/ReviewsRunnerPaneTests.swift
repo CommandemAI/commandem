@@ -53,7 +53,6 @@ final class ReviewsRunnerPaneTests: XCTestCase {
     func testCommentAndPaidResultSurviveAPaneClose() async {
         let s = ReviewsSession()
         s.setComment("needs a test", for: "api#7")
-        XCTAssertTrue(s.hasUnsavedWork)
         s.startAIReview(id: "api#7") { ["finding one", "finding two"] }
         XCTAssertTrue(s.loadingIDs.contains("api#7"), "loading is visible immediately")
         s.startAIReview(id: "api#7") { XCTFail("a second paid run must not start while one is running"); return [] }
@@ -63,7 +62,7 @@ final class ReviewsRunnerPaneTests: XCTestCase {
         XCTAssertEqual(s.results["api#7"]?.findings, ["finding one", "finding two"])
         XCTAssertTrue(s.loadingIDs.isEmpty)
         s.setComment("", for: "api#7")
-        XCTAssertFalse(s.hasUnsavedWork, "a posted/cleared comment with no running review is not unsaved work")
+        XCTAssertEqual(s.comment(for: "api#7"), "")
     }
 
     @MainActor
@@ -93,10 +92,11 @@ final class ReviewsRunnerPaneTests: XCTestCase {
         XCTAssertTrue(d.contains("CommandemReviews.listOutcome"))
     }
 
-    func testReviewsWiresTheUnsavedWorkGuardAndRebuildsOnFocus() throws {
+    func testReviewsHasNoDiscardPromptButFlagsARunningReviewOnItsRowAndRebuildsOnFocus() throws {
         let d = try source("ReviewsDialog.swift")
-        XCTAssertTrue(d.contains("paneHost.hasUnsavedWork = {") && d.contains("ReviewsSession.shared.hasUnsavedWork"))
-        XCTAssertTrue(d.contains(".onDisappear { paneHost?.reset() }"))
+        XCTAssertFalse(d.contains("hasUnsavedWork ="), "work survives a close, so a discard prompt would be false")
+        XCTAssertTrue(d.contains("AI review running") && d.contains("AI review ready"),
+                      "a review still running (or finished) after a close is visible on the collapsed row")
         let w = try source("CommandemWindow.swift")
         XCTAssertTrue(w.contains(#"case .reviews: return "\(pane.rawValue)|\(initialReviewID ?? "")""#),
                       "a new focus must change the chrome's contentKey or the pane would not rebuild")
@@ -138,6 +138,13 @@ final class ReviewsRunnerPaneTests: XCTestCase {
     }
 
     // MARK: Automations probe
+
+    func testAutomationsPaneUsesANarrowerListAndKeepsButtonLabelsWhole() throws {
+        let a = try source("AutomationsView.swift")
+        XCTAssertTrue(a.contains(".frame(width: inPane ? 200 : 250)"))
+        XCTAssertTrue(a.contains("}.fixedSize()"), "the action buttons must not truncate")
+        XCTAssertTrue(a.contains("VStack(alignment: .leading, spacing: 8) { titleBlock; actionButtons }"))
+    }
 
     func testAutomationsScrollsSidewaysOnlyOnTheToolbarRow() throws {
         let a = try source("AutomationsView.swift")

@@ -31,12 +31,6 @@ final class ReviewsSession {
     /// never invalidate another row's body.
     @ObservationIgnored var comments: [String: String] = [:]
 
-    /// True while a comment is typed or a paid AI review is running: the
-    /// condition a close guard should protect.
-    var hasUnsavedWork: Bool {
-        !loadingIDs.isEmpty || comments.values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    }
-
     func comment(for id: String) -> String { comments[id] ?? "" }
 
     func setComment(_ text: String, for id: String) {

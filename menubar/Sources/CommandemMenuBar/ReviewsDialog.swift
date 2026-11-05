@@ -89,15 +89,9 @@ struct ReviewsDialog: View {
                maxWidth: inPane ? .infinity : nil,
                minHeight: inPane ? nil : 600, idealHeight: inPane ? nil : 600,
                maxHeight: inPane ? .infinity : nil)
-        // Helper v2's unsaved-work guard: x, Esc and picking a project ask first while a
-        // comment is typed or a paid AI review is running. (Both also survive the
-        // close in ReviewsSession; the prompt is for an app quit, which they do not.)
-        .onAppear {
-            guard let paneHost else { return }
-            paneHost.hasUnsavedWork = { MainActor.assumeIsolated { ReviewsSession.shared.hasUnsavedWork } }
-            paneHost.unsavedWorkSummary = "A drafted comment or a running AI review is kept while the app stays open, and is lost if it quits."
-        }
-        .onDisappear { paneHost?.reset() }
+        // No unsaved-work prompt: a typed comment and a paid AI result survive a close
+        // in ReviewsSession, so "Discard and close" would be false. A review still
+        // running when the pane closes is flagged on its row when the pane reopens.
         // A new focus request on an already-open pane expands that row in place.
         // (It used to re-key the whole pane, which remounted it and restarted
         // the `gh` fan-out.)
@@ -198,6 +192,14 @@ private struct PRRow: View {
                             .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
+                    // Visible while the row is collapsed, including after the pane was
+                    // closed and reopened: the paid review runs (and lands) in ReviewsSession.
+                    if aiLoading {
+                        HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("AI review running").font(.caption2) }
+                            .foregroundStyle(.secondary)
+                    } else if aiResult != nil {
+                        Label("AI review ready", systemImage: "sparkles").font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 .contentShape(Rectangle())
             }
