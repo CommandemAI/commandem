@@ -9,7 +9,11 @@ import SwiftUI
 // two Swift Charts. Truth: every element reads `ProjectOverviewModel`, which
 // keeps unknown separate from zero.
 
-struct ProjectOverviewContent: View {
+struct ProjectOverviewContent: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.model == b.model && a.width == b.width && a.previewHoverDay == b.previewHoverDay
+    }
+
     let model: ProjectOverviewModel
     /// Width of the page including its own padding; the page chooses one or two
     /// columns from it.
