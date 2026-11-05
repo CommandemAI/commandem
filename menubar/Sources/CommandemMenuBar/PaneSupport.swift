@@ -4,20 +4,6 @@ import Foundation
 // (Discover, Review & Merge, Git rollup, Brief, Insights, Matrix). They exist so
 // each defect found in review has a decidable, unit-testable fix.
 
-/// Generation guard for a pane's async loads. A pane can be opened, closed and
-/// reopened faster than `commandem` returns, and `CommandemExec` does not kill a
-/// child when its awaiting Task is cancelled, so an OLDER load can finish AFTER
-/// a newer one. `begin()` hands out a ticket; only the newest ticket
-/// `isCurrent`. `invalidate()` (pane disappeared) makes every ticket stale.
-@MainActor
-final class LoadGate {
-    private var generation = 0
-    var current: Int { generation }
-    func begin() -> Int { generation += 1; return generation }
-    func isCurrent(_ ticket: Int) -> Bool { ticket == generation }
-    func invalidate() { generation += 1 }
-}
-
 /// Unsaved-text bookkeeping for Brief. `saved` is what is on disk (set when
 /// loaded and after every successful write); `current` is the editor text.
 struct BriefDraft: Equatable {

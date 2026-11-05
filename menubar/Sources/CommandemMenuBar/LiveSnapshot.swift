@@ -1713,6 +1713,26 @@ enum LiveSnapshot {
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(0.5)
             }
+            // Idle census at a real 30-day size: 100 FIXTURE rows (the 12-row census
+            // above understates an eager list of composed rows).
+            ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed(count: 100) }
+            model.pendingWindowCommand = WorkPane.receipts.command
+            await settle(3)
+            await stateLedger.runState(.runPanesIdleRender) {
+                let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
+                var l0 = [Double](repeating: 0, count: 3); getloadavg(&l0, 3)
+                let before = RenderWatch.evaluationCount(for: "ReceiptsView")
+                let rowsBefore = RenderWatch.evaluationCount(for: "ReceiptRow")
+                await settle(15)
+                let evals = RenderWatch.evaluationCount(for: "ReceiptsView") - before
+                let rowEvals = RenderWatch.evaluationCount(for: "ReceiptRow") - rowsBefore
+                let rate = Double(evals) / 15
+                log("IDLE-CENSUS ReceiptsView@100rows evals=\(evals) in 15s rate=\(String(format: "%.2f", rate))/s rowEvals=\(rowEvals) ceiling=\(ceiling)/s load1 \(String(format: "%.1f", l0[0])) cores \(ProcessInfo.processInfo.activeProcessorCount)")
+                if rate > ceiling { throw RunPaneIdleRenderFailure() }
+            }
+            capture("live-10i-receipts-pane-100rows")
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.5)
             // The same panes at the window's 900x560 minimum.
             if let win = mainWindow() {
                 let original = win.frame

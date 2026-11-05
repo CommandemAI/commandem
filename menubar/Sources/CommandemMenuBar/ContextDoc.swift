@@ -119,7 +119,7 @@ struct ContextInspectorView: View {
     var paneHost: WorkPaneHost? = nil
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
-    @State private var gate = PaneLoadGate()
+    @State private var gate = LoadGate()
     @State private var loadError: String?
     @State private var manifest: ContextDoc.Manifest?
     @State private var document = AttributedString("Loading Context…")
