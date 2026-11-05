@@ -1694,8 +1694,11 @@ enum LiveSnapshot {
                     && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
                 // Run Reports is a main-window PANE now, so the Debrief is the
                 // only attached sheet: one non-main window, not two.
-                if others.count >= 1 {
-                    debriefWindow = others.first { $0.isKeyWindow } ?? others.last
+                // The witness is a sheet ATTACHED to the window that hosts Run Reports,
+                // not merely another visible window (an unrelated second window
+                // would otherwise satisfy this without any Debrief).
+                if let sheet = others.first(where: { $0.sheetParent === windowBeforeDebrief }) {
+                    debriefWindow = sheet
                     sawDebriefSheet = true
                     break
                 }

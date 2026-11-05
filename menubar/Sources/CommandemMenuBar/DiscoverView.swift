@@ -171,7 +171,7 @@ struct DiscoverView: View {
                maxHeight: inPane ? .infinity : nil)
         .task { await loadForCurrentKind() }
         .onAppear {
-            paneGeneration = paneHost?.generation
+            paneGeneration = paneHost?.claimMount()
             // Esc order is the helper's (WorkPaneHost.escape): the first Esc clears
             // a non-empty filter, later ones resign focus, then close.
             paneHost?.escapeConsumer = {

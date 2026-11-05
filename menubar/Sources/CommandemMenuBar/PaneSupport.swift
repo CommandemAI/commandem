@@ -57,6 +57,12 @@ final class MatrixPaneActions {
         self.selectProject = selectProject
         self.openSession = openSession
     }
+
+    /// Breaks window -> state -> actions -> closure -> window when the window closes.
+    func detach() {
+        selectProject = { _ in }
+        openSession = { _ in }
+    }
 }
 
 // MARK: Review & Merge confirmation

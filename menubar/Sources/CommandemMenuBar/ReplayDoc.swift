@@ -216,6 +216,9 @@ struct ReplayView: View {
     let previewSnapshot: ReplayDoc.Snapshot?
     /// Set when mounted as a main-window work pane (SuperPane.swift).
     var paneHost: WorkPaneHost? = nil
+    /// Names the pane this Replay was opened from (Run Reports, Monitor) so the
+    /// header can offer a way back to it; nil when opened from nowhere in particular.
+    var backTitle: String? = nil
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
     @State private var gate = LoadGate()
@@ -230,8 +233,10 @@ struct ReplayView: View {
     @State private var contextTarget: (owner: String, turn: Int)?
 
     init(model: CommandemModel, runID: String, compareRunID: String? = nil,
-         previewSnapshot: ReplayDoc.Snapshot? = nil, paneHost: WorkPaneHost? = nil) {
+         previewSnapshot: ReplayDoc.Snapshot? = nil, paneHost: WorkPaneHost? = nil,
+         backTitle: String? = nil) {
         self.model = model; self.runID = runID; self.paneHost = paneHost
+        self.backTitle = backTitle
         self.previewSnapshot = previewSnapshot
         _snapshot = State(initialValue: previewSnapshot)
         _document = State(initialValue: previewSnapshot.map { ReplayDoc.docText($0) } ?? AttributedString("Loading \(ProductWorkspace.replay.title)…"))
@@ -248,6 +253,13 @@ struct ReplayView: View {
         let _ = RenderWatch.tick("ReplayView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
+                if inPane, let backTitle {
+                    Button { paneHost?.handoff(.backFromReplay) } label: {
+                        Label("Back to \(backTitle)", systemImage: "chevron.left")
+                    }
+                    .accessibilityIdentifier("replay.back")
+                    .help("Return to \(backTitle) as you left it")
+                }
                 if !inPane {
                     Label(ProductWorkspace.replay.title, systemImage: ProductWorkspace.replay.systemImage)
                         .font(.title2).bold()

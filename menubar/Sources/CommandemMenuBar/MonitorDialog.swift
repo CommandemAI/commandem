@@ -9,6 +9,10 @@ struct MonitorView: View {
     var previewSnapshot: CommandemMonitor.Snapshot? = nil
     var previewSelectedID: String? = nil
     var initialScope: CommandemMonitor.Scope? = nil
+    /// Bumped by the window on every request to open Monitor. A change applies
+    /// `initialScope` to the already-mounted view (its `.task` ran once, at
+    /// mount); the filter text and quick filter are left alone.
+    var scopeRequest: Int = 0
     /// Set when hosted as a main-window work pane (a stable reference, not a
     /// closure: see WorkPaneHost). The chrome then owns the title and Done.
     var paneHost: WorkPaneHost? = nil
@@ -141,12 +145,15 @@ struct MonitorView: View {
                 await refresh()
             }
         }
+        .onChange(of: scopeRequest) { _ in
+            if let initialScope { scopeRaw = initialScope.rawValue }
+        }
         .onChange(of: scopeRaw) { _ in
             TestPrefsOverride.defaults.set(scopeRaw, forKey: "commandem.monitor.scope")
             rebuildProjection()
         }
         .onAppear {
-            paneGeneration = paneHost?.generation
+            paneGeneration = paneHost?.claimMount()
             // Esc clears the filter first; the next Esc closes the pane.
             paneHost?.escapeConsumer = {
                 guard !searchText.isEmpty else { return false }
@@ -730,7 +737,7 @@ struct MonitorView: View {
         case .receipt(let receipt):
             paneHost?.handoff(.receipts(filter: receipt))
         case .replay(let runID):
-            paneHost?.handoff(.replay(runID: runID))
+            paneHost?.handoff(.replayFrom(runID: runID, back: .monitor))
         case .externalURL(let raw):
             if let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         case .approvals:

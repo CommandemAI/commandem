@@ -412,6 +412,74 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertEqual(WorkPaneHandoff.receipts(filter: "r2").steps, [.openReceipts(filter: "r2")])
     }
 
+    // MARK: Batch 4 review fixes
+
+    func testWindowBreaksTheHostAndMatrixOwnerCyclesWhenItCloses() throws {
+        // host -> close/handoff closure -> window value -> its @State host is a
+        // retain cycle, and a closure over a struct cannot be weak. The window's
+        // existing onDisappear (a real window close) therefore detaches them.
+        let w = try source("CommandemWindow.swift")
+        XCTAssertTrue(w.contains("workPaneHost.detachOwner()"))
+        XCTAssertTrue(w.contains("matrixPaneActions.detach()"))
+    }
+
+    func testMonitorHonoursANewRequestedScopeWhileOpen() throws {
+        let m = try source("MonitorDialog.swift")
+        XCTAssertTrue(m.contains(".onChange(of: scopeRequest)"),
+                      "only the original .task read initialScope; a retarget must apply it")
+        let w = try source("CommandemWindow.swift")
+        XCTAssertTrue(w.contains("monitorScopeRequest += 1"))
+        XCTAssertTrue(w.contains("|\\(monitorScopeRequest)\""), "the content key carries the request counter")
+        // The generic pane-command arm used to capture "monitor" before openMonitor(nil).
+        XCTAssertTrue(w.contains("case .monitor: monitorInitialScope = nil"),
+                      "a bare monitor command must not reuse the previous scope request")
+    }
+
+    func testNoPaneClearsTheEscapeConsumerDirectly() throws {
+        let dir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar")
+        for f in try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        where f.hasSuffix(".swift") && f != "SuperPane.swift" {
+            let text = try String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8)
+            XCTAssertFalse(text.contains("escapeConsumer = nil"),
+                           "\(f) must use reset(generation:), which rejects a stale teardown")
+        }
+    }
+
+    func testReplayHasAWayBackToTheStateItWasOpenedFrom() throws {
+        let r = try source("ReceiptsView.swift")
+        XCTAssertTrue(r.contains(".replayFrom(runID: runID, back: .receipts(filter: filter, period: period))"))
+        XCTAssertTrue(r.contains("initialPeriod"), "the period is restored on return")
+        let m = try source("MonitorDialog.swift")
+        XCTAssertTrue(m.contains(".replayFrom(runID: runID, back: .monitor)"))
+        let d = try source("ReplayDoc.swift")
+        XCTAssertTrue(d.contains("backTitle"))
+        let w = try source("CommandemWindow.swift")
+        XCTAssertTrue(w.contains("case .returnFromReplay"))
+    }
+
+    func testSecondReviewFindingsAreWired() throws {
+        let plan = try source("RoadmapBoardView.swift")
+        XCTAssertTrue(plan.contains("rowActions.detach()"), "Plan's row actions retain the view that owns them")
+        XCTAssertFalse(plan.contains(".id(card.planningRevision)"),
+                       "re-keying on the planning revision wipes unrelated typed fields")
+        let w = try source("CommandemWindow.swift")
+        XCTAssertTrue(w.contains("WorkPaneAdmission.decide"), "routes must be admitted before replacing a pane")
+        XCTAssertTrue(w.contains("guard admit(pane) else { return }"))
+        let r = try source("ReceiptsView.swift")
+        XCTAssertTrue(r.contains("DebriefOpenPlan.readiness"))
+        XCTAssertFalse(r.contains("sheetUp: windows.contains { $0.attachedSheet != nil }"),
+                       "the Debrief must not be blocked by another window's sheet")
+        for f in ["BriefDialog.swift", "DiscoverView.swift", "MonitorDialog.swift",
+                  "ReceiptsView.swift", "RoadmapBoardView.swift"] {
+            let text = try source(f)
+            XCTAssertTrue(text.contains("claimMount()"), "\(f) must claim a per-mount token")
+            XCTAssertFalse(text.contains("= paneHost?.generation") || text.contains("= paneHost.generation"),
+                           "\(f) reads the shared per-pane generation, which two mounts of one pane alias")
+        }
+    }
+
     func testRunPanesWindowWiring() throws {
         let w = try source("CommandemWindow.swift")
         XCTAssertFalse(w.contains("showReceipts"), "the Run Reports sheet state is gone")

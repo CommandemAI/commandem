@@ -508,6 +508,11 @@ struct CommandemWindowView: View {
     @State private var showChangelog = false
     @State private var showQuickOpen = false
     @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
+    /// Bumped on every request to open Monitor so an already-open one applies the new scope.
+    @State private var monitorScopeRequest = 0
+    /// Where the open Replay was launched from (its back control), or nil.
+    @State private var replayReturn: ReplayReturn? = nil
+    @State private var receiptsInitialPeriod: ReceiptReportPeriod = .sevenDays
     @State private var replayRunID: String?
     @State private var replayCompareRunID: String?
     @State private var contextOwner: String?
@@ -2453,6 +2458,7 @@ struct CommandemWindowView: View {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 replayRunID = runID
                 replayCompareRunID = nil
+                replayReturn = nil
                 openWorkPane(.replay)
             }, onOpenTheater: { theater in
                 // Reuse the EXACT filter key RoadmapBoardView's own theater
@@ -2618,9 +2624,33 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
     }
 
+    // Admission for a route that would replace the pane that is up: ask first
+    // when it holds unsaved work (keeping the requested destination), refuse
+    // while a sheet is attached, and let a hand-off the pane itself chose, or one
+    // the owner just confirmed, through.
+    private func admit(_ pane: WorkPane) -> Bool {
+        switch WorkPaneAdmission.decide(
+            current: workPane, requested: pane,
+            dirty: workPaneHost.hasUnsavedWork(), sheetUp: WorkPaneHost.systemSheetIsUp(),
+            handoffApproved: workPaneHost.approvingHandoff) {
+        case .open:
+            return true
+        case .askFirst:
+            return !workPaneHost.askBeforeTransition {
+                workPaneHost.approvingHandoff = true
+                openWorkPane(pane)
+                workPaneHost.approvingHandoff = false
+            }
+        case .refuseSheetUp:
+            model.flash("Close the open sheet first, then open \(pane.title) again.")
+            return false
+        }
+    }
+
     // The ONE opener for every WorkPane: closes the sibling super-panes first
     // (only one up at a time), then slides the pane in like Home.
     private func openWorkPane(_ pane: WorkPane) {
+        guard admit(pane) else { return }
         workPaneHost.close = { closeWorkPane() }
         workPaneHost.handoff = { performWorkPaneHandoff($0) }
         workPaneHost.willOpen(pane, current: workPane)
@@ -2660,7 +2690,7 @@ struct CommandemWindowView: View {
     private func workPaneContentKey(_ pane: WorkPane) -> String {
         switch pane {
         case ._placeholderNeverPresented: return pane.rawValue
-        case .monitor: return "monitor|\(monitorInitialScope?.rawValue ?? "")"
+        case .monitor: return "monitor|\(monitorInitialScope?.rawValue ?? "")|\(monitorScopeRequest)"
         case .usage: return "usage|\(preferredUsageProvider)"
         case .activity: return pane.rawValue
         // Reviews' content depends on window state (the PR to focus), so a new
@@ -2674,7 +2704,7 @@ struct CommandemWindowView: View {
         case .branchReview, .gitRollup, .brief, .insights: return pane.rawValue
         case .receipts:
             return "receipts|\(receiptsInitialFilter)|\(receiptsFocusedRun)|\(receiptsOpenCount)|\(receiptsInitialDebrief ?? "")"
-        case .replay: return "replay|\(replayRunID ?? "")|\(replayCompareRunID ?? "")"
+        case .replay: return "replay|\(replayRunID ?? "")|\(replayCompareRunID ?? "")|\(replayReturn?.title ?? "")"
         case .context: return "context|\(contextOwner ?? "")|\(contextTurn.map(String.init) ?? "")"
         default: return pane.rawValue
         }
@@ -2682,6 +2712,8 @@ struct CommandemWindowView: View {
 
     // Executes a pane hand-off's steps (the mapping itself is WorkPaneHandoff.steps).
     private func performWorkPaneHandoff(_ handoff: WorkPaneHandoff) {
+        workPaneHost.approvingHandoff = true
+        defer { workPaneHost.approvingHandoff = false }
         for step in handoff.steps {
             switch step {
             case .closePane: closeWorkPane()
@@ -2689,8 +2721,24 @@ struct CommandemWindowView: View {
             case .openReplay(let id):
                 replayRunID = id
                 replayCompareRunID = nil
+                replayReturn = nil
                 openWorkPane(.replay)
             case .openReceipts(let filter): openReceipts(filter: filter)
+            case .openReplayFrom(let id, let back):
+                replayRunID = id
+                replayCompareRunID = nil
+                replayReturn = back
+                openWorkPane(.replay)
+            case .returnFromReplay:
+                let back = replayReturn
+                replayReturn = nil
+                switch back {
+                case .receipts(let filter, let period)?:
+                    openReceiptsInputs(filter: filter, focusedRun: false, debrief: nil, period: period)
+                    openWorkPane(.receipts)
+                case .monitor?: openMonitor(nil)
+                case nil: closeWorkPane()
+                }
             case .openNeedsYouApprovals: openNeedsYou(.approvals)
             case .openSheet(let sheet):
                 // MERGE POINT: a lane that converts one of these to a pane
@@ -2710,7 +2758,7 @@ struct CommandemWindowView: View {
             // Only stable inputs (model, scope value, the host reference): every
             // hand-off goes through workPaneHost.handoff, set once in openWorkPane.
             return AnyView(MonitorView(model: model, initialScope: monitorInitialScope,
-                                       paneHost: workPaneHost))
+                                       scopeRequest: monitorScopeRequest, paneHost: workPaneHost))
         case .usage:
             return AnyView(UsageView(model: model, initialProvider: preferredUsageProvider, paneHost: workPaneHost))
         case .activity:
@@ -2753,12 +2801,13 @@ struct CommandemWindowView: View {
             return AnyView(ReceiptsView(model: model, initialFilter: receiptsInitialFilter,
                                         focusedRun: receiptsFocusedRun,
                                         initialDebriefRunID: receiptsInitialDebrief,
+                                        initialPeriod: receiptsInitialPeriod,
                                         paneHost: workPaneHost)
                 .id("\(receiptsInitialFilter)#\(receiptsOpenCount)"))
         case .replay:
             guard let id = replayRunID else { return AnyView(EmptyView()) }
             return AnyView(ReplayView(model: model, runID: id, compareRunID: replayCompareRunID,
-                                      paneHost: workPaneHost)
+                                      paneHost: workPaneHost, backTitle: replayReturn?.title)
                 .id("\(id)|\(replayCompareRunID ?? "")"))
         case .context:
             guard let owner = contextOwner else { return AnyView(EmptyView()) }
@@ -2786,7 +2835,10 @@ struct CommandemWindowView: View {
             // Replay open must not blank the pane.
             let id = WorkPane.resolveRunInput(pending: model.pendingReplayRunID,
                                               current: replayRunID, alreadyOpen: workPane == .replay)
-            if model.pendingReplayRunID != nil { replayCompareRunID = model.pendingReplayCompareID }
+            if model.pendingReplayRunID != nil {
+                replayCompareRunID = model.pendingReplayCompareID
+                replayReturn = nil
+            }
             model.pendingReplayRunID = nil
             model.pendingReplayCompareID = nil
             guard let id else { model.flash(pane.missingInputMessage); return false }
@@ -2801,6 +2853,7 @@ struct CommandemWindowView: View {
             guard let owner else { model.flash(pane.missingInputMessage); return false }
             contextOwner = owner
             return true
+        case .monitor: monitorInitialScope = nil; monitorScopeRequest += 1
         default: break
         }
         return true
@@ -2850,7 +2903,9 @@ struct CommandemWindowView: View {
         openWorkPane(.receipts)
     }
 
-    private func openReceiptsInputs(filter: String, focusedRun: Bool, debrief: String?) {
+    private func openReceiptsInputs(filter: String, focusedRun: Bool, debrief: String?,
+                                    period: ReceiptReportPeriod = .sevenDays) {
+        receiptsInitialPeriod = period
         receiptsInitialFilter = filter
         receiptsFocusedRun = focusedRun
         receiptsInitialDebrief = debrief
@@ -2859,6 +2914,7 @@ struct CommandemWindowView: View {
 
     private func openMonitor(_ scope: CommandemMonitor.Scope?) {
         monitorInitialScope = scope
+        monitorScopeRequest += 1
         openWorkPane(.monitor)
     }
 
@@ -4496,6 +4552,10 @@ struct CommandemWindowView: View {
             // registries), and the tray-minimize path (windows HIDDEN, not
             // closed) suspends teardown entirely. The check runs a tick later
             // so the closing window has left the live set either way.
+            // The host/Matrix callbacks capture this window and the window holds
+            // them in @State: break that cycle now that the window is closing.
+            workPaneHost.detachOwner()
+            matrixPaneActions.detach()
             DispatchQueue.main.async {
                 let reg = MainWindowRegistry.shared
                 if !reg.trayMinimized && reg.liveWindows().isEmpty {
