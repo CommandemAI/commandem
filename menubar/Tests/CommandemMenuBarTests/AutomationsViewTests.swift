@@ -36,4 +36,44 @@ final class AutomationsViewTests: XCTestCase {
         XCTAssertEqual(index.automations.map(\.id), ["a-1"])
         XCTAssertEqual(index.history.count, 0)
     }
+
+    private static let goodRule = #"{"id":"a-1","name":"ok","revision":"r","kind":"event","trigger":"attention","condition":"c","scope":"*","owner":"o","arming_state":"manual-arm","effect":{"kind":"notify","authority":"local-notification"},"depends_on":null,"warnings":null,"quota":{"relevant":false,"paused":false}}"#
+    private static func doc(automations: String, history: String) -> String {
+        #"{"schema_version":1,"revision":"r","config_path":"/tmp/t.toml","arming":"x","automations":\#(automations),"history":\#(history)}"#
+    }
+
+    /// A dropped row must reach the view's state, not just stderr.
+    func testDroppedCountsReachViewState() throws {
+        let out = Self.doc(automations: "[\(Self.goodRule),{\"id\":\"bad\"}]",
+                           history: #"[{"id":"h"},{"id":"h2"}]"#)
+        let index = try XCTUnwrap(try? AutomationsDoc.outcome(forOutput: out).get())
+        XCTAssertEqual(index.droppedAutomations, 1)
+        XCTAssertEqual(index.droppedHistory, 2)
+        XCTAssertEqual(index.unreadableNotice, "3 rows could not be read")
+        XCTAssertNil(index.loadFailure, "one readable rule keeps the pane usable")
+    }
+
+    func testEveryRuleDroppedIsAnErrorNotEmpty() {
+        let out = Self.doc(automations: #"[{"id":"bad"},{"id":"bad2"}]"#, history: "[]")
+        switch AutomationsDoc.outcome(forOutput: out) {
+        case .success: XCTFail("all rows dropped must not read as an empty, healthy list")
+        case .failure(let e): XCTAssertTrue(e.text.contains("2 automation row"), e.text)
+        }
+    }
+
+    func testGenuinelyEmptyIsStillEmptyAndQuiet() throws {
+        let index = try XCTUnwrap(try? AutomationsDoc.outcome(forOutput: Self.doc(automations: "[]", history: "[]")).get())
+        XCTAssertTrue(index.automations.isEmpty)
+        XCTAssertNil(index.unreadableNotice)
+    }
+
+    /// Every key real Go can omit (`omitempty` strings) is absent here.
+    func testDecodesWhenEveryGoOmittableKeyIsAbsent() throws {
+        let hist = #"{"id":"h","automation_id":"a-1","automation_name":"ok","revision":"r","config_revision":"c","evaluated_at":"2026-01-01T00:00:00Z","status":"succeeded","reason":"","effect":"notify","authority":"local-notification","owner":"o","permission":"notification.local"}"#
+        let index = try XCTUnwrap(try? AutomationsDoc.outcome(forOutput: Self.doc(automations: "[\(Self.goodRule)]", history: "[\(hist)]")).get())
+        XCTAssertEqual(index.history.count, 1)
+        XCTAssertNil(index.history.first?.project)
+        XCTAssertNil(index.automations.first?.profile)
+        XCTAssertEqual(index.unreadableNotice, nil)
+    }
 }
