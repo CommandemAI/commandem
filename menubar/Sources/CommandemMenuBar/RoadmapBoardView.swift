@@ -76,7 +76,6 @@ struct RoadmapBoardView: View {
     // Per-view test-only input; nil keeps the existing production .task path.
     var refreshFixture: CommandemRoadmapBoard.RefreshFixture? = nil
 
-    @State private var paneGeneration: Int? = nil
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var canonicalCards: [CommandemRoadmapBoard.Mission] = []
     @State private var campaigns: [CommandemRoadmapBoard.Campaign] = []
@@ -91,6 +90,11 @@ struct RoadmapBoardView: View {
     @State private var taskDetailsPending = false
     @State private var taskDetailsUnavailable = false
     @State private var working = false
+    @State private var rowActions = PlanRowActions()
+    /// The inspector's PlanPlanningEditor has typed-but-unsubmitted fields.
+    @State private var editorDirty = false
+    /// The pane generation this view mounted under (WorkPaneHost.generation).
+    @State private var hostGeneration = 0
     @AppStorage("commandem.plan.view") private var modeRaw = Mode.table.rawValue
     @AppStorage("commandem.plan.scope") private var scopeKey = "active"
     // Theater filter (owner decision 5, docs/design-operation-runner.md;
@@ -241,74 +245,127 @@ struct RoadmapBoardView: View {
         CommandemRoadmapBoard.search(cards: cards, campaigns: campaigns, query: searchText)
     }
 
+    // MARK: Toolbar pieces (extracted so a pane can lay them out in one or two rows)
+    private var planSearchField: some View {
+            HStack(spacing: Space.xs) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find mission or campaign", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        let visible = Array(searchHits.prefix(8))
+                        if visible.indices.contains(searchSelection) {
+                            open(visible[searchSelection])
+                        }
+                    }
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear roadmap search")
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            // Narrowed 180/160 -> 130/120 (coordinator review, 2026-10-22):
+            // this toolbar was ALREADY packing title + search + two icon
+            // menus + a 4-way segmented mode picker + refresh + Done into
+            // one row with near-zero slack at a realistic narrow window
+            // width -- DIRECTLY measured: even an ICON-ONLY Sort trigger
+            // (the first fix tried) still wrapped "Plan" to two lines and
+            // truncated "Done" to "D...", and removing the new control
+            // entirely was the only thing that restored both at an
+            // otherwise-unchanged width. The segmented picker's four
+            // labels and the title's own font are the wrong things to
+            // shrink (they carry real meaning); the search field was the
+            // one oversized, purely-cosmetic fixed width with slack to
+            // give back. Still a real usable search box at this width.
+            .frame(width: embedded ? 120 : 130, height: 26)
+            .background(RoundedRectangle(cornerRadius: Radius.sm)
+                .fill(Color.secondary.opacity(0.10)))
+    }
+    private var planSortMenu: some View {
+            RoadmapSortMenuView(mode: Binding(
+                get: { planSort },
+                set: { planSortRaw = $0.rawValue }), iconOnly: true,
+                stepUnavailable: !stepsAvailable)
+    }
+    private var planModePicker: some View {
+            Picker("", selection: $modeRaw) {
+                ForEach(Mode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
+    private var planRefreshButton: some View {
+            Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                .help("Refresh")
+    }
+
+    /// Sheet / embedded: the original single row. Pane: the mode picker leads
+    /// (it is the primary control), everything fits one row when it can, and
+    /// otherwise falls back to two rows (smallest wins: ViewThatFits), so
+    /// nothing runs off the right edge at the main window's 900pt minimum.
+    @ViewBuilder private var planHeader: some View {
+        if inPane {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.sm) {
+                    if working { ProgressView().controlSize(.small) }
+                    planModePicker
+                    planSearchField
+                    scenarioMenu
+                    queueMenu
+                    planSortMenu
+                    Spacer(minLength: 0)
+                    planRefreshButton
+                }
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.sm) {
+                        if working { ProgressView().controlSize(.small) }
+                        planModePicker
+                        Spacer(minLength: 0)
+                        planRefreshButton
+                    }
+                    HStack(spacing: Space.sm) {
+                        planSearchField
+                        scenarioMenu
+                        queueMenu
+                        planSortMenu
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        } else {
+            HStack {
+                    if !inPane {
+                        Image(systemName: "rectangle.3.group")
+                        Text("Plan").font(embedded ? .headline : .title2).bold()
+                    }
+                    if working { ProgressView().controlSize(.small) }
+                    Spacer()
+                planSearchField
+                scenarioMenu
+                queueMenu
+                planSortMenu
+                planModePicker
+                planRefreshButton
+                    if embedded {
+                        if let onExpand {
+                            Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                                .help("Open the full Plan workspace")
+                        }
+                    } else if !inPane {
+                        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                            .accessibilityIdentifier("operation.board.close")
+                    }
+            }
+        }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("RoadmapBoardView")
         let _ = RenderWatch.tick("RoadmapBoard")
+        let _ = installRowActions()
         VStack(alignment: .leading, spacing: Space.md) {
-            paneScrollable { HStack {
-                if !inPane {
-                    Image(systemName: "rectangle.3.group")
-                    Text("Plan").font(embedded ? .headline : .title2).bold()
-                }
-                if working { ProgressView().controlSize(.small) }
-                Spacer()
-                HStack(spacing: Space.xs) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Find mission or campaign", text: $searchText)
-                        .textFieldStyle(.plain)
-                        .onSubmit {
-                            let visible = Array(searchHits.prefix(8))
-                            if visible.indices.contains(searchSelection) {
-                                open(visible[searchSelection])
-                            }
-                        }
-                    if !searchText.isEmpty {
-                        Button { searchText = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Clear roadmap search")
-                    }
-                }
-                .padding(.horizontal, Space.sm)
-                // Narrowed 180/160 -> 130/120 (coordinator review, 2026-10-22):
-                // this toolbar was ALREADY packing title + search + two icon
-                // menus + a 4-way segmented mode picker + refresh + Done into
-                // one row with near-zero slack at a realistic narrow window
-                // width -- DIRECTLY measured: even an ICON-ONLY Sort trigger
-                // (the first fix tried) still wrapped "Plan" to two lines and
-                // truncated "Done" to "D...", and removing the new control
-                // entirely was the only thing that restored both at an
-                // otherwise-unchanged width. The segmented picker's four
-                // labels and the title's own font are the wrong things to
-                // shrink (they carry real meaning); the search field was the
-                // one oversized, purely-cosmetic fixed width with slack to
-                // give back. Still a real usable search box at this width.
-                .frame(width: embedded ? 120 : 130, height: 26)
-                .background(RoundedRectangle(cornerRadius: Radius.sm)
-                    .fill(Color.secondary.opacity(0.10)))
-                scenarioMenu
-                queueMenu
-                RoadmapSortMenuView(mode: Binding(
-                    get: { planSort },
-                    set: { planSortRaw = $0.rawValue }), iconOnly: true,
-                    stepUnavailable: !stepsAvailable)
-                Picker("", selection: $modeRaw) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Refresh")
-                if embedded {
-                    if let onExpand {
-                        Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                            .help("Open the full Plan workspace")
-                    }
-                } else if !inPane {
-                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("operation.board.close")
-                }
-            } }
+            planHeader
 
             if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
@@ -384,7 +441,7 @@ struct RoadmapBoardView: View {
         }
         .onChange(of: model.commandemPath) { _ in operationPlan.invalidate() }
         .onDisappear {
-            paneHost?.reset(generation: paneGeneration)
+            paneHost?.reset(generation: hostGeneration)
             operationPlan.invalidate()
 #if DEBUG
             previewOperationSelectionProbe?.uninstall()
@@ -414,12 +471,22 @@ struct RoadmapBoardView: View {
                 if !searchText.isEmpty { searchText = "" }
             }))
         .task {
-            paneGeneration = paneHost?.generation
             // In a pane, Esc first clears the search box (chrome binds Esc once).
-            paneHost?.escapeConsumer = {
-                if searchText.isEmpty { return false }
-                searchText = ""
-                return true
+            if let paneHost {
+                hostGeneration = paneHost.generation
+                paneHost.escapeConsumer = {
+                    if searchText.isEmpty { return false }
+                    searchText = ""
+                    return true
+                }
+                // Closing Plan from the x, Esc or a project selection asks first
+                // when a selection or an unsubmitted planning edit would be lost.
+                paneHost.hasUnsavedWork = {
+                    let summary = PlanUnsavedWork.summary(
+                        selectedMissions: operationSelection.count, unsubmittedPlanning: editorDirty)
+                    if let summary { paneHost.unsavedWorkSummary = summary }
+                    return summary != nil
+                }
             }
             if let previewCards {
                 cards = previewCards
@@ -474,10 +541,17 @@ struct RoadmapBoardView: View {
                     message: "The local scenario draft is unreadable and was not replaced: \(error.localizedDescription)")
             }
             await refresh()
+            // Poll in 5 s slices so a backgrounded app backs off to 2 minutes
+            // (PlanPollPolicy) and an app brought forward refreshes within 5 s.
+            var lastPoll = ProcessInfo.processInfo.systemUptime
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
                 if Task.isCancelled { break }
-                if !working { await refresh() }
+                let due = PlanPollPolicy.interval(appActive: PlanPollPolicy.appIsActive())
+                if ProcessInfo.processInfo.systemUptime - lastPoll >= due, !working {
+                    await refresh()
+                    lastPoll = ProcessInfo.processInfo.systemUptime
+                }
             }
         }
     }
@@ -782,21 +856,6 @@ struct RoadmapBoardView: View {
     /// + inspector (278) + five board columns need, so the row scrolls
     /// horizontally from `planPaneMinContentWidth` down instead of clipping.
     static let planPaneMinContentWidth: CGFloat = 940
-    /// The toolbar row (search, menus, 4-way mode picker, refresh) is ~740pt
-    /// wide; in a pane narrower than that it scrolls rather than pushing the
-    /// pane past the window edge (measured: it clipped the mode picker).
-    static let planPaneMinHeaderWidth: CGFloat = 760
-    @ViewBuilder private func paneScrollable<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        if inPane {
-            ScrollView(.horizontal, showsIndicators: false) {
-                content().containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in
-                    max(width, Self.planPaneMinHeaderWidth)
-                }
-            }
-        } else {
-            content()
-        }
-    }
     @ViewBuilder private var planBody: some View {
         if inPane {
             ScrollView(.horizontal) {
@@ -861,21 +920,25 @@ struct RoadmapBoardView: View {
         .onMoveCommand { direction in moveTableSelection(direction) }
     }
 
+    // One row = an Equatable child struct over VALUE inputs, actions through the
+    // stable `rowActions` object (the ReceiptRow pattern). A RoadmapBoardView
+    // body evaluation (an @AppStorage write anywhere, a poll that changed
+    // nothing visible) therefore skips every row whose own inputs are equal.
     private func tableRow(_ c: CommandemRoadmapBoard.Mission) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                OperationMissionToggle(card: c, selected: isOperationSelected(c)) {
-                    setOperationSelection(c, selected: $0)
-                }
-                .frame(width: 28)
-                PlanTableRow(card: c, selected: selectedCardID == c.id,
-                             commentCount: commentCount(c),
-                             onSelect: { selectedCardID = c.id },
-                             onComment: { localCommentTarget = commentTarget(c) },
-                             onTogglePin: { Task { await togglePin(c) } })
-            }
-            Divider().padding(.leading, Space.sm)
-        }
+        PlanTableLine(card: c, selected: selectedCardID == c.id,
+                      operationSelected: isOperationSelected(c),
+                      commentCount: commentCount(c), actions: rowActions)
+            .equatable()
+    }
+
+    /// Refreshes the row actions with this evaluation's closures. The object is
+    /// the same instance every time (so rows compare equal) and is not
+    /// observed, so assigning here publishes nothing.
+    private func installRowActions() {
+        rowActions.select = { id in selectedCardID = id }
+        rowActions.comment = { card in localCommentTarget = commentTarget(card) }
+        rowActions.togglePin = { card in Task { await togglePin(card) } }
+        rowActions.setOperationSelection = { card, on in setOperationSelection(card, selected: on) }
     }
 
     // Grouping/ordering itself lives in CommandemRoadmapBoard.groupedByTheater
@@ -1437,9 +1500,11 @@ struct RoadmapBoardView: View {
                     Label("Due \(due)", systemImage: "calendar")
                         .font(.callout).foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
                 }
-                PlanPlanningEditor(card: card, disabled: working) { mutation in
+                PlanPlanningEditor(card: card, disabled: working, onSubmit: { mutation in
                     Task { await editPlanning(mutation, card) }
-                }
+                }, onDirtyChange: { dirty in
+                    if editorDirty != dirty { editorDirty = dirty }
+                })
                 .id(card.planningRevision)
                 if let total = card.tasksTotal, total > 0 {
                     Label("\(card.tasksDone ?? 0) of \(total) tasks complete", systemImage: "checklist")
@@ -2038,6 +2103,48 @@ private extension CommandemRoadmapBoard.Mission {
     }
 }
 
+/// Stable action sink for the table rows. A reference, so a row holding it
+/// compares equal across body evaluations; excluded from `==` by identity.
+@MainActor
+final class PlanRowActions {
+    var select: (String) -> Void = { _ in }
+    var comment: (CommandemRoadmapBoard.Mission) -> Void = { _ in }
+    var togglePin: (CommandemRoadmapBoard.Mission) -> Void = { _ in }
+    var setOperationSelection: (CommandemRoadmapBoard.Mission, Bool) -> Void = { _, _ in }
+}
+
+/// One table line (Operation checkbox + row + divider) behind an Equatable
+/// boundary. Value inputs only: a change to ANY of them re-renders the line, so
+/// the checkbox still follows `operationSelected`.
+struct PlanTableLine: View, Equatable {
+    let card: CommandemRoadmapBoard.Mission
+    let selected: Bool
+    let operationSelected: Bool
+    let commentCount: Int?
+    let actions: PlanRowActions
+
+    static func == (l: PlanTableLine, r: PlanTableLine) -> Bool {
+        l.card == r.card && l.selected == r.selected && l.operationSelected == r.operationSelected
+            && l.commentCount == r.commentCount && l.actions === r.actions
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                OperationMissionToggle(card: card, selected: operationSelected) {
+                    actions.setOperationSelection(card, $0)
+                }
+                .frame(width: 28)
+                PlanTableRow(card: card, selected: selected, commentCount: commentCount,
+                             onSelect: { actions.select(card.id) },
+                             onComment: { actions.comment(card) },
+                             onTogglePin: { actions.togglePin(card) })
+            }
+            Divider().padding(.leading, Space.sm)
+        }
+    }
+}
+
 private struct PlanTableRow: View {
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
@@ -2104,10 +2211,48 @@ private struct PlanTableRow: View {
     }
 }
 
+/// What closing Plan would discard, in plain words (nil when nothing).
+enum PlanUnsavedWork {
+    static func summary(selectedMissions: Int, unsubmittedPlanning: Bool) -> String? {
+        var parts: [String] = []
+        if selectedMissions > 0 {
+            parts.append("\(selectedMissions) Mission\(selectedMissions == 1 ? "" : "s") selected for an Operation preview")
+        }
+        if unsubmittedPlanning { parts.append("Planning edits not yet submitted (press Return in the field)") }
+        return parts.isEmpty ? nil : parts.joined(separator: ". ")
+    }
+}
+
+/// Typed text in the planning editor that was not submitted yet (priority and
+/// size submit on change, so only the text fields can be pending).
+enum PlanPlanningDraft {
+    static func unsubmitted(card: CommandemRoadmapBoard.Mission, start: String, end: String,
+                            dependencies: String) -> Bool {
+        start != (card.plannedStart ?? "") || end != (card.plannedEnd ?? "")
+            || dependencies != card.dependsOn.joined(separator: ", ")
+    }
+}
+
+/// Poll cadence for the pane: the full 15 s only while the app is the active
+/// application; a backgrounded app polls every 2 minutes (about 42 CLI calls a cycle).
+enum PlanPollPolicy {
+    static func interval(appActive: Bool) -> TimeInterval { appActive ? 15 : 120 }
+    /// Harness-only: the live census app is not frontmost, so it asks the poll to
+    /// behave as if active.
+    @MainActor static var assumeActive = false
+    @MainActor static func appIsActive() -> Bool { NSApp.isActive || assumeActive }
+}
+
 private struct PlanPlanningEditor: View {
     let card: CommandemRoadmapBoard.Mission
     let disabled: Bool
     let onSubmit: (PlanMutation) -> Void
+    var onDirtyChange: (Bool) -> Void = { _ in }
+
+    private var unsubmitted: Bool {
+        PlanPlanningDraft.unsubmitted(card: card, start: plannedStart, end: plannedEnd,
+                                      dependencies: dependencies)
+    }
     @State private var priority: Int
     @State private var estimate: String
     @State private var plannedStart: String
@@ -2115,10 +2260,12 @@ private struct PlanPlanningEditor: View {
     @State private var dependencies: String
 
     init(card: CommandemRoadmapBoard.Mission, disabled: Bool,
-         onSubmit: @escaping (PlanMutation) -> Void) {
+         onSubmit: @escaping (PlanMutation) -> Void,
+         onDirtyChange: @escaping (Bool) -> Void = { _ in }) {
         self.card = card
         self.disabled = disabled
         self.onSubmit = onSubmit
+        self.onDirtyChange = onDirtyChange
         _priority = State(initialValue: card.priority ?? -1)
         _estimate = State(initialValue: card.estimate ?? "")
         _plannedStart = State(initialValue: card.plannedStart ?? "")
@@ -2178,6 +2325,8 @@ private struct PlanPlanningEditor: View {
             }
         }
         .disabled(disabled)
+        .onChange(of: unsubmitted) { _, dirty in onDirtyChange(dirty) }
+        .onDisappear { onDirtyChange(false) }
     }
 }
 

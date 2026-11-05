@@ -43,12 +43,13 @@ final class PlanPaneRoutingTests: XCTestCase {
         let r = try source("RoadmapBoardView.swift")
         XCTAssertTrue(r.contains("var paneHost: WorkPaneHost? = nil"))
         XCTAssertFalse(r.contains("onClose: (() -> Void)?"), "no per-evaluation closure property")
-        XCTAssertTrue(r.contains("} else if !inPane {\n                    Button(\"Done\")"))
-        XCTAssertTrue(r.contains("if !inPane {\n                    Image(systemName: \"rectangle.3.group\")"))
+        XCTAssertTrue(r.contains("} else if !inPane {"), "Done only outside a pane")
+        XCTAssertTrue(r.contains("if !inPane {\n"), "title only outside a pane")
+        XCTAssertTrue(r.contains("ViewThatFits(in: .horizontal)"), "pane header falls back to two rows")
         XCTAssertTrue(r.contains("minWidth: embedded || inPane ? nil : 980"))
         XCTAssertTrue(r.contains("maxHeight: inPane ? .infinity"))
-        XCTAssertTrue(r.contains("paneHost?.reset(generation: paneGeneration)"), "unmount resets the host for its own generation")
-        XCTAssertTrue(r.contains("paneHost?.escapeConsumer"), "Esc clears the search box first")
+        XCTAssertTrue(r.contains("paneHost?.reset(generation: hostGeneration)"), "unmount resets only its own generation")
+        XCTAssertTrue(r.contains("paneHost.escapeConsumer"), "Esc clears the search box first")
         XCTAssertFalse(r.contains("if !embedded { dismiss() }"), "leaving Plan goes through closeBoard")
     }
 
