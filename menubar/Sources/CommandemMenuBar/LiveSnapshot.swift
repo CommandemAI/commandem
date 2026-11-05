@@ -1676,20 +1676,44 @@ enum LiveSnapshot {
             await settle(1.0)
             capture("live-09b-needsyou-approvals")
 
-            // The retired top-right Usage button now lands here: the "usage"
+            // The retired top-right Usage button lands here: the "usage"
             // command opens Monitor scoped to Providers, whose header carries
-            // the "Usage details" action. Dismiss the sheet before moving on.
-            let windowBeforeMonitor = mainWindow()
+            // the "Usage details" action. Monitor, Usage details and the
+            // Activity timeline are main-window WORK PANES (not sheets), so
+            // each is captured from the main window and closed with the
+            // pane close command.
             model.pendingWindowCommand = "usage"
             await settle(1.5)
-            // The Monitor is a sheet: capture ITS window (the main window under
-            // it only shows the dimmed pane), then close it through the same
-            // SwiftUI state a Done press would clear.
-            let monitorSheet = NSApp.windows.first { $0.isVisible && $0 !== windowBeforeMonitor
-                && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
-            log("monitor-providers sheet window: \(monitorSheet != nil ? "found" : "NOT FOUND, falling back to the main window")")
-            capture("live-09c-monitor-providers-usage", window: monitorSheet)
-            model.pendingWindowCommand = "monitorLiveClose"
+            capture("live-09c-monitor-providers-usage")
+            model.pendingWindowCommand = WorkPane.usage.command
+            await settle(1.5)
+            capture("live-09d-usage-pane")
+            model.pendingWindowCommand = WorkPane.activity.command
+            await settle(1.2)
+            capture("live-09e-activity-pane")
+            // Pane census + real key events (LiveSnapshotPaneChecks).
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.8)
+            await LiveSnapshotPaneChecks.snapshotEqualityCost(model: model)
+            await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .monitor, view: "MonitorView")
+            await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .usage, view: "UsageView")
+            await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .activity, view: "GlobalActivityView")
+            if let win = mainWindow() { await LiveSnapshotPaneChecks.escapeChecks(model: model, window: win) }
+            // The same three panes at the main window's 900x560 minimum.
+            if let win = mainWindow() {
+                let original = win.frame
+                win.setContentSize(NSSize(width: 900, height: 560))
+                await settle(0.8)
+                log("min-size window frame: \(win.frame.size)")
+                for (pane, tag) in [(WorkPane.monitor, "monitor"), (WorkPane.usage, "usage"), (WorkPane.activity, "activity")] {
+                    model.pendingWindowCommand = pane.command
+                    await settle(1.5)
+                    capture("live-09f-\(tag)-pane-900x560")
+                }
+                win.setFrame(original, display: true)
+                await settle(0.5)
+            }
+            model.pendingWindowCommand = WorkPane.closeCommand
             await settle(0.8)
 
             // Settings super-pane + each tab. Opening settings closes the notif

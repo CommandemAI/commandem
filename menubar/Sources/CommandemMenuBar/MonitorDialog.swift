@@ -9,14 +9,16 @@ struct MonitorView: View {
     var previewSnapshot: CommandemMonitor.Snapshot? = nil
     var previewSelectedID: String? = nil
     var initialScope: CommandemMonitor.Scope? = nil
-    var onOpenRuns: (() -> Void)? = nil
-    var onOpenReplay: ((String) -> Void)? = nil
-    var onOpenApprovals: (() -> Void)? = nil
-    var onOpenReceipt: ((String) -> Void)? = nil
-    var onOpenProfiles: (() -> Void)? = nil
-    /// Providers scope only: opens the existing usage dialog.
-    var onOpenUsage: (() -> Void)? = nil
+    /// Set when hosted as a main-window work pane (a stable reference, not a
+    /// closure: see WorkPaneHost). The chrome then owns the title and Done.
+    var paneHost: WorkPaneHost? = nil
     @Environment(\.dismiss) private var dismiss
+
+    private var inPane: Bool { paneHost != nil }
+    private func close() { if let paneHost { paneHost.close() } else { dismiss() } }
+    /// Scope rail (172) + a usable table + the inspector (310) need this much;
+    /// a narrower pane scrolls horizontally rather than clipping.
+    static let paneMinContentWidth: CGFloat = 900
 
     @State private var snapshot: CommandemMonitor.Snapshot?
     @State private var loading = true
@@ -32,7 +34,11 @@ struct MonitorView: View {
     @State private var actionInFlight: String?
     @State private var actionOutcome: MonitorActionOutcome?
     @State private var rerouteSignal: CommandemMonitor.Signal?
-    @AppStorage("commandem.monitor.scope") private var scopeRaw = CommandemMonitor.Scope.all.rawValue
+    // @State seeded from (and written back to) the same defaults key rather than
+    // @AppStorage: an @AppStorage in a body subscribes it to EVERY defaults
+    // write, and this view now lives in the main window.
+    @State private var scopeRaw = TestPrefsOverride.defaults.string(forKey: "commandem.monitor.scope")
+        ?? CommandemMonitor.Scope.all.rawValue
 
     private var scope: CommandemMonitor.Scope {
         CommandemMonitor.Scope(rawValue: scopeRaw) ?? .all
@@ -101,18 +107,13 @@ struct MonitorView: View {
                     systemImage: "antenna.radiowaves.left.and.right",
                     description: "\(ProductWorkspace.monitor.title) found no runs, services, health findings, notifications, capacity, or receipts.")
             } else {
-                HStack(spacing: 0) {
-                    scopeRail
-                    Divider()
-                    signalTable
-                    if let selectedSignal {
-                        Divider()
-                        inspector(selectedSignal)
-                    }
-                }
+                workRow.paneHorizontallyScrollable(minWidth: Self.paneMinContentWidth, enabled: inPane)
             }
         }
-        .frame(minWidth: 980, idealWidth: 1180, minHeight: 570, idealHeight: 680)
+        .frame(minWidth: inPane ? nil : 980, idealWidth: inPane ? nil : 1180,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 570, idealHeight: inPane ? nil : 680,
+               maxHeight: inPane ? .infinity : nil)
         .task {
             if let initialScope { scopeRaw = initialScope.rawValue }
             if let previewSnapshot {
@@ -139,7 +140,19 @@ struct MonitorView: View {
                 await refresh()
             }
         }
-        .onChange(of: scopeRaw) { _ in rebuildProjection() }
+        .onChange(of: scopeRaw) { _ in
+            TestPrefsOverride.defaults.set(scopeRaw, forKey: "commandem.monitor.scope")
+            rebuildProjection()
+        }
+        .onAppear {
+            // Esc clears the filter first; the next Esc closes the pane.
+            paneHost?.escapeConsumer = {
+                guard !searchText.isEmpty else { return false }
+                searchText = ""
+                return true
+            }
+        }
+        .onDisappear { paneHost?.escapeConsumer = nil }
         .onChange(of: quickFilterRaw) { _ in rebuildProjection() }
         .onChange(of: selectedID) { _ in rebuildDocument() }
         .onChange(of: model.monitorSnapshot) { streamed in
@@ -167,6 +180,18 @@ struct MonitorView: View {
             MonitorRerouteSheet(model: model, signal: signal) { outcome in
                 actionOutcome = outcome
                 Task { await refresh() }
+            }
+        }
+    }
+
+    private var workRow: some View {
+        HStack(spacing: 0) {
+            scopeRail
+            Divider()
+            signalTable
+            if let selectedSignal {
+                Divider()
+                inspector(selectedSignal)
             }
         }
     }
@@ -206,12 +231,15 @@ struct MonitorView: View {
 
     private var header: some View {
         HStack(spacing: Space.sm) {
-            Image(systemName: ProductWorkspace.monitor.systemImage)
-                .font(.title2).foregroundStyle(StatusPalette.info)
+            if !inPane {
+                Image(systemName: ProductWorkspace.monitor.systemImage)
+                    .font(.title2).foregroundStyle(StatusPalette.info)
+            }
             VStack(alignment: .leading, spacing: 1) {
-                Text(ProductWorkspace.monitor.title).font(.title2).bold()
+                if !inPane { Text(ProductWorkspace.monitor.title).font(.title2).bold() }
                 Text("What is happening, what changed, and what is safe to do next")
                     .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             HStack(spacing: Space.xs) {
@@ -229,19 +257,25 @@ struct MonitorView: View {
             .background(RoundedRectangle(cornerRadius: Radius.sm)
                 .fill(Color.secondary.opacity(0.10)))
             if loading { ProgressView().controlSize(.small) }
-            if scope == .providers, let onOpenUsage {
-                Button("Usage details", action: onOpenUsage)
+            if scope == .providers, let paneHost {
+                Button("Usage details") { paneHost.handoff(.pane(.usage)) }
                     .help("Subscription quota and per-provider usage")
             }
             Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Refresh all \(ProductWorkspace.monitor.title) sources")
-                .keyboardShortcut("r", modifiers: .command)
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                .modifier(PaneAwareRefreshShortcut(inPane: inPane))
+            if !inPane { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
         .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
     }
 
-    private var operationalStrip: some View {
+    @ViewBuilder private var operationalStrip: some View {
+        // Eight metric chips need ~880pt; scroll them in a narrow pane
+        // instead of wrapping their labels.
+        metricStrip.paneHorizontallyScrollable(minWidth: 880, enabled: inPane, showsIndicators: false)
+    }
+
+    private var metricStrip: some View {
         HStack(spacing: Space.sm) {
             metric("Running", counts.running, .running, "bolt.fill", StatusPalette.info)
             metric("Queued", counts.queued, .queued, "clock", .secondary)
@@ -262,7 +296,7 @@ struct MonitorView: View {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.caption2).foregroundStyle(count > 0 ? color : .secondary)
                 Text("\(count)").font(.caption.monospacedDigit()).fontWeight(.semibold)
-                Text(label).font(.caption2).foregroundStyle(.secondary)
+                Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(.horizontal, Space.sm).padding(.vertical, 6)
             .frame(maxWidth: .infinity)
@@ -692,34 +726,24 @@ struct MonitorView: View {
     private func open(_ route: CommandemMonitor.SourceRoute, signalKind: String) {
         switch route {
         case .receipt(let receipt):
-            guard let onOpenReceipt else { return }
-            dismiss()
-            onOpenReceipt(receipt)
+            paneHost?.handoff(.sheet(.receipts(filter: receipt)))
         case .replay(let runID):
-            guard let onOpenReplay else { return }
-            dismiss()
-            onOpenReplay(runID)
+            paneHost?.handoff(.sheet(.replay(runID: runID)))
         case .externalURL(let raw):
             if let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         case .approvals:
-            guard let onOpenApprovals else { return }
-            dismiss()
-            onOpenApprovals()
+            paneHost?.handoff(.approvals)
         case .runs:
-            guard let onOpenRuns else { return }
-            dismiss()
-            onOpenRuns()
+            paneHost?.handoff(.sheet(.agents))
         case .profiles:
-            guard let onOpenProfiles else { return }
-            dismiss()
-            onOpenProfiles()
+            paneHost?.handoff(.sheet(.profiles))
         case .board(let project):
             ChatRegistry.shared.viewState(for: project).tab = .board
             model.navigate(to: project, reason: "opened \(signalKind) signal from Monitor")
-            dismiss()
+            close()
         case .project(let project):
             model.navigate(to: project, reason: "opened \(signalKind) signal from Monitor")
-            dismiss()
+            close()
         case .unavailable:
             actionOutcome = MonitorActionOutcome(
                 succeeded: false, message: "Open failed: this signal has no canonical source target.")

@@ -64,18 +64,25 @@ enum WorkPane: String, CaseIterable, Identifiable {
     //   case monitor
     // with a matching arm in title, icon and command below.
     case _placeholderNeverPresented
+    case monitor, usage, activity
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case ._placeholderNeverPresented: return ""
+        case .monitor: return ProductWorkspace.monitor.title
+        case .usage: return "Usage"
+        case .activity: return "Activity timeline"
         }
     }
 
     var icon: String {
         switch self {
         case ._placeholderNeverPresented: return "questionmark"
+        case .monitor: return ProductWorkspace.monitor.systemImage
+        case .usage: return "chart.bar"
+        case .activity: return "clock.arrow.circlepath"
         }
     }
 
@@ -83,6 +90,9 @@ enum WorkPane: String, CaseIterable, Identifiable {
     var command: String {
         switch self {
         case ._placeholderNeverPresented: return "workPane:placeholder"
+        case .monitor: return "monitor"
+        case .usage: return "usageDetails"
+        case .activity: return "activity"
         }
     }
 
@@ -302,5 +312,16 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// Cmd-R refresh in a sheet; in a work pane it is dropped because the main
+/// window keeps other Cmd-R refresh buttons mounted beneath the pane (Files,
+/// Diff), and a duplicate shortcut there is ambiguous. The refresh button
+/// itself stays. (Unconvicted precaution: the collision was not reproduced.)
+struct PaneAwareRefreshShortcut: ViewModifier {
+    let inPane: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if inPane { content } else { content.keyboardShortcut("r", modifiers: .command) }
     }
 }
