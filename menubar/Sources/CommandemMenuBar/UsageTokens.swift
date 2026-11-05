@@ -143,7 +143,7 @@ enum UsageTokens {
     struct Cache: Decodable, Equatable {
         @UsageTol var cold: Bool
         @UsageTol var cacheOnly: Bool
-        @UsageTol var filesPending: Int
+        @UsageNumber var filesPending: Int?
         // elapsed_ms is deliberately not decoded: it changes on every run and
         // would make an unchanged report compare unequal (a re-render per poll).
         enum CodingKeys: String, CodingKey {
@@ -160,6 +160,7 @@ enum UsageTokens {
         @UsageNumber var estCostUSD: Double?
         var daily: [Day]?
         @UsageTol var dailyTZ: String
+        var byAgent: [AgentDay]?
         var byProject: [ProjectRow]?
         var byModel: [ModelRow]?
         var byAccount: [AccountRow]?
@@ -171,7 +172,7 @@ enum UsageTokens {
         var notes: [String]?
         enum CodingKeys: String, CodingKey {
             case total, daily, coverage, cache, unattributed, evidence, notes
-            case estCostUSD = "est_cost_usd", dailyTZ = "daily_tz", byProject = "by_project"
+            case estCostUSD = "est_cost_usd", dailyTZ = "daily_tz", byProject = "by_project", byAgent = "by_agent"
             case byModel = "by_model", byAccount = "by_account", costNote = "cost_note"
         }
     }
@@ -307,18 +308,32 @@ enum UsageTokens {
 
     private static let cache = CommandemCache<Report>(freshWindow: 90, limit: 12)
 
-    static func cacheKey(_ period: Period, _ project: String?) -> String { "\(period.rawValue)|\(project ?? "")" }
+    static func cacheKey(_ period: Period, _ project: String?, commandemPath: String? = nil) -> String { "\(commandemPath ?? "")|\(period.rawValue)|\(project ?? "")" }
 
-    static func cachedReport(period: Period, project: String?) -> Report? {
-        cache.cached(cacheKey(period, project))?.value
+    static func cachedReport(period: Period, project: String?, commandemPath: String? = nil) -> Report? {
+        cache.cached(cacheKey(period, project, commandemPath: commandemPath))?.value
     }
 
     /// The pane's two-step read. `onPartial` is called with the cache-only
     /// numbers as soon as they exist; the return value is the full read, or the
     /// reason it failed. Both subprocesses run off the main thread.
     static func fetch(commandemPath: String?, period: Period, project: String?,
-                      onPartial: @escaping @MainActor (Report) -> Void) async -> Result<Report, UsageLoadError> {
-        let key = cacheKey(period, project)
+                      onPartial: @escaping @MainActor (Report) async -> Void) async -> Result<Report, UsageLoadError> {
+        let lifetime = UsageReadLifetime()
+        return await withTaskCancellationHandler {
+            guard !Task.isCancelled else { return .failure(.cancelled) }
+            let result = await UsageTokenRead.shared.load(commandemPath: commandemPath, period: period, project: project) { report in
+                guard lifetime.active else { return }
+                await onPartial(report)
+            }
+            guard lifetime.active, !Task.isCancelled else { return .failure(.cancelled) }
+            return result
+        } onCancel: { lifetime.cancel() }
+    }
+
+    fileprivate static func read(commandemPath: String?, period: Period, project: String?,
+                                 onPartial: @escaping @MainActor (Report) async -> Void) async -> Result<Report, UsageLoadError> {
+        let key = cacheKey(period, project, commandemPath: commandemPath)
         if let hit = cache.cached(key), hit.fresh { return .success(hit.value) }
         #if DEBUG
         // Debug harness seam (live snapshots): render a recorded `tokens
@@ -335,11 +350,16 @@ enum UsageTokens {
         let quick = await CommandemExec.capture(commandemPath: commandemPath,
                                                 arguments(period: period, project: project, cacheOnly: true),
                                                 timeout: 30)
-        if quick.ok, let r = decode(quick.output) {
-            let pending = (r.allAgents?.cache?.filesPending ?? 0) > 0
-            if pending { sawPartial = true; await onPartial(r) } else if cache.cached(key) == nil {
-                // Fully cached already: nothing the full read could add but a
-                // few new bytes; show it now and still run the full read below.
+        if quick.ok {
+            let decoded = await Task.detached(priority: .utility) { decode(quick.output) }.value
+            if let r = decoded, r.allAgents != nil {
+                if let pending = r.allAgents?.cache?.filesPending, pending == 0 {
+                    // Cache-only inventories changed files. With none pending,
+                    // this is the same current report the full read would give.
+                    cache.set(key, r)
+                    return .success(r)
+                }
+                sawPartial = true
                 await onPartial(r)
             }
         }
@@ -351,11 +371,42 @@ enum UsageTokens {
         guard full.ok else {
             return .failure(.command(UsageLoadError.explain(stderr: full.stderr, output: full.output, sawPartial: sawPartial)))
         }
-        guard let report = decode(full.output), report.allAgents != nil else {
+        let decoded = await Task.detached(priority: .utility) { decode(full.output) }.value
+        guard let report = decoded, report.allAgents != nil else {
             return .failure(.command("Commandem returned data this app could not read. Update the app and the command line together."))
         }
         cache.set(key, report)
         return .success(report)
+    }
+}
+
+/// Consumers may disappear while a shared local archive read is still running.
+/// Cancellation fences their callbacks, without canceling another pane's read.
+final class UsageReadLifetime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    var active: Bool { lock.lock(); defer { lock.unlock() }; return !cancelled }
+    func cancel() { lock.lock(); defer { lock.unlock() }; cancelled = true }
+}
+
+/// In-progress requests share Usage's existing read and persistent report cache.
+/// A joining pane stays pending until completion; only the initiating consumer
+/// receives the intermediate cached report, so no stale partial can arrive late.
+private actor UsageTokenRead {
+    static let shared = UsageTokenRead()
+    private var jobs: [String: Task<Result<UsageTokens.Report, UsageLoadError>, Never>] = [:]
+
+    func load(commandemPath: String?, period: UsageTokens.Period, project: String?,
+              onPartial: @escaping @MainActor (UsageTokens.Report) async -> Void) async -> Result<UsageTokens.Report, UsageLoadError> {
+        let key = UsageTokens.cacheKey(period, project, commandemPath: commandemPath)
+        if let current = jobs[key] { return await current.value }
+        let job = Task.detached(priority: .utility) {
+            await UsageTokens.read(commandemPath: commandemPath, period: period, project: project, onPartial: onPartial)
+        }
+        jobs[key] = job
+        let result = await job.value
+        jobs[key] = nil
+        return result
     }
 }
 
@@ -428,7 +479,7 @@ enum UsageFormat {
 
 /// One day of the chart, after bucketing: the label, the per-agent split in the
 /// fixed agent order, and the total.
-struct UsageChartDay: Equatable, Identifiable {
+struct UsageChartDay: Equatable, Identifiable, Sendable {
     var id: String { key }
     let key: String            // first day of the bucket, YYYY-MM-DD
     let label: String          // "Nov 5" or "Nov 3 week"

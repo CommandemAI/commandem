@@ -346,7 +346,7 @@ cli-docs:
 SNAPHANG ?= 300
 LIVEHANG ?= 180
 snapshots:
-	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug --jobs 2 --build-system native
 	mkdir -p "$(SNAPDIR)"
 	rm -f "$(SNAPDIR)"/*.png
 	@snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \

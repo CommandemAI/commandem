@@ -26291,8 +26291,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-b4db4975"
   title = "Show agent activity and honest job coverage in Overview"
-  status = "now"
-  note = "Owner saw an Overview chart stale since October despite heavy chat activity. Receipts cover dispatched jobs only, and exact project matching excludes workbench jobs. Reuse Usage daily archive data and core ownership rules; qualify focused controls and light/dark fixtures privately. No land, push, install or live turns."
+  status = "done"
+  note = "Owner saw an October-only Overview graph despite heavy chat activity. Private development complete: a 30-day activity card reuses Usage archive decoding, report cache, in-progress reads, palette and Canvas hover leaf; unknown/pending data never becomes a zero graph, and unread agents are named once in full beside the chart. Approved job title/subtitle and stale-job count/last-date summary are exact; core archive ownership attributes known workbenches and excludes/counts ambiguous or unknown owners without changing Verified. RED controls preserved; final 88 focused Swift and 8 Go methods pass, and 32 Overview fixtures plus 5 auxiliary PNGs render naturally in make snapshots. Opened both themes and pending/unknown/empty states. First render exposed truncated unread names; corrected with a six-assertion RED and fresh successful captures. Historical receipts without registrations remain unknown (38 Commandem-prefixed receipts in the sample); no historical-parent recovery claim. Full suites, Release, live owner app and runtime performance remain unverified. Source commits only; combined integration remains separate."
   issue = 0
 
   [[mission.comment]]
@@ -26302,4 +26302,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Job presentation is RED then GREEN: old three-day clusters and the empty summary failed three assertions; a boundary control then convicted calendar-slot recency excluding a job exactly 14 days ago, and a tile control convicted counting only classified jobs. The approved title and subtitle are exact, legends retain their three names with plain tooltips, stale histories show counts and last date, and unclassified jobs remain jobs without being promoted to Verified. Final focused Swift cohort: 37 pass. A 46-job stale fixture is added for the final light/dark snapshot pass. Activity remains in progress; no delivery actions."
     at = "2026-11-05T20:27:53Z"
+
+  [[mission.comment]]
+    text = "All implementation and fixture checks are complete privately. The last matching Swift cohort passes 88 methods, including cross-pane singleflight, cancellation during pending, strict cache/daily number states and complete once-only unread disclosure. Focused Go regression cohort passes 8 methods, including archive known answers, attribution and daily cuts. make snapshots uses the requested native engine and two jobs; final capture has 32 Overview PNGs at 620/1200 in dark/light plus 5 existing auxiliary PNGs. Actual images opened include stale-job dark/light, busy wide, pending, malformed daily and measured-empty. Evidence: chatfix-codex-report.md and /tmp/commandem-overview-chatfix-20261105/. No full qualification or delivery action is claimed."
+    at = "2026-11-05T20:56:28Z"
 # <<< commandem roadmap <<<

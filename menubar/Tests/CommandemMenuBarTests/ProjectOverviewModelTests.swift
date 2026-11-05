@@ -318,10 +318,12 @@ final class ProjectOverviewModelTests: XCTestCase {
         let tile = OverviewTiles.tokens30d(.ok(t))
         XCTAssertEqual(tile.value, "71.9B+")                               // pending files: a lower bound, shown as such
         XCTAssertTrue(tile.detail!.contains("Pending: 3 transcripts"))
-        XCTAssertTrue(tile.help!.contains("Not read: Antigravity"))
+        XCTAssertFalse(tile.help!.contains("Not read:"))
+        let report = UsageTokens.decode(json)!
+        XCTAssertTrue(OverviewActivity.make(report, now: now).reason!.contains("Not read: Antigravity"))
     }
 
-    func testTokensTileNamesEachAgentAndWhatWasNotRead() {
+    func testTokenTileNamesMeasuredAgentsAndActivityOwnsUnreadDisclosure() {
         let tok = OverviewTokens(total: 82_000_000_000, perAgent: [.init(name: "Claude", tokens: 43_000_000_000), .init(name: "Codex", tokens: 39_000_000_000)],
                                  cacheReadShare: "98%", claudeEstUSD: 4582, notRead: ["Gemini"], pendingFiles: 0)
         let t = OverviewTiles.tokens30d(.ok(tok))
@@ -329,7 +331,11 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertTrue(t.detail!.contains("Claude 43B, Codex 39B"))
         XCTAssertTrue(t.detail!.contains("98% cache reads"))
         XCTAssertTrue(t.detail!.contains("Claude only: about $4.6K at list price, not an invoice"))
-        XCTAssertTrue(t.detail!.contains("Not read: Gemini"))
+        XCTAssertFalse(t.detail!.contains("Not read:"))
+        let report = UsageTokens.decode(#"{"all_agents":{"total":{"tokens":82000000000},"daily":[],"coverage":[{"provider":"gemini","evidence":"not_read"}],"cache":{"files_pending":0}}}"#)!
+        let activityReason = OverviewActivity.make(report, now: now).reason!
+        let displayed = t.detail! + t.help! + activityReason
+        XCTAssertEqual(displayed.components(separatedBy: "Not read: Gemini").count - 1, 1)
     }
 
     func testCacheShareRoundingNeverClaimsNoneOrAll() {

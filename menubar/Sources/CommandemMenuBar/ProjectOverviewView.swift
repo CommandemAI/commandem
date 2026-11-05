@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 
-// Overview prototype (design render, NOT wired as the live tab). Trigger: the
+// Live per-project Overview, also used by the fixture renderer. Trigger: the
 // owner called the current Overview "nearly all white text with barely any
 // useful info" with "no widgets or graphics or visualizations". Mechanism: the
 // page was one NSTextView document of paragraphs. Change: cards in Home's
@@ -175,6 +175,7 @@ struct ProjectOverviewContent: View, Equatable {
     // MARK: 5. Activity
 
     @ViewBuilder private var activity: some View {
+        OverviewActivityCard(source: model.agentActivity)
         let commitsCard = OverviewCommitsCard(source: model.commits, previewHoverDay: previewHoverDay)
         let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
         if wide, case .ok(let series) = model.runs, series.showsChart {

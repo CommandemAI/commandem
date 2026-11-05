@@ -1,7 +1,7 @@
 import Foundation
 
-// Pure presentation logic for the Overview prototype (design render, not wired
-// as the live tab). Every decision about unknown versus zero lives here so it
+// Pure presentation logic for the live Overview and its synthetic renders.
+// Every decision about unknown versus zero lives here so it
 // can be tested without a view: a source that failed or was never measured is
 // `.unavailable(reason)`, and nothing downstream may turn that into 0, an empty
 // bar or an all-clear.
@@ -108,6 +108,7 @@ struct ProjectOverviewInputs: Equatable {
     /// Unread project updates, from the News tab's own count. nil: not known.
     var newsUnread: Int? = nil
     var receiptAttributionNote: String? = nil
+    var agentActivity: OverviewSource<OverviewActivity> = .unavailable("Reading cached agent activity…")
 }
 
 // MARK: Outcome (labels only; the classification lives in Go)
@@ -427,7 +428,7 @@ enum OverviewTiles {
                                 unknown: true, destination: .usage, destinationLabel: "Details")
         case .ok(let t):
             if t.total == 0 && t.isLowerBound {
-                let causes = t.coverageNotes + (t.notRead.isEmpty ? [] : ["Not read: " + t.notRead.joined(separator: ", ")])
+                let causes = t.coverageNotes
                 return OverviewTile(id: id, label: label, value: "Unknown",
                                     detail: (["Totals are incomplete"] + causes).joined(separator: "\n"),
                                     systemImage: image, unknown: true, destination: .usage, destinationLabel: "Details")
@@ -441,13 +442,12 @@ enum OverviewTiles {
             var line2 = ""
             if let usd = t.claudeEstUSD { line2 = "Claude only: about \(compactUSD(usd)) at list price, not an invoice" }
             var help = t.perAgent.map { "\($0.name): \($0.tokens.formatted()) tokens" }.joined(separator: "\n")
-            if !t.notRead.isEmpty { help += "\nNot read: " + t.notRead.joined(separator: ", ") }
             let pendingLine = t.pendingFiles > 0 ? "Pending: \(t.pendingFiles) transcripts not read yet" : ""
             if t.pendingFiles > 0 { help += "\n\(t.pendingFiles) transcripts are not in the cache yet, so this is a lower bound." }
             if !t.coverageNotes.isEmpty { help += "\n" + t.coverageNotes.joined(separator: "\n") }
             if t.coverageIncomplete { help += "\nTotals are a lower bound because coverage is incomplete." }
             return OverviewTile(id: id, label: label, value: OverviewNumbers.compact(t.total) + (t.isLowerBound ? "+" : ""),
-                                detail: ([line1, line2, pendingLine, t.notRead.isEmpty ? "" : "Not read: " + t.notRead.joined(separator: ", ")]
+                                detail: ([line1, line2, pendingLine]
                                     + t.coverageNotes + (t.coverageIncomplete ? ["Totals are a lower bound"] : []))
                                     .filter { !$0.isEmpty }.joined(separator: "\n"),
                                 systemImage: image, destination: .usage, destinationLabel: "Details", help: help)
@@ -519,62 +519,50 @@ struct OverviewTokens: Equatable, Sendable {
 }
 
 enum OverviewTokensParse {
-    private struct Report: Decodable {
-        struct Total: Decodable { let tokens: Int64; let cacheReadShare: Double?
-            enum CodingKeys: String, CodingKey { case tokens, cacheReadShare = "cache_read_share" } }
-        struct Row: Decodable { let provider: String; let tokens: Int64 }
-        typealias Coverage = UsageTokens.Coverage
-        struct Cache: Decodable { let filesPending: Int
-            enum CodingKeys: String, CodingKey { case filesPending = "files_pending" } }
-        let total: Total
-        let byAgent: [Row]
-        let estCostUSD: Double?
-        let coverage: [Coverage]
-        let evidence: String?
-        let cache: Cache?
-        enum CodingKeys: String, CodingKey {
-            case total, byAgent = "by_agent", estCostUSD = "est_cost_usd", coverage, cache, evidence
-        }
-    }
-    private struct Envelope: Decodable { let allAgents: Report?
-        enum CodingKeys: String, CodingKey { case allAgents = "all_agents" } }
-
-    private static func name(_ p: String) -> String { p.prefix(1).uppercased() + p.dropFirst() }
+    static func agentName(_ p: String) -> String { p.prefix(1).uppercased() + p.dropFirst() }
 
     /// Structured pending state, never inferred from a human-facing reason.
     static func pendingFiles(_ data: Data) -> Int {
-        (try? JSONDecoder().decode(Envelope.self, from: data))?.allAgents?.cache?.filesPending ?? 0
+        UsageTokens.decode(String(decoding: data, as: UTF8.self))?.allAgents?.cache?.filesPending ?? 0
     }
 
     /// Reads the cached all-agents answer. A binary without the flag, or a body
     /// without `all_agents`, is unavailable: the legacy `total.usage` is never
     /// substituted. A cache-only read with nothing parsed yet is pending, not zero.
     static func parse(_ data: Data) -> OverviewSource<OverviewTokens> {
-        guard let env = try? JSONDecoder().decode(Envelope.self, from: data) else {
+        guard let report = UsageTokens.decode(String(decoding: data, as: UTF8.self)) else {
             return .unavailable("The token report could not be read")
         }
-        guard let r = env.allAgents else {
+        return fromReport(report)
+    }
+
+    static func fromReport(_ report: UsageTokens.Report) -> OverviewSource<OverviewTokens> {
+        guard let r = report.allAgents else {
             return .unavailable("All-agent totals are not in this build. The legacy tokens total covers Claude main sessions only.")
         }
-        let pending = r.cache?.filesPending ?? 0
-        if r.total.tokens == 0 && pending > 0 {
+        guard let total = r.total?.tokens else { return .unavailable("The all-agent token total is unknown") }
+        let coverage = r.coverage ?? []
+        guard let pending = r.cache?.filesPending else { return .unavailable("The token cache state is unknown") }
+        if total == 0 && pending > 0 {
             return .unavailable("Totals are not cached yet: \(pending) transcripts are pending")
         }
         var byProvider: [String: Int64] = [:]
-        for row in r.byAgent { byProvider[row.provider, default: 0] += row.tokens }
+        for row in r.byAgent ?? [] {
+            if let tokens = row.tokens { byProvider[row.provider, default: 0] += tokens }
+        }
         let agents = byProvider.filter { $0.value > 0 }
-            .map { OverviewTokens.Agent(name: name($0.key), tokens: $0.value) }
+            .map { OverviewTokens.Agent(name: agentName($0.key), tokens: $0.value) }
             .sorted { $0.tokens != $1.tokens ? $0.tokens > $1.tokens : $0.name < $1.name }
-        let unread = r.coverage.filter { $0.evidence == "not_read" || $0.evidence == "unknown" }
-            .map { name($0.provider) }
+        let unread = coverage.filter { $0.evidence == "not_read" || $0.evidence == "unknown" }
+            .map { agentName($0.provider) }
         func bounded(_ text: String) -> String {
             String(text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ").prefix(240))
         }
-        let incomplete = r.evidence == "partial" || r.evidence == "unknown" || r.coverage.contains {
+        let incomplete = r.evidence == "partial" || r.evidence == "unknown" || coverage.contains {
             $0.partial || $0.evidence == "unknown" || $0.filesPending > 0 || $0.filesUnreadable > 0 || $0.linesSkipped > 0
         }
         var notes: [String] = []
-        for c in r.coverage.prefix(64) where c.evidence != "not_read" {
+        for c in coverage.prefix(64) where c.evidence != "not_read" {
             var causes: [String] = []
             if c.evidence == "unknown" { causes.append("source could not be read") }
             if c.filesUnreadable > 0 { causes.append("\(c.filesUnreadable) unreadable transcripts") }
@@ -583,17 +571,17 @@ enum OverviewTokensParse {
             let partial = c.partial || c.evidence == "unknown" || c.filesPending > 0 || c.filesUnreadable > 0 || c.linesSkipped > 0
             if partial && causes.isEmpty { causes.append("some records were not counted") }
             guard !causes.isEmpty else { continue }
-            let source = bounded(name(c.provider)) + (c.profile.isEmpty ? "" : " (\(bounded(c.profile)))")
+            let source = bounded(agentName(c.provider)) + (c.profile.isEmpty ? "" : " (\(bounded(c.profile)))")
             notes.append(source + (partial ? " is partial: " : " coverage: ") + causes.joined(separator: "; "))
         }
         if incomplete && notes.isEmpty && unread.isEmpty && pending == 0 {
             notes.append("Archive totals are partial; some records were not counted")
         }
-        let share = r.total.cacheReadShare.flatMap { f -> String? in
+        let share = r.total?.cacheReadShare.flatMap { f -> String? in
             guard f >= 0, f <= 1 else { return nil }
             return OverviewNumbers.percent(part: Int64((f * 1_000_000).rounded()), of: 1_000_000)
         }
-        return .ok(OverviewTokens(total: r.total.tokens, perAgent: agents, cacheReadShare: share,
+        return .ok(OverviewTokens(total: total, perAgent: agents, cacheReadShare: share,
                                   claudeEstUSD: r.estCostUSD, notRead: Array(Set(unread)).sorted(),
                                   pendingFiles: pending, coverageIncomplete: incomplete, coverageNotes: notes))
     }
@@ -898,6 +886,7 @@ struct ProjectOverviewModel: Equatable {
     var commits: OverviewSource<[OverviewCommitBin]>
     var runs: OverviewSource<OverviewRunSeries>
     var receiptAttributionNote: String? = nil
+    var agentActivity: OverviewSource<OverviewActivity> = .unavailable("Reading cached agent activity…")
     var changes: OverviewSource<OverviewChanges>
     var chips: [OverviewChip]
     /// Unread project updates (the News tab's count); nil when not known.
@@ -1003,7 +992,7 @@ struct ProjectOverviewModel: Equatable {
             savedLine: snap.flatMap { ProjectDashboardPresentation.age($0.observedAt, now: now) }
                 .map { "Saved data, read \($0)" } ?? (snap == nil ? "Saved data could not be read" : nil),
             tiles: tiles, needsYou: needs, agents: agents, missions: missions,
-            commits: commits, runs: runs, receiptAttributionNote: i.receiptAttributionNote, changes: changes,
+            commits: commits, runs: runs, receiptAttributionNote: i.receiptAttributionNote, agentActivity: i.agentActivity, changes: changes,
             chips: chips(snap: snap), newsUnread: i.newsUnread)
     }
 

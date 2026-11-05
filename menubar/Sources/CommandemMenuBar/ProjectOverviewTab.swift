@@ -11,6 +11,7 @@ struct OverviewExtras: Equatable {
     var tokens: OverviewSource<OverviewTokens> = .unavailable("Loading")
     var checks: OverviewSource<[OverviewCheck]> = .unavailable("Loading")
     var receiptAttributionNote: String? = nil
+    var agentActivity: OverviewSource<OverviewActivity> = .unavailable("Reading cached agent activity…")
 }
 
 /// Reads the supplementary sources. Every call runs off the main thread
@@ -35,25 +36,34 @@ enum OverviewExtrasLoader {
         return .ok(selection.receipts)
     }
 
-    /// Paint cached/pending data first, then warm changed transcripts once in
-    /// the background. Concurrent panes share the full read for this exact CLI
-    /// and project; stream publications cannot fan it out into duplicate reads.
+    /// Reuse Usage's decoder, TTL cache and archive-only read. One in-progress
+    /// Overview read can serve both mounted panes; no second report cache.
     static func loadTokens(commandemPath: String?, project: String,
-                           onPending: (@MainActor (OverviewSource<OverviewTokens>) -> Void)? = nil) async -> OverviewSource<OverviewTokens> {
-        let r = await CommandemExec.capture(commandemPath: commandemPath,
-            ["tokens", project, "--period", "30d", "--all-agents", "--cache-only", "--json"], timeout: 30)
-        guard r.ok else { return .unavailable("The token report could not be read") }
-        let data = Data(r.output.utf8)
-        let (cached, pending) = await Task.detached(priority: .utility) {
-            (OverviewTokensParse.parse(data), OverviewTokensParse.pendingFiles(data))
-        }.value
-        guard pending > 0 else { return cached }
-        if !Task.isCancelled { await onPending?(cached) }
-        // A canceled view can stop displaying the result, but cannot cancel a
-        // shared warm-up another mounted pane is waiting for. The subprocess
-        // remains bounded and reaped by CommandemExec.
-        guard !Task.isCancelled else { return cached }
-        return await OverviewTokenWarm.shared.load(commandemPath: commandemPath, project: project)
+                           onPending: (@MainActor (OverviewSource<OverviewTokens>) -> Void)? = nil,
+                           onActivity: (@MainActor (OverviewSource<OverviewActivity>) -> Void)? = nil) async -> OverviewSource<OverviewTokens> {
+        let lifetime = UsageReadLifetime()
+        return await withTaskCancellationHandler {
+            guard !Task.isCancelled else { return .unavailable("Cancelled") }
+            let result = await UsageTokens.fetch(commandemPath: commandemPath, period: .month, project: project) { report in
+                let sample = await Task.detached(priority: .utility) { OverviewUsageSample(report) }.value
+                guard lifetime.active else { return }
+                onPending?(sample.tokens)
+                guard lifetime.active else { return }
+                onActivity?(sample.activity)
+            }
+            guard lifetime.active, !Task.isCancelled else { return .unavailable("Cancelled") }
+            switch result {
+            case .success(let report):
+                let sample = await Task.detached(priority: .utility) { OverviewUsageSample(report) }.value
+                guard lifetime.active, !Task.isCancelled else { return .unavailable("Cancelled") }
+                await onActivity?(sample.activity)
+                return sample.tokens
+            case .failure(let error):
+                let reason = "Background token read or warm-up failed: " + error.message
+                await onActivity?(.unavailable(reason))
+                return .unavailable(reason)
+            }
+        } onCancel: { lifetime.cancel() }
     }
 
     static func loadCommits(workingDir: String?) async -> OverviewSource<[Date]> {
@@ -209,7 +219,7 @@ struct ProjectOverviewTab: View {
         let inputs = ProjectOverviewInputs(project: project, dashboard: .ok(snap), receipts: extras.receipts,
                                            missionCounts: missionCounts, tokens: extras.tokens,
                                            commitDates: extras.commitDates, checks: extras.checks,
-                                           newsUnread: newsUnread, receiptAttributionNote: extras.receiptAttributionNote)
+                                           newsUnread: newsUnread, receiptAttributionNote: extras.receiptAttributionNote, agentActivity: extras.agentActivity)
         let made = ProjectOverviewModel.make(inputs, now: Date())
         if built != made { built = made }
     }
@@ -233,11 +243,15 @@ struct ProjectOverviewTab: View {
             extras.receiptAttributionNote = note
         }
         async let commits = OverviewExtrasLoader.loadCommits(workingDir: dir)
-        async let tokens = OverviewExtrasLoader.loadTokens(commandemPath: path, project: name) { pending in
+        async let tokens = OverviewExtrasLoader.loadTokens(commandemPath: path, project: name, onPending: { pending in
             guard !Task.isCancelled, self.project.utf8.elementsEqual(name.utf8), admitted else { return }
             extras.tokens = pending
             if let current = displayed { rebuild(current) }
-        }
+        }, onActivity: { activity in
+            guard !Task.isCancelled, self.project.utf8.elementsEqual(name.utf8), admitted else { return }
+            extras.agentActivity = activity
+            if let current = displayed { rebuild(current) }
+        })
         let c = await commits
         guard !Task.isCancelled else { return }
         extras.commitDates = c
@@ -253,26 +267,11 @@ struct ProjectOverviewTab: View {
     }
 }
 
-/// Singleflight owns only in-progress work, not a second long-lived usage cache.
-/// The full CLI read writes its normal transcript cache; later cache-only reads
-/// then return the current value without another warm-up.
-private actor OverviewTokenWarm {
-    static let shared = OverviewTokenWarm()
-    private struct Key: Hashable { let executable: String?; let project: String }
-    private var jobs: [Key: Task<OverviewSource<OverviewTokens>, Never>] = [:]
-
-    func load(commandemPath: String?, project: String) async -> OverviewSource<OverviewTokens> {
-        let key = Key(executable: commandemPath, project: project)
-        if let current = jobs[key] { return await current.value }
-        let job = Task.detached(priority: .utility) { () -> OverviewSource<OverviewTokens> in
-            let r = await CommandemExec.capture(commandemPath: commandemPath,
-                ["tokens", project, "--period", "30d", "--all-agents", "--json"], timeout: 300)
-            guard r.ok else { return .unavailable("Background token warm-up failed; totals remain incomplete. Refresh or wait for the next background read.") }
-            return OverviewTokensParse.parse(Data(r.output.utf8))
-        }
-        jobs[key] = job
-        let result = await job.value
-        jobs[key] = nil
-        return result
+private struct OverviewUsageSample {
+    let tokens: OverviewSource<OverviewTokens>
+    let activity: OverviewSource<OverviewActivity>
+    init(_ report: UsageTokens.Report) {
+        tokens = OverviewTokensParse.fromReport(report)
+        activity = OverviewActivity.make(report, now: Date())
     }
 }

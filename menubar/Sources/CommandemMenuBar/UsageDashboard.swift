@@ -100,7 +100,7 @@ struct UsageDashboard: View {
     // task dies with the view). Nothing is assigned unless it changed.
     private func loadLoop() async {
         let p = period, proj = project
-        if let cached = UsageTokens.cachedReport(period: p, project: proj) {
+        if let cached = UsageTokens.cachedReport(period: p, project: proj, commandemPath: model.commandemPath) {
             setReady(cached, partial: false, p, proj)
         } else if case .failed = load {
             load = .loading
