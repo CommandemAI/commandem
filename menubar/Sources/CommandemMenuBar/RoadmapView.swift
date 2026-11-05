@@ -1846,7 +1846,9 @@ struct RoadmapView: View {
         case .news: openRoadmapTab(.news)
         case .diff: openProjectTab?(.diff)
         case .chat: openProjectTab?(.chat)
-        case .usage, .monitor, .agents, .approvals:
+        case .usage:
+            model.openUsage(for: project)
+        case .monitor, .agents, .approvals:
             model.pendingWindowCommand = d.windowCommand
         case .receipts(let filter):
             model.pendingReceiptsFilter = filter
