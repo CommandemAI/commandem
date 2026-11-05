@@ -92,12 +92,10 @@ final class WorkPaneRoutingTests: XCTestCase {
 
     func testHandoffStepsCloseThePaneBeforeAnySheet() {
         XCTAssertEqual(WorkPaneHandoff.pane(.agents).steps, [.openPane(.agents)], "Agents is a pane now, not a sheet")
-        XCTAssertEqual(WorkPaneHandoff.sheet(.replay(runID: "r1")).steps, [.closePane, .openSheet(.replay(runID: "r1"))])
-        XCTAssertEqual(WorkPaneHandoff.sheet(.receipts(filter: "r2")).steps, [.closePane, .openSheet(.receipts(filter: "r2"))])
         XCTAssertEqual(WorkPaneHandoff.sheet(.profiles).steps, [.closePane, .openSheet(.profiles)])
         XCTAssertEqual(WorkPaneHandoff.approvals.steps, [.openNeedsYouApprovals])
         XCTAssertEqual(WorkPaneHandoff.pane(._placeholderNeverPresented).steps, [.openPane(._placeholderNeverPresented)])
-        for sheet: WorkPaneSheet in [.replay(runID: "x"), .receipts(filter: "x"), .profiles] {
+        for sheet: WorkPaneSheet in [.profiles] {
             XCTAssertEqual(WorkPaneHandoff.sheet(sheet).steps.first, .closePane, "\(sheet)")
         }
     }
@@ -401,5 +399,49 @@ final class WorkPaneRoutingTests: XCTestCase {
         host.reset(generation: host.generation)         // the CURRENT pane unmounting
         XCTAssertNil(host.escapeConsumer)
         XCTAssertFalse(host.hasUnsavedWork())
+    }
+
+    // MARK: Run Reports, Replay, Context
+
+    func testRunPanesCommandsAndHandoffs() {
+        XCTAssertEqual(WorkPane.receipts.command, "receipts")
+        XCTAssertEqual(WorkPane.replay.command, "replay")
+        XCTAssertEqual(WorkPane.context.command, "context")
+        // A pane replaces a pane: no closePane step, never a sheet.
+        XCTAssertEqual(WorkPaneHandoff.replay(runID: "r1").steps, [.openReplay(runID: "r1")])
+        XCTAssertEqual(WorkPaneHandoff.receipts(filter: "r2").steps, [.openReceipts(filter: "r2")])
+    }
+
+    func testRunPanesWindowWiring() throws {
+        let w = try source("CommandemWindow.swift")
+        XCTAssertFalse(w.contains("showReceipts"), "the Run Reports sheet state is gone")
+        XCTAssertFalse(w.contains("{ replayRunID != nil }"), "no Replay sheet")
+        XCTAssertFalse(w.contains("{ contextOwner != nil }"), "no Context sheet")
+        XCTAssertTrue(w.contains("openWorkPane(.receipts)"), "openReceipts routes through the pane opener")
+        XCTAssertTrue(w.contains(#"case .receipts:"#) && w.contains("paneHost: workPaneHost"))
+        XCTAssertTrue(w.contains(#"case .replay: return "replay|"#), "content key carries the run")
+        XCTAssertTrue(w.contains(#"case .context: return "context|"#))
+        XCTAssertTrue(w.contains("case .receipts:\n            return \"receipts|"), "content key carries filter, focus, open count and debrief")
+        XCTAssertTrue(w.contains("consumePendingWorkPaneInputs(pane)"))
+        // The explicit command arms that used to open sheets are gone.
+        XCTAssertFalse(w.contains("case \"receipts\":"))
+        XCTAssertFalse(w.contains("case \"replay\":"))
+        XCTAssertFalse(w.contains("case \"context\":"))
+        // The debrief route still lands on Run Reports.
+        XCTAssertTrue(w.contains("openReceipts(debrief: id)"))
+    }
+
+    func testRunPaneViewsTakeTheStableHost() throws {
+        for (file, fixed) in [("ReceiptsView.swift", "minWidth: inPane ? 0 : 640"),
+                              ("ReplayDoc.swift", "minWidth: inPane ? 0 : 860"),
+                              ("ContextDoc.swift", "minWidth: inPane ? 0 : 900")] {
+            let t = try source(file)
+            XCTAssertTrue(t.contains(fixed), file)
+            XCTAssertTrue(t.contains("paneHost: WorkPaneHost?"), file)
+            XCTAssertTrue(t.contains("if !inPane"), file)
+            XCTAssertFalse(t.contains("onClose"), file)
+            XCTAssertTrue(t.contains("RenderWatch.tick"), file)
+            XCTAssertTrue(t.contains("gate.invalidate()"), file)
+        }
     }
 }

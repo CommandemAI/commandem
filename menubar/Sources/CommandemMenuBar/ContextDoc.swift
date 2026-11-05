@@ -115,15 +115,21 @@ struct ContextInspectorView: View {
     let owner: String
     let turn: Int?
     let previewManifest: ContextDoc.Manifest?
+    /// Set when mounted as a main-window work pane (SuperPane.swift).
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
+    @State private var gate = PaneLoadGate()
+    @State private var loadError: String?
     @State private var manifest: ContextDoc.Manifest?
     @State private var document = AttributedString("Loading Context…")
     @State private var selectedEntryID: String?
     @State private var forking = false
 
     init(model: CommandemModel, owner: String, turn: Int? = nil,
-         previewManifest: ContextDoc.Manifest? = nil) {
+         previewManifest: ContextDoc.Manifest? = nil, paneHost: WorkPaneHost? = nil) {
         self.model = model; self.owner = owner; self.turn = turn; self.previewManifest = previewManifest
+        self.paneHost = paneHost
         _manifest = State(initialValue: previewManifest)
         _document = State(initialValue: previewManifest.map(ContextDoc.docText) ?? AttributedString("Loading Context…"))
         _selectedEntryID = State(initialValue: previewManifest?.entries.first?.id)
@@ -135,14 +141,29 @@ struct ContextInspectorView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("ContextInspectorView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label("Context", systemImage: "books.vertical")
-                    .font(.title2).bold()
+                if !inPane {
+                    Label("Context", systemImage: "books.vertical")
+                        .font(.title2).bold()
+                }
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .help("Reload this context manifest")
+                if !inPane { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
             }.padding()
+            if let loadError {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(StatusPalette.warn)
+                    Text("The context manifest could not be loaded. \(loadError)")
+                        .font(.caption).textSelection(.enabled)
+                    Spacer()
+                    Button("Try again") { Task { await load() } }
+                }
+                .padding(.horizontal).padding(.bottom, Space.sm)
+                .accessibilityIdentifier("context.loadError")
+            }
             Divider()
             HSplitView {
                 ScrollView {
@@ -154,8 +175,8 @@ struct ContextInspectorView: View {
                             selectedEntryID = encoded.removingPercentEncoding ?? encoded
                             return .handled
                         })
-                }.frame(minWidth: 520)
-                VStack(alignment: .leading, spacing: Space.sm) {
+                }.frame(minWidth: inPane ? 300 : 520)
+                ScrollView { VStack(alignment: .leading, spacing: Space.sm) {
                     Text("CONTEXT INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
                     if let entry = selectedEntry {
                         Text(ContextDoc.inspectorText(entry)).textSelection(.enabled)
@@ -174,21 +195,32 @@ struct ContextInspectorView: View {
                         Text("No context entry was captured.").foregroundStyle(.secondary)
                     }
                     Spacer()
-                }.padding().frame(minWidth: 280, idealWidth: 340, maxWidth: 420, alignment: .topLeading)
+                }.padding().frame(maxWidth: .infinity, alignment: .topLeading) }
+                .frame(minWidth: inPane ? 220 : 280, idealWidth: 340, maxWidth: 420, alignment: .topLeading)
             }
         }
-        .frame(minWidth: 900, idealWidth: 1080, minHeight: 560, idealHeight: 700)
+        .frame(minWidth: inPane ? 0 : 900, idealWidth: inPane ? nil : 1080,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? 0 : 560, idealHeight: inPane ? nil : 700,
+               maxHeight: inPane ? .infinity : nil)
+        .onDisappear { gate.invalidate() }
         .task { if previewManifest == nil { await load() } }
     }
 
     private func load() async {
+        let ticket = gate.begin()
         var args = ["context-inspect", owner]
         if let turn { args.append(String(turn)) }
-        let result = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath, args, timeout: 30)
+        guard gate.isCurrent(ticket) else { return }
         guard let decoded = ContextDoc.decode(Data(result.output.utf8)) else {
-            document = AttributedString(result.combined.isEmpty ? "Context manifest could not be loaded." : result.combined)
+            loadError = ReceiptsLoad.failureText(result)
+            manifest = nil
+            selectedEntryID = nil
+            document = AttributedString("Context is not loaded.")
             return
         }
+        loadError = nil
         manifest = decoded
         selectedEntryID = decoded.entries.first?.id
         document = ContextDoc.docText(decoded)
@@ -209,7 +241,7 @@ struct ContextInspectorView: View {
             return
         }
         UserDefaults.standard.set(contrast.id, forKey: "commandem.experimentsSuite")
-        dismiss()
+        if let paneHost { paneHost.close() } else { dismiss() }
         model.pendingWindowCommand = "experiments"
         model.flash("Frozen context contrast added to Experiments")
     }

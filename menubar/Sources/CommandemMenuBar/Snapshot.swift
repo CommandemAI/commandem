@@ -6249,6 +6249,39 @@ enum Snapshot {
                               previewSnapshot: ReplayDoc.decode(data)!)
         }
 
+        // Replay / Context / Run Reports as main-window work panes (~650pt is the
+        // detail width at the window's 900pt minimum). Replay and Context reuse
+        // the fixtures above; Run Reports uses RunPaneFixture (invented runs).
+        trace("44i-replay-pane-min")
+        shot("44i-replay-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            let data = Data(#"{"run":{"run_id":"r1","project":"Commandem","phase":"done"},"events":[{"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run authorized with frozen Profile, privacy posture, limit rule, and Gate revision","ref":{"kind":"run","id":"r1"},"redacted":false},{"id":"e2","seq":2,"ts":"2026-09-23T12:00:30Z","source":"context_manifest","kind":"cache_continuity","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"cache prefix reset: the model changed; billing effect was not measured","ref":{"kind":"context_manifest","id":"r1/1"},"redacted":false}],"limits":[],"truncated":false}"#.utf8)
+            SuperPaneChrome(title: WorkPane.replay.title, icon: WorkPane.replay.icon, host: WorkPaneHost()) {
+                ReplayView(model: m, runID: "r1", previewSnapshot: ReplayDoc.decode(data)!, paneHost: WorkPaneHost())
+            }
+        }
+        trace("44j-context-pane-min")
+        shot("44j-context-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            let data = Data(#"{"schema_version":1,"captured_at":"2026-09-23T12:00:00Z","run_id":"r1","session_id":"s1","turn_seq":1,"agent":"codex","model":"gpt-6","account":"work","request_bytes":18422,"token_estimate":4606,"entries":[{"id":"ctx:task","state":"delivered","kind":"task","identity":"turn:1","revision":"sha256:task","bytes":920,"token_estimate":230,"content":"Complete the release verification.","permission":"allowed","precedence":"user","ref":{"kind":"transcript","id":"s1"}},{"id":"ctx:memory","state":"delivered","kind":"memory_seed","identity":"commandem:cross-project-memory","revision":"sha256:memory","bytes":1240,"token_estimate":310,"redacted":true,"permission":"allowed","precedence":"mission"}],"unknown":["provider_system_prompt"],"limits":[]}"#.utf8)
+            SuperPaneChrome(title: WorkPane.context.title, icon: WorkPane.context.icon, host: WorkPaneHost()) {
+                ContextInspectorView(model: m, owner: "r1", turn: 1, previewManifest: ContextDoc.decode(data)!, paneHost: WorkPaneHost())
+            }
+        }
+        trace("44k-receipts-pane-min")
+        ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+        shot("44k-receipts-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.receipts.title, icon: WorkPane.receipts.icon, host: WorkPaneHost()) {
+                ReceiptsView(model: m, paneHost: WorkPaneHost())
+            }
+        }
+        trace("44l-receipts-pane-failed-read")
+        ReceiptsView.loaderOverride = { _ in RunPaneFixture.failed }
+        shot("44l-receipts-pane-failed-read", into: dir, size: CGSize(width: 650, height: 420)) {
+            SuperPaneChrome(title: WorkPane.receipts.title, icon: WorkPane.receipts.icon, host: WorkPaneHost()) {
+                ReceiptsView(model: m, paneHost: WorkPaneHost())
+            }
+        }
+        ReceiptsView.loaderOverride = nil
+
         trace("44g-context")
         shot("44g-context", into: dir, size: CGSize(width: 1080, height: 700)) {
             let data = Data(#"{"schema_version":1,"captured_at":"2026-09-23T12:00:00Z","run_id":"r1","session_id":"s1","turn_seq":1,"agent":"codex","model":"gpt-6","account":"work","request_bytes":18422,"token_estimate":4606,"entries":[{"id":"ctx:task","state":"delivered","kind":"task","identity":"turn:1","revision":"sha256:task","bytes":920,"token_estimate":230,"content":"Complete the release verification and explain each causal claim.","permission":"allowed","precedence":"user","ref":{"kind":"transcript","id":"s1"}},{"id":"ctx:memory","state":"delivered","kind":"memory_seed","identity":"commandem:cross-project-memory","revision":"sha256:memory","bytes":1240,"token_estimate":310,"redacted":true,"permission":"allowed","precedence":"mission"},{"id":"ctx:considered","state":"considered","kind":"search_result","identity":"memory:lesson-7","revision":"sha256:lesson","bytes":300,"token_estimate":75,"permission":"allowed","retrieval":{"query":"release verification","ranker":"term-overlap","score":0.61,"rank":4,"candidates":7},"precedence":"mission","exclusion":"not_selected","ref":{"kind":"memory","id":"lesson-7"}},{"id":"ctx:file","state":"available","kind":"directive_block","identity":"~/Code/Commandem/AGENTS.md","revision":"sha256:agents","bytes":8300,"token_estimate":2075,"permission":"allowed","precedence":"project","ref":{"kind":"file","id":"~/Code/Commandem/AGENTS.md"}}],"unknown":["provider_system_prompt","provider_file_reads","compaction_summary"],"limits":[]}"#.utf8)

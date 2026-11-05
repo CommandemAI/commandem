@@ -728,9 +728,9 @@ struct MonitorView: View {
     private func open(_ route: CommandemMonitor.SourceRoute, signalKind: String) {
         switch route {
         case .receipt(let receipt):
-            paneHost?.handoff(.sheet(.receipts(filter: receipt)))
+            paneHost?.handoff(.receipts(filter: receipt))
         case .replay(let runID):
-            paneHost?.handoff(.sheet(.replay(runID: runID)))
+            paneHost?.handoff(.replay(runID: runID))
         case .externalURL(let raw):
             if let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         case .approvals:

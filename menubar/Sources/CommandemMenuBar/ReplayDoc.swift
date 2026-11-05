@@ -214,7 +214,13 @@ struct ReplayView: View {
     let model: CommandemModel
     let runID: String
     let previewSnapshot: ReplayDoc.Snapshot?
+    /// Set when mounted as a main-window work pane (SuperPane.swift).
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
+    @State private var gate = PaneLoadGate()
+    /// Why the last read failed, or nil: a failed read says so, never reads as empty.
+    @State private var loadError: String?
     @State private var snapshot: ReplayDoc.Snapshot?
     @State private var document = AttributedString("Loading \(ProductWorkspace.replay.title)…")
     @State private var selectedEventID: String?
@@ -224,8 +230,8 @@ struct ReplayView: View {
     @State private var contextTarget: (owner: String, turn: Int)?
 
     init(model: CommandemModel, runID: String, compareRunID: String? = nil,
-         previewSnapshot: ReplayDoc.Snapshot? = nil) {
-        self.model = model; self.runID = runID
+         previewSnapshot: ReplayDoc.Snapshot? = nil, paneHost: WorkPaneHost? = nil) {
+        self.model = model; self.runID = runID; self.paneHost = paneHost
         self.previewSnapshot = previewSnapshot
         _snapshot = State(initialValue: previewSnapshot)
         _document = State(initialValue: previewSnapshot.map { ReplayDoc.docText($0) } ?? AttributedString("Loading \(ProductWorkspace.replay.title)…"))
@@ -239,10 +245,13 @@ struct ReplayView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("ReplayView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label(ProductWorkspace.replay.title, systemImage: ProductWorkspace.replay.systemImage)
-                    .font(.title2).bold()
+                if !inPane {
+                    Label(ProductWorkspace.replay.title, systemImage: ProductWorkspace.replay.systemImage)
+                        .font(.title2).bold()
+                }
                 Picker("", selection: $mode) {
                     ForEach(ReplayDoc.ViewMode.allCases) { Text($0.title).tag($0) }
                 }
@@ -252,17 +261,32 @@ struct ReplayView: View {
                 .frame(width: 190)
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .help("Reload this replay")
+                if !inPane { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
             }.padding()
             HStack {
                 TextField("Compare with run ID", text: $compareRunID).textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 160)
                 Button("Compare") { Task { await load() } }.disabled(compareRunID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
                 if snapshot?.comparison != nil {
                     Button("Clear") { compareRunID = ""; Task { await load() } }
                 }
                 Text("Structural alignment is descriptive; Experiments owns measured effects.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }.padding(.horizontal).padding(.bottom, Space.sm)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal).padding(.bottom, Space.sm)
+            .paneHorizontallyScrollable(minWidth: 640, enabled: inPane, showsIndicators: false)
+            if let loadError {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(StatusPalette.warn)
+                    Text("\(ProductWorkspace.replay.title) could not be loaded. \(loadError)")
+                        .font(.caption).textSelection(.enabled)
+                    Spacer()
+                    Button("Try again") { Task { await load() } }
+                }
+                .padding(.horizontal).padding(.bottom, Space.sm)
+                .accessibilityIdentifier("replay.loadError")
+            }
             Divider()
             HSplitView {
                 ScrollView {
@@ -274,7 +298,7 @@ struct ReplayView: View {
                             selectedEventID = encoded.removingPercentEncoding ?? encoded
                             return .handled
                         })
-                }.frame(minWidth: 500)
+                }.frame(minWidth: inPane ? 300 : 500)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.sm) {
                         if let snapshot, let trace = ReplayDoc.traceInspectorText(snapshot) {
@@ -303,10 +327,14 @@ struct ReplayView: View {
                     }
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                }.frame(minWidth: 270, idealWidth: 320, maxWidth: 380, alignment: .topLeading)
+                }.frame(minWidth: inPane ? 220 : 270, idealWidth: 320, maxWidth: 380, alignment: .topLeading)
             }
         }
-        .frame(minWidth: 860, idealWidth: 1040, minHeight: 520, idealHeight: 680)
+        .frame(minWidth: inPane ? 0 : 860, idealWidth: inPane ? nil : 1040,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? 0 : 520, idealHeight: inPane ? nil : 680,
+               maxHeight: inPane ? .infinity : nil)
+        .onDisappear { gate.invalidate() }
         .onChange(of: mode) { _ in rebuild() }
         .task { if previewSnapshot == nil { await load() } }
         .sheet(isPresented: Binding(get: { contextTarget != nil }, set: { if !$0 { contextTarget = nil } })) {
@@ -323,16 +351,23 @@ struct ReplayView: View {
     }
 
     private func load() async {
+        let ticket = gate.begin()
         loading = true
         var args = ["replay", runID, "--json"]
         let compare = compareRunID.trimmingCharacters(in: .whitespacesAndNewlines)
         if !compare.isEmpty { args += ["--compare", compare] }
-        let result = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath, args, timeout: 30)
+        // A newer load (or the pane closing) owns the state now.
+        guard gate.isCurrent(ticket) else { return }
         loading = false
         guard let decoded = ReplayDoc.decode(Data(result.output.utf8)) else {
-            document = AttributedString(result.combined.isEmpty ? "\(ProductWorkspace.replay.title) could not be loaded." : result.combined)
+            loadError = ReceiptsLoad.failureText(result)
+            snapshot = nil
+            selectedEventID = nil
+            document = AttributedString("\(ProductWorkspace.replay.title) is not loaded.")
             return
         }
+        loadError = nil
         snapshot = decoded
         if selectedEventID.flatMap({ id in decoded.events.first(where: { $0.id == id }) }) == nil {
             selectedEventID = decoded.events.first?.id

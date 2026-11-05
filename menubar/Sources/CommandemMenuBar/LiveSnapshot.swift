@@ -261,11 +261,15 @@ struct WorkPaneIdleRenderFailure: Error {}
 
 /// Harness-only policy: a state failure never prevents later state attempts,
 /// and an incomplete-capture opt-out cannot erase a failed state.
+struct RunPaneIdleRenderFailure: Error {}
+
 struct LiveSnapshotStateLedger {
     enum State: String {
         case operationPlan = "operation-plan"
         /// An open work pane re-rendering while idle (see the work-pane census).
         case workPaneIdleRender = "workpane-idle-render"
+        /// Run Reports / Replay / Context re-rendering while idle in a pane.
+        case runPanesIdleRender = "run-panes-idle-render"
     }
     private(set) var failedStates: [State] = []
     @MainActor mutating func runState(_ state: State, action: () async throws -> Void) async {
@@ -1629,7 +1633,7 @@ enum LiveSnapshot {
 
             // DEBRIEF (work loop unit 7): opened through the REAL path -- the same
             // CommandemModel.openDebrief a finished-run notification now calls ->
-            // pendingWindowCommand -> Run Reports sheet -> nested Debrief sheet.
+            // pendingWindowCommand -> Run Reports PANE -> nested Debrief sheet.
             // The nested sheet is what SwiftUI sometimes ignores when it is true
             // on first render, so wait for TWO non-main windows. The data comes from
             // a fixture (DebriefView.liveFixtureLoader) so the owner's runs are untouched.
@@ -1644,7 +1648,9 @@ enum LiveSnapshot {
                 waitedForDebrief += 0.3
                 let others = NSApp.windows.filter { $0.isVisible && $0 !== windowBeforeDebrief
                     && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
-                if others.count >= 2 {
+                // Run Reports is a main-window PANE now, so the Debrief is the
+                // only attached sheet: one non-main window, not two.
+                if others.count >= 1 {
                     debriefWindow = others.first { $0.isKeyWindow } ?? others.last
                     sawDebriefSheet = true
                     break
@@ -1657,6 +1663,76 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "debriefLiveClose"
             await settle(0.6)
             DebriefView.liveFixtureLoader = nil
+
+            // RUN REPORTS / REPLAY / CONTEXT as main-window PANES. Run Reports
+            // reads FIXTURE receipts (ReceiptsView.loaderOverride: 12 invented
+            // runs, nothing from the owner's receipts.jsonl); Replay and Context
+            // read the real CLI for a run that does not exist, so what they
+            // capture is the honest failed-read state. Populated Replay/Context
+            // layouts come from the off-screen fixture snapshots (44i/44j).
+            ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+            model.pendingWindowCommand = WorkPane.receipts.command
+            await settle(1.5)
+            capture("live-10c-receipts-pane")
+            model.pendingReplayRunID = "r-live-missing"
+            model.pendingWindowCommand = WorkPane.replay.command
+            await settle(2.5)
+            capture("live-10d-replay-pane-failed-read")
+            model.pendingContextOwner = "r-live-missing"
+            model.pendingContextTurn = 1
+            model.pendingWindowCommand = WorkPane.context.command
+            await settle(2.5)
+            capture("live-10e-context-pane-failed-read")
+            // Failed read in Run Reports: a loader that returns the failure.
+            ReceiptsView.loaderOverride = { _ in RunPaneFixture.failed }
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.5)
+            model.pendingWindowCommand = WorkPane.receipts.command
+            await settle(1.5)
+            capture("live-10f-receipts-pane-failed-read")
+            ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.5)
+            // Idle census: lifetime body-eval counters before/after a quiet
+            // window per pane. Ceiling 1.0/s (COMMANDEM_WORKPANE_IDLE_MAX_RATE).
+            for (pane, view) in [(WorkPane.receipts, "ReceiptsView"), (.replay, "ReplayView"), (.context, "ContextInspectorView")] {
+                if pane == .replay { model.pendingReplayRunID = "r-live-missing" }
+                if pane == .context { model.pendingContextOwner = "r-live-missing"; model.pendingContextTurn = 1 }
+                model.pendingWindowCommand = pane.command
+                await settle(3)
+                await stateLedger.runState(.runPanesIdleRender) {
+                    let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
+                    var l0 = [Double](repeating: 0, count: 3); getloadavg(&l0, 3)
+                    let before = RenderWatch.evaluationCount(for: view)
+                    await settle(15)
+                    let evals = RenderWatch.evaluationCount(for: view) - before
+                    let rate = Double(evals) / 15
+                    log("IDLE-CENSUS \(view) evals=\(evals) in 15s rate=\(String(format: "%.2f", rate))/s ceiling=\(ceiling)/s load1 \(String(format: "%.1f", l0[0])) cores \(ProcessInfo.processInfo.activeProcessorCount)")
+                    if rate > ceiling { throw RunPaneIdleRenderFailure() }
+                }
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.5)
+            }
+            // The same panes at the window's 900x560 minimum.
+            if let win = mainWindow() {
+                let original = win.frame
+                win.setContentSize(NSSize(width: 900, height: 560))
+                await settle(0.8)
+                log("run-panes min-size window frame: \(win.frame.size)")
+                ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+                model.pendingWindowCommand = WorkPane.receipts.command
+                await settle(1.5)
+                capture("live-10g-receipts-pane-900x560")
+                model.pendingReplayRunID = "r-live-missing"
+                model.pendingWindowCommand = WorkPane.replay.command
+                await settle(2.5)
+                capture("live-10h-replay-pane-900x560")
+                win.setFrame(original, display: true)
+                await settle(0.5)
+            }
+            ReceiptsView.loaderOverride = nil
+            model.pendingWindowCommand = WorkPane.closeCommand
+            await settle(0.6)
 
             // Inbox super-pane (titled "Needs You" from the owner's
             // 2026-10-28 Option C merge until the 2026-10-29 rename back

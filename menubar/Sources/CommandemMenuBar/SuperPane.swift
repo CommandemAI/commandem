@@ -69,6 +69,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case monitor, usage, activity
     case agents, reviews, automations, experiments, runner
     case discover, branchReview, gitRollup, brief, insights, matrix
+    case receipts, replay, context
 
     var id: String { rawValue }
 
@@ -89,6 +90,9 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .brief: return "Standing Directives"
         case .insights: return "Activity"
         case .matrix: return ProductWorkspace.matrix.title
+        case .receipts: return "Run Reports"
+        case .replay: return ProductWorkspace.replay.title
+        case .context: return "Context"
         }
     }
 
@@ -109,6 +113,9 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .brief: return "doc.text.magnifyingglass"
         case .insights: return "chart.bar.xaxis"
         case .matrix: return ProductWorkspace.matrix.systemImage
+        case .receipts: return "receipt"
+        case .replay: return ProductWorkspace.replay.systemImage
+        case .context: return "books.vertical"
         }
     }
 
@@ -130,6 +137,9 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .brief: return "brief"
         case .insights: return "insights"
         case .matrix: return "allGraph"
+        case .receipts: return "receipts"
+        case .replay: return "replay"
+        case .context: return "context"
         }
     }
 
@@ -151,12 +161,23 @@ enum WorkPane: String, CaseIterable, Identifiable {
 /// Where a pane sends the user next. Pure data, so the mapping to window
 /// actions is unit-testable (`steps`) and the window only executes steps.
 ///
+/// MERGE POINT for lane A (agent/claude-panes-a*): Replay and Run Reports are
+/// panes now (lane D). Monitor's `.sheet(.replay(runID: x))` and
+/// `.sheet(.receipts(filter: x))` hand-offs become `.replay(runID: x)` and
+/// `.receipts(filter: x)`; the two WorkPaneSheet cases and their
+/// performWorkPaneHandoff arms are gone.
+///
 /// MERGE POINT (lane order A, B, C): `WorkPaneSheet` names the destinations
 /// that are still SHEETS on the window. A lane that converts one to a pane
 /// deletes its `WorkPaneSheet` case and its `performWorkPaneHandoff` arm and
 /// switches the caller to `.pane(.thatPane)`; nothing else changes.
 enum WorkPaneHandoff: Equatable {
     case pane(WorkPane)
+    /// Replay for one run / Run Reports filtered to a string. Parameterised
+    /// panes cannot be a bare `.pane(...)`: the window sets the pane's inputs,
+    /// then opens it.
+    case replay(runID: String)
+    case receipts(filter: String)
     case sheet(WorkPaneSheet)
     /// The Inbox super-pane on its Approvals tab.
     case approvals
@@ -165,6 +186,8 @@ enum WorkPaneHandoff: Equatable {
         switch self {
         // Super-panes replace one another through the window's own opener.
         case .pane(let p): return [.openPane(p)]
+        case .replay(let id): return [.openReplay(runID: id)]
+        case .receipts(let f): return [.openReceipts(filter: f)]
         case .approvals: return [.openNeedsYouApprovals]
         // The pane closes BEFORE a sheet is presented: a sheet is never opened
         // from a closing presentation.
@@ -174,14 +197,14 @@ enum WorkPaneHandoff: Equatable {
 }
 
 enum WorkPaneSheet: Equatable {
-    case replay(runID: String)
-    case receipts(filter: String)
     case profiles
 }
 
 enum WorkPaneStep: Equatable {
     case closePane
     case openPane(WorkPane)
+    case openReplay(runID: String)
+    case openReceipts(filter: String)
     case openSheet(WorkPaneSheet)
     case openNeedsYouApprovals
 }
