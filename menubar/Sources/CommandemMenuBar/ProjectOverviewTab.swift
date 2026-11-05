@@ -70,16 +70,16 @@ struct ProjectOverviewTab: View {
     @State private var refreshNonce = 0
     @FocusState private var findFocused: Bool
 
+    /// What restarts the extra reads. Mission counts and the unread count change
+    /// as the Roadmap view loads; those only rebuild the page, they must not
+    /// cancel and restart the receipts, git and token reads.
     private struct LoadKey: Equatable {
         let project: String
         let publications: Int
         let refresh: Int
-        let missions: OverviewSource<OverviewMissionCounts>
-        let unread: Int?
     }
     private var loadKey: LoadKey {
-        LoadKey(project: project, publications: controller.counts.valuePublications, refresh: refreshNonce,
-                missions: missionCounts, unread: newsUnread)
+        LoadKey(project: project, publications: controller.counts.valuePublications, refresh: refreshNonce)
     }
 
     private var admitted: Bool {
@@ -101,6 +101,8 @@ struct ProjectOverviewTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("project.dashboard.region")
         .task(id: loadKey) { await reload() }
+        .onChange(of: missionCounts) { _, _ in if let snap = displayed { rebuild(snap) } }
+        .onChange(of: newsUnread) { _, _ in if let snap = displayed { rebuild(snap) } }
         .onChange(of: controller.context) { _, _ in query = ""; built = nil }
         .onReceive(NotificationCenter.default.publisher(for: .commandemRoadmapFind)) { note in
             guard let key = findPaneKey, let target = note.userInfo?["pane"] as? String,

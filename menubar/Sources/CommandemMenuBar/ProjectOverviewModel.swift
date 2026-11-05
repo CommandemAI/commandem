@@ -233,6 +233,20 @@ enum OverviewDestination: Equatable, Sendable {
     case approvals                   // Inbox approvals
     case agents                      // Agent runs pane
     case chat                        // the project's chat tab
+
+    /// The window's one-shot command string for destinations that open a pane
+    /// through `model.pendingWindowCommand`; nil for those that switch a project or
+    /// Roadmap tab instead. Kept pure so the mapping is testable.
+    var windowCommand: String? {
+        switch self {
+        case .usage: return "usageDetails"            // WorkPane.usage.command
+        case .monitor: return "monitor:projects"
+        case .agents: return "agents"                 // WorkPane.agents.command
+        case .approvals: return "approvals"
+        case .receipts, .receiptRun: return "receipts" // WorkPane.receipts.command
+        case .diff, .chat, .missions, .news: return nil
+        }
+    }
 }
 
 struct OverviewGit: Equatable, Sendable {

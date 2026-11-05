@@ -364,4 +364,14 @@ final class ProjectOverviewModelTests: XCTestCase {
         let list = OverviewAgents.rows(rows, receipts: nil, cap: 2, now: now)
         XCTAssertEqual(list.totalCount, 12)
     }
+
+    func testDestinationCommandsMatchTheExistingRoutes() {
+        XCTAssertEqual(OverviewDestination.usage.windowCommand, WorkPane.usage.command)
+        XCTAssertEqual(OverviewDestination.agents.windowCommand, WorkPane.agents.command)
+        XCTAssertEqual(OverviewDestination.receipts(filter: "P").windowCommand, WorkPane.receipts.command)
+        XCTAssertEqual(OverviewDestination.receiptRun("r").windowCommand, WorkPane.receipts.command)
+        XCTAssertEqual(OverviewDestination.approvals.windowCommand, "approvals")
+        XCTAssertEqual(OverviewDestination.monitor.windowCommand, "monitor:projects")
+        for d in [OverviewDestination.diff, .chat, .missions, .news] { XCTAssertNil(d.windowCommand) }
+    }
 }

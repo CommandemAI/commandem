@@ -1846,16 +1846,14 @@ struct RoadmapView: View {
         case .news: openRoadmapTab(.news)
         case .diff: openProjectTab?(.diff)
         case .chat: openProjectTab?(.chat)
-        case .usage: model.pendingWindowCommand = WorkPane.usage.command
-        case .monitor: model.pendingWindowCommand = "monitor:projects"
-        case .agents: model.pendingWindowCommand = WorkPane.agents.command
-        case .approvals: model.pendingWindowCommand = "approvals"
+        case .usage, .monitor, .agents, .approvals:
+            model.pendingWindowCommand = d.windowCommand
         case .receipts(let filter):
             model.pendingReceiptsFilter = filter
-            model.pendingWindowCommand = WorkPane.receipts.command
+            model.pendingWindowCommand = d.windowCommand
         case .receiptRun(let id):
             model.pendingReceiptsRunID = id
-            model.pendingWindowCommand = WorkPane.receipts.command
+            model.pendingWindowCommand = d.windowCommand
         }
     }
 

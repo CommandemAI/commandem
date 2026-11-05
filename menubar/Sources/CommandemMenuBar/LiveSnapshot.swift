@@ -1650,6 +1650,17 @@ enum LiveSnapshot {
                     model.pendingWindowCommand = "toggleSecondPane"
                     await settle(0.8)
                 }
+                // Click paths that go through the window's command route: send each
+                // command the Overview sends and check the window consumed it.
+                for d in [OverviewDestination.usage, .monitor, .agents, .approvals, .receipts(filter: "Commandem")] {
+                    guard let cmd = d.windowCommand else { continue }
+                    if case .receipts(let f) = d { model.pendingReceiptsFilter = f }
+                    model.pendingWindowCommand = cmd
+                    await settle(1.5)
+                    log("overview click path \(cmd): consumed=\(model.pendingWindowCommand == nil)")
+                    model.pendingWindowCommand = WorkPane.closeCommand
+                    await settle(0.6)
+                }
                 model.navigate(to: chatty)
                 ChatRegistry.shared.viewState(for: chatty).tab = .overview
                 await settle(1.0)
