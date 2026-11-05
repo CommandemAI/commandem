@@ -641,6 +641,9 @@ final class CommandemModel {
     // approvals). Auto-cleared once the window dispatches it.
     var pendingWindowCommand: String? = nil
     var pendingReplayRunID: String? = nil
+    /// One-shot: a project to scope the Usage pane to (`commandem://usage/<project>`
+    /// or a project's own Usage link). nil opens it for every project.
+    var pendingUsageProject: String? = nil
     /// Run id a finished-run notification wants Run Reports filtered to; read and
     /// cleared by the window's "receipts" command (see NotificationRouteApplier).
     var pendingReceiptsRunID: String? = nil

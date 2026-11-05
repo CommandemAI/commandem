@@ -1188,6 +1188,14 @@ struct CommandemApp: App {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        // commandem://usage[/<project>] -- the Usage pane, optionally scoped.
+        if url.scheme == "commandem", url.host == "usage" {
+            let project = url.pathComponents.dropFirst().joined(separator: "/")
+            model.pendingUsageProject = project.isEmpty ? nil : project
+            model.pendingWindowCommand = WorkPane.usage.command
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         if url.scheme == "commandem", url.host == "debrief",
            let runID = url.pathComponents.dropFirst().first, !runID.isEmpty {
             model.openDebrief(runID: runID)
