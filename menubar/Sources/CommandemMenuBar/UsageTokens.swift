@@ -557,9 +557,9 @@ enum UsageTiles {
         let cache = (total?.tokens ?? 0) > 0 ? total?.cacheReadShare.map(UsageFormat.percent) ?? "unknown" : "unknown"
         var runsValue = "unknown", runsNote = "Runs Commandem dispatched; chats you started yourself are not counted."
         if let r = report.receipts {
-            if r.evidence == "reported", let n = r.inWindow { runsValue = "\(n)" }
-            else if r.evidence == "partial", let n = r.inWindow, n > 0 { runsValue = "at least \(n)" }
-            if r.evidence != "reported" { runsNote += " Receipt data is incomplete; this is not a complete run count." }
+            if r.evidence == "reported", !r.truncated, let n = r.inWindow { runsValue = "\(n)" }
+            else if (r.evidence == "partial" || r.truncated), let n = r.inWindow, n > 0 { runsValue = "at least \(n)" }
+            if r.evidence != "reported" || r.truncated { runsNote += " Receipt data is incomplete; this is not a complete run count." }
             if r.truncated { runsNote += " The receipt log is full, so older runs may be missing." }
         }
         var cost = "unknown", costNote = "Claude only, at list price. Codex and Gemini dollars are unknown."
