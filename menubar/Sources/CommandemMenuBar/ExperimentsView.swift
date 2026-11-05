@@ -192,14 +192,18 @@ struct ExperimentsView: View {
     let model: CommandemModel
     var fixture: ExperimentsDoc.Index? = nil
     @Environment(\.dismiss) private var dismiss
+    /// Non-nil when mounted as a main-window super-pane (WorkPane); the chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @State private var index: ExperimentsDoc.Index?
     @State private var selectedName: String?
     @State private var document = AttributedString("Loading \(ProductWorkspace.experiments.title)…")
     @State private var replayRunID: String?
     @State private var replayCompareID: String?
 
-    init(model: CommandemModel, fixture: ExperimentsDoc.Index? = nil, initialSuite: String? = nil) {
-        self.model = model; self.fixture = fixture
+    init(model: CommandemModel, fixture: ExperimentsDoc.Index? = nil, initialSuite: String? = nil,
+         paneHost: WorkPaneHost? = nil) {
+        self.model = model; self.fixture = fixture; self.paneHost = paneHost
         _index = State(initialValue: fixture)
 		_selectedName = State(initialValue: initialSuite)
     }
@@ -208,12 +212,14 @@ struct ExperimentsView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if selectedName != nil { Button("All \(ProductWorkspace.experiments.title)") { selectedName = nil; rebuild() } }
-                Label(ProductWorkspace.experiments.title, systemImage: ProductWorkspace.experiments.systemImage)
-                    .font(.title2).bold()
+                if !inPane {
+                    Label(ProductWorkspace.experiments.title, systemImage: ProductWorkspace.experiments.systemImage)
+                        .font(.title2).bold()
+                }
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh declared suites")
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                if !inPane { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
             }.padding()
             Divider()
             ScrollView {
@@ -235,7 +241,10 @@ struct ExperimentsView: View {
                     })
             }
         }
-        .frame(minWidth: 760, idealWidth: 900, minHeight: 520, idealHeight: 700)
+        .frame(minWidth: inPane ? nil : 760, idealWidth: inPane ? nil : 900,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 520, idealHeight: inPane ? nil : 700,
+               maxHeight: inPane ? .infinity : nil)
         .task { if fixture != nil { rebuild() } else { await load() } }
         .sheet(isPresented: Binding(get: { replayRunID != nil }, set: {
             if !$0 { replayRunID = nil; replayCompareID = nil }
