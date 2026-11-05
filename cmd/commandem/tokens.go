@@ -29,6 +29,10 @@ type tokenCLIReport struct {
 	tokens.Report
 	Providers []providerRunAccounting   `json:"providers"`
 	Analysis  archiveAccountingAnalysis `json:"archive_analysis"`
+	// AllAgents is additive and present only with --all-agents. It is the
+	// event-windowed, de-duplicated, project-attributed usage of every agent
+	// whose archive commandem can read; the fields above keep their meaning.
+	AllAgents *tokens.ArchiveReport `json:"all_agents,omitempty"`
 }
 
 // MarshalJSON omits Since when zero (no --period given) instead of
@@ -55,7 +59,13 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	bySession, _ := cmd.Flags().GetBool("by-session")
 	byModel, _ := cmd.Flags().GetBool("by-model")
+	allAgents, _ := cmd.Flags().GetBool("all-agents")
+	cacheOnly, _ := cmd.Flags().GetBool("cache-only")
 	top, _ := cmd.Flags().GetInt("top")
+	if cacheOnly && !allAgents {
+		fmt.Fprintln(os.Stderr, "commandem: --cache-only applies to --all-agents.")
+		return 2
+	}
 	if top <= 0 {
 		top = 20
 	}
@@ -110,13 +120,91 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 	analysis := archiveAnalysis(rep.Sources, projectGaps)
 	providerRows := collectProviderRunAccounting(scope, since)
 
+	var archive *tokens.ArchiveReport
+	if allAgents {
+		a := tokens.BuildArchive(allAgentsOptions(configs, scope, since, period, cacheOnly))
+		archive = &a
+	}
+
 	if jsonOut {
-		return emitJSON(tokenCLIReport{Report: rep, Providers: providerRows, Analysis: analysis})
+		return emitJSON(tokenCLIReport{Report: rep, Providers: providerRows, Analysis: analysis, AllAgents: archive})
 	}
 
 	renderProviderTokens(providerRows, scope, period)
 	renderTokens(rep, analysis, scope, period, top, bySession, byModel)
+	if archive != nil {
+		renderAllAgents(*archive)
+	}
 	return 0
+}
+
+// archiveNotReadAgents are agents commandem dispatches to that keep no local
+// token record it can read. They are reported "not_read" (unknown), never zero.
+var archiveNotReadAgents = []tokens.ArchiveNotRead{
+	{Name: "aider"}, {Name: "copilot"}, {Name: "goose"}, {Name: "grok"}, {Name: "local"},
+	{Name: "antigravity", Reason: "its per-conversation transcript.jsonl carries per-step tokens but no working directory, so usage cannot be attributed to a project (and per-step vs cumulative semantics are unverified)"},
+}
+
+// allAgentsOptions assembles the archive roots from the account registries, so
+// every registered Profile home is read (not a glob of the filesystem).
+func allAgentsOptions(configs []registry.ProjectConfig, scope string, since time.Time, period string, cacheOnly bool) tokens.ArchiveOptions {
+	opt := tokens.ArchiveOptions{
+		Scope: scope, Since: since, Period: period, CacheOnly: cacheOnly, NotRead: archiveNotReadAgents,
+	}
+	for _, c := range configs {
+		opt.Projects = append(opt.Projects, tokens.ArchiveProject{Name: c.Name, WorkingDir: c.WorkingDir, Tags: c.Tags})
+	}
+	for _, agent := range []string{"claude", "codex", "gemini"} {
+		profiles, err := agentaccount.StorageProfiles(agent)
+		if err != nil {
+			opt.InventoryGaps = append(opt.InventoryGaps, tokens.ArchiveCoverage{
+				Provider: agent, Evidence: "unknown", Partial: true,
+				Gaps: []string{"Profile inventory unavailable: " + err.Error()},
+			})
+			continue
+		}
+		for _, p := range profiles {
+			opt.Roots = append(opt.Roots, tokens.ArchiveRoot{Provider: agent, Profile: p.Name, Home: p.Home})
+		}
+	}
+	return opt
+}
+
+func renderAllAgents(r tokens.ArchiveReport) {
+	span := "all time"
+	if r.Period != "" {
+		span = "last " + r.Period
+	}
+	title := "All agents"
+	if r.Scope != "" {
+		title += " for " + r.Scope
+	}
+	fmt.Printf("%s (%s, event-windowed, de-duplicated)\n\n", title, span)
+	for _, a := range r.ByAgent {
+		cost := "cost unknown"
+		if a.EstCostUSD != nil {
+			cost = fmt.Sprintf("~$%.2f est", *a.EstCostUSD)
+		}
+		fmt.Printf("  %-30s %14s tok  %3.0f%% cache-read  %s\n",
+			a.Provider+"@"+a.Profile+" ("+a.Stream+")", commifyInt64(a.Tokens), a.CacheReadShare*100, cost)
+	}
+	fmt.Printf("\n  Total: %s tokens  %d transcripts  (%.0f%% cache-read)\n",
+		commifyInt64(r.Total.Tokens), r.Total.Transcripts, r.Total.CacheReadShare*100)
+	if r.Unattributed.Tokens > 0 {
+		fmt.Printf("  Unattributed (no project owns it): %s tokens\n", commifyInt64(r.Unattributed.Tokens))
+	}
+	for _, c := range r.Coverage {
+		if c.Evidence == "reported" && !c.Partial {
+			continue
+		}
+		fmt.Printf("  coverage: %s@%s %s", c.Provider, c.Profile, c.Evidence)
+		if len(c.Gaps) > 0 {
+			fmt.Printf(" (%s)", c.Gaps[0])
+		}
+		fmt.Println()
+	}
+	fmt.Println("  " + r.CostNote)
+	fmt.Println()
 }
 
 func claudeTokenProjects(name, workingDir string) ([]tokens.Project, []string) {
