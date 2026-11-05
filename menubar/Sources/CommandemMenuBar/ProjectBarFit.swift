@@ -1,4 +1,6 @@
+import AppKit
 import CoreGraphics
+import SwiftUI
 
 /// The width decision for the per-project toolbar (docs/design-toolbar-restructure.md,
 /// FINAL v4). The bar renders once per open pane, so in a split it can be much
@@ -45,5 +47,31 @@ enum ProjectBarFit {
             return mode
         }
         return .iconsOnly
+    }
+}
+
+extension ProjectBarFit {
+    /// The most header width a project NAME may demand before the bar gives up
+    /// labels (icons only) rather than squeeze it to "Ayes...".
+    static let nameReserveCap: CGFloat = 96
+    static let nameReserveFloor: CGFloat = 48
+
+    /// The width reserved for the project name in the detail header: its own
+    /// measured width (title2, bold) when short, capped so a very long name
+    /// truncates once, instead of pushing the buttons to icons forever. The
+    /// header HStack subtracts this and the other header controls' minimum
+    /// widths from what the bar is proposed, so `mode` sees only what is left.
+    static func nameReserve(for name: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .bold)
+        let width = ceil((name as NSString).size(withAttributes: [.font: font]).width) + 2
+        return min(nameReserveCap, max(nameReserveFloor, width))
+    }
+}
+
+extension View {
+    /// Reserve a sensible minimum for the project name in the detail header
+    /// (see `ProjectBarFit.nameReserve`).
+    func projectTitleReserve(_ name: String) -> some View {
+        frame(minWidth: ProjectBarFit.nameReserve(for: name), alignment: .leading)
     }
 }

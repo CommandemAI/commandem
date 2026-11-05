@@ -356,7 +356,14 @@ final class ProjectGroupChipBarView: NSStackView {
         }
     }
 
+    /// Diagnostics for the live resize pass: how many times the chips were
+    /// rebuilt, and how many times the fit mode changed. A stable layout under a
+    /// resize shows zero rebuilds and one fit change per threshold crossed.
+    private(set) var rebuildCount = 0
+    private(set) var fitChangeCount = 0
+
     private func rebuild(iconPointSize: CGFloat) {
+        rebuildCount += 1
         for view in arrangedSubviews {
             removeArrangedSubview(view)
             view.removeFromSuperview()
@@ -418,6 +425,7 @@ final class ProjectGroupChipBarView: NSStackView {
         let mode = ProjectBarFit.mode(chips: chips, spacing: spacing, insets: edgeInsetsTotal,
                                       available: width > 0 ? width : nil)
         guard mode != appliedFit else { return }
+        fitChangeCount += 1
         appliedFit = mode
         for chip in chipViews {
             chip.setLabelVisible(mode == .full || (mode == .selectedLabel && chip.isSelected))
