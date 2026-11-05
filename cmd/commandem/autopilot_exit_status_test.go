@@ -22,7 +22,7 @@ func TestAutopilotUnmetGoalHasFailureExitAndRunState(t *testing.T) {
 		{name: "budget", text: "working", reason: "budget", cost: .02, extra: []string{"--max-budget-usd", "0.01"}, code: 3},
 		{name: "verify exhausted", text: "AUTOPILOT_DONE", reason: "max-turns", extra: []string{"--verify", "false"}, code: 5},
 		{name: "blocked", text: "Need a human.\nAUTOPILOT_BLOCKED", reason: "blocked", code: 6},
-		{name: "kill", text: "working", reason: "stopped", stop: true, extra: []string{"--max-turns", "2"}, code: 130},
+		{name: "kill", text: "working", reason: "stopped", stop: true, extra: []string{"--max-turns", "1"}, code: 130},
 		{name: "sentinel success", text: "AUTOPILOT_DONE", reason: "sentinel", code: 0},
 		{name: "verified success", text: "AUTOPILOT_DONE", reason: "verified", extra: []string{"--verify", "true"}, code: 0},
 		{name: "until success", text: "working", reason: "until", extra: []string{"--until", "true"}, code: 0},
