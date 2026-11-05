@@ -3150,6 +3150,25 @@
         "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
       },
       "target": "reference-workspaces.html#widget-connectphone"
-    }
+    },
+"control:SettingsWindow:Toggle:Icons-only chat tabs": {
+  "evidence": {
+    "kind": "control",
+    "key": "Icons-only chat tabs",
+    "type": "Toggle",
+    "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+  },
+  "target": "reference-preferences.html#chat-tab-icons-only-control"
+},
+"preference:SettingsWindow:chatTabIconsOnly": {
+  "evidence": {
+    "kind": "preference",
+    "key": "chatTabIconsOnly",
+    "storage": "\"commandem.chatTabIconsOnly\"",
+    "initializer": "false",
+    "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+  },
+  "target": "reference-preferences.html#chat-tab-icons-only-default"
+}
   }
 }
