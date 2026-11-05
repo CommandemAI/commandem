@@ -168,8 +168,9 @@ enum UsageTokens {
         var unattributed: Unattributed?
         @UsageTol var evidence: String
         @UsageTol var costNote: String
+        var notes: [String]?
         enum CodingKeys: String, CodingKey {
-            case total, daily, coverage, cache, unattributed, evidence
+            case total, daily, coverage, cache, unattributed, evidence, notes
             case estCostUSD = "est_cost_usd", dailyTZ = "daily_tz", byProject = "by_project"
             case byModel = "by_model", byAccount = "by_account", costNote = "cost_note"
         }
@@ -723,6 +724,16 @@ enum UsageTable {
 // MARK: - Source notices
 
 enum UsageNotices {
+    /// Render the core's counting explanation verbatim, as one bounded document.
+    /// The shell never infers a date or parses a human note for business logic.
+    static func countingBasis(_ report: UsageTokens.Report) -> String? {
+        let notes = (report.allAgents?.notes ?? []).prefix(32)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !notes.isEmpty else { return nil }
+        let text = notes.joined(separator: "\n\n")
+        return text.count <= 8192 ? text : String(text.prefix(8191)) + "…"
+    }
+
     private static func boundedNote(_ text: String) -> String {
         let one = text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")
         return one.count <= 240 ? one : String(one.prefix(239)) + "…"

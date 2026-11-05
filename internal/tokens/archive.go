@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -252,7 +253,8 @@ type ArchiveReport struct {
 	ByProject  []ArchiveProjectRow `json:"by_project,omitempty"`
 	// Daily, ByModel and ByAccount are additive (2026-11-05): the same counted
 	// population as Total, cut by calendar day (per agent), by provider/model
-	// and by Profile. They add up to Total.
+	// and by Profile. Model/account cuts add up to Total; Daily only includes
+	// dated events. Notes discloses undated usage omitted from that chart.
 	Daily        []ArchiveDay        `json:"daily"`
 	DailyTZ      string              `json:"daily_tz"`
 	ByModel      []ArchiveModelRow   `json:"by_model"`
@@ -476,6 +478,8 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 	}
 
 	// 4. Aggregate.
+	var undatedIncluded int
+	var undatedTokens int64
 	sinceMS := int64(0)
 	if !opt.Since.IsZero() {
 		sinceMS = opt.Since.UnixMilli()
@@ -551,6 +555,10 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 				continue
 			}
 			total.add(fi, ev, u)
+			if ev.TS <= 0 {
+				undatedIncluded++
+				undatedTokens += u.Total()
+			}
 			ak := agentKey(l.ref.provider, l.ref.profile, l.ref.stream)
 			row := byAgent[ak]
 			if row == nil {
@@ -850,6 +858,13 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 		rep.Evidence = "unknown"
 	}
 	rep.Notes = archiveNotes(opt, &rep)
+	if undatedIncluded > 0 {
+		word := "events"
+		if undatedIncluded == 1 {
+			word = "event"
+		}
+		rep.Notes = append(rep.Notes, fmt.Sprintf("Totals include %d undated %s (%d tokens), omitted from daily bars. Project, model and account totals still include this usage; no date is invented.", undatedIncluded, word, undatedTokens))
+	}
 	rep.Cache.ElapsedMS = time.Since(started).Milliseconds()
 	return rep
 }
