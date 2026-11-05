@@ -14,7 +14,10 @@ final class CleanChatTargetTests: XCTestCase {
             for effort in ["default", "low", "high", "xhigh", "max"] {
                 let item = ChatTabStrip.Item(id: 7, title: agent.capitalized, agent: agent,
                     busy: false, modelLabel: model, effort: effort)
-                XCTAssertEqual(item.displayTitle, caption, "CLEAN_TARGET_EXPECTATION")
+                // Slice 1 keeps the chip short; full model identity remains in detail.
+                XCTAssertEqual(item.displayTitle, agent.capitalized, "SHORT_CHIP_EXPECTATION")
+                XCTAssertEqual(ChatTargetCaption.label(agent: agent, model: model), caption,
+                    "CLEAN_TARGET_EXPECTATION")
                 XCTAssertEqual(item.id, 7)
                 XCTAssertTrue(item.helpText.contains(model), "the full selected model remains evidence")
                 XCTAssertTrue(item.helpText.contains("Requested effort:"))

@@ -323,6 +323,7 @@ struct SettingsWindowView: View {
     @AppStorage(FileLinkOpen.applicationPathKey) private var openFilesApplication = ""
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
+    @AppStorage("commandem.chatTabIconsOnly") private var chatTabIconsOnly = false
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
     @AppStorage("commandem.quitOnWindowClose") private var quitOnWindowClose = false
@@ -877,6 +878,7 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Icons-only detail tabs", isOn: $tabBarIconsOnly)
+                Toggle("Icons-only chat tabs", isOn: $chatTabIconsOnly)
                 Picker("Tab icon size", selection: $tabIconSizeRaw) {
                     Text("Small").tag("small")
                     Text("Medium").tag("medium")
@@ -1157,7 +1159,7 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
         ChatTabFallbackPrefs.key,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
-        "commandem.tabBarIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
+        "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
         "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
         "commandem.files.showIgnored", "commandem.sidebarCollapsed", SidebarActivityPrefs.key,

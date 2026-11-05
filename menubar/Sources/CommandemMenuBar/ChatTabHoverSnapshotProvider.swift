@@ -18,11 +18,26 @@ enum ChatTabHoverSnapshotProvider {
         let account: String
         let sessionID: String?
         let chatIdentity: ObjectIdentifier?
+        let requestedMode: String?
+
+        init(project: String, namespace: String, agent: String, configuredModel: String,
+             effort: String, account: String, sessionID: String?, chatIdentity: ObjectIdentifier?,
+             requestedMode: String? = nil) {
+            self.project = project
+            self.namespace = namespace
+            self.agent = agent
+            self.configuredModel = configuredModel
+            self.effort = effort
+            self.account = account
+            self.sessionID = sessionID
+            self.chatIdentity = chatIdentity
+            self.requestedMode = requestedMode
+        }
     }
 
     static func load(project: String, agent: String, configuredModel: String,
                      effort: String, account: String, chat: CommandemChat?,
-                     commandemPath: String?) async -> ChatTabHoverSnapshot? {
+                     commandemPath: String?, requestedMode: String? = nil) async -> ChatTabHoverSnapshot? {
         var usage: CommandemUsage.Report?
         var quota: CodexQuotaReport?
         if commandemPath != nil {
@@ -35,13 +50,14 @@ enum ChatTabHoverSnapshotProvider {
         guard !Task.isCancelled else { return nil }
         return capture(project: project, agent: agent, configuredModel: configuredModel,
                        effort: effort, account: account, chat: chat,
-                       claudeUsage: usage, codexQuota: quota)
+                       claudeUsage: usage, codexQuota: quota, requestedMode: requestedMode)
     }
 
     static func capture(project: String, agent: String, configuredModel: String,
                         effort: String, account: String, chat: CommandemChat?,
                         claudeUsage: CommandemUsage.Report? = nil,
-                        codexQuota: CodexQuotaReport? = nil, now: Date = Date()) -> ChatTabHoverSnapshot {
+                        codexQuota: CodexQuotaReport? = nil, now: Date = Date(),
+                        requestedMode: String? = nil) -> ChatTabHoverSnapshot {
         let reported = chat?.sessionModel.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let details = chat.map { ChatHeaderTelemetry.sessionDetails(for: $0) }
         let windows = agent == "claude"
@@ -66,6 +82,6 @@ enum ChatTabHoverSnapshotProvider {
             lastActivity: activity,
             contextDetail: details.flatMap { $0.meter.contextWindow > 0 ? $0.contextText : nil },
             turnCount: turns, turnCountIsLowerBound: limited,
-            pendingApprovals: approvals, weeklyQuota: weekly)
+            pendingApprovals: approvals, weeklyQuota: weekly, requestedMode: requestedMode)
     }
 }

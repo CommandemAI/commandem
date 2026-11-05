@@ -157,10 +157,15 @@ final class ComposerRefinementBaselineTests: XCTestCase {
     func testChatTabCaptionUsesSpacesAndDoesNotRepeatTheProvider() {
         let claude = ChatTabStrip.Item(id: 0, title: "Claude", agent: "claude", busy: false,
                                       modelLabel: "Opus 5.5")
-        XCTAssertEqual(claude.displayTitle, "Claude Opus 5.5")
+        // The short chip shows the agent; the retained target formatter keeps model detail.
+        XCTAssertEqual(claude.displayTitle, "Claude")
+        XCTAssertEqual(ChatTargetCaption.label(agent: claude.agent, model: claude.modelLabel),
+                       "Claude Opus 5.5")
         let codex = ChatTabStrip.Item(id: 3, title: "Codex", agent: "codex", busy: false,
                                      modelLabel: "GPT-5.1 Codex")
-        XCTAssertEqual(codex.displayTitle, "Codex GPT-5.1")
+        XCTAssertEqual(codex.displayTitle, "Codex")
+        XCTAssertEqual(ChatTargetCaption.label(agent: codex.agent, model: codex.modelLabel),
+                       "Codex GPT-5.1")
         XCTAssertEqual(codex.id, 3)
         XCTAssertTrue(codex.accessibilityText.contains("GPT-5.1 Codex"),
             "the full original model detail remains available to accessibility")
