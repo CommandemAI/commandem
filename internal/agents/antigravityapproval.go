@@ -191,6 +191,17 @@ func antigravityWorkspaceMatches(cwd, workingDir string) bool {
 	return strings.HasPrefix(a+sep, b+sep) || strings.HasPrefix(b+sep, a+sep)
 }
 
+// antigravityEditTargetWithinWorkspace checks the actual edit target, not the
+// vendor's workspace metadata. LocalResource resolves symlinks through the
+// nearest existing parent and refuses traversal, escapes and resolution errors.
+func antigravityEditTargetWithinWorkspace(root string, p hookPayload) bool {
+	if root == "" || !antigravityHasConcreteEditTarget(p) {
+		return false
+	}
+	_, err := policy.LocalResource(root, toolFilePath(p.ToolName, p.ToolInput))
+	return err == nil
+}
+
 // antigravityDenyNoticeMax bounds the reason text a denial notice carries.
 const antigravityDenyNoticeMax = 240
 
@@ -279,7 +290,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// An unresolved file target is one-call-only in acceptEdits. Classify
 	// before deriving actions so descriptive or blank targets cannot reuse
 	// or create a shared file grant.
-	uncertainEdit := g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !antigravityHasConcreteEditTarget(p)
+	uncertainEdit := g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !antigravityEditTargetWithinWorkspace(g.workingDir, p)
 	// An unrecognised or state-changing tool (antigravity:<name>) never
 	// reuses or creates a shared grant either: there is no stable resource to
 	// scope one to, so each call is its own decision.
@@ -327,7 +338,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		preview = antigravityOtherToolPreview(p)
 	}
 	if uncertainEdit {
-		preview = "Antigravity file target could not be resolved; review this call once. " + preview
+		preview = "Antigravity file target is missing, unresolvable or outside the workspace; review this call once. " + preview
 	}
 	diff := diffForTool(p.ToolName, p.ToolInput)
 	allowPattern := ""
