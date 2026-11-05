@@ -4626,6 +4626,35 @@ enum Snapshot {
                              previewGateEntries: ["commandem\tm-12345678": planGate])
         }
 
+        // Plan as a main-window SUPER-PANE (WorkPane.plan). The detail area is
+        // ~650pt wide at the main window's 900pt minimum beside the sidebar, so
+        // each mode renders at that minimum (scrolls horizontally, never clips)
+        // and Board/Table also at a wide size.
+        let planPaneHost = WorkPaneHost()
+        for (mode, tag) in [("Table", "table"), ("Board", "board"), ("Timeline", "timeline"),
+                            ("Dependencies", "deps")] {
+            shot("23-plan-pane-min-\(tag)", into: dir, size: CGSize(width: 650, height: 560)) {
+                SuperPaneChrome(title: WorkPane.plan.title, icon: WorkPane.plan.icon, host: planPaneHost) {
+                    RoadmapBoardView(model: m, paneHost: planPaneHost, previewCards: boardCards,
+                                     previewPlanMode: mode,
+                                     previewCapacity: planCapacity,
+                                     previewTasks: boardTasks,
+                                     previewGateEntries: ["commandem\tm-12345678": planGate])
+                }
+            }
+        }
+        for (mode, tag) in [("Table", "table"), ("Board", "board")] {
+            shot("23-plan-pane-wide-\(tag)", into: dir, size: CGSize(width: 1500, height: 760)) {
+                SuperPaneChrome(title: WorkPane.plan.title, icon: WorkPane.plan.icon, host: planPaneHost) {
+                    RoadmapBoardView(model: m, paneHost: planPaneHost, previewCards: boardCards,
+                                     previewPlanMode: mode,
+                                     previewCapacity: planCapacity,
+                                     previewTasks: boardTasks,
+                                     previewGateEntries: ["commandem\tm-12345678": planGate])
+                }
+            }
+        }
+
         // Board card width regression (Mission m-3e8cf49c): the Now column's
         // card used to grow wider than its column at the 980pt minimum and
         // clip its title, #142 chip and task rows. Light at 980pt, plus the

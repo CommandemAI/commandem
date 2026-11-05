@@ -531,7 +531,6 @@ struct CommandemWindowView: View {
         NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.reviewTotal)
     }
     @State private var initialReviewID: String?
-    @State private var showRoadmapBoard = false
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
     @State private var workPane: WorkPane?
     @State private var workPaneHost = WorkPaneHost()
@@ -1103,7 +1102,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Peer review workspace") {
                 openReviews(focus: nil)
             },
-            PaletteCommand(title: "Plan") { showRoadmapBoard = true },
+            PaletteCommand(title: "Plan") { openWorkPane(.plan) },
             PaletteCommand(title: "Agent runs") { openWorkPane(.agents) },
             PaletteCommand(title: "Runner control") { openWorkPane(.runner) },
             PaletteCommand(title: ProductWorkspace.commandCenter.title) { openHome() },
@@ -2299,7 +2298,7 @@ struct CommandemWindowView: View {
                      onUsage: { openWorkPane(.usage) },
                      onHealth: { openMonitor(.projects) },
                      onMonitor: { openMonitor(nil) },
-                     onBoard: { showRoadmapBoard = true },
+                     onBoard: { openWorkPane(.plan) },
                      onReviewQueue: { openNeedsYou(.inbox) })
     }
 
@@ -2463,7 +2462,7 @@ struct CommandemWindowView: View {
                 // setting it shows that theater's cards pre-filtered.
                 UserDefaults.standard.set(theater, forKey: "commandem.plan.theater")
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
-                showRoadmapBoard = true
+                openWorkPane(.plan)
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2766,6 +2765,8 @@ struct CommandemWindowView: View {
             return AnyView(ContextInspectorView(model: model, owner: owner, turn: contextTurn,
                                                 paneHost: workPaneHost)
                 .id("\(owner)|\(contextTurn.map(String.init) ?? "")"))
+        case .plan: return AnyView(RoadmapBoardView(model: model, paneHost: workPaneHost,
+                                                    previewCards: RoadmapBoardView.harnessCards))
         }
     }
 
@@ -3375,8 +3376,8 @@ struct CommandemWindowView: View {
             // "Needs You" from 2026-10-28, renamed to "Inbox" 2026-10-29 -- so
             // as of this rename the SAME word names only that one button, not a
             // fourth core-stage icon here too). Active-tint mirrors each
-            // destination's own backing @State -- showRoadmapBoard/
-            // the Monitor work pane (workPane == .monitor) and weekActive is the
+            // destination's own backing state -- the Plan and Monitor work panes
+            // (workPane == .plan / .monitor) and weekActive is the
             // super-pane bool Home/Settings/the combined Inbox pane already
             // use, so the SAME color-tint convention works for all three
             // with no new state. windowWidth is a plain, cheap NSApp.keyWindow
@@ -3386,7 +3387,7 @@ struct CommandemWindowView: View {
                 windowWidth: NSApp.keyWindow?.frame.width ?? 1080,
                 isActive: { destination in
                     switch destination {
-                    case .plan: showRoadmapBoard
+                    case .plan: workPane == .plan
                     case .monitor: workPane == .monitor
                     case .week: weekActive
                     }
@@ -3764,9 +3765,6 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showLoadoutManager) {
                 WorkModesManagerView(projects: model.projects.map(\.name),
                                      commandemPath: model.commandemPath)
-            }
-            .sheet(isPresented: $showRoadmapBoard) {
-                RoadmapBoardView(model: model)
             }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
@@ -4369,7 +4367,6 @@ struct CommandemWindowView: View {
             case "runMonitor": openMonitor(.runs)
             case "commandCenter": openHome(inlet: "goal")
             case "changelog": showChangelog = true
-            case "roadmapBoard": showRoadmapBoard = true
             case "manageGroups": showManageGroups = true
             case "shortcuts": showShortcuts = true
             case "help": showHelp = true

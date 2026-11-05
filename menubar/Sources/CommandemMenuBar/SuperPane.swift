@@ -70,6 +70,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case agents, reviews, automations, experiments, runner
     case discover, branchReview, gitRollup, brief, insights, matrix
     case receipts, replay, context
+    case plan
 
     var id: String { rawValue }
 
@@ -93,6 +94,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .receipts: return "Run Reports"
         case .replay: return ProductWorkspace.replay.title
         case .context: return "Context"
+        case .plan: return "Plan"
         }
     }
 
@@ -116,6 +118,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .receipts: return "receipt"
         case .replay: return ProductWorkspace.replay.systemImage
         case .context: return "books.vertical"
+        case .plan: return "rectangle.3.group"
         }
     }
 
@@ -140,6 +143,8 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .receipts: return "receipts"
         case .replay: return "replay"
         case .context: return "context"
+        // Same command the sheet used, so saved shortcuts keep working.
+        case .plan: return "roadmapBoard"
         }
     }
 

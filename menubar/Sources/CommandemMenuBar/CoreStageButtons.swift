@@ -21,7 +21,7 @@ import SwiftUI
 /// The core-stage destinations surfaced as one-tap chrome buttons. Each
 /// case's `command` is the EXACT string `CommandemWindow`'s
 /// `pendingWindowCommand` switch already handles
-/// (CommandemWindow.swift: "roadmapBoard" -> showRoadmapBoard = true,
+/// (CommandemWindow.swift: "roadmapBoard" -> openWorkPane(.plan),
 /// "monitor" -> openMonitor(nil), "week" -> openWeek()) -- this type
 /// invents no new dispatch path, it only NAMES the existing one, so a
 /// button and the matching ellipsis-overflow-menu item can never drift

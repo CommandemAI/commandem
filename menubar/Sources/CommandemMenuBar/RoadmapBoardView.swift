@@ -47,6 +47,16 @@ struct RoadmapBoardView: View {
     var embedded = false
     // In embedded mode, "Expand" pops the full-window super-pane.
     var onExpand: (() -> Void)? = nil
+    // Non-nil when Plan is mounted as a main-window SUPER-PANE (WorkPane.plan,
+    // SuperPane.swift): the pane chrome owns the title and the close control,
+    // the content takes the pane's full size, and "leave Plan" calls this
+    // instead of the sheet-only `dismiss`. A host reference, not a closure: see WorkPaneHost.
+    var paneHost: WorkPaneHost? = nil
+    /// Harness-only deterministic fixture (LiveSnapshot's Plan census): when
+    /// set, a pane mounted by the window uses the preview path (no CLI, no poll).
+    @MainActor static var harnessCards: [CommandemRoadmapBoard.Mission]?
+    private var inPane: Bool { paneHost != nil }
+    private func closeBoard() { if let paneHost { paneHost.close() } else { dismiss() } }
     // Injected fixture cards for the snapshot harness (skips the async load).
     var previewCards: [CommandemRoadmapBoard.Mission]? = nil
     var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
@@ -66,6 +76,7 @@ struct RoadmapBoardView: View {
     // Per-view test-only input; nil keeps the existing production .task path.
     var refreshFixture: CommandemRoadmapBoard.RefreshFixture? = nil
 
+    @State private var paneGeneration: Int? = nil
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var canonicalCards: [CommandemRoadmapBoard.Mission] = []
     @State private var campaigns: [CommandemRoadmapBoard.Campaign] = []
@@ -234,9 +245,11 @@ struct RoadmapBoardView: View {
         let _ = RenderWatch.tick("RoadmapBoardView")
         let _ = RenderWatch.tick("RoadmapBoard")
         VStack(alignment: .leading, spacing: Space.md) {
-            HStack {
-                Image(systemName: "rectangle.3.group")
-                Text("Plan").font(embedded ? .headline : .title2).bold()
+            paneScrollable { HStack {
+                if !inPane {
+                    Image(systemName: "rectangle.3.group")
+                    Text("Plan").font(embedded ? .headline : .title2).bold()
+                }
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
                 HStack(spacing: Space.xs) {
@@ -291,11 +304,11 @@ struct RoadmapBoardView: View {
                         Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                             .help("Open the full Plan workspace")
                     }
-                } else {
+                } else if !inPane {
                     Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("operation.board.close")
                 }
-            }
+            } }
 
             if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
@@ -313,29 +326,14 @@ struct RoadmapBoardView: View {
                     description: "Add missions or campaigns from a project's Roadmap tab.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                HStack(spacing: 0) {
-                    scopeRail
-                    Divider()
-                    Group {
-                        switch modeRaw {
-                        case Mode.board.rawValue: boardView
-                        case Mode.timeline.rawValue: timelineView
-                        case Mode.dependencies.rawValue: dependenciesView
-                        default: tableView
-                        }
-                    }
-                    if !embedded, let card = selectedCard {
-                        Divider()
-                        inspector(card)
-                    }
-                }
+                planBody
             }
             if !loading && !cards.isEmpty { operationFooter }
         }
-        .padding(embedded ? 0 : 18)
-        .frame(minWidth: embedded ? nil : 980, idealWidth: embedded ? nil : 1160,
-               minHeight: embedded ? 340 : 560, idealHeight: embedded ? 440 : 620,
-               maxHeight: embedded ? 520 : nil)
+        .padding(embedded ? 0 : (inPane ? Space.md : 18))
+        .frame(minWidth: embedded || inPane ? nil : 980, idealWidth: embedded || inPane ? nil : 1160,
+               minHeight: inPane ? nil : (embedded ? 340 : 560), idealHeight: inPane ? nil : (embedded ? 440 : 620),
+               maxHeight: inPane ? .infinity : (embedded ? 520 : nil))
         .confirmationDialog(pendingQueue.map { "Queue \($0.cards.count) mission\($0.cards.count == 1 ? "" : "s") as agent tasks?" } ?? "",
                             isPresented: Binding(get: { pendingQueue != nil },
                                                  set: { if !$0 { pendingQueue = nil } }),
@@ -386,6 +384,7 @@ struct RoadmapBoardView: View {
         }
         .onChange(of: model.commandemPath) { _ in operationPlan.invalidate() }
         .onDisappear {
+            paneHost?.reset(generation: paneGeneration)
             operationPlan.invalidate()
 #if DEBUG
             previewOperationSelectionProbe?.uninstall()
@@ -415,6 +414,13 @@ struct RoadmapBoardView: View {
                 if !searchText.isEmpty { searchText = "" }
             }))
         .task {
+            paneGeneration = paneHost?.generation
+            // In a pane, Esc first clears the search box (chrome binds Esc once).
+            paneHost?.escapeConsumer = {
+                if searchText.isEmpty { return false }
+                searchText = ""
+                return true
+            }
             if let previewCards {
                 cards = previewCards
                 canonicalCards = previewCards
@@ -768,7 +774,58 @@ struct RoadmapBoardView: View {
         model.navigate(to: hit.project,
                        reason: "opened \(hit.kind.rawValue) \(hit.address) from roadmap search")
         searchText = ""
-        if !embedded { dismiss() }
+        if !embedded { closeBoard() }
+    }
+
+    /// Scope rail + the active mode + the inspector. In a pane the main window
+    /// can be as narrow as ~650pt beside the sidebar, less than the rail (168)
+    /// + inspector (278) + five board columns need, so the row scrolls
+    /// horizontally from `planPaneMinContentWidth` down instead of clipping.
+    static let planPaneMinContentWidth: CGFloat = 940
+    /// The toolbar row (search, menus, 4-way mode picker, refresh) is ~740pt
+    /// wide; in a pane narrower than that it scrolls rather than pushing the
+    /// pane past the window edge (measured: it clipped the mode picker).
+    static let planPaneMinHeaderWidth: CGFloat = 760
+    @ViewBuilder private func paneScrollable<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        if inPane {
+            ScrollView(.horizontal, showsIndicators: false) {
+                content().containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in
+                    max(width, Self.planPaneMinHeaderWidth)
+                }
+            }
+        } else {
+            content()
+        }
+    }
+    @ViewBuilder private var planBody: some View {
+        if inPane {
+            ScrollView(.horizontal) {
+                planRow.containerRelativeFrame(.horizontal) { width, _ in
+                    max(width, Self.planPaneMinContentWidth)
+                }
+            }
+        } else {
+            planRow
+        }
+    }
+
+    private var planRow: some View {
+        HStack(spacing: 0) {
+            scopeRail
+            Divider()
+            Group {
+                switch modeRaw {
+                case Mode.board.rawValue: boardView
+                case Mode.timeline.rawValue: timelineView
+                case Mode.dependencies.rawValue: dependenciesView
+                default: tableView
+                }
+            }
+            if !embedded, let card = selectedCard {
+                Divider()
+                inspector(card)
+            }
+        }
     }
 
     private var boardView: some View {
@@ -1450,7 +1507,7 @@ struct RoadmapBoardView: View {
         state.tab = .roadmap
         state.roadmapFocus = TranscriptDoc.RoadmapRef(mission: card.index)
         model.navigate(to: card.project, reason: "opened \(card.project)#\(card.index) from Plan")
-        if !embedded { dismiss() }
+        if !embedded { closeBoard() }
     }
 
     private func toggleWeek(_ card: CommandemRoadmapBoard.Mission) async {
