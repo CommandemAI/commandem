@@ -1,26 +1,19 @@
 # Antigravity CLI adapter assessment
 
-> Current-source scope (2026-10-28): the dated stream-only approval limits below
-> are superseded for watched, non-Plan turns by the
-> [implemented workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
-> It checks shared command denies and can reuse shared grants for mapped actions.
-> A matched hard-floor command is now denied before shared-grant lookup; the
-> prior session-grant bypass is fixed in this source with local socket controls.
-> The missing-target change makes Accept edits ask when a matched file tool has
-> no concrete mapped target, rather than automatically allowing or denying it.
-> That gate decision is one-time: it neither reuses nor saves a shared grant.
-> Concrete mapped edits retain automatic approval; Full access intentionally
-> keeps its existing non-floor bypass. Plan, unwatched and unattended turns
-> retain native permissions. The hook now matches every tool (`*`); the gate
-> allows an explicit read-only allowlist and asks about everything else (see the
-> 2026-11-05 section below). It is not complete network confinement. Live agy
-> 1.5.1 evidence (2026-11-05): `run_command`, `write_file` and `edit_file`
-> (argument key `Path`) are verified; the five older file-tool names
-> (`write_to_file`, `replace_file_content`, `multi_replace_file_content`,
-> `sed_file`, `notebook_edit`) do NOT exist in 1.5.1, so those mappings are
-> answered: absent there, still mapped for older builds, never verified on any.
-> Earlier research
-> and canary receipts remain preserved below.
+> Current-source scope (2026-11-05): watched non-Plan approvals use the
+> [workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
+> Default asks unless a known read or eligible shared grant applies. Accept edits
+> auto-approves only resolved mapped edits inside the workspace; outside, missing
+> or unresolvable targets ask once without grants. Full access auto-approves
+> ordinary calls; protected gate controls and unclassifiable shell execution ask
+> once in every hooked mode. Recognized hard-floor commands deny before grants.
+> This is best effort by name, not an OS boundary. Native hook reload and failure,
+> scripts and path races remain unverified. Plan has no effect under the headless
+> flags and does not arm the hook. Native-only turns have no Commandem cards.
+> The wildcard matcher covers current and future names. Live agy 1.5.1 samples
+> verify `run_command`, `write_file` and `edit_file` (`Path`); five older file
+> tool spellings were not verified on that version. Earlier research and
+> negative receipts remain below.
 
 2026-09-13: feasible for chat and owned-session resume; approval parity is not
 established. Local `agy --version` reports 1.2.2; `agy --help` confirms print,
@@ -469,20 +462,16 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
 
 ## Live test and fail-closed gate (2026-11-05, agy 1.5.1)
 
-Trigger: a live test of the watched path found that in default mode agy's real
-`write_file` created a file with NO approval card (the old matcher named six
-tools that 1.5.1 does not have, and in watched mode the hook is the only gate
-because agy runs with `--dangerously-skip-permissions`). Fix: the matcher is
-`*`; the gate allows an explicit read-only allowlist and asks about anything
-else, so a future rename cannot silently reopen the hole. Mode rules are
-unchanged: Default and Accept edits ask as before (Accept edits auto-allows
-only concrete mapped edits, asks for shell and for unrecognised or
-state-changing tools); Full access still auto-allows everything except the hard
-floor, including unrecognised tools; Plan, unwatched and unattended turns are
-not gated. Behaviour a user will notice: Default and Accept edits now ask for
-`write_file`/`edit_file`, for tools agy only uses sometimes (`schedule`,
-`manage_task`, `send_message`, subagent tools, `search_web`, browser tools), and
-see a notice in chat for every denied call.
+Trigger: a live test found default-mode `write_file` created a file without
+an approval card. The old six-name matcher included the still-current
+`run_command` and five older file-tool spellings; it missed `write_file` and
+`edit_file`. Fix: match `*`, map real names, and ask for unknown/state-changing
+calls in Default. Accept edits auto-approves resolved mapped edits only inside
+the workspace. Full access auto-approves ordinary non-floor calls, including
+unknown tools. In every hooked mode, protected gate controls and unclassifiable
+shell execution require a one-call card without grants; recognized floor
+commands deny first. Plan, unwatched and unattended turns retain native
+permissions rather than this hook. Denied calls surface a redacted notice.
 
 Live proof after the fix (5 real agy turns, cheapest model, throwaway repos,
 temp support dir; redacted transcripts in the lane evidence `agyfix-live/`):
