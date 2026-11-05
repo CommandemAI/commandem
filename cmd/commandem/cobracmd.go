@@ -986,6 +986,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
 				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
+				fs.Bool("repair-caps", false, "Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
 				fs.Bool("md", false, "With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).")

@@ -483,6 +483,9 @@ func (s *Store) reloadFromDisk() error {
 	raw, err := os.ReadFile(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			s.mu.Lock()
+			s.restoreCaps()
+			s.mu.Unlock()
 			return nil
 		}
 		return fmt.Errorf("reload agents store: %w", err)

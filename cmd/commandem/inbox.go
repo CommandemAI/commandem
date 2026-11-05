@@ -261,6 +261,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	ctx, hiddenN := withInboxHiddenCounter(ctx)
 	items := gatherInbox(ctx, cutoff, kind, noPRs)
 	if items == nil {
 		// Same "[] not null" normalization mcpToolInbox and handleInbox
@@ -286,6 +287,9 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 			"items":   items,
 			"total":   len(items),
 			"by_kind": byKind,
+			// Additive: items hidden because they belong to projects outside the
+			// active workspace (0 with no workspace active).
+			"out_of_workspace": *hiddenN,
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
@@ -294,7 +298,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(items) == 0 {
-		fmt.Println("Review inbox is clear -- nothing needs you right now.")
+		fmt.Println("Review inbox is clear -- nothing needs you right now." + inboxHiddenSuffix(*hiddenN))
 		return 0
 	}
 
@@ -393,6 +397,16 @@ type inboxTimingKey struct{}
 // PRs".
 type inboxPartialKey struct{}
 
+// inboxHiddenKey carries a counter the workspace scoping adds to, so a caller
+// that wants to DISCLOSE what the active workspace hid (inbox --next, inbox)
+// can read it without changing gatherInboxStatus's signature.
+type inboxHiddenKey struct{}
+
+func withInboxHiddenCounter(ctx context.Context) (context.Context, *int) {
+	n := new(int)
+	return context.WithValue(ctx, inboxHiddenKey{}, n), n
+}
+
 func recordInboxElapsed(ctx context.Context, name string, started time.Time) {
 	if observe, ok := ctx.Value(inboxTimingKey{}).(func(string, time.Duration)); ok {
 		observe(name, time.Since(started))
@@ -431,6 +445,7 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	started = time.Now()
 	items = append(items, inboxRemoteRuns(ctx, cutoff)...)
 	recordInboxElapsed(ctx, "remote_runs", started)
+	items = append(items, inboxRunCapsItems()...)
 	started = time.Now()
 	items = append(items, inboxRoadmapConflicts()...)
 	recordInboxElapsed(ctx, "roadmap_conflicts", started)
@@ -470,6 +485,9 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 // resolves membership from the scoped snapshot; if that cannot be read, only
 // explicit and theater members stay (fail closed, never leak). Items with no
 // project are not project-scoped and stay.
+// inboxSnapshotFetch is a seam for the smartgroup membership read.
+var inboxSnapshotFetch = snapshot.Fetch
+
 func scopeInboxToWorkspace(ctx context.Context, items []inboxItem) []inboxItem {
 	w := workspace.Active()
 	if w == nil {
@@ -480,13 +498,17 @@ func scopeInboxToWorkspace(ctx context.Context, items []inboxItem) []inboxItem {
 		visible = map[string]bool{}
 	}
 	if w.Smartgroup != "" {
-		if snap, err := snapshot.Fetch(ctx); err == nil && snap != nil {
+		if snap, err := inboxSnapshotFetch(ctx); err == nil && snap != nil {
 			for _, p := range snap.Projects {
 				visible[p.Name] = true
 			}
 		}
 	}
-	return filterInboxByNames(items, visible)
+	kept := filterInboxByNames(items, visible)
+	if n, ok := ctx.Value(inboxHiddenKey{}).(*int); ok {
+		*n += len(items) - len(kept)
+	}
+	return kept
 }
 
 func filterInboxByNames(items []inboxItem, visible map[string]bool) []inboxItem {
@@ -992,4 +1014,37 @@ func inboxSummary(byKind map[string]int) string {
 		}
 	}
 	return "by kind: " + strings.Join(parts, ", ")
+}
+
+// runCapsProblem is the plain reason queued runs cannot start because run cost
+// caps cannot be verified (see internal/agents/runcaps.go), "" when healthy.
+func runCapsProblem() string {
+	st, err := agents.LoadStoreReadOnly()
+	if err != nil || st == nil || st.CapsError() == nil {
+		return ""
+	}
+	return clipLine(st.CapsError().Error(), 160)
+}
+
+// inboxRunCapsItems surfaces that problem where the owner looks: execution is
+// refused fleet-wide while it stands, and nothing else would say so.
+func inboxRunCapsItems() []inboxItem {
+	msg := runCapsProblem()
+	if msg == "" {
+		return nil
+	}
+	return []inboxItem{{
+		Kind: "blocked", Urgency: urgencyBlocked, Title: "Run cost caps cannot be verified",
+		Detail: msg + ". Queued runs will not start until this is repaired.",
+		Ref:    "run-caps", Action: "queue --repair-caps", Created: time.Now(),
+	}}
+}
+
+// inboxHiddenSuffix discloses items the active workspace hid, so a scoped
+// "nothing needs you" is never mistaken for "nothing needs you anywhere".
+func inboxHiddenSuffix(hidden int) string {
+	if hidden <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%d more in other workspaces; --all-workspaces shows them)", hidden)
 }

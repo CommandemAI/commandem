@@ -40,6 +40,29 @@ miss.
   but any FUTURE Terminal-tab dispatch that embeds a long literal directly
   in an AppleScript string risks the same silent hang.
 
+## Run cost caps (`run_caps.json`)
+
+- **A per-run cost cap lives in a sidecar because older processes strip it
+  from `agents.json`.** (2026-11-04, reproduced) Every `agents.json` writer
+  reloads typed structs and saves the whole file, so a commandem process
+  started before `max_budget_usd` existed (the Nov 3 chat proxies) removed it
+  from a queued run, which would then have run under the $5 backstop. The cap,
+  spend and unreported turns are mirrored in `run_caps.json`, a file no older
+  binary knows. Execution (`approve --run`, the runner) refuses while the file
+  is unreadable, from a newer schema, or missing while a run that can still
+  execute carries a cap; queued runs stay queued, and `status` and `inbox`
+  say so. Only `commandem queue --repair-caps` clears it.
+- **Limits that remain.** A sidecar deleted while NO run still carries a cap
+  cannot be detected, and those runs read as uncapped. Runs created before the
+  sidecar existed, and stripped before this shipped, have no record to
+  restore. The first load after upgrading with a capped, not-yet-finished run
+  already queued reads as "missing" until `queue --repair-caps` is run once.
+- **Backup and sync-state.** `backup` walks the whole support directory, so it
+  includes `run_caps.json` next to `agents.json` and a restore brings both
+  back. `sync-state` copies `agents.json` but deliberately NOT the sidecar, so
+  a machine that receives a capped queued run by sync sees the sidecar as
+  missing and refuses to execute until repaired (loud, not a silent $5).
+
 ## Google / Gemini account eligibility
 
 - **Consumer Google OAuth can be rejected outright with `IneligibleTierError`,

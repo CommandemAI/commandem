@@ -434,6 +434,11 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 		fmt.Println("  (none)")
 	}
 
+	if msg := runCapsProblem(); msg != "" {
+		fmt.Println()
+		fmt.Println(paint("Run cost caps cannot be verified: "+msg+" Queued runs will not start. Fix: commandem queue --repair-caps", ansiBold, ansiRed))
+	}
+
 	// Fleet: remote execution-surface runs (Outpost nodes) that need you. Only
 	// shown when there ARE any, so the section never clutters a nodeless setup.
 	// This is the "one attention view" across surfaces -- a node's failed or
@@ -733,6 +738,9 @@ func wrapSourcesJSONWithFleetAndSummary(
 	}
 	if len(fleetAttn) > 0 {
 		top["fleet_attention"] = fleetAttn
+	}
+	if msg := runCapsProblem(); msg != "" {
+		top["run_caps_error"] = msg // additive, omitted when healthy
 	}
 	// Additive top-level key (Mission 777 G7), omitted when empty -- the
 	// frozen "sources" shape and every older consumer are unaffected.
