@@ -1073,7 +1073,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if out.Reason == "max-turns" || out.Reason == "budget" {
 		// Did not reach the goal: a non-zero-ish signal so a script can tell.
-		fmt.Fprintf(os.Stderr, "commandem: autopilot hit a backstop (%s) before the goal; resume with a higher cap if needed.\n", out.Reason)
+		fmt.Fprintf(os.Stderr, "commandem: GOAL NOT REACHED. autopilot hit a backstop (%s) before the goal; resume with a higher cap if needed. Exit status 0 means the loop ended, not that the goal was met.\n", out.Reason)
 	}
 	return 0
 }
