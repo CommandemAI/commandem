@@ -79,16 +79,23 @@ struct ProjectOverviewTab: View {
     @State private var refreshNonce = 0
     @FocusState private var findFocused: Bool
 
-    /// What restarts the extra reads. Mission counts and the unread count change
-    /// as the Roadmap view loads; those only rebuild the page, they must not
-    /// cancel and restart the receipts, git and token reads.
-    private struct LoadKey: Equatable {
+    /// Supplementary reads belong to one mounted context, not to each stream
+    /// publication. Keep the publication counter for diagnostics only: timestamp
+    /// churn must not cancel a slow receipt/token read.
+    struct LoadKey: Equatable {
         let project: String
         let publications: Int
         let refresh: Int
+        var context: ProjectDashboardLoading.Controller.Context? = nil
+        var hasSnapshot = false
+        static func == (a: Self, b: Self) -> Bool {
+            a.project.utf8.elementsEqual(b.project.utf8) && a.context == b.context
+                && a.hasSnapshot == b.hasSnapshot && a.refresh == b.refresh
+        }
     }
     private var loadKey: LoadKey {
-        LoadKey(project: project, publications: controller.counts.valuePublications, refresh: refreshNonce)
+        LoadKey(project: project, publications: controller.counts.valuePublications, refresh: refreshNonce,
+                context: controller.context, hasSnapshot: displayed != nil)
     }
 
     private var admitted: Bool {
@@ -109,10 +116,20 @@ struct ProjectOverviewTab: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("project.dashboard.region")
-        .task(id: loadKey) { await reload() }
+        .task(id: loadKey) {
+            // A minute cadence keeps secondary sources fresh without tying their
+            // process lifetime to stream ticks. Explicit Refresh remains immediate.
+            while !Task.isCancelled {
+                await reload()
+                try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
+            }
+        }
+        .onChange(of: controller.value) { _, _ in if let snap = displayed { rebuild(snap) } }
         .onChange(of: missionCounts) { _, _ in if let snap = displayed { rebuild(snap) } }
         .onChange(of: newsUnread) { _, _ in if let snap = displayed { rebuild(snap) } }
-        .onChange(of: controller.context) { _, _ in query = ""; built = nil }
+        .onChange(of: controller.context) { _, _ in
+            query = ""; built = nil; extras = OverviewExtras()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .commandemRoadmapFind)) { note in
             guard let key = findPaneKey, let target = note.userInfo?["pane"] as? String,
                   key.utf8.elementsEqual(target.utf8) else { return }
@@ -161,6 +178,7 @@ struct ProjectOverviewTab: View {
                 }
                 ScrollView {
                     ProjectOverviewContent(model: built.filtered(by: query), width: width, open: open)
+                        .equatable()
                         .padding(Space.lg)
                 }
             }
@@ -209,19 +227,22 @@ struct ProjectOverviewTab: View {
         async let receipts = OverviewExtrasLoader.loadReceipts(commandemPath: path, project: name)
         async let commits = OverviewExtrasLoader.loadCommits(workingDir: dir)
         async let tokens = OverviewExtrasLoader.loadTokens(commandemPath: path, project: name) { pending in
-            guard !Task.isCancelled, self.project == name, admitted else { return }
+            guard !Task.isCancelled, self.project.utf8.elementsEqual(name.utf8), admitted else { return }
             extras.tokens = pending
             if let current = displayed { rebuild(current) }
         }
         let c = await commits
         guard !Task.isCancelled else { return }
-        extras.commitDates = c; rebuild(snap)
+        extras.commitDates = c
+        if let current = displayed { rebuild(current) }
         let r = await receipts
         guard !Task.isCancelled else { return }
-        extras.receipts = r; rebuild(snap)
+        extras.receipts = r
+        if let current = displayed { rebuild(current) }
         let t = await tokens
         guard !Task.isCancelled else { return }
-        extras.tokens = t; rebuild(snap)
+        extras.tokens = t
+        if let current = displayed { rebuild(current) }
     }
 }
 
@@ -239,7 +260,7 @@ private actor OverviewTokenWarm {
         let job = Task.detached(priority: .utility) { () -> OverviewSource<OverviewTokens> in
             let r = await CommandemExec.capture(commandemPath: commandemPath,
                 ["tokens", project, "--period", "30d", "--all-agents", "--json"], timeout: 300)
-            guard r.ok else { return .unavailable("Background token warm-up failed; totals remain incomplete. Refresh to try again.") }
+            guard r.ok else { return .unavailable("Background token warm-up failed; totals remain incomplete. Refresh or wait for the next background read.") }
             return OverviewTokensParse.parse(Data(r.output.utf8))
         }
         jobs[key] = job
