@@ -111,6 +111,9 @@ func TestTokensAllAgents(t *testing.T) {
 	if code != 0 || !strings.Contains(out, `"cache_only": true`) {
 		t.Errorf("cache-only exit %d:\n%s", code, out)
 	}
+	if !strings.Contains(out, "legacy transcript analysis skipped under --cache-only") {
+		t.Errorf("cache-only must skip and disclose the legacy transcript read:\n%s", out)
+	}
 	// And --cache-only alone is a usage error.
 	if _, _, code = c.run("tokens", "alpha", "--cache-only"); code != 2 {
 		t.Errorf("--cache-only without --all-agents exit = %d, want 2", code)
