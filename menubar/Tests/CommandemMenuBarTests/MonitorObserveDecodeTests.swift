@@ -54,4 +54,49 @@ final class MonitorObserveDecodeTests: XCTestCase {
         let d = try JSONDecoder().decode(CommandemMonitor.Delta.self, from: Data(delta.utf8))
         XCTAssertTrue(d.upsert.isEmpty); XCTAssertTrue(d.remove.isEmpty)
     }
+
+    // MARK: dropped rows are counted and surfaced, not only logged
+
+    func testDroppedSignalCountIsCarriedInTheDecodedSnapshot() throws {
+        let broken = #"{"source":"runs"}"#
+        let snap = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                            from: snapshot([Self.realGateSignal, broken, broken]))
+        XCTAssertEqual(snap.signals.count, 1)
+        XCTAssertEqual(snap.droppedSignals, 2)
+    }
+
+    func testDeltaCountsDroppedUpsertsAndApplyingAccumulatesThem() throws {
+        let broken = #"{"source":"runs"}"#
+        let base = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                            from: snapshot([Self.realGateSignal, broken]))
+        XCTAssertEqual(base.droppedSignals, 1)
+        let delta = try JSONDecoder().decode(CommandemMonitor.Delta.self, from: Data(("""
+            {"schema_version":1,"base_generation":"g","generation":"h","generated_at":"2026-11-04T22:01:00Z",
+             "upsert":[\(broken),\(broken)],"remove":[],"sources":{}}
+            """).utf8))
+        XCTAssertEqual(delta.droppedSignals, 2)
+        let next = try XCTUnwrap(CommandemMonitor.applying(delta, to: base))
+        XCTAssertEqual(next.droppedSignals, 3, "the view's state keeps the running count")
+    }
+
+    func testNoticePolicy() {
+        XCTAssertNil(CommandemMonitor.unreadableNotice(dropped: 0, readable: 10))
+        let quiet = CommandemMonitor.unreadableNotice(dropped: 2, readable: 514)
+        XCTAssertEqual(quiet?.text, "2 signals could not be read")
+        XCTAssertEqual(quiet?.failed, false)
+        XCTAssertEqual(CommandemMonitor.unreadableNotice(dropped: 1, readable: 9)?.text, "1 signal could not be read")
+        let partial = CommandemMonitor.unreadableNotice(dropped: 6, readable: 4)
+        XCTAssertEqual(partial?.text, "Partial snapshot: 6 of 10 signals could not be read")
+        let failed = CommandemMonitor.unreadableNotice(dropped: 3, readable: 0)
+        XCTAssertEqual(failed?.text, "Snapshot unreadable: all 3 signals could not be read")
+        XCTAssertEqual(failed?.failed, true)
+    }
+
+    func testMonitorViewReadsTheDroppedCount() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar/MonitorDialog.swift")
+        let v = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(v.contains("unreadableNotice(dropped: snapshot.droppedSignals"))
+        XCTAssertTrue(v.contains("snapshot.droppedSignals > 0"), "all-dropped is a failed read, not an empty state")
+    }
 }
