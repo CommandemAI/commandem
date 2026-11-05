@@ -187,6 +187,7 @@ struct AutomationsView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("AutomationsView")
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
