@@ -24,18 +24,22 @@ final class ChatTabModelCaptionTests: XCTestCase {
         let ids = [8, 0]
         let models = [0: "opus", 8: "gpt-5.1-codex"]
         let items = ChatTabStrip.items(ids: ids, agent: { $0 == 0 ? "claude" : "codex" },
-                                      busy: { _ in false }, modelLabel: { models[$0] })
+                                      busy: { _ in false }, modelLabel: { models[$0] },
+                                      name: { _ in .automatic })
         XCTAssertEqual(items.map(\.id), ids)
         XCTAssertEqual(items.map(\.modelLabel), ["gpt-5.1-codex", "opus"])
-        XCTAssertEqual(items[0].displayTitle, "Codex GPT-5.1")
-        XCTAssertEqual(items[1].displayTitle, "Claude Opus")
+        XCTAssertEqual(items[0].displayTitle, "Codex")
+        XCTAssertEqual(items[1].displayTitle, "Claude")
+        XCTAssertTrue(items[0].helpText.contains("gpt-5.1-codex"))
+        XCTAssertTrue(items[1].helpText.contains("opus"))
     }
 
     func testSelectedModelChangeInvalidatesItemWithoutChangingTabIdentity() {
         var selectedModel = "gpt-5.1-codex"
         func items() -> [ChatTabStrip.Item] {
             ChatTabStrip.items(ids: [0, 4], agent: { _ in "codex" }, busy: { _ in false },
-                               modelLabel: { $0 == 4 ? selectedModel : "gpt-5-codex" })
+                               modelLabel: { $0 == 4 ? selectedModel : "gpt-5-codex" },
+                               name: { _ in .automatic })
         }
         let before = items()
         selectedModel = "gpt-5.2-codex"
@@ -43,7 +47,8 @@ final class ChatTabModelCaptionTests: XCTestCase {
         XCTAssertEqual(before[0], after[0])
         XCTAssertNotEqual(before[1], after[1])
         XCTAssertEqual(before.map(\.id), after.map(\.id))
-        XCTAssertEqual(after[1].displayTitle, "Codex GPT-5.2")
+        XCTAssertEqual(after[1].displayTitle, "Codex · 5.2")
+        XCTAssertTrue(after[1].helpText.contains(selectedModel))
     }
 
     func testModelHasItsOwnBudgetAndFullDetailSurvives() {
@@ -51,22 +56,28 @@ final class ChatTabModelCaptionTests: XCTestCase {
         let model = "gpt-5.1-codex"
         let item = ChatTabStrip.Item(id: 5, title: title, agent: "codex", busy: true,
                                     modelLabel: model)
-        // Full model metadata is not double-clipped into a short character
-        // caption. Pixel width and a generous shaping admission bound the native
-        // copy; canonical provider formatting does not change full evidence.
-        XCTAssertEqual(item.displayTitle, "Codex GPT-5.1")
+        // An explicit custom title owns the short caption. Full title and model
+        // evidence remain available in help and accessibility, with the existing
+        // formatter controls below retaining their actual-version assertions.
+        XCTAssertEqual(item.displayTitle, String(title.prefix(19)) + "…")
         XCTAssertTrue(item.helpText.contains(title))
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertEqual(item.accessibilityText, item.helpText)
         let longModel = String(repeating: "👩‍💻", count: 30)
         let long = ChatTabStrip.Item(id: 6, title: title, agent: "local", busy: false,
                                     modelLabel: longModel)
-        XCTAssertEqual(long.displayTitle, "Local " + longModel)
+        XCTAssertEqual(long.displayTitle, String(title.prefix(19)) + "…")
+        XCTAssertTrue(long.helpText.contains(title))
+        XCTAssertEqual(long.accessibilityText, long.helpText)
         XCTAssertTrue(long.helpText.contains(longModel))
         let version = "claude-sonnet-5-5"
         let sonnet = ChatTabStrip.Item(id: 7, title: title, agent: "claude", busy: false,
                                       modelLabel: version)
-        XCTAssertEqual(sonnet.displayTitle, "Claude Sonnet 5.5", "The actual model version survives formatting")
+        XCTAssertEqual(sonnet.displayTitle, String(title.prefix(19)) + "…", "An explicit custom title is not replaced by model metadata")
+        XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: version), "Claude Sonnet 5.5",
+                       "The actual model version survives formatting in its retained detail formatter")
+        XCTAssertTrue(sonnet.helpText.contains(title))
+        XCTAssertEqual(sonnet.accessibilityText, sonnet.helpText)
         XCTAssertTrue(sonnet.helpText.contains(version), "Raw evidence is not rewritten")
     }
 

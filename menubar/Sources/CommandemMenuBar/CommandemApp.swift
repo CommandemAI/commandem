@@ -1026,7 +1026,27 @@ struct CommandemApp: App {
     // window every call -- so the tray "Open", the summon hotkey, and the
     // launch opener all route here to get raise-don't-duplicate semantics
     // (Cmd+N remains the explicit "another window/tab" gesture).
+#if DEBUG
+    /// Presence is deliberate: an invalid fixture marker must not fall back to
+    /// foreground activation before LiveSnapshot's existing validator refuses it.
+    static func capturePresentationRequested(savedViewsOnly: Bool, marker: String?) -> Bool {
+        savedViewsOnly && marker != nil
+    }
+#endif
+
     static func raiseOrOpen(_ openWindow: OpenWindowAction) {
+#if DEBUG
+        if capturePresentationRequested(savedViewsOnly: LiveSnapshot.savedViewsOnly,
+                marker: ProcessInfo.processInfo.environment["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"]) {
+            raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
+                // SwiftUI owns cold scene creation. Avoid explicit AppKit focus
+                // requests here; the actual scene's focus behavior needs capture.
+                openWindow(id: windowID)
+            }, activate: {}, capturePresentation: true,
+                showWithoutActivation: { $0.orderFront(nil) })
+            return
+        }
+#endif
         raiseOrOpen(registry: .shared, prepare: {
             if NSApp.activationPolicy() != .regular {
                 NSApp.setActivationPolicy(.regular)
@@ -1041,8 +1061,17 @@ struct CommandemApp: App {
     // exercise this seam without activating the app or creating visible windows.
     static func raiseOrOpen(registry: MainWindowRegistry, prepare: () -> Void,
                             raise: (NSWindow) -> Void, open: () -> Void,
-                            activate: () -> Void) {
+                            activate: () -> Void, capturePresentation: Bool = false,
+                            showWithoutActivation: (NSWindow) -> Void = { _ in }) {
         registry.trayMinimized = false
+        if capturePresentation {
+            if let window = registry.activationWindow() {
+                showWithoutActivation(window)
+            } else {
+                open()
+            }
+            return
+        }
         prepare()
         if let w = registry.activationWindow() {
             raise(w)

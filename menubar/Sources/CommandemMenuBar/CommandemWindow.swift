@@ -6547,19 +6547,22 @@ struct ProjectDetailView: View {
                 : ChatModelPrefs.model(for: project.name, agent: agent, preferenceKey: ns)
             let effort = id == chatTabs.selected ? selectedChatState.chatEffort
                 : ChatEffortPrefs.effort(for: project.name, agent: agent, preferenceKey: ns)
+            let requestedMode = id == 0 ? state.chatMode : id == chatTabs.selected
+                ? selectedChatState.chatMode : ChatModePrefs.mode(for: ns, agent: agent)
             let account = AgentAccountPrefs.account(agent: agent, for: project.name, preferenceKey: ns)
             let existing = chatRegistry?.existingChat(project: project.name, key: ns, agent: agent)
             return (.init(project: project.name, namespace: ns, agent: agent,
                           configuredModel: configured, effort: effort, account: account,
-                          sessionID: existing?.sessionID, chatIdentity: existing.map { ObjectIdentifier($0) }), existing)
+                          sessionID: existing?.sessionID, chatIdentity: existing.map { ObjectIdentifier($0) },
+                          requestedMode: requestedMode), existing)
         }
         guard let before = request() else { return nil }
         let identity = before.identity
         let snapshot = await ChatTabHoverSnapshotProvider.load(project: identity.project, agent: identity.agent,
             configuredModel: identity.configuredModel, effort: identity.effort, account: identity.account,
-            chat: before.chat, commandemPath: model.commandemPath)
-        // Re-read identity after the await: an account-only switch may leave
-        // every caption unchanged. Never admit old-account quota with the
+            chat: before.chat, commandemPath: model.commandemPath, requestedMode: identity.requestedMode)
+        // Re-read identity after the await: account-only or requested-mode-only
+        // changes may leave every caption unchanged. Never admit old-account quota with the
         // newly selected account/session's live metadata.
         guard let after = request(), after.identity == identity else { return nil }
         return snapshot
@@ -6594,7 +6597,7 @@ struct ProjectDetailView: View {
             id == tabs.selected ? selectedEffort
                 : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),
                                         preferenceKey: chatNamespace(id))
-        }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) })
+        }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
     }
 
     var body: some View {

@@ -65,7 +65,9 @@ final class ChatTargetCaptionTests: XCTestCase {
                                               reported: "claude-sonnet-5-5")
         let item = ChatTabStrip.Item(id: 7, title: "Claude", agent: "claude", busy: false,
                                     modelLabel: model, effort: "high")
-        XCTAssertEqual(item.displayTitle, "Claude Sonnet 5.5")
+        XCTAssertEqual(item.displayTitle, "Claude")
+        XCTAssertEqual(ChatTargetCaption.label(agent: "claude", model: model), "Claude Sonnet 5.5")
+        XCTAssertTrue(item.helpText.contains(model))
         XCTAssertTrue(item.helpText.contains("Requested effort: high"))
         XCTAssertTrue(item.accessibilityText.contains("Effective effort is not reported"))
     }
@@ -75,9 +77,14 @@ final class ChatTargetCaptionTests: XCTestCase {
         let effort = [0: "low", 4: "high", 7: "xhigh"]
         let tabs = ChatTabStrip.items(ids: ids, agent: { _ in "claude" }, busy: { _ in false },
                                      modelLabel: { _ in "Opus 5.5" }, effort: { effort[$0] ?? "default" },
-                                     label: { _, _ in "Claude" })
+                                     label: { _, _ in "Claude" }, name: { _ in .automatic })
         XCTAssertEqual(tabs.map(\.id), ids)
-        XCTAssertEqual(tabs.map(\.displayTitle), ["Claude Opus 5.5", "Claude Opus 5.5", "Claude Opus 5.5"])
+        XCTAssertEqual(tabs.map(\.displayTitle), ["Claude", "Claude 2", "Claude 3"])
+        for (index, id) in ids.enumerated() {
+            XCTAssertTrue(tabs[index].helpText.contains("Opus 5.5"))
+            XCTAssertTrue(tabs[index].helpText.contains("Requested effort: " + effort[id]!))
+            XCTAssertEqual(tabs[index].accessibilityText, tabs[index].helpText)
+        }
         var changed = tabs[1]
         changed.effort = "medium"
         XCTAssertNotEqual(changed, tabs[1])
@@ -99,7 +106,10 @@ final class ChatTargetCaptionTests: XCTestCase {
         let model = "custom-model-with-a-long-meaningful-version-123.456"
         let item = ChatTabStrip.Item(id: 3, title: "Private model alias", agent: "local", busy: true,
                                     modelLabel: model)
-        XCTAssertEqual(item.displayTitle, "Local " + model, "Full evidence remains available before the native rendering admission")
+        XCTAssertEqual(item.displayTitle, "Private model alias", "An explicit custom title owns the caption")
+        XCTAssertEqual(ChatTargetCaption.label(agent: "local", model: model), "Local " + model,
+                       "The detail formatter retains the full model evidence")
+        XCTAssertEqual(item.accessibilityText, item.helpText)
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertTrue(item.helpText.contains("Private model alias"))
         XCTAssertTrue(item.helpText.contains("Working"))
@@ -131,7 +141,11 @@ final class ChatTargetCaptionTests: XCTestCase {
                        "Chat 3")
         let modelAware = ChatTabStrip.Item(id: 3, title: title, agent: "claude", busy: false,
                                          modelLabel: "Default", effort: "high")
-        XCTAssertEqual(modelAware.displayTitle, "Claude Default")
+        XCTAssertEqual(modelAware.displayTitle, noModel.displayTitle)
+        XCTAssertTrue(modelAware.helpText.contains(title))
+        XCTAssertTrue(modelAware.helpText.contains("Model: Default"))
+        XCTAssertTrue(modelAware.helpText.contains("Requested effort: high"))
+        XCTAssertEqual(modelAware.accessibilityText, modelAware.helpText)
     }
 
 }

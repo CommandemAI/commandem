@@ -102,21 +102,14 @@ struct ChatTabStrip: View {
         var modelLabel: String? = nil
         /// Requested configuration, never a provider-reported effective effort.
         var effort: String = "default"
+        /// Derived presentation only; original metadata remains in detail.
+        var shortTitle: String? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
         var displayTitle: String {
-            let caption = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if filePath == nil, let modelLabel,
-               !modelLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return ChatTargetCaption.label(agent: agent, model: modelLabel, effort: effort)
-            }
-            // Legacy custom-title callers without model metadata keep their
-            // established20-character caption contract. Model-aware production
-            // tabs use the new target grammar and native pixel truncation.
-            guard caption.count > 20 else { return caption }
-            return filePath != nil ? String(caption.prefix(12)) + "…" + String(caption.suffix(7))
-                : String(caption.prefix(19)) + "…"
+            if filePath != nil { return ChatTabShortLabel.legacyCaption(title, isFile: true) }
+            return shortTitle ?? ChatTabShortLabel.legacyCaption(title)
         }
 
         var helpText: String {
@@ -257,18 +250,37 @@ struct ChatTabStrip: View {
                       agent: (Int) -> String, busy: (Int) -> Bool,
                       modelLabel: (Int) -> String? = { _ in nil },
                       effort: (Int) -> String = { _ in "default" },
-                      label: (Int, String) -> String = { _, fallback in fallback }) -> [Item] {
+                      label: (Int, String) -> String = { _, fallback in fallback },
+                      name: ((Int) -> ChatTabShortLabel.Name)? = nil) -> [Item] {
         var chatNumber = 0
-        return ids.map { id in
+        var names: [ChatTabShortLabel.Name?] = []
+        var items = ids.map { id in
             if let f = file(id) {
+                names.append(nil)
                 return Item(id: id, title: (f.path as NSString).lastPathComponent,
                             agent: "", busy: false, filePath: f.path)
             }
             chatNumber += 1
             let fallback = "Chat \(chatNumber)"
-            return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id),
+            var explicitName = name?(id)
+            if case let .custom(raw)? = explicitName,
+               raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { explicitName = .automatic }
+            names.append(explicitName)
+            let title: String
+            if case let .custom(raw)? = explicitName { title = raw }
+            else { title = label(id, fallback) }
+            return Item(id: id, title: title, agent: agent(id), busy: busy(id),
                         modelLabel: modelLabel(id), effort: effort(id))
         }
+        let chatIndices = items.indices.filter { items[$0].filePath == nil }
+        let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in
+            let item = items[index]
+            return .init(id: item.id, agent: item.agent,
+                         agentLabel: ChatAgentPrefs.label(item.agent),
+                         name: names[index] ?? .custom(item.title), modelLabel: item.modelLabel)
+        })
+        for (index, label) in zip(chatIndices, labels) { items[index].shortTitle = label.caption }
+        return items
     }
 
     /// A reported id outranks configuration and user aliases. Only numeric

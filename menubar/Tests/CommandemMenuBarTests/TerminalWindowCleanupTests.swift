@@ -25,6 +25,20 @@ final class TerminalWindowCleanupTests: XCTestCase {
         XCTAssertEqual(launches(environment: ["POLARIS_SNAPSHOT": ""]).count, 0)
     }
 
+    // The actual live route accepts canonical/legacy LIVE_SNAPSHOT and uses
+    // canonical/legacy SOAK as its central provider-suppression guard. A
+    // private support root alone does not isolate the user's Terminal windows.
+    func testLiveSnapshotAndSoakDoNotSubmitOwnerTerminalCleanup() throws {
+        try assertOrdinaryCleanup(environment: [:]) // Opposed healthy production arm.
+        for key in ["COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT",
+                    "COMMANDEM_SOAK", "POLARIS_SOAK"] {
+            for value in ["/synthetic/live-capture", ""] {
+                XCTAssertEqual(launches(environment: [key: value]).count, 0,
+                               "A present \(key) must not submit AppleEvents, including an empty value")
+            }
+        }
+    }
+
     func testOrdinaryQuitPreservesCleanupSubmission() throws {
         try assertOrdinaryCleanup(environment: [:])
     }

@@ -17,12 +17,14 @@ struct ChatTabHoverSnapshot {
     let turnCountIsLowerBound: Bool
     let pendingApprovals: Int?
     let weeklyQuota: ComposerWeeklyQuotaPresentation?
+    /// Stored requested configuration only; never a provider permission report.
+    let requestedMode: String?
 
     init(project: String, agentLabel: String, modelLabel: String, resolvedModelID: String? = nil,
          effortLabel: String, account: String? = nil, stateLabel: String,
          lastActivity: Date? = nil, contextDetail: String? = nil, turnCount: Int? = nil,
          turnCountIsLowerBound: Bool = false, pendingApprovals: Int? = nil,
-         weeklyQuota: ComposerWeeklyQuotaPresentation? = nil) {
+         weeklyQuota: ComposerWeeklyQuotaPresentation? = nil, requestedMode: String? = nil) {
         self.project = project
         self.agentLabel = agentLabel
         self.modelLabel = modelLabel
@@ -36,6 +38,37 @@ struct ChatTabHoverSnapshot {
         self.turnCountIsLowerBound = turnCountIsLowerBound
         self.pendingApprovals = pendingApprovals
         self.weeklyQuota = weeklyQuota
+        self.requestedMode = requestedMode
+    }
+
+    var requestedModeDetail: String {
+        guard let requestedMode, !requestedMode.isEmpty else {
+            return "Requested mode: Unknown (not provided)"
+        }
+        // Observe at most97 physical bytes before display mapping. A single
+        // Character may contain arbitrarily many combining scalars.
+        let rawPrefix = Array(requestedMode.utf8.prefix(97))
+        let observed = rawPrefix.count > 96 ? rawPrefix
+            : Array(ChatModePrefs.label(requestedMode).utf8.prefix(97))
+        let shown: String
+        if observed.count <= 96 {
+            // This is the complete valid Swift String, not a truncated prefix.
+            shown = String(decoding: observed, as: UTF8.self)
+        } else {
+            // The ellipsis is part of the96-byte VALUE budget. Trim at most
+            // three incomplete scalar bytes; never walk unbounded graphemes.
+            var prefix = Array(observed.prefix(96 - "…".utf8.count))
+            var valid: String? = nil
+            for _ in 0..<4 {
+                if let decoded = String(bytes: prefix, encoding: .utf8) {
+                    valid = decoded
+                    break
+                }
+                prefix.removeLast()
+            }
+            shown = (valid ?? "") + "…"
+        }
+        return "Requested mode: " + shown
     }
 }
 
@@ -47,6 +80,10 @@ struct ChatTabHoverCard: View {
             Text(snapshot.project).font(Typography.projectName)
             Text(snapshot.agentLabel + " · " + snapshot.modelLabel + " · " + snapshot.effortLabel)
                 .font(.caption).fixedSize(horizontal: false, vertical: true)
+            Text(snapshot.requestedModeDetail).font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Provider-effective mode is not reported.").font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let id = snapshot.resolvedModelID, id != snapshot.modelLabel {
                 Text(id).font(.caption2.monospaced()).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

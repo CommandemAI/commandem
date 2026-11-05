@@ -49,6 +49,8 @@ struct ChatTabBarHost: View {
     // next to the theme @AppStorage keys above since it resolves through
     // the same ThemeStore read.
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
+    // Leaf-only subscription; the root pane never observes this display setting.
+    @AppStorage("commandem.chatTabIconsOnly") private var iconsOnly = false
 
     private var accent: NSColor {
         if let theme = ThemeStore.current, let color = NSColor(hex: theme.accent) { return color }
@@ -66,7 +68,7 @@ struct ChatTabBarHost: View {
         // dimension is fixed to the view's own ideal height.
         ChatTabBarRepresentable(items: items, selected: selected, paneKey: paneKey,
                                  accent: accent, themeGeneration: themeGen, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
-                                 dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
+                                 dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode), iconsOnly: iconsOnly,
                                  onSelect: onSelect, onClose: onClose,
                                  onAdd: onAdd, closable: closable, onMove: onMove,
                                  onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
@@ -87,6 +89,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let themeGeneration: Int
     let style: ToolbarChromeStyle
     let dark: Bool
+    var iconsOnly: Bool = false
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
     let onAdd: () -> Void
@@ -110,7 +113,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
                   dark: dark, canStartDrag: onMove != nil && !paneKey.isEmpty,
                   onSelect: onSelect, onClose: onClose, onAdd: onAdd, closable: closable,
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
-                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
+                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
@@ -254,12 +257,12 @@ final class ChatTabBarContainerView: NSView {
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?,
                hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
-               hoverScope: String = "") {
+               hoverScope: String = "", iconsOnly: Bool = false) {
         onAddCallback = onAdd
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
                   closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
-                  moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
+                  moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly)
         reflow()
     }
 
@@ -299,8 +302,15 @@ final class ChatTabBarContainerView: NSView {
         // still render a few points wider than `chipsAvailable` and clip.
         let edgeInsetsWidth = bar.edgeInsets.left + bar.edgeInsets.right
         let chipsAvailable = max(0, bounds.width - addWidth - edgeInsetsWidth)
+        // File names remain visible in icons-only chat mode. Keep the
+        // established readable floors for any mixed/file strip; the compact
+        // 50-point floor is safe only when every chip is a chat identity.
+        let compactFloors = bar.iconsOnly && chips.allSatisfy { $0.item.filePath == nil }
         let plan = ChatTabWidthPlan.plan(naturalWidths: naturalWidths, selectedIndex: selectedIdx,
-                                          availableWidth: chipsAvailable, spacing: bar.spacing)
+                                          availableWidth: chipsAvailable,
+                                          minWidth: compactFloors ? 50 : ChatTabWidthPlan.defaultMinWidth,
+                                          selectedMinWidth: compactFloors ? 50 : ChatTabWidthPlan.defaultSelectedMinWidth,
+                                          spacing: bar.spacing)
         for (chip, width) in zip(chips, plan.widths) { chip.applyPlannedWidth(width) }
         overflowing = plan.overflowing
         // Reserve the largest possible count's digit width, so scrolling
@@ -393,16 +403,28 @@ final class ChatTabBarContainerView: NSView {
     /// the SAME path a direct chip click takes, so picking a hidden tab here
     /// re-renders selection and scrolls it into view exactly like clicking
     /// any visible chip would (`scrollSelectedChipIntoView`, unchanged).
-    @objc private func overflowTapped() {
-        let hidden = hiddenChips
-        guard !hidden.isEmpty else { return }
+    private func makeOverflowMenu(for hidden: [ChatTabChipView]) -> NSMenu {
         let menu = NSMenu()
         for chip in hidden {
-            let item = menu.addItem(withTitle: ChatTargetCaption.nativeLabel(chip.item.displayTitle),
+            // Same short caption as the strip even when its title is visually
+            // hidden. Working is separate text, never a replacement agent mark.
+            let caption = ChatTargetCaption.nativeLabel(chip.item.displayTitle)
+            let title = caption + (chip.item.busy ? " — Working" : "")
+            let item = menu.addItem(withTitle: title,
                                     action: #selector(overflowItemSelected(_:)), keyEquivalent: "")
+            item.image = chip.item.filePath == nil
+                ? AgentIconImages.image(for: chip.item.agent) : ChatTabChipView.fileIdentityImage
+            item.toolTip = chip.item.helpText
             item.target = self
             item.representedObject = chip.item.id
         }
+        return menu
+    }
+
+    @objc private func overflowTapped() {
+        let hidden = hiddenChips
+        guard !hidden.isEmpty else { return }
+        let menu = makeOverflowMenu(for: hidden)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height), in: overflowButton)
     }
 
@@ -420,6 +442,7 @@ final class ChatTabBarContainerView: NSView {
     var overflowButtonFrameForTesting: NSRect { overflowButton.frame }
     var overflowButtonHiddenForTesting: Bool { overflowButton.isHidden }
     var scrollViewFrameForTesting: NSRect { scrollView.frame }
+    var overflowMenuForTesting: NSMenu { makeOverflowMenu(for: hiddenChips) }
 #endif
 }
 
@@ -467,6 +490,7 @@ final class ChatTabBarView: NSStackView {
     private(set) var selectedID: Int = -1
     private(set) var paneKey: String = ""
     private(set) var mountGeneration: UInt64 = 0
+    private(set) var iconsOnly = false
     private(set) var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)?
 
     private var onSelectCallback: ((Int) -> Void)?
@@ -520,6 +544,9 @@ final class ChatTabBarView: NSStackView {
     private struct Signature: Equatable {
         let ids: [Int]
         let titles: [String]
+        let displayTitles: [String]
+        let agents: [String]
+        let iconsOnly: Bool
         let modelLabels: [String?]
         let efforts: [String]
         let busy: [Bool]
@@ -566,7 +593,7 @@ final class ChatTabBarView: NSStackView {
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?,
                hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
-               hoverScope: String = "") {
+               hoverScope: String = "", iconsOnly: Bool = false) {
         onSelectCallback = onSelect
         onCloseCallback = onClose
         closableCheck = closable
@@ -578,6 +605,7 @@ final class ChatTabBarView: NSStackView {
         if hoverCapabilityChanged { chipViews.forEach { $0.refreshHoverCapability() } }
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
+            displayTitles: items.map(\.displayTitle), agents: items.map(\.agent), iconsOnly: iconsOnly,
             modelLabels: items.map(\.modelLabel), efforts: items.map(\.effort),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
             closableFlags: items.map(closable), paneKey: paneKey, hoverScope: hoverScope,
@@ -586,6 +614,7 @@ final class ChatTabBarView: NSStackView {
         let structuralChanged = signature != lastSignature
         let styleChanged = style != lastStyle
         self.items = items
+        self.iconsOnly = iconsOnly
         selectedID = selected
         self.paneKey = paneKey
         self.dark = dark
@@ -662,7 +691,7 @@ final class ChatTabBarView: NSStackView {
         for item in items {
             let chip = ChatTabChipView(item: item, selected: item.id == selectedID,
                                         closable: closableCheck(item), paneKey: paneKey,
-                                        canStartDrag: canStartDrag, accent: accent, style: style)
+                                        canStartDrag: canStartDrag, accent: accent, style: style, iconsOnly: iconsOnly)
             chip.bar = self
             chip.refreshHoverCapability()
             addArrangedSubview(chip)
@@ -816,12 +845,16 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private let canStartDrag: Bool
     private let paneKey: String
     private let style: ToolbarChromeStyle
+    private let iconsOnly: Bool
 
     private var pressStart: NSPoint?
     private var dragging = false
     private var pressCounted = false
     private var closeButton: NSButton?
-    private let iconView = NSImageView()
+    private let identityImageView = NSImageView()
+    private let workingIndicatorView = NSImageView()
+    fileprivate static let fileIdentityImage = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
+    private static let workingImage = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)
     private let titleField = NSTextField(labelWithString: "")
     private var selectedForAppearance = false
     private var pointerInside = false
@@ -865,12 +898,13 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }()
 
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
-         canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle) {
+         canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle, iconsOnly: Bool = false) {
         self.item = item
         self.isClosable = closable
         self.paneKey = paneKey
         self.canStartDrag = canStartDrag
         self.style = style
+        self.iconsOnly = iconsOnly
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -931,7 +965,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         selectedForAppearance = selected
         titleField.font = .systemFont(ofSize: 12, weight: selected ? .medium : .regular)
         titleField.textColor = selected ? .labelColor : .secondaryLabelColor
-        iconView.contentTintColor = item.busy ? accent : .secondaryLabelColor
+        identityImageView.contentTintColor = .secondaryLabelColor
+        workingIndicatorView.contentTintColor = accent
         updateCloseAppearance()
         layer?.backgroundColor = ToolbarChromeChip.fill(selected: selected, style: style, accent: accent).cgColor
         if let border = ToolbarChromeChip.border(selected: selected, style: style, accent: accent) {
@@ -951,37 +986,51 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }
 
     private func build(accent: NSColor) {
-        let showsIcon = item.filePath != nil || item.busy
-        if showsIcon {
-            let symbolName = item.filePath != nil ? "doc.text" : "circle.fill"
-            iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
-            iconView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: item.busy ? 6 : 10, weight: .regular)
-            iconView.contentTintColor = item.busy ? accent : .secondaryLabelColor
-            iconView.translatesAutoresizingMaskIntoConstraints = false
-            iconView.setContentHuggingPriority(.required, for: .horizontal)
-            addSubview(iconView)
+        let isChat = item.filePath == nil
+        let hidesTitle = iconsOnly && isChat
+        identityImageView.image = isChat ? AgentIconImages.image(for: item.agent) : Self.fileIdentityImage
+        identityImageView.setAccessibilityElement(false)
+        workingIndicatorView.setAccessibilityElement(false)
+        identityImageView.imageScaling = .scaleProportionallyUpOrDown
+        identityImageView.contentTintColor = .secondaryLabelColor
+        identityImageView.translatesAutoresizingMaskIntoConstraints = false
+        identityImageView.setContentHuggingPriority(.required, for: .horizontal)
+        addSubview(identityImageView)
+        NSLayoutConstraint.activate([
+            identityImageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hidesTitle ? 4 : 8),
+            identityImageView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            identityImageView.widthAnchor.constraint(equalToConstant: isChat ? 14 : 12),
+            identityImageView.heightAnchor.constraint(equalToConstant: isChat ? 14 : 12),
+        ])
+        if isChat {
+            // Reserve the status slot while idle: busy never replaces the
+            // identity and never shifts the caption or close target.
+            workingIndicatorView.image = item.busy ? Self.workingImage : nil
+            workingIndicatorView.contentTintColor = accent
+            workingIndicatorView.isHidden = !item.busy
+            workingIndicatorView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(workingIndicatorView)
             NSLayoutConstraint.activate([
-                iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-                iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-                iconView.widthAnchor.constraint(equalToConstant: 12),
-                iconView.heightAnchor.constraint(equalToConstant: 12),
+                workingIndicatorView.leadingAnchor.constraint(equalTo: identityImageView.trailingAnchor, constant: 3),
+                workingIndicatorView.centerYAnchor.constraint(equalTo: centerYAnchor),
+                workingIndicatorView.widthAnchor.constraint(equalToConstant: 6),
+                workingIndicatorView.heightAnchor.constraint(equalToConstant: 6),
             ])
         }
         titleField.stringValue = ChatTargetCaption.nativeLabel(item.displayTitle)
         titleField.font = .systemFont(ofSize: 12)
         titleField.textColor = .labelColor
-        // Keep the provider and model identity visible when a
-        // model-aware caption exceeds its pixel width. Legacy custom titles
-        // retain their existing tail truncation; full evidence stays in AX.
-        let hasModelCaption = item.modelLabel?.isEmpty == false
-        titleField.lineBreakMode = item.filePath != nil || hasModelCaption
-            ? .byTruncatingMiddle : .byTruncatingTail
+        // The root-owned chat projection is already a short caption. Full
+        // model/effort remains in hover and the composite chip's AX detail.
+        titleField.lineBreakMode = item.filePath != nil ? .byTruncatingMiddle : .byTruncatingTail
         titleField.translatesAutoresizingMaskIntoConstraints = false
         titleField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        titleField.isHidden = hidesTitle
         addSubview(titleField)
+        if hidesTitle { titleField.widthAnchor.constraint(equalToConstant: 0).isActive = true }
         NSLayoutConstraint.activate([
-            titleField.leadingAnchor.constraint(equalTo: showsIcon ? iconView.trailingAnchor : leadingAnchor,
-                                                constant: showsIcon ? 4 : 10),
+            titleField.leadingAnchor.constraint(equalTo: isChat ? workingIndicatorView.trailingAnchor : identityImageView.trailingAnchor,
+                                                constant: hidesTitle ? 0 : 4),
             titleField.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleField.widthAnchor.constraint(lessThanOrEqualToConstant: 176),
         ])
@@ -998,16 +1047,37 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             addSubview(close)
             closeButton = close
             NSLayoutConstraint.activate([
-                close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+                close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: hidesTitle ? -4 : -6),
                 close.centerYAnchor.constraint(equalTo: centerYAnchor),
                 close.widthAnchor.constraint(equalToConstant: 16),
                 close.heightAnchor.constraint(equalToConstant: 16),
-                titleField.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor, constant: -4),
+                titleField.trailingAnchor.constraint(lessThanOrEqualTo: close.leadingAnchor, constant: hidesTitle ? -3 : -4),
             ])
+        } else if hidesTitle {
+            // Zero-width hidden text must not fix an unclosable chip's total
+            // width: the planner still assigns its50-point icons-only floor.
+            titleField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8).isActive = true
         } else {
             titleField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8).isActive = true
         }
     }
+
+#if DEBUG
+    var identityImageForTesting: NSImage? { identityImageView.image }
+    var identityFrameForTesting: NSRect { identityImageView.frame }
+    var workingIndicatorFrameForTesting: NSRect { workingIndicatorView.frame }
+    var workingIndicatorVisibleForTesting: Bool { workingIndicatorView.superview != nil && !workingIndicatorView.isHidden }
+    var titleHiddenForTesting: Bool { titleField.isHidden }
+    var titleFrameForTesting: NSRect { titleField.frame }
+    var closeFrameForTesting: NSRect? { closeButton?.frame }
+    var closeAlignmentRectForTesting: NSRect? { closeButton.map { $0.alignmentRect(forFrame: $0.frame) } }
+    var closeHitDeliveredForTesting: Bool {
+        guard let closeButton else { return false }
+        let center = NSPoint(x: closeButton.frame.midX, y: closeButton.frame.midY)
+        return hitTest(convert(center, to: superview)) === closeButton
+    }
+    func invokeCloseForTesting() { closeButton?.performClick(nil) }
+#endif
 
     @objc private func closeTapped() {
         cancelHover()

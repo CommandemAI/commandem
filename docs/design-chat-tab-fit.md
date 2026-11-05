@@ -331,6 +331,22 @@ their later accepted records are included below. This is a new
 fixture-copy correction, not a reason to replay the failed hook unchanged or
 claim a successful commit, full qualification or delivery.
 
+Later candidate scope: the [chat-tab redesign](design-chat-tab-redesign.md)
+intentionally replaces the ordinary visible model caption with an explicit
+custom name or short agent label, while retaining full model/version evidence
+in hover and accessibility detail. The suffix-preservation account above is
+historical evidence for this tabfit unit; it is not a promise that the new
+candidate continues to show the model in every tab label. The later candidate's design records the original failed samples, independently
+accepted matching of the same 101 development methods, and a later safe
+no-focus RED followed by seven passing fake/pure matching methods. Those bounded
+results establish no full clean-source qualification, assembled capture or release.
+Its first ordinary source-commit hook later rejected one literal selected-agent
+label: 719 of 738 focused Swift methods passed, 18 skipped, and one guard failed.
+Seven other ordinary hooks passed; no commit object was created. The proposed
+correction uses the existing pure canonical label formatter for six known icon
+identities. The original rejection is retained and no subsequent hook pass is
+claimed here.
+
 The owner-deferred systemic follow-up is Mission `m-7d0a5ec5`, task
 `t-cb45fe99`, status `next`, after tabfit. It must first convict WHY the Git shim
 selects CLT, then design safe Swift-hook handling of an inherited CLT/active-Xcode
