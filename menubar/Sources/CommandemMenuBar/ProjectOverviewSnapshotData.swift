@@ -147,7 +147,14 @@ enum ProjectOverviewSnapshotData {
         let empty = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[]", needs: "[]", missions: "[]", news: "[]", workbenches: 0),
                            receipts: .ok([]), commits: .ok([]), checks: .ok([]),
                            counts: .ok(OverviewMissionCounts(done: 0, now: 0, next: 0, later: 0)), unread: 0)
-        return [Sample(name: "busy", inputs: busy), Sample(name: "calm", inputs: calm),
+        var staleJobs = busy
+        staleJobs.receipts = .ok((0..<46).map { index in
+            let json = receipt(index, daysAgo: Double(23 + index % 3), now: now,
+                               reason: "verified", outcome: "unverified",
+                               note: "Verify command passed (not an outcome gate)", title: "Synthetic old job")
+            return try! JSONDecoder().decode(OverviewReceipt.self, from: Data(json.utf8))
+        })
+        return [Sample(name: "stale-jobs", inputs: staleJobs), Sample(name: "busy", inputs: busy), Sample(name: "calm", inputs: calm),
                 Sample(name: "old-receipts", inputs: oldReceipts), Sample(name: "failed-sources", inputs: failed),
                 Sample(name: "empty", inputs: empty)]
     }

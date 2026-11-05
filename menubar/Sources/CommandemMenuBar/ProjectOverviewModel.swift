@@ -138,6 +138,18 @@ enum OverviewOutcome: String, CaseIterable, Equatable, Sendable {
     }
 }
 
+enum OverviewJobCopy {
+    static let title = "Agent jobs: did they pass their checks?"
+    static let subtitle = "Queued and unattended jobs only. Chats aren't counted."
+    static func help(_ outcome: OverviewOutcome) -> String {
+        switch outcome {
+        case .verified: return "An outcome gate passed. A plain verify command does not qualify."
+        case .unverified: return "No passed outcome gate was recorded. A passing verify command alone is Unverified."
+        case .failed: return "The job failed or stopped before completion, according to its recorded result."
+        }
+    }
+}
+
 // MARK: Dates and day bins
 
 enum OverviewDates {
@@ -177,24 +189,13 @@ struct OverviewRunSeries: Equatable, Sendable {
     var total: Int { bins.reduce(0) { $0 + $1.total } }
     /// Days that have at least one classified run.
     var activeDays: Int { bins.filter { $0.total > 0 }.count }
-    /// The chart is drawn only when runs span at least this many different days.
-    /// Chosen from the saved receipts: of 42 projects with a run in 30 days, one
-    /// (46 runs on 3 days) meets it, and the next busiest has 3 runs on 2 days.
-    /// Below it a 30-slot chart is a few lone bars, so it reads as one line.
+    /// Keep sparse histories compact, and always collapse an old cluster even
+    /// when it spans many days. The recency cutoff uses the actual last job time.
     static let minActiveDaysForChart = 3
-    var showsChart: Bool { activeDays >= Self.minActiveDaysForChart }
-    /// The one-line stand-in for a chart that has too little to show.
-    var summaryLine: String {
-        var parts: [String] = []
-        let v = bins.reduce(0) { $0 + $1.verified }, u = bins.reduce(0) { $0 + $1.unverified }
-        let f = bins.reduce(0) { $0 + $1.failed }
-        if v > 0 { parts.append("\(v) verified") }
-        if u > 0 { parts.append("\(u) unverified") }
-        if f > 0 { parts.append("\(f) failed") }
-        if unclassified > 0 { parts.append("\(unclassified) not classified") }
-        let n = total + unclassified
-        return "\(n) finished \(n == 1 ? "run" : "runs") in the last 30 days: " + parts.joined(separator: ", ") + "."
-    }
+    let jobsLast14Days: Int
+    let summaryLine: String
+    var showsChart: Bool { activeDays >= Self.minActiveDaysForChart && jobsLast14Days > 0 }
+
 }
 
 enum OverviewBins {
@@ -211,10 +212,15 @@ enum OverviewBins {
         let days = OverviewDates.days(endingAt: now, count: count, calendar: calendar)
         var v: [Date: Int] = [:], u: [Date: Int] = [:], f: [Date: Int] = [:]
         var unclassified = 0
+        var last: Date?
+        var recent = 0
+        let recentStart = calendar.date(byAdding: .day, value: -14, to: now)!
         for r in receipts {
             guard let at = OverviewDates.parse(r.finishedAt) else { unclassified += 1; continue }
             let day = calendar.startOfDay(for: at)
-            guard day >= days[0] else { continue }
+            guard day >= days[0], day <= days[days.count - 1] else { continue }
+            if last == nil || at > last! { last = at }
+            if at >= recentStart { recent += 1 }
             switch r.outcome {
             case .verified: v[day, default: 0] += 1
             case .unverified: u[day, default: 0] += 1
@@ -222,9 +228,20 @@ enum OverviewBins {
             case nil: unclassified += 1
             }
         }
-        return OverviewRunSeries(
-            bins: days.map { OverviewRunBin(day: $0, verified: v[$0] ?? 0, unverified: u[$0] ?? 0, failed: f[$0] ?? 0) },
-            unclassified: unclassified)
+        let bins = days.map { OverviewRunBin(day: $0, verified: v[$0] ?? 0, unverified: u[$0] ?? 0, failed: f[$0] ?? 0) }
+        let total = bins.reduce(0) { $0 + $1.total } + unclassified
+        let label: String
+        if let last {
+            let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX")
+            fmt.calendar = calendar; fmt.timeZone = calendar.timeZone; fmt.dateFormat = "MMM d"
+            label = "\(total) agent \(total == 1 ? "job" : "jobs"), last on \(fmt.string(from: last)). Chats aren't counted."
+        } else if total > 0 {
+            label = "\(total) agent jobs; last job date unknown. Chats aren't counted."
+        } else {
+            label = "0 agent jobs in the last \(count) days. Chats aren't counted."
+        }
+        return OverviewRunSeries(bins: bins, unclassified: unclassified,
+                                 jobsLast14Days: recent, summaryLine: label)
     }
 
     /// A round axis maximum: 1, 2, 3, 4, 5, 10, 20, 50 ... never below `value`.
@@ -380,7 +397,7 @@ enum OverviewTiles {
                        calendar: Calendar = .current) -> OverviewTile {
         switch s {
         case .unavailable(let r):
-            return OverviewTile(id: "runs", label: "Runs, 7 days", value: "Unknown", detail: r,
+            return OverviewTile(id: "runs", label: "Agent jobs, 7 days", value: "Unknown", detail: r,
                                 systemImage: "play.circle", unknown: true)
         case .ok(let receipts):
             let series = OverviewBins.runs(receipts, now: now, days: 7, calendar: calendar)
@@ -392,11 +409,11 @@ enum OverviewTiles {
             if u > 0 { parts.append("\(u) unverified") }
             if f > 0 { parts.append("\(f) failed") }
             if series.unclassified > 0 { parts.append("\(series.unclassified) not classified") }
-            return OverviewTile(id: "runs", label: "Runs, 7 days", value: "\(series.total)",
-                                detail: parts.isEmpty ? "No finished runs" : parts.joined(separator: ", "),
+            return OverviewTile(id: "runs", label: "Agent jobs, 7 days", value: "\(series.total + series.unclassified)",
+                                detail: parts.isEmpty ? "No agent jobs" : parts.joined(separator: ", "),
                                 systemImage: f > 0 ? "xmark.octagon.fill" : "play.circle",
                                 tone: f > 0 ? .failed : .neutral,
-                                destination: .receipts(filter: project), destinationLabel: "Reports")
+                                destination: .receipts(filter: project), destinationLabel: "Reports", help: OverviewJobCopy.subtitle)
         }
     }
 
