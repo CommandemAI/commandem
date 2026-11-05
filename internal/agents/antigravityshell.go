@@ -50,8 +50,9 @@ func antigravityAnalyzeShellDepth(command string, depth int) (out antigravityShe
 		case "eval", "source", ".", "xargs", "cd", "pushd", "popd", "if", "for", "while", "case", "function":
 			out.Uncertain = true
 			out.Commands = append(out.Commands, words)
-		case "python", "python3", "node", "ruby", "perl":
-			// Embedded language code can execute commands the recognizer cannot see.
+		case "dash", "ksh", "fish", "csh", "tcsh", "python", "python3", "node", "ruby", "perl":
+			// Unsupported shell dialects and embedded language code are not
+			// classified by this bounded sh/bash recognizer; always ask once.
 			out.Uncertain = true
 			out.Commands = append(out.Commands, words)
 		case "find":
