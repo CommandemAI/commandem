@@ -7,43 +7,46 @@ import XCTest
 final class ToolbarRestructureTests: XCTestCase {
     typealias Tab = ProjectDetailView.Tab
 
+    // CHANGED 2026-11-05 (owner: seven direct buttons): the group table was four
+    // groups with a Project pull-down; it is now Chat, Overview, Plan, Monitor,
+    // Review, Code, Terminal.
     func testGroupTableOrderAndMembers() {
         let g = ProjectTabBar.groups
-        XCTAssertEqual(g.map(\.title), ["Chat", "Project", "Code", "Terminal"])
-        XCTAssertEqual(g[1].tabs, [.overview, .roadmap, .notes, .links, .actions, .board, .activity, .log,
-                                   .config, .history, .stats, .graph])
-        XCTAssertEqual(g[2].tabs, [.files, .search, .diff])
-        XCTAssertEqual(g[3].tabs, [.shell])
+        XCTAssertEqual(g.map(\.title), ["Chat", "Overview", "Plan", "Monitor", "Review", "Code", "Terminal"])
+        XCTAssertEqual(g[1].tabs, [.overview])
+        XCTAssertEqual(g[2].tabs, [.roadmap, .notes, .links])
+        XCTAssertEqual(g[3].tabs, [.actions, .board, .activity, .log, .config])
+        XCTAssertEqual(g[4].tabs, [.roadmap, .history, .stats, .graph])
+        XCTAssertEqual(g[5].tabs, [.files, .search, .diff])
+        XCTAssertEqual(g[6].tabs, [.shell])
         XCTAssertEqual(g[1].icon, "list.bullet.rectangle", "never a house")
+        // Distinct from the all-projects Plan and Monitor windows' glyphs.
+        XCTAssertNotEqual(g[2].icon, CoreStageDestination.plan.systemImage)
+        XCTAssertNotEqual(g[3].icon, CoreStageDestination.monitor.systemImage)
+        XCTAssertEqual(Set(g.map(\.icon)).count, g.count, "every button has its own icon")
     }
 
-    func testProjectMenuFollowsTheWorkLoop() {
-        let entries = ProjectTabBar.groups[1].menuEntries
-        XCTAssertEqual(entries.map(\.title),
-                       ["Overview", "Missions", "Campaigns", "Notes", "Links",
-                        "Control", "Messages", "Checks", "Log", "Config",
-                        "News", "History", "Stats", ProductWorkspace.matrix.title])
-        XCTAssertEqual(entries.compactMap(\.sectionHeader), ["Plan", "Monitor", "Review"],
-                       "no header over the bare Overview row")
-        XCTAssertEqual(entries.filter { $0.sectionHeader != nil }.map(\.title), ["Missions", "Control", "News"])
-        let subs: [RoadmapTab?] = [nil, .missions, .campaigns, nil, nil, nil, nil, nil, nil, nil, .news, nil, nil, nil]
-        XCTAssertEqual(entries.map(\.roadmapSub), subs)
-        let tabs: [Tab] = [.overview, .roadmap, .roadmap, .notes, .links, .actions, .board, .activity, .log,
-                           .config, .roadmap, .history, .stats, .graph]
-        XCTAssertEqual(entries.map(\.tab), tabs)
+    // CHANGED 2026-11-05: the Project pull-down is gone. Plan, Monitor and Review
+    // are DIRECT section buttons whose entries are the strip's own list.
+    func testSectionButtonsAreDirectAndKeepTheWorkLoopContents() {
+        let g = ProjectTabBar.groups
+        XCTAssertEqual(g.map(\.section), [nil, nil, .plan, .monitor, .review, nil, nil])
+        XCTAssertEqual(g[2].entries.map(\.title), ["Missions", "Campaigns", "Notes", "Links"])
+        XCTAssertEqual(g[3].entries.map(\.title), ["Control", "Messages", "Checks", "Log", "Config"])
+        XCTAssertEqual(g[4].entries.map(\.title), ["News", "History", "Stats", ProductWorkspace.matrix.title])
+        XCTAssertEqual(g[5].menuEntries.map(\.title), ["Files", "Search", "Diff"], "Code stays a pull-down")
+        XCTAssertEqual(g[2].help, "Plan: this project. Missions, Campaigns, Notes, Links")
+        XCTAssertEqual(g[1].help, "Overview: this project")
         XCTAssertEqual(Tab.controlTitle, "Control")
         XCTAssertNil(Tab(rawValue: "Comms"), "no Comms tab exists")
         XCTAssertNil(Tab(rawValue: "Review"))
     }
 
     func testStripEqualsItsSectionForAllThree() {
-        let entries = ProjectTabBar.groups[1].menuEntries
         for section in ProjectNavStrip.Section.allCases {
-            let menu = entries.drop { $0.sectionHeader != section.title }
-                .prefix { $0.sectionHeader == nil || $0.sectionHeader == section.title }
-            XCTAssertEqual(section.entries.map(\.title), menu.map(\.title), "\(section.title) titles")
-            XCTAssertEqual(section.entries.map(\.projectTab), menu.map(\.tab), "\(section.title) tabs")
-            XCTAssertEqual(section.entries.map(\.roadmapSub), menu.map(\.roadmapSub), "\(section.title) subs")
+            let group = ProjectTabBar.groups.first { $0.section == section }
+            XCTAssertEqual(group?.title, section.title)
+            XCTAssertEqual(group?.entries, section.entries, "\(section.title): button and strip cannot drift")
         }
         XCTAssertEqual(ProjectNavStrip.Section.plan.entries.count, 4)
         XCTAssertEqual(ProjectNavStrip.Section.monitor.entries.count, 5)
@@ -77,11 +80,11 @@ final class ToolbarRestructureTests: XCTestCase {
                           ProjectNavStrip(selected: .tab(.config), select: { _ in }))
         XCTAssertNotEqual(ProjectNavStrip(selected: .roadmap(.news), newsBadge: 2, select: { _ in }),
                           ProjectNavStrip(selected: .roadmap(.news), newsBadge: 0, select: { _ in }))
-        let project = ProjectTabBar.groups[1]
-        for t in [Tab.config, .stats, .graph, .board, .notes] {
-            XCTAssertTrue(project.isActive(t), "\(t) selects the Project chip and shows its own name")
+        let monitor = ProjectTabBar.groups[3]
+        for t in [Tab.config, .board, .log, .actions, .activity] {
+            XCTAssertTrue(monitor.isActive(t), "\(t) lights Monitor")
         }
-        XCTAssertFalse(ProjectTabBar.groups[2].isActive(.config))
+        XCTAssertFalse(ProjectTabBar.groups[5].isActive(.config))
     }
 
     func testRememberWritesTheSubTab() {
@@ -95,13 +98,15 @@ final class ToolbarRestructureTests: XCTestCase {
         XCTAssertEqual(RoadmapTab.allCases, [.missions, .campaigns, .news], "persisted values and routes still resolve News")
     }
 
-    func testEveryTabIsInExactlyOneGroup() {
+    // CHANGED 2026-11-05: Roadmap now sits in two groups (Plan and Review); every
+    // other tab is still in exactly one.
+    func testEveryTabIsInAGroupAndOnlyRoadmapIsInTwo() {
         let all = ProjectTabBar.groups.flatMap(\.tabs)
         XCTAssertEqual(Set(all), Set(Tab.allCases))
-        XCTAssertEqual(all.count, Set(all).count, "no tab may sit in two groups")
+        let dupes = Dictionary(grouping: all, by: { $0 }).filter { $0.value.count > 1 }.map(\.key)
+        XCTAssertEqual(dupes, [.roadmap], "only the Roadmap tab may sit in two groups")
     }
 
-    /// Persisted raw values never change, and the new one is additive.
     func testRawValuesAreFrozen() {
         let expected: [String: Tab] = [
             "Chat": .chat, "Files": .files, "Search": .search, "Log": .log, "Activity": .activity,
@@ -161,27 +166,31 @@ final class ToolbarRestructureTests: XCTestCase {
 
     // MARK: saved group order from before the restructure
 
+    // CHANGED 2026-11-05: retired titles now translate to the seven-button
+    // vocabulary (see TabLayoutPrefs.retiredTitles); a saved v3 "Project"
+    // expands in place (ToolbarSevenButtonsTests).
     func testLegacyGroupOrderTranslatesForward() {
         let legacy = ["Board", "Chat", "Code", "Terminal", "Activity", "Insights", "Actions", "Roadmap"]
             .joined(separator: "\n")
         let out = TabLayoutPrefs.ordered(ProjectTabBar.groups, titles: { $0.title }, orderRaw: legacy).map(\.title)
-        XCTAssertEqual(out, ["Project", "Chat", "Code", "Terminal"],
+        XCTAssertEqual(out, ["Monitor", "Chat", "Code", "Terminal", "Review", "Plan", "Overview"],
                        "the user's own relative order is kept; every group appears exactly once")
-        XCTAssertEqual(TabLayoutPrefs.orderList("Chat\nActivity\nInsights\nActions"), ["Chat", "Project"])
-        XCTAssertEqual(TabLayoutPrefs.orderList("Overview\nComms\nMore\nManage"), ["Project"])
+        XCTAssertEqual(TabLayoutPrefs.orderList("Chat\nActivity\nInsights\nActions"), ["Chat", "Monitor", "Review"])
+        XCTAssertEqual(TabLayoutPrefs.orderList("Overview\nComms\nMore\nManage"), ["Overview", "Monitor"],
+                       "Overview is a current title and never translates")
     }
 
     func testCurrentVocabularyOrderIsUntouchedAndUnknownTitlesHarmless() {
         let saved = "Terminal\nGhost\nChat"
         XCTAssertEqual(TabLayoutPrefs.orderList(saved), ["Terminal", "Ghost", "Chat"])
         let out = TabLayoutPrefs.ordered(ProjectTabBar.groups, titles: { $0.title }, orderRaw: saved)
-        XCTAssertEqual(out.map(\.title), ["Terminal", "Chat", "Project", "Code"])
+        XCTAssertEqual(out.map(\.title), ["Terminal", "Chat", "Overview", "Plan", "Monitor", "Review", "Code"])
     }
 
     func testMovingAGroupFromALegacyOrderNeverLoopsOrLosesGroups() {
-        let moved = TabLayoutPrefs.movingGroup("Project", by: 1, in: "Roadmap\nChat\nInsights",
+        let moved = TabLayoutPrefs.movingGroup("Plan", by: 1, in: "Roadmap\nChat\nInsights",
                                                groups: ProjectTabBar.groups)
-        XCTAssertEqual(TabLayoutPrefs.list(moved), ["Chat", "Project"])
+        XCTAssertEqual(TabLayoutPrefs.list(moved), ["Chat", "Plan", "Review"])
     }
 
     func testRestoringARetiredOverviewSubTabOpensOverview() {
@@ -207,13 +216,13 @@ final class ToolbarRestructureTests: XCTestCase {
     func testHiddenLegacyTabRawValuesStillApply() {
         let visible = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups,
             hiddenRaw: "Actions\nBoard\nLog", orderRaw: "")
-        let project = visible.first { $0.title == "Project" }
-        XCTAssertEqual(project?.tabs, [.overview, .roadmap, .notes, .links, .activity, .config, .history, .stats, .graph])
-        let entries = project?.menuEntries ?? []
-        XCTAssertFalse(entries.map(\.title).contains("Control"))
-        XCTAssertFalse(entries.map(\.title).contains("Messages"))
-        XCTAssertEqual(entries.compactMap(\.sectionHeader), ["Plan", "Monitor", "Review"])
-        XCTAssertEqual(entries.first { $0.sectionHeader == "Monitor" }?.title, "Checks")
+        let monitor = visible.first { $0.title == "Monitor" }
+        XCTAssertEqual(monitor?.tabs, [.activity, .config])
+        let entries = monitor?.entries.map(\.title) ?? []
+        XCTAssertEqual(entries, ["Checks", "Config"])
+        XCTAssertFalse(entries.contains("Control"))
+        XCTAssertFalse(entries.contains("Messages"))
+        XCTAssertEqual(monitor?.section, .monitor)
     }
 
     func testSidebarClickActionOverviewIsAdditive() {
@@ -275,34 +284,32 @@ final class ToolbarRestructureTests: XCTestCase {
 
     // MARK: visible News-count text, chip, menu row and strip
 
+    // CHANGED 2026-11-05: the chip no longer takes the selected member's name for
+    // Project; a section button always shows its own name (the strip names the
+    // pane inside it) and only Review carries the unread News count.
     func testNewsCountTextOnChipMenuRowAndStrip() {
         XCTAssertEqual(ProjectNewsBadge.label("News", count: 3), "News 3")
         XCTAssertEqual(ProjectNewsBadge.label("News", count: 0), "News")
-        let project = ProjectTabBar.groups[1]
-        // Chip: another group selected -> "Project · 4 news"; Roadmap selected -> the sub-tab's name.
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 4), "Project \u{00B7} 4 news")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .files, roadmapSub: .missions, newsUnread: 0), "Project")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 0), "Campaigns")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 10),
-                       "Campaigns \u{00B7} 10 news", "a count beside Campaigns must not read as ten campaigns")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .missions, newsUnread: 10),
-                       "Missions \u{00B7} 10 news")
-        XCTAssertEqual(ProjectGroupChipView.title(group: ProjectTabBar.groups[2], activeTab: .chat, roadmapSub: .missions, newsUnread: 0), "Code")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .roadmap, roadmapSub: .news, newsUnread: 2), "News 2")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Overview")
-        XCTAssertEqual(ProjectGroupChipView.title(group: project, activeTab: .graph, roadmapSub: .missions, newsUnread: 1),
-                       ProductWorkspace.matrix.title + " \u{00B7} 1 news")
-        XCTAssertEqual(ProjectGroupChipView.title(group: ProjectTabBar.groups[2], activeTab: .files, roadmapSub: .missions, newsUnread: 0),
-                       "Files", "the bar passes the count only to the group holding Roadmap")
+        let g = ProjectTabBar.groups
+        let plan = g[2], review = g[4], code = g[5]
+        XCTAssertEqual(ProjectGroupChipView.title(group: plan, activeTab: .roadmap, roadmapSub: .campaigns, newsUnread: 0), "Plan")
+        XCTAssertEqual(ProjectGroupChipView.title(group: review, activeTab: .files, roadmapSub: .missions, newsUnread: 4),
+                       "Review \u{00B7} 4 news", "a count beside Review must not read as four reviews")
+        XCTAssertEqual(ProjectGroupChipView.title(group: review, activeTab: .roadmap, roadmapSub: .news, newsUnread: 0), "Review")
+        XCTAssertEqual(ProjectGroupChipView.title(group: g[1], activeTab: .overview, roadmapSub: .news, newsUnread: 0), "Overview")
+        XCTAssertEqual(ProjectGroupChipView.title(group: code, activeTab: .chat, roadmapSub: .missions, newsUnread: 0), "Code")
+        XCTAssertEqual(ProjectGroupChipView.title(group: code, activeTab: .files, roadmapSub: .missions, newsUnread: 0),
+                       "Files", "the Code pull-down still shows its selected member")
         // A REAL chip view reports the same text through accessibility.
-        let chip = ProjectGroupChipView(group: project, activeTab: .roadmap, iconsOnly: false, iconPointSize: 13,
+        let chip = ProjectGroupChipView(group: review, activeTab: .roadmap, iconsOnly: false, iconPointSize: 13,
                                         accent: .systemBlue, style: .glass, liveDotChat: nil,
                                         roadmapSub: .news, newsUnread: 5)
-        XCTAssertEqual(chip.accessibilityLabel(), "News 5")
+        XCTAssertEqual(chip.accessibilityLabel(), "Review \u{00B7} 5 news")
         // Strip: only the News entry carries the count.
         XCTAssertEqual(ProjectNavStrip.label(.roadmap(.news), newsBadge: 3), "News 3")
         XCTAssertEqual(ProjectNavStrip.label(.roadmap(.news), newsBadge: 0), "News")
         XCTAssertEqual(ProjectNavStrip.label(.tab(.history), newsBadge: 3), "History")
         XCTAssertEqual(ProjectNavStrip.label(.roadmap(.missions), newsBadge: 3), "Missions")
     }
+
 }

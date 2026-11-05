@@ -1,13 +1,11 @@
 import SwiftUI
 
-// ProjectTabBar consolidates the eleven detail tabs into a compact, left-aligned
-// menu toolbar. The old control was a full-width 11-segment `.segmented` Picker:
-// each segment was a cramped, often-truncated sliver and it ate an entire row of
-// width. Here the two primary tabs (Chat, Actions) stay direct buttons and the
-// other nine fold into Code / Activity / Insights pull-down menus -- five compact
-// items instead of eleven segments, so the row reads cleanly and the space is no
-// longer wasted. The active tab stays visible: the group whose member is selected
-// shows that member's name and an accent tint.
+// ProjectTabBar is the compact, left-aligned per-project toolbar: seven direct
+// buttons (Chat, Overview, Plan, Monitor, Review, Terminal) plus the Code
+// pull-down (docs/design-toolbar-restructure.md, FINAL v4). Plan, Monitor and
+// Review open the last pane used in that section; the ProjectNavStrip moves
+// within a section. Exactly one button is lit, decided by the entry (tab plus
+// Roadmap sub-tab) because `.roadmap` belongs to both Plan and Review.
 //
 // It still isolates chat observation here (the `•` busy dot on Chat). Observing
 // the chat at ProjectDetailView level re-evaluated the whole detail view on every
@@ -31,26 +29,34 @@ enum TabLayoutPrefs {
         return v
     }
 
-    /// The saved group order with any RETIRED group title translated forward
-    /// (docs/design-toolbar-restructure.md). Roadmap, Board, Overview, Comms,
-    /// Messages, Activity, Insights, Actions, More and Manage all fold into
-    /// "Project". The first appearance of each new title wins,
-    /// so the user's own relative order is kept. An order using only the
-    /// current titles, or titles this build has never heard of, is returned as
-    /// is. The pref string itself is never rewritten here.
+    /// Retired group titles and the current titles each one expands to
+    /// (docs/design-toolbar-restructure.md, FINAL v4, owner 2026-11-05). A saved
+    /// "Project" (the v3 pull-down) expands IN PLACE to the four buttons that
+    /// replaced it. Older titles map to the one group that now owns their panes:
+    /// Roadmap to Plan; Board, Comms, Messages, Activity and Actions to Monitor;
+    /// Insights to Review. "More" and "Manage" held no fixed pane list in any
+    /// committed table, so they map to Monitor, the broadest operational group
+    /// (it carries Config, the pane "Manage" stood for). "Overview" is a CURRENT
+    /// title now and is deliberately absent: it never translates.
+    static let retiredTitles: [String: [String]] = [
+        "Project": ["Overview", "Plan", "Monitor", "Review"],
+        "Roadmap": ["Plan"], "Board": ["Monitor"], "Comms": ["Monitor"],
+        "Messages": ["Monitor"], "Activity": ["Monitor"], "Actions": ["Monitor"],
+        "Insights": ["Review"], "More": ["Monitor"], "Manage": ["Monitor"]]
+
+    /// The saved group order with any RETIRED group title translated forward.
+    /// The first appearance of each new title wins, so the user's own relative
+    /// order is kept. An order using only the current titles, or titles this
+    /// build has never heard of, is returned as is. The pref string itself is
+    /// never rewritten here.
     static func orderList(_ raw: String, known: Set<String> = []) -> [String] {
         let saved = list(raw)
-        let retired: [String: String] = [
-            "Roadmap": "Project", "Board": "Project", "Overview": "Project", "Comms": "Project",
-            "Messages": "Project", "Activity": "Project", "Insights": "Project", "Actions": "Project",
-            "More": "Project", "Manage": "Project"]
         // A title some current group actually uses is never translated.
-        func mapped(_ t: String) -> String { known.contains(t) ? t : (retired[t] ?? t) }
-        guard saved.contains(where: { mapped($0) != $0 }) else { return saved }
+        func expanded(_ t: String) -> [String] { known.contains(t) ? [t] : (retiredTitles[t] ?? [t]) }
+        guard saved.contains(where: { expanded($0) != [$0] }) else { return saved }
         var out: [String] = []
         for title in saved {
-            let mapped = mapped(title)
-            if !out.contains(mapped) { out.append(mapped) }
+            for mapped in expanded(title) where !out.contains(mapped) { out.append(mapped) }
         }
         return out
     }
@@ -81,6 +87,9 @@ struct ProjectTabBar: View {
     /// remember their sub-tab for it. nil in fixtures (the rows then just
     /// open the Roadmap tab).
     var project: String? = nil
+    /// Fixture-only: pins the Roadmap sub-tab the bar treats as current instead
+    /// of reading the project's remembered one (snapshots and tests).
+    var roadmapSubOverride: RoadmapTab? = nil
     @Binding var tab: ProjectDetailView.Tab
 
     // The @AppStorage reads (hidden tabs, group order, icons-only, icon
@@ -101,86 +110,71 @@ struct ProjectTabBar: View {
         let title: String
         let icon: String
         let tabs: [Tab]
-        /// Labelled menu sections (real `NSMenuItem.sectionHeader` rows; an
-        /// empty section title draws no header). No sections means one flat,
-        /// unlabelled list of `tabs`.
-        var sections: [Section] = []
+        /// Non-nil for Plan, Monitor and Review: a DIRECT button (no pull-down)
+        /// that opens the last entry used in that section for the project.
+        var section: ProjectNavStrip.Section? = nil
+        /// A section group's visible entries, in strip order. Empty otherwise.
+        var entries: [ProjectNavStrip.Entry] = []
+        /// Tooltip / accessibility help; nil means the title alone.
+        var help: String? = nil
 
-        struct Section: Equatable {
-            let title: String
-            let items: [Item]
-            /// A menu section built from the strip's own entry list.
-            static func section(_ s: ProjectNavStrip.Section) -> Section {
-                Section(title: s.title, items: s.entries.map {
-                    Item($0.title, $0.projectTab, sub: $0.roadmapSub)
-                })
-            }
-        }
-        struct Item: Equatable {
-            let title: String
-            let tab: Tab
-            /// Roadmap is one tab with sub-tabs; Missions, Campaigns and News
-            /// are rows that open `.roadmap` after remembering the sub-tab.
-            let roadmapSub: RoadmapTab?
-            init(_ title: String, _ tab: Tab, sub: RoadmapTab? = nil) {
-                self.title = title; self.tab = tab; self.roadmapSub = sub
-            }
+        init(title: String, icon: String, tabs: [Tab], section: ProjectNavStrip.Section? = nil,
+             entries: [ProjectNavStrip.Entry] = [], help: String? = nil) {
+            self.title = title; self.icon = icon; self.tabs = tabs
+            self.section = section; self.entries = entries; self.help = help
         }
 
-
-        init(title: String, icon: String, tabs: [Tab], sections: [Section] = []) {
-            self.title = title; self.icon = icon; self.tabs = tabs; self.sections = sections
-        }
-
-        /// A group whose members are exactly its sections' tabs (first
-        /// appearance wins, so Roadmap's Missions/Campaigns/News count once).
-        static func sectioned(title: String, icon: String, sections: [Section]) -> Group {
+        /// A direct section button built from the strip's own `Section.entries`,
+        /// so the button, the strip and the shortcuts cannot drift. Its `tabs`
+        /// are the entries' tabs (first appearance wins, so Roadmap counts once).
+        static func section(_ s: ProjectNavStrip.Section, icon: String) -> Group {
+            let entries = s.entries
             var tabs: [Tab] = []
-            for item in sections.flatMap(\.items) where !tabs.contains(item.tab) { tabs.append(item.tab) }
-            return Group(title: title, icon: icon, tabs: tabs, sections: sections)
+            for e in entries where !tabs.contains(e.projectTab) { tabs.append(e.projectTab) }
+            return Group(title: s.title, icon: icon, tabs: tabs, section: s, entries: entries,
+                         help: "\(s.title): this project. "
+                             + entries.map(\.title).joined(separator: ", "))
         }
 
-        func isActive(_ tab: Tab) -> Bool { tabs.contains(tab) }
+        /// Whether this button is the lit one for the current location. A section
+        /// button is decided by the ENTRY (tab plus Roadmap sub-tab), never the
+        /// tab alone, because `.roadmap` belongs to both Plan and Review. It uses
+        /// the section's full entry list, so the owning button stays lit even when
+        /// the user hid the very pane they are on. Other buttons match by tab.
+        func isActive(_ tab: Tab, roadmapSub: RoadmapTab? = nil) -> Bool {
+            if let section {
+                guard let e = ProjectNavStrip.entry(for: tab, roadmapSub: roadmapSub) else { return false }
+                return section.entries.contains(e)
+            }
+            return tabs.contains(tab)
+        }
 
-        /// The pull-down's rows, in order. `sectionHeader` is set on the first
-        /// row of each labelled section.
+        /// The pull-down's rows, in order (Code only; section buttons have none).
         struct MenuEntry: Equatable {
             let title: String
             let tab: Tab
-            let roadmapSub: RoadmapTab?
-            let sectionHeader: String?
         }
 
         var menuEntries: [MenuEntry] {
-            if sections.isEmpty {
-                return tabs.map { MenuEntry(title: $0.displayName, tab: $0, roadmapSub: nil, sectionHeader: nil) }
-            }
-            var out: [MenuEntry] = []
-            for section in sections {
-                for (i, item) in section.items.enumerated() {
-                    out.append(MenuEntry(title: item.title, tab: item.tab, roadmapSub: item.roadmapSub,
-                                         sectionHeader: i == 0 && !section.title.isEmpty ? section.title : nil))
-                }
-            }
-            return out
+            tabs.map { MenuEntry(title: $0.displayName, tab: $0) }
         }
     }
 
-    // Logical groups. Single-tab groups render as plain buttons; multi-tab
-    // groups as pull-down menus.
-    /// FINAL v2 structure (owner 2026-11-04, docs/design-toolbar-restructure.md):
-    /// four groups. Project is the default home.
+    /// FINAL v4 (owner 2026-11-05, "wait i thought we would have buttons for
+    /// plan, monitor and review for each project"): seven direct buttons.
+    /// Overview is a plain tab; Plan, Monitor and Review are direct section
+    /// buttons (one click opens the last pane used in that section; the strip
+    /// moves within it); Code stays a pull-down. Icons are distinct from the
+    /// all-projects Plan (`rectangle.3.group`) and Monitor
+    /// (`antenna.radiowaves.left.and.right`) windows at the top right.
     static let groups: [Group] = [
         Group(title: "Chat", icon: "bubble.left.and.bubble.right",
               tabs: [.chat]),
-        // FINAL v3 (owner 2026-11-04, the work loop): Overview with no header,
-        // then Plan (before), Monitor (during), Review (after). Each section is
-        // built from ProjectNavStrip.Section.entries, the same list the strip
-        // shows, so menu and strip cannot drift.
-        Group.sectioned(title: "Project", icon: "list.bullet.rectangle", sections: [
-            .init(title: "", items: [.init("Overview", .overview)]),
-            .section(.plan), .section(.monitor), .section(.review),
-        ]),
+        Group(title: "Overview", icon: "list.bullet.rectangle",
+              tabs: [.overview], help: "Overview: this project"),
+        .section(.plan, icon: "checklist"),
+        .section(.monitor, icon: "waveform.path.ecg"),
+        .section(.review, icon: "eye"),
         Group(title: "Code", icon: "chevron.left.forwardslash.chevron.right",
               tabs: [.files, .search, .diff]),
         Group(title: "Terminal", icon: "terminal",
@@ -201,7 +195,7 @@ struct ProjectTabBar: View {
     // recognizer sees the mouseUp first" fragility class Phase 1 removed
     // from the chat strip (see the design doc).
     var body: some View {
-        ProjectGroupBarHost(chat: chat, project: project, tab: $tab)
+        ProjectGroupBarHost(chat: chat, project: project, roadmapSubOverride: roadmapSubOverride, tab: $tab)
     }
 
     // (buttonTitle is gone: it read chat.busy/streaming/thinking in THIS
@@ -227,11 +221,10 @@ extension TabLayoutPrefs {
             .compactMap { g -> ProjectTabBar.Group? in
                 let tabs = g.tabs.filter { !hidden.contains($0.rawValue) }
                 guard !tabs.isEmpty else { return nil }
-                let sections = g.sections.compactMap { section -> ProjectTabBar.Group.Section? in
-                    let items = section.items.filter { !hidden.contains($0.tab.rawValue) }
-                    return items.isEmpty ? nil : ProjectTabBar.Group.Section(title: section.title, items: items)
-                }
-                return ProjectTabBar.Group(title: g.title, icon: g.icon, tabs: tabs, sections: sections)
+                // Hiding is by tab raw value, so a hidden Roadmap tab removes
+                // Missions, Campaigns and News together.
+                return ProjectTabBar.Group(title: g.title, icon: g.icon, tabs: tabs, section: g.section,
+                    entries: g.entries.filter { !hidden.contains($0.projectTab.rawValue) }, help: g.help)
             }
         return filtered.isEmpty ? groups : filtered
     }

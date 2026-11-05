@@ -4525,6 +4525,17 @@ struct CommandemWindowView: View {
                 if cmd.hasPrefix("tab:"), let s = selection,
                    let t = ProjectDetailView.Tab(rawValue: String(cmd.dropFirst(4))) {
                     chatRegistry.viewState(for: s).tab = t
+                    ProjectSectionNav.noteOpened(tab: t, project: s)
+                }
+                // "section:<plan|monitor|review>" is the Plan / Monitor / Review
+                // button's own path: the section's remembered entry for this project.
+                else if cmd.hasPrefix("section:"), let s = selection,
+                        let section = ProjectNavStrip.Section.allCases.first(where: {
+                            ProjectSectionMemory.sectionKey($0) == String(cmd.dropFirst(8)) }),
+                        let entry = ProjectSectionNav.target(
+                            for: section, project: s,
+                            hiddenRaw: TestPrefsOverride.defaults.string(forKey: TabLayoutPrefs.hiddenKey) ?? "") {
+                    chatRegistry.viewState(for: s).tab = ProjectSectionNav.navigate(to: entry, project: s)
                 }
                 // "switchProject:<name>" commits the recent-project switcher's
                 // choice (phase 165). Routed through this one-shot so the
@@ -6567,7 +6578,11 @@ struct ProjectDetailView: View {
                     .lineLimit(1).layoutPriority(1)
                     .help(project.workingDir)
                     .accessibilityValue(project.workingDir)
+                // Layout priority 2: when the pane is narrow the TITLE truncates
+                // before the toolbar buttons are squeezed (the bar itself steps
+                // down to icons first, ProjectBarFit).
                 ProjectTabBar(chat: activeChat, project: project.name, tab: $state.tab)
+                    .layoutPriority(2)
                 Spacer()
                 LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
                                    targetLabel: project.name) {
@@ -6776,8 +6791,7 @@ struct ProjectDetailView: View {
             if let entry = ProjectNavStrip.entry(for: state.tab) {
                 ProjectNavStrip(selected: entry, newsBadge: ProjectNewsUnreadStore.count(for: project.name),
                                 select: { picked in
-                    if let sub = picked.roadmapSub { RoadmapTabPrefs.remember(sub, project: project.name) }
-                    state.tab = picked.projectTab
+                    state.tab = ProjectSectionNav.navigate(to: picked, project: project.name)
                 }).equatable()
                 Divider()
             }

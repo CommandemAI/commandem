@@ -3,7 +3,61 @@
 Owner-approved 2026-11-04; built by lane claude-toolbar on top of the landed Overview polish.
 Shortcuts, next/previous order and global renames belong to claude-toolbarnames and are only
 referenced here. The owner changed the structure several times on 2026-11-04; the FINAL one below
-is what is built.
+is what is built, except that **FINAL v3's bar is superseded by FINAL v4 (2026-11-05), next section.**
+The section contents, the strip, the Overview pane and the persisted-value rules below still stand.
+
+## FINAL v4 (owner decision 2026-11-05): seven direct buttons
+Trigger: the owner saw the v3 bar (Chat, Project pull-down, Code, Terminal) and said: "wait i thought
+we would have buttons for plan, monitor and review for each project". The work-loop sections were
+correct but sat behind a menu; Plan, Monitor and Review are things you reach for constantly.
+
+The bar is now **Chat, Overview, Plan, Monitor, Review, Code, Terminal**. The Project dropdown is gone.
+- **Overview** is a plain single-tab button. **Plan, Monitor and Review are DIRECT buttons**, not
+  pull-downs: one click opens the last pane used in that section for this project. First time: Plan =
+  Missions, Monitor = Control, Review = News (the first entry of `ProjectNavStrip.Section.entries`, which
+  is also the fallback when the remembered pane no longer exists or is hidden). Section contents are
+  unchanged. Chat, Code (Files, Search, Diff pull-down) and Terminal are unchanged.
+- `ProjectNavStrip` stays the way to move within a section, with the same rules (nothing on Overview,
+  Chat, Code, Terminal).
+- **Active state is decided by the ENTRY**, tab plus Roadmap sub-tab (`Group.isActive(_:roadmapSub:)`),
+  because `.roadmap` belongs to both Plan (Missions, Campaigns) and Review (News). Exactly one button is
+  lit. The bar follows a sub-tab change made from the strip (its existing subscription to the Roadmap
+  sub-tab memory), so Plan and Review swap as the strip switches Missions/Campaigns/News.
+- **Memory**: `ProjectSectionMemory` (`commandem.projectSectionLast`, one JSON map
+  `{project:{plan|monitor|review: "tab:<Raw>"|"roadmap:<sub>"}}`) records the last pane per project and
+  section. It exists because the Roadmap sub-tab memory holds ONE value per project shared by Plan and
+  Review, so it cannot say what Plan last showed once News was visited. The Roadmap sub-tab memory stays
+  the truth for what the Roadmap pane shows: every navigation writes it too, and it is the fallback when
+  a section has no memory of its own. Written only on explicit navigation (the button, the strip, the
+  Roadmap pane's own `selectTab`, a numbered shortcut or the Tab menu), read once at click time; no new
+  `@AppStorage` subscription anywhere. Not cleared by Settings reset (view state, like the sub-tab map).
+  A pane opened some other way (a deep link that sets the tab directly) is not recorded.
+- **Saved layout migration** (`TabLayoutPrefs.retiredTitles`, the pref is never rewritten by reading): a
+  saved `Project` expands IN PLACE to Overview, Plan, Monitor, Review; `Roadmap` maps to Plan; `Board`,
+  `Comms`, `Messages`, `Activity`, `Actions` to Monitor; `Insights` to Review; `More` and `Manage` to
+  Monitor (no committed table ever listed their panes; Monitor is the broadest operational group and holds
+  Config, the pane "Manage" stood for, so this is a judgement, not a recovered fact). `Overview` is a
+  current title and no longer translates. Hidden tabs still hide by tab raw value, so hiding Roadmap hides
+  Missions, Campaigns and News together; a button with no visible entries disappears; the bar is never
+  empty. Drag to reorder, the right-click menu (a hide submenu per button listing its panes), icons only
+  and icon size are unchanged.
+- **Shortcuts**: Cmd-1 to Cmd-7 follow the bar order: Chat, Overview, Plan, Monitor, Review, Code,
+  Terminal. Plan, Monitor and Review use new `section<Title>` actions (command `section:plan` etc.)
+  because Plan and Review both begin on the Roadmap tab, so a `tab<Raw>` id cannot carry both digits; the
+  Help text is still generated from the live group table. Cmd-5, Cmd-6 and Cmd-7 had no existing
+  binding (checked against `KBAction` defaults, `KBCommandAction.all` and the hard-coded shortcut
+  handlers); a test pins that each is claimed once.
+- **Names and icons**: Plan and Monitor also exist as all-projects windows at the top right. Tooltips
+  read "Plan: this project. Missions, ..." on the bar and "Plan: all projects. ..." on the windows. Bar
+  icons: Overview `list.bullet.rectangle`, Plan `checklist`, Monitor `waveform.path.ecg`, Review `eye`;
+  the windows keep `rectangle.3.group` and `antenna.radiowaves.left.and.right`.
+- **Width** (`ProjectBarFit`): the bar renders once per open pane, so it can be narrow in a split. It no
+  longer scrolls. It measures the labelled width and steps down to the widest of: all labels, only the lit
+  button's label, icons only. Tooltips and accessibility labels stay in every mode. The title in the
+  header truncates before the buttons are squeezed (layout priority).
+- Weakest points, accepted: Roadmap hiding is all-or-nothing; the memory is not updated by navigation
+  paths that bypass the bar; Review's unread News count reads "Review · 3 news".
+- History: FINAL v3's single Project pull-down lasted one day.
 
 ## Trigger
 The project toolbar had eight groups. The project home was buried two levels deep (Roadmap pane,
@@ -18,7 +72,7 @@ then Overview by hand, because a saved sub-tab of `missions` wins over the defau
   `commandem.tabGroupOrder` (group titles), and `tab<RawValue>` keybinding keys.
 
 ## Decisions (FINAL)
-1. Four groups (FINAL v3, the work loop): **Chat, Project, Code, Terminal.** The Project pull-down has a
+1. SUPERSEDED by FINAL v4 for the bar (the contents of the sections below still stand). Four groups (FINAL v3, the work loop): **Chat, Project, Code, Terminal.** The Project pull-down has a
    bare Overview row and three labelled sections (real `NSMenuItem.sectionHeader` rows, macOS 14, no custom
    AppKit leaf):
    - **Overview** (no header: a header over one row of the same name is redundant): where things stand.
@@ -81,4 +135,5 @@ then Overview by hand, because a saved sub-tab of `missions` wins over the defau
 
 ## Docs to restamp
 `gallery/reference-navigation.html` and `gallery/reference.html` changed; `gallery/docs-review.json` pins
-hashes, so they need a restamp by whoever owns that script. Not run here.
+hashes, so they need a restamp by whoever owns that script. Not run here. (FINAL v4 updated both pages and
+restamped; see its commit.)

@@ -53,11 +53,15 @@ enum ProjectGroupDragPasteboard {
 struct ProjectGroupBarHost: View {
     let chat: CommandemChat
     var project: String? = nil
+    var roadmapSubOverride: RoadmapTab? = nil
     @Binding var tab: ProjectDetailView.Tab
 
     @AppStorage(TabLayoutPrefs.hiddenKey) private var hiddenRaw = ""
-    // The Roadmap tab's remembered sub-tab names the Project chip while Roadmap
-    // is selected (Missions / Campaigns / News, never "Roadmap").
+    // The Roadmap tab's remembered sub-tab decides WHICH section button is lit
+    // while Roadmap is selected (Missions and Campaigns light Plan, News lights
+    // Review). RoadmapView's strip writes this key, so the bar follows a change
+    // made from the strip. Pre-existing subscription; none was added for the
+    // section memory, which is read once at click time.
     @AppStorage(RoadmapTabPrefs.perProjectKey) private var roadmapMapRaw = ""
     @AppStorage(RoadmapTabPrefs.defaultTabKey) private var roadmapDefaultRaw = RoadmapTab.missions.rawValue
     @AppStorage(TabLayoutPrefs.orderKey) private var orderRaw = ""
@@ -93,19 +97,19 @@ struct ProjectGroupBarHost: View {
     }
 
     private var roadmapSub: RoadmapTab {
+        if let roadmapSubOverride { return roadmapSubOverride }
         guard let project else { return .missions }
         return RoadmapTabPrefs.resolve(project: project, mapRaw: roadmapMapRaw, defaultRaw: roadmapDefaultRaw)
     }
 
     var body: some View {
         let _ = themeGen  // re-applies the bar's chip colors on a theme change
-        // OVERFLOW HANDLING (owner 2026-08-28, unchanged from the pre-Phase-2
-        // body): a horizontal ScrollView never hard-clips -- when the groups
-        // don't fit, the strip scrolls instead of pushing one off/under the
-        // edge. Icons-only + a smaller icon size (both kept) keep it fitting
-        // in the common case.
-        ScrollView(.horizontal, showsIndicators: false) {
-            ProjectGroupBarRepresentable(
+        // WIDTH (FINAL v4): the bar renders once per open pane, so it can be
+        // narrow in a split. It no longer scrolls: `sizeThatFits` answers the
+        // proposed width with the widest of full labels, the selected label
+        // only, or icons only that fits (ProjectBarFit), so nothing clips or
+        // overlaps. Tooltips and accessibility labels stay on every mode.
+        ProjectGroupBarRepresentable(
                 allGroups: ProjectTabBar.groups, visibleGroups: visibleGroups, activeTab: tab,
                 hiddenRaw: hiddenRaw, orderRaw: orderRaw, iconsOnly: tabBarIconsOnly,
                 iconPointSize: iconPointSize, iconSizeRaw: tabIconSizeRaw, accent: accent,
@@ -114,17 +118,14 @@ struct ProjectGroupBarHost: View {
                 style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
                 dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode), chat: chat,
                 onSelectTab: { tab = $0 },
-                onPickRoadmapSub: { sub in
-                    // Remember the sub-tab for this project (the same one
-                    // write path RoadmapView.selectTab uses), then open the
-                    // Roadmap tab, whose view resolves it on load.
-                    if let project {
-                        let defaults = TestPrefsOverride.defaults
-                        let raw = defaults.string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
-                        defaults.set(RoadmapTabPrefs.updating(raw, project: project, tab: sub),
-                                     forKey: RoadmapTabPrefs.perProjectKey)
-                    }
-                    tab = .roadmap
+                onSelectSection: { section in
+                    // One click: the last pane used in this section for this
+                    // project (falling back to its first visible entry). The
+                    // memory is read and written here, on the user's click,
+                    // never from a render path.
+                    guard let entry = ProjectSectionNav.target(for: section, project: project,
+                                                               hiddenRaw: hiddenRaw) else { return }
+                    tab = ProjectSectionNav.navigate(to: entry, project: project)
                 },
                 onReorder: { title, before in
                     orderRaw = TabLayoutPrefs.reorderingGroup(title, before: before, in: orderRaw,
@@ -138,7 +139,6 @@ struct ProjectGroupBarHost: View {
                 onSetIconsOnly: { tabBarIconsOnly = $0 },
                 onSetIconSizeRaw: { tabIconSizeRaw = $0 },
                 onReset: { hiddenRaw = ""; orderRaw = "" })
-        }
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -159,7 +159,7 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
     let dark: Bool
     let chat: CommandemChat
     let onSelectTab: (ProjectDetailView.Tab) -> Void
-    let onPickRoadmapSub: (RoadmapTab) -> Void
+    let onSelectSection: (ProjectNavStrip.Section) -> Void
     let onReorder: (_ title: String, _ beforeTitle: String?) -> Void
     let onToggleHidden: (ProjectTabBar.Tab) -> Void
     let onMoveGroup: (_ title: String, _ delta: Int) -> Void
@@ -170,7 +170,7 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
     func makeNSView(context: Context) -> ProjectGroupChipBarView { ProjectGroupChipBarView() }
 
     func updateNSView(_ bar: ProjectGroupChipBarView, context: Context) {
-        bar.onPickRoadmapSub = onPickRoadmapSub
+        bar.onSelectSectionCallback = onSelectSection
         bar.roadmapSub = roadmapSub
         bar.newsUnread = newsUnread
         bar.apply(allGroups: allGroups, visibleGroups: visibleGroups, activeTab: activeTab,
@@ -183,8 +183,13 @@ private struct ProjectGroupBarRepresentable: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProjectGroupChipBarView,
                       context: Context) -> CGSize? {
-        let fitting = nsView.fittingSize
-        return CGSize(width: fitting.width, height: max(ProjectGroupChipBarView.barHeight, fitting.height))
+        // A nil or infinite proposal asks for the ideal (fully labelled) width;
+        // zero asks for the minimum (icons only); a finite one gets the widest
+        // mode that fits. Pure with respect to the view: the mode itself is
+        // applied from the frame SwiftUI finally assigns (setFrameSize).
+        let width = nsView.fittingWidth(proposed: proposal.width)
+        // Height keeps the bar's own insets (glass track padding), as before.
+        return CGSize(width: width, height: max(ProjectGroupChipBarView.barHeight, nsView.fittingSize.height))
     }
 }
 
@@ -210,8 +215,10 @@ final class ProjectGroupChipBarView: NSStackView {
     private weak var chatForDot: CommandemChat?
 
     private var onSelectTabCallback: ((ProjectDetailView.Tab) -> Void)?
-    var onPickRoadmapSub: ((RoadmapTab) -> Void)?
-    /// The remembered Roadmap sub-tab and the unread News count, set by the
+    /// A Plan / Monitor / Review button was clicked.
+    var onSelectSectionCallback: ((ProjectNavStrip.Section) -> Void)?
+    /// The remembered Roadmap sub-tab (it decides which of Plan and Review is
+    /// lit while Roadmap is selected) and the unread News count, set by the
     /// representable before each `apply` so both signature and chips see them.
     var roadmapSub: RoadmapTab = .missions
     var newsUnread = 0
@@ -367,14 +374,60 @@ final class ProjectGroupChipBarView: NSStackView {
             let chip = ProjectGroupChipView(group: group, activeTab: activeTab, iconsOnly: iconsOnly,
                 iconPointSize: iconPointSize, accent: accent, style: style,
                 liveDotChat: group.tabs.contains(.chat) ? chatForDot : nil,
-                roadmapSub: roadmapSub, newsUnread: group.tabs.contains(.roadmap) ? newsUnread : 0)
+                roadmapSub: roadmapSub, newsUnread: group.section == .review ? newsUnread : 0)
             chip.bar = self
             addArrangedSubview(chip)
             chip.heightAnchor.constraint(equalToConstant: Self.barHeight).isActive = true
         }
         dropIndicator.removeFromSuperview()
         addSubview(dropIndicator)
+        appliedFit = nil
+        applyFit(forWidth: bounds.width)
+        invalidateIntrinsicContentSize()
         needsLayout = true
+    }
+
+    // MARK: width fit (FINAL v4)
+
+    /// The mode the chips are currently drawn in; nil until the first apply.
+    private(set) var appliedFit: ProjectBarFit.Mode?
+    var fitMode: ProjectBarFit.Mode { appliedFit ?? .full }
+
+    private var edgeInsetsTotal: CGFloat { edgeInsets.left + edgeInsets.right }
+
+    private var fitChips: [ProjectBarFit.Chip] {
+        chipViews.map { ProjectBarFit.Chip(labelled: $0.labelledWidth, iconOnly: $0.iconOnlyWidth,
+                                           selected: $0.isSelected) }
+    }
+
+    /// The width this bar asks for given a proposal (nil / infinite = ideal).
+    func fittingWidth(proposed: CGFloat?) -> CGFloat {
+        let chips = fitChips
+        guard !chips.isEmpty else { return 0 }
+        let mode = ProjectBarFit.mode(chips: chips, spacing: spacing, insets: edgeInsetsTotal,
+                                      available: proposed)
+        return ProjectBarFit.width(chips, mode: mode, spacing: spacing, insets: edgeInsetsTotal)
+    }
+
+    /// Draws every chip in the widest mode that fits `width`. Toggling a label's
+    /// visibility is a plain property change on an arranged subview (the stack
+    /// collapses it), so no chip is rebuilt and nothing is mid-drag-detached.
+    func applyFit(forWidth width: CGFloat) {
+        let chips = fitChips
+        guard !chips.isEmpty else { return }
+        let mode = ProjectBarFit.mode(chips: chips, spacing: spacing, insets: edgeInsetsTotal,
+                                      available: width > 0 ? width : nil)
+        guard mode != appliedFit else { return }
+        appliedFit = mode
+        for chip in chipViews {
+            chip.setLabelVisible(mode == .full || (mode == .selectedLabel && chip.isSelected))
+        }
+        invalidateIntrinsicContentSize()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        applyFit(forWidth: newSize.width)
     }
 
     /// Positions the shared track/hairline to the bar's current bounds --
@@ -390,6 +443,23 @@ final class ProjectGroupChipBarView: NSStackView {
     // MARK: actions chips call into
 
     func selectTab(_ t: ProjectDetailView.Tab) { onSelectTabCallback?(t) }
+
+    /// A click on a group that is a single destination: a section button opens
+    /// its remembered entry, a one-tab group (Chat, Overview, Terminal) its tab.
+    func activate(_ group: ProjectTabBar.Group) {
+        if let section = group.section { onSelectSectionCallback?(section) }
+        else if group.tabs.count == 1 { onSelectTabCallback?(group.tabs[0]) }
+        else if let chip = chipViews.first(where: { $0.group.title == group.title }) { openGroupMenu(for: group, in: chip) }
+    }
+
+    /// Harness entry (LiveSnapshot): press the button titled `title`, exactly as
+    /// a click would. Returns false when no such chip exists.
+    @discardableResult
+    func pressForHarness(titled title: String) -> Bool {
+        guard let chip = chipViews.first(where: { $0.group.title == title }) else { return false }
+        activate(chip.group)
+        return true
+    }
 
     /// A multi-tab group's left-click-without-drag menu -- the same content
     /// (each member, a checkmark on the active one) the old SwiftUI `Menu`
@@ -412,32 +482,18 @@ final class ProjectGroupChipBarView: NSStackView {
         let menu = NSMenu()
         presentedMenu = menu
         for entry in group.menuEntries {
-            if let header = entry.sectionHeader {
-                // A real section header (macOS 14+), not a disabled item.
-                menu.addItem(NSMenuItem.sectionHeader(title: header))
-            }
-            let title = entry.roadmapSub == .news
-                ? ProjectNewsBadge.label(entry.title, count: newsUnread) : entry.title
-            let item = menu.addItem(withTitle: title, action: #selector(pickTabFromMenu(_:)),
+            let item = menu.addItem(withTitle: entry.title, action: #selector(pickTabFromMenu(_:)),
                                     keyEquivalent: "")
             item.target = self
-            item.representedObject = entry.roadmapSub.map { "\(entry.tab.rawValue)|\($0.rawValue)" }
-                ?? entry.tab.rawValue
-            // Tick the active row. A Roadmap-derived row is active only on its own sub-tab.
-            item.state = (entry.tab == activeTab && (entry.roadmapSub == nil || entry.roadmapSub == roadmapSub)) ? .on : .off
+            item.representedObject = entry.tab.rawValue
+            item.state = (entry.tab == activeTab) ? .on : .off
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height), in: view)
     }
 
     @objc private func pickTabFromMenu(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String else { return }
-        let parts = raw.split(separator: "|").map(String.init)
-        if parts.count == 2, parts[0] == ProjectDetailView.Tab.roadmap.rawValue,
-           let sub = RoadmapTab(rawValue: parts[1]) {
-            onPickRoadmapSub?(sub)
-            return
-        }
-        guard let t = ProjectDetailView.Tab(rawValue: raw) else { return }
+        guard let raw = sender.representedObject as? String,
+              let t = ProjectDetailView.Tab(rawValue: raw) else { return }
         onSelectTabCallback?(t)
     }
 
@@ -513,7 +569,9 @@ final class ProjectGroupChipBarView: NSStackView {
         for group in allGroups {
             let groupMenu = NSMenu()
             for t in group.tabs {
-                let item = groupMenu.addItem(withTitle: t.displayName,
+                // Hiding is by tab, so the Roadmap tab is ONE row that covers
+                // Missions, Campaigns and News (in Plan and in Review alike).
+                let item = groupMenu.addItem(withTitle: t == .roadmap ? "Roadmap (Missions, Campaigns, News)" : t.displayName,
                     action: #selector(toggleHiddenFromMenu(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = t.rawValue
@@ -577,13 +635,15 @@ private final class ProjectGroupDropIndicatorView: NSView {
     override var isFlipped: Bool { false }
 }
 
-/// One AppKit group chip: a single-tab group IS the tab (clicking it sets
-/// `tab` directly, the pre-Phase-2 behavior unchanged); a multi-tab group
-/// shows its own icon/label (or the ACTIVE member's, when one of its tabs is
-/// selected -- same rule as before) and opens a menu of its members on
-/// click. Deliberately acts on `mouseUp` WITHOUT a drag, not on `mouseDown`
-/// immediately like `ChatTabChipView` -- see the design doc's Phase 2
-/// section for why the two can't share that choice.
+/// One AppKit group chip. A single-tab group IS the tab; a section group
+/// (Plan, Monitor, Review) is a DIRECT button that opens its remembered entry;
+/// only Code is still a pull-down of its members. Deliberately acts on `mouseUp`
+/// WITHOUT a drag, not on `mouseDown` immediately like `ChatTabChipView` -- see
+/// the design doc's Phase 2 section for why the two can't share that choice.
+///
+/// The icon, label and live dot sit in one inner horizontal stack, so hiding
+/// the label (the width fallback, `setLabelVisible`) collapses it with no
+/// constraint churn and the chip shrinks to its icon.
 final class ProjectGroupChipView: NSView, NSDraggingSource {
     weak var bar: ProjectGroupChipBarView?
     let group: ProjectTabBar.Group
@@ -592,27 +652,34 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     private var dragging = false
     private var pressCounted = false
 
-    private var isActive: Bool { group.isActive(activeTab) }
     private let roadmapSub: RoadmapTab
     private let newsUnread: Int
+    /// Whether this is the one lit button (decided by entry, see `Group.isActive`).
+    let isSelected: Bool
     private var displayTitle: String {
         Self.title(group: group, activeTab: activeTab, roadmapSub: roadmapSub, newsUnread: newsUnread)
     }
 
-    /// The chip's visible text: the selected member's own name (the remembered
-    /// sub-tab for Roadmap), or the group's name when none of its tabs is
-    /// selected; the unread News count is appended either way.
+    // Measured widths for the fit decision (ProjectBarFit). Fixed at build.
+    private(set) var labelledWidth: CGFloat = 0
+    private(set) var iconOnlyWidth: CGFloat = 0
+    private var labelField: NSTextField?
+    private var iconView: NSImageView?
+    private var content: NSStackView?
+    private(set) var labelVisible = true
+
+    /// The chip's visible text. A section button always shows its own name (the
+    /// strip, not the button, names the pane inside it); Review carries the
+    /// unread News count. A pull-down (Code) shows its selected member's name.
     static func title(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab,
                       roadmapSub: RoadmapTab, newsUnread: Int) -> String {
-        let name: String
-        var isNews = false
-        if group.isActive(activeTab) && group.tabs.count > 1 {
-            name = activeTab == .roadmap ? roadmapSub.label : activeTab.displayName
-            isNews = activeTab == .roadmap && roadmapSub == .news
-        } else {
-            name = group.title
+        if group.section != nil {
+            return ProjectNewsBadge.chipLabel(group.title, count: newsUnread, isNews: false)
         }
-        return ProjectNewsBadge.chipLabel(name, count: newsUnread, isNews: isNews)
+        if group.tabs.count > 1, group.isActive(activeTab, roadmapSub: roadmapSub) {
+            return activeTab.displayName
+        }
+        return group.title
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,
@@ -622,17 +689,18 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         self.activeTab = activeTab
         self.roadmapSub = roadmapSub
         self.newsUnread = newsUnread
+        self.isSelected = group.isActive(activeTab, roadmapSub: roadmapSub)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        let active = group.isActive(activeTab)
+        let active = isSelected
         layer?.cornerRadius = Radius.sm
         layer?.backgroundColor = ToolbarChromeChip.fill(selected: active, style: style, accent: accent).cgColor
         if let border = ToolbarChromeChip.border(selected: active, style: style, accent: accent) {
             layer?.borderWidth = 1
             layer?.borderColor = border.cgColor
         }
-        toolTip = displayTitle
+        toolTip = group.help ?? displayTitle
         build(iconsOnly: iconsOnly, iconPointSize: iconPointSize, accent: accent, active: active,
               liveDotChat: liveDotChat)
         if style == .underline && active {
@@ -651,6 +719,12 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// Width reserved for the chat busy dot (the hosted leaf is 0 wide when idle).
+    private static let liveDotReserve: CGFloat = 14
+    private static let chipPadding: CGFloat = 8
+    private static let iconLabelGap: CGFloat = 4
+    private static let maxWidth: CGFloat = 220
+
     private func build(iconsOnly: Bool, iconPointSize: CGFloat, accent: NSColor, active: Bool,
                        liveDotChat: CommandemChat?) {
         let iconView = NSImageView()
@@ -659,31 +733,28 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
                                                                     weight: active ? .semibold : .regular)
         iconView.contentTintColor = active ? accent : .secondaryLabelColor
         iconView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(iconView)
+        iconView.setContentHuggingPriority(.required, for: .horizontal)
+        iconView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        self.iconView = iconView
         heightAnchor.constraint(equalToConstant: ProjectGroupChipBarView.barHeight).isActive = true
-        widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+        widthAnchor.constraint(lessThanOrEqualToConstant: Self.maxWidth).isActive = true
         NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: iconPointSize + 2),
             iconView.heightAnchor.constraint(equalToConstant: iconPointSize + 2),
         ])
 
-        var trailing: NSView = iconView
-        var trailingInset: CGFloat = -8
+        var members: [NSView] = [iconView]
+        var labelWidth: CGFloat = 0
         if !iconsOnly {
             let field = NSTextField(labelWithString: displayTitle)
             field.font = .systemFont(ofSize: 12, weight: active ? .medium : .regular)
             field.textColor = active ? .labelColor : .secondaryLabelColor
             field.lineBreakMode = .byTruncatingTail
             field.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(field)
-            NSLayoutConstraint.activate([
-                field.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4),
-                field.centerYAnchor.constraint(equalTo: centerYAnchor),
-            ])
-            trailing = field
-            trailingInset = -6
+            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            labelField = field
+            labelWidth = ceil(field.intrinsicContentSize.width)
+            members.append(field)
         }
 
         // Mission 662's StreamingTail discipline, ported: `ChatTabLiveDot`
@@ -692,23 +763,52 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         // reads (that would re-create the 2026-08-09 popup-resync storm this
         // file's own history warns about). A tiny, non-interactive
         // NSHostingView carries exactly that one leaf; it never participates
-        // in this chip's drag/click handling, so it cannot reintroduce the
-        // gesture-ownership fragility the design doc's Phase 2 section
-        // explains for why this chip is NOT a hosted-SwiftUI-content wrapper
-        // more broadly.
+        // in this chip's drag/click handling.
+        var reserve: CGFloat = 0
         if let liveDotChat {
             let host = NSHostingView(rootView: ChatTabLiveDot(chat: liveDotChat))
             host.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(host)
-            NSLayoutConstraint.activate([
-                host.leadingAnchor.constraint(equalTo: trailing.trailingAnchor),
-                host.centerYAnchor.constraint(equalTo: centerYAnchor),
-                host.widthAnchor.constraint(lessThanOrEqualToConstant: 14),
-                host.trailingAnchor.constraint(equalTo: trailingAnchor, constant: trailingInset),
-            ])
-        } else {
-            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: trailingInset).isActive = true
+            host.widthAnchor.constraint(lessThanOrEqualToConstant: Self.liveDotReserve).isActive = true
+            members.append(host)
+            reserve = Self.liveDotReserve
         }
+
+        let stack = NSStackView(views: members)
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content = stack
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.chipPadding),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.chipPadding),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+
+        let iconWidth = iconPointSize + 2
+        iconOnlyWidth = Self.chipPadding * 2 + iconWidth + reserve
+        labelledWidth = labelField == nil ? iconOnlyWidth
+            : min(Self.maxWidth, Self.chipPadding * 2 + iconWidth + Self.iconLabelGap + labelWidth + reserve)
+        labelVisible = true
+        updateGaps()
+    }
+
+    /// Spacing after the icon is the icon/label gap only while the label shows.
+    private func updateGaps() {
+        guard let content, let iconView else { return }
+        content.setCustomSpacing(labelField != nil && labelVisible ? Self.iconLabelGap : 0, after: iconView)
+    }
+
+    /// The width fallback: hide or show the label without rebuilding the chip.
+    /// Tooltip and accessibility label do not depend on this.
+    func setLabelVisible(_ visible: Bool) {
+        guard let labelField, visible != labelVisible else { return }
+        labelVisible = visible
+        labelField.isHidden = !visible
+        updateGaps()
+        invalidateIntrinsicContentSize()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -742,11 +842,7 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     override func mouseUp(with event: NSEvent) {
         defer { pressStart = nil; dragging = false; endPressIfCounted() }
         guard !dragging else { return }  // a completed drag already acted via the bar's drop handler
-        if group.tabs.count == 1 {
-            bar?.selectTab(group.tabs[0])
-        } else {
-            bar?.openGroupMenu(for: group, in: self)
-        }
+        bar?.activate(group)
     }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -786,12 +882,10 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityLabel() -> String? { displayTitle }
+    override func accessibilityHelp() -> String? { group.help }
+    override func isAccessibilitySelected() -> Bool { isSelected }
     override func accessibilityPerformPress() -> Bool {
-        if group.tabs.count == 1 {
-            bar?.selectTab(group.tabs[0])
-        } else {
-            bar?.openGroupMenu(for: group, in: self)
-        }
+        bar?.activate(group)
         return true
     }
 }

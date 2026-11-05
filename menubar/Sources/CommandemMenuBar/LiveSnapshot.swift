@@ -574,6 +574,22 @@ enum LiveSnapshot {
         }
     }
 
+    /// Presses the project toolbar button titled `title` through the bar's own
+    /// click path (the harness equivalent of a mouse click on the chip).
+    @MainActor
+    static func pressProjectButton(_ title: String) {
+        func findBar(_ v: NSView) -> ProjectGroupChipBarView? {
+            if let b = v as? ProjectGroupChipBarView { return b }
+            for sub in v.subviews { if let b = findBar(sub) { return b } }
+            return nil
+        }
+        guard let content = mainWindow()?.contentView, let bar = findBar(content),
+              bar.pressForHarness(titled: title) else {
+            log("no project toolbar button titled \(title)")
+            return
+        }
+    }
+
     /// Photographs a project-toolbar pull-down while it is OPEN. An NSMenu
     /// blocks its caller in a tracking loop, so a common-mode timer fires
     /// inside that loop, grabs the on-screen pixels (the menu is its own
@@ -1569,36 +1585,64 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
                 await settle(2.0)
                 capture("live-15c-roadmap-saved-overview-missions")
-                // Project pull-down photographed OPEN, then one pane per section
-                // so the section strip is seen on a real, assembled window.
-                ChatRegistry.shared.viewState(for: chatty).tab = .overview
-                await settle(1.0)
-                captureGroupMenu("live-15d-project-menu", groupTitled: "Project")
-                await settle(0.5)
-                // Plan: Missions (saved sub-tab replaced by the strip)
-                UserDefaults.standard.set("{\"\(chatty)\":\"missions\"}", forKey: RoadmapTabPrefs.perProjectKey)
+                // FINAL v4 (owner 2026-11-05): seven DIRECT buttons. Each is pressed
+                // through the bar's own click path (pressProjectButton ->
+                // ProjectGroupChipBarView.activate), so this proves the assembled
+                // window: which button is lit, what the section strip shows, and
+                // that Plan and Review (both on the Roadmap tab) never light together.
+                let sectionMemoryBefore = UserDefaults.standard.string(forKey: ProjectSectionMemory.key)
+                UserDefaults.standard.removeObject(forKey: ProjectSectionMemory.key)
+                UserDefaults.standard.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
-                await settle(0.8)
-                ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
+                await settle(1.0)
+                capture("live-15d-bar7-1-chat")
+                pressProjectButton("Overview")
+                await settle(2.5)
+                capture("live-15d-bar7-2-overview")
+                pressProjectButton("Plan")          // default: Missions
                 await settle(2.0)
-                capture("live-15e-plan-missions-strip")
-                // What the Project menu's Campaigns row does while Roadmap is ALREADY
-                // selected: remember the sub-tab, re-select the same tab. The pane
-                // must switch (it did not before the fix).
-                RoadmapTabPrefs.remember(.campaigns, project: chatty)
-                ChatRegistry.shared.viewState(for: chatty).tab = .roadmap
+                capture("live-15e-bar7-3-plan-missions")
+                // Switch within Plan from the strip's own path, then leave and return:
+                // the button must reopen Campaigns.
+                ChatRegistry.shared.viewState(for: chatty).tab =
+                    ProjectSectionNav.navigate(to: .roadmap(.campaigns), project: chatty)
                 await settle(1.5)
-                capture("live-15e2-plan-campaigns-after-menu-pick")
-                // Monitor: Control (Actions)
-                ChatRegistry.shared.viewState(for: chatty).tab = .actions
+                capture("live-15e2-bar7-plan-campaigns-via-strip")
+                pressProjectButton("Monitor")       // default: Control
                 await settle(1.5)
-                capture("live-15f-monitor-control-strip")
-                // Review: History
+                capture("live-15f-bar7-4-monitor-control")
+                ChatRegistry.shared.viewState(for: chatty).tab =
+                    ProjectSectionNav.navigate(to: .tab(.log), project: chatty)
+                await settle(1.2)
+                pressProjectButton("Overview")
+                await settle(1.2)
+                pressProjectButton("Monitor")       // remembered: Log
+                await settle(1.5)
+                capture("live-15f2-bar7-monitor-reopens-log")
+                pressProjectButton("Review")        // default: News (same Roadmap tab as Plan)
+                await settle(2.0)
+                capture("live-15g-bar7-5-review-news")
+                pressProjectButton("Plan")          // back to Campaigns, Roadmap pane stays mounted
+                await settle(1.5)
+                capture("live-15g2-bar7-plan-back-to-campaigns")
                 ChatRegistry.shared.viewState(for: chatty).tab = .history
+                await settle(1.2)
+                capture("live-15g3-bar7-review-history-strip")
+                ChatRegistry.shared.viewState(for: chatty).tab = .files
+                await settle(1.2)
+                capture("live-15h-bar7-6-code-files")
+                captureGroupMenu("live-15h2-bar7-code-pulldown", groupTitled: "Code")
+                await settle(0.5)
+                pressProjectButton("Terminal")
                 await settle(1.5)
-                capture("live-15g-review-history-strip")
-                UserDefaults.standard.set(roadmapTabRawBefore, forKey: RoadmapTabPrefs.perProjectKey)
-                await settle(0.3)
+                capture("live-15i-bar7-7-terminal")
+                ChatRegistry.shared.viewState(for: chatty).tab = .chat
+                await settle(0.5)
+                if let sectionMemoryBefore {
+                    UserDefaults.standard.set(sectionMemoryBefore, forKey: ProjectSectionMemory.key)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: ProjectSectionMemory.key)
+                }
                 log("roadmap-campaigns-tab: restored per-project tab prefs")
             }
 

@@ -7249,9 +7249,10 @@ enum Snapshot {
         shot("59e-project-tab-bar-active-in-group", into: dir, size: CGSize(width: 640, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.log))
         }
-        // Toolbar restructure: the four groups (Chat, Project, Code, Terminal)
-        // at 900pt, first with Overview selected, then with a Monitor pane
-        // (Config) selected, where the Project chip shows the pane's own name.
+        // Toolbar FINAL v4 (owner 2026-11-05): seven direct buttons (Chat,
+        // Overview, Plan, Monitor, Review, Code, Terminal) at 900pt, first with
+        // Overview selected, then with a Monitor pane (Config) selected, where
+        // the Monitor button is lit (the strip names the pane inside it).
         trace("59d2-project-tab-bar-overview")
         shot("59d2-project-tab-bar-overview", into: dir, size: CGSize(width: 900, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.overview))
@@ -7260,6 +7261,40 @@ enum Snapshot {
         shot("59e2-project-tab-bar-strip-tab", into: dir, size: CGSize(width: 900, height: 40)) {
             ProjectTabBar(chat: CommandemChat(), tab: .constant(.config))
         }
+        // 59e4: every button lit once, at 900pt, plus Plan vs Review on the SAME
+        // Roadmap tab (the sub-tab alone decides which one is lit).
+        for (name, tab, sub) in [
+            ("chat", ProjectDetailView.Tab.chat, RoadmapTab?.none), ("overview", .overview, nil),
+            ("plan-missions", .roadmap, .missions), ("plan-campaigns", .roadmap, .campaigns),
+            ("monitor-log", .log, nil), ("review-news", .roadmap, .news),
+            ("review-history", .history, nil), ("code-files", .files, nil), ("terminal", .shell, nil),
+        ] {
+            trace("59e4-bar7-\(name)")
+            shot("59e4-bar7-\(name)", into: dir, size: CGSize(width: 900, height: 40)) {
+                ProjectTabBar(chat: CommandemChat(), project: "SnapToolbar", roadmapSubOverride: sub,
+                              tab: .constant(tab))
+            }
+        }
+        // 59e5: the width fallback, Review/News lit with 3 unread, at 1400 / 760
+        // / 560 / 420pt in dark and light. 420 and 560 must not clip or wrap.
+        ProjectNewsUnreadStore.set(3, for: "SnapToolbar")
+        let priorBarTheme = ThemeStore.verificationOverride
+        for dark in [true, false] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            for width in [1400.0, 760.0, 560.0, 420.0] {
+                let name = "59e5-bar7-\(Int(width))-\(dark ? "dark" : "light")"
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: width, height: 40)) {
+                    ProjectTabBar(chat: CommandemChat(), project: "SnapToolbar", roadmapSubOverride: .news,
+                                  tab: .constant(.roadmap))
+                        .padding(.horizontal, 4)
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+        ThemeStore.verificationOverride = priorBarTheme
+        ProjectNewsUnreadStore.set(0, for: "SnapToolbar")
         // Section strips, one per section, to LOOK at fit. Monitor is the longest
         // (five entries); it is rendered wide, at 560 and at a narrow 420.
         for (name, width, entry) in [("monitor-760", 760.0, ProjectNavStrip.Entry.tab(.log)),
@@ -8376,6 +8411,32 @@ enum Snapshot {
         d.setVolatileDomain(merged, forName: UserDefaults.argumentDomain)
         defer { d.setVolatileDomain(prior, forName: UserDefaults.argumentDomain) }
         body()
+    }
+
+    /// A fixed dark / light theme for the toolbar width cases (same palettes as
+    /// the 59f-59i cases' local fixture).
+    private static func toolbarFixtureThemeForBar(dark: Bool) -> LoadedTheme {
+        let bg = dark ? "#0b1020" : "#f7f5ef"
+        let fg = dark ? "#dbe7ff" : "#272822"
+        let accent = dark ? "#7c9cff" : "#356ae6"
+        let ansi = dark
+            ? ["#1a1d24", "#ff6b6b", "#63d48a", "#e7c75f", "#6ea8fe", "#d782ff", "#5ed3d3", "#d9dce3",
+               "#747985", "#ff8585", "#7bea9f", "#f5da78", "#8bb9ff", "#e49bff", "#7ce5e5", "#ffffff"]
+            : ["#1f2430", "#b3261e", "#137333", "#7a5d00", "#185abc", "#7b1fa2", "#00796b", "#d6d9df",
+               "#5f6368", "#d93025", "#188038", "#9a7600", "#1967d2", "#8e24aa", "#00897b", "#ffffff"]
+        return LoadedTheme(
+            name: dark ? "Commandem Midnight" : "Commandem Paper",
+            appearance: dark ? "dark" : "light", background: bg, foreground: fg,
+            accent: accent, editorBackground: bg, editorForeground: fg,
+            terminalBackground: bg, terminalForeground: fg, ansi: ansi,
+            status: ThemeStatusColors(good: ansi[2], warn: ansi[3], bad: ansi[1], info: ansi[6]),
+            syntax: SyntaxColors(comment: ansi[8], string: ansi[2], keyword: ansi[5],
+                                 number: ansi[3], function: ansi[4], type: ansi[6],
+                                 variable: fg, constant: ansi[3]),
+            surfaces: ThemeSurfaces(base: bg,
+                surface: dark ? "#171d2d" : "#ebe9e3", elevated: dark ? "#242a3b" : "#dedcd6",
+                sidebar: dark ? "#111627" : "#f0eee8", inset: dark ? "#0a0f1c" : "#e3e1db"),
+            chrome: nil)
     }
 
     private static func shot(_ name: String, into dir: String,

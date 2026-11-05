@@ -101,37 +101,54 @@ final class KeyBindingsTests: XCTestCase {
         KBCommandAction.tabs.first { $0.id == "tab\(raw)" }
     }
 
+    // CHANGED 2026-11-05 (seven direct buttons): a plain group's digit still sits
+    // on its first tab; Plan, Monitor and Review carry theirs on a
+    // `section<Title>` action, because Plan and Review both start on Roadmap.
     func testDefaultDigitMapFollowsToolbarGroups() {
-        // Each group's first tab carries Cmd-<group position>, up to 8.
         for (index, group) in ProjectTabBar.groups.enumerated() {
             let first = group.tabs[0]
-            let action = try! XCTUnwrap(tabAction(first.rawValue))
-            if index < ToolbarShortcuts.maxGroupDigit {
-                XCTAssertEqual(action.defaultBinding, KeyBinding(key: String(index + 1), cmd: true), group.title)
+            let expected = KeyBinding(key: String(index + 1), cmd: true)
+            if let section = group.section {
+                let action = try! XCTUnwrap(KBCommandAction.sections.first { $0.id == "section\(section.title)" })
+                XCTAssertEqual(action.defaultBinding, expected, group.title)
+                XCTAssertEqual(action.command, "section:\(section.title.lowercased())")
+                XCTAssertNil(tabAction(first.rawValue)?.defaultBinding,
+                             "\(group.title): its first tab carries no digit (a section action does)")
             } else {
-                XCTAssertNil(action.defaultBinding, group.title)
+                let action = try! XCTUnwrap(tabAction(first.rawValue))
+                XCTAssertEqual(action.defaultBinding, expected, group.title)
             }
             // Non-first members have no default.
             for t in group.tabs.dropFirst() { XCTAssertNil(tabAction(t.rawValue)?.defaultBinding, t.rawValue) }
         }
-        let digits = KBCommandAction.tabs.compactMap { $0.defaultBinding?.key }
+        let digits = (KBCommandAction.tabs + KBCommandAction.sections).compactMap { $0.defaultBinding?.key }
         XCTAssertFalse(digits.contains("9"), "Cmd-9 is unassigned by default")
-        XCTAssertEqual(digits.count, Set(digits).count, "a digit is bound to one tab only")
+        XCTAssertFalse(digits.contains("8"), "Cmd-8 is unassigned by default")
+        XCTAssertEqual(digits.sorted(), ["1", "2", "3", "4", "5", "6", "7"])
+        XCTAssertEqual(digits.count, Set(digits).count, "a digit is bound to one action only")
         // Old index-based defaults are gone: Search was Cmd-3, Diff Cmd-4.
         XCTAssertNil(tabAction("Search")?.defaultBinding)
         XCTAssertNil(tabAction("Diff")?.defaultBinding)
         // Tabs that left the toolbar menus keep a Tab-menu/palette entry but no digit.
-        for raw in ["Config", "Stats", "History", "Activity", "Log", "Graph", "Actions", "Board"] {
+        for raw in ["Config", "Stats", "History", "Activity", "Log", "Graph", "Actions", "Board", "Roadmap"] {
             XCTAssertNotNil(tabAction(raw), raw)
             XCTAssertNil(tabAction(raw)?.defaultBinding, raw)
         }
     }
 
-    func testDigitsMatchDesignedToolbarOnceRestructureLands() {
-        // Final v2 toolbar: Chat, Project (Overview first), Code, Terminal.
-        let firsts = ProjectTabBar.groups.map { $0.tabs[0].rawValue }
-        XCTAssertEqual(firsts, ["Chat", "Overview", "Files", "Shell"],
-                       "needs the toolbar restructure (agent/claude-toolbar)")
+    func testCmd5To7DoNotCollideWithAnyOtherDefaultBinding() {
+        for key in ["5", "6", "7"] {
+            let claimants = KBCommandAction.all.filter {
+                $0.defaultBinding == KeyBinding(key: key, cmd: true)
+            }.map(\.id)
+            XCTAssertEqual(claimants.count, 1, "Cmd-\(key) is claimed by exactly one action: \(claimants)")
+            for a in KBAction.allCases {
+                XCTAssertNotEqual(a.defaultBinding, KeyBinding(key: key, cmd: true), "\(a)")
+            }
+        }
+        XCTAssertEqual(KBCommandAction.sections.map(\.defaultBinding?.display), ["⌘3", "⌘4", "⌘5"])
+        XCTAssertEqual(tabAction("Files")?.defaultBinding?.display, "⌘6")
+        XCTAssertEqual(tabAction("Shell")?.defaultBinding?.display, "⌘7")
     }
 
     func testHelpSummaryComesFromTheGroupTable() {
@@ -139,6 +156,7 @@ final class KeyBindingsTests: XCTestCase {
         for (i, g) in ProjectTabBar.groups.prefix(8).enumerated() {
             XCTAssertTrue(summary.contains("\(g.title) ⌘\(i + 1)"))
         }
+        XCTAssertEqual(summary, "Chat ⌘1, Overview ⌘2, Plan ⌘3, Monitor ⌘4, Review ⌘5, Code ⌘6, Terminal ⌘7")
     }
 
     func testCustomizedTabBindingsSurviveTheDefaultChange() {
@@ -153,7 +171,7 @@ final class KeyBindingsTests: XCTestCase {
         KBCommandPrefs.set(nil, for: shell)
         XCTAssertNil(KBCommandPrefs.binding(for: shell))
         KBCommandPrefs.reset(shell)
-        XCTAssertEqual(KBCommandPrefs.binding(for: shell), KeyBinding(key: "4", cmd: true))
+        XCTAssertEqual(KBCommandPrefs.binding(for: shell), KeyBinding(key: "7", cmd: true))  // was 4 before the seven-button bar
         // Raw values (the persisted identifiers) did not change.
         XCTAssertEqual(ProjectDetailView.Tab.shell.rawValue, "Shell")
         XCTAssertEqual(ProjectDetailView.Tab.board.rawValue, "Board")
@@ -173,7 +191,10 @@ final class KeyBindingsTests: XCTestCase {
 
     func testCycleOrderFollowsVisibleToolbarOrder() {
         let all = ToolbarShortcuts.cycleOrder(hiddenRaw: "", orderRaw: "")
-        XCTAssertEqual(all, ProjectTabBar.groups.flatMap(\.tabs))
+        // Roadmap sits in Plan and Review: it appears once, at its first position.
+        var seen = Set<ProjectDetailView.Tab>()
+        XCTAssertEqual(all, ProjectTabBar.groups.flatMap(\.tabs).filter { seen.insert($0).inserted })
+        XCTAssertEqual(all.count, Set(all).count)
         // Hidden tabs are skipped.
         let hidden = ToolbarShortcuts.cycleOrder(hiddenRaw: "Search\nLog", orderRaw: "")
         XCTAssertFalse(hidden.contains(.search))
