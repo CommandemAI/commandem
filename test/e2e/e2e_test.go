@@ -88,7 +88,11 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
+	// Opt-in site browser roots share one process-wide mock-keychain
+	// Chrome launcher; see installSiteBrowserChrome.
+	cleanupChrome := installSiteBrowserChrome()
 	code := m.Run()
+	cleanupChrome()
 	os.RemoveAll(dir)
 	os.Exit(code)
 }
