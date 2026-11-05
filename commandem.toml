@@ -26181,4 +26181,39 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Trigger: working views opened as sheets that covered the sidebar and could not coexist with the window; owner asked for panes and then for a seven-button project bar (decision: build it now, let REG rebase over it). Evidence: batch 4 landed as 41d8904fb (18 views as main-window panes through the WorkPane helper, Plan pane, Run Reports/Replay/Context, fix lanes, handbook pages); native 6194 tests 0 failures on 107cee62c. The bar (56f1dc6c7 and review fixes) failed one full-native guard, ProductLanguageRolloutTests, on four literal Monitor strings in the live harness, fixed in 38cde9cc2 (the focused hook run does not cover that guard); native on 38cde9cc2 6225 tests, 147 skipped, 0 failures after one run hung in ProjectNewsTransportTests joinExtra (test-fixture hang, unbounded wait, queued after the demo). Mechanism: panes need one stable host and one Esc/guard rule; the bar needs the section it displays to be the single source of what is highlighted. Open, by coordinator decision: the toolbar7 review's low items (evidence/claude-lanes-20261103/toolbar7-review.md). NOT DONE: the interaction soak, including the Plan arm (COMMANDEM_SOAK_PLAN=1), was deferred at the owner's decision and has NOT passed; no soak pass completed."
   issue = 0
+[[mission]]
+  id = "m-3f06f977"
+  design = "docs/design-chat-tab-redesign.md"
+  title = "Chat tabs with agent icons, short names, and complete context menus"
+  status = "now"
+  note = "Owner request (coordinator relay 2026-11-03): start the chat tab redesign NOW, in landable slices. Trigger: model-heavy captions truncate mid-word and the existing menu exposes only moves and close. Approved spec and cutoff authority retained in private evidence. Slice order: icons/short labels, context menu, Rename to the existing announce name verb. Each slice needs focused controls, full native, Release, standard and assembled live captures including Overview, ordinary land/install/verify/push. Land cutoff 2026-11-04T20:00Z; no rushed or partial slice, no owner App relaunch."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-d00bb7aa"
+    title = "Slice 1: qualify and deliver shared agent icons, short labels, duplicate disambiguation and explicit icons-only mode"
+
+  [[mission.task]]
+    id = "t-8ed26dfd"
+    title = "Slice 2: qualify and deliver the relevant chat-tab context menu with busy-close semantics preserved"
+
+  [[mission.task]]
+    id = "t-dff14632"
+    title = "Slice 3: qualify and deliver Rename and Reset through the existing named-mailbox binding, collision controls and full identity preservation"
+
+  [[mission.comment]]
+    text = "Slice 1 development validation: the original nine-method baseline convicted title replacement, missing idle identity and stale agent-only chip invalidation. Matching 101 methods now pass after separately evidenced cleanup/notification guards and two test-fixture corrections; the failed 101-method run is retained. Six safe capture-policy controls then produced exactly six expected assertions in two methods while four healthy controls passed, supporting a narrow nonactivating capture treatment. Eleven cheap artifact-assembly controls passed at unit-function scope; actual assembled capture, full qualification and delivery remain unproven. Source remains private; all three slice tasks stay open. Evidence: codex-chat-tab-redesign-20261103/."
+    at = "2026-11-03T20:42:12Z"
+
+  [[mission.comment]]
+    text = "The reviewed capture-only routing treatment now passes all seven matching methods, including unchanged ordinary foreground behavior and the finite capture policy table; literal native exit 0, exact source and natural process closure. This is injected/pure development evidence, not proof of actual SwiftUI cold-window focus preservation. Slice 1 remains private and all tasks remain open pending normal source commit, fresh clean-source full qualification, standard and assembled Overview captures, canonical installation and immutable push."
+    at = "2026-11-03T20:51:54Z"
+
+  [[mission.comment]]
+    text = "The original delivery stopped at the coordinator deadline with live capture unbound and nothing landed. Owner-authorized source-only re-adoption now preserves the incoming Control and pane wiring, notification interception and Home fixtures while retaining the tab design. This is an uncommitted preparation against pinned main; batch 4 remains moving, old gate results are historical, and every task stays open pending a fresh final-base freeze and authorized qualification."
+    at = "2026-11-05T03:07:48Z"
+
+  [[mission.comment]]
+    text = "Owner authorized delivery after released batch 4 and its seven-button project bar, superseding the original cutoff. The prepared source is adopted over released 5d7bce1a; the seven-button bar and pane routes remain incoming. Prior tests and failed capture attempts remain historical; fresh qualification and actual captures are required before delivery. All slice tasks remain open at this checkpoint."
+    at = "2026-11-05T09:48:49Z"
 # <<< commandem roadmap <<<

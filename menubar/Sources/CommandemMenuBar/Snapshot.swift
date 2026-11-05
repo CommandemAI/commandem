@@ -215,9 +215,14 @@ func closeCommandemTerminalWindows(
 #if DEBUG
     guard !OperationLiveFixture.active else { return }
 #endif
-    // A render-only snapshot must not close windows in the user's Terminal.
+    // Capture and soak harnesses own only their own windows. A present
+    // marker, including an empty value, must never clean up the user's Terminal.
     guard environment["COMMANDEM_SNAPSHOT"] == nil,
-          environment["POLARIS_SNAPSHOT"] == nil else { return }
+          environment["POLARIS_SNAPSHOT"] == nil,
+          environment["COMMANDEM_LIVE_SNAPSHOT"] == nil,
+          environment["POLARIS_LIVE_SNAPSHOT"] == nil,
+          environment["COMMANDEM_SOAK"] == nil,
+          environment["POLARIS_SOAK"] == nil else { return }
     let script = """
     tell application "System Events"
         if not (exists process "Terminal") then return
@@ -7235,6 +7240,34 @@ enum Snapshot {
             ChatTabStrip(items: agentLabeledItems, selected: 0,
                          onSelect: { _ in }, onClose: { _ in }, onAdd: {})
         }
+        // Owner-approved chat-tab slice 1: vendor identity, short names and
+        // explicit icons-only mode. No preferences are written by fixtures.
+        let redesignedAgents = ["claude", "codex", "gemini", "antigravity", "local", "grok", "acp:fixture"]
+        let redesignedItems = ChatTabStrip.items(ids: Array(redesignedAgents.indices),
+            agent: { redesignedAgents[$0] }, busy: { $0 == 1 },
+            label: { id, _ in ChatAgentPrefs.label(redesignedAgents[id]) }, name: { _ in .automatic })
+        shot("59l-chat-tab-agent-marks", into: dir, size: CGSize(width: 800, height: 48)) {
+            ChatTabRedesignSnapshot(items: redesignedItems, iconsOnly: false)
+        }
+        shot("59m-chat-tab-icons-only", into: dir, size: CGSize(width: 440, height: 48)) {
+            ChatTabRedesignSnapshot(items: redesignedItems, iconsOnly: true)
+        }
+        let duplicateItems = ChatTabStrip.items(ids: [4, 0, 9], agent: { _ in "codex" },
+            busy: { $0 == 9 }, modelLabel: { $0 == 4 ? "Sol" : "gpt-5.1-codex" },
+            label: { _, _ in "Codex" }, name: { _ in .automatic })
+        shot("59n-chat-tab-duplicate-agents", into: dir, size: CGSize(width: 440, height: 48)) {
+            ChatTabRedesignSnapshot(items: duplicateItems, iconsOnly: false)
+        }
+        let mixedItems: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "notes/design.md", agent: "", busy: false, filePath: "notes/design.md"),
+            .init(id: 1, title: "ACP fixture", agent: "acp:fixture", busy: true),
+            .init(id: 2, title: "Codex", agent: "codex", busy: false),
+            .init(id: 3, title: "Claude", agent: "claude", busy: false),
+            .init(id: 4, title: "Gemini", agent: "gemini", busy: false),
+        ]
+        shot("59o-chat-tab-icons-only-mixed", into: dir, size: CGSize(width: 320, height: 48)) {
+            ChatTabRedesignSnapshot(items: mixedItems, iconsOnly: true)
+        }
         // 59d: the project detail toolbar (Phase 2 of
         // docs/design-tab-strip-appkit-drag.md) -- group-level drag-to-
         // reorder, AppKit-hosted, no existing snapshot case before this
@@ -8892,5 +8925,39 @@ extension Snapshot {
         for c in homeRedesignCases() {
             shot(c.name, into: dir, size: c.size) { c.make() }
         }
+    }
+}
+
+/// Snapshot-only caller of the same native container used by ChatTabBarHost.
+/// An explicit mode keeps the fixture deterministic without preference writes.
+private struct ChatTabRedesignSnapshot: NSViewRepresentable {
+    let items: [ChatTabStrip.Item]
+    let iconsOnly: Bool
+
+    func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
+    func updateNSView(_ view: ChatTabBarContainerView, context: Context) {
+        view.apply(items: items, selected: items.first?.id ?? 0, paneKey: "snapshot-chat-tab-redesign",
+            accent: .systemPurple, style: .glass, dark: true, canStartDrag: false,
+            onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
+            onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil }, iconsOnly: iconsOnly)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
+        // The container needs the PARENT's actual available width (not a
+        // content-hugging one) to decide fit/compress/scroll internally --
+        // the whole point of this file's fix (see the type doc comment on
+        // `ChatTabBarHost`). A nil/unspecified proposal (an unusual host,
+        // e.g. a bare off-screen measurement) falls back to the chip row's
+        // own fitting width plus the always-reserved "+" button.
+        //
+        // HEIGHT reads `nsView.bar.fittingSize`, NOT `nsView.fittingSize`:
+        // the container itself has no Auto Layout constraints tying its own
+        // size to its content (its subviews are positioned by raw frame
+        // math in `reflow()`), so its OWN fittingSize is meaningless: the
+        // real, style-dependent row height (28pt `.underline`, 34pt
+        // `.glass`) only exists on the chip stack itself.
+        let barFitting = nsView.bar.fittingSize
+        let width = proposal.width ?? (barFitting.width + ChatTabBarContainerView.addButtonReservedWidth)
+        return CGSize(width: width, height: max(ChatTabBarContainerView.barHeight, barFitting.height))
     }
 }

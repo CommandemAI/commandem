@@ -49,8 +49,9 @@ import (
 // This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "568"
-const siteReferenceReviewedIdentitySHA256 = "ccd3bb5c5e051661bc5237dfb5ea45fde73d92fde0b9eed76e2dc9455feee9c5"
+// Chat-tab redesign: retain 568 released identities plus the two Icons-only chat tab declarations.
+const siteReferenceReviewedRowCount = "570"
+const siteReferenceReviewedIdentitySHA256 = "dd16e489f062b23372269f1828ec3007649621890d02fa052d0c4247903f2267"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

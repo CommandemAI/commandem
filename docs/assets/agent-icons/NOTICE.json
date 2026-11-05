@@ -1,0 +1,63 @@
+{
+  "purpose": "Small agent/service identification, not product branding or endorsement. Marks remain owned by their respective vendors.",
+  "assets": [
+    {
+      "mark": "claude",
+      "original_svg": "claude-original.svg",
+      "sha256": "b150888bc7257af83e3b85d3c2be4294f88986026f8168f6c12fc1fde6697350",
+      "selected_paths": 1,
+      "native_commands": 159,
+      "selection": "First identifying silhouette path; gradients/background/decorative masks excluded.",
+      "geometry_note": "All original line/cubic endpoints retained; SVG arc segments converted to standard cubic approximations <=90 degrees. Uniform SVG translate is canceled by content-bounds aspect fit. No shape redraw.",
+      "official_source": "https://claude.ai/favicon.svg",
+      "selected_outline_fill_rule": "nonzero (SVG default)"
+    },
+    {
+      "mark": "codex",
+      "original_svg": "codex-original.svg",
+      "sha256": "18b4613fe0aee6dd4535ac7c5cff4254c7b6e63ff98a0ebb9587df546bc2369e",
+      "selected_paths": 1,
+      "native_commands": 85,
+      "selection": "First identifying silhouette path; gradients/background/decorative masks excluded.",
+      "geometry_note": "All original line/cubic endpoints retained; SVG arc segments converted to standard cubic approximations <=90 degrees. Uniform SVG translate is canceled by content-bounds aspect fit. No shape redraw.",
+      "official_source": "https://developers.openai.com/ (first inline OpenAI identifying SVG in header)",
+      "selected_outline_fill_rule": "evenodd"
+    },
+    {
+      "mark": "gemini",
+      "original_svg": "gemini-original.svg",
+      "sha256": "f56df33f86dc0c0257da337c63bf7ad68c0a1b27b796ec707e147984351bccb3",
+      "selected_paths": 1,
+      "native_commands": 25,
+      "selection": "First identifying silhouette path; gradients/background/decorative masks excluded.",
+      "geometry_note": "All original line/cubic endpoints retained; SVG arc segments converted to standard cubic approximations <=90 degrees. Uniform SVG translate is canceled by content-bounds aspect fit. No shape redraw.",
+      "official_source": "https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg",
+      "selected_outline_fill_rule": "nonzero (SVG default)"
+    },
+    {
+      "mark": "antigravity",
+      "original_svg": "antigravity-original.svg",
+      "sha256": "de7911c3d206a3d2fe3d5b4e76e84b185c581d7a259406f64db247b5b824f02e",
+      "selected_paths": 1,
+      "native_commands": 8,
+      "selection": "First identifying silhouette path; gradients/background/decorative masks excluded.",
+      "geometry_note": "All original line/cubic endpoints retained; SVG arc segments converted to standard cubic approximations <=90 degrees. Uniform SVG translate is canceled by content-bounds aspect fit. No shape redraw.",
+      "official_source": "https://antigravity.google/favicon.svg",
+      "selected_outline_fill_rule": "nonzero (SVG default)"
+    },
+    {
+      "mark": "grok",
+      "original_svg": "grok-original.svg",
+      "sha256": "c3db0dfaf760b702b8490c6cbefe07fd8bfe00db43cae6a0acccf768f44d6179",
+      "selected_paths": 2,
+      "native_commands": 24,
+      "selection": "Two unmasked FCFCFC foreground logo paths; favicon background/shadow excluded.",
+      "geometry_note": "All original line/cubic endpoints retained; SVG arc segments converted to standard cubic approximations <=90 degrees. Uniform SVG translate is canceled by content-bounds aspect fit. No shape redraw.",
+      "official_source": "https://grok.com/images/favicon.svg",
+      "selected_outline_fill_rule": "nonzero (SVG default)"
+    }
+  ],
+  "runtime_resource_requirements": "None: outlines are native drawing literals; originals are documentation/provenance only. No Package.swift change or runtime SVG parser.",
+  "monochrome_transform": "Uses exact identifying foreground silhouettes as a template, omitting favicon backgrounds/gradient styling; aspect fit without distortion.",
+  "missing_identity": "Local has no unique vendor identity. Unrecognized ACP identifiers use AC monogram rather than fabricated vendor artwork."
+}

@@ -371,7 +371,7 @@ enum LiveSnapshot {
         // Mission 662: the primary pane also carries a chat tab and a file
         // tab (tab 2 selected); the secondary records an explicit empty tab
         // list, which is what capture produces for a pane with one chat.
-        ProjectSavedView(name: "Build + review", primary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
+        let baseline = ProjectSavedView(name: "Build + review", primary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
             chat: .init(agent: "codex", account: "default", model: "gpt-6.1-sol", effort: "high", mode: "plan"),
             extraTabs: [.chat(.init(agent: "claude", account: "default", model: "opus",
                                     effort: "high", mode: "default")),
@@ -381,7 +381,125 @@ enum LiveSnapshot {
                 chat: .init(agent: "claude", account: "default", model: "opus", effort: "high", mode: "default"),
                 extraTabs: [], selectedTab: 0),
             vertical: false, fraction: 0.55, followsSelection: true)
+#if DEBUG
+        if ChatTabRedesignMode(rawValue: ProcessInfo.processInfo.environment["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"] ?? "") != nil {
+            return chatTabRedesignSavedView(baseline)
+        }
+#endif
+        return baseline
     }
+
+#if DEBUG
+    enum ChatTabRedesignMode: String {
+        case normal, iconsOnly = "icons-only"
+        var usesIconsOnly: Bool { self == .iconsOnly }
+    }
+
+    /// Fixed data addition to the existing saved-view fixture, never a payload.
+    static func chatTabRedesignSavedView(_ baseline: ProjectSavedView) -> ProjectSavedView {
+        var view = baseline
+        var extra = view.primary.extraTabs ?? []
+        extra.insert(.chat(.init(agent: "codex", account: "default", model: "gpt-5.1-codex",
+                                 effort: "high", mode: "plan")), at: 0)
+        view.primary.extraTabs = extra
+        view.primary.selectedTab = 0
+        return view
+    }
+
+    /// Executes only in the normal assembled saved-views window; its existing
+    /// service-suppression branch remains in force throughout this fixture.
+    @MainActor
+    private static func captureChatTabRedesign(model: CommandemModel) async throws {
+        enum Failure: Error { case admission, unavailable, capture }
+        let env = ProcessInfo.processInfo.environment
+        guard savedViewsOnly,
+              let mode = ChatTabRedesignMode(rawValue: env["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"] ?? ""),
+              let home = env["HOME"], home == env["CFFIXED_USER_HOME"], home == NSHomeDirectory(),
+              let bundleID = Bundle.main.bundleIdentifier,
+              bundleID.hasPrefix("org.commandem.fixture.chat-tabs."),
+              env["COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE"] == nil,
+              env["POLARIS_LIVE_SNAPSHOT_ALLOW_INCOMPLETE"] == nil else { throw Failure.admission }
+        let homeURL = URL(fileURLWithPath: home, isDirectory: true)
+        let root = homeURL.deletingLastPathComponent()
+        let cli = homeURL.appendingPathComponent("go/bin/commandem").path
+        let workspace = root.appendingPathComponent("workspace/Data Pipeline").path
+        guard homeURL.lastPathComponent == "home",
+              homeURL.resolvingSymlinksInPath().path == home,
+              env["COMMANDEM_HOME"] == root.appendingPathComponent("go-state").path,
+              env["COMMANDEM_SUPPORT_DIR"] == root.appendingPathComponent("swift-support").path,
+              env["COMMANDEM_LIVE_SNAPSHOT"] == root.appendingPathComponent("captures").path,
+              Bundle.main.bundleURL.path == root.appendingPathComponent("ChatTabsFixture.app").path,
+              CommandemExec.commandemBinaryPath(home: home, environment: env) == cli,
+              FileManager.default.isExecutableFile(atPath: cli) else { throw Failure.admission }
+        // Caller independently pins owner/modes/bytes/resources and the fixed
+        // private registry. These fixed checks never claim a same-UID sandbox.
+        func wait(_ predicate: () -> Bool) async throws {
+            let deadline = ProcessInfo.processInfo.systemUptime + 12
+            while !predicate() {
+                guard ProcessInfo.processInfo.systemUptime < deadline else { throw Failure.unavailable }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        func descendants<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+            var pending = [view], result: [T] = [], count = 0
+            while let next = pending.popLast() {
+                count += 1
+                guard count <= 4096 else { return [] }
+                if let match = next as? T { result.append(match) }
+                pending.append(contentsOf: next.subviews)
+            }
+            return result
+        }
+        // Observe the existing service-suppression startup, rather than merely
+        // infer it from a flag. Do not start a stream or request permissions.
+        try await wait { model.commandemPath == "/usr/bin/false"
+            && model.projects.contains { $0.name == "Data Pipeline" } && mainWindow() != nil }
+        let projectData = try JSONSerialization.data(withJSONObject: [
+            "name": "Data Pipeline", "working_dir": workspace,
+            "is_periodic": false, "bucket": "quiet"
+        ])
+        let project = try JSONDecoder().decode(CommandemProject.self, from: projectData)
+        let previousProjects = model.projects, previousCLI = model.commandemPath
+        defer { model.commandemPath = previousCLI; model.projects = previousProjects }
+        model.projects = [project] // Fixed private presentation data, not owner registry.
+        model.pendingWindowCommand = "savedViewsFixture"
+        let pane = ChatRegistry.storageKey(for: "Data Pipeline")
+        try await wait {
+            guard let window = mainWindow(), let content = window.contentView else { return false }
+            let bars = descendants(ChatTabBarContainerView.self, in: content).filter { $0.bar.paneKey == pane }
+            guard bars.count == 1, let bar = bars.first?.bar else { return false }
+            let chats = bar.items.filter { $0.filePath == nil }
+            return bar.iconsOnly == mode.usesIconsOnly && bar.items.count == 4
+                && chats.filter { $0.agent == "codex" }.count == 2
+                && bar.items.filter { $0.filePath != nil }.count == 1
+        }
+        guard let window = mainWindow(), let content = window.contentView else { throw Failure.unavailable }
+        let beforeCount = outcomes.count
+        capture("live-chat-tab-redesign-duplicates-" + mode.rawValue, window: window)
+        // The existing application services remain suppressed. Only this exact
+        // private CLI is temporarily provided to the normal Overview loader.
+        model.commandemPath = cli
+        model.pendingWindowCommand = "tab:" + ProjectDetailView.Tab.overview.rawValue
+        try await wait {
+            guard model.commandemPath == cli,
+                  model.projects.first?.workingDir == workspace,
+                  window.contentView === content else { return false }
+            let documents = descendants(ProjectDashboardDocument.TextView.self, in: content)
+            return documents.contains { $0.window === window && !$0.isHidden
+                && $0.bounds.width > 0 && $0.bounds.height > 0 && !$0.string.isEmpty }
+        }
+        capture("live-chat-tab-redesign-project-overview-" + mode.rawValue, window: window)
+        model.pendingWindowCommand = "tab:" + ProjectDetailView.Tab.chat.rawValue
+        let expected = ["live-chat-tab-redesign-duplicates-" + mode.rawValue,
+                        "live-chat-tab-redesign-project-overview-" + mode.rawValue]
+        let captured = Array(outcomes.dropFirst(beforeCount))
+        guard captured.map(\.name) == expected,
+              captured.allSatisfy({ $0.fraction >= WindowSelfCapture.completenessFloor && $0.source != "none" }) else {
+            throw Failure.capture
+        }
+        log("chat-tab-redesign: fixed private mode=\(mode.rawValue) duplicateAgent=true projectDocument=true captures=2 providerStartPolicy=SOAK-suppressed")
+    }
+#endif
 
     private static var hasRun = false
 
@@ -1292,6 +1410,14 @@ enum LiveSnapshot {
                 return
             }
             if savedViewsOnly {
+#if DEBUG
+                if ProcessInfo.processInfo.environment["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"] != nil {
+                    do { try await captureChatTabRedesign(model: model) }
+                    catch { log("chat-tab-redesign fixture failed: \(String(describing: error))"); exit(1) }
+                    NSApp.terminate(nil)
+                    return
+                }
+#endif
                 await settle(2)
                 model.pendingWindowCommand = "savedViewsFixture"
                 await settle(2)

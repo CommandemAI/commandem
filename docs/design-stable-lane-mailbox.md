@@ -23,18 +23,22 @@ exact project and full preference key. Offline, ambiguous, quota-held, private,
 approval-blocked or routing-pending lanes leave it stored at preflight. Delivery targets the
 current provider/model; it never opens, reconnects or switches a provider. The
 operator turn includes a pointer to `orchestration/lane-rules.md`.
-Named input uses the queued next-turn path even when a busy Codex lane supports
-live steering. It records the usual eligible/submitted turn evidence; a named
-note does not become a control message for the current turn.
+Named input uses the existing steering route when a busy Codex lane supports
+live steering. Its complete local pipe write is not sufficient confirmation:
+the matching `accepted_mid_turn` adapter event must arrive before its named
+receipt can become delivered. A queued or failed steer does not confirm input
+into the running turn. The usual eligible/submitted evidence still applies.
 
 Before dispatch, a locked compare-and-swap persists a content-free `uncertain`
 record with the attempted recipient. Only the winner may submit the original
-in-memory body. A successful request-pipe write changes that record to
-`delivered` if that terminal update also persists. A failed write, app exit,
-changed destination after claim or lost completion leaves it uncertain;
-it is never automatically replayed. This favors avoiding duplicate work over
-silently retrying a possibly accepted turn. The receipt proves local transport
-delivery, not provider execution, response or task completion.
+in-memory body. A confirmed transport attempt changes that record to
+`delivered` if that terminal update also persists. Idle lanes and non-steered
+Claude writes retain the local-write confirmation boundary; busy Codex steering
+waits for its matching adapter acceptance. A queued or failed steer, failed
+write, app exit, changed destination after claim or absent confirmation leaves
+it uncertain; it is never automatically replayed. This favors avoiding
+duplicate work over silently retrying a possibly accepted turn. The receipt
+does not prove a model response, uptake of the instruction or task completion.
 
 Pending notes become ineligible seven days after creation; the next app drain
 records expiry and removes their bodies. This does not promise physical deletion
@@ -48,6 +52,10 @@ files are owned regular private files. Final-component symlinks, malformed data,
 future schemas and unavailable locks refuse rather than permit an unlocked write.
 The Go reader rechecks descriptor identity and file metadata; it does not claim
 protection against every ancestor-directory replacement.
+
+The verification narrative below records the original queued-next-turn
+implementation. It is retained as history and does not certify the later
+steering/confirmation source change described above.
 
 Verification separates CLI storage, local transport acknowledgment and provider
 execution. The current-main CLI baseline demonstrated two named-routing failures

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import UserNotifications
 import XCTest
 @testable import CommandemMenuBar
@@ -27,6 +28,54 @@ final class NotificationAuthorizationTests: XCTestCase {
                 self.requestCount += 1
                 self.requestReply = $0
             })
+        }
+    }
+
+    // One owned, sequential XCTest worker only. Both access closures are fake;
+    // this must never call bootstrap(), UNUserNotificationCenter or a provider.
+    func testLiveSnapshotAndSoakDoNotAttemptInjectedAuthorization() {
+        let keys = ["COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT",
+                    "COMMANDEM_SOAK", "POLARIS_SOAK"]
+        func arm(key activeKey: String?, value: String = "1", check: (NotificationManager, Probe) -> Void) {
+            let previous = keys.map { key in (key, getenv(key).map { String(cString: $0) }) }
+            defer {
+                for (key, value) in previous {
+                    let result = value.map { setenv(key, $0, 1) } ?? unsetenv(key)
+                    XCTAssertEqual(result, 0, "Owned test environment restoration must succeed")
+                }
+            }
+            for key in keys {
+                guard unsetenv(key) == 0 else { return XCTFail("Invalid fixture: cannot clear owned worker environment") }
+            }
+            if let activeKey {
+                guard setenv(activeKey, value, 1) == 0,
+                      ProcessInfo.processInfo.environment[activeKey] == value else {
+                    return XCTFail("Invalid fixture: live/soak treatment was not visible to ProcessInfo")
+                }
+            } else {
+                guard keys.allSatisfy({ ProcessInfo.processInfo.environment[$0] == nil }) else {
+                    return XCTFail("Invalid ordinary control: an automation flag is still visible")
+                }
+            }
+            let manager = NotificationManager()
+            let probe = Probe()
+            manager.bootstrapAuthorization(using: probe.access) // Exact existing production helper seam.
+            check(manager, probe)
+        }
+
+        // Calibrate the real helper/access path before expecting automation refusal.
+        arm(key: nil) { manager, probe in
+            XCTAssertEqual(probe.statusReplies.count, 1)
+            XCTAssertEqual(probe.requestCount, 1, "Ordinary launch still requests authorization once")
+            XCTAssertNotNil(probe.requestReply)
+            XCTAssertFalse(manager.nativeSubmissionAuthorized)
+        }
+        for (key, value) in [("COMMANDEM_LIVE_SNAPSHOT", "/synthetic/captures"), ("COMMANDEM_SOAK", "1")] {
+            arm(key: key, value: value) { manager, probe in
+                XCTAssertEqual(probe.requestCount, 0, "\(key) must not attempt notification authorization")
+                XCTAssertEqual(probe.statusReplies.count, 0, "\(key) should not query live authorization settings")
+                XCTAssertFalse(manager.nativeSubmissionAuthorized)
+            }
         }
     }
 

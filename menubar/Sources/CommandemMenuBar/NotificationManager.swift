@@ -134,14 +134,29 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     private let authorization = NotificationAuthorizationState()
 
+    /// Capture is process-scoped and presence-based, including empty values.
+    /// No preference, center, delivery or content lookup is needed to refuse.
+    private static var captureSuppressionCause: String? {
+        let environment = ProcessInfo.processInfo.environment
+        return ["COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT",
+                "COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT",
+                "COMMANDEM_SOAK", "POLARIS_SOAK"].first { environment[$0] != nil }
+    }
+
+    private static var captureAllowsSystemNotifications: Bool {
+        guard let cause = captureSuppressionCause else { return true }
+        log("suppressed system notification side effects for capture cause=\(cause)")
+        return false
+    }
+
     /// True only in a real .app bundle and not under a test/snapshot run --
     /// the exact conditions where `UNUserNotificationCenter.current()` is safe.
     private static var usable: Bool {
+        guard captureAllowsSystemNotifications else { return false }
         guard Bundle.main.bundleIdentifier != nil else { return false }
         if NSClassFromString("XCTestCase") != nil { return false }
         let env = ProcessInfo.processInfo.environment
         if env["XCTestConfigurationFilePath"] != nil { return false }
-        if env["POLARIS_SNAPSHOT"] != nil || env["COMMANDEM_SNAPSHOT"] != nil { return false }
         return true
     }
 
@@ -186,6 +201,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     var nativeSubmissionAuthorized: Bool { authorization.nativeEligible }
 
     func bootstrapAuthorization(using access: AuthorizationAccess) {
+        guard Self.captureAllowsSystemNotifications else { return }
         refreshAuthorizationSettings(using: access)
         access.request { [weak self] granted, err in
             guard let self else { return }
@@ -231,6 +247,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             tap(PostRequest(kind: kind, title: title, body: body, destination: destination, project: project))
             return
         }
+        // An unusable native center normally selects AppleScript fallback;
+        // capture must refuse the whole outbound path before that decision.
+        guard Self.captureAllowsSystemNotifications else { return }
         let requestID = identifier ?? UUID().uuidString.lowercased()
         // The delivery level is taken ONCE, here, and carried through userInfo so
         // every stage of this notification (requested, submitted, presented,
@@ -449,6 +468,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 #if DEBUG
         guard !OperationLiveFixture.active else { return }
 #endif
+        // Direct and delayed native-error callers share the same capture fence.
+        guard captureAllowsSystemNotifications else { return }
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")
