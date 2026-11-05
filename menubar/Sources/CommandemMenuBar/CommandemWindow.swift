@@ -6974,6 +6974,7 @@ struct ProjectDetailView: View {
                     .id(project.name)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("combined.project.detail." + ChatRegistry.storageKey(for: project.name, secondary: secondaryChat))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if chatRegistry != nil {
