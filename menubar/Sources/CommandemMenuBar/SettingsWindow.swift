@@ -261,6 +261,9 @@ struct SettingsWindowView: View {
     // cloud CLIs, publishers, git history rewrite) PROMPTS for a per-call
     // Allow/Deny instead of being walled. Seeds COMMANDEM_CHAT_ALLOW_OVERRIDE.
     @AppStorage("commandem.chatAllowOverride") private var allowOverride = false
+    // Review & Merge asks before merging an agent branch unless the owner chose
+    // "Don't ask again" in that dialog; this is where it is turned back on.
+    @AppStorage(BranchMergePrefs.skipConfirmKey) private var skipBranchMergeConfirm = false
     // The Full-auto (bypassPermissions) autonomy contract. Redefines what
     // "Full auto" mode does when the agent reaches an outward/irreversible tool.
     @AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard"
@@ -609,6 +612,11 @@ struct SettingsWindowView: View {
                     Button("Edit policy…") { showPolicyEditor = true }
                 }
                 Text("Never / ask-first / allowed command rules, applied to every repo and agent. All tiers are editable -- including the shipped floor, via explicit lifts that are disclosed at every run start.")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                Toggle("Ask before merging an agent branch",
+                       isOn: Binding(get: { !skipBranchMergeConfirm }, set: { skipBranchMergeConfirm = !$0 }))
+                Text("Review & Merge confirms each merge (a local git merge, never a push). Turn this off with \u{201C}Don't ask again\u{201D} in that dialog, or here.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 Toggle("Allow elevated tools (with per-tool approval)", isOn: $allowElevated)
@@ -1142,6 +1150,7 @@ struct SettingsWindowView: View {
         ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
         "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
         "commandem.chatAllowElevated", "commandem.chatAllowOverride",
+        BranchMergePrefs.skipConfirmKey,
         ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,
         ControlDensityPrefs.key,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,

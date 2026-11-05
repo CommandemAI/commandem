@@ -20,8 +20,12 @@ struct AllSessionsGraphView: View {
         force ? [refreshLoadArguments] : [cachedLoadArguments, refreshLoadArguments]
     }
     var commandemPath: String?
-    var onSelectProject: (String) -> Void
-    var onOpenSession: (SessionGraphNode) -> Void
+    /// Stable reference (NOT closures stored on the view): see MatrixPaneActions.
+    let actions: MatrixPaneActions
+    /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
+    /// closure: see WorkPaneHost). The chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     private let preview: SessionGraphData?
 
     @Environment(\.dismiss) private var dismiss
@@ -33,6 +37,8 @@ struct AllSessionsGraphView: View {
     @State private var derived: GraphDerived?
     @State private var loading = true
     @State private var loadError: String?
+    @State private var loadNotice: String?
+    @State private var gate = LoadGate()
     @State private var analysis: String?
     @State private var analyzing = false
     @State private var showAnalysis = false
@@ -40,25 +46,41 @@ struct AllSessionsGraphView: View {
     @State private var labelingQueue: MatrixLabelQueueResponse?
     @State private var showLabelingQueue = false
 
+    /// Pane form: the window owns one stable `actions` object.
     init(commandemPath: String?, preview: SessionGraphData? = nil,
-         onSelectProject: @escaping (String) -> Void,
-         onOpenSession: @escaping (SessionGraphNode) -> Void = { _ in }) {
+         actions: MatrixPaneActions, paneHost: WorkPaneHost? = nil) {
+        self.paneHost = paneHost
         self.commandemPath = commandemPath
-        self.onSelectProject = onSelectProject
-        self.onOpenSession = onOpenSession
+        self.actions = actions
         self.preview = preview
         _data = State(initialValue: preview)
         _derived = State(initialValue: preview.map(Self.derive))
         _loading = State(initialValue: preview == nil)
     }
 
+    /// Closure form for hosts that are not a pane (snapshots, tests). It wraps
+    /// the closures in a fresh actions object, so it must not be used where the
+    /// parent re-evaluates often.
+    @MainActor
+    init(commandemPath: String?, preview: SessionGraphData? = nil,
+         onSelectProject: @escaping (String) -> Void,
+         onOpenSession: @escaping (SessionGraphNode) -> Void = { _ in },
+         paneHost: WorkPaneHost? = nil) {
+        self.init(commandemPath: commandemPath, preview: preview,
+                  actions: MatrixPaneActions(selectProject: onSelectProject, openSession: onOpenSession),
+                  paneHost: paneHost)
+    }
+
     var body: some View {
+        let _ = RenderWatch.tick("AllSessionsGraphView")
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(showAnalysis ? "\(ProductWorkspace.matrix.title) analysis" : ProductWorkspace.matrix.title,
-                          systemImage: showAnalysis ? "sparkles" : ProductWorkspace.matrix.systemImage)
-                        .font(.headline)
+                    if !inPane || showAnalysis {
+                        Label(showAnalysis ? "\(ProductWorkspace.matrix.title) analysis" : ProductWorkspace.matrix.title,
+                              systemImage: showAnalysis ? "sparkles" : ProductWorkspace.matrix.systemImage)
+                            .font(.headline)
+                    }
                     if !showAnalysis {
                         Text(ProductWorkspace.matrix.explanation)
                             .font(.caption).foregroundStyle(.secondary)
@@ -94,19 +116,22 @@ struct AllSessionsGraphView: View {
                     Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
                 }
-                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
-                    .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
-                    .keyboardShortcut(.cancelAction)
+                if !inPane {
+                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
+                        .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
+                        .keyboardShortcut(.cancelAction)
+                }
             }
             .padding(Space.md)
             Divider()
             content
         }
-        .frame(minWidth: 900, idealWidth: 1180, maxWidth: .infinity,
-               minHeight: 640, idealHeight: 840, maxHeight: .infinity)
+        .frame(minWidth: inPane ? nil : 900, idealWidth: inPane ? nil : 1180, maxWidth: .infinity,
+               minHeight: inPane ? nil : 640, idealHeight: inPane ? nil : 840, maxHeight: .infinity)
         .task {
             if preview == nil { await load() }
         }
+        .onDisappear { gate.invalidate() }
         .sheet(isPresented: $showLabelingQueue) {
             if let labelingQueue {
                 MatrixLabelingSheet(commandemPath: commandemPath, initial: labelingQueue)
@@ -169,7 +194,7 @@ struct AllSessionsGraphView: View {
         let bySource = d.bySource
         let projects = d.projectCount
         let conns = d.conns
-        let canvas = SessionGraphCanvas(data: data, onSelect: onOpenSession)
+        let canvas = SessionGraphCanvas(data: data, onSelect: { actions.openSession($0) })
         return VStack(spacing: 0) {
             HStack {
                 Text("\(data.nodes.count) sessions across \(projects) projects "
@@ -191,6 +216,9 @@ struct AllSessionsGraphView: View {
                 }
                 if let learningMessage {
                     Text(learningMessage).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if let loadNotice {
+                    Text(loadNotice).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
             .padding(.horizontal, Space.md).padding(.top, Space.sm).padding(.bottom, Space.xs)
@@ -214,7 +242,7 @@ struct AllSessionsGraphView: View {
                             Text("hub").font(.caption2).foregroundStyle(.secondary)
                         }
                         ForEach(canvas.legend, id: \.project) { item in
-                            Button { onSelectProject(item.project) } label: {
+                            Button { actions.selectProject(item.project) } label: {
                                 HStack(spacing: Space.xs) {
                                     Circle().fill(item.color).frame(width: 8, height: 8)
                                     Text(item.project).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -242,8 +270,8 @@ struct AllSessionsGraphView: View {
                             .font(.caption).bold().foregroundStyle(.secondary)
                         ForEach(conns.prefix(60)) { c in
                             Button {
-                                if let node = data.nodes.first(where: { $0.id == c.ida }) { onOpenSession(node) }
-                                else { onSelectProject(c.pa) }
+                                if let node = data.nodes.first(where: { $0.id == c.ida }) { actions.openSession(node) }
+                                else { actions.selectProject(c.pa) }
                             } label: {
                                 HStack(spacing: 6) {
                                     tag(c.pa); Text(trunc(c.ta)).lineLimit(1)
@@ -382,14 +410,17 @@ struct AllSessionsGraphView: View {
     }
 
     private func load(force: Bool = false) async {
+        let ticket = gate.begin()
         loadError = nil
+        loadNotice = nil
         // The global Matrix always crosses the CLI's exact registry/Profile
         // compatibility boundary. A process-only cache cannot prove that a
         // project or Profile was not removed since the last open.
         loading = data == nil
         let commands = Self.loadArguments(force: force)
         if commands.count > 1 {
-            let cached = await CommandemExec.capture(commandemPath: commandemPath, commands[0])
+            let cached = await CommandemExec.capture(commandemPath: commandemPath, commands[0], timeout: 20)
+            guard gate.isCurrent(ticket) else { return }
             if cached.ok, let json = cached.output.data(using: .utf8),
                let restored = try? JSONDecoder().decode(SessionGraphData.self, from: json) {
                 data = restored
@@ -397,13 +428,14 @@ struct AllSessionsGraphView: View {
                 loading = false
             }
         }
-        let res = await CommandemExec.capture(commandemPath: commandemPath, commands.last!)
+        let res = await CommandemExec.capture(commandemPath: commandemPath, commands.last!, timeout: 90)
+        // A newer load (or a closed pane) owns the state now: drop this result.
+        guard gate.isCurrent(ticket) else { return }
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
-            if data == nil {
-                loadError = res.combined.isEmpty ? "Couldn't load the \(ProductWorkspace.matrix.title)." :
-                    res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            let message = MatrixLoadMessage.text(raw: res.combined, hasData: data != nil,
+                                                 title: ProductWorkspace.matrix.title)
+            if data == nil { loadError = message } else { loadNotice = message }
             return
         }
         if let fresh = try? JSONDecoder().decode(SessionGraphData.self, from: json) {

@@ -3074,8 +3074,10 @@ enum Snapshot {
             """, untracked: ["notes/scratch.md"])
         }
         trace("11-brief-editor")
-        shot("11-brief-editor", into: dir, size: CGSize(width: 640, height: 520)) {
-            BriefEditorView(model: m)
+        shot("11-brief-editor", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.brief.title, icon: WorkPane.brief.icon, host: WorkPaneHost(), contentKey: "brief") {
+                BriefEditorView(model: m, paneHost: WorkPaneHost())
+            }
         }
         trace("12-runner-panel")
         shot("12-runner-panel", into: dir, size: CGSize(width: 680, height: 520)) {
@@ -3586,9 +3588,17 @@ enum Snapshot {
             }
         }
 
-        shot("20c-matrix", into: dir, size: CGSize(width: 980, height: 680)) {
-            AllSessionsGraphView(commandemPath: nil, preview: gData,
-                                 onSelectProject: { _ in })
+        shot("20c-matrix", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.matrix.title, icon: WorkPane.matrix.icon, host: WorkPaneHost(), contentKey: "matrix") {
+                AllSessionsGraphView(commandemPath: nil, preview: gData,
+                                     onSelectProject: { _ in }, paneHost: WorkPaneHost())
+            }
+        }
+        shot("20c-matrix-wide", into: dir, size: CGSize(width: 1300, height: 760)) {
+            SuperPaneChrome(title: WorkPane.matrix.title, icon: WorkPane.matrix.icon, host: WorkPaneHost(), contentKey: "matrix") {
+                AllSessionsGraphView(commandemPath: nil, preview: gData,
+                                     onSelectProject: { _ in }, paneHost: WorkPaneHost())
+            }
         }
 
         trace("20d-matrix-training")
@@ -4958,11 +4968,46 @@ enum Snapshot {
             i % 3 == 0 ? "+    added line \(i) of the agent's patch"
                 : i % 7 == 0 ? "-    removed line \(i)" : "     context line \(i)"
         }.joined(separator: "\n")
-        shot("26-branch-review", into: dir, size: CGSize(width: 760, height: 620)) {
-            BranchReviewView(model: m,
-                             previewRows: branchRows,
-                             previewDiffs: ["api\tpolaris/fix-retry-race":
-                                            "diff --git a/worker.go b/worker.go\n@@ -10,4 +10,6 @@\n" + branchDiff])
+        shot("26-branch-review", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.branchReview.title, icon: WorkPane.branchReview.icon, host: WorkPaneHost(), contentKey: "branchReview") {
+                BranchReviewView(model: m,
+                                 paneHost: WorkPaneHost(),
+                                 previewRows: branchRows,
+                                 previewDiffs: ["api\tpolaris/fix-retry-race":
+                                                "diff --git a/worker.go b/worker.go\n@@ -10,4 +10,6 @@\n" + branchDiff])
+            }
+        }
+        shot("26a-merge-confirm", into: dir, size: CGSize(width: 480, height: 260)) {
+            MergeConfirmSheet(
+                pending: BranchMergeConfirmation.Pending(project: "Commandem", branch: "agent/fix-retry-race",
+                                                         target: "main", dir: "/tmp/x"),
+                onCancel: {}, onMerge: { _ in })
+        }
+        shot("26b-git-rollup-pane", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.gitRollup.title, icon: WorkPane.gitRollup.icon, host: WorkPaneHost(), contentKey: "gitRollup") {
+                GitRollupView(model: m, paneHost: WorkPaneHost(), previewRepos: [
+                    RepoState(project: "commandem-with-a-long-project-name", working_dir: "/tmp/a", is_git: true,
+                              branch: "feature/long-branch-name", dirty: 4, ahead: 2, behind: 0, branches: 3),
+                    RepoState(project: "api", working_dir: "/tmp/b", is_git: true, branch: "main",
+                              dirty: 0, ahead: 0, behind: 1, branches: 1),
+                    RepoState(project: "notes", working_dir: "/tmp/c", is_git: false, branch: nil,
+                              dirty: 0, ahead: 0, behind: 0, branches: 0),
+                ])
+            }
+        }
+        shot("26c-insights-pane", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.insights.title, icon: WorkPane.insights.icon, host: WorkPaneHost(), contentKey: "insights") {
+                InsightsView(model: m, paneHost: WorkPaneHost(), previewRows: [
+                    ProjectActivity(project: "commandem", hours: 21.5, commits: 88),
+                    ProjectActivity(project: "api", hours: 9.0, commits: 31),
+                    ProjectActivity(project: "web", hours: 4.5, commits: 12),
+                ])
+            }
+        }
+        shot("26d-discover-pane", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.discover.title, icon: WorkPane.discover.icon, host: WorkPaneHost(), contentKey: "discover") {
+                DiscoverView(commandemPath: nil, model: m, paneHost: WorkPaneHost())
+            }
         }
 
         // The merge-conflict resolver Review & Merge opens instead of

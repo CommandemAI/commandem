@@ -9,7 +9,12 @@ import SwiftUI
 // Diff pane uses.
 struct BranchReviewView: View {
     let model: CommandemModel
+    /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
+    /// closure: see WorkPaneHost). The chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var mergeFlow = BranchMergeConfirmation()
 
     struct BranchRow: Identifiable, Equatable {
         let project: String
@@ -46,12 +51,14 @@ struct BranchReviewView: View {
         let _ = RenderWatch.tick("BranchReviewView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label("Review & Merge", systemImage: "arrow.triangle.merge")
-                    .font(.title2).bold()
+                if !inPane {
+                    Label("Review & Merge", systemImage: "arrow.triangle.merge")
+                        .font(.title2).bold()
+                }
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh")
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                if !inPane { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
             }
             .padding()
             Text("Branches left by agent runs (orchestrate/autopilot). Review the diff, then merge or discard -- each in its own repo.")
@@ -92,7 +99,7 @@ struct BranchReviewView: View {
                                 gloss: summaries[row.id],
                                 diff: expanded == row.id ? diffText[row.id] : nil,
                                 onDiff: { Task { await toggleDiff(row) } },
-                                onMerge: { Task { await merge(row) } },
+                                onMerge: { Task { await requestMerge(row) } },
                                 onDiscard: { discardTarget = row },
                                 onSummarize: { await summarize(row) },
                                 review: reviews[row.id],
@@ -105,7 +112,10 @@ struct BranchReviewView: View {
                 }
             }
         }
-        .frame(minWidth: 640, idealWidth: 760, minHeight: 460, idealHeight: 560)
+        .frame(minWidth: inPane ? nil : 640, idealWidth: inPane ? nil : 760,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 460, idealHeight: inPane ? nil : 560,
+               maxHeight: inPane ? .infinity : nil)
         .task { await load() }
         .sheet(item: $conflictRow) { row in
             ConflictResolveSheet(project: row.project, branch: row.branch,
@@ -118,6 +128,16 @@ struct BranchReviewView: View {
                 }
                 conflictRow = nil
             }
+        }
+        .sheet(item: $mergeFlow.pending) { pending in
+            MergeConfirmSheet(pending: pending,
+                              onCancel: { mergeFlow.cancel() },
+                              onMerge: { remember in
+                                  if let p = mergeFlow.confirm(remember: remember),
+                                     let row = rows.first(where: { $0.project == p.project && $0.branch == p.branch }) {
+                                      Task { await merge(row) }
+                                  }
+                              })
         }
         .confirmationDialog("Discard branch \(discardTarget?.branch ?? "")?",
                             isPresented: Binding(get: { discardTarget != nil }, set: { if !$0 { discardTarget = nil } }),
@@ -161,9 +181,14 @@ struct BranchReviewView: View {
                         .foregroundStyle(StatusPalette.info)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.project).font(.callout.weight(.semibold))
-                        Text("\(row.branch)  \(row.diffStat)")
+                        // Two lines: in the ~650pt pane one line truncated the
+                        // branch name into the diffstat ("fix-retry-ra...s(+)").
+                        Text(row.branch)
                             .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
+                        Text(row.diffStat)
+                            .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.tail)
                     }
                     Spacer()
                     if busy {
@@ -335,10 +360,24 @@ struct BranchReviewView: View {
         expanded = row.id
     }
 
+    /// The exact argv the merge has always run (a test pins it).
+    static func mergeArguments(branch: String) -> [String] { ["merge", "--no-edit", branch] }
+
+    /// Click on Merge: run now only when the owner chose "Don't ask again"
+    /// (read at click time); otherwise raise the confirmation.
+    private func requestMerge(_ row: BranchRow) async {
+        if mergeFlow.runsWithoutAsking { await merge(row); return }
+        let head = await CommandemExec.captureRaw(binary: "/usr/bin/git",
+            args: ["rev-parse", "--abbrev-ref", "HEAD"], cwd: row.dir)
+        let name = head.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = (head.ok && !name.isEmpty && name != "HEAD") ? name : "the current checkout"
+        mergeFlow.ask(project: row.project, branch: row.branch, target: target, dir: row.dir)
+    }
+
     private func merge(_ row: BranchRow) async {
         busy.insert(row.id); defer { busy.remove(row.id) }
         let r = await CommandemExec.captureRaw(binary: "/usr/bin/git",
-            args: ["merge", "--no-edit", row.branch], cwd: row.dir)
+            args: Self.mergeArguments(branch: row.branch), cwd: row.dir)
         if r.ok {
             notice = "Merged \(row.branch) into \(row.project)."
             model.flash("Merged \(row.branch)")
@@ -389,4 +428,37 @@ struct AgentReceipt: Decodable, Equatable {
     let branch: String?
     let diff_stat: String?
     let finished_at: String?
+}
+
+/// Names exactly what Merge will do. A small sheet rather than an alert because
+/// `.dialogSuppressionToggle` needs macOS 15 and the deployment target is 14.
+struct MergeConfirmSheet: View {
+    let pending: BranchMergeConfirmation.Pending
+    let onCancel: () -> Void
+    let onMerge: (_ remember: Bool) -> Void
+    @State private var dontAskAgain = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            Text(pending.question).font(.headline)
+            Text("This is a local merge in the project's repository (git merge). It does not push anything.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Don't ask again", isOn: $dontAskAgain)
+                .accessibilityIdentifier("merge.dontAskAgain")
+            Text("You can turn the confirmation back on in Settings, Safety & permissions.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("merge.cancel")
+                Button("Merge") { onMerge(dontAskAgain) }
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("merge.confirm")
+            }
+        }
+        .padding(Space.lg)
+        .frame(width: 440)
+    }
 }

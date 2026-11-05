@@ -505,12 +505,8 @@ struct CommandemWindowView: View {
     // of synthesizing clicks through two nested sheets.
     @State private var profileManagerAutoOpenBuilder = false
     @State private var showLoadoutManager = false
-    @State private var showBrief = false
-    @State private var showDiscover = false
     @State private var showChangelog = false
     @State private var showQuickOpen = false
-    @State private var showBranchReview = false
-    @State private var showGitRollup = false
     @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
     @State private var replayRunID: String?
     @State private var replayCompareRunID: String?
@@ -539,6 +535,7 @@ struct CommandemWindowView: View {
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
     @State private var workPane: WorkPane?
     @State private var workPaneHost = WorkPaneHost()
+    @State private var matrixPaneActions = MatrixPaneActions()
     @State private var showReceipts = false
     @State private var receiptsInitialFilter = ""
     /// True when Run Reports was opened for ONE run (a finished-run notification),
@@ -563,8 +560,6 @@ struct CommandemWindowView: View {
     @State private var handoffFrom = ""
     @State private var handoffTo = ""
     @State private var handoffTask = ""
-    @State private var showInsights = false
-    @State private var showAllGraph = false
     // Tag editor: the project whose tags are being edited (nil = closed)
     // and the in-progress comma-separated text.
     @State private var tagEditProject: String?
@@ -1121,10 +1116,10 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Announce to active chats") {
                 openHome(inlet: "announce")
             },
-            PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
+            PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) },
             PaletteCommand(title: "Agent runs (\(ProductWorkspace.monitor.title))") { openMonitor(.runs) },
-            PaletteCommand(title: "Git across projects") { showGitRollup = true },
-            PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
+            PaletteCommand(title: "Git across projects") { openWorkPane(.gitRollup) },
+            PaletteCommand(title: "Standing directives (brief)") { openWorkPane(.brief) },
             PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
             PaletteCommand(title: ProductWorkspace.monitor.title) { openMonitor(nil) },
             PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) },
@@ -1133,7 +1128,7 @@ struct CommandemWindowView: View {
                 FleetWindow.show(model: model)
             },
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
-                showAllGraph = true
+                openWorkPane(.matrix)
             },
             PaletteCommand(title: "Provider usage") { openMonitor(.providers) },
             PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
@@ -1144,7 +1139,7 @@ struct CommandemWindowView: View {
                 showSettingsPane()
             },
             PaletteCommand(title: "All Settings") { showSettingsPane() },
-            PaletteCommand(title: "Activity chart") { showInsights = true },
+            PaletteCommand(title: "Activity chart") { openWorkPane(.insights) },
             PaletteCommand(title: "Activity log") { openWorkPane(.activity) },
             PaletteCommand(title: "Tool approvals") { openNeedsYou(.approvals) },
             PaletteCommand(title: "Review inbox") { openNeedsYou(.inbox) },
@@ -2673,6 +2668,11 @@ struct CommandemWindowView: View {
         // focus must rebuild the pane's content; the dialog then expands the row
         // in place (it is not re-keyed or remounted).
         case .reviews: return "\(pane.rawValue)|\(initialReviewID ?? "")"
+        // Discover and the Matrix are built with `model.commandemPath`, window
+        // state that resolves after launch: key on it so the pane rebuilds then.
+        case .discover, .matrix: return "\(pane.rawValue)|\(model.commandemPath ?? "")"
+        // These take the stable model and read the path at call time.
+        case .branchReview, .gitRollup, .brief, .insights: return pane.rawValue
         default: return pane.rawValue
         }
     }
@@ -2720,6 +2720,29 @@ struct CommandemWindowView: View {
             // observes initialReviewID); it is NOT re-keyed, which would remount
             // it and restart the `gh` fan-out.
             return AnyView(ReviewsDialog(model: model, initialReviewID: initialReviewID, paneHost: workPaneHost))
+        case .discover:
+            return AnyView(DiscoverView(commandemPath: model.commandemPath, model: model, paneHost: workPaneHost))
+        case .branchReview: return AnyView(BranchReviewView(model: model, paneHost: workPaneHost))
+        case .gitRollup: return AnyView(GitRollupView(model: model, paneHost: workPaneHost))
+        case .brief: return AnyView(BriefEditorView(model: model, paneHost: workPaneHost))
+        case .insights: return AnyView(InsightsView(model: model, paneHost: workPaneHost))
+        case .matrix:
+            // The view stores the stable `matrixPaneActions` reference, never fresh
+            // closures (a new closure per window-body evaluation defeats the
+            // skip and rebuilt the Canvas about once a second).
+            matrixPaneActions.selectProject = { proj in
+                selectProjectFromUser(proj)
+                closeWorkPane()
+            }
+            matrixPaneActions.openSession = { node in
+                guard let target = node.resumeTarget else { return }
+                selectProjectFromUser(target.project)
+                ChatRegistry.shared.viewState(for: target.project)
+                    .selectSession(target.session, agent: target.provider, account: target.account)
+                closeWorkPane()
+            }
+            return AnyView(AllSessionsGraphView(commandemPath: model.commandemPath,
+                                                actions: matrixPaneActions, paneHost: workPaneHost))
         }
     }
 
@@ -2999,7 +3022,7 @@ struct CommandemWindowView: View {
                     }
                 }
                 .disabled(!dualPaneDefault)
-                Button { showAllGraph = true } label: {
+                Button { openWorkPane(.matrix) } label: {
                     Label(ProductWorkspace.matrix.title + "…", systemImage: ProductWorkspace.matrix.systemImage)
                 }
                 Divider()
@@ -3160,7 +3183,7 @@ struct CommandemWindowView: View {
                 // so their rows are gone from here (still on the bar and palette).
                 Button { openWeek() } label: { Text("Week (weekly review)") }
                 Button { selectProjectFromUser(nil) } label: { Label("All projects", systemImage: "rectangle.grid.2x2") }
-                Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
+                Button { openWorkPane(.insights) } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
                 Button {
                     if let sel = selection { chatRegistry.viewState(for: sel).tab = .stats }
                 } label: { Label("Stats (current project)", systemImage: "chart.pie") }
@@ -3170,13 +3193,13 @@ struct CommandemWindowView: View {
                 Button { openWorkPane(.agents) } label: { Label("Agents", systemImage: "brain") }
                 Button { openWorkPane(.runner) } label: { Label("Runner", systemImage: "play.circle") }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
-                Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
-                Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
+                Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
+                Button { openWorkPane(.branchReview) } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { openMonitor(.runs) } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
                     .accessibilityIdentifier("commandcenter.toolbar.receipts")
-                Button { showGitRollup = true } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
-                Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
+                Button { openWorkPane(.gitRollup) } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
+                Button { openWorkPane(.brief) } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
                 Button { openMonitor(.projects) } label: { Label("Health", systemImage: "stethoscope") }
                 Button { openMonitor(nil) } label: {
@@ -3185,7 +3208,7 @@ struct CommandemWindowView: View {
                 Button { openWorkPane(.automations) } label: {
                     Text(ProductWorkspace.automations.title)
                 }
-                Button { showAllGraph = true } label: {
+                Button { openWorkPane(.matrix) } label: {
                     Text(ProductWorkspace.matrix.title)
                 }
                 // "Tool approvals" (checkmark.shield) was a duplicate of
@@ -3679,30 +3702,6 @@ struct CommandemWindowView: View {
                 WorkModesManagerView(projects: model.projects.map(\.name),
                                      commandemPath: model.commandemPath)
             }
-            .sheet(isPresented: $showAllGraph) {
-                AllSessionsGraphView(commandemPath: model.commandemPath, onSelectProject: { proj in
-                    selectProjectFromUser(proj)
-                    showAllGraph = false
-                }, onOpenSession: { node in
-                    guard let target = node.resumeTarget else { return }
-                    selectProjectFromUser(target.project)
-                    ChatRegistry.shared.viewState(for: target.project)
-                        .selectSession(target.session, agent: target.provider, account: target.account)
-                    showAllGraph = false
-                })
-            }
-            .sheet(isPresented: $showBrief) {
-                BriefEditorView(model: model)
-            }
-            .sheet(isPresented: $showDiscover) {
-                DiscoverView(commandemPath: model.commandemPath, model: model)
-            }
-            .sheet(isPresented: $showBranchReview) {
-                BranchReviewView(model: model)
-            }
-            .sheet(isPresented: $showGitRollup) {
-                GitRollupView(model: model)
-            }
             .sheet(isPresented: $showRoadmapBoard) {
                 RoadmapBoardView(model: model)
             }
@@ -3743,9 +3742,6 @@ struct CommandemWindowView: View {
                                               from: handoffFrom, to: handoffTo, task: t)
                     model.flash("Handed off to \(handoffTo) (staged)")
                 }
-            }
-            .sheet(isPresented: $showInsights) {
-                InsightsView(model: model)
             }
             .alert("Save current view", isPresented: $workspaceNamePrompt) {
                 TextField("Name", text: $workspaceName)
@@ -4293,7 +4289,6 @@ struct CommandemWindowView: View {
                 GuidedAppTestDriverSlice.observeGuidedNewCommand(model: model, generation: guidedAppTestDriverGeneration,
                                                                  presented: showGuidedNew, before: false)
 #endif
-            case "allGraph": showAllGraph = true
             case "usage": openMonitor(.providers)
             case "monitorLiveClose" where LiveSnapshot.enabled: closeWorkPane()
             case "health", "monitor:projects": openMonitor(.projects)
@@ -4332,8 +4327,6 @@ struct CommandemWindowView: View {
             // three separate surfaces (owner decision 2026-10-28, Option C).
             case "approvals": openNeedsYou(.approvals)
             case "inbox": openNeedsYou(.inbox)
-            case "reviewMerge": showBranchReview = true
-            case "gitRollup": showGitRollup = true
             case "runMonitor": openMonitor(.runs)
             case "receipts":
                 // A finished-run notification names its run (NotificationRouteApplier);
@@ -4345,10 +4338,7 @@ struct CommandemWindowView: View {
                     openReceipts()
                 }
             case "commandCenter": openHome(inlet: "goal")
-            case "brief": showBrief = true
-            case "discover": showDiscover = true
             case "changelog": showChangelog = true
-            case "insights": showInsights = true
             case "roadmapBoard": showRoadmapBoard = true
             case "manageGroups": showManageGroups = true
             case "shortcuts": showShortcuts = true

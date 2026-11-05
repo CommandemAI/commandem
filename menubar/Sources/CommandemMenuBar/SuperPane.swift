@@ -66,6 +66,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case _placeholderNeverPresented
     case monitor, usage, activity
     case agents, reviews, automations, experiments, runner
+    case discover, branchReview, gitRollup, brief, insights, matrix
 
     var id: String { rawValue }
 
@@ -80,6 +81,12 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .automations: return ProductWorkspace.automations.title
         case .experiments: return ProductWorkspace.experiments.title
         case .runner: return "Runner control"
+        case .discover: return "Discover"
+        case .branchReview: return "Review & Merge"
+        case .gitRollup: return "Git Across Projects"
+        case .brief: return "Standing Directives"
+        case .insights: return "Activity"
+        case .matrix: return ProductWorkspace.matrix.title
         }
     }
 
@@ -94,6 +101,12 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .automations: return ProductWorkspace.automations.systemImage
         case .experiments: return ProductWorkspace.experiments.systemImage
         case .runner: return "play.circle"
+        case .discover: return "square.grid.2x2"
+        case .branchReview: return "arrow.triangle.merge"
+        case .gitRollup: return "point.3.connected.trianglepath.dotted"
+        case .brief: return "doc.text.magnifyingglass"
+        case .insights: return "chart.bar.xaxis"
+        case .matrix: return ProductWorkspace.matrix.systemImage
         }
     }
 
@@ -109,6 +122,12 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .automations: return "automations"
         case .experiments: return "experiments"
         case .runner: return "runner"
+        case .discover: return "discover"
+        case .branchReview: return "reviewMerge"
+        case .gitRollup: return "gitRollup"
+        case .brief: return "brief"
+        case .insights: return "insights"
+        case .matrix: return "allGraph"
         }
     }
 
@@ -196,9 +215,14 @@ final class WorkPaneHost {
         if hasUnsavedWork() { confirmingDiscard = true } else { close() }
     }
 
+    /// Called when the owner confirms "Discard" (before closing), so a pane can
+    /// drop any copy it keeps for forced dismissals (Brief's draft stash).
+    @ObservationIgnored var onDiscard: (() -> Void)?
+
     /// The dialog's "Discard": close regardless.
     func confirmDiscard() {
         confirmingDiscard = false
+        onDiscard?()
         close()
     }
 
@@ -209,6 +233,7 @@ final class WorkPaneHost {
         hasUnsavedWork = { false }
         unsavedWorkSummary = "This pane has unsaved work."
         escapeConsumer = nil
+        onDiscard = nil
         confirmingDiscard = false
     }
 

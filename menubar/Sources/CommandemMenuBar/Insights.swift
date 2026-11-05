@@ -31,6 +31,12 @@ enum CommandemInsights {
 // commits or hours per project over a window, top 15 by the metric.
 struct InsightsView: View {
     let model: CommandemModel
+    /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
+    /// closure: see WorkPaneHost). The chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    /// Snapshot fixtures: render these rows and never shell the CLI.
+    var previewRows: [ProjectActivity]? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
 
     @State private var period = "7d"
@@ -50,9 +56,10 @@ struct InsightsView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("InsightsView")
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Label("Activity", systemImage: "chart.bar.xaxis").font(.headline)
+                if !inPane { Label("Activity", systemImage: "chart.bar.xaxis").font(.headline) }
                 Spacer()
                 Picker("", selection: $metric) {
                     Text("Commits").tag("commits")
@@ -65,7 +72,7 @@ struct InsightsView: View {
                     Text("90d").tag("90d")
                 }
                 .pickerStyle(.segmented).frame(width: 150).labelsHidden()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                if !inPane { Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
             }
             .padding()
             Divider()
@@ -89,13 +96,15 @@ struct InsightsView: View {
                 ActivityChart(rows: top, metric: metric).padding()
             }
         }
-        .frame(width: 580, height: 480)
+        .frame(minWidth: inPane ? nil : 580, maxWidth: inPane ? .infinity : 580,
+               minHeight: inPane ? nil : 480, maxHeight: inPane ? .infinity : 480)
         // metric change just re-sorts existing rows; only a period change
         // refetches.
         .task(id: period) { await reload() }
     }
 
     private func reload() async {
+        if let previewRows { rows = previewRows; loading = false; return }
         loading = true
         let fetched = await CommandemInsights.fetch(commandemPath: model.commandemPath, period: period)
         loadFailed = fetched == nil

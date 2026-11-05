@@ -299,4 +299,59 @@ final class WorkPaneRoutingTests: XCTestCase {
         let a = try source("AutomationsView.swift")
         XCTAssertTrue(a.contains(".paneHorizontallyScrollable(minWidth: 520, enabled: inPane, showsIndicators: false)"))
     }
+
+    // MARK: group C (Discover, Branch review, Git rollup, Brief, Insights, Matrix)
+
+    private static let groupC: [(WorkPane, String, [String])] = [
+        (.discover, "discover", ["showDiscover"]),
+        (.branchReview, "reviewMerge", ["showBranchReview"]),
+        (.gitRollup, "gitRollup", ["showGitRollup"]),
+        (.brief, "brief", ["showBrief"]),
+        (.insights, "insights", ["showInsights"]),
+        (.matrix, "allGraph", ["showAllGraph"]),
+    ]
+
+    func testGroupCKeepsSavedShortcutCommands() {
+        for (pane, command, _) in Self.groupC { XCTAssertEqual(pane.command, command, "\(pane)") }
+    }
+
+    func testGroupCSheetsAreGoneAndEveryEntryPointOpensThePane() throws {
+        let w = try source("CommandemWindow.swift")
+        for (pane, command, flags) in Self.groupC {
+            for flag in flags {
+                XCTAssertFalse(w.contains(flag), "\(flag) sheet state/binding must be removed")
+            }
+            // The pendingWindowCommand route is automatic through WorkPane.forCommand,
+            // so an explicit per-command case would be a stale second route.
+            XCTAssertFalse(w.contains("case \"\(command)\":"), "\(command) must route via forCommand only")
+            XCTAssertEqual(WorkPane.forCommand(command), pane, "\(command) routes to \(pane)")
+            XCTAssertTrue(w.contains("case .\(pane):"), "\(pane) arm in workPaneBody")
+        }
+        for view in ["DiscoverView(commandemPath: model.commandemPath, model: model)\n",
+                     "BranchReviewView(model: model)\n", "GitRollupView(model: model)\n",
+                     "BriefEditorView(model: model)\n", "InsightsView(model: model)\n"] {
+            XCTAssertFalse(w.contains(view), "no sheet-hosted \(view)")
+        }
+        // Each arm hands the view the STABLE host reference, never a closure.
+        // At least group C's six; other groups' arms share the same reference.
+        XCTAssertGreaterThanOrEqual(w.components(separatedBy: "paneHost: workPaneHost").count - 1, 6)
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) }"#))
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Git across projects") { openWorkPane(.gitRollup) }"#))
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Standing directives (brief)") { openWorkPane(.brief) }"#))
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Activity chart") { openWorkPane(.insights) }"#))
+    }
+
+    /// In pane mode each view hides its own Done/title and drops the fixed sheet frame.
+    func testGroupCViewsDeferToTheChromeInPaneMode() throws {
+        for file in ["DiscoverView.swift", "BranchReviewDialog.swift", "GitRollupDialog.swift",
+                     "BriefDialog.swift", "Insights.swift", "AllSessionsGraphView.swift"] {
+            let v = try source(file)
+            XCTAssertTrue(v.contains("var paneHost: WorkPaneHost? = nil"), file)
+            XCTAssertTrue(v.contains("private var inPane: Bool { paneHost != nil }"), file)
+            XCTAssertFalse(v.contains("onClose"), "\(file) must not take a closure (see WorkPaneHost)")
+            XCTAssertTrue(v.contains("!inPane"), "\(file) hides own chrome")
+            XCTAssertTrue(v.contains("maxHeight: inPane ? .infinity") || v.contains("maxHeight: .infinity)"), file)
+        }
+        XCTAssertFalse(try source("Insights.swift").contains(".frame(width: 580, height: 480)"))
+    }
 }

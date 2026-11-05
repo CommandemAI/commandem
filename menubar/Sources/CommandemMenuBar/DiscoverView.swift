@@ -12,6 +12,10 @@ import SwiftUI
 struct DiscoverView: View {
     let commandemPath: String?
     let model: CommandemModel
+    /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
+    /// closure: see WorkPaneHost). The chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
     @AppStorage("commandem.recipeRegistry") private var registry = ""
 
@@ -134,16 +138,19 @@ struct DiscoverView: View {
     private struct SkillSearchResult: Decodable { let skills: [DiscoverSkill]; let count: Int }
 
     var body: some View {
+        let _ = RenderWatch.tick("DiscoverView")
         VStack(spacing: 0) {
             HStack {
-                Label("Discover", systemImage: "square.grid.2x2")
-                    .font(.title2).bold()
+                if !inPane {
+                    Label("Discover", systemImage: "square.grid.2x2")
+                        .font(.title2).bold()
+                }
                 Picker("", selection: $kind) {
                     ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 360)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                if !inPane { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
             }
             .padding()
             Divider()
@@ -157,8 +164,21 @@ struct DiscoverView: View {
                 content
             }
         }
-        .frame(minWidth: 560, idealWidth: 660, minHeight: 460, idealHeight: 580)
+        .frame(minWidth: inPane ? nil : 560, idealWidth: inPane ? nil : 660,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 460, idealHeight: inPane ? nil : 580,
+               maxHeight: inPane ? .infinity : nil)
         .task { await loadForCurrentKind() }
+        .onAppear {
+            // Esc order is the helper's (WorkPaneHost.escape): the first Esc clears
+            // a non-empty filter, later ones resign focus, then close.
+            paneHost?.escapeConsumer = {
+                if query.isEmpty { return false }
+                query = ""
+                return true
+            }
+        }
+        .onDisappear { paneHost?.reset() }
         .onChange(of: kind) { _ in Task { await loadForCurrentKind() } }
         .confirmationDialog(
             confirmInstall.map { "Install \($0.slug)?" } ?? "",
