@@ -499,3 +499,12 @@ server") now exists in `--help`; Commandem does not use it and it is untested
 here, and the 1.4.7 note that no ACP flag was advertised is out of date. Plan is
 inert in headless mode (above). Print mode cannot answer approval prompts, so
 unattended runs cannot execute `run_command` under acceptEdits.
+
+### Inside-workspace automatic edits (independent review follow-up)
+
+The workspace metadata comparison does not confine a file tool target. Watched
+Accept edits now uses the shared policy path resolver on the actual target:
+symlinks and traversal are resolved through the nearest existing parent. Only
+a resolved inside-workspace edit auto-allows; missing, outside or unresolvable
+targets require a one-call decision and cannot reuse or save a grant. Local
+socket tests, not a new live vendor turn, verify these cases.

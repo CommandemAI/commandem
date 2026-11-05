@@ -215,8 +215,11 @@ miss.
   unwatched Full access still uses native permission bypass. Full access
   auto-allows non-floor calls, including git push and unrecognised tools;
   string-based command checks are not an OS or network sandbox. The matched
-  hard-floor check runs before shared-grant lookup. Accept edits asks about
-  uncertain mapped file targets, with no reusable gate grant. `MultiEdit` and
+  hard-floor check runs before shared-grant lookup. Accept edits auto-allows only mapped edit targets resolved inside the
+  workspace, including a new file under its nearest existing parent. Missing,
+  unresolvable and outside targets (including symlink escapes) ask once and
+  cannot reuse or save a grant. This checks the actual target, not merely
+  the reported workspace path. `MultiEdit` and
   `NotebookEdit` still lack shared file-action grant derivation. Home also keeps a
   tool-name fallback for an empty reusable pattern and can offer Always/write
   policy independently; the Go gate's one-time decision does not establish
@@ -225,8 +228,9 @@ miss.
   names are still mapped but do not exist in 1.5.1 and were never live-verified.
   A project registered through a symlinked path (for example `/tmp/...` on
   macOS) was previously refused as a "workspace mismatch" because agy reports
-  the real path; both sides are now symlink-resolved, and a symlink pointing
-  out of the workspace still fails. Plan mode has no effect in headless agy:
+  the real path; both workspace paths are now symlink-resolved. Workspace metadata
+  validation alone does not check tool targets; the separate Accept edits
+  target check above refuses automatic approval of escaping paths. Plan mode has no effect in headless agy:
   `--mode plan` is ignored while Commandem passes `--disable-slash-commands`
   (kept so a prompt starting with `/` cannot expand a slash command or skill);
   writes in Plan are blocked by the sandbox and headless auto-deny, not by Plan.

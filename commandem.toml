@@ -26174,4 +26174,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-51492c16"
     title = "Reference pages: 320 px viewport overflows on two reference pages; find the pages and fix the layout"
+
+[[mission]]
+  id = "m-6c3dd99c"
+  title = "Close independently reproduced Antigravity approval boundary gaps"
+  status = "now"
+  note = "Owner-authorized follow-up to agyfix-codex-review.md: socket probes convicted outside-target auto-approval, hard-floor spelling bypasses and raw diagnostic forwarding. Protect hook controls, narrow disclosures, and retain unverified native hook-failure/reload limits. Private commits only; no live provider turns."
+  issue = 0
 # <<< commandem roadmap <<<
