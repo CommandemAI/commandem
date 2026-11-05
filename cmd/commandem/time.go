@@ -76,6 +76,12 @@ func totalDuration(sessions []workSession) time.Duration {
 // time.Time that is "now minus the period." Supports Go duration
 // syntax (72h, 168h) plus the shorthand Nd for days.
 func parsePeriod(s string) (time.Time, error) {
+	// "today" is the calendar day so far (since local midnight), not the last
+	// 24 hours: the Usage pane's Today picker must not show yesterday's evening.
+	if s == "today" {
+		now := time.Now()
+		return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()), nil
+	}
 	// Try Nd shorthand first.
 	if strings.HasSuffix(s, "d") {
 		n := strings.TrimSuffix(s, "d")
