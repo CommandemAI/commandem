@@ -130,13 +130,17 @@ func summarizeCached(path string, mod time.Time, size int64) Session {
 
 // loadRecordsDisk / saveRecordsDisk are the disk layer under fileRecords'
 // in-memory cache.
+// rec3 invalidates rec2's maximum-of-combined-input accounting. Old records
+// cannot reconstruct bucket maxima, so they remain untouched and are re-read.
+const recordsDiskKind = "rec3"
+
 func loadRecordsDisk(path string, mod time.Time, size int64) ([]sessionMsg, bool) {
 	dir := transcriptCacheDir()
 	if dir == "" {
 		return nil, false
 	}
 	var c cachedRecords
-	if !loadSidecar(sidecarPath(dir, path, "rec2"), &c) ||
+	if !loadSidecar(sidecarPath(dir, path, recordsDiskKind), &c) ||
 		c.ModNano != mod.UnixNano() || c.Size != size {
 		return nil, false
 	}
@@ -156,6 +160,6 @@ func saveRecordsDisk(path string, mod time.Time, size int64, msgs []sessionMsg) 
 	for i, m := range msgs {
 		out[i] = CachedMsg{TS: m.ts, Assistant: m.assistant, In: m.in, Out: m.out}
 	}
-	saveSidecar(sidecarPath(dir, path, "rec2"),
+	saveSidecar(sidecarPath(dir, path, recordsDiskKind),
 		cachedRecords{ModNano: mod.UnixNano(), Size: size, Msgs: out})
 }

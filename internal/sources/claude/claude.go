@@ -1208,6 +1208,9 @@ type sessionMsg struct {
 	ts        time.Time
 	assistant bool
 	in, out   int64
+	// Parse-only buckets: a streamed message merges each bucket before summing.
+	// Disk records need only the resulting aggregate, never another merge.
+	fresh, cacheCreate, cacheRead int64
 }
 
 type recordEntry struct {
@@ -1286,14 +1289,17 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 				} `json:"usage"`
 			}
 			if json.Unmarshal(tl.Message, &m) == nil {
-				rec.in = m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
+				rec.fresh, rec.cacheCreate, rec.cacheRead = m.Usage.Input, m.Usage.CacheCreate, m.Usage.CacheRead
+				rec.in = rec.fresh + rec.cacheCreate + rec.cacheRead
 				rec.out = m.Usage.Output
 				if m.ID != "" {
 					key := m.ID + "\x00" + tl.RequestID
 					if i, seen := byMsg[key]; seen {
-						if rec.in > msgs[i].in {
-							msgs[i].in = rec.in
-						}
+						prior := &msgs[i]
+						prior.fresh = max(prior.fresh, rec.fresh)
+						prior.cacheCreate = max(prior.cacheCreate, rec.cacheCreate)
+						prior.cacheRead = max(prior.cacheRead, rec.cacheRead)
+						prior.in = prior.fresh + prior.cacheCreate + prior.cacheRead
 						if rec.out > msgs[i].out {
 							msgs[i].out = rec.out
 						}
