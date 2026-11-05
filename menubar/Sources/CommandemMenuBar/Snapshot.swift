@@ -1657,7 +1657,61 @@ enum Snapshot {
         }
     }
 
+    /// Overview prototype renders (design only, not the live tab). Needs
+    /// COMMANDEM_OVERVIEWVIZ_DATA; returns false (and renders nothing) without it.
+    @discardableResult
+    static func renderProjectOverviewViz(into dir: String) -> Bool {
+        guard let data = ProjectOverviewSnapshotData.dataDir else { return false }
+        let now = Date()
+        let projects = ["Commandem", "a tester-3D-Portfolio", "beacon"]
+        struct Case { let name: String; let inputs: ProjectOverviewInputs; let widths: [CGFloat]; let hover: Bool }
+        var cases: [Case] = []
+        for p in projects {
+            cases.append(Case(name: p, inputs: ProjectOverviewSnapshotData.load(project: p, dir: data, now: now),
+                              widths: [1200, 620], hover: false))
+        }
+        let commandem = cases[0].inputs
+        cases.append(Case(name: "Commandem-hover", inputs: commandem, widths: [1200, 620], hover: true))
+        cases.append(Case(name: "Commandem-synthetic-failed-sources",
+                          inputs: ProjectOverviewSnapshotData.failedSources(from: commandem), widths: [1200, 620], hover: false))
+        cases.append(Case(name: "Commandem-synthetic-busy-failing",
+                          inputs: ProjectOverviewSnapshotData.busyFailing(from: commandem), widths: [1200, 620], hover: false))
+        cases.append(Case(name: "synthetic-empty-project",
+                          inputs: ProjectOverviewSnapshotData.emptyProject(now: now), widths: [1200, 620], hover: false))
+        for c in cases {
+            let model = ProjectOverviewModel.make(c.inputs, now: now)
+            let hoverDay: Date? = {
+                guard c.hover, case .ok(let commits) = model.commits, case .ok(let runs) = model.runs else { return nil }
+                let both = commits.filter { b in b.count > 0 && (runs.bins.first { $0.day == b.day }?.total ?? 0) > 0 }
+                return (both.max { $0.count < $1.count } ?? commits.max { $0.count < $1.count })?.day
+            }()
+            for width in c.widths {
+                for dark in [true, false] {
+                    let name = "overviewviz-\(c.name)-\(Int(width))-\(dark ? "dark" : "light")"
+                    FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
+                    withAppearancePref(dark: dark) {
+                        func page() -> AnyView {
+                            AnyView(ProjectOverviewContent(model: model, width: width, previewHoverDay: hoverDay)
+                                .padding(Space.lg)
+                                .frame(width: width, alignment: .topLeading)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .preferredColorScheme(dark ? .dark : .light))
+                        }
+                        let probe = NSHostingView(rootView: page())
+                        probe.frame = CGRect(x: 0, y: 0, width: width, height: 10)
+                        let fit = ceil(probe.fittingSize.height) + 24
+                        shot(name, into: dir, size: CGSize(width: width, height: max(300, fit))) { page() }
+                    }
+                }
+            }
+        }
+        return true
+    }
+
     static func renderAll(into dir: String) {
+        // Overview design render: dev-only, selected by an env path to captured
+        // JSON kept outside the repo. When set, render only these and return.
+        if renderProjectOverviewViz(into: dir) { return }
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
 #endif
