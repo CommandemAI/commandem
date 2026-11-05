@@ -957,7 +957,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		return sessionID, fmt.Errorf("%s: process exited without a turn result", agent.Name())
 	}
 	if agent.Name() == "antigravity" && strings.TrimSpace(stderr.String()) != "" {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Antigravity diagnostic (tools requiring approval may be denied even when the turn succeeds): " + oneLineTrunc(stderr.String(), 2000)})
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: antigravityRedactedNotice("Antigravity diagnostic (tools requiring approval may be denied even when the turn succeeds): " + stderr.String())})
 	}
 	emit(*terminal)
 	return sessionID, nil
