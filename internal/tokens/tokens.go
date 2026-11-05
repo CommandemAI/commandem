@@ -378,6 +378,7 @@ func scanProject(p Project, since time.Time) projectScan {
 type transcriptLine struct {
 	Type    string `json:"type"`
 	Message struct {
+		ID    string `json:"id"`
 		Model string `json:"model"`
 		Usage struct {
 			Input       int64 `json:"input_tokens"`
@@ -386,10 +387,17 @@ type transcriptLine struct {
 			CacheRead   int64 `json:"cache_read_input_tokens"`
 		} `json:"usage"`
 	} `json:"message"`
+	RequestID string `json:"requestId"`
 	Timestamp string `json:"timestamp"`
 }
 
 // scanSession parses one transcript file into its billable assistant turns.
+//
+// Claude writes one assistant message as several JSONL lines (one per content
+// block) that share message.id + requestId and repeat the same usage object;
+// only output_tokens grows. Lines are therefore merged per message at the
+// field-wise maximum (the same rule BuildArchive uses), so a message counts
+// once. A line with no message id has no identity and is counted as it stands.
 func scanSession(path string, since time.Time) ([]turnRec, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -398,6 +406,7 @@ func scanSession(path string, since time.Time) ([]turnRec, error) {
 	defer f.Close()
 
 	var turns []turnRec
+	byKey := map[uint64]int{} // message identity -> index in turns; -1 = merged into an out-of-window message
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for sc.Scan() {
@@ -414,12 +423,28 @@ func scanSession(path string, since time.Time) ([]turnRec, error) {
 		if u.Total() == 0 {
 			continue
 		}
+		var key uint64
+		if ln.Message.ID != "" {
+			key = hashKey(ln.Message.ID, ln.RequestID)
+			if i, seen := byKey[key]; seen {
+				if i >= 0 {
+					turns[i].usage = maxUsage(turns[i].usage, u)
+				}
+				continue
+			}
+		}
 		var ts time.Time
 		if ln.Timestamp != "" {
 			ts, _ = time.Parse(time.RFC3339Nano, ln.Timestamp)
 		}
 		if !since.IsZero() && !ts.IsZero() && ts.Before(since) {
+			if key != 0 {
+				byKey[key] = -1
+			}
 			continue
+		}
+		if key != 0 {
+			byKey[key] = len(turns)
 		}
 		turns = append(turns, turnRec{model: ln.Message.Model, usage: u, ts: ts})
 	}

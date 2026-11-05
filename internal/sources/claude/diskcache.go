@@ -136,7 +136,7 @@ func loadRecordsDisk(path string, mod time.Time, size int64) ([]sessionMsg, bool
 		return nil, false
 	}
 	var c cachedRecords
-	if !loadSidecar(sidecarPath(dir, path, "rec"), &c) ||
+	if !loadSidecar(sidecarPath(dir, path, "rec2"), &c) ||
 		c.ModNano != mod.UnixNano() || c.Size != size {
 		return nil, false
 	}
@@ -156,6 +156,6 @@ func saveRecordsDisk(path string, mod time.Time, size int64, msgs []sessionMsg) 
 	for i, m := range msgs {
 		out[i] = CachedMsg{TS: m.ts, Assistant: m.assistant, In: m.in, Out: m.out}
 	}
-	saveSidecar(sidecarPath(dir, path, "rec"),
+	saveSidecar(sidecarPath(dir, path, "rec2"),
 		cachedRecords{ModNano: mod.UnixNano(), Size: size, Msgs: out})
 }
