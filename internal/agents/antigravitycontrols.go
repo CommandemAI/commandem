@@ -93,16 +93,21 @@ func antigravityProtectedControlCall(root string, p hookPayload, shell antigravi
 			case "tee", "sed", "cp", "mv", "rm", "rmdir", "ln", "install", "touch", "truncate", "mkdir", "chmod", "chown", "git", "dd", "curl", "wget":
 				writes = true
 			}
-			for _, word := range words {
-				if word == ">" || word == ">>" {
-					writes = true
+			if antigravityGitStatus(words) {
+				writes = false
+			}
+			for i := 1; i < len(words); i++ {
+				word := words[i]
+				if antigravityRedirect(word) {
+					if i+1 < len(words) {
+						if antigravityOutputRedirect(word) && antigravityProtectedControlPath(root, words[i+1]) {
+							return true
+						}
+						i++
+					}
+					continue
 				}
-			}
-			if !writes {
-				continue
-			}
-			for _, word := range words[1:] {
-				if word == ">" || word == ">>" || word == "<" {
+				if !writes {
 					continue
 				}
 				if _, value, ok := strings.Cut(word, "="); ok {
