@@ -105,7 +105,8 @@ guessed.
 
 ## App surface (first slice)
 
-Route: `commandem://replay/<run_id>`; opened from the Runs pane row, the
+Route: `commandem://replay/<run_id>`; opens as a main-window WORK PANE (since
+2026-11-04, see the implementation record), not a sheet; opened from the Runs pane row, the
 Monitor inspector's run reference, the Week completion row, and the
 receipt card. `ProductWorkspace.replay` already names it.
 
@@ -188,3 +189,38 @@ alignment described above. Paired, resolvable experiment cells emit a single
 `compare_replay` link per pair. The full fixture contract is rendered at
 1040x680 in `44c-replay`; the Experiments linkage remains visible in
 `44e-experiments-suite`.
+
+### Work-pane presentation (2026-11-04, Mission m-3e8cf49c)
+
+Trigger: owner decision that working views stop being sheets and become
+Home-style panes in the main window. Replay, Context and Run Reports
+(`ReceiptsView`) are now `WorkPane` cases (`replay`, `context`, `receipts`);
+the window's sheets and their state are gone and every entry (palette, toolbar,
+`commandem://` links, Week, Roadmap, finished-run alerts, Monitor hand-offs)
+reaches them through `openWorkPane`. The Debrief page is deliberately still a
+sheet, nested on the Run Reports pane.
+
+- **Inputs.** A pane's inputs ride the model's one-shot pending fields and are
+  consumed read-first (`WorkPane.resolveRunInput`): a named run wins, a bare
+  `replay`/`context` command keeps an already-open pane's run, and a command
+  with no run opens nothing and says "Name a run to replay." (it used to assign
+  nil and render a blank pane).
+- **Honest reads.** Each load has a 30 s timeout and a generation gate
+  (`LoadGate`), and a failed read shows its reason with "Try again" instead of
+  reading as empty. Run Reports clears its rows on a period change
+  (`ReceiptsPaneData.periodChanged`), so a failed read under a new period cannot
+  show the previous period's rows.
+- **Debrief.** The sheet presents when the pane is mounted and no other sheet is
+  up (`DebriefOpenPlan`, no fixed delay; a sheet that stays up is announced,
+  and the attempt gives up with a message after 120 s). While a Debrief is
+  pending or presented the pane reports itself as holding unsaved work through
+  the helper's own guard, so a selection change (a scene-restored one at launch)
+  asks before closing the pane instead of silently losing the Debrief.
+- **"All".** With no `--period`, `queue --receipts` returns its 20 most recent
+  receipts for the list while the group totals cover every receipt, so the
+  picker item is "Recent 20" and the summary card reads "All-time" with a note.
+- **Render doctrine.** The Run Reports list is still an eager `VStack` of
+  Equatable composed rows with per-row Debrief/Replay links; it has NOT been
+  converted to a document. `ReceiptsDocProbeTests` measures 100 and 300 fixture
+  rows against a one-`Text` approximation (numbers in the Mission record). Replay
+  and Context keep their one-document scrolled regions.

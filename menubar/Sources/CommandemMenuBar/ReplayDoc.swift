@@ -218,7 +218,7 @@ struct ReplayView: View {
     var paneHost: WorkPaneHost? = nil
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
-    @State private var gate = PaneLoadGate()
+    @State private var gate = LoadGate()
     /// Why the last read failed, or nil: a failed read says so, never reads as empty.
     @State private var loadError: String?
     @State private var snapshot: ReplayDoc.Snapshot?

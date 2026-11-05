@@ -414,3 +414,38 @@ struct PaneAwareRefreshShortcut: ViewModifier {
         if inPane { content } else { content.keyboardShortcut("r", modifiers: .command) }
     }
 }
+
+/// Generation guard for a pane's async loads. A pane can be opened, closed and
+/// reopened faster than `commandem` returns, and `CommandemExec` does not kill
+/// a child when its awaiting Task is cancelled, so an OLDER load can finish
+/// AFTER a newer one. `begin()` hands out a ticket; only the newest ticket
+/// `isCurrent`. `invalidate()` (pane disappeared) makes every ticket stale.
+/// (Identical to lane C's PaneSupport.swift LoadGate: delete that copy on merge.)
+@MainActor
+final class LoadGate {
+    private var generation = 0
+    var current: Int { generation }
+    func begin() -> Int { generation += 1; return generation }
+    func isCurrent(_ ticket: Int) -> Bool { ticket == generation }
+    func invalidate() { generation += 1 }
+}
+
+extension WorkPane {
+    /// The run a Replay/Context command opens. A pending id wins; with none, an
+    /// already-open pane keeps its own (a bare command must not blank it), and a
+    /// closed pane has nothing to open. Never returns an empty id.
+    static func resolveRunInput(pending: String?, current: String?, alreadyOpen: Bool) -> String? {
+        if let pending, !pending.isEmpty { return pending }
+        if alreadyOpen, let current, !current.isEmpty { return current }
+        return nil
+    }
+
+    /// What the owner is told when a command names no run.
+    var missingInputMessage: String {
+        switch self {
+        case .replay: return "Name a run to replay."
+        case .context: return "Name a run to inspect its context."
+        default: return ""
+        }
+    }
+}

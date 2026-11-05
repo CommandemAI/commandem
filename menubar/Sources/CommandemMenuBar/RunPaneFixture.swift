@@ -3,18 +3,18 @@ import Foundation
 /// Harness-only fixture for the Run Reports pane (Snapshot / LiveSnapshot):
 /// invented runs, so no number here comes from the owner's receipts.jsonl.
 enum RunPaneFixture {
-    static let receipts: [ReceiptJSON] = makeReceipts()
+    static let receipts: [ReceiptJSON] = makeReceipts(count: 12)
 
-    private static func makeReceipts() -> [ReceiptJSON] {
+    static func makeReceipts(count: Int) -> [ReceiptJSON] {
         let projects: [String] = ["Commandem", "Pathem", "Docs Site", "Data Pipeline"]
         let reasons: [String] = ["done", "verified", "error", "quota_exhausted", "max-turns", "done"]
         var out: [ReceiptJSON] = []
-        for i in 0..<12 {
+        for i in 0..<count {
             let even: Bool = i % 2 == 0
             let hasBranch: Bool = i % 3 == 0
             let cost: Double? = i % 5 == 0 ? nil : 0.4 + Double(i) * 0.37
             let stat: String? = hasBranch ? "\(i + 2) files changed, \(40 + i * 7) insertions(+)" : nil
-            let finished: String = String(format: "2026-11-03T%02d:%02d:00Z", 8 + i, (i * 7) % 60)
+            let finished: String = String(format: "2026-11-%02dT%02d:%02d:00Z", 1 + (i / 24) % 28, i % 24, (i * 7) % 60)
             let r = ReceiptJSON(
                 project: projects[i % 4],
                 task: "fixture task \(i + 1): tighten the retry path and its test",
@@ -56,6 +56,12 @@ enum RunPaneFixture {
 
     static var parsed: ReceiptsLoad.Parsed {
         ReceiptsLoad.Parsed(receipts: receipts, economics: economics,
+                            groups: ReceiptGroupsPayload(groups: groups, economics: economics), error: nil)
+    }
+
+    /// A larger fixture for the render probes (100 matches a real 30-day window).
+    static func parsed(count: Int) -> ReceiptsLoad.Parsed {
+        ReceiptsLoad.Parsed(receipts: makeReceipts(count: count), economics: economics,
                             groups: ReceiptGroupsPayload(groups: groups, economics: economics), error: nil)
     }
 

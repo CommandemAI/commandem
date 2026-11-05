@@ -2781,17 +2781,25 @@ struct CommandemWindowView: View {
             if let runID { openReceiptsInputs(filter: runID, focusedRun: true, debrief: nil) }
             else { openReceiptsInputs(filter: "", focusedRun: false, debrief: nil) }
         case .replay:
-            replayRunID = model.pendingReplayRunID
-            replayCompareRunID = model.pendingReplayCompareID
+            // Read first, assign only when something is named: a bare command with
+            // Replay open must not blank the pane.
+            let id = WorkPane.resolveRunInput(pending: model.pendingReplayRunID,
+                                              current: replayRunID, alreadyOpen: workPane == .replay)
+            if model.pendingReplayRunID != nil { replayCompareRunID = model.pendingReplayCompareID }
             model.pendingReplayRunID = nil
             model.pendingReplayCompareID = nil
-            return replayRunID != nil
+            guard let id else { model.flash(pane.missingInputMessage); return false }
+            replayRunID = id
+            return true
         case .context:
-            contextOwner = model.pendingContextOwner
-            contextTurn = model.pendingContextTurn
+            let owner = WorkPane.resolveRunInput(pending: model.pendingContextOwner,
+                                                 current: contextOwner, alreadyOpen: workPane == .context)
+            if model.pendingContextOwner != nil { contextTurn = model.pendingContextTurn }
             model.pendingContextOwner = nil
             model.pendingContextTurn = nil
-            return contextOwner != nil
+            guard let owner else { model.flash(pane.missingInputMessage); return false }
+            contextOwner = owner
+            return true
         default: break
         }
         return true
