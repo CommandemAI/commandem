@@ -26,6 +26,7 @@ struct DebriefView: View {
     @State private var showReview = false
     @State private var showReplay = false
     @State private var running = false
+    @State private var checkingDone = false
     @State private var taskDraft: TaskDraft?
 
     struct TaskDraft: Identifiable {
@@ -163,7 +164,7 @@ pending.map { "Run: \($0.choice.label ?? $0.choice.id)?" } ?? "",
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Button(c.label ?? c.id) { act(c, route) }
-                    .disabled(unavailableReason != nil || running || loadError != nil || data == nil)
+                    .disabled(unavailableReason != nil || running || checkingDone || loadError != nil || data == nil)
                     .accessibilityIdentifier("debrief.next.\(c.id)")
                 if let why = unavailableReason {
                     Text(why).font(.caption).foregroundStyle(.secondary)
@@ -189,7 +190,23 @@ pending.map { "Run: \($0.choice.label ?? $0.choice.id)?" } ?? "",
                 model.pendingReviewBranch = p + "\t" + b
             }
             showReview = true
-        case .argv(let args): pending = PendingChoice(choice: c, args: args)
+        case .argv(let args):
+            if c.id == "mark_done" {
+                guard !checkingDone else { return }
+                checkingDone = true
+                let project = data?.project ?? ""
+                let ref = data?.mission_ref ?? ""
+                let prefix = project + "@"
+                let id = ref.hasPrefix(prefix) ? String(ref.dropFirst(prefix.count)) : nil
+                Task { @MainActor in
+                    defer { checkingDone = false }
+                    if await MissionDoneEvidence.allow(commandemPath: model.commandemPath, project: project, missionID: id) {
+                        await run(PendingChoice(choice: c, args: MissionDoneEvidence.guarded(args, missionID: id)))
+                    }
+                }
+            } else {
+                pending = PendingChoice(choice: c, args: args)
+            }
         case .needsTask(let args): taskDraft = TaskDraft(choice: c, args: args)
         }
     }
