@@ -12,18 +12,19 @@ struct ReceiptsView: View {
     var paneHost: WorkPaneHost? = nil
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
-    @State private var gate = PaneLoadGate()
-    /// Why the last read failed, or nil. A failed read must say so, never read as
-    /// "No receipts yet."
-    @State private var loadError: String?
+    @State private var gate = LoadGate()
+    @State private var paneGeneration: Int? = nil
+    /// Everything the pane shows from a read, in one value so a period change
+    /// clears it as a unit (ReceiptsPaneData). A failed read keeps its reason
+    /// here and never reads as "No receipts yet."
+    @State private var data = ReceiptsPaneData()
+    /// True from mount until the Debrief sheet is presented (or given up on);
+    /// the pane's unsaved-work guard holds the pane open meanwhile.
+    @State private var debriefPending = false
     /// Test/harness seam: a deterministic loader for the fixture runs (live
     /// harness only). nil in production.
     @MainActor static var loaderOverride: ((ReceiptReportPeriod) -> ReceiptsLoad.Parsed)?
 
-    @State private var receipts: [ReceiptJSON] = []
-    @State private var groups: [ReceiptGroupJSON] = []
-    @State private var economics: ReceiptEconomicsJSON?
-    @State private var loadedOnce = false
     @State private var filter: String
     @State private var period: ReceiptReportPeriod = .sevenDays
     @State private var groupFilter: ReceiptGroupJSON?
@@ -60,8 +61,8 @@ struct ReceiptsView: View {
 
     private var filtered: [ReceiptJSON] {
         let scoped = groupFilter.map { selected in
-            receipts.filter { $0.matches(group: selected) }
-        } ?? receipts
+            data.receipts.filter { $0.matches(group: selected) }
+        } ?? data.receipts
         guard !filter.isEmpty else { return scoped }
         let q = filter.lowercased()
         return scoped.filter { $0.matches(q) }
@@ -121,9 +122,9 @@ struct ReceiptsView: View {
             .paneHorizontallyScrollable(minWidth: 520, enabled: inPane, showsIndicators: false)
             .themedSurface(.inset, fallback: Color.secondary.opacity(0.06))
 
-            if !loadedOnce {
+            if !data.loadedOnce {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
-            } else if let loadError, receipts.isEmpty {
+            } else if let loadError = data.error, data.receipts.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(StatusPalette.warn)
                     Text("Run reports could not be read.").foregroundStyle(.secondary)
@@ -139,7 +140,7 @@ struct ReceiptsView: View {
                 VStack(spacing: 6) {
                     Image(systemName: "tray").font(.title).foregroundStyle(.secondary)
                     let empty = Self.emptyState(filter: filter, focusedRun: focusedRun,
-                                                anyReceipts: !receipts.isEmpty)
+                                                anyReceipts: !data.receipts.isEmpty)
                     Text(empty.title).foregroundStyle(.secondary)
                     if !empty.detail.isEmpty {
                         Text(empty.detail)
@@ -156,17 +157,17 @@ struct ReceiptsView: View {
                     // a filter keystroke that doesn't change the filtered
                     // set re-runs ZERO row bodies (the typing-lag class).
                     VStack(alignment: .leading, spacing: 6) {
-                        if let loadError {
+                        if let loadError = data.error {
                             Label("Could not refresh: \(loadError) Showing the last result.",
                                   systemImage: "exclamationmark.triangle")
                                 .font(.caption).foregroundStyle(StatusPalette.warn)
                                 .accessibilityIdentifier("commandcenter.receipts.stale")
                         }
-                        if let economics {
+                        if let economics = data.economics {
                             ReceiptReportSummary(
                                 period: period,
                                 economics: economics,
-                                groups: groups,
+                                groups: data.groups,
                                 selected: groupFilter,
                                 onSelect: { groupFilter = $0 }
                             )
@@ -187,6 +188,12 @@ struct ReceiptsView: View {
                minHeight: inPane ? 0 : 440, idealHeight: inPane ? nil : 560,
                maxHeight: inPane ? .infinity : nil)
         .onAppear {
+            paneGeneration = paneHost?.generation
+            // The helper's own guard: a selection change (a scene-restored one at
+            // launch) must not close the pane out from under a Debrief that is
+            // about to present or is up. User-initiated closes then ask first.
+            paneHost?.unsavedWorkSummary = "A Debrief is opening on this pane."
+            paneHost?.hasUnsavedWork = { debriefPending || debriefRunID != nil }
             paneHost?.escapeConsumer = {
                 if groupFilter != nil { groupFilter = nil; return true }
                 if !filter.isEmpty { filter = ""; return true }
@@ -195,18 +202,47 @@ struct ReceiptsView: View {
         }
         .onDisappear {
             gate.invalidate()
-            paneHost?.escapeConsumer = nil
+            paneHost?.reset(generation: paneGeneration)
         }
         .task {
-            // A nested sheet true on first render is often ignored: present once the pane is up.
-            if let id = initialDebriefRunID, DebriefDoc.isValidRunID(id), debriefRunID == nil {
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                debriefRunID = id
+            // Present the Debrief once the pane is mounted and no other sheet is
+            // up (never a fixed delay). Cancellation is checked after every wait.
+            guard let id = initialDebriefRunID, DebriefDoc.isValidRunID(id), debriefRunID == nil else {
+                debriefPending = false
+                return
+            }
+            debriefPending = true
+            var waited = 0.0
+            var announced = false
+            while !Task.isCancelled {
+                // Any visible window / any attached sheet, not the key window: the key
+                // window is nil whenever the app is not frontmost (a notification
+                // click at launch, the live harness), which must not stall this.
+                let windows = NSApp.windows
+                switch DebriefOpenPlan.step(
+                    windowReady: windows.contains { $0.isVisible && !($0 is NSPanel) },
+                    sheetUp: windows.contains { $0.attachedSheet != nil }, waited: waited) {
+                case .present:
+                    debriefRunID = id
+                    debriefPending = false
+                    return
+                case .wait(let announce):
+                    if announce, !announced {
+                        announced = true
+                        model.flash("The Debrief opens when the open sheet closes.")
+                    }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    waited += 0.05
+                case .giveUp:
+                    debriefPending = false
+                    model.flash("Could not open the Debrief for run \(id): another sheet stayed open.")
+                    return
+                }
             }
         }
         .task(id: period) {
             groupFilter = nil
-            loadedOnce = false
+            data.periodChanged()
             await load()
             // The toast can fire before the receipt lands: look once more shortly
             // after, bounded to one retry, cancelled with the view.
@@ -256,15 +292,7 @@ struct ReceiptsView: View {
         }
         // A newer load (or the pane closing) owns the state now.
         guard gate.isCurrent(ticket) else { return }
-        if let fresh = parsed.receipts {
-            if fresh != receipts { receipts = fresh }
-            economics = parsed.economics
-            loadError = nil
-        } else {
-            loadError = parsed.error
-        }
-        if let g = parsed.groups { groups = g.groups; economics = g.economics }
-        loadedOnce = true
+        data.apply(parsed)
     }
 }
 
@@ -304,15 +332,43 @@ enum ReceiptsLoad {
     }
 }
 
-/// Generation guard for a pane's async loads: only the newest ticket may write
-/// state, and closing the pane invalidates every ticket (CommandemExec does not
-/// kill a child when its awaiting Task is cancelled).
-@MainActor
-final class PaneLoadGate {
-    private var generation = 0
-    func begin() -> Int { generation += 1; return generation }
-    func isCurrent(_ ticket: Int) -> Bool { ticket == generation }
-    func invalidate() { generation += 1 }
+/// What Run Reports shows from a read. A period change clears it as a unit, so
+/// a failed read under the new header can never present the previous period's
+/// rows as the new period's.
+struct ReceiptsPaneData: Equatable {
+    var receipts: [ReceiptJSON] = []
+    var economics: ReceiptEconomicsJSON?
+    var groups: [ReceiptGroupJSON] = []
+    var error: String?
+    var loadedOnce = false
+
+    mutating func periodChanged() { self = ReceiptsPaneData() }
+
+    mutating func apply(_ parsed: ReceiptsLoad.Parsed) {
+        if let fresh = parsed.receipts {
+            if fresh != receipts { receipts = fresh }
+            economics = parsed.economics
+            error = nil
+        } else {
+            error = parsed.error
+        }
+        if let g = parsed.groups { groups = g.groups; economics = g.economics }
+        loadedOnce = true
+    }
+}
+
+/// When the Debrief sheet may present from a Run Reports pane: the window is up
+/// and no other sheet is. Pure so the wait/announce/give-up rules are tested.
+enum DebriefOpenPlan {
+    enum Step: Equatable { case present, wait(announce: Bool), giveUp }
+    static let announceAfter = 0.5
+    static let giveUpAfter = 120.0
+    static func step(windowReady: Bool, sheetUp: Bool, waited: Double) -> Step {
+        if waited >= giveUpAfter { return .giveUp }
+        if !windowReady { return .wait(announce: false) }
+        if sheetUp { return .wait(announce: waited >= announceAfter) }
+        return .present
+    }
 }
 
 enum ReceiptReportPeriod: String, CaseIterable, Identifiable {
@@ -327,9 +383,14 @@ enum ReceiptReportPeriod: String, CaseIterable, Identifiable {
         case .day: return "24h"
         case .sevenDays: return "7d"
         case .thirtyDays: return "30d"
-        case .all: return "All"
+        // No --period means the CLI returns its 20 most recent receipts for
+        // the list; "All" overstated that.
+        case .all: return "Recent 20"
         }
     }
+    /// Header for the summary card. The group totals behind it cover EVERY
+    /// receipt when no period is passed, while the list shows only 20.
+    var summaryTitle: String { self == .all ? "All-time" : title }
     var cliValue: String? {
         switch self {
         case .day: return "24h"
@@ -407,7 +468,7 @@ struct ReceiptReportSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(period.title) execution report").font(.headline)
+                Text("\(period.summaryTitle) execution report").font(.headline)
                 Spacer()
                 Text("\(economics.completed)/\(economics.runs) completed · \(economics.turns) turns")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -446,6 +507,10 @@ struct ReceiptReportSummary: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Filter the receipt list to this attributed group")
                 }
+            }
+            if period == .all {
+                Text("The totals above cover every receipt. The list below shows the 20 most recent.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
             Text("Reported totals include only receipt-metered values. Legacy or provider-unreported cost and tokens remain explicitly unknown; they are never treated as zero usage.")
                 .font(.caption2).foregroundStyle(.secondary)

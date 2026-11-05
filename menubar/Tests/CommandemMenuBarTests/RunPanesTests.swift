@@ -43,7 +43,7 @@ final class RunPanesTests: XCTestCase {
 
     @MainActor
     func testOnlyTheNewestLoadMayWriteAndClosingInvalidatesAll() {
-        let gate = PaneLoadGate()
+        let gate = LoadGate()
         let first = gate.begin()
         let second = gate.begin()
         XCTAssertFalse(gate.isCurrent(first), "an older load finishing late must not write")
@@ -56,5 +56,72 @@ final class RunPanesTests: XCTestCase {
         let e = ReceiptsView.emptyState(filter: "r-1", focusedRun: true, anyReceipts: false)
         XCTAssertEqual(e.title, "No receipt for run r-1 yet.")
         XCTAssertEqual(ReceiptsView.emptyState(filter: "", focusedRun: false, anyReceipts: false).title, "No receipts yet.")
+    }
+
+    // MARK: review fixes (commit after 0a840f0db)
+
+    func testABareReplayOrContextCommandNeverBlanksAnOpenPane() {
+        // Replay open on r1, a bare command arrives: keep r1 (was: assigned nil, blank pane).
+        XCTAssertEqual(WorkPane.resolveRunInput(pending: nil, current: "r1", alreadyOpen: true), "r1")
+        // Closed pane, nothing named: nothing to open (the window says so).
+        XCTAssertNil(WorkPane.resolveRunInput(pending: nil, current: "stale", alreadyOpen: false))
+        // A named run always wins; an empty name is not a run.
+        XCTAssertEqual(WorkPane.resolveRunInput(pending: "r2", current: "r1", alreadyOpen: true), "r2")
+        XCTAssertEqual(WorkPane.resolveRunInput(pending: "", current: "r1", alreadyOpen: true), "r1")
+        XCTAssertNil(WorkPane.resolveRunInput(pending: "", current: nil, alreadyOpen: true))
+    }
+
+    func testACommandWithNoRunSaysSo() {
+        XCTAssertEqual(WorkPane.replay.missingInputMessage, "Name a run to replay.")
+        XCTAssertFalse(WorkPane.context.missingInputMessage.isEmpty)
+        let w = try? String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/CommandemWindow.swift"), encoding: .utf8)
+        XCTAssertTrue(w?.contains("model.flash(pane.missingInputMessage); return false") == true)
+    }
+
+    func testAPeriodChangeClearsRowsSoAFailedReadCannotShowTheOldPeriod() {
+        var data = ReceiptsPaneData()
+        data.apply(RunPaneFixture.parsed)
+        XCTAssertEqual(data.receipts.count, 12)
+        // Same period, failed refresh: old rows stay, with the reason.
+        var stale = data
+        stale.apply(RunPaneFixture.failed)
+        XCTAssertEqual(stale.receipts.count, 12)
+        XCTAssertNotNil(stale.error)
+        // New period, then a failed read: nothing from the previous period.
+        data.periodChanged()
+        data.apply(RunPaneFixture.failed)
+        XCTAssertTrue(data.receipts.isEmpty)
+        XCTAssertNil(data.economics)
+        XCTAssertTrue(data.groups.isEmpty)
+        XCTAssertNotNil(data.error)
+    }
+
+    func testTheDebriefOpensOnlyWhenTheWindowIsUpAndNoOtherSheetIs() {
+        typealias P = DebriefOpenPlan
+        XCTAssertEqual(P.step(windowReady: true, sheetUp: false, waited: 0), .present, "no fixed delay")
+        XCTAssertEqual(P.step(windowReady: false, sheetUp: false, waited: 0), .wait(announce: false))
+        XCTAssertEqual(P.step(windowReady: true, sheetUp: true, waited: 0.1), .wait(announce: false))
+        XCTAssertEqual(P.step(windowReady: true, sheetUp: true, waited: 0.6), .wait(announce: true),
+                       "a sheet that stays up is announced, not silently waited on")
+        XCTAssertEqual(P.step(windowReady: true, sheetUp: true, waited: 120), .giveUp)
+        XCTAssertEqual(P.step(windowReady: true, sheetUp: false, waited: 120), .giveUp)
+    }
+
+    func testRunReportsHoldsItsPaneWhileADebriefIsPendingThroughTheHelperGuard() throws {
+        let t = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CommandemMenuBar/ReceiptsView.swift"), encoding: .utf8)
+        XCTAssertTrue(t.contains("paneHost?.hasUnsavedWork = { debriefPending || debriefRunID != nil }"))
+        XCTAssertFalse(t.contains("250_000_000"), "the fixed 250 ms sleep is gone")
+        XCTAssertFalse(t.contains("PaneLoadGate"))
+    }
+
+    func testAllIsLabelledForWhatItReturns() {
+        XCTAssertEqual(ReceiptReportPeriod.all.title, "Recent 20")
+        XCTAssertNil(ReceiptReportPeriod.all.cliValue)
+        XCTAssertEqual(ReceiptReportPeriod.all.summaryTitle, "All-time")
+        XCTAssertEqual(ReceiptReportPeriod.sevenDays.summaryTitle, "7d")
     }
 }
