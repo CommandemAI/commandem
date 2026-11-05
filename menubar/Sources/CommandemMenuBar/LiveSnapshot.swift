@@ -262,6 +262,29 @@ struct WorkPaneIdleRenderFailure: Error {}
 /// Harness-only policy: a state failure never prevents later state attempts,
 /// and an incomplete-capture opt-out cannot erase a failed state.
 struct RunPaneIdleRenderFailure: Error {}
+struct PlanIdleRenderFailure: Error {}
+
+/// Deterministic 1,522-Mission fixture (the size of the real registry's Plan
+/// at the time of writing) so the Plan render rate is measured on a known
+/// workload, not on whatever the owner's registry holds that day.
+enum PlanLoadFixture {
+    static func missions(count: Int = 1522) -> [CommandemRoadmapBoard.Mission] {
+        let projects = (1...40).map { String(format: "project-%02d", $0) }
+        let statuses = ["done", "done", "done", "done", "done", "done", "done", "now", "next", "later"]
+        var perProject: [String: Int] = [:]
+        return (0..<count).map { i in
+            let project = projects[(i * 7) % projects.count]
+            perProject[project, default: 0] += 1
+            let index = perProject[project]!
+            return CommandemRoadmapBoard.Mission(
+                project: project, workingDir: "", missionID: String(format: "m-%08x", 0x1000 + i),
+                index: index, title: "Fixture mission \(i + 1): deterministic Plan load row",
+                status: statuses[i % statuses.count], note: nil, issue: nil,
+                tasksDone: i % 5 == 0 ? 1 : nil, tasksTotal: i % 5 == 0 ? 3 : nil, due: nil,
+                priority: i % 4 == 0 ? 2 : nil, estimate: i % 3 == 0 ? "M" : nil)
+        }
+    }
+}
 
 struct LiveSnapshotStateLedger {
     enum State: String {
@@ -270,6 +293,8 @@ struct LiveSnapshotStateLedger {
         case workPaneIdleRender = "workpane-idle-render"
         /// Run Reports / Replay / Context re-rendering while idle in a pane.
         case runPanesIdleRender = "run-panes-idle-render"
+        /// The open Plan pane re-rendering while idle (see the Plan census).
+        case planIdleRender = "plan-idle-render"
     }
     private(set) var failedStates: [State] = []
     @MainActor mutating func runState(_ state: State, action: () async throws -> Void) async {
@@ -931,8 +956,30 @@ enum LiveSnapshot {
             if let previousScope { defaults.set(previousScope, forKey: "commandem.plan.scope") }
             else { defaults.removeObject(forKey: "commandem.plan.scope") }
         }
-        var planWindow: NSWindow?
+        // Plan is a main-window SUPER-PANE (WorkPane.plan), not an attached
+        // sheet. `planOpened` is the cleanup-ownership flag: this probe closes
+        // only a pane it opened itself; the Operation preview stays a sheet on
+        // the main window and is retained exactly as before.
+        var planOpened = false
         var operationWindow: NSWindow?
+        func closePlanPane() async -> Bool {
+            guard planOpened else { return true }
+            phase = "cleanup-plan"; observation("start")
+            if let close = try? identified("workpane.close", in: main), enabled(close) {
+                try? press(close)
+            } else {
+                model.pendingWindowCommand = WorkPane.closeCommand
+            }
+            let deadline = ProcessInfo.processInfo.systemUptime + 10
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                if (try? identified("operation.preview", in: main)) == nil { planOpened = false; return true }
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { continuation.resume() }
+                }
+            }
+            observation("failure", reason: "owned-pane-close-timeout")
+            return false
+        }
         func closeOwned(_ sheet: NSWindow?, parent: NSWindow?, identifier: String, name: String) async -> Bool {
             guard let sheet, let parent else { return true }
             phase = name; observation("start")
@@ -966,24 +1013,21 @@ enum LiveSnapshot {
             return detached
         }
         func cleanupOwned() async -> Bool {
-            let operationClosed = await closeOwned(operationWindow, parent: planWindow,
+            let operationClosed = await closeOwned(operationWindow, parent: main,
                 identifier: "operation.plan.close", name: "cleanup-operation")
-            let planClosed = await closeOwned(planWindow, parent: main,
-                identifier: "operation.board.close", name: "cleanup-plan")
+            let planClosed = await closePlanPane()
             return operationClosed && planClosed
         }
         func performCapture() async throws {
             defaults.set("Table", forKey: "commandem.plan.view")
             defaults.set("all", forKey: "commandem.plan.scope")
-            model.pendingWindowCommand = "roadmapBoard"
+            model.pendingWindowCommand = WorkPane.plan.command
+            // Retain ownership before lookup: an AX failure must not lose cleanup.
+            planOpened = true; observation("attached")
             try await wait("plan-controls") {
-                guard let window = main.attachedSheet else { return false }
-                // Retain attachment before lookup: an AX failure must not lose cleanup ownership.
-                if planWindow == nil { planWindow = window; observation("attached") }
-                guard planWindow === window else { throw ProbeError.unavailable("plan-attachment-changed") }
-                return try identified("operation.preview", in: window) != nil
+                try identified("operation.preview", in: main) != nil
             }
-            guard let plan = planWindow else { throw ProbeError.unavailable("plan-not-retained") }
+            let plan = main
             try await wait("selectable-missions") {
                 guard let root = plan.contentView else { return false }
                 let options = try nodes(root).filter {
@@ -1019,7 +1063,7 @@ enum LiveSnapshot {
             phase = "open-operation"; observation("start")
             try press(open)
             try await wait("operation-controls") {
-                guard let window = plan.attachedSheet else { return false }
+                guard let window = main.attachedSheet else { return false }
                 if operationWindow == nil { operationWindow = window; observation("attached") }
                 guard operationWindow === window else { throw ProbeError.unavailable("operation-attachment-changed") }
                 return try identified("operation.plan.refresh", in: window) != nil
@@ -1075,15 +1119,15 @@ enum LiveSnapshot {
             // Failure-only evidence from this probe's exact owned attachment.
             // A missing footer is not evidence that the registry has no Missions.
             let diagnosticWindow: NSWindow?
-            if let operationWindow, let planWindow, planWindow.attachedSheet === operationWindow {
+            if let operationWindow, main.attachedSheet === operationWindow {
                 diagnosticWindow = operationWindow
-            } else if let planWindow, main.attachedSheet === planWindow {
-                diagnosticWindow = planWindow
+            } else if planOpened {
+                diagnosticWindow = main
             } else { diagnosticWindow = nil }
             if let window = diagnosticWindow, window.isVisible {
                 let all: [NSObject]?
                 if let root = window.contentView { all = try? nodes(root) } else { all = nil }
-                let known = ["operation.preview", "operation.selection-summary", "operation.board.close",
+                let known = ["operation.preview", "operation.selection-summary", "workpane.close",
                              "operation.plan.refresh", "operation.plan.status"]
                 let present = known.map { id in
                     let count = all?.filter { text($0, "accessibilityIdentifier") == id }.count ?? -1
@@ -1974,6 +2018,83 @@ enum LiveSnapshot {
                 }
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(0.6)
+            }
+
+            // PLAN as a main-window SUPER-PANE on a deterministic 1,522-Mission
+            // fixture (RoadmapBoardView.harnessCards: the preview path, so no CLI
+            // and no poll; this isolates RENDER churn). Reports the mount
+            // main-thread gap, then an IDLE RENDER CENSUS over 20 s that FAILS the
+            // run above the ceiling, then captures per mode at the 900x560 minimum
+            // and a wide size with the frame set programmatically.
+            if let planMain = mainWindow() {
+                let defaults = UserDefaults.standard
+                let previousView = defaults.object(forKey: "commandem.plan.view")
+                let previousScope = defaults.object(forKey: "commandem.plan.scope")
+                let originalFrame = planMain.frame
+                func planLoad() -> String {
+                    var l = [Double](repeating: 0, count: 3)
+                    return getloadavg(&l, 3) == 3 ? String(format: "%.1f/%.1f/%.1f", l[0], l[1], l[2]) : "unknown"
+                }
+                defaults.set("Table", forKey: "commandem.plan.view")
+                defaults.set("all", forKey: "commandem.plan.scope")
+                RoadmapBoardView.harnessCards = PlanLoadFixture.missions()
+                let mountLoad = planLoad()
+                model.pendingWindowCommand = WorkPane.plan.command
+                // Max gap between 20ms main-actor ticks while the pane mounts.
+                var worstGap = 0.0
+                var last = ProcessInfo.processInfo.systemUptime
+                let mountEnd = last + 4.0
+                while last < mountEnd {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                    let now = ProcessInfo.processInfo.systemUptime
+                    worstGap = max(worstGap, now - last - 0.020)
+                    last = now
+                }
+                log("PLAN-MOUNT max main-thread gap \(String(format: "%.3f", worstGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(planLoad())")
+                capture("live-16-plan-pane-default")
+                await stateLedger.runState(.planIdleRender) {
+                    let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
+                    let rowsBefore = RenderWatch.evaluationCount(for: "PlanTableRow")
+                    let viewBefore = RenderWatch.evaluationCount(for: "RoadmapBoardView")
+                    let chromeBefore = RenderWatch.evaluationCount(for: "SuperPaneChrome")
+                    let windowBefore = RenderWatch.evaluationCount(for: "CommandemWindow")
+                    let load0 = planLoad()
+                    await settle(20)
+                    let rows = RenderWatch.evaluationCount(for: "PlanTableRow") - rowsBefore
+                    let view = RenderWatch.evaluationCount(for: "RoadmapBoardView") - viewBefore
+                    let chrome = RenderWatch.evaluationCount(for: "SuperPaneChrome") - chromeBefore
+                    let window = RenderWatch.evaluationCount(for: "CommandemWindow") - windowBefore
+                    log("PLAN-IDLE-CENSUS in 20s: PlanTableRow=\(rows) (\(String(format: "%.2f", Double(rows) / 20))/s) RoadmapBoardView=\(view) (\(String(format: "%.2f", Double(view) / 20))/s) SuperPaneChrome=\(chrome) CommandemWindow=\(window) ceiling=\(ceiling)/s load \(load0) -> \(planLoad())")
+                    if Double(rows) / 20 > ceiling || Double(view) / 20 > ceiling { throw PlanIdleRenderFailure() }
+                }
+                func planResize(_ width: CGFloat, _ height: CGFloat) async {
+                    var f = planMain.frame
+                    f.origin.y += f.height - height
+                    f.size = CGSize(width: width, height: height)
+                    planMain.setFrame(f, display: true, animate: false)
+                    await settle(0.8)
+                }
+                await planResize(900, 560)
+                for (mode, tag) in [("Table", "table"), ("Board", "board"),
+                                    ("Timeline", "timeline"), ("Dependencies", "deps")] {
+                    defaults.set(mode, forKey: "commandem.plan.view")
+                    await settle(1.0)
+                    capture("live-16-plan-pane-min-\(tag)")
+                }
+                await planResize(1500, 800)
+                for (mode, tag) in [("Table", "table"), ("Board", "board")] {
+                    defaults.set(mode, forKey: "commandem.plan.view")
+                    await settle(1.0)
+                    capture("live-16-plan-pane-wide-\(tag)")
+                }
+                planMain.setFrame(originalFrame, display: true, animate: false)
+                if let previousView { defaults.set(previousView, forKey: "commandem.plan.view") }
+                else { defaults.removeObject(forKey: "commandem.plan.view") }
+                if let previousScope { defaults.set(previousScope, forKey: "commandem.plan.scope") }
+                else { defaults.removeObject(forKey: "commandem.plan.scope") }
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.8)
+                RoadmapBoardView.harnessCards = nil
             }
 
             // Settings super-pane + each tab. Opening settings closes the notif
