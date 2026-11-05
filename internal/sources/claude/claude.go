@@ -541,6 +541,7 @@ type transcriptLine struct {
 	// not preserve) is derivable. Unused by the other consumers of this struct.
 	Subtype          string           `json:"subtype"`
 	UUID             string           `json:"uuid"`
+	RequestID        string           `json:"requestId"`
 	IsCompactSummary bool             `json:"isCompactSummary"`
 	CompactMetadata  *compactMetadata `json:"compactMetadata"`
 	Message          json.RawMessage  `json:"message"`
@@ -1253,6 +1254,11 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 	}
 	defer f.Close()
 	var msgs []sessionMsg
+	// One assistant message is streamed as several lines (one per content
+	// block) that share message.id + requestId and repeat the same usage;
+	// only output_tokens grows. Merge them at the field-wise maximum so a
+	// message counts once (the rule internal/tokens uses too).
+	byMsg := map[string]int{}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
@@ -1271,6 +1277,7 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 		}
 		if rec.assistant {
 			var m struct {
+				ID    string `json:"id"`
 				Usage struct {
 					Input       int64 `json:"input_tokens"`
 					Output      int64 `json:"output_tokens"`
@@ -1281,6 +1288,19 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 			if json.Unmarshal(tl.Message, &m) == nil {
 				rec.in = m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
 				rec.out = m.Usage.Output
+				if m.ID != "" {
+					key := m.ID + "\x00" + tl.RequestID
+					if i, seen := byMsg[key]; seen {
+						if rec.in > msgs[i].in {
+							msgs[i].in = rec.in
+						}
+						if rec.out > msgs[i].out {
+							msgs[i].out = rec.out
+						}
+						continue
+					}
+					byMsg[key] = len(msgs)
+				}
 			}
 		}
 		msgs = append(msgs, rec)
