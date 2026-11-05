@@ -26181,4 +26181,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner-authorized follow-up to agyfix-codex-review.md: socket probes convicted outside-target auto-approval, hard-floor spelling bypasses and raw diagnostic forwarding. Protect hook controls, narrow disclosures, and retain unverified native hook-failure/reload limits. Private commits only; no live provider turns."
   issue = 0
+
+  [[mission.comment]]
+    text = "Private security fixes and focused RED/GREEN controls complete: outside-target edits and gate controls ask once without grants, common shell forms check the floor and unsupported interpreters ask, diagnostics are redacted/bounded, and Go/Swift disclosures name each posture and inert Plan. Antigravity focused aggregate 52 PASS; notice/agent checks 56 PASS; Swift matching 6 PASS after 4-method/9-assertion RED. The first Swift attempt was compiler-invalid under the implicit Command Line Tools SDK; explicit macOS SDK caller corrected it without source/flag changes. Native hook failure/reload, script behavior and path races remain unverified. Private commits only: no live provider turns, landing or push."
+    at = "2026-11-05T10:28:14Z"
 # <<< commandem roadmap <<<

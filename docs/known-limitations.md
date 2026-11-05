@@ -206,14 +206,15 @@ miss.
   ones (`manage_task`, `schedule`, `send_message`, `invoke_subagent`,
   `define_subagent`, `manage_subagents`), "State-changing Antigravity tool".
   Those cards are one call only and never create a grant. Until this change
-  the matcher named six tools that agy 1.5.1 does not have
-  (`write_to_file`, `replace_file_content`, ...), so its real `write_file` and
-  `edit_file` ran with no card at all in default mode. Every hook denial now
+  the six-name matcher included `run_command` plus five older file-tool
+  spellings; it missed real `write_file` and `edit_file`, which ran with no
+  card in Default. The old file-tool spellings were not verified on 1.5.1. Every hook denial now
   also appears in chat as a notice with its reason. Subagents observed (one
   live sample): the subagent's own tool calls reached the hook and were gated.
   Plan, unwatched and unattended turns retain native permissions; explicit
   unwatched Full access still uses native permission bypass. Full access
-  auto-allows non-floor calls, including git push and unrecognised tools;
+  auto-allows ordinary non-floor calls, including git push and unrecognised tools;
+  protected gate controls and unclassifiable shell execution ask once without grants;
   string-based command checks are not an OS or network sandbox. The matched
   hard-floor check runs before shared-grant lookup. Accept edits auto-allows only mapped edit targets resolved inside the
   workspace, including a new file under its nearest existing parent. Missing,
@@ -225,7 +226,7 @@ miss.
   policy independently; the Go gate's one-time decision does not establish
   one-time-only UI across every surface. Live evidence on agy 1.5.1: `write_file`
   and `edit_file` (argument key `Path`) and `run_command`; the older file-tool
-  names are still mapped but do not exist in 1.5.1 and were never live-verified.
+  names remain mapped but were not live-verified on 1.5.1.
   A project registered through a symlinked path (for example `/tmp/...` on
   macOS) was previously refused as a "workspace mismatch" because agy reports
   the real path; both workspace paths are now symlink-resolved. Workspace metadata

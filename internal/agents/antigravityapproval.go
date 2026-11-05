@@ -328,11 +328,9 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 
 	switch {
 	case g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
-		// Preserves the pre-existing "Full access: every tool is
-		// auto-approved" promise -- minus the hard floor, which this gate
-		// never lifts (handled above). A strict safety IMPROVEMENT over the
-		// prior native-only bypass (which had no floor concept at all),
-		// disclosed in the chat notice.
+		// Full access auto-approves ordinary calls. The recognized floor,
+		// unclassifiable shell execution and protected controls are handled
+		// before this branch; the disclosure names those exceptions.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return

@@ -54,8 +54,9 @@ const antigravityOtherToolPrefix = "antigravity:"
 
 // antigravityReadOnlyTools is the explicit allowlist of agy tools known not to
 // change state. It is deliberately short and is the ONLY way a tool passes the
-// gate without a decision: anything else (including a tool agy adds or renames
-// in a later release) asks. Names are the lowercased tool names agy documents
+// Default gate without a decision or grant: anything else (including a tool
+// agy adds or renames in a later release) asks there. Accept edits and Full
+// access have their own disclosed automatic paths and protected exceptions. Names are the lowercased tool names agy documents
 // for hook matchers. read_file/ask_question are confirmed in agy 1.5.1; the
 // rest are older (1.4.x) names kept so an older agy does not start prompting on
 // every read. search_web is NOT here: a query is outbound data.
