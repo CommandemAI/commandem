@@ -76,13 +76,24 @@ enum MissionDoneEvidence {
             return formatter.date(from: raw)
         }
         var indexed: [String: Date] = [:]
+        var fullRunIDs = Set<String>()
         // Store/archive precede summaries; preserve their precise enqueue time.
         for run in runs where run.mission_ref == missionRef {
             guard let id = run.run_id, DebriefDoc.isValidRunID(id) else { throw CocoaError(.fileReadCorruptFile) }
             if indexed[id] != nil { continue }
-            guard let stamp = date(run.enqueued_at) ?? date(run.started_at)
-                    ?? date(run.finished_at) ?? date(run.ended_at) else { throw CocoaError(.fileReadCorruptFile) }
+            let start = date(run.enqueued_at) ?? date(run.started_at)
+            guard let stamp = start ?? date(run.finished_at) ?? date(run.ended_at) else { throw CocoaError(.fileReadCorruptFile) }
             indexed[id] = stamp
+            if start != nil { fullRunIDs.insert(id) }
+        }
+        // A receipt has no start time: a long older run can finish after a
+        // newer run started. Mixing those clocks cannot establish run order.
+        if let latestFull = indexed.filter({ fullRunIDs.contains($0.key) }).max(by: { $0.value < $1.value }) {
+            if indexed.contains(where: { !fullRunIDs.contains($0.key) && $0.value >= latestFull.value }) {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        } else if indexed.count > 1 {
+            throw CocoaError(.fileReadCorruptFile)
         }
         let sorted = indexed.sorted { $0.value > $1.value }
         if sorted.count > 1, sorted[0].value == sorted[1].value { throw CocoaError(.fileReadCorruptFile) }
