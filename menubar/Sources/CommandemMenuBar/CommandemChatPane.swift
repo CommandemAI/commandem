@@ -838,7 +838,8 @@ struct ChatPaneView: View {
                     if !compact {
                         ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
                                                  claudeUsage: usage, codexQuota: codexQuota,
-                                                 claudeDetail: { AnyView(usageDetailPopover) })
+                                                 claudeDetail: { AnyView(usageDetailPopover) },
+                                                 model: model)
                     }
                     // Quota, text size/zoom, and find all fold into the SAME
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
@@ -875,7 +876,7 @@ struct ChatPaneView: View {
             CodexQuotaIndicator(commandemPath: model.commandemPath,
                                 inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
                                 tokensReported: chat.tokenUsageReported,
-                                account: agentAccount)
+                                account: agentAccount, model: model)
         } else {
             Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
                 .font(.caption2).foregroundStyle(.secondary)
