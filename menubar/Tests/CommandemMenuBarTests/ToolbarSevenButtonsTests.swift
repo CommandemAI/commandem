@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -460,5 +461,81 @@ final class ToolbarSevenButtonsTests: XCTestCase {
         let chat = try! XCTUnwrap(chips(bar).first { $0.group.title == "Chat" })
         XCTAssertGreaterThanOrEqual(chat.iconOnlyWidth, chips(bar)[1].iconOnlyWidth + 14 - 0.5,
                                     "Chat reserves room for the busy dot")
+    }
+
+    // MARK: strip sub-tab change reaches the bar through the real @AppStorage
+
+    private func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func mount<V: View>(_ view: V, width: CGFloat) -> (NSWindow, NSHostingView<AnyView>) {
+        let host = NSHostingView(rootView: AnyView(view.defaultAppStorage(defaults).frame(width: width, height: 40, alignment: .leading)))
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: width, height: 40),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        host.layoutSubtreeIfNeeded()
+        return (window, host)
+    }
+
+    func testAStripSubTabChangeReachesTheBarThroughTheRealAppStorage() throws {
+        defaults.set(#"{"P":"missions"}"#, forKey: RoadmapTabPrefs.perProjectKey)
+        let (window, host) = mount(ProjectTabBar(chat: CommandemChat(), project: "P", tab: .constant(.roadmap)), width: 900)
+        defer { window.orderOut(nil); window.close() }
+        func litTitles() throws -> [String] {
+            let bar = try XCTUnwrap(descendants(host).compactMap { $0 as? ProjectGroupChipBarView }.first)
+            return bar.arrangedSubviews.compactMap { $0 as? ProjectGroupChipView }.filter(\.isSelected).map(\.group.title)
+        }
+        XCTAssertEqual(try litTitles(), ["Plan"])
+        // What RoadmapView.selectTab does when the strip switches to News.
+        RoadmapTabPrefs.remember(.news, project: "P")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(try litTitles(), ["Review"], "the host's own @AppStorage must carry the sub-tab to the bar")
+        RoadmapTabPrefs.remember(.campaigns, project: "P")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(try litTitles(), ["Plan"])
+    }
+
+    // MARK: the project name keeps a reserved minimum
+
+    func testNameReserveIsMeasuredCappedAndFloored() {
+        XCTAssertEqual(ProjectBarFit.nameReserve(for: "x"), ProjectBarFit.nameReserveFloor)
+        XCTAssertEqual(ProjectBarFit.nameReserve(for: String(repeating: "Commandem", count: 6)), ProjectBarFit.nameReserveCap)
+        let mid = ProjectBarFit.nameReserve(for: "Quantem")
+        XCTAssertGreaterThan(mid, ProjectBarFit.nameReserveFloor)
+        XCTAssertLessThanOrEqual(mid, ProjectBarFit.nameReserveCap)
+        XCTAssertLessThan(ProjectBarFit.nameReserve(for: "Quantem"), ProjectBarFit.nameReserve(for: "Quantem Quantem"))
+    }
+
+    /// The real header arrangement (name, bar at higher priority, spacer, another
+    /// control): at every width the name keeps its reserve and the bar takes only
+    /// what is left, stepping to fewer labels instead of squeezing the name.
+    func testTheBarGivesUpLabelsBeforeTheNameIsSqueezed() throws {
+        let other: CGFloat = 40
+        for name in ["Commandem", "datasci-241-ps4-study-group-with-a-very-long-name"] {
+            let reserve = ProjectBarFit.nameReserve(for: name)
+            var previousBarWidth: CGFloat = .infinity
+            for width: CGFloat in [1400, 900, 760, 560, 420] {
+                let row = HStack(spacing: 0) {
+                    Text(name).font(.title2).bold().lineLimit(1).layoutPriority(1).projectTitleReserve(name)
+                    ProjectTabBar(chat: CommandemChat(), project: "P", roadmapSubOverride: .news,
+                                  tab: .constant(.roadmap)).layoutPriority(2)
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: other, height: 20)
+                }
+                let (window, host) = mount(row, width: width)
+                defer { window.orderOut(nil); window.close() }
+                let bar = try XCTUnwrap(descendants(host).compactMap { $0 as? ProjectGroupChipBarView }.first)
+                let barFrame = host.convert(bar.bounds, from: bar)
+                XCTAssertGreaterThanOrEqual(barFrame.minX, reserve - 0.5, "\(name) @\(width): name keeps its reserve")
+                XCTAssertLessThanOrEqual(barFrame.maxX + other, width + 0.5, "\(name) @\(width): nothing pushed out")
+                XCTAssertLessThanOrEqual(barFrame.width, previousBarWidth + 0.5, "narrower pane, no wider bar")
+                previousBarWidth = barFrame.width
+                if width <= 560 { XCTAssertNotEqual(bar.fitMode, .full, "\(name) @\(width)") }
+            }
+        }
     }
 }
