@@ -70,9 +70,33 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertNil(NeedsYouPanel.mutedLine(0))
         let empty = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(
             #"{"items":[],"sources":{"runs":{"status":"error","error":"x"}}}"#.utf8))
-        if case .next(let w, let failed, _) = NeedsYouSource.read(empty) {
+        if case .next(let w, let failed, _, _) = NeedsYouSource.read(empty) {
             XCTAssertTrue(w.isEmpty); XCTAssertEqual(failed, ["runs"])
         } else { XCTFail("expected .next") }
+    }
+
+    func testOtherWorkspaceRowsNeverLeaveAnUnqualifiedAllClear() throws {
+        let env = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(
+            #"{"items":[],"out_of_workspace":3,"line":"Nothing here (3 more in other workspaces)"}"#.utf8))
+        XCTAssertEqual(env.out_of_workspace, 3)
+        XCTAssertEqual(NeedsYouSource.read(env), .next([], failed: [], muted: 0, otherWorkspaces: 3))
+        XCTAssertEqual(NeedsYouPanel.otherWorkspacesLine(3), "3 more in other workspaces")
+        XCTAssertNil(NeedsYouPanel.otherWorkspacesLine(0))
+        XCTAssertEqual(NeedsYouPanel.quietTitle(fallback: false, repos: 12, reviewTotal: nil, otherWorkspaces: 3),
+                       "Nothing needs you in this workspace")
+        XCTAssertEqual(NeedsYouPanel.quietTitle(fallback: false, repos: 12, reviewTotal: nil, otherWorkspaces: 0),
+                       "Nothing needs you across 12 repos")
+        // An older binary omits the field: decodes, reads as 0, wording unchanged.
+        let old = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(#"{"items":[]}"#.utf8))
+        XCTAssertNil(old.out_of_workspace)
+        XCTAssertEqual(NeedsYouSource.read(old), .next([], failed: [], muted: 0, otherWorkspaces: 0))
+        let bad = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(
+            #"{"items":[{"kind":"approval","project":"P"}],"out_of_workspace":"many"}"#.utf8))
+        XCTAssertEqual(bad.items?.count, 1, "a wrong-typed count must not blank the list")
+        XCTAssertNil(bad.out_of_workspace)
+        // A negative value is clamped to 0.
+        let neg = try JSONDecoder().decode(NextItemEnvelope.self, from: Data(#"{"items":[],"out_of_workspace":-2}"#.utf8))
+        XCTAssertEqual(NeedsYouSource.read(neg), .next([], failed: [], muted: 0, otherWorkspaces: 0))
     }
 
     func testNextPathPreservesTheBinarysOrder() throws {
@@ -467,7 +491,7 @@ final class HomeAllProjectsTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { if supplied == nil { try? FileManager.default.removeItem(at: root) } }
         let cases = Snapshot.homeRedesignCases()
-        XCTAssertEqual(cases.count, 12)
+        XCTAssertEqual(cases.count, 16, "12 standing cases + 4 other-workspaces cases")
         for c in cases {
             let host = NSHostingView(rootView: c.make().frame(width: c.size.width, height: c.size.height)
                 .background(Color(nsColor: .windowBackgroundColor)))
