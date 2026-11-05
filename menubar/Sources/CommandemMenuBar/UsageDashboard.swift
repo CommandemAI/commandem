@@ -242,6 +242,15 @@ struct UsageReadyContent: View, Equatable {
             // local worker can have a receipt without a supported archive).
             UsageTableCard(report: report, scoped: project != nil).equatable()
             UsageNoticeList(lines: notices)
+            if let basis = UsageNotices.countingBasis(report) {
+                Text("Daily bars require a recorded date. Counting basis explains omitted records.")
+                    .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                DisclosureGroup("Counting basis") {
+                    Text(basis).font(HomeType.secondary).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(HomeType.secondary)
+            }
         }
     }
 
