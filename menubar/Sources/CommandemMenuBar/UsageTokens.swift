@@ -107,8 +107,11 @@ enum UsageTokens {
         @UsageTol var evidence: String
         @UsageTol var partial: Bool
         @UsageTol var filesPending: Int
+        @UsageTol var filesUnreadable: Int
+        @UsageTol var linesSkipped: Int
         var gaps: [String]?
-        enum CodingKeys: String, CodingKey { case provider, profile, evidence, partial, gaps, filesPending = "files_pending" }
+        enum CodingKeys: String, CodingKey { case provider, profile, evidence, partial, gaps, filesPending = "files_pending"
+            case filesUnreadable = "files_unreadable", linesSkipped = "lines_skipped" }
     }
 
     struct Total: Decodable, Equatable {
@@ -214,8 +217,9 @@ enum UsageTokens {
         var byMission: [ReceiptMission]?
         var byProject: [ReceiptProject]?
         var byRun: [ReceiptRun]?
+        var notes: [String]?
         enum CodingKeys: String, CodingKey {
-            case evidence, truncated
+            case evidence, truncated, notes
             case inWindow = "in_window", runsListed = "runs_listed"
             case byMission = "by_mission", byProject = "by_project", byRun = "by_run"
         }
@@ -523,7 +527,9 @@ enum UsageTiles {
         let cache = total.map { $0.tokens > 0 ? UsageFormat.percent($0.cacheReadShare) : "unknown" } ?? "unknown"
         var runsValue = "unknown", runsNote = "Runs Commandem dispatched; chats you started yourself are not counted."
         if let r = report.receipts {
-            runsValue = "\(r.inWindow)"
+            if r.evidence == "reported" { runsValue = "\(r.inWindow)" }
+            else if r.evidence == "partial", r.inWindow > 0 { runsValue = "at least \(r.inWindow)" }
+            if r.evidence != "reported" { runsNote += " Receipt data is incomplete; this is not a complete run count." }
             if r.truncated { runsNote += " The receipt log is full, so older runs may be missing." }
         }
         var cost = "unknown", costNote = "Claude only, at list price. Codex and Gemini dollars are unknown."
@@ -688,6 +694,10 @@ enum UsageTable {
 // MARK: - Source notices
 
 enum UsageNotices {
+    private static func boundedNote(_ text: String) -> String {
+        let one = text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")
+        return one.count <= 240 ? one : String(one.prefix(239)) + "…"
+    }
     /// Agents Commandem knows about but cannot read, plus any source that could
     /// not be read: named, never left as an absent zero.
     static func lines(_ report: UsageTokens.Report) -> [String] {
@@ -702,6 +712,22 @@ enum UsageNotices {
         }
         let pending = cov.reduce(0) { $0 + $1.filesPending }
         if pending > 0 { out.append("\(pending) transcripts are still being read. Totals are a lower bound until that finishes.") }
+        for c in cov.prefix(64) where c.evidence != "not_read" &&
+            (c.partial || c.filesUnreadable > 0 || c.linesSkipped > 0 || !(c.gaps ?? []).isEmpty) {
+            var causes: [String] = []
+            if c.filesUnreadable > 0 { causes.append("\(c.filesUnreadable) unreadable transcripts") }
+            if c.linesSkipped > 0 { causes.append("\(c.linesSkipped) usage records could not be parsed") }
+            causes += (c.gaps ?? []).prefix(3).map(boundedNote)
+            let detail = causes.isEmpty ? "some records were not counted" : causes.joined(separator: "; ")
+            out.append("\(UsageFormat.agent(c.provider)) \(c.profile.isEmpty ? "" : "(\(boundedNote(c.profile))) ")is partial: \(detail). Totals are a lower bound.")
+        }
+        if report.allAgents?.evidence == "partial", out.isEmpty {
+            out.append("Archive totals are partial; some sources or records were not counted.")
+        }
+        if let r = report.receipts, r.evidence != "reported" {
+            out.append("Receipt data is incomplete; the run count may be unknown or a lower bound.")
+            out += (r.notes ?? []).prefix(4).map { "Receipts: " + boundedNote($0) }
+        }
         if let u = report.allAgents?.unattributed, u.tokens > 0 {
             out.append("\(UsageFormat.tokens(u.tokens)) more tokens ran outside every registered project. They are not in these totals or in any project row.")
         }
