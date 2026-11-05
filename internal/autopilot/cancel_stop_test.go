@@ -50,3 +50,32 @@ func TestObservedKillDuringFailedTurnRemainsAHumanStop(t *testing.T) {
 		t.Fatalf("observed stop %+v exit=%d", out, out.ExitCode())
 	}
 }
+
+func TestObservedStopAtLastTurnIsNotHiddenByABackstop(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		cost       float64
+		verify     bool
+		want       int
+	}{
+		{name: "turn cap", text: "working", want: ExitStopped},
+		{name: "budget", text: "working", cost: .02, want: ExitStopped},
+		{name: "rejected verify", text: "AUTOPILOT_DONE", verify: true, want: ExitStopped},
+		{name: "goal reached", text: "AUTOPILOT_DONE", want: ExitGoalReached},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stopped := false
+			h := Hooks{ShouldStop: func() bool { return stopped }}
+			if tc.verify {
+				h.Verify = func() (bool, string) { return false, "fixture rejection" }
+			}
+			out := Run(context.Background(), Config{Goal: "fixture", MaxTurns: 1, MaxBudgetUSD: .01}, func(context.Context, string, string) (string, string, float64, error) {
+				stopped = true
+				return tc.text, "", tc.cost, nil
+			}, h)
+			if out.ExitCode() != tc.want {
+				t.Errorf("reason=%s exit=%d want=%d", out.Reason, out.ExitCode(), tc.want)
+			}
+		})
+	}
+}
