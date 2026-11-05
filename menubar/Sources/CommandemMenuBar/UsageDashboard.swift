@@ -614,9 +614,12 @@ struct UsageTableCard: View, Equatable {
     private func emptyText(_ dim: UsageDimension) -> String {
         switch dim {
         case .mission, .run:
-            return "No finished runs with a receipt in this period. Only runs Commandem dispatched leave one."
+            guard let r = report.receipts, r.evidence == "reported", !r.truncated else {
+                return "Complete run receipts could not be read. These rows cannot establish a complete count."
+            }
+            return "No run receipts reported for this period. Only runs Commandem dispatched leave one."
         default:
-            return "Nothing recorded in this period."
+            return "No archive rows reported for this period."
         }
     }
 
