@@ -2031,6 +2031,18 @@ enum LiveSnapshot {
                 let previousView = defaults.object(forKey: "commandem.plan.view")
                 let previousScope = defaults.object(forKey: "commandem.plan.scope")
                 let originalFrame = planMain.frame
+                // Cleanup is a defer so a throw anywhere below can never leave the
+                // real defaults, the window frame or the fixture changed.
+                defer {
+                    planMain.setFrame(originalFrame, display: true, animate: false)
+                    if let previousView { defaults.set(previousView, forKey: "commandem.plan.view") }
+                    else { defaults.removeObject(forKey: "commandem.plan.view") }
+                    if let previousScope { defaults.set(previousScope, forKey: "commandem.plan.scope") }
+                    else { defaults.removeObject(forKey: "commandem.plan.scope") }
+                    RoadmapBoardView.harnessCards = nil
+                    PlanPollPolicy.assumeActive = false
+                    if model.pendingWindowCommand == nil { model.pendingWindowCommand = WorkPane.closeCommand }
+                }
                 func planLoad() -> String {
                     var l = [Double](repeating: 0, count: 3)
                     return getloadavg(&l, 3) == 3 ? String(format: "%.1f/%.1f/%.1f", l[0], l[1], l[2]) : "unknown"
@@ -2053,7 +2065,11 @@ enum LiveSnapshot {
                 log("PLAN-MOUNT max main-thread gap \(String(format: "%.3f", worstGap))s in 4s after open, fixture=1522, load \(mountLoad) -> \(planLoad())")
                 capture("live-16-plan-pane-default")
                 await stateLedger.runState(.planIdleRender) {
-                    let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
+                    // Plan is tighter than the generic 1.0/s: an idle pane must not
+                    // evaluate its body even once in 5 s (5 in 20 s fails), nor render
+                    // more than 10 rows in 20 s. 20 body evals in 20 s is a failure.
+                    let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 0.25
+                    let rowCeiling = ceiling * 2
                     let rowsBefore = RenderWatch.evaluationCount(for: "PlanTableRow")
                     let viewBefore = RenderWatch.evaluationCount(for: "RoadmapBoardView")
                     let chromeBefore = RenderWatch.evaluationCount(for: "SuperPaneChrome")
@@ -2064,8 +2080,8 @@ enum LiveSnapshot {
                     let view = RenderWatch.evaluationCount(for: "RoadmapBoardView") - viewBefore
                     let chrome = RenderWatch.evaluationCount(for: "SuperPaneChrome") - chromeBefore
                     let window = RenderWatch.evaluationCount(for: "CommandemWindow") - windowBefore
-                    log("PLAN-IDLE-CENSUS in 20s: PlanTableRow=\(rows) (\(String(format: "%.2f", Double(rows) / 20))/s) RoadmapBoardView=\(view) (\(String(format: "%.2f", Double(view) / 20))/s) SuperPaneChrome=\(chrome) CommandemWindow=\(window) ceiling=\(ceiling)/s load \(load0) -> \(planLoad())")
-                    if Double(rows) / 20 > ceiling || Double(view) / 20 > ceiling { throw PlanIdleRenderFailure() }
+                    log("PLAN-IDLE-CENSUS in 20s: PlanTableRow=\(rows) (\(String(format: "%.2f", Double(rows) / 20))/s) RoadmapBoardView=\(view) (\(String(format: "%.2f", Double(view) / 20))/s) SuperPaneChrome=\(chrome) CommandemWindow=\(window) body ceiling=\(ceiling)/s rows ceiling=\(rowCeiling)/s load \(load0) -> \(planLoad())")
+                    if Double(rows) / 20 > rowCeiling || Double(view) / 20 > ceiling { throw PlanIdleRenderFailure() }
                 }
                 func planResize(_ width: CGFloat, _ height: CGFloat) async {
                     var f = planMain.frame
@@ -2087,14 +2103,27 @@ enum LiveSnapshot {
                     await settle(1.0)
                     capture("live-16-plan-pane-wide-\(tag)")
                 }
-                planMain.setFrame(originalFrame, display: true, animate: false)
-                if let previousView { defaults.set(previousView, forKey: "commandem.plan.view") }
-                else { defaults.removeObject(forKey: "commandem.plan.view") }
-                if let previousScope { defaults.set(previousScope, forKey: "commandem.plan.scope") }
-                else { defaults.removeObject(forKey: "commandem.plan.scope") }
+                // REAL REGISTRY census (harnessCards nil, the real CLI, the real poll):
+                // close, reopen, then count ticks across 3+ poll cycles (the poll is
+                // told to treat the harness app as active). Logged, not gated: real
+                // data can legitimately change. Compare with the fixture census above.
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(0.8)
                 RoadmapBoardView.harnessCards = nil
+                PlanPollPolicy.assumeActive = true
+                await planResize(1500, 800)
+                model.pendingWindowCommand = WorkPane.plan.command
+                await settle(8) // first real load
+                let realRowsBefore = RenderWatch.evaluationCount(for: "PlanTableRow")
+                let realViewBefore = RenderWatch.evaluationCount(for: "RoadmapBoardView")
+                let realLoad0 = planLoad()
+                await settle(50) // >= 3 poll cycles at 15 s
+                let realRows = RenderWatch.evaluationCount(for: "PlanTableRow") - realRowsBefore
+                let realView = RenderWatch.evaluationCount(for: "RoadmapBoardView") - realViewBefore
+                log("PLAN-REAL-REGISTRY-CENSUS in 50s (>=3 polls): PlanTableRow=\(realRows) (\(String(format: "%.2f", Double(realRows) / 50))/s) RoadmapBoardView=\(realView) (\(String(format: "%.2f", Double(realView) / 50))/s) load \(realLoad0) -> \(planLoad())")
+                PlanPollPolicy.assumeActive = false
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.8)
             }
 
             // Settings super-pane + each tab. Opening settings closes the notif
