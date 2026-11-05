@@ -24,6 +24,7 @@ struct DiscoverView: View {
     // registry -- the gap the registry-only Discover left open. Recipes/Plugins
     // browse a remote `commandem registry`.
     enum Kind: String, CaseIterable { case library = "Library", recipes = "Recipes", plugins = "Plugins", skills = "Skills", mcp = "MCP" }
+    @State private var paneGeneration: Int? = nil
     @State private var kind: Kind = .library
     @State private var query = ""
     @State private var results: [DiscoverRecipe] = []
@@ -170,6 +171,7 @@ struct DiscoverView: View {
                maxHeight: inPane ? .infinity : nil)
         .task { await loadForCurrentKind() }
         .onAppear {
+            paneGeneration = paneHost?.generation
             // Esc order is the helper's (WorkPaneHost.escape): the first Esc clears
             // a non-empty filter, later ones resign focus, then close.
             paneHost?.escapeConsumer = {
@@ -178,7 +180,7 @@ struct DiscoverView: View {
                 return true
             }
         }
-        .onDisappear { paneHost?.reset() }
+        .onDisappear { paneHost?.reset(generation: paneGeneration) }
         .onChange(of: kind) { _ in Task { await loadForCurrentKind() } }
         .confirmationDialog(
             confirmInstall.map { "Install \($0.slug)?" } ?? "",
