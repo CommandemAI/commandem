@@ -60,7 +60,7 @@ func (c acpConfig) requestError(method, message string) error {
 	if c.mapRequestError != nil {
 		return c.mapRequestError(method, message)
 	}
-	detail := oneLineTrunc(message, 1000)
+	detail := oneLineWordsTrunc(message, 1000)
 	return fmt.Errorf("%s ACP %s: %s", c.display, method, detail)
 }
 
@@ -369,6 +369,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	}
 	result, err = request(sessionMethod, sessionParams)
 	if err != nil {
+		if cfg.display == "Gemini" {
+			// ACP rejects an ineligible account at session/new with different
+			// wording from the headless path; record it the same way.
+			RecordGeminiIneligibleObservation(err.Error(), time.Now())
+		}
 		return sid, err
 	}
 	if sid == "" {
