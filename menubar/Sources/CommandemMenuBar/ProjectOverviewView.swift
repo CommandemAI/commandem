@@ -46,6 +46,9 @@ struct ProjectOverviewContent: View, Equatable {
                 missions
             }
             activity
+            if let note = model.receiptAttributionNote {
+                Text(note).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+            }
             whatChanged
             health
         }
