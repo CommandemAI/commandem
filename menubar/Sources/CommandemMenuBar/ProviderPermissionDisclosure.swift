@@ -1,30 +1,39 @@
 import SwiftUI
 
-/// Provider-specific permission facts that do not fit the shared mode names.
-/// Antigravity's headless protocol has no bidirectional RPC transport, so
-/// Commandem answers its tool calls through a PreToolUse hook it installs
-/// into the project's `.agents/hooks.json` instead (internal/agents/
-/// antigravityapproval.go) -- live only when this chat's approvals are armed
-/// (Settings/composer "approve" state, mirrored here by the live
-/// Permissions menu's "approvals" capability once `hello` reports it; Plan
-/// mode never arms it, matching Antigravity's own "Plan is an instruction,
-/// not read-only enforcement" semantics). Keep that boundary identical in
-/// the composer menu, hover help, and unified defaults manager.
+/// These mode facts describe both the optional watched PreToolUse gate and
+/// native-only headless turns. The gate is a best-effort name guard, not an
+/// OS boundary. Plan is inert while slash-command expansion is disabled.
 enum ProviderPermissionDisclosure {
     static func menuNotice(agent: String, mode: String) -> String? {
         guard agent == "antigravity" else { return nil }
-        if ChatModePrefs.effective(mode, agent: agent) == "plan" {
-            return "Plan is a planning instruction, not a read-only boundary"
+        switch ChatModePrefs.effective(mode, agent: agent) {
+        case "plan":
+            return "Plan has no effect in headless Antigravity"
+        case "acceptEdits":
+            return "With approvals armed: inside-workspace edits apply automatically; approval cards for other guarded calls"
+        case "bypassPermissions":
+            return "Full access auto-approves ordinary calls; approval cards for guarded exceptions when armed"
+        default:
+            return "Commandem approval cards and eligible shared project grants when approvals are armed"
         }
-        return "Commandem approval cards + shared project grants (native permissions delegated to Commandem)"
     }
 
     static func detail(agent: String, mode: String) -> String? {
         guard agent == "antigravity" else { return nil }
-        if ChatModePrefs.effective(mode, agent: agent) == "plan" {
-            return "Plan mode is a planning instruction only; Antigravity does not enforce it as a read-only boundary. No Commandem approval hook runs in plan mode."
+        let mode = ChatModePrefs.effective(mode, agent: agent)
+        if mode == "plan" {
+            return "Plan has no effect here because Commandem disables the slash-command expansion Antigravity needs for Plan. No Commandem approval hook runs in plan mode. Native permissions and the terminal sandbox apply; Plan does not provide a read-only boundary."
         }
-        return "Commandem installs a PreToolUse hook and runs Antigravity with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls show a live approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted (no override is wired for Antigravity)."
+        let gate = "With approvals armed, Commandem installs a PreToolUse hook and delegates native permissions to it. Known read tools pass automatically. "
+        let boundary = " Protected gate controls and unclassifiable shell execution require a one-call decision and cannot use or save grants. Recognized hard-floor commands are denied before grants, with no override. This guard is best effort by name, not an OS boundary; scripts, races and native hook failure remain outside that guarantee. "
+        switch mode {
+        case "acceptEdits":
+            return gate + "Resolved mapped edits inside the workspace apply automatically. Outside, missing or unresolvable edit targets require a one-call decision. Commands and other tools require approval unless an eligible shared grant applies." + boundary + "Without approvals, Antigravity uses native Accept edits: edits may apply automatically, and headless calls needing approval are denied."
+        case "bypassPermissions":
+            return gate + "Full access ordinary calls auto-approve, including unknown non-floor tools." + boundary + "Without approvals, native Full access auto-approves every tool and disables the terminal sandbox; Commandem cards, grants and this hook guard are unavailable."
+        default:
+            return gate + "Default asks about writes, commands and other tools unless an eligible shared grant applies. Unknown tools cannot reuse or save a grant." + boundary + "Without approvals, native permissions and the terminal sandbox apply; headless calls needing approval are denied and Commandem cards and grants are unavailable."
+        }
     }
 }
 

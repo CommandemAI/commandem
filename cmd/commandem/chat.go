@@ -300,7 +300,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			case mode == "bypassPermissions":
 				posture = "native Antigravity Full access (--dangerously-skip-permissions; every tool auto-approved and terminal sandbox disabled)"
 			default:
-				posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan is an instruction, not read-only enforcement"
+				posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan has no effect in headless mode (slash-command expansion is disabled); the sandbox and auto-deny block writes"
 			}
 		}
 		if agentName == "gemini" && mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {

@@ -39,6 +39,15 @@ func GeminiQuotaObservation() (bool, time.Time) {
 	return fields[0] == "1", time.Unix(unix, 0)
 }
 
+// GeminiMessageIsIneligible matches the two wordings seen live for the same
+// rejection: the headless path (exit 41 + stderr) carries the
+// "IneligibleTierError" token, while the ACP path (session/new, 2026-11-05)
+// carries only "This client is no longer supported for Gemini Code Assist".
+func GeminiMessageIsIneligible(message string) bool {
+	return strings.Contains(message, "IneligibleTierError") ||
+		strings.Contains(message, "no longer supported for Gemini Code Assist")
+}
+
 // RecordGeminiIneligibleObservation flags a distinct, non-transient gemini
 // failure class seen live 2026-10-13: Google rejecting a consumer OAuth
 // login with "IneligibleTierError" (the account isn't eligible for this
@@ -51,7 +60,7 @@ func GeminiQuotaObservation() (bool, time.Time) {
 // that doesn't match this exact error class is not recorded here at all --
 // a generic failure is not evidence of ineligibility.
 func RecordGeminiIneligibleObservation(message string, now time.Time) {
-	if !strings.Contains(message, "IneligibleTierError") {
+	if !GeminiMessageIsIneligible(message) {
 		return
 	}
 	_ = store.WriteAtomic(support.Path("gemini_ineligible_observation"),
