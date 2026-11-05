@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/secrets"
 )
 
 // UnattendedAgentMode is the permission mode an unattended caller hands a
@@ -73,7 +75,14 @@ var unattendedNoticeSink = func(text string) { fmt.Fprintln(os.Stderr, "commande
 func surfaceUnattendedNotice(agentName, text string) {
 	if agentName == "antigravity" && (strings.HasPrefix(text, "Antigravity diagnostic") ||
 		strings.HasPrefix(text, "Antigravity tool call denied")) {
-		unattendedNoticeSink(text)
+		// Diagnostics are provider-controlled stderr, unlike the structured
+		// hook denial. Never copy credentials or extra log lines verbatim.
+		clean, _ := secrets.Redact(strings.Join(strings.Fields(text), " "))
+		const maxRunes = 2048
+		if runes := []rune(clean); len(runes) > maxRunes {
+			clean = string(runes[:maxRunes-3]) + "..."
+		}
+		unattendedNoticeSink(clean)
 	}
 }
 
