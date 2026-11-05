@@ -26282,4 +26282,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner reports transient blank chat after sends; no CLEARED/REPLACED evidence and no confirmed-send reproduction. Send/start and transcript files unchanged from 41d8904fb to fa89faf. Always-on asynchronous, episode-deduplicated breadcrumbs now name native storage/document/viewport failures with identity, key/paint/update and follow state. Three instrument controls pass, including a mounted fixture send/remount; the 25-method focused cohort passes. No blanking reproduced: the owner bug is NOT fixed. First build invalidated by our source edit and first mounted fixture omitted its window budget; corrected runs retained. Owner app, pixels and Release remain unverified; private source only."
   issue = 0
 
+[[mission]]
+  id = "m-3d3675d1"
+  title = "Use session defaults when secondary pane follows selection"
+  status = "done"
+  note = "Owner saw old saved Roadmap when the secondary pane followed selection. Mechanism proven by source and RED control: the follow handler only changed project and ProjectViewState restored saved tabs (two assertions failed: Overview and no-manifest Chat). Session defaults now bypass preference writes until an explicit tab assignment, including Diff review. Focused 25-method cohort passes, including unchanged saved bytes, explicit session choices, follow/restore/preview decisions, restart preservation and native render-health controls. Static inspection found normal toggles reopen with following=true; cross-project restoration, preview origins and explicit/scripted pins can retain false by design. No independent normal-toggle bug was proven. No new body modifiers; Release and owner-window behavior unverified. Private source only."
+  issue = 0
 # <<< commandem roadmap <<<

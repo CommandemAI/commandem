@@ -1352,8 +1352,23 @@ final class ProjectViewState: ObservableObject {
     // The registry key (project, or project+"secondary"); scopes the tab pref so
     // the two panes don't share -- and persists it per project across relaunch.
     let prefKey: String
+    private var hasSessionTabSelection = false
+    private var applyingFollowDefault = false
+
+    /// A saved tab belongs to the last launch. Following starts at the pin
+    /// default until an explicit tab assignment (including Diff review) in this
+    /// session. Automatic presentation must never rewrite the saved preference.
+    func prepareForFollowingSelection(defaultTab: ProjectDetailView.Tab) {
+        guard !hasSessionTabSelection, tab != defaultTab else { return }
+        applyingFollowDefault = true
+        defer { applyingFollowDefault = false }
+        tab = defaultTab
+    }
+
     @Published var tab: ProjectDetailView.Tab {
         didSet {
+            guard !applyingFollowDefault else { return }
+            hasSessionTabSelection = true
             ChatTabPrefs.setTab(tab.rawValue, forKey: prefKey)
             if tab != oldValue {
                 AppResponsivenessEvidence.beginPaneLoad(

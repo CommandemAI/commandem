@@ -630,6 +630,7 @@ struct CommandemWindowView: View {
         case "diff":
             openDiffReviewSplit(sel)
         case "project":
+            prepareFollowingPane(sel)
             secondPaneFollowsSelection = true
             // A FULL second detail view of the same project -- with its OWN tab
             // strip -- so the right pane can show any view (Files/Diff/Roadmap/
@@ -727,6 +728,7 @@ struct CommandemWindowView: View {
                 savedSecondaryIsChat: savedTab == ProjectDetailView.Tab.chat.rawValue)
             switch action {
             case .restoreFollowingSelection:
+                prepareFollowingPane(pinned)
                 secondPaneFollowsSelection = true
                 secondaryContent = .project(pinned)
                 didDefaultPanes = true
@@ -1211,11 +1213,16 @@ struct CommandemWindowView: View {
     // pinSecondPane opens `sel` in the second pane on the pin-default tab.
     // Shared by toggleSecondPane and the title-bar split button so the two
     // entry points cannot drift.
-    private func pinSecondPane(_ sel: String) {
-        secondaryPreview.discard()
+    private func prepareFollowingPane(_ sel: String) {
         let dir = model.projects.first { $0.name == sel }?.workingDir ?? ""
         let has = !dir.isEmpty && commandemManifestExists(inDir: dir)
-        chatRegistry.viewState(for: sel, secondary: true).tab = Self.pinDefaultTab(hasManifest: has)
+        chatRegistry.viewState(for: sel, secondary: true)
+            .prepareForFollowingSelection(defaultTab: Self.pinDefaultTab(hasManifest: has))
+    }
+
+    private func pinSecondPane(_ sel: String) {
+        secondaryPreview.discard()
+        prepareFollowingPane(sel)
         secondPaneFollowsSelection = true
         // An explicit split owns the free slot. Keep the automatic companion
         // eligible for a later launch, but never let it replace the split in
@@ -1250,6 +1257,9 @@ struct CommandemWindowView: View {
         guard let layout = secondaryPreview.close() else {
             hideSecondPane() // a Saved View may deliberately contain a file
             return
+        }
+        if layout.followsSelection, case .project(let project)? = layout.content {
+            prepareFollowingPane(project)
         }
         secondaryContent = layout.content
         secondPaneFollowsSelection = layout.followsSelection
@@ -4179,9 +4189,8 @@ struct CommandemWindowView: View {
             updateDisplayedChats()
             // Companion-follow: a second pane showing the project you were JUST
             // on (the common "detail + its roadmap/diff" split) follows the new
-            // selection. The destination's pane-specific tab memory decides
-            // what it shows; a project with no saved secondary tab starts on
-            // Roadmap. A pane deliberately pinned
+            // selection. Use the pin default until that project's secondary
+            // tab is explicitly changed in this session. A pane deliberately pinned
             // to a DIFFERENT project is left alone (cross-project comparison is
             // the reason pinning exists). Must run BEFORE lastProject is
             // overwritten below: lastProject is the previous selection here.
@@ -4195,6 +4204,7 @@ struct CommandemWindowView: View {
                                            sel: sel, lastProject: lastProject,
                                            pinned: pinnedProj),
                pinnedProj != nil {
+                prepareFollowingPane(sel)
                 secondaryContent = .project(sel)
             }
             if let sel { lastProject = sel }
