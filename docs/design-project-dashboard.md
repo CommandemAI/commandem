@@ -278,7 +278,9 @@ Note on order: the affordance ledger below was requested before code. Code was w
 
 ### Agents and live state (fix 1)
 
-A run is shown Running only when the core verified its worker: the pid is alive and its start time matches the one the run recorded (`live_verified`, set from `agents.PIDAlive` and `ProcLstartCtx` in `projectdashboard`). An in-flight run whose worker is not verified reads Unknown with the recorded phase. A chat-lane ledger row is never verified live: it reads Unknown and says what the ledger recorded. In-app chat sessions are not read here (their live properties are hot and the render-storm guard forbids reading them in a card body). Finished runs older than 24 hours, or with no finish time, collapse to one line with a count by state and are not counted as agents.
+A run is Running only when the core verified its worker's PID and recorded birth time. Chat lanes now have a separate additive `app_owned_state` observation: the owner and proxy are both alive with their recorded birth times, and the OS parent relationship still matches. Only then do the app's turn-boundary `busy`/`idle` observations render as Working/Idle (or Waiting on you for a pending approval). `last_turn_end` is optional and rendered as an age when available; a task is shown only from an actual reported current or recorded task. This is a point-in-time observation, not tool progress or delivery authority. Missing, recycled or mismatched identities remain Unknown, explained once in the card header rather than repeated ledger jargon in every row. A different viewing app does not rebind another live app's lanes. No hot chat text is subscribed to or read by a card body.
+
+Finished runs older than 24 hours, or with no finish time, collapse to one line and are not counted as agents. Existing clients ignore the new optional fields; run worker `live_verified` keeps its existing meaning. No slot capacity or account limit is inferred from these states.
 
 ### Verified (fix 2)
 

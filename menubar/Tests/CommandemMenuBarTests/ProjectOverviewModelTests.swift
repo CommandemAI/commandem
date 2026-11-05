@@ -173,7 +173,7 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(list.rows.first { $0.task != nil }?.count, 1)
     }
 
-    func testRunningOnlyWhenTheWorkerIsVerifiedAndLanesAreNeverLive() {
+    func testRunningRequiresVerifiedWorkerAndUnownedLanesStayUnknown() {
         let rows = tracker([["id": "a", "kind": "run", "state": "executing", "current_task": "t", "live_verified": true],
                             ["id": "b", "kind": "run", "state": "executing", "current_task": "t", "live_verified": false],
                             ["id": "c", "kind": "lane", "state": "working"]])
@@ -181,10 +181,22 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(list.rows.first { $0.id == "a" }?.stateLabel, "Running")
         let b = list.rows.first { $0.id == "b" }!
         XCTAssertEqual(b.stateLabel, "Unknown")
-        XCTAssertTrue(b.stateNote!.contains("not verified"))
+        XCTAssertNil(b.stateNote, "unknown state is explained once in the card header")
         let lane = list.rows.first { $0.title.hasSuffix("lane") }!
         XCTAssertEqual(lane.stateLabel, "Unknown")      // a ledger state never reads Running
-        XCTAssertTrue(lane.stateNote!.contains("working"))
+        XCTAssertNil(lane.stateNote, "do not repeat ledger jargon in every row")
+    }
+
+    func testAppOwnedLaneStateUsesPlainLabelsAndLastTurnAge() {
+        let rows = tracker([["id": "idle", "state": "idle", "app_owned_state": true,
+                             "last_turn_end": "2026-11-05T11:55:00Z", "recorded_task": "Review the plan"],
+                            ["id": "busy", "state": "busy", "app_owned_state": true,
+                             "current_task": "Working on the dashboard"]])
+        let result = OverviewAgents.rows(rows, receipts: nil, now: now)
+        XCTAssertEqual(result.rows.first { $0.id == "idle" }?.stateLabel, "Idle")
+        XCTAssertEqual(result.rows.first { $0.id == "busy" }?.stateLabel, "Working")
+        XCTAssertTrue(result.rows.first { $0.id == "idle" }?.stateNote?.contains("5m") == true)
+        XCTAssertEqual(result.rows.first { $0.id == "idle" }?.task, "Review the plan")
     }
 
     func testOldFinishedRunsCollapseToOneLineAndAreNotCounted() {

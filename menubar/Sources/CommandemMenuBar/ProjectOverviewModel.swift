@@ -529,8 +529,7 @@ struct OverviewAgentRow: Equatable, Identifiable {
     let stateLabel: String
     let stateImage: String
     let stateTone: HomeTone
-    /// Where the state comes from, or why it is not known. Always present for a
-    /// state that is not Running, so Unknown is never silent.
+    /// Last turn age when known; unavailable state is explained once by the card.
     let stateNote: String?
     let task: String?
     /// True when `task` is a stored label, not evidence of current work.
@@ -578,8 +577,8 @@ enum OverviewAgents {
     /// Live state is claimed only where a source can know it:
     ///  - a RUN is Running only when the core verified its worker (pid alive and
     ///    start time matching the recorded one): `live_verified`.
-    ///  - a LANE (the chat ledger) is never verified live; its recorded state is
-    ///    shown as such.
+    ///  - a LANE can show its app-owned turn-boundary state only when the Go
+    ///    collector verified both owner and proxy process generations.
     /// Everything else is a recorded state with its source named, or Unknown.
     static func rows(_ tracker: [ProjectDashboardSnapshot.TrackerRow],
                      receipts: [OverviewReceipt]?, cap: Int = 6, now: Date) -> OverviewAgentList {
@@ -602,23 +601,32 @@ enum OverviewAgents {
 
             var label: String, image: String, tone: HomeTone, note: String?
             if r.kind == "lane" {
-                // The ledger records a state; nothing verifies the process.
-                label = "Unknown"; image = "questionmark.circle"; tone = .neutral
-                note = "Ledger says \(r.state); not verified live"
+                tone = .neutral
+                if r.appOwnedState == true && r.state == "busy" {
+                    label = "Working"; image = "bolt.circle.fill"
+                } else if r.appOwnedState == true && r.state == "idle" {
+                    label = "Idle"; image = "pause.circle"
+                } else if r.appOwnedState == true && r.state == "awaiting-approval" {
+                    label = "Waiting on you"; image = "hand.raised.fill"; tone = .needsYou
+                } else {
+                    label = "Unknown"; image = "questionmark.circle"
+                }
+                note = r.appOwnedState == true
+                    ? ProjectDashboardPresentation.age(r.lastTurnEnd, now: now).map { "Last turn \($0)" } : nil
             } else if isInFlight(r.state) {
                 if r.liveVerified {
                     label = "Running"; image = "bolt.circle.fill"; tone = .neutral
                     note = "Worker verified alive"
                 } else {
                     label = "Unknown"; image = "questionmark.circle"; tone = .neutral
-                    note = "Recorded as \(r.state); worker not verified"
+                    note = nil
                 }
             } else {
                 let d = describe(state: r.state)
                 label = d.label; image = d.image; tone = d.tone; note = nil
             }
 
-            if task == nil, result == nil {
+            if task == nil, result == nil, note == nil {
                 let key = "\(r.kind)|\(agent)|\(label)|\(note ?? "")"
                 if let at = folded[key] {
                     var old = out[at]
