@@ -161,7 +161,43 @@ struct AppKitTranscriptView: NSViewRepresentable {
         return w.isVisible && w.occlusionState.contains(.visible)
     }
 
+    /// Constant-time probe: no layout, text copies, preferences, or disk I/O.
+    static func emptyRenderCause(messageCount: Int, characters: Int?,
+                                 document: NSRect?, viewport: NSRect) -> String? {
+        guard messageCount > 0, viewport.width > 0, viewport.height > 0 else { return nil }
+        guard let document, let characters else { return "missing-document" }
+        if characters == 0 { return "empty-storage" }
+        if document.height <= 0 { return "zero-document-height" }
+        if !document.intersects(viewport) { return "viewport-outside-document" }
+        return nil
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
+        private var lastEmptyRenderCause: String?
+        var renderUpdateReason = "created"
+        // Injectable sink keeps fixture checks off the owner's support directory.
+        var renderHealthSink: (String) -> Void = { line in
+            DispatchQueue.global(qos: .utility).async { ChatTrace.note(line) }
+        }
+
+        func checkRenderedDocument(_ scroll: NSScrollView, phase: String) {
+            guard AppKitTranscriptView.windowIsVisible(scroll) else { return }
+            let doc = scroll.documentView
+            let characters = (doc as? NSTextView)?.textStorage?.length
+            let viewport = scroll.contentView.bounds
+            let cause = AppKitTranscriptView.emptyRenderCause(
+                messageCount: messages.count, characters: characters,
+                document: doc?.bounds, viewport: viewport)
+            defer { lastEmptyRenderCause = cause }
+            guard let cause, cause != lastEmptyRenderCause else { return }
+            renderHealthSink("RENDER-EMPTY cause=\(cause) phase=\(phase) "
+                + "identity=\(String(describing: presentationIdentity)) coordinator=\(ObjectIdentifier(self)) "
+                + "msgs=\(messages.count) chars=\(characters ?? -1) key=\(key) hasPainted=\(hasPainted) update=\(renderUpdateReason) "
+                + "document=\(String(describing: doc?.bounds)) viewport=\(viewport) "
+                + "ranges=\(ranges.count) windowBase=\(windowBase) paintedStart=\(String(describing: paintedStart)) "
+                + "follow=\(followInFlight) generation=\(followGeneration) pinned=\(pinnedToLatest)")
+        }
+
         var key: Int = 0
         var hasPainted = false
         var presentationIdentity: ChatTranscriptPresentationIdentity?
@@ -403,6 +439,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         /// the scroll notification; fires the callback ONLY when the boundary is
         /// crossed, so the pane re-renders at most twice per scroll gesture.
         func reportScrolledUp(_ scroll: NSScrollView) {
+            checkRenderedDocument(scroll, phase: "scroll")
             guard let doc = scroll.documentView else { return }
             let atBottom = scroll.documentVisibleRect.maxY >= doc.bounds.height - 24
             let up = !atBottom
@@ -851,11 +888,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let _ = RenderWatch.tick("AppKitTranscript")
+        let c = context.coordinator
+        c.renderUpdateReason = "update-enter"
+        defer { c.checkRenderedDocument(scroll, phase: "update-end") }
         guard let tv = scroll.documentView as? NSTextView else { return }
         // Navigation changes do not require a document rebuild.
         (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
         (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
-        let c = context.coordinator
         let navigationChanged = c.presentationIdentity != presentationIdentity
         if navigationChanged {
             c.presentationIdentity = presentationIdentity
@@ -926,6 +965,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             c.followGeneration &+= 1
             c.setPinned(false, "find")
         }
+        c.renderUpdateReason = navigationChanged ? "navigation" : (c.key == key ? "same-key" : "document-key")
         guard navigationChanged || c.key != key else {
             // Find is explicit navigation; unchanged text must not swallow it.
             applyFindTarget(scroll, tv: tv, c: c)
