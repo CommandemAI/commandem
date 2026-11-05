@@ -6,17 +6,22 @@ import SwiftUI
 // doesn't cover.
 struct GlobalActivityView: View {
     let model: CommandemModel
+    var paneHost: WorkPaneHost? = nil
     @Environment(\.dismiss) private var dismiss
+    private var inPane: Bool { paneHost != nil }
 
     @State private var entries: [CommandemHistory.Entry] = []
     @State private var loading = true
     @State private var loadFailed = false
 
     var body: some View {
+        let _ = RenderWatch.tick("GlobalActivityView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: "clock.arrow.circlepath").font(.title2)
-                Text("Activity timeline").font(.title2).bold()
+                if !inPane {
+                    Image(systemName: "clock.arrow.circlepath").font(.title2)
+                    Text("Activity timeline").font(.title2).bold()
+                }
                 Spacer()
                 if loading {
                     ProgressView().controlSize(.small)
@@ -26,9 +31,11 @@ struct GlobalActivityView: View {
                 } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Refresh")
                 .accessibilityLabel("Refresh activity")
-                .keyboardShortcut("r", modifiers: .command)
-                Button("Close") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                .modifier(PaneAwareRefreshShortcut(inPane: inPane))
+                if !inPane {
+                    Button("Close") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
             .padding()
 
@@ -82,7 +89,10 @@ struct GlobalActivityView: View {
                 }
             }
         }
-        .frame(minWidth: 680, idealWidth: 680, minHeight: 520, idealHeight: 520)
+        .frame(minWidth: inPane ? nil : 680, idealWidth: inPane ? nil : 680,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 520, idealHeight: inPane ? nil : 520,
+               maxHeight: inPane ? .infinity : nil)
         .task { await load() }
     }
 

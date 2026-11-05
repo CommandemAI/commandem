@@ -56,7 +56,11 @@ struct RealUsageBars: View {
 struct UsageView: View {
     let model: CommandemModel
     private let codexPreview: CodexQuotaReport?
+    /// Set when hosted as a main-window work pane: the chrome owns the title
+    /// and the close control, and the fixed sheet frame becomes flexible.
+    private let paneHost: WorkPaneHost?
     @Environment(\.dismiss) private var dismiss
+    private var inPane: Bool { paneHost != nil }
     @State private var provider: String
     @State private var account: String
     @State private var accounts: [AgentAccountProfiles.Account]
@@ -67,8 +71,10 @@ struct UsageView: View {
 
     init(model: CommandemModel, initialProvider: String = "claude",
          initialAccount: String = "default",
-         codexPreview: CodexQuotaReport? = nil) {
+         codexPreview: CodexQuotaReport? = nil,
+         paneHost: WorkPaneHost? = nil) {
         self.model = model
+        self.paneHost = paneHost
         self.codexPreview = codexPreview
         _provider = State(initialValue: Self.normalizedProvider(initialProvider))
         let selected = initialAccount.isEmpty ? "default" : initialAccount
@@ -84,10 +90,9 @@ struct UsageView: View {
         normalizedProvider(selected ?? configuredDefault ?? "claude")
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Usage").font(.title2).bold()
+    private var headerRow: some View {
+        HStack {
+                if !inPane { Text("Usage").font(.title2).bold() }
                 Picker("Provider", selection: $provider) {
                     ForEach(ChatAgentPrefs.all, id: \.self) { agent in
                         Text(ChatAgentPrefs.label(agent)).tag(agent)
@@ -114,9 +119,17 @@ struct UsageView: View {
                     .pickerStyle(.segmented).labelsHidden().frame(width: 180)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                if !inPane { Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
             }
-            .padding()
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("UsageView")
+        VStack(alignment: .leading, spacing: 0) {
+            // Provider + Profile + Source pickers are ~800pt wide: scroll
+            // them in a narrow pane rather than clipping.
+            headerRow.padding()
+                .paneHorizontallyScrollable(minWidth: 820, enabled: inPane, showsIndicators: false)
             Divider()
             if provider == "codex" {
                 CodexUsagePane(commandemPath: model.commandemPath, account: account,
@@ -236,7 +249,10 @@ struct UsageView: View {
                 }
             }
         }
-        .frame(minWidth: 920, idealWidth: 920, minHeight: 700, idealHeight: 700)
+        .frame(minWidth: inPane ? nil : 920, idealWidth: inPane ? nil : 920,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 700, idealHeight: inPane ? nil : 700,
+               maxHeight: inPane ? .infinity : nil)
         .onChange(of: provider) { _, selectedProvider in
             account = AgentAccountPrefs.supports(selectedProvider)
                 ? AgentAccountPrefs.global(agent: selectedProvider) : "default"

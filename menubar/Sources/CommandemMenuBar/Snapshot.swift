@@ -3152,6 +3152,29 @@ enum Snapshot {
         shot("61-monitor-stale-ranking", into: dir, size: CGSize(width: 1180, height: 680)) {
             MonitorView(model: m, previewSnapshot: monitorStaleFixture)
         }
+        // Monitor / Usage / Activity as main-window work panes: ~650pt is the
+        // detail width at the window's 900pt minimum (content scrolls
+        // horizontally, never clips).
+        shot("62-monitor-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.monitor.title, icon: WorkPane.monitor.icon, host: WorkPaneHost()) {
+                MonitorView(model: m, previewSnapshot: monitorFixture, paneHost: WorkPaneHost())
+            }
+        }
+        shot("62-monitor-pane-wide", into: dir, size: CGSize(width: 1400, height: 700)) {
+            SuperPaneChrome(title: WorkPane.monitor.title, icon: WorkPane.monitor.icon, host: WorkPaneHost()) {
+                MonitorView(model: m, previewSnapshot: monitorFixture, paneHost: WorkPaneHost())
+            }
+        }
+        shot("62-usage-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.usage.title, icon: WorkPane.usage.icon, host: WorkPaneHost()) {
+                UsageView(model: m, initialProvider: "codex", codexPreview: codexUsageFixture, paneHost: WorkPaneHost())
+            }
+        }
+        shot("62-activity-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.activity.title, icon: WorkPane.activity.icon, host: WorkPaneHost()) {
+                GlobalActivityView(model: m, paneHost: WorkPaneHost())
+            }
+        }
         m.monitorTransitions = [
             .init(id: "g2:upsert:quota", generation: "g2", operation: "upsert",
                   signalID: "quota:codex:work:5-hour", kind: "quota",

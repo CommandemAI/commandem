@@ -497,7 +497,6 @@ struct CommandemWindowView: View {
     // launch restoration (not user actions) and skip animations.
     @State private var appearedAt = Date()
     @State private var showPalette = false
-    @State private var showUsage = false
     @Environment(\.openSettings) private var openSettings
     @State private var showProfileManager = false
     // Harness-only (LiveSnapshot): opens the Profiles window straight to
@@ -514,8 +513,6 @@ struct CommandemWindowView: View {
     @State private var showQuickOpen = false
     @State private var showBranchReview = false
     @State private var showGitRollup = false
-    @State private var showActivity = false
-    @State private var showMonitor = false
     @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
     @State private var showExperiments = false
     @State private var showAutomations = false
@@ -1135,7 +1132,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Git across projects") { showGitRollup = true },
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
-            PaletteCommand(title: ProductWorkspace.monitor.title) { showMonitor = true },
+            PaletteCommand(title: ProductWorkspace.monitor.title) { openMonitor(nil) },
             PaletteCommand(title: ProductWorkspace.automations.title) { showAutomations = true },
             PaletteCommand(title: ProductWorkspace.experiments.title) { showExperiments = true },
             PaletteCommand(title: ProductWorkspace.fleet.title + " (nodes, swarms)") {
@@ -1154,7 +1151,7 @@ struct CommandemWindowView: View {
             },
             PaletteCommand(title: "All Settings") { showSettingsPane() },
             PaletteCommand(title: "Activity chart") { showInsights = true },
-            PaletteCommand(title: "Activity log") { showActivity = true },
+            PaletteCommand(title: "Activity log") { openWorkPane(.activity) },
             PaletteCommand(title: "Tool approvals") { openNeedsYou(.approvals) },
             PaletteCommand(title: "Review inbox") { openNeedsYou(.inbox) },
             PaletteCommand(title: "Run receipts") { openReceipts() },
@@ -2311,7 +2308,7 @@ struct CommandemWindowView: View {
                      onAdd: { showingAdd = true },
                      onImportFolder: { showingImportFolder = true },
                      onPalette: { showPalette = true },
-                     onUsage: { showUsage = true },
+                     onUsage: { openWorkPane(.usage) },
                      onHealth: { openMonitor(.projects) },
                      onMonitor: { openMonitor(nil) },
                      onBoard: { showRoadmapBoard = true },
@@ -2670,6 +2667,9 @@ struct CommandemWindowView: View {
     private func workPaneContentKey(_ pane: WorkPane) -> String {
         switch pane {
         case ._placeholderNeverPresented: return pane.rawValue
+        case .monitor: return "monitor|\(monitorInitialScope?.rawValue ?? "")"
+        case .usage: return "usage|\(preferredUsageProvider)"
+        case .activity: return pane.rawValue
         }
     }
 
@@ -2699,6 +2699,15 @@ struct CommandemWindowView: View {
     private func workPaneBody(_ pane: WorkPane) -> AnyView {
         switch pane {
         case ._placeholderNeverPresented: return AnyView(EmptyView())
+        case .monitor:
+            // Only stable inputs (model, scope value, the host reference): every
+            // hand-off goes through workPaneHost.handoff, set once in openWorkPane.
+            return AnyView(MonitorView(model: model, initialScope: monitorInitialScope,
+                                       paneHost: workPaneHost))
+        case .usage:
+            return AnyView(UsageView(model: model, initialProvider: preferredUsageProvider, paneHost: workPaneHost))
+        case .activity:
+            return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         }
     }
 
@@ -2751,7 +2760,7 @@ struct CommandemWindowView: View {
 
     private func openMonitor(_ scope: CommandemMonitor.Scope?) {
         monitorInitialScope = scope
-        showMonitor = true
+        openWorkPane(.monitor)
     }
 
     @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
@@ -3144,7 +3153,7 @@ struct CommandemWindowView: View {
                     if let sel = selection { chatRegistry.viewState(for: sel).tab = .stats }
                 } label: { Label("Stats (current project)", systemImage: "chart.pie") }
                 .disabled(selection == nil)
-                Button { showActivity = true } label: { Label("All activity", systemImage: "clock.arrow.circlepath") }
+                Button { openWorkPane(.activity) } label: { Label("All activity", systemImage: "clock.arrow.circlepath") }
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
@@ -3269,8 +3278,7 @@ struct CommandemWindowView: View {
             // as of this rename the SAME word names only that one button, not a
             // fourth core-stage icon here too). Active-tint mirrors each
             // destination's own backing @State -- showRoadmapBoard/
-            // showMonitor are plain sheet-presentation bools that stay
-            // true for the sheet's whole lifetime, and weekActive is the
+            // the Monitor work pane (workPane == .monitor) and weekActive is the
             // super-pane bool Home/Settings/the combined Inbox pane already
             // use, so the SAME color-tint convention works for all three
             // with no new state. windowWidth is a plain, cheap NSApp.keyWindow
@@ -3281,7 +3289,7 @@ struct CommandemWindowView: View {
                 isActive: { destination in
                     switch destination {
                     case .plan: showRoadmapBoard
-                    case .monitor: showMonitor
+                    case .monitor: workPane == .monitor
                     case .week: weekActive
                     }
                 },
@@ -3648,9 +3656,6 @@ struct CommandemWindowView: View {
                     }
                 })
             }
-            .sheet(isPresented: $showUsage) {
-                UsageView(model: model, initialProvider: preferredUsageProvider)
-            }
             .sheet(isPresented: $showProfileManager) {
                 AgentModelSettingsView(projects: model.projects.map(\.name),
                                        commandemPath: model.commandemPath,
@@ -3691,37 +3696,6 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showGitRollup) {
                 GitRollupView(model: model)
-            }
-            .sheet(isPresented: $showActivity) {
-                GlobalActivityView(model: model)
-            }
-            .sheet(isPresented: $showMonitor) {
-                MonitorView(model: model, initialScope: monitorInitialScope,
-                    onOpenRuns: {
-                        showMonitor = false
-                        showAgents = true
-                    },
-                    onOpenReplay: { runID in
-                        showMonitor = false
-                        replayRunID = runID
-                        replayCompareRunID = nil
-                    },
-                    onOpenApprovals: {
-                        showMonitor = false
-                        openNeedsYou(.approvals)
-                    },
-                    onOpenReceipt: { runID in
-                        showMonitor = false
-                        openReceipts(filter: runID)
-                    },
-                    onOpenProfiles: {
-                        showMonitor = false
-                        showProfileManager = true
-                    },
-                    onOpenUsage: {
-                        showMonitor = false
-                        showUsage = true
-                    })
             }
 			.sheet(isPresented: $showExperiments) {
 				ExperimentsView(model: model)
@@ -4246,7 +4220,7 @@ struct CommandemWindowView: View {
             // the Monitor pane and clear the one-shot signal.
             guard want else { return }
             model.pendingMonitor = false
-            showMonitor = true
+            openMonitor(nil)
         }
         .onChange(of: observedPendingWindowCommand) { cmd in
 #if DEBUG
@@ -4325,7 +4299,7 @@ struct CommandemWindowView: View {
 #endif
             case "allGraph": showAllGraph = true
             case "usage": openMonitor(.providers)
-            case "monitorLiveClose" where LiveSnapshot.enabled: showMonitor = false
+            case "monitorLiveClose" where LiveSnapshot.enabled: closeWorkPane()
             case "health", "monitor:projects": openMonitor(.projects)
             case "monitor": openMonitor(nil)
 			case "monitor:runs": openMonitor(.runs)
@@ -4352,7 +4326,6 @@ struct CommandemWindowView: View {
                 contextTurn = model.pendingContextTurn
                 model.pendingContextOwner = nil
                 model.pendingContextTurn = nil
-            case "activity": showActivity = true
             // "approvals" / "inbox" / "notifications" are the STABLE,
             // pre-existing pendingWindowCommand strings every call site
             // across the app (CommandemApp.swift's native-notification

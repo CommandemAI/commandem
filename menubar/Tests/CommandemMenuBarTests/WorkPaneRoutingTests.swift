@@ -181,4 +181,47 @@ final class WorkPaneRoutingTests: XCTestCase {
         XCTAssertTrue(String(w[nav.lowerBound...].prefix(400)).contains("workPaneHost.requestClose()"),
                       "navigating to the already selected project still leaves the pane")
     }
+
+    // MARK: Monitor, Usage, Activity
+
+    func testMonitorUsageActivityCommands() {
+        XCTAssertEqual(WorkPane.monitor.command, "monitor")
+        XCTAssertEqual(WorkPane.activity.command, "activity")
+        XCTAssertEqual(WorkPane.usage.command, "usageDetails")
+        // "usage" still means Monitor scoped to Providers, not the Usage pane.
+        XCTAssertNil(WorkPane.forCommand("usage"))
+    }
+
+    func testMonitorUsageActivityWiring() throws {
+        let w = try source("CommandemWindow.swift")
+        for gone in ["showMonitor", "showUsage", "showActivity"] {
+            XCTAssertFalse(w.contains(gone), "\(gone) sheet state removed")
+        }
+        XCTAssertTrue(w.contains("onUsage: { openWorkPane(.usage) }"), "Home usage")
+        XCTAssertTrue(w.contains("openWorkPane(.activity)"), "activity entry")
+        XCTAssertTrue(w.contains("openWorkPane(.monitor)"), "monitor entry")
+        XCTAssertTrue(w.contains("case .monitor: workPane == .monitor"), "stage tint")
+        // The Monitor and Usage content depend on window state, so they are in the content key.
+        XCTAssertTrue(w.contains(#"case .monitor: return "monitor|"#))
+        XCTAssertTrue(w.contains(#"case .usage: return "usage|"#))
+        let arm = try XCTUnwrap(w.range(of: "// Only stable inputs"))
+        let armText = String(w[arm.lowerBound...].prefix(700))
+        XCTAssertTrue(armText.contains("paneHost: workPaneHost"))
+        XCTAssertFalse(armText.contains("onOpen")); XCTAssertFalse(armText.contains("onClose"))
+    }
+
+    func testPaneModeViewsTakeTheStableHostAndNoClosure() throws {
+        for (file, fixed) in [("MonitorDialog.swift", "minWidth: inPane ? nil : 980"),
+                              ("UsageDialog.swift", "minWidth: inPane ? nil : 920"),
+                              ("ActivityDialog.swift", "minWidth: inPane ? nil : 680")] {
+            let t = try source(file)
+            XCTAssertTrue(t.contains(fixed), file)
+            XCTAssertTrue(t.contains("paneHost: WorkPaneHost?"), file)
+            XCTAssertTrue(t.contains("if !inPane"), file)
+            XCTAssertFalse(t.contains("onClose"), "\(file) takes the stable host, not a closure")
+            XCTAssertTrue(t.contains("RenderWatch.tick"), "\(file) is measurable")
+        }
+        XCTAssertFalse(try source("MonitorDialog.swift").contains("@AppStorage(\""), "no defaults subscription in the main window")
+        XCTAssertTrue(try source("ProviderAccountView.swift").contains("UsageView(model: model"), "Settings keeps its sheet")
+    }
 }
