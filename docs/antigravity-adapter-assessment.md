@@ -491,6 +491,16 @@ here, and the 1.4.7 note that no ACP flag was advertised is out of date. Plan is
 inert in headless mode (above). Print mode cannot answer approval prompts, so
 unattended runs cannot execute `run_command` under acceptEdits.
 
+Autopilot now tells non-Claude workers with a configured shell verifier that
+the harness runs it after their completion signal; they must not invoke that
+verifier themselves. This is a scheduling hint, not a new permission or an
+anti-subversion mechanism. Claude's measured Arm E prompt stays unchanged.
+Foreground unmet-goal backstops now exit non-zero (budget 3, turn cap 4,
+turn cap after rejected verification 5, blocked 6, observed stop 130), while
+declared completion stays 0. Receipt reason strings and JSON shapes stay
+unchanged. These changes are checked with fake owned adapters; they are not
+a new live Antigravity measurement. See the [CLI exit-code table](cli-reference.md#autopilot-exit-codes).
+
 ### Inside-workspace automatic edits (independent review follow-up)
 
 The workspace metadata comparison does not confine a file tool target. Watched
