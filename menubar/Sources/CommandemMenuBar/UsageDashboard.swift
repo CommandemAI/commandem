@@ -229,13 +229,14 @@ struct UsageReadyContent: View, Equatable {
         let _ = RenderWatch.tick("UsageReadyContent")
         let archive = report.allAgents
         VStack(alignment: .leading, spacing: Space.md) {
-            if let archive, archive.total == nil || archive.total?.tokens == 0, (archive.daily ?? []).isEmpty {
+            if let archive, archive.total?.tokens == 0, (archive.daily ?? []).isEmpty {
                 HomeEmptyLine(title: "No usage in this period",
                               detail: emptyDetail, systemImage: "tray", tone: .neutral)
             } else {
                 UsageTileRow(tiles: UsageTiles.make(report))
                 UsageChartCard(days: UsageChart.days(archive?.daily ?? [], period: period, tz: archive?.dailyTZ ?? ""),
-                               period: period, tz: archive?.dailyTZ ?? "").equatable()
+                               period: period, tz: archive?.dailyTZ ?? "",
+                               unavailableReason: UsageChart.numericIssue(archive?.daily)).equatable()
                 UsageTableCard(report: report, scoped: project != nil).equatable()
             }
             UsageNoticeList(lines: notices)
@@ -304,14 +305,17 @@ struct UsageChartCard: View, Equatable {
     let days: [UsageChartDay]
     let period: UsageTokens.Period
     let tz: String
+    var unavailableReason: String? = nil
     @State private var numbersOpen = false
 
-    static func == (l: Self, r: Self) -> Bool { l.days == r.days && l.period == r.period && l.tz == r.tz }
+    static func == (l: Self, r: Self) -> Bool { l.days == r.days && l.period == r.period && l.tz == r.tz && l.unavailableReason == r.unavailableReason }
 
     var body: some View {
         let agents = UsageChart.agents(in: days)
         HomeCard("Tokens per day", systemImage: "chart.bar.xaxis") {
-            if agents.isEmpty {
+            if let unavailableReason {
+                Text(unavailableReason).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+            } else if agents.isEmpty {
                 Text("No tokens in this period.").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
             } else {
                 UsageLegend(agents: agents)
