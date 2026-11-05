@@ -195,7 +195,11 @@ final class WorkPaneRoutingTests: XCTestCase {
         for gone in ["showMonitor", "showUsage", "showActivity"] {
             XCTAssertFalse(w.contains(gone), "\(gone) sheet state removed")
         }
-        XCTAssertTrue(w.contains("onUsage: { openWorkPane(.usage) }"), "Home usage")
+        // Home's Details link goes through openUsage(project: nil), which resets any
+        // project scope a previous open left and then calls the one opener.
+        XCTAssertTrue(w.contains("onUsage: { openUsage(project: nil) }"), "Home usage")
+        let opener = try XCTUnwrap(w.range(of: "private func openUsage(project: String?)"))
+        XCTAssertTrue(String(w[opener.lowerBound...].prefix(300)).contains("openWorkPane(.usage)"), "openUsage opens the Usage pane")
         XCTAssertTrue(w.contains("openWorkPane(.activity)"), "activity entry")
         XCTAssertTrue(w.contains("openWorkPane(.monitor)"), "monitor entry")
         XCTAssertTrue(w.contains("case .monitor: workPane == .monitor"), "stage tint")

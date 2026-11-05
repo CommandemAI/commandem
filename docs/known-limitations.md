@@ -372,6 +372,20 @@ miss.
 - **`commandem cost` / `tokens` dollar figures are estimates against list
   pricing, not an invoice**, especially on a flat-rate subscription plan.
   Treat them as relative/comparative, not billing-accurate.
+- **The Usage pane's all-agents numbers cover only what Commandem can read.**
+  Claude, Codex and Gemini transcripts are read; aider, copilot, goose, grok,
+  local and antigravity keep no usable record, so the pane names them as "not
+  read" (unknown, not zero). Usage from a directory that is no registered
+  project is shown as a separate figure and is in no total. Only the Claude
+  dollar figure exists (list price); Codex and Gemini dollars are unknown, and
+  no blended total is given. The per-Mission and per-run tables come from
+  finished-run receipts, so they cover only runs Commandem dispatched, keep the
+  newest 500, and count provider-reported input + output tokens with no cache
+  split (a different basis from the all-agents total). A run that reported no
+  tokens or cost shows "unknown". Until 2026-11-05 the older `tokens`, `cost`,
+  `stats`, `usage` and Home figures summed every streamed line of a Claude
+  message (about 1.5x to 2.6x too high); they now count each message once, so
+  their values dropped without any key changing.
 - **The A2A peer-messaging bus is Tier-1 (advisory) only.** A run can stage
   a message to another project's run; tasking or authorizing a peer
   (Tier-3) is permanently refused by design, not a missing feature.
