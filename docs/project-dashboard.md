@@ -26,7 +26,7 @@ The notice is part of the displayed value and must remain visible in Overview, e
 
 ## Overview delivery
 
-The Overview tab is a page of cards: a row of vitals tiles (checks, uncommitted files, ahead/behind, Missions done, runs in 7 days, tokens in 30 days), Needs you, Agents, Missions with task meters, a 30-day commits chart, a run-outcomes chart (drawn only when runs span three or more days), What changed and Health (monitor and workbenches). Existing saved project tab choices remain respected. A project without a saved choice adopts Overview.
+The Overview tab is a page of cards: a row of vitals tiles (checks, uncommitted files, ahead/behind, Missions done, agent jobs in 7 days, tokens in 30 days), Needs you, Agents, Missions with task meters, a 30-day commits chart, the "Agent jobs: did they pass their checks?" chart. Its subtitle is "Queued and unattended jobs only. Chats aren't counted." It draws only when jobs span three or more days and at least one job finished in the last 14 days; otherwise a single summary gives the measured job count and last job date. What changed and Health (monitor and workbenches) follow. Existing saved project tab choices remain respected. A project without a saved choice adopts Overview.
 
 Figures that come from saved records say so once in the header ("Saved data, read 3m ago"). A source that failed or was never measured reads Unknown or collapses to one line with its reason; it is never drawn as zero, an empty bar or an all-clear. Commit counts come from git history, run outcomes from `queue --receipts`, and Mission counts from the Roadmap view's own load.
 
@@ -34,7 +34,7 @@ A run reads Running only when its worker is verified alive (pid and start time m
 
 "Verified" means a passed outcome gate. `queue --receipts --json` adds a derived `verdict` (`outcome`, `gate_state`, `gate_source`, optional `note`) per receipt, computed by the same gate reading Debrief uses; a passing plain verify command reads Unverified with a note saying so. New receipts also carry an optional `title`; older receipts have none.
 
-Tiles with an existing destination open it: Uncommitted opens Diff, Missions done opens Missions, Runs opens Run Reports for the project, Tokens opens Usage and Checks opens Monitor. Needs-you rows open Inbox approvals, Agent runs or the run's report. Steer and Stop remain unavailable. See [the design](design-project-dashboard.md) for the ledger of what the earlier page offered and where each item went.
+Tiles with an existing destination open it: Uncommitted opens Diff, Missions done opens Missions, Agent jobs opens Run Reports for the project, Tokens opens Usage and Checks opens Monitor. Needs-you rows open Inbox approvals, Agent runs or the run's report. Steer and Stop remain unavailable. See [the design](design-project-dashboard.md) for the ledger of what the earlier page offered and where each item went.
 
 ## Needs you and task titles (Overview polish)
 

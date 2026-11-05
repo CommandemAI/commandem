@@ -120,7 +120,7 @@ final class ProjectOverviewModelTests: XCTestCase {
                                      receipt(at: "2026-11-02T10:00:00Z", id: "b", outcome: "failed")], now: now, calendar: cal)
         XCTAssertEqual(two.activeDays, 2)
         XCTAssertFalse(two.showsChart)
-        XCTAssertTrue(two.summaryLine.contains("2 finished runs"))
+        XCTAssertTrue(two.summaryLine.contains("2 agent jobs"))
         let three = OverviewBins.runs([receipt(at: "2026-11-04T10:00:00Z", outcome: "verified"),
                                        receipt(at: "2026-11-02T10:00:00Z", id: "b", outcome: "failed"),
                                        receipt(at: "2026-10-30T10:00:00Z", id: "c", outcome: "unverified")], now: now, calendar: cal)
@@ -128,6 +128,38 @@ final class ProjectOverviewModelTests: XCTestCase {
         // Many runs on one day is still not a chart.
         let oneDay = OverviewBins.runs((0..<40).map { receipt(id: "x\($0)", outcome: "verified") }, now: now, calendar: cal)
         XCTAssertFalse(oneDay.showsChart)
+    }
+
+    func testOldJobsCollapseEvenWhenTheySpanThreeDays() {
+        let series = OverviewBins.runs([
+            receipt(at: "2026-10-11T10:00:00Z", outcome: "verified"),
+            receipt(at: "2026-10-12T10:00:00Z", id: "b", outcome: "failed"),
+            receipt(at: "2026-10-13T10:00:00Z", id: "c", outcome: "unverified")
+        ], now: now, calendar: cal)
+        XCTAssertFalse(series.showsChart, "An old cluster must not draw an empty recent graph")
+        XCTAssertEqual(series.summaryLine, "3 agent jobs, last on Oct 13. Chats aren't counted.")
+    }
+
+    func testFourteenDayCollapseUsesTheActualLastJobTime() {
+        let old = [receipt(at: "2026-10-20T10:00:00Z", outcome: "verified"),
+                   receipt(at: "2026-10-21T10:00:00Z", id: "b", outcome: "failed")]
+        let boundary = OverviewBins.runs(old + [receipt(at: "2026-10-22T12:00:00Z", id: "c", outcome: "unverified")], now: now, calendar: cal)
+        XCTAssertTrue(boundary.showsChart, "A job exactly 14 days ago is still recent")
+        let stale = OverviewBins.runs(old + [receipt(at: "2026-10-22T11:59:59Z", id: "c", outcome: "unverified")], now: now, calendar: cal)
+        XCTAssertFalse(stale.showsChart)
+    }
+
+    func testJobsTileCountsJobsWhoseOutcomeIsNotClassified() {
+        let tile = OverviewTiles.runs7d(.ok([receipt()]), now: now, calendar: cal)
+        XCTAssertEqual(tile.value, "1")
+        XCTAssertEqual(tile.detail, "1 not classified")
+        XCTAssertEqual(tile.label, "Agent jobs, 7 days")
+    }
+
+    func testEmptyJobsSayWhatWasMeasured() {
+        let series = OverviewBins.runs([], now: now, calendar: cal)
+        XCTAssertFalse(series.showsChart)
+        XCTAssertEqual(series.summaryLine, "0 agent jobs in the last 30 days. Chats aren't counted.")
     }
 
     func testVerdictDrivesLabelsAndANonGatePassKeepsItsNote() {
