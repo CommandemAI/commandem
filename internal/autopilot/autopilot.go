@@ -211,7 +211,7 @@ type Outcome struct {
 	// QuotaResetAt is the provider-reported reset normalized to RFC3339 UTC.
 	// Empty means the provider refused the turn without a usable reset time.
 	QuotaResetAt string
-	Err          error // set for error and quota_exhausted outcomes
+	Err          error // error/quota cause; may retain a canceled turn cause on stopped
 }
 
 // Run drives the loop. It returns when a stop condition is met; it never
@@ -297,8 +297,11 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 			break
 		}
 		// Pre-turn stop checks (cheap; avoid spending a turn we'd discard).
-		if ctx.Err() != nil {
+		if err := ctx.Err(); err != nil {
 			out.Reason = "stopped"
+			if !errors.Is(err, context.Canceled) {
+				out.Reason, out.Err = "error", err
+			}
 			return out
 		}
 		if h.ShouldStop != nil && h.ShouldStop() {
@@ -404,6 +407,13 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		out.CostUSD += cost
 		if err != nil {
 			out.Err = err
+			// Only an observed parent cancellation or kill signal identifies
+			// a human stop. Provider-local cancellation and deadlines are errors.
+			if errors.Is(ctx.Err(), context.Canceled) ||
+				(ctx.Err() == nil && h.ShouldStop != nil && h.ShouldStop()) {
+				out.Reason = "stopped"
+				return out
+			}
 			out.Reason = "error"
 			var quota interface{ QuotaResetAt() string }
 			if errors.As(err, &quota) {

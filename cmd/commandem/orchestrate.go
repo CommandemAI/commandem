@@ -1759,9 +1759,8 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 }
 
 // finishFleetRun moves a fleet worker's run record to its terminal phase:
-// done on any completed outcome (sentinel/verified/until/max-turns/budget --
-// the receipt carries the exact reason), failed on error or an interrupted
-// run. A refused write (ErrTerminalRun) is the documented benign kill race:
+// done only on declared completion (sentinel/verified/until), failed on an
+// unmet goal, backstop, error or interrupted run. Receipts retain exact reasons. A refused write (ErrTerminalRun) is the documented benign kill race:
 // `commandem kill` already marked the run Killed and that verdict stands -- the
 // worker's late write loses, never resurrects. Nil store/record is a no-op.
 func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.SubResult) {
@@ -1806,9 +1805,18 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 	case "stopped":
 		r.Phase = agents.Failed
 		r.Err = "stopped before completion (kill/interrupt)"
-	default:
+	case "sentinel", "verified", "until":
 		r.Phase = agents.Done
-		r.Err = ""
+		r.Err = res.Err
+		if res.Err != "" {
+			r.Phase = agents.Failed
+		}
+	default:
+		r.Phase = agents.Failed
+		r.Err = res.Err
+		if r.Err == "" {
+			r.Err = "goal not reached (" + res.Reason + ")"
+		}
 	}
 	if err := store.PutRun(r); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
 		fmt.Fprintf(os.Stderr, "commandem: warning: run record %s not updated (%v)\n", r.RunID, err)
