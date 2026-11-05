@@ -26190,3 +26190,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Final independent review controls reproduced literal symlink-parent grant reuse, protected object aliases, redirected floor and protected-output bypasses, false read prompts and interactive diagnostic leakage. Three private fix units resolve literal components before parent traversal, compare existing protected identities with macOS missing-path case fallback, retain shell redirections and ordinary read forms, and redact complete diagnostic text before clipping. All 60 Antigravity/notice top-level controls and all 20 policy tests pass; original six failing control methods and the strengthened diagnostic RED are retained. Existing Swift disclosure and its earlier six passing focused controls are unchanged. Best effort by name, not an OS boundary: script behavior, filesystem races and native hook failure/reload remain unknown. No provider turns, landing or push."
     at = "2026-11-05T11:02:12Z"
 # <<< commandem roadmap <<<
+
+[[mission]]
+  id = "m-69e3a80c"
+  title = "Make autopilot verifier scheduling and stop exits honest"
+  status = "now"
+  note = "Owner-approved follow-up to agy A11: unattended Accept edits cannot run a command verifier, and completed backstops return zero without reaching the goal. Tell non-Claude workers that the harness owns the configured verifier; keep Claude Arm E and verifier-subversion guards unchanged. Give incomplete runs named nonzero exits, audit structured callers and preserve JSON shapes. Private commits, focused fake-provider tests only; no live turns, landing or push."
+  issue = 0
+# <<< commandem roadmap <<<

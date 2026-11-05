@@ -704,7 +704,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		turnBinding.fallbackHome = ""
 	}
 	makeRoleTurn := func(active roleRow) autopilot.TurnFunc {
-		return roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList)
+		return withHarnessVerifier(roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList), active.Agent, verifyCmd)
 	}
 	logFailover := func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) }
 	var failover *dispatchFailover
