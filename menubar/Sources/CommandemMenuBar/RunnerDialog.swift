@@ -131,6 +131,7 @@ struct RunnerPanelView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("RunnerPanelView")
         VStack(alignment: .leading, spacing: 0) {
             if !inPane {
                 HStack {
