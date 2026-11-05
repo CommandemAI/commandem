@@ -31,16 +31,25 @@ enum OverviewExtrasLoader {
         }.value
     }
 
-    /// The cached all-agents read (`--cache-only` opens no transcript), so the page
-    /// never waits on the cold parse; files not cached yet show as pending.
-    static func loadTokens(commandemPath: String?, project: String) async -> OverviewSource<OverviewTokens> {
+    /// Paint cached/pending data first, then warm changed transcripts once in
+    /// the background. Concurrent panes share the full read for this exact CLI
+    /// and project; stream publications cannot fan it out into duplicate reads.
+    static func loadTokens(commandemPath: String?, project: String,
+                           onPending: (@MainActor (OverviewSource<OverviewTokens>) -> Void)? = nil) async -> OverviewSource<OverviewTokens> {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
             ["tokens", project, "--period", "30d", "--all-agents", "--cache-only", "--json"], timeout: 30)
         guard r.ok else { return .unavailable("The token report could not be read") }
-        let text = r.output
-        return await Task.detached(priority: .utility) {
-            OverviewTokensParse.parse(Data(text.utf8))
+        let data = Data(r.output.utf8)
+        let (cached, pending) = await Task.detached(priority: .utility) {
+            (OverviewTokensParse.parse(data), OverviewTokensParse.pendingFiles(data))
         }.value
+        guard pending > 0 else { return cached }
+        if !Task.isCancelled { await onPending?(cached) }
+        // A canceled view can stop displaying the result, but cannot cancel a
+        // shared warm-up another mounted pane is waiting for. The subprocess
+        // remains bounded and reaped by CommandemExec.
+        guard !Task.isCancelled else { return cached }
+        return await OverviewTokenWarm.shared.load(commandemPath: commandemPath, project: project)
     }
 
     static func loadCommits(workingDir: String?) async -> OverviewSource<[Date]> {
@@ -199,7 +208,11 @@ struct ProjectOverviewTab: View {
         rebuild(snap)
         async let receipts = OverviewExtrasLoader.loadReceipts(commandemPath: path, project: name)
         async let commits = OverviewExtrasLoader.loadCommits(workingDir: dir)
-        async let tokens = OverviewExtrasLoader.loadTokens(commandemPath: path, project: name)
+        async let tokens = OverviewExtrasLoader.loadTokens(commandemPath: path, project: name) { pending in
+            guard !Task.isCancelled, self.project == name, admitted else { return }
+            extras.tokens = pending
+            if let current = displayed { rebuild(current) }
+        }
         let c = await commits
         guard !Task.isCancelled else { return }
         extras.commitDates = c; rebuild(snap)
@@ -209,5 +222,29 @@ struct ProjectOverviewTab: View {
         let t = await tokens
         guard !Task.isCancelled else { return }
         extras.tokens = t; rebuild(snap)
+    }
+}
+
+/// Singleflight owns only in-progress work, not a second long-lived usage cache.
+/// The full CLI read writes its normal transcript cache; later cache-only reads
+/// then return the current value without another warm-up.
+private actor OverviewTokenWarm {
+    static let shared = OverviewTokenWarm()
+    private struct Key: Hashable { let executable: String?; let project: String }
+    private var jobs: [Key: Task<OverviewSource<OverviewTokens>, Never>] = [:]
+
+    func load(commandemPath: String?, project: String) async -> OverviewSource<OverviewTokens> {
+        let key = Key(executable: commandemPath, project: project)
+        if let current = jobs[key] { return await current.value }
+        let job = Task.detached(priority: .utility) { () -> OverviewSource<OverviewTokens> in
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                ["tokens", project, "--period", "30d", "--all-agents", "--json"], timeout: 300)
+            guard r.ok else { return .unavailable("Background token warm-up failed; totals remain incomplete. Refresh to try again.") }
+            return OverviewTokensParse.parse(Data(r.output.utf8))
+        }
+        jobs[key] = job
+        let result = await job.value
+        jobs[key] = nil
+        return result
     }
 }
