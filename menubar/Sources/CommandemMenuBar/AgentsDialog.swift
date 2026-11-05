@@ -277,6 +277,11 @@ struct AgentsView: View {
 
     // Pipeline stages for the flow visualization.
     private var pipelineStages: [(label: String, count: Int, color: Color)] {
+        Self.pipelineStages(for: runs)
+    }
+
+    static func pipelineStages(for runs: [CommandemAgentRuns.Run]) -> [(label: String, count: Int, color: Color)] {
+        let queued = runs.filter { AgentPhase(rawValue: $0.phase) == .queued }
         let planning = runs.filter { AgentPhase(rawValue: $0.phase) == .planning }
         let awaitingApproval = runs.filter {
             AgentPhase.matches($0.phase, AgentPhase.needsApproval)
@@ -287,15 +292,16 @@ struct AgentsView: View {
         let executing = runs.filter {
             AgentPhase.matches($0.phase, [.executing, .waitingQuota, .running])
         }
-        let done = runs.filter {
+        // This bucket includes failed and killed runs, not only success.
+        let finished = runs.filter {
             AgentPhase.matches($0.phase, AgentPhase.terminal)
         }
         return [
-            ("Queued", queued.count, phaseColor("queued")),
-            ("Planning", planning.count, phaseColor("planning")),
-            ("Awaiting", awaitingApproval.count + awaitingContext.count, phaseColor("awaiting-approval")),
-            ("Executing", executing.count, phaseColor("executing")),
-            ("Done", done.count, phaseColor("done")),
+            ("Queued", queued.count, agentPhaseColor("queued")),
+            ("Planning", planning.count, agentPhaseColor("planning")),
+            ("Awaiting", awaitingApproval.count + awaitingContext.count, agentPhaseColor("awaiting-approval")),
+            ("Executing", executing.count, agentPhaseColor("executing")),
+            ("Finished", finished.count, agentPhaseColor("done")),
         ]
     }
 
