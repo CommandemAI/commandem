@@ -489,11 +489,12 @@ Provider/Profile reported run tokens plus Claude archive session/model analysis 
 | flag | meaning |
 |---|---|
 | `--all-agents` | Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini, windowed by event timestamp, de-duplicated by message/cumulative-counter identity and attributed to the base project by working directory (git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage (not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) and later runs re-read only changed files. |
+| `--archive-only` | With --all-agents: skip the legacy Claude session analysis (its by_project/by_session/by_model/total stay empty) and add a receipts object (per-run and per-Mission run-reported tokens, cost, turns and duration from finished-run receipts). Transcripts are still read and cached. This is the Usage pane's call. |
 | `--by-model` | Break down by model family (Opus/Sonnet/Haiku). |
 | `--by-session` | Break down by session (task); the default for a single project. |
 | `--cache-only` | With --all-agents: use cached transcript summaries only and never open a transcript, including the legacy session analysis, which is skipped (safe on a render path). Totals are a lower bound; files without a fresh entry are listed as pending. |
 | `--json` | Emit machine-readable JSON. |
-| `--period` | Lookback period (e.g. 7d, 30d, 168h). Empty = all time. |
+| `--period` | Lookback period (e.g. 7d, 30d, 168h, or today for since local midnight). Empty = all time. |
 | `-n, --top` | Limit the by-session view to the top N (default 20). |
 
 ### `commandem trace [flags] <pattern>`
