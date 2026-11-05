@@ -446,7 +446,12 @@ on that verdict, and refusal is the safe failure.
 
 The watched gate checks normalized command names before shared grants: simple
 separators/pipelines, absolute executables, assignments/env and common wrappers,
-and one sh/bash/zsh -c layer. Dynamic expansions, embedded interpreter code,
+and one sh/bash/zsh -c layer. Leading file-descriptor redirections are separated
+from the executable, and output destinations (`>`, `>>`, `>|`, `&>`) remain
+attached to the writer, including outer shell redirections. The narrow
+`cd dir && git status`, `command -v git`, and `git -C . status` read shapes
+classify normally; cwd-changing writer sequences still ask once.
+Dynamic expansions, embedded interpreter code,
 nested shell strings and unsupported syntax require one call's approval even
 in Full access, without grant reuse or persistence. Recognized hard-floor
 names deny outright. This is best effort by name, not an OS security boundary;
@@ -459,7 +464,9 @@ subject to this conservative unclassifiable-execution exception.
 Explicit edits to the resolved `.agents/hooks.json` (including ancestor removal)
 and the running Commandem executable always require a one-call decision in all
 hooked modes, including Full access; shared grants cannot cover or be saved for
-those calls. Symlink aliases are resolved through the nearest existing parent.
+those calls. Literal path components are resolved in filesystem order, so a link is followed
+before `..`; existing object aliases use file identity, with conservative
+case-insensitive comparison for missing objects on macOS.
 Recognized shell writes/redirections to these targets and explicit changes to
 the approval-socket/unattended/binary environment controls are treated likewise;
 so are explicit target keys in otherwise unknown tools. A bare agy child launch
@@ -467,7 +474,7 @@ asks instead of auto-approving. A human can still approve a destructive control
 change for that one call: no immutable OS sandbox is claimed.
 
 Remaining gaps: arbitrary scripts, executable behavior, hidden tool schemas,
-filesystem races/hard-link aliases and foreign hooks that rewrite arguments are
+filesystem replacement races and foreign hooks that rewrite arguments are
 not comprehensively mediated. Whether agy reloads a changed hook file during a
 turn or subagent launch remains unverified; there was no new live-provider turn.
 The native response to hook-executable failure or malformed stdout also remains

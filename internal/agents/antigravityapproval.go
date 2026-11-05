@@ -2,48 +2,23 @@ package agents
 
 // Antigravity (agy) live approval gate.
 //
-// Mechanism, proven against the installed agy 1.4.7 CLI (see
-// antigravity-hooks-probe-20261027, antigravity-hooks-canary-20261027,
-// antigravity-hooks-canary-20261027-followup-bypass): unlike claude/codex/
-// gemini, agy has no bidirectional RPC transport an in-process gate can
-// speak directly. Its ONLY documented approval-answering surface is
-// `.agents/hooks.json`'s PreToolUse hook -- a SEPARATE, short-lived
-// `commandem __agy-permission-hook` process agy itself spawns once
-// per matched tool call, synchronously, BLOCKING its own agent loop until
-// that process prints a decision on stdout and exits 0 (verified: a hook
-// that exits nonzero, prints malformed JSON, or times out BLOCKS the tool --
-// fail-closed by the vendor's own contract, not something Commandem has to
-// enforce itself).
+// Watched non-Plan turns use the native PreToolUse hook to forward one
+// tool request to this turn's owner-only socket. The hook returns an explicit
+// decision using shared policy, grants and approval-card primitives. Current
+// agy 1.5.1 live samples established matching and explicit allow/deny delivery;
+// they did not establish hook reload, crash, malformed-output or timeout
+// behavior as a native fail-closed boundary.
 //
-// So this gate is architecturally the ORIGINAL claude chatperm.go pattern
-// (a per-turn owner-only unix socket a hook subprocess dials), not the
-// codex/gemini ACP/app-server pattern -- and it deliberately REUSES
-// chatperm.go's wire types (hookPayload, permDecision, writeDecision) and
-// its shared grant/policy primitives (sharedActions, sharedDenied,
-// policy.GrantsAllow/AddGrant, MatchElevatedTool, MatchFloorTool,
-// suggestAllowPattern, previewToolInput, diffForTool, the approvals
-// registry, the approval evidence ledger) rather than forking them. Only the
-// per-request control flow below is new, and it is deliberately SMALLER than
-// permGate.handle(): no autonomy-tier bypass semantics, no floor-override
-// arming, no elevated-web lift -- none of those were designed for this
-// surface in this iteration, so the safest available behavior (hard floor
-// always denies; nothing auto-approves outward calls) is what ships.
+// Read-only mapped tools pass; ordinary calls follow Default, Accept edits or
+// Full access. Recognized hard-floor names deny before grants. Unclassified
+// shell execution and protected gate targets ask once even in Full access.
+// This is best effort by name, not an OS boundary: scripts, indirect execution,
+// filesystem races and native hook failure/reload remain outside that proof.
 //
-// Markers + scoping (fail-closed, requirement carried end to end): the hook
-// subcommand (cmd/commandem/antigravityhook.go) acts ONLY when
-// COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK is present in ITS OWN environment --
-// inherited from the agy process this gate spawned (proven: the hook
-// process inherits env vars set on the agy process). Absent, it no-ops
-// "allow": that agy process was never started with --dangerously-skip-
-// permissions by Commandem in that case (a manual owner session, or a
-// hooks.json left installed from an earlier chat), so agy's OWN native
-// permission layer still gates the call exactly as the canary's turn6
-// showed (hook "allow" + sandboxed native permission still denied it
-// headless). COMMANDEM_AGENT_RUN=1 (the EXISTING unattended-run marker;
-// capUnattendedModeFor never lets an unattended turn reach
-// --dangerously-skip-permissions in the first place) is a defensive second
-// check: if it is EVER present alongside our socket var, the hook denies
-// outright rather than present a card nobody can answer.
+// The hook acts only with this turn's socket marker. Without it, the hook
+// returns allow and leaves native permission handling in place. Unattended
+// turns never install this watched gate; their native mode is capped, and an
+// unexpected unattended marker at the hook refuses rather than asking a card.
 
 import (
 	"bufio"
@@ -70,15 +45,11 @@ import (
 // passes the env through to the hook process it spawns).
 const antigravityApprovalSockEnv = "COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK"
 
-// AntigravityApprovalEnabled requires a watching client (mirrors
-// LocalToolEnabled's shape). Plan keeps its native planning-instruction
-// posture (no hook, no --dangerously-skip-permissions -- Antigravity's own
-// docs already disclose Plan is an instruction, not a read-only boundary,
-// and this gate does not change that). An unattended run never reaches this
-// gate: capUnattendedModeFor caps "bypassPermissions" down to "acceptEdits"
-// for any unattended turn before this function is even consulted, so
-// --dangerously-skip-permissions (and therefore this gate) is never reached
-// without a live human watching the chat pane.
+// AntigravityApprovalEnabled requires a watching client and excludes Plan
+// and unattended runs. Plan has no effect in the current headless invocation
+// with slash commands disabled; native sandboxing and auto-deny still apply.
+// Unattended turns retain the capped native mode, without a watched hook.
+
 func AntigravityApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan"
 }
@@ -255,8 +226,8 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	// Allowlisted read-only tools (MapAntigravityToolCall -> "Read") pass
-	// without a card or an audit row. This is the ONLY tool class that does;
-	// everything else falls through to the floor, deny rules, grants and mode.
+	// without a card or an audit row. Other tools reach floor/deny checks,
+	// grants and mode; Full access can auto-allow ordinary non-floor calls.
 	if p.ToolName == "Read" {
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
