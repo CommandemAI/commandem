@@ -32,12 +32,14 @@ import (
 // implausible; Install/Remove touch only this exact key.
 const antigravityHookKey = "commandem-chat-approval"
 
-// antigravityHookMatcher names the consequential, state-changing agy tools
-// this hook gates -- the Antigravity analog of claude's
-// interactiveApprovalMatcher ("Bash|Edit|Write|NotebookEdit|MultiEdit").
-// Read-only tools (view_file, list_dir, grep_search, browser_*, ...) are
-// deliberately excluded, the same "don't prompt on every read" doctrine.
-const antigravityHookMatcher = "run_command|write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit"
+// antigravityHookMatcher is "*": the hook sees EVERY agy tool call and the
+// gate (MapAntigravityToolCall + antigravityApprovalGate.handle) decides. A
+// name list here is the bug that let agy 1.5.1's write_file/edit_file write
+// with no card (the list named tools that no longer existed), and the next
+// rename would silently reopen it. Fail closed instead: only the explicit
+// read-only allowlist passes; anything unknown asks. agy documents "*" (or "")
+// as matching all tools (agy-1.5.1-builtin-hooks.md).
+const antigravityHookMatcher = "*"
 
 // antigravityHookTimeoutSecs is the agy hook `timeout` (seconds): a generous
 // ceiling above permTimeout, matching claude's hookMatcherTimeoutSecs
