@@ -1,6 +1,7 @@
 package automations
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -41,5 +42,39 @@ func TestHistoryRoundTripIsExactRevisionAndPrivate(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Revision != RuleRevision(r) || got[0].ConfigRevision != "sha256:config" || got[0].Replay != "commandem://replay/run-1" || got[0].Permission != "queue.plan" {
 		t.Fatalf("history = %+v", got)
+	}
+}
+
+// The Swift decoder treats these keys as required. This pins which keys real
+// Go can omit (only the omitempty strings) so the app tolerates exactly those,
+// and documents that nil slices marshal to null rather than being omitted.
+func TestWireAlwaysEmitsKeysSwiftRequires(t *testing.T) {
+	keys := func(v any) map[string]json.RawMessage {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	need := func(name string, m map[string]json.RawMessage, want ...string) {
+		for _, k := range want {
+			if _, ok := m[k]; !ok {
+				t.Errorf("%s: zero value omits %q, which the app requires", name, k)
+			}
+		}
+	}
+	rule := keys(RuleView{})
+	need("RuleView", rule, "id", "name", "revision", "kind", "trigger", "condition", "scope", "owner",
+		"arming_state", "effect", "depends_on", "retry_policy", "warnings", "quota")
+	need("EffectView", keys(EffectView{}), "kind", "authority")
+	need("QuotaView", keys(QuotaView{}), "relevant", "paused")
+	need("HistoryEntry", keys(HistoryEntry{}), "id", "automation_id", "automation_name", "revision",
+		"config_revision", "evaluated_at", "status", "reason", "effect", "authority", "owner", "permission")
+	if string(rule["depends_on"]) != "null" || string(rule["warnings"]) != "null" {
+		t.Errorf("nil slices should marshal as null (the app tolerates it): %s %s", rule["depends_on"], rule["warnings"])
 	}
 }

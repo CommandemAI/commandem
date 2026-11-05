@@ -9,8 +9,25 @@ enum AutomationsDoc {
         let arming: String
         let automations: [Automation]
         let history: [History]
-        // Rows that fail to decode are dropped and logged (schema drift): one
-        // bad row costs one row, never the whole pane.
+        // Rows that fail to decode are dropped, counted and shown (schema
+        // drift): one bad row costs one row, never the whole pane, and never
+        // silently (zero visible rows must not read as "none configured").
+        let droppedAutomations: Int
+        let droppedHistory: Int
+
+        /// Plain-language notice for the view, nil when every row was read.
+        var unreadableNotice: String? {
+            let n = droppedAutomations + droppedHistory
+            guard n > 0 else { return nil }
+            return n == 1 ? "1 row could not be read" : "\(n) rows could not be read"
+        }
+
+        /// Non-nil when the document must be treated as a load error: rules
+        /// existed in the payload but none could be read.
+        var loadFailure: String? {
+            guard automations.isEmpty, droppedAutomations > 0 else { return nil }
+            return "\(droppedAutomations) automation row(s) could not be read; the app and CLI disagree on the contract. Update the app or the CLI."
+        }
 
         private enum CodingKeys: String, CodingKey {
             case schema_version, revision, config_path, arming, automations, history
@@ -22,12 +39,13 @@ enum AutomationsDoc {
             revision = try c.decode(String.self, forKey: .revision)
             config_path = try c.decode(String.self, forKey: .config_path)
             arming = try c.decode(String.self, forKey: .arming)
-            var droppedRows = 0
+            var droppedRules = 0
+            var droppedEvents = 0
             if c.contains(.automations), try !c.decodeNil(forKey: .automations) {
                 var arr = try c.nestedUnkeyedContainer(forKey: .automations)
                 let r = try decodeLossyArray(Automation.self, from: &arr)
                 automations = r.items
-                droppedRows += r.dropped
+                droppedRules = r.dropped
             } else {
                 automations = []
             }
@@ -35,13 +53,15 @@ enum AutomationsDoc {
                 var arr = try c.nestedUnkeyedContainer(forKey: .history)
                 let r = try decodeLossyArray(History.self, from: &arr)
                 history = r.items
-                droppedRows += r.dropped
+                droppedEvents = r.dropped
             } else {
                 history = []
             }
-            if droppedRows > 0 {
+            droppedAutomations = droppedRules
+            droppedHistory = droppedEvents
+            if droppedRules + droppedEvents > 0 {
                 FileHandle.standardError.write(Data(
-                    "commandem-menubar: automations dropped \(droppedRows) malformed row(s) (schema drift?)\n".utf8))
+                    "commandem-menubar: automations dropped \(droppedRules + droppedEvents) malformed row(s) (schema drift?)\n".utf8))
             }
         }
     }
@@ -131,6 +151,18 @@ enum AutomationsDoc {
     static func decode(_ data: Data) -> Index? {
         decodeJSON(Index.self, from: data, context: "automations")
     }
+
+    /// What `AutomationsView.load` shows for one CLI output: the document, or
+    /// the error text (including the all-rows-dropped case).
+    static func outcome(forOutput output: String) -> Result<Index, LoadError> {
+        guard let decoded = decode(Data(output.utf8)) else {
+            return .failure(LoadError(text: output.isEmpty ? "The Automations contract could not be loaded." : output))
+        }
+        if let failure = decoded.loadFailure { return .failure(LoadError(text: failure)) }
+        return .success(decoded)
+    }
+
+    struct LoadError: Error, Equatable { let text: String }
 }
 
 struct AutomationsView: View {
@@ -212,6 +244,9 @@ struct AutomationsView: View {
     private func automationList(_ index: AutomationsDoc.Index) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("AUTOMATIONS").font(.caption2.bold()).foregroundStyle(.secondary)
+            if let notice = index.unreadableNotice {
+                Label(notice, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StatusPalette.warn)
+            }
             if index.automations.isEmpty { Text("No rules configured").foregroundStyle(.secondary) }
             ForEach(index.automations) { automation in
                 Button { selectedID = automation.id } label: {
@@ -303,7 +338,11 @@ struct AutomationsView: View {
         let rows = index.history.filter { $0.automation_id == automation.id }
         return GroupBox("Exact-revision history") {
             VStack(alignment: .leading, spacing: 8) {
-                if rows.isEmpty { Text("No effects recorded yet.").font(.caption).foregroundStyle(.secondary) }
+                if index.droppedHistory > 0 {
+                    Label(index.droppedHistory == 1 ? "1 history row could not be read" : "\(index.droppedHistory) history rows could not be read",
+                          systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(StatusPalette.warn)
+                }
+                if rows.isEmpty, index.droppedHistory == 0 { Text("No effects recorded yet.").font(.caption).foregroundStyle(.secondary) }
                 ForEach(rows.prefix(40)) { event in
                     HStack(alignment: .top) {
                         Image(systemName: event.status == "succeeded" ? "checkmark.circle.fill" : "xmark.octagon.fill")
@@ -330,8 +369,10 @@ struct AutomationsView: View {
     private func load() async {
         loading = true; errorText = nil
         let result = await CommandemExec.capture(commandemPath: model.commandemPath, ["automations", "--json", "--history", "100"])
-        guard let decoded = AutomationsDoc.decode(Data(result.output.utf8)) else {
-            errorText = result.output.isEmpty ? "The Automations contract could not be loaded." : result.output; loading = false; return
+        let decoded: AutomationsDoc.Index
+        switch AutomationsDoc.outcome(forOutput: result.output) {
+        case .success(let value): decoded = value
+        case .failure(let failure): errorText = failure.text; loading = false; return
         }
         index = decoded
         if selectedID == nil || !decoded.automations.contains(where: { $0.id == selectedID }) { selectedID = decoded.automations.first?.id }
