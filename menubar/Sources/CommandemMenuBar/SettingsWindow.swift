@@ -1235,6 +1235,7 @@ struct SettingsWindowView: View {
         "commandem.themeGeneration",              // cache-buster, not a pref
         "commandem.roadmapPhaseView",             // per-view mode, cheap to keep
         RoadmapTabPrefs.perProjectKey,             // per-project last-used roadmap tab (view state)
+        ProjectSectionMemory.key,                  // per-project last pane in Plan/Monitor/Review (view state)
         "commandem.planSort",                     // Plan board sort mode (view state)
         "commandem.plan.view", "commandem.plan.scope", // Plan workspace state
         "commandem.plan.theater", "commandem.plan.groupByTheater", // Plan theater filter/grouping (view state)
