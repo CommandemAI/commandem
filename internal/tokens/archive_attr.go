@@ -36,6 +36,7 @@ import (
 
 // Attribution reasons (wire strings).
 const (
+	ReasonAmbiguousRepo  = "git repository matches more than one registered project"
 	ReasonNoCwd          = "no working directory recorded"
 	ReasonOutside        = "working directory is outside every registered project"
 	ReasonRepoNotReg     = "git repository is not a registered project"
@@ -103,7 +104,9 @@ func newAttrResolver(projects []ArchiveProject) *attrResolver {
 			continue
 		}
 		if c, ok := gitCommonDir(p.WorkingDir); ok {
-			if _, dup := r.common[c]; !dup {
+			if prior, dup := r.common[c]; dup && prior != p.Name {
+				r.common[c] = "" // an ambiguous common dir must never pick by list order
+			} else if !dup {
 				r.common[c] = p.Name
 			}
 		}
@@ -141,6 +144,9 @@ func (r *attrResolver) resolveUncached(cwd string) attrResult {
 	if info, err := os.Stat(clean); err == nil && info.IsDir() {
 		if c, ok := gitCommonDir(clean); ok {
 			if name, hit := r.common[c]; hit {
+				if name == "" {
+					return attrResult{Reason: ReasonAmbiguousRepo}
+				}
 				return attrResult{Project: name, Method: MethodGitCommonDir}
 			}
 			// A registered lane (or any registered dir) inside an unregistered
@@ -322,4 +328,30 @@ func (r *attrResolver) resolveTranscriptDir(dir string) attrResult {
 		return attrResult{Reason: ReasonOutside}
 	}
 	return attrResult{Reason: ReasonAmbiguousLane}
+}
+
+// ReceiptOwner is additive presentation evidence. Stored receipt project names
+// are preserved. An empty Project has a reason and must not be counted as a
+// job for any project.
+type ReceiptOwner struct {
+	Project   string `json:"project"`
+	Reason    string `json:"reason,omitempty"`
+	Ambiguous bool   `json:"ambiguous,omitempty"`
+}
+
+// ReceiptProjectOwners uses the SAME resolver as tokens --all-agents. A
+// receipt records a registered name rather than a cwd: only the registry can
+// supply that cwd. Missing registrations cannot be reconstructed from names.
+func ReceiptProjectOwners(projects []ArchiveProject) map[string]ReceiptOwner {
+	resolver := newAttrResolver(projects)
+	owners := make(map[string]ReceiptOwner, len(projects))
+	for _, p := range projects {
+		if p.WorkingDir == "" {
+			owners[p.Name] = ReceiptOwner{Reason: ReasonNoCwd}
+			continue
+		}
+		result := resolver.resolve(p.WorkingDir)
+		owners[p.Name] = ReceiptOwner{Project: result.Project, Reason: result.Reason, Ambiguous: result.Reason == ReasonAmbiguousRepo || result.Reason == ReasonAmbiguousLane}
+	}
+	return owners
 }

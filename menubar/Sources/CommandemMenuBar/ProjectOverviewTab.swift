@@ -10,6 +10,7 @@ struct OverviewExtras: Equatable {
     var commitDates: OverviewSource<[Date]> = .unavailable("Loading")
     var tokens: OverviewSource<OverviewTokens> = .unavailable("Loading")
     var checks: OverviewSource<[OverviewCheck]> = .unavailable("Loading")
+    var receiptAttributionNote: String? = nil
 }
 
 /// Reads the supplementary sources. Every call runs off the main thread
@@ -18,17 +19,20 @@ struct OverviewExtras: Equatable {
 enum OverviewExtrasLoader {
     private struct ReceiptFile: Decodable { let receipts: [OverviewReceipt] }
 
-    static func loadReceipts(commandemPath: String?, project: String) async -> OverviewSource<[OverviewReceipt]> {
+    static func loadReceipts(commandemPath: String?, project: String,
+                             onAttribution: (@MainActor (String?) -> Void)? = nil) async -> OverviewSource<[OverviewReceipt]> {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
-                                            ["queue", "--receipts", "--json", "--period", "30d"], timeout: 30)
+                                            ["queue", "--receipts", "--json", "--period", "30d", "--all-workspaces"], timeout: 30)
         guard r.ok else { return .unavailable("run receipts could not be read") }
         let text = r.output
-        return await Task.detached(priority: .utility) { () -> OverviewSource<[OverviewReceipt]> in
+        let selection = await Task.detached(priority: .utility) { () -> OverviewReceiptSelection? in
             guard let data = text.data(using: .utf8),
-                  let f = try? JSONDecoder().decode(ReceiptFile.self, from: data)
-            else { return .unavailable("run receipts could not be decoded") }
-            return .ok(f.receipts.filter { $0.project == project })
+                  let f = try? JSONDecoder().decode(ReceiptFile.self, from: data) else { return nil }
+            return OverviewReceiptSelection.select(f.receipts, project: project)
         }.value
+        guard let selection else { return .unavailable("run receipts could not be decoded") }
+        if !Task.isCancelled { await onAttribution?(selection.note) }
+        return .ok(selection.receipts)
     }
 
     /// Paint cached/pending data first, then warm changed transcripts once in
@@ -205,7 +209,7 @@ struct ProjectOverviewTab: View {
         let inputs = ProjectOverviewInputs(project: project, dashboard: .ok(snap), receipts: extras.receipts,
                                            missionCounts: missionCounts, tokens: extras.tokens,
                                            commitDates: extras.commitDates, checks: extras.checks,
-                                           newsUnread: newsUnread)
+                                           newsUnread: newsUnread, receiptAttributionNote: extras.receiptAttributionNote)
         let made = ProjectOverviewModel.make(inputs, now: Date())
         if built != made { built = made }
     }
@@ -224,7 +228,10 @@ struct ProjectOverviewTab: View {
         e.checks = .ok((saved ?? []).map { OverviewCheck(name: $0.name, ok: $0.ok) })
         if e != extras { extras = e }
         rebuild(snap)
-        async let receipts = OverviewExtrasLoader.loadReceipts(commandemPath: path, project: name)
+        async let receipts = OverviewExtrasLoader.loadReceipts(commandemPath: path, project: name) { note in
+            guard !Task.isCancelled, self.project.utf8.elementsEqual(name.utf8), admitted else { return }
+            extras.receiptAttributionNote = note
+        }
         async let commits = OverviewExtrasLoader.loadCommits(workingDir: dir)
         async let tokens = OverviewExtrasLoader.loadTokens(commandemPath: path, project: name) { pending in
             guard !Task.isCancelled, self.project.utf8.elementsEqual(name.utf8), admitted else { return }

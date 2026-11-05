@@ -34,6 +34,12 @@ struct OverviewReceipt: Equatable, Decodable, Sendable {
     let diffStat: String?
     let title: String?
     let verdict: Verdict?
+    let owner: Owner?
+    struct Owner: Equatable, Decodable, Sendable {
+        let project: String
+        let reason: String?
+        let ambiguous: Bool?
+    }
     struct Verdict: Equatable, Decodable, Sendable {
         let outcome: String
         let gateState: String?
@@ -44,10 +50,37 @@ struct OverviewReceipt: Equatable, Decodable, Sendable {
         }
     }
     enum CodingKeys: String, CodingKey {
-        case project, task, reason, agent, model, kind, title, verdict
+        case project, task, reason, agent, model, kind, title, verdict, owner
         case runID = "run_id", finishedAt = "finished_at", diffStat = "diff_stat"
     }
     var outcome: OverviewOutcome? { OverviewOutcome(verdict?.outcome) }
+}
+
+/// Selection consumes ownership measured by the core archive resolver. The
+/// original project name remains available for report identity and navigation.
+struct OverviewReceiptSelection: Equatable {
+    let receipts: [OverviewReceipt]
+    let ambiguous: Int
+    let unknown: Int
+    let legacy: Bool
+
+    static func select(_ all: [OverviewReceipt], project: String) -> Self {
+        let ambiguous = all.filter { $0.owner?.project.isEmpty == true && $0.owner?.ambiguous == true }.count
+        let unknown = all.filter { $0.owner?.project.isEmpty == true && $0.owner?.ambiguous != true }.count
+        let legacy = all.contains { $0.owner == nil }
+        return Self(receipts: all.filter { receipt in
+            if let owner = receipt.owner { return owner.project == project && !owner.project.isEmpty }
+            return receipt.project == project
+        }, ambiguous: ambiguous, unknown: unknown, legacy: legacy)
+    }
+
+    var note: String? {
+        var lines: [String] = []
+        if ambiguous > 0 { lines.append("Across all projects, \(ambiguous) agent \(ambiguous == 1 ? "job has an ambiguous owner" : "jobs have ambiguous owners"). Excluded here.") }
+        if unknown > 0 { lines.append("Across all projects, \(unknown) agent \(unknown == 1 ? "job has an unknown owner" : "jobs have unknown owners"). Excluded here.") }
+        if legacy { lines.append("Workbench job ownership is unavailable in this CLI; only exact project names are counted.") }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
 }
 
 struct OverviewCheck: Equatable, Sendable {
@@ -74,6 +107,7 @@ struct ProjectOverviewInputs: Equatable {
     var checks: OverviewSource<[OverviewCheck]>
     /// Unread project updates, from the News tab's own count. nil: not known.
     var newsUnread: Int? = nil
+    var receiptAttributionNote: String? = nil
 }
 
 // MARK: Outcome (labels only; the classification lives in Go)
@@ -846,6 +880,7 @@ struct ProjectOverviewModel: Equatable {
     var missions: OverviewSource<OverviewMissionList>
     var commits: OverviewSource<[OverviewCommitBin]>
     var runs: OverviewSource<OverviewRunSeries>
+    var receiptAttributionNote: String? = nil
     var changes: OverviewSource<OverviewChanges>
     var chips: [OverviewChip]
     /// Unread project updates (the News tab's count); nil when not known.
@@ -951,7 +986,7 @@ struct ProjectOverviewModel: Equatable {
             savedLine: snap.flatMap { ProjectDashboardPresentation.age($0.observedAt, now: now) }
                 .map { "Saved data, read \($0)" } ?? (snap == nil ? "Saved data could not be read" : nil),
             tiles: tiles, needsYou: needs, agents: agents, missions: missions,
-            commits: commits, runs: runs, changes: changes,
+            commits: commits, runs: runs, receiptAttributionNote: i.receiptAttributionNote, changes: changes,
             chips: chips(snap: snap), newsUnread: i.newsUnread)
     }
 
