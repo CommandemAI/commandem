@@ -808,6 +808,9 @@ func cmdQueue(cmd *cobra.Command, args []string) int {
 	watch, _ := cmd.Flags().GetBool("watch")
 	showReceipts, _ := cmd.Flags().GetBool("receipts")
 	timeline, _ := cmd.Flags().GetBool("timeline")
+	if repair, _ := cmd.Flags().GetBool("repair-caps"); repair {
+		return queueRepairCaps()
+	}
 
 	swarmID, err := resolveSwarmFacet(cmd)
 	if err != nil {
@@ -1862,4 +1865,31 @@ func capOf(run *agents.AgentRun) float64 {
 		return 0
 	}
 	return run.MaxBudgetUSD
+}
+
+// queueRepairCaps is the explicit repair for an unusable run_caps.json. It is a
+// self-gate verb: an unattended run must not clear its own cap check.
+func queueRepairCaps() int {
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
+		fmt.Fprintln(os.Stderr, "commandem: queue --repair-caps is owner-only; an unattended run or plugin cannot clear its own cost-cap check.")
+		return 1
+	}
+	st, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	uncapped, err := st.RepairRunCaps()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: repair run caps: %v\n", err)
+		return 1
+	}
+	fmt.Println("commandem: run caps file rebuilt from the run records that still carry a cap.")
+	if len(uncapped) > 0 {
+		fmt.Printf("commandem: %d queued run(s) have no cap on record and would run under the $5 backstop. Re-enqueue any that need their cap, or kill them:\n", len(uncapped))
+		for _, id := range uncapped {
+			fmt.Println("  " + id)
+		}
+	}
+	return 0
 }

@@ -65,6 +65,10 @@ const runnerRunRetention = 7 * 24 * time.Hour
 //     atomically BEFORE claude is spawned (the `commandem next`
 //     discipline): a crash abandons one run in a non-terminal phase
 //     for the reconciler, never double-runs.
+//
+// runCapsWarned limits the unverifiable-caps warning to once per episode.
+var runCapsWarned bool
+
 func cmdRunner(cmd *cobra.Command, _ []string) int {
 	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
 	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
@@ -323,6 +327,16 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 			slots = remaining
 		}
 	}
+	if cerr := store.CapsError(); cerr != nil {
+		// Leave queued runs queued (not failed): this is infrastructure, not
+		// their fault. Warn once per episode; status and inbox show it too.
+		if !runCapsWarned {
+			runCapsWarned = true
+			logf("run cost caps cannot be verified (%v): queued runs stay queued. Fix: commandem queue --repair-caps", cerr)
+		}
+		return false
+	}
+	runCapsWarned = false
 	claimed, err := store.ClaimQueuedBatch(slots, os.Getpid(), agents.ProcLstart(os.Getpid()))
 	if err != nil {
 		logf("claim batch failed: %v (retry next tick)", err)

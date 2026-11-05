@@ -350,3 +350,33 @@ func TestRunBudgetUnreadableCapsRefuseExecution(t *testing.T) {
 		t.Fatalf("a turn was spawned despite unverifiable caps: %v", got)
 	}
 }
+
+// Review 5: an unverifiable cap file must not burn queued runs for an
+// infrastructure fault. The runner leaves them queued, and the problem shows in
+// inbox and status where the owner looks.
+func TestRunnerKeepsRunsQueuedAndInboxNamesTheCapsProblem(t *testing.T) {
+	roleFixture(t, "")
+	bin, log := budgetFakeClaude(t, "0.2")
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	store, _ := agents.LoadStore()
+	budgetRun(t, store, "bud-queued", 1, 0, agents.Queued)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(agents.StorePath()), "run_caps.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if inboxRunCapsItems() == nil || runCapsProblem() == "" {
+		t.Fatal("unreadable caps not surfaced to inbox/status")
+	}
+	done := 0
+	called := false
+	runnerStep(context.Background(), func(string, ...any) {}, &done, 0, 1, false, false, "",
+		func(context.Context, *agents.Store, *agents.AgentRun, func(string, ...any), bool, bool, string) bool {
+			called = true
+			return true
+		})
+	if called || len(budgetArgs(t, log)) != 0 {
+		t.Fatal("runner started a run while caps were unverifiable")
+	}
+	if r := (func() *agents.AgentRun { s, _ := agents.LoadStore(); return s.GetRun("bud-queued") })(); r == nil || r.Phase != agents.Queued {
+		t.Fatalf("run was not left queued: %+v", r)
+	}
+}

@@ -417,6 +417,12 @@ func (s *Store) PutRun(r *AgentRun) error {
 		if s.runs == nil {
 			s.runs = map[string]*AgentRun{}
 		}
+		// A live run's cap cannot be recorded while the sidecar is unusable;
+		// accepting it would queue a run whose cap nothing can verify. Terminal
+		// writes (kill, finish) are never blocked.
+		if r.MaxBudgetUSD > 0 && !isTerminalPhase(r.Phase) && s.capsErr != nil {
+			return fmt.Errorf("run cost caps cannot be recorded (%v); run `commandem queue --repair-caps`", s.capsErr)
+		}
 		if cur := s.runs[r.RunID]; cur != nil && isTerminalPhase(cur.Phase) && cur.Phase != r.Phase {
 			return fmt.Errorf("%w: run %s is %s; refusing to overwrite with %s",
 				ErrTerminalRun, r.RunID, cur.Phase, r.Phase)
