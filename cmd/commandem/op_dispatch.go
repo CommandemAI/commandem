@@ -25,6 +25,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/autopilot"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -206,12 +207,7 @@ func opPublishAdmittedRun(operationID string, stageIdx int, expected operation.L
 // reported "finished", and a dependent stage dispatched on work that never
 // ran (TestOpStartExecuteCrashedLaneNeverIntegratesAndBlocksDependent).
 func opIsCompletionReason(reason string) bool {
-	switch reason {
-	case "sentinel", "verified", "until":
-		return true
-	default:
-		return false
-	}
+	return autopilot.IsCompletionReason(reason)
 }
 
 // opApplyDispatchResults writes each lane's dispatch outcome back onto the

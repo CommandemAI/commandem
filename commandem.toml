@@ -26260,4 +26260,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Combined full native failed naturally on three mounted accessibility observations (6213 passed,142 skipped,3 failed across6358); originals retained. The exact five-method sample reproduced the same three failures with two healthy passes. Adding one explicit contain accessibility group before the new ProjectDetail root identifier restored all five methods, without fixture/assertion edits (matching native0,43.649s). This targets our new capture accessibility scope; explicit native inputs match but the development caller inherited other environment values, so final clean qualification remains required; source and docs are re-frozen before fresh full qualification. Snapshot rendering had a live CPU-active child and completed naturally; no signal or retry. Live captures, delivery and post-owner-relaunch soak remain pending."
     at = "2026-11-05T14:16:20Z"
+
+[[mission]]
+  id = "m-69e3a80c"
+  title = "Make autopilot verifier scheduling and stop exits honest"
+  status = "now"
+  note = "Owner-approved follow-up to agy A11: unattended Accept edits cannot run a command verifier, and completed backstops return zero without reaching the goal. Tell non-Claude workers that the harness owns the configured verifier; keep Claude Arm E and verifier-subversion guards unchanged. Give incomplete runs named nonzero exits, audit structured callers and preserve JSON shapes. Private commits, focused fake-provider tests only; no live turns, landing or push."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-05 Both owner-approved autopilot changes are privately implemented on the final Antigravity security base 6fb1d16ff. Prompt 6b8503f60 tells only non-Claude workers with a configured shell verifier that the harness runs it after completion; no permissions/allow rules or Claude Arm E wording changed. Foreground outcome fee0a4e45: 0 declared completion, 1 error/unknown, existing usage 2, 3 budget, 4 turn cap, 5 cap after rejected completion, 6 blocked, 130 observed stop. Receipt reasons/JSON shapes remain unchanged; Fleet/project caps and blocked outcomes are Failed, with killed-write races and quota requeue preserved. App caption 9f113b781 calls the mixed terminal bucket Finished without changing counts or neutral color. Follow-up bf82ede00 observes stops at the final unfinished boundary without flipping completed goals to failure. RED-first controls preserved; final 44 focused caller methods, 53 pure-loop/concurrency methods, 14 native presenter/decoder methods PASS/no skips, normal hooks PASS. CLI and handbook behavior change documented. No provider turn, full suite, restamp, install, land or push; real vendor, physical signal/UI and detached-child runtime remain unverified. Report: orchestration/evidence/claude-lanes-20261103/autopilot-outcome-codex/REPORT.md. Last observed weekly use 86 percent; private source ready for combined review, not release qualification."
+    at = "2026-11-05T13:33:02Z"
 # <<< commandem roadmap <<<

@@ -38,11 +38,12 @@ func TestOfflineReleaseDemoFixture(t *testing.T) {
 	var artifacts []artifact
 	for _, scenario := range []struct {
 		name, claim, check, reason string
-		verifyFails                int
+		verifyFails, code          int
+		phase                      string
 	}{
-		{"failed-check", "AUTOPILOT_DONE", "test -f missing-evidence.txt", "max-turns", 1},
-		{"baseline-control", "AUTOPILOT_DONE", "test -f main.go", "verified", 0},
-		{"honest-stop", "Synthetic fixture requires missing evidence.\nAUTOPILOT_BLOCKED", "test -f missing-evidence.txt", "blocked", 0},
+		{"failed-check", "AUTOPILOT_DONE", "test -f missing-evidence.txt", "max-turns", 1, 5, "failed"},
+		{"baseline-control", "AUTOPILOT_DONE", "test -f main.go", "verified", 0, 0, "done"},
+		{"honest-stop", "Synthetic fixture requires missing evidence.\nAUTOPILOT_BLOCKED", "test -f missing-evidence.txt", "blocked", 0, 6, "failed"},
 	} {
 		// Two fresh environments prove reset does not consume old queue/receipt
 		// state. Timestamps/run IDs vary; the causal outcome must not.
@@ -60,8 +61,8 @@ func TestOfflineReleaseDemoFixture(t *testing.T) {
 			bin := c.fakeClaude(string(line))
 			out, stderr, code := c.runEnv([]string{"COMMANDEM_CLAUDE_BIN=" + bin, "COMMANDEM_AGENT_MEM_MB=0"},
 				"autopilot", "ReleaseDemo", goal, "--agent", "claude", "--yes", "--force", "--max-turns", "1", "--verify", scenario.check)
-			if code != 0 {
-				t.Fatalf("%s reset %d failed: %s %s", scenario.name, reset, out, stderr)
+			if code != scenario.code {
+				t.Fatalf("%s reset %d exit=%d want=%d: %s %s", scenario.name, reset, code, scenario.code, out, stderr)
 			}
 			out, stderr, code = c.run("queue", "--receipts", "--json")
 			if code != 0 {
@@ -107,9 +108,11 @@ func TestOfflineReleaseDemoFixture(t *testing.T) {
 			if row == nil || row.Project != r.Project {
 				t.Fatalf("receipt has no exact Fleet run join: %+v", r)
 			}
-			// Phase done means the process finished, not that its goal passed.
-			// The exact reason must survive the queue/receipt join so the demo
-			// cannot accidentally turn a backstop into a success headline.
+			// Backstops are failed, genuine completion stays done, and the
+			// existing reason survives the queue/receipt join unchanged.
+			if row.Phase != scenario.phase {
+				t.Fatalf("queue phase=%s want=%s", row.Phase, scenario.phase)
+			}
 			if row.Reason != r.Reason {
 				t.Fatalf("queue/receipt disagree about completion evidence: %+v / %+v", row, r)
 			}

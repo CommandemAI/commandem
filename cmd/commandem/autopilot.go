@@ -704,7 +704,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		turnBinding.fallbackHome = ""
 	}
 	makeRoleTurn := func(active roleRow) autopilot.TurnFunc {
-		return roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList)
+		return withHarnessVerifier(roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList), active.Agent, verifyCmd)
 	}
 	logFailover := func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) }
 	var failover *dispatchFailover
@@ -941,7 +941,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if agentStore != nil {
 		phase := agents.Executed
-		if out.Reason == "error" || out.Reason == "quota_exhausted" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
+		if out.ExitCode() != autopilot.ExitGoalReached {
 			phase = agents.Failed
 		}
 		_ = agentStore.Set(&agents.State{
@@ -970,7 +970,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// project's main checkout with --ff-only (linear history only). If the
 	// merge fails (e.g. non-fast-forwardable), the branch is left for manual
 	// review and the run still reports success.
-	if autoMerge && branch != "" && autopilotSucceeded(out.Reason) {
+	if autoMerge && branch != "" && out.ExitCode() == autopilot.ExitGoalReached {
 		if merr := mergeWorktreeBranch(cfg.WorkingDir, branch); merr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: --auto-merge: %v (branch %s left for manual merge).\n", merr, branch)
 		} else {
@@ -1072,10 +1072,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Printf("\n%s\n", s)
 	}
 	if out.Reason == "max-turns" || out.Reason == "budget" {
-		// Did not reach the goal: a non-zero-ish signal so a script can tell.
-		fmt.Fprintf(os.Stderr, "commandem: GOAL NOT REACHED. autopilot hit a backstop (%s) before the goal; resume with a higher cap if needed. Exit status 0 means the loop ended, not that the goal was met.\n", out.Reason)
+		fmt.Fprintf(os.Stderr, "commandem: GOAL NOT REACHED. autopilot hit a backstop (%s); exit status %d. Review the receipt before deciding whether to resume.\n", out.Reason, out.ExitCode())
 	}
-	return 0
+	return out.ExitCode()
 }
 
 func shortCommit(s string) string {
@@ -1116,12 +1115,7 @@ func agentVerificationGate(verifyCmd, verifyURL string, readOnly bool) string {
 }
 
 func autopilotSucceeded(reason string) bool {
-	switch reason {
-	case "sentinel", "verified", "until":
-		return true
-	default:
-		return false
-	}
+	return autopilot.IsCompletionReason(reason)
 }
 
 func recLimitAction(rec *agents.AgentRun) string {
