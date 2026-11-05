@@ -170,7 +170,7 @@ normalized trace supplies tool/result identities; Codex and Gemini currently
 supply message turns and emit an explicit `provider_tool_trace_unavailable`
 limit rather than fabricating tool relationships from prose.
 
-The Monitor Runs rows open a one-document `ReplayDoc` sheet on demand; no
+The Monitor Runs rows open a one-document `ReplayDoc` pane on demand (a main-window work pane since 2026-11-04, formerly a sheet); no
 Replay subprocess runs on a poll tick. Fixtures cover the identity joins,
 legacy limitations, and truncation.
 
@@ -182,7 +182,7 @@ array; selecting a link run opens the observation/reconstruction inspector with
 trigger, evidence identity/hash, declared relation, downstream children,
 alternative-evidence boundary, and grade. Monitor run references, Week
 completions, receipt rows, `commandem://replay/<id>`, Automations, and
-Experiments all reach the same sheet.
+Experiments all reach the same pane.
 
 `commandem replay <id> --compare <other>` performs the deterministic structural
 alignment described above. Paired, resolvable experiment cells emit a single

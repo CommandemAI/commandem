@@ -156,7 +156,7 @@ cells retain their source path as an archive reference.
 
 The manifest declares the controlled gate contrast, the preregistered but
 unrun receipt-comprehension study, ImpossibleBench, and VAKRA alongside the six
-existing internal suites. The Experiments window renders the suite index and
+existing internal suites. The Experiments view (a main-window pane since 2026-11-04, formerly a sheet) renders the suite index and
 detail as one bounded document, including hypotheses, thresholds, stopping
 rules, controls, amendments, subject/cost caps, Wilson intervals, exact paired
 comparisons, source hashes, null/not-run states, and per-cell Replay links. It

@@ -1029,6 +1029,15 @@
       },
       "target": "reference-preferences.html#item-49"
     },
+    "control:SettingsWindow:Toggle:Ask before merging an agent branch": {
+      "evidence": {
+        "kind": "control",
+        "key": "Ask before merging an agent branch",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#branch-merge-confirm-declaration"
+    },
     "control:SettingsWindow:Toggle:Arm hard-floor overrides (prompt for ssh, cloud CLIs, publishers, history rewrite)": {
       "evidence": {
         "kind": "control",
@@ -1653,6 +1662,16 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-75"
+    },
+    "preference:SettingsWindow:skipBranchMergeConfirm": {
+      "evidence": {
+        "kind": "preference",
+        "key": "skipBranchMergeConfirm",
+        "storage": "BranchMergePrefs.skipConfirmKey",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#branch-merge-confirm-default-declaration"
     },
     "preference:SettingsWindow:allowOverride": {
       "evidence": {

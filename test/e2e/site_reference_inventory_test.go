@@ -43,12 +43,14 @@ import (
 // release" in both reference-cli.html and this index) -- rows 555 -> 558.
 // Later reviewed rows (debrief, launch, toolbar, Overview) brought it to 562;
 // 2026-11-04 (batch 3, Home redesign): four opt-in widget rows (Review queue,
-// Project buckets, Usage summary, Connect your phone) -- 562 -> 566.
+// Project buckets, Usage summary, Connect your phone) -- 562 -> 566;
+// 2026-11-04 (batch 4, panes): the "Ask before merging an agent branch" control
+// and its skipBranchMergeConfirm default -- 566 -> 568.
 // This is a
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
-const siteReferenceReviewedRowCount = "566"
-const siteReferenceReviewedIdentitySHA256 = "01a9c6ac77ab09c2e30df959e199a95f27b7f940554bf5d7900c125b9e04bbf5"
+const siteReferenceReviewedRowCount = "568"
+const siteReferenceReviewedIdentitySHA256 = "ccd3bb5c5e051661bc5237dfb5ea45fde73d92fde0b9eed76e2dc9455feee9c5"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

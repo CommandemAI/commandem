@@ -41,7 +41,7 @@ From `docs/design-592-matrix-training-before-cardem.md` (approved
   reverse-duplicate pairs count once.
 - **Labeling protocol.** A label is an operator judgment captured through
   the Matrix labeling queue (`commandem sessions --label-queue`/
-  `--label-batch`, or the Matrix sheet in the menubar) or the keyboard
+  `--label-batch`, or the labeling queue in the menubar's Matrix pane) or the keyboard
   helper (`scripts/matrix-label.py`). The prereg states, verbatim: "A label
   remains an operator judgment, never an automatic inference from the same
   features being trained." A label retains session IDs, project/provider
@@ -133,7 +133,7 @@ unreachable regardless of operator effort (the below-threshold
 cross-provider review pool). Refreshing the live candidate pool further
 would not change this verdict -- it is purely operator time at the keyboard
 now: roughly 110 keypresses via `commandem sessions --label-queue
---cross-provider` / `--label-batch`, the Matrix sheet, or
+--cross-provider` / `--label-batch`, the labeling queue in the Matrix pane, or
 `python3 scripts/matrix-label.py`.
 
 ## Possible next steps (owner decision; not evaluated or chosen here)
