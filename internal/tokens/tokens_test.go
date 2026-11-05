@@ -3,6 +3,7 @@ package tokens
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -164,5 +165,47 @@ func TestCostForModelOpus55Override(t *testing.T) {
 	}
 	if got := CostForModel(in, "claude-sonnet-5"); got != 3 {
 		t.Errorf("sonnet must be unaffected, got %v", got)
+	}
+}
+
+// A streamed Claude message is written as several JSONL lines that share
+// message.id + requestId and repeat the SAME usage object (only output_tokens
+// grows). Summing every line billed the cache-read context once per content
+// block. The legacy report must count each message once, at its final usage.
+//
+// Fixture (real pattern, shortened): message A is 4 lines, 2 / 7 / 11052 / 0
+// repeated three times then 2 / 441 / 11052 / 0; message B is one line.
+//
+//	per-line sum  = 4*(2+11052) + (7+7+7+441) + (1+5000+50) = 44,216+462+5,051 = 49,729
+//	de-duplicated = (2+11052+441) + (1+5000+50)            = 11,495+5,051    = 16,546
+func TestBuildCountsAStreamedMessageOnce(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	workingDir := "/tmp/stream-proj"
+	dir := filepath.Join(home, ".claude", "projects", claude.EncodePath(workingDir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := func(id, req string, out int, ts string) string {
+		return `{"type":"assistant","requestId":"` + req + `","message":{"id":"` + id + `","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"x"}],"usage":{"input_tokens":2,"output_tokens":` +
+			strconv.Itoa(out) + `,"cache_read_input_tokens":11052}},"timestamp":"` + ts + `"}`
+	}
+	transcript := line("msg_A", "req_A", 7, "2026-07-20T10:00:01Z") + "\n" +
+		line("msg_A", "req_A", 7, "2026-07-20T10:00:01Z") + "\n" +
+		line("msg_A", "req_A", 7, "2026-07-20T10:00:02Z") + "\n" +
+		line("msg_A", "req_A", 441, "2026-07-20T10:00:03Z") + "\n" +
+		`{"type":"assistant","requestId":"req_B","message":{"id":"msg_B","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"y"}],"usage":{"input_tokens":1,"output_tokens":50,"cache_creation_input_tokens":5000}},"timestamp":"2026-07-20T10:01:00Z"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "sess-s.jsonl"), []byte(transcript), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rep := Build([]Project{{Name: "proj", WorkingDir: workingDir, Provider: "claude", Profile: "default", Home: filepath.Join(home, ".claude")}}, time.Time{})
+	if got, want := rep.Total.Usage.Total(), int64(16546); got != want {
+		t.Errorf("total tokens = %d, want %d (per-line sum would be 49729)", got, want)
+	}
+	if got, want := rep.Total.Turns, 2; got != want {
+		t.Errorf("turns = %d, want %d distinct messages", got, want)
+	}
+	if got, want := rep.Total.Usage.Output, int64(491); got != want {
+		t.Errorf("output = %d, want %d", got, want)
 	}
 }

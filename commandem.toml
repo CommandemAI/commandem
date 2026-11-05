@@ -26195,4 +26195,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Final independent review controls reproduced literal symlink-parent grant reuse, protected object aliases, redirected floor and protected-output bypasses, false read prompts and interactive diagnostic leakage. Three private fix units resolve literal components before parent traversal, compare existing protected identities with macOS missing-path case fallback, retain shell redirections and ordinary read forms, and redact complete diagnostic text before clipping. All 60 Antigravity/notice top-level controls and all 20 policy tests pass; original six failing control methods and the strengthened diagnostic RED are retained. Existing Swift disclosure and its earlier six passing focused controls are unchanged. Best effort by name, not an OS boundary: script behavior, filesystem races and native hook failure/reload remain unknown. No provider turns, landing or push."
     at = "2026-11-05T11:02:12Z"
+
+[[mission]]
+  id = "m-2b46b535"
+  title = "Usage pane on all-agents token data (owner: tokens per task/job/daily)"
+  status = "now"
+  note = "Trigger: owner 2026-11-05, 'does our usage counter have stat details people want: tokens per task/job/daily?'. Evidence: the old pane showed Claude-only per-line-summed totals and a Claude activity block from a stats-cache stuck at 2026-02-21; tokens --all-agents (12041c157) had no time series or Mission/run cut. Built: tokens --all-agents daily/by_model/by_account + --archive-only receipts (by Mission and run, unknown never 0); legacy tokens/cost/stats/usage now count each streamed Claude message once (7d Commandem tokens 3.06B -> 2.03B; stats output 126.7M -> 48.5M); the pane (period picker, tiles, stacked tokens-per-day Canvas, one-Text sortable tables, compact live quota). Open: scroll probe shows the new pane 3.15x the old composed pane per scroll step (0.23 ms/step absolute); installed CLI must carry --archive-only before the app pane shows data."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-05 Codex addressed all seven ranked Usage review findings privately, one finding per commit: Profile-bound quota state and late-result fences; partial-source/receipt evidence; unknown numeric decoding; receipt-only UI visibility; undated daily-chart omission disclosure via existing notes; field-wise streamed input maxima with rec3 cache invalidation; partial Mission cost labels. A follow-up closes false empty-run text and truncated-count overclaims. Focused RED-first evidence is preserved; final Swift cohort 33 PASS, archive cohort 11 PASS, aggregation/window/cache cohort 7 PASS, normal hooks PASS. One initial accessibility traversal failed its healthy control and stays instrument-invalid; the repaired hidden owned-window controls pass. No provider turns, owner-window input, full suites, restamp, land, push or install. Existing URI-slash edge and Release/runtime performance remain unverified; combined review/integration still pending. Report: orchestration/evidence/claude-lanes-20261103/usagepane-review.md."
+    at = "2026-11-05T12:39:29Z"
+
+
 # <<< commandem roadmap <<<

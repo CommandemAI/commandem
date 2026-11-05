@@ -179,6 +179,19 @@ commandem policy grants [pat] --json  # human-approved exact-operation grants th
                               #   BOTH permission kinds: hand-authored rules and
                               #   these runtime grants (docs/shared-permissions.md).
 commandem stats <pat>           # your vs agent messages, tokens, git commits/files
+commandem tokens --all-agents --archive-only --period today|7d|30d --json
+                              # the Usage pane's call: tokens per day (per agent),
+                              #   per project, model and Profile from every
+                              #   archive Commandem reads, plus a `receipts`
+                              #   object (per Mission and per run, from
+                              #   finished-run receipts; null = unknown, never 0;
+                              #   a different token basis from the archive). Add a
+                              #   project pattern to scope all of it. The pane
+                              #   first reads --cache-only (no transcript opened),
+                              #   then the full call. Opens with
+                              #   `commandem://usage[/<project>]`. Since 2026-11-05
+                              #   tokens/cost/stats/usage count each streamed
+                              #   Claude message once (values dropped, keys did not).
 commandem run <pat>             # start the project's run_command (detached)
 commandem stop <pat>            # stop it (by process_pattern)
 commandem deploy <pat>          # pre-deploy readiness gate (git clean +

@@ -547,6 +547,8 @@ struct CommandemWindowView: View {
     /// Bumped on every open so re-opening for the SAME run while the pane is up
     /// remounts the report and reloads it (the receipt may have landed since).
     @State private var receiptsOpenCount = 0
+    @State private var usageInitialProject: String?
+    @State private var usageOpenCount = 0
     @State private var receiptsInitialDebrief: String?
     @State private var showCreateGroup = false
     // Bulk "Select" mode: rows become checkable, a bulk action bar acts
@@ -2300,7 +2302,7 @@ struct CommandemWindowView: View {
                      onAdd: { showingAdd = true },
                      onImportFolder: { showingImportFolder = true },
                      onPalette: { showPalette = true },
-                     onUsage: { openWorkPane(.usage) },
+                     onUsage: { openUsage(project: nil) },
                      onHealth: { openMonitor(.projects) },
                      onMonitor: { openMonitor(nil) },
                      onBoard: { openWorkPane(.plan) },
@@ -2691,7 +2693,7 @@ struct CommandemWindowView: View {
         switch pane {
         case ._placeholderNeverPresented: return pane.rawValue
         case .monitor: return "monitor|\(monitorInitialScope?.rawValue ?? "")|\(monitorScopeRequest)"
-        case .usage: return "usage|\(preferredUsageProvider)"
+        case .usage: return "usage|\(preferredUsageProvider)|\(usageInitialProject ?? "")|\(usageOpenCount)"
         case .activity: return pane.rawValue
         // Reviews' content depends on window state (the PR to focus), so a new
         // focus must rebuild the pane's content; the dialog then expands the row
@@ -2717,7 +2719,8 @@ struct CommandemWindowView: View {
         for step in handoff.steps {
             switch step {
             case .closePane: closeWorkPane()
-            case .openPane(let pane): openWorkPane(pane)
+            case .openPane(let pane):
+                if pane == .usage { openUsage(project: nil) } else { openWorkPane(pane) }
             case .openReplay(let id):
                 replayRunID = id
                 replayCompareRunID = nil
@@ -2760,7 +2763,9 @@ struct CommandemWindowView: View {
             return AnyView(MonitorView(model: model, initialScope: monitorInitialScope,
                                        scopeRequest: monitorScopeRequest, paneHost: workPaneHost))
         case .usage:
-            return AnyView(UsageView(model: model, initialProvider: preferredUsageProvider, paneHost: workPaneHost))
+            return AnyView(UsageView(model: model, initialProvider: preferredUsageProvider,
+                                     initialProject: usageInitialProject, paneHost: workPaneHost)
+                .id("usage|\(usageInitialProject ?? "")#\(usageOpenCount)"))
         case .activity:
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
@@ -2854,6 +2859,12 @@ struct CommandemWindowView: View {
             contextOwner = owner
             return true
         case .monitor: monitorInitialScope = nil; monitorScopeRequest += 1
+        case .usage:
+            // A bare "usageDetails" with nothing pending opens for every project.
+            let project = model.pendingUsageProject
+            model.pendingUsageProject = nil
+            usageInitialProject = project
+            usageOpenCount += 1
         default: break
         }
         return true
@@ -2910,6 +2921,14 @@ struct CommandemWindowView: View {
         receiptsFocusedRun = focusedRun
         receiptsInitialDebrief = debrief
         receiptsOpenCount += 1
+    }
+
+    /// The one way into the Usage pane from window code: a project scopes it,
+    /// nil shows every project. A new open remounts the pane so the scope applies.
+    private func openUsage(project: String?) {
+        usageInitialProject = project
+        usageOpenCount += 1
+        openWorkPane(.usage)
     }
 
     private func openMonitor(_ scope: CommandemMonitor.Scope?) {

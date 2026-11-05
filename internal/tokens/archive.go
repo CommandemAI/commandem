@@ -9,13 +9,15 @@ package tokens
 // tokens and nothing else while the owner's Codex accounts, used mostly on this
 // repository, registered far higher. The legacy report (Build) reads one
 // transcript directory per profile, ignores subagent transcripts, ignores every
-// other agent, and sums every streamed line of a message. It is left exactly as
-// it was (frozen --json shape); this analysis is additive under `all_agents`.
+// other agent. (It also summed every streamed line of a message; that was
+// corrected at the root on 2026-11-05, with the --json shape unchanged.) This
+// analysis is additive under `all_agents`.
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -59,6 +61,9 @@ type ArchiveOptions struct {
 	// example an unreadable account registry); they surface as unknown coverage.
 	InventoryGaps []ArchiveCoverage
 	Parallel      int
+	// Location sets the calendar the daily series is cut in; nil = the
+	// machine's local time zone (a day is the user's day, not UTC's).
+	Location *time.Location
 }
 
 // ArchiveUsage is a usage bucket plus its derived headline numbers.
@@ -74,6 +79,48 @@ func newArchiveUsage(u Usage) ArchiveUsage {
 		a.CacheReadShare = float64(u.CacheRead) / float64(a.Tokens)
 	}
 	return a
+}
+
+// ArchiveDayAgent is one agent's share of one day.
+type ArchiveDayAgent struct {
+	Provider  string `json:"provider"`
+	Tokens    int64  `json:"tokens"`
+	CacheRead int64  `json:"cache_read_tokens"`
+}
+
+// ArchiveDay is one calendar day of counted usage, split by agent (provider).
+// Only days with usage appear; a day that is absent had none in the archives
+// that were read. ByAgent is sorted by provider name so the order is stable.
+type ArchiveDay struct {
+	Day       string            `json:"day"` // YYYY-MM-DD in daily_tz
+	Tokens    int64             `json:"tokens"`
+	CacheRead int64             `json:"cache_read_tokens"`
+	ByAgent   []ArchiveDayAgent `json:"by_agent"`
+}
+
+// ArchiveModelRow is one provider/model pair. Model is empty when the
+// transcript never recorded one (reported as such, never guessed).
+type ArchiveModelRow struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Events   int    `json:"events"`
+	ArchiveUsage
+	EstCostUSD   *float64   `json:"est_cost_usd"`
+	CostEvidence string     `json:"cost_evidence"` // estimated | unknown
+	LastActivity *time.Time `json:"last_activity,omitempty"`
+}
+
+// ArchiveAccountRow is one agent Profile (account), main and subagent
+// streams together.
+type ArchiveAccountRow struct {
+	Provider    string `json:"provider"`
+	Profile     string `json:"profile"`
+	Transcripts int    `json:"transcripts"`
+	Events      int    `json:"events"`
+	ArchiveUsage
+	EstCostUSD   *float64   `json:"est_cost_usd"`
+	CostEvidence string     `json:"cost_evidence"`
+	LastActivity *time.Time `json:"last_activity,omitempty"`
 }
 
 // ArchiveAgentRow is one agent/profile/stream.
@@ -96,7 +143,9 @@ type ArchiveProjectRow struct {
 	Project     string `json:"project"`
 	Transcripts int    `json:"transcripts"`
 	ArchiveUsage
-	ClaudeEstCostUSD float64 `json:"claude_est_cost_usd"`
+	ClaudeEstCostUSD float64    `json:"claude_est_cost_usd"`
+	Events           int        `json:"events"`
+	LastActivity     *time.Time `json:"last_activity,omitempty"`
 }
 
 type ArchiveMethod struct {
@@ -198,10 +247,18 @@ type ArchiveReport struct {
 	OtherProjects *ArchiveUsage `json:"other_projects,omitempty"`
 	// EstCostUSD sums only agents that have a price table (Claude); CostNote
 	// says which usage it does not cover. There is no blended all-agent dollar.
-	EstCostUSD   *float64            `json:"est_cost_usd"`
-	CostNote     string              `json:"cost_note"`
-	ByAgent      []ArchiveAgentRow   `json:"by_agent"`
-	ByProject    []ArchiveProjectRow `json:"by_project,omitempty"`
+	EstCostUSD *float64            `json:"est_cost_usd"`
+	CostNote   string              `json:"cost_note"`
+	ByAgent    []ArchiveAgentRow   `json:"by_agent"`
+	ByProject  []ArchiveProjectRow `json:"by_project,omitempty"`
+	// Daily, ByModel and ByAccount are additive (2026-11-05): the same counted
+	// population as Total, cut by calendar day (per agent), by provider/model
+	// and by Profile. Model/account cuts add up to Total; Daily only includes
+	// dated events. Notes discloses undated usage omitted from that chart.
+	Daily        []ArchiveDay        `json:"daily"`
+	DailyTZ      string              `json:"daily_tz"`
+	ByModel      []ArchiveModelRow   `json:"by_model"`
+	ByAccount    []ArchiveAccountRow `json:"by_account"`
 	Unattributed ArchiveUnattributed `json:"unattributed"`
 	// AttributedBy sizes each attribution rule over ALL attributed usage in the
 	// window (every project, ignoring scope), so a reader can see how much
@@ -421,6 +478,8 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 	}
 
 	// 4. Aggregate.
+	var undatedIncluded int
+	var undatedTokens int64
 	sinceMS := int64(0)
 	if !opt.Since.IsZero() {
 		sinceMS = opt.Since.UnixMilli()
@@ -434,6 +493,17 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 	unCwd := map[[2]string]int64{}
 	byMethod := map[string]int64{}
 	total := &aggRow{}
+	loc := opt.Location
+	if loc == nil {
+		loc = time.Local
+	}
+	type dayAcc struct {
+		tokens, cacheRead int64
+		byAgent           map[string]*ArchiveDayAgent
+	}
+	byDay := map[string]*dayAcc{}
+	byModel := map[string]*aggRow{}
+	byAccount := map[string]*aggRow{}
 	var claudeCost float64
 	var claudeTokens, fallbackTokens int64
 	fileCounted := map[int]bool{}
@@ -485,6 +555,10 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 				continue
 			}
 			total.add(fi, ev, u)
+			if ev.TS <= 0 {
+				undatedIncluded++
+				undatedTokens += u.Total()
+			}
 			ak := agentKey(l.ref.provider, l.ref.profile, l.ref.stream)
 			row := byAgent[ak]
 			if row == nil {
@@ -492,6 +566,48 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 				byAgent[ak] = row
 			}
 			row.add(fi, ev, u)
+			if ev.TS > 0 {
+				dk := time.UnixMilli(ev.TS).In(loc).Format("2006-01-02")
+				d := byDay[dk]
+				if d == nil {
+					d = &dayAcc{byAgent: map[string]*ArchiveDayAgent{}}
+					byDay[dk] = d
+				}
+				da := d.byAgent[l.ref.provider]
+				if da == nil {
+					da = &ArchiveDayAgent{Provider: l.ref.provider}
+					d.byAgent[l.ref.provider] = da
+				}
+				da.Tokens += u.Total()
+				da.CacheRead += u.CacheRead
+				d.tokens += u.Total()
+				d.cacheRead += u.CacheRead
+			}
+			{
+				mdl := ""
+				if int(ev.Model) < len(f.Models) {
+					mdl = f.Models[ev.Model]
+				}
+				mk := l.ref.provider + "\x00" + mdl
+				mr := byModel[mk]
+				if mr == nil {
+					mr = &aggRow{}
+					byModel[mk] = mr
+				}
+				mr.add(fi, ev, u)
+				ck := l.ref.provider + "\x00" + l.ref.profile
+				ar2 := byAccount[ck]
+				if ar2 == nil {
+					ar2 = &aggRow{}
+					byAccount[ck] = ar2
+				}
+				ar2.add(fi, ev, u)
+				if l.ref.provider == "claude" {
+					c := CostForModel(u, mdl)
+					mr.cost += c
+					ar2.cost += c
+				}
+			}
 			pr := byProject[ar.Project]
 			if pr == nil {
 				pr = &aggRow{}
@@ -583,10 +699,73 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 		}
 		rep.ByAgent = append(rep.ByAgent, row)
 	}
+	rep.DailyTZ = loc.String()
+	days := make([]string, 0, len(byDay))
+	for dk := range byDay {
+		days = append(days, dk)
+	}
+	sort.Strings(days)
+	rep.Daily = []ArchiveDay{}
+	for _, dk := range days {
+		d := byDay[dk]
+		row := ArchiveDay{Day: dk, Tokens: d.tokens, CacheRead: d.cacheRead, ByAgent: []ArchiveDayAgent{}}
+		for _, a := range d.byAgent {
+			row.ByAgent = append(row.ByAgent, *a)
+		}
+		sort.Slice(row.ByAgent, func(i, j int) bool { return row.ByAgent[i].Provider < row.ByAgent[j].Provider })
+		rep.Daily = append(rep.Daily, row)
+	}
+	rep.ByModel = []ArchiveModelRow{}
+	for k, m := range byModel {
+		parts := strings.SplitN(k, "\x00", 2)
+		row := ArchiveModelRow{
+			Provider: parts[0], Model: parts[1], Events: m.events, ArchiveUsage: newArchiveUsage(m.u),
+			CostEvidence: "unknown", LastActivity: wiretime.Ptr(msTime(m.last)),
+		}
+		if parts[0] == "claude" {
+			c := m.cost
+			row.EstCostUSD, row.CostEvidence = &c, "estimated"
+		}
+		rep.ByModel = append(rep.ByModel, row)
+	}
+	sort.Slice(rep.ByModel, func(i, j int) bool {
+		a, b := rep.ByModel[i], rep.ByModel[j]
+		if a.Tokens != b.Tokens {
+			return a.Tokens > b.Tokens
+		}
+		if a.Provider != b.Provider {
+			return a.Provider < b.Provider
+		}
+		return a.Model < b.Model
+	})
+	rep.ByAccount = []ArchiveAccountRow{}
+	for k, a := range byAccount {
+		parts := strings.SplitN(k, "\x00", 2)
+		row := ArchiveAccountRow{
+			Provider: parts[0], Profile: parts[1], Transcripts: len(a.files), Events: a.events,
+			ArchiveUsage: newArchiveUsage(a.u), CostEvidence: "unknown", LastActivity: wiretime.Ptr(msTime(a.last)),
+		}
+		if parts[0] == "claude" {
+			c := a.cost
+			row.EstCostUSD, row.CostEvidence = &c, "estimated"
+		}
+		rep.ByAccount = append(rep.ByAccount, row)
+	}
+	sort.Slice(rep.ByAccount, func(i, j int) bool {
+		a, b := rep.ByAccount[i], rep.ByAccount[j]
+		if a.Tokens != b.Tokens {
+			return a.Tokens > b.Tokens
+		}
+		if a.Provider != b.Provider {
+			return a.Provider < b.Provider
+		}
+		return a.Profile < b.Profile
+	})
 	if opt.Scope == "" {
 		for name, p := range byProject {
 			rep.ByProject = append(rep.ByProject, ArchiveProjectRow{
 				Project: name, Transcripts: len(p.files), ArchiveUsage: newArchiveUsage(p.u), ClaudeEstCostUSD: p.cost,
+				Events: p.events, LastActivity: wiretime.Ptr(msTime(p.last)),
 			})
 		}
 		sort.Slice(rep.ByProject, func(i, j int) bool {
@@ -679,6 +858,13 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 		rep.Evidence = "unknown"
 	}
 	rep.Notes = archiveNotes(opt, &rep)
+	if undatedIncluded > 0 {
+		word := "events"
+		if undatedIncluded == 1 {
+			word = "event"
+		}
+		rep.Notes = append(rep.Notes, fmt.Sprintf("Totals include %d undated %s (%d tokens), omitted from daily bars. Project, model and account totals still include this usage; no date is invented.", undatedIncluded, word, undatedTokens))
+	}
 	rep.Cache.ElapsedMS = time.Since(started).Milliseconds()
 	return rep
 }
@@ -691,7 +877,7 @@ func archiveNotes(opt ArchiveOptions, rep *ArchiveReport) []string {
 		"Provider run rows in `providers` count queued runs only and are a subset of this archive usage; do not add them.",
 		"unattributed is global (no project owns it) and is not part of any project total.",
 		"Claude events whose cwd matches no project fall back to the transcript directory's project (method transcript_dir); a directory launched from /tmp or from an unregistered path stays unattributed.",
-		"The legacy tokens total sums every streamed line of a message: for the same sessions it is about 1.7x the de-duplicated figure.",
+		"The legacy per-project and per-session figures now count each streamed Claude message once, like this analysis (until 2026-11-05 they summed every streamed line, about 1.5x to 1.7x too high); they still read only one transcript directory per Profile and no subagent transcripts, so they remain a subset of this total.",
 	}
 	if opt.CacheOnly {
 		notes = append(notes, "cache_only: no transcript was read. Files with no fresh cache entry are listed as pending and contribute their stale cached value or nothing, so the totals are a lower bound until a refresh run completes.")

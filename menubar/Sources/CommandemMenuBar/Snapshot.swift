@@ -2796,17 +2796,20 @@ enum Snapshot {
             AddProjectView(model: m)
         }
         shot("06-usage", into: dir, size: CGSize(width: 960, height: 720)) {
-            UsageView(model: m)
+            UsageView(model: m, tokensFixture: .ready(UsageFixtures.report(), partial: false, at: Date()))
         }
         let codexUsageFixture = try! JSONDecoder().decode(CodexQuotaReport.self, from: Data(#"{"checkedAt":"2026-09-15T06:00:00Z","rateLimits":{"primary":{"usedPercent":42,"windowDurationMins":300,"resetsAt":1789466400},"secondary":{"usedPercent":68,"windowDurationMins":10080,"resetsAt":1789905600}}}"#.utf8))
         shot("06b-usage-codex", into: dir, size: CGSize(width: 960, height: 720)) {
-            UsageView(model: m, initialProvider: "codex", codexPreview: codexUsageFixture)
+            UsageView(model: m, initialProvider: "codex", codexPreview: codexUsageFixture,
+                      tokensFixture: .ready(UsageFixtures.report(), partial: false, at: Date()))
         }
         shot("06c-usage-antigravity", into: dir, size: CGSize(width: 960, height: 720)) {
-            UsageView(model: m, initialProvider: "antigravity")
+            UsageView(model: m, initialProvider: "antigravity",
+                      tokensFixture: .ready(UsageFixtures.report(), partial: false, at: Date()))
         }
         shot("06d-usage-named-profile", into: dir, size: CGSize(width: 960, height: 720)) {
-            UsageView(model: m, initialProvider: "gemini", initialAccount: "team")
+            UsageView(model: m, initialProvider: "gemini", initialAccount: "team",
+                      tokensFixture: .ready(UsageFixtures.report(), partial: false, at: Date()))
         }
         let weekFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
         {
@@ -3180,8 +3183,50 @@ enum Snapshot {
         }
         shot("62-usage-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
             SuperPaneChrome(title: WorkPane.usage.title, icon: WorkPane.usage.icon, host: WorkPaneHost()) {
-                UsageView(model: m, initialProvider: "codex", codexPreview: codexUsageFixture, paneHost: WorkPaneHost())
+                UsageView(model: m, initialProvider: "codex", codexPreview: codexUsageFixture,
+                          tokensFixture: .ready(UsageFixtures.report(), partial: false, at: Date()),
+                          paneHost: WorkPaneHost())
             }
+        }
+        // The rebuilt Usage pane (all-agents tokens + compact live quota):
+        // dark, light, the 620pt narrow width, and each non-happy state.
+        let usageNow = Date()
+        let usageClaudeFixture: CommandemUsage.Report = {
+            let iso = ISO8601DateFormatter()
+            let json = """
+            {"total":{"sessions":0},"projects":[],
+             "claude":{"captured_at":"\(iso.string(from: usageNow.addingTimeInterval(-600)))","five_hour":{"used_percentage":3},"seven_day":{"used_percentage":80}},
+             "windows":[{"type":"five_hour","status":"allowed","overage":false,"resets_at":"\(iso.string(from: usageNow.addingTimeInterval(3 * 3600)))","stale":false},
+                        {"type":"seven_day","status":"allowed_warning","overage":false,"resets_at":"\(iso.string(from: usageNow.addingTimeInterval(2 * 86400)))","stale":false}]}
+            """
+            return try! JSONDecoder().decode(CommandemUsage.Report.self, from: Data(json.utf8))
+        }()
+        let usageReady = UsageTokens.Load.ready(UsageFixtures.report(now: usageNow), partial: false, at: usageNow)
+        for (suffix, dark) in [("dark", true), ("light", false)] {
+            shot("63-usage-ready-\(suffix)", into: dir, size: CGSize(width: 960, height: 1500)) {
+                UsageView(model: m, claudePreview: usageClaudeFixture, tokensFixture: usageReady)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        shot("63-usage-narrow-620", into: dir, size: CGSize(width: 620, height: 1700)) {
+            SuperPaneChrome(title: WorkPane.usage.title, icon: WorkPane.usage.icon, host: WorkPaneHost()) {
+                UsageView(model: m, claudePreview: usageClaudeFixture, tokensFixture: usageReady, paneHost: WorkPaneHost())
+            }
+        }
+        shot("63-usage-failed", into: dir, size: CGSize(width: 960, height: 720)) {
+            UsageView(model: m, claudePreview: usageClaudeFixture,
+                      tokensFixture: .failed("The installed commandem is older than this app (it lacks tokens --archive-only). Update the command line, then reload."))
+        }
+        shot("63-usage-pending", into: dir, size: CGSize(width: 960, height: 720)) {
+            UsageView(model: m, claudePreview: usageClaudeFixture, tokensFixture: .loading)
+        }
+        shot("63-usage-empty", into: dir, size: CGSize(width: 960, height: 720)) {
+            UsageView(model: m, claudePreview: usageClaudeFixture,
+                      tokensFixture: .ready(UsageFixtures.empty(), partial: false, at: usageNow))
+        }
+        shot("63-usage-partial", into: dir, size: CGSize(width: 960, height: 1200)) {
+            UsageView(model: m, claudePreview: usageClaudeFixture,
+                      tokensFixture: .ready(UsageFixtures.report(now: usageNow), partial: true, at: usageNow))
         }
         shot("62-activity-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
             SuperPaneChrome(title: WorkPane.activity.title, icon: WorkPane.activity.icon, host: WorkPaneHost()) {
