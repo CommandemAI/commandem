@@ -6585,6 +6585,22 @@ enum Snapshot {
             }
             .padding(16)
         }
+        // The quota popover's way through to the Usage pane ("See usage details").
+        trace("55b-quota-popover-usage-link")
+        shot("55b-quota-popover-usage-link", into: dir, size: CGSize(width: 340, height: 300)) {
+            let now = Date(timeIntervalSince1970: 2_000_000_000)
+            let reset = Date(timeIntervalSince1970: 2_000_009_000)
+            let windows = [
+                ProviderQuotaWindow(tag: "5h", title: "Session (5h)", usedPercentage: 42,
+                                    status: "allowed", overage: false, stale: false, resetsAt: reset),
+                ProviderQuotaWindow(tag: "7d", title: "Weekly (7d)", usedPercentage: 68,
+                                    status: "allowed", overage: false, stale: false, resetsAt: reset),
+            ]
+            return CodexQuotaIndicator.detailPopover(
+                account: "default", windows: windows, checked: true, now: now,
+                inputTokens: 12_345, outputTokens: 678, tokensReported: true,
+                model: fixtureModel(), isPresented: .constant(true))
+        }
         // Identical glyphs expose compact font drift without conflating it
         // with quota values. These are synthetic reports, never refreshed.
         trace("55a-compact-quota-type")

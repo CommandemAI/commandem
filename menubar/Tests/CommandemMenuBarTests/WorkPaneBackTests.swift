@@ -136,4 +136,13 @@ final class WorkPaneBackTests: XCTestCase {
         actions.detach()
         XCTAssertNil(weakOwner)
     }
+
+    @MainActor
+    func testSeeUsageDetailsOpensTheUsagePaneNotMonitorProviders() {
+        let model = CommandemModel()
+        SeeUsageDetailsButton.open(on: model)
+        XCTAssertEqual(model.pendingWindowCommand, "usageDetails")
+        XCTAssertEqual(WorkPane.forCommand(model.pendingWindowCommand ?? ""), .usage)
+        XCTAssertNotEqual(model.pendingWindowCommand, "usage", "bare usage opens Monitor's Providers")
+    }
 }

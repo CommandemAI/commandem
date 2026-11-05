@@ -480,6 +480,22 @@ final class WorkPaneRoutingTests: XCTestCase {
         }
     }
 
+    func testQuotaPopoversLinkToTheUsagePane() throws {
+        let codex = try source("CodexQuotaIndicator.swift")
+        XCTAssertTrue(codex.contains("struct SeeUsageDetailsButton"))
+        XCTAssertTrue(codex.contains("SeeUsageDetailsButton(model: model, isPresented: isPresented)"),
+                      "the Codex popover offers the link")
+        let composer = try source("ComposerWeeklyQuotaMeter.swift")
+        XCTAssertTrue(composer.contains("SeeUsageDetailsButton(model: model, isPresented: $showDetail)"),
+                      "the weekly meter's popover (Claude and Codex) offers the link")
+        let chat = try source("CommandemChatPane.swift")
+        XCTAssertTrue(chat.contains("model: model)"))
+        let settings = try source("ProviderAccountView.swift")
+        XCTAssertFalse(settings.contains("SeeUsageDetailsButton"), "Settings omits the link: nothing to route to")
+        // The bare "usage" command goes to Monitor's Providers; only "usageDetails" is the pane.
+        XCTAssertFalse(codex.contains("pendingWindowCommand = \"usage\""))
+    }
+
     func testRunPanesWindowWiring() throws {
         let w = try source("CommandemWindow.swift")
         XCTAssertFalse(w.contains("showReceipts"), "the Run Reports sheet state is gone")

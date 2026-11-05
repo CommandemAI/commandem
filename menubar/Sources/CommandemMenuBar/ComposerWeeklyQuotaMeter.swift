@@ -110,6 +110,8 @@ struct ComposerWeeklyQuotaMeter: View {
     let claudeUsage: CommandemUsage.Report?
     let codexQuota: CodexQuotaReport?
     var claudeDetail: () -> AnyView = { AnyView(EmptyView()) }
+    /// Enables the popover's "See usage details" link (nil: no link).
+    var model: CommandemModel? = nil
     @State private var showDetail = false
 
     var body: some View {
@@ -139,6 +141,7 @@ struct ComposerWeeklyQuotaMeter: View {
             .accessibilityIdentifier("composer.weeklyQuota")
             .popover(isPresented: $showDetail, arrowEdge: .bottom) {
                 if showDetail {
+                    VStack(alignment: .leading, spacing: 8) {
                     if agent == "claude" {
                         if ComposerWeeklyQuotaPresentation.canUseClaudeDetails(
                             real: claudeUsage?.real, windows: claudeWindows) {
@@ -156,6 +159,9 @@ struct ComposerWeeklyQuotaMeter: View {
                             checked: codexQuota != nil, now: now,
                             inputTokens: chat.promptTokens, outputTokens: chat.outputTokens,
                             tokensReported: chat.tokenUsageReported)
+                    }
+                    SeeUsageDetailsButton(model: model, isPresented: $showDetail)
+                        .padding(.horizontal, 14).padding(.bottom, 10)
                     }
                 }
             }
