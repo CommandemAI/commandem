@@ -440,3 +440,15 @@ handlers deliberately write nothing, so they cannot refresh it. Between a plan
 change made outside Commandem and the next probe, a "not applicable" verdict can
 be stale; failover destinations are protected only by the 6-hour freshness bound
 on that verdict, and refusal is the safe failure.
+
+### Antigravity shell floor scope (independent review follow-up)
+
+The watched gate checks normalized command names before shared grants: simple
+separators/pipelines, absolute executables, assignments/env and common wrappers,
+and one sh/bash/zsh -c layer. Dynamic expansions, embedded interpreter code,
+nested shell strings and unsupported syntax require one call's approval even
+in Full access, without grant reuse or persistence. Recognized hard-floor
+names deny outright. This is best effort by name, not an OS security boundary;
+scripts, aliases, executable replacement and other indirect behavior are not
+comprehensively classified. Earlier Full-access blanket descriptions are
+subject to this conservative unclassifiable-execution exception.

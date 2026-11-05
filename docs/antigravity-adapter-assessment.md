@@ -508,3 +508,15 @@ symlinks and traversal are resolved through the nearest existing parent. Only
 a resolved inside-workspace edit auto-allows; missing, outside or unresolvable
 targets require a one-call decision and cannot reuse or save a grant. Local
 socket tests, not a new live vendor turn, verify these cases.
+
+### Antigravity shell floor scope (independent review follow-up)
+
+The watched gate checks normalized command names before shared grants: simple
+separators/pipelines, absolute executables, assignments/env and common wrappers,
+and one sh/bash/zsh -c layer. Dynamic expansions, embedded interpreter code,
+nested shell strings and unsupported syntax require one call's approval even
+in Full access, without grant reuse or persistence. Recognized hard-floor
+names deny outright. This is best effort by name, not an OS security boundary;
+scripts, aliases, executable replacement and other indirect behavior are not
+comprehensively classified. Earlier Full-access blanket descriptions are
+subject to this conservative unclassifiable-execution exception.
