@@ -1366,6 +1366,7 @@ List queued/in-flight/finished runner runs.
 | `--md` | With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run). |
 | `--period` | With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time. |
 | `--prune` | Drop terminal runs (done/failed/killed) - in-flight kept - then list. |
+| `--repair-caps` | Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start. |
 | `--receipts` | List recent finished-run receipts (cost/duration/reason/branch) instead of the queue. |
 | `--run` | Show exactly this local run, including its full plan (no fleet pull). With --json: {"run": {...}}. |
 | `--swarm` | Filter to one swarm's runs/items; id, id prefix or name. |

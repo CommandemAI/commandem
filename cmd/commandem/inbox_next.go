@@ -57,6 +57,8 @@ type waitingResult struct {
 	Items      []nextitem.Item
 	Sources    map[string]nextitem.Source
 	MutedCount int
+	// OutOfWorkspace counts waiting items hidden by the active workspace.
+	OutOfWorkspace int
 }
 
 // errText is a short, redacted error description safe to print or emit.
@@ -76,7 +78,9 @@ func errSource(err error) nextitem.Source {
 // Sources and is never silently an empty list.
 func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs bool) waitingResult {
 	res := waitingResult{Sources: map[string]nextitem.Source{}}
+	ctx, hiddenN := withInboxHiddenCounter(ctx)
 	raw, errs := src.inbox(ctx, cutoff, noPRs)
+	res.OutOfWorkspace = *hiddenN
 	approvalRows, runRows := 0, 0
 	inbox := []nextitem.Item{}
 	for _, it := range raw {
@@ -237,6 +241,11 @@ func nextPayload(res waitingResult, after string) map[string]any {
 	out := map[string]any{
 		"next": next, "index": idx, "total": total, "line": line, "items": res.Items,
 		"sources": res.Sources, "muted_count": res.MutedCount,
+		// Additive: waiting items hidden by the active workspace (0 when none).
+		"out_of_workspace": res.OutOfWorkspace,
+	}
+	if res.OutOfWorkspace > 0 {
+		out["line"] = nextLineWithHidden(line, total, res.OutOfWorkspace)
 	}
 	if after != "" {
 		found := false
@@ -266,4 +275,13 @@ func emitNext(res waitingResult, asJSON bool, after string) int {
 		}
 	}
 	return 0
+}
+
+// nextLineWithHidden appends the out-of-workspace disclosure to the one-line
+// summary Home and the quick-jump read.
+func nextLineWithHidden(line string, total, hidden int) string {
+	if total == 0 {
+		return fmt.Sprintf("Nothing waiting in this workspace (%d more in other workspaces).", hidden)
+	}
+	return fmt.Sprintf("%s (%d more in other workspaces)", line, hidden)
 }

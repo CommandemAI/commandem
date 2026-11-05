@@ -661,3 +661,22 @@ func TestPassedOutcomeGateEndedTheRun(t *testing.T) {
 		t.Fatalf("ungated stopped_by = %q, want unknown", d.Result.StoppedBy)
 	}
 }
+
+// Review 7: only the runner/approve path ends a run through its gate verdict. A
+// sentinel-finished autopilot run with a passed outcome gate stays "goal", and
+// a done autopilot-kind receipt does not borrow the rule.
+func TestStoppedByGateRuleIsRunnerOnly(t *testing.T) {
+	gate := &gatecontract.GateResult{ContractID: "g", Status: gatecontract.ResultPassed, FinishedAt: now.Add(-5 * time.Minute),
+		Claims: []gatecontract.ClaimResult{{ClaimID: "c", Status: gatecontract.ResultPassed}}}
+	run := baseRun()
+	run.GateContractID = "g"
+	rc := baseReceipt()
+	rc.Kind, rc.Reason, rc.Gate = "autopilot", "sentinel", gate
+	if d := Build(Inputs{Now: now, Run: run, Receipt: rc}); d.Result.StoppedBy != "goal" {
+		t.Fatalf("sentinel autopilot with passed gate = %q, want goal", d.Result.StoppedBy)
+	}
+	rc.Reason = "done"
+	if d := Build(Inputs{Now: now, Run: run, Receipt: rc}); d.Result.StoppedBy != "unknown" {
+		t.Fatalf("autopilot-kind done = %q, want unknown (rule is runner-only)", d.Result.StoppedBy)
+	}
+}

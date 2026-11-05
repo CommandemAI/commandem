@@ -336,7 +336,7 @@ func Build(in Inputs) Debrief {
 	}
 
 	d.Gate = buildGate(in, rc, run, terminal, &missing)
-	if d.Result.StoppedBy == "unknown" && d.Result.Reason == "done" && d.Gate.State == "passed" && d.Gate.Source == "outcome_gate" {
+	if d.Result.StoppedBy == "unknown" && rc != nil && rc.Kind == "runner" && d.Result.Reason == "done" && d.Gate.State == "passed" && d.Gate.Source == "outcome_gate" {
 		// A gated run only finishes done when its passed outcome gate lets it,
 		// so the gate's verdict is what ended it (as for "verified").
 		d.Result.StoppedBy = "gate"
