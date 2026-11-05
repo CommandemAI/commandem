@@ -115,9 +115,21 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 		}
 	}
 
-	rep := tokens.Build(projects, since)
+	var rep tokens.Report
+	var analysis archiveAccountingAnalysis
+	if cacheOnly {
+		// --cache-only must read no transcript at all, so the legacy session
+		// analysis (which parses Claude transcripts) is skipped and disclosed.
+		rep = tokens.Report{Since: since, ByProject: []tokens.Row{}, BySession: []tokens.Row{}, ByModel: []tokens.Row{}}
+		analysis = archiveAccountingAnalysis{
+			Provider: "claude", TokenEvidence: statsUnavailable, CostEvidence: statsUnavailable,
+			Partial: true, Gaps: []string{"legacy transcript analysis skipped under --cache-only; use all_agents"},
+		}
+	} else {
+		rep = tokens.Build(projects, since)
+		analysis = archiveAnalysis(rep.Sources, projectGaps)
+	}
 	rep.Period = period
-	analysis := archiveAnalysis(rep.Sources, projectGaps)
 	providerRows := collectProviderRunAccounting(scope, since)
 
 	var archive *tokens.ArchiveReport

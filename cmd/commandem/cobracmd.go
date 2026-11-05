@@ -1821,7 +1821,7 @@ func subcommands() []*cobra.Command {
 					"(git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage "+
 					"(not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) "+
 					"and later runs re-read only changed files.")
-				fs.Bool("cache-only", false, "With --all-agents: use cached transcript summaries only and never open a transcript (safe on a render path). Totals are a lower bound; files without a fresh entry are listed as pending.")
+				fs.Bool("cache-only", false, "With --all-agents: use cached transcript summaries only and never open a transcript, including the legacy session analysis, which is skipped (safe on a render path). Totals are a lower bound; files without a fresh entry are listed as pending.")
 				fs.Bool("by-session", false, "Break down by session (task); the default for a single project.")
 				fs.Bool("by-model", false, "Break down by model family (Opus/Sonnet/Haiku).")
 				fs.IntP("top", "n", 0, "Limit the by-session view to the top N (default 20).")

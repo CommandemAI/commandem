@@ -49,6 +49,7 @@ const (
 	MethodRegistry        = "registry_working_dir"
 	MethodPrunedWorkbench = "pruned_workbench_name"
 	MethodGeminiMapped    = "gemini_project_dir"
+	MethodTranscriptDir   = "transcript_dir"
 )
 
 // ArchiveProject is one registered project as the resolver needs it.
@@ -281,4 +282,44 @@ func resolveDir(p string) string {
 		return filepath.Clean(r)
 	}
 	return filepath.Clean(p)
+}
+
+// resolveTranscriptDir attributes a Claude transcript directory (the encoded
+// launch directory under projects/) when no event cwd could be attributed. A
+// session launched from a project stays in that project's directory even after
+// its working directory moves to /tmp. Only a registered project's own encoded
+// directory, or a pruned workbench directory of the exact naming shape with ONE
+// matching registered base, attributes; everything else stays unattributed, so
+// no other project is ever pulled in. An UNREGISTERED sibling whose pruned
+// workbenches share a registered project's slug prefix cannot be told apart
+// from it (the registry is the only evidence); the ambiguity guard covers
+// registered projects only, and attributed_by sizes the rule.
+func (r *attrResolver) resolveTranscriptDir(dir string) attrResult {
+	if dir == "" {
+		return attrResult{Reason: ReasonNoCwd}
+	}
+	for _, p := range r.projects {
+		if p.WorkingDir != "" && claudeEncodePath(filepath.Clean(p.WorkingDir)) == dir {
+			return attrResult{Project: r.normalize(p.Name), Method: MethodTranscriptDir}
+		}
+	}
+	var matches []string
+	for _, p := range r.projects {
+		if r.lane[p.Name] || p.WorkingDir == "" {
+			continue
+		}
+		wt := filepath.Join(filepath.Dir(filepath.Clean(p.WorkingDir)), workbenchlane.DirName)
+		slug := slugify(p.Name)
+		prefix := claudeEncodePath(wt) + "-" + slug + "-"
+		if slug != "" && strings.HasPrefix(dir, prefix) && len(dir) > len(prefix) {
+			matches = append(matches, p.Name)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		return attrResult{Project: matches[0], Method: MethodTranscriptDir}
+	case 0:
+		return attrResult{Reason: ReasonOutside}
+	}
+	return attrResult{Reason: ReasonAmbiguousLane}
 }

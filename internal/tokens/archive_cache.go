@@ -29,9 +29,10 @@ func archiveCacheDir(override string) string {
 	if dir == "" {
 		return ""
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return ""
 	}
+	_ = os.Chmod(dir, 0o700)
 	return dir
 }
 
@@ -65,5 +66,5 @@ func saveArchiveSidecar(dir string, f archFile) {
 	if gob.NewEncoder(&buf).Encode(f) != nil {
 		return
 	}
-	_ = store.WriteAtomic(archiveSidecar(dir, f.Path), buf.Bytes(), 0o644)
+	_ = store.WriteAtomic(archiveSidecar(dir, f.Path), buf.Bytes(), 0o600)
 }
