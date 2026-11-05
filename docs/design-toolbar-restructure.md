@@ -29,9 +29,10 @@ The bar is now **Chat, Overview, Plan, Monitor, Review, Code, Terminal**. The Pr
   Review, so it cannot say what Plan last showed once News was visited. The Roadmap sub-tab memory stays
   the truth for what the Roadmap pane shows: every navigation writes it too, and it is the fallback when
   a section has no memory of its own. Written only on explicit navigation (the button, the strip, the
-  Roadmap pane's own `selectTab`, a numbered shortcut or the Tab menu), read once at click time; no new
-  `@AppStorage` subscription anywhere. Not cleared by Settings reset (view state, like the sub-tab map).
-  A pane opened some other way (a deep link that sets the tab directly) is not recorded.
+  Roadmap pane's own `selectTab`) and by the pane's own `tab` setter (`ProjectViewState.tab` didSet), so
+  the memory follows whatever a section displays however it got there (cycle shortcut, notification,
+  deep link); read once at click time. No new `@AppStorage` subscription anywhere. Not cleared by
+  Settings reset (view state, like the sub-tab map). Clicking a lit button therefore never changes the pane.
 - **Saved layout migration** (`TabLayoutPrefs.retiredTitles`, the pref is never rewritten by reading): a
   saved `Project` expands IN PLACE to Overview, Plan, Monitor, Review; `Roadmap` maps to Plan; `Board`,
   `Comms`, `Messages`, `Activity`, `Actions` to Monitor; `Insights` to Review; `More` and `Manage` to
@@ -41,12 +42,15 @@ The bar is now **Chat, Overview, Plan, Monitor, Review, Code, Terminal**. The Pr
   Missions, Campaigns and News together; a button with no visible entries disappears; the bar is never
   empty. Drag to reorder, the right-click menu (a hide submenu per button listing its panes), icons only
   and icon size are unchanged.
-- **Shortcuts**: Cmd-1 to Cmd-7 follow the bar order: Chat, Overview, Plan, Monitor, Review, Code,
-  Terminal. Plan, Monitor and Review use new `section<Title>` actions (command `section:plan` etc.)
-  because Plan and Review both begin on the Roadmap tab, so a `tab<Raw>` id cannot carry both digits; the
-  Help text is still generated from the live group table. Cmd-5, Cmd-6 and Cmd-7 had no existing
-  binding (checked against `KBAction` defaults, `KBCommandAction.all` and the hard-coded shortcut
-  handlers); a test pins that each is claimed once.
+- **Shortcuts**: Cmd-1 to Cmd-7 open the Nth VISIBLE button (`ToolbarShortcuts.buttonTarget`, actions `toolbarButton<N>`, command `bar:<N>`), so a dragged order is honoured and a hidden button is skipped; by default: Chat, Overview, Plan, Monitor, Review, Code,
+  Terminal. `section<Title>` actions (command `section:plan` etc.) still exist for custom bindings,
+  with no default digit; with every pane of a section hidden the command beeps instead of doing nothing
+  silently. Help text comes from the live table and saved layout. Cmd-5, Cmd-6 and Cmd-7 had no existing
+  default binding. A user's OWN custom binding on another action that uses one of these chords is not
+  touched and can shadow the default digit (registered earlier, so it wins); conflicts are not surfaced.
+  Review follow-up 2026-11-05 also made the section memory follow whatever a section displays
+  (`ProjectViewState.tab` didSet) and reserved a minimum width for the project name in the header
+  (`ProjectBarFit.nameReserve`), so the bar goes icons-only before the name truncates hard.
 - **Names and icons**: Plan and Monitor also exist as all-projects windows at the top right. Tooltips
   read "Plan: this project. Missions, ..." on the bar and "Plan: all projects. ..." on the windows. Bar
   icons: Overview `list.bullet.rectangle`, Plan `checklist`, Monitor `waveform.path.ecg`, Review `eye`;
@@ -55,8 +59,7 @@ The bar is now **Chat, Overview, Plan, Monitor, Review, Code, Terminal**. The Pr
   longer scrolls. It measures the labelled width and steps down to the widest of: all labels, only the lit
   button's label, icons only. Tooltips and accessibility labels stay in every mode. The title in the
   header truncates before the buttons are squeezed (layout priority).
-- Weakest points, accepted: Roadmap hiding is all-or-nothing; the memory is not updated by navigation
-  paths that bypass the bar; Review's unread News count reads "Review · 3 news".
+- Weakest points, accepted: Roadmap hiding is all-or-nothing; the strip still lists hidden panes (pre-existing); Review's unread News count reads "Review · 3 news".
 - History: FINAL v3's single Project pull-down lasted one day.
 
 ## Trigger

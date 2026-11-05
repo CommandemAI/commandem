@@ -99,7 +99,7 @@ enum ProjectNewsBadge {
 }
 
 /// The last unread-News count each project's RoadmapView computed, kept so the
-/// Project chip and menu can show it without a second poll. It is written ONLY
+/// Review button and the News strip entry can show it without a second poll. It is written ONLY
 /// by RoadmapView's existing badge refresh (and when News is viewed) and read
 /// on the main actor. The backing model is @Observable, so a SwiftUI body that
 /// reads `count(for:)` re-evaluates when it changes (the AppKit toolbar host
@@ -128,7 +128,7 @@ enum ProjectNewsUnreadStore {
 }
 
 extension ProjectNewsBadge {
-    /// The Project chip's text. The count belongs to NEWS, so beside any other
+    /// The Review button's text. The count belongs to NEWS, so beside any other
     /// name it is spelled out ("Campaigns · 10 news"): "Campaigns 10" would
     /// read as ten campaigns. On the News tab itself it is the plain "News 10".
     static func chipLabel(_ name: String, count: Int, isNews: Bool) -> String {
@@ -136,8 +136,8 @@ extension ProjectNewsBadge {
         return isNews ? "\(name) \(count)" : "\(name) \u{00B7} \(count) news"
     }
 
-    /// The one place a title gets its unread count ("News 3"); the Project
-    /// chip, the News menu row and the strip entry all use it.
+    /// The one place a title gets its unread count ("News 3"); the strip's
+    /// News entry uses it (the Review button uses `chipLabel`).
     static func label(_ title: String, count: Int) -> String {
         count > 0 ? "\(title) \(count)" : title
     }

@@ -7295,6 +7295,24 @@ enum Snapshot {
         }
         ThemeStore.verificationOverride = priorBarTheme
         ProjectNewsUnreadStore.set(0, for: "SnapToolbar")
+        // 59e6: the detail header arrangement (name, bar, a trailing control) with a
+        // short and a very long project name. The name keeps its reserved minimum
+        // and the bar goes to fewer labels before the name truncates hard.
+        for (label, name) in [("short", "Commandem"), ("long", "datasci-241-ps4-study-group-with-a-very-long-name")] {
+            for width in [900.0, 700.0, 520.0] {
+                trace("59e6-header-\(label)-\(Int(width))")
+                shot("59e6-header-\(label)-\(Int(width))", into: dir, size: CGSize(width: width, height: 44)) {
+                    HStack(spacing: Space.md) {
+                        Text(name).font(.title2).bold().lineLimit(1).layoutPriority(1).projectTitleReserve(name)
+                        ProjectTabBar(chat: CommandemChat(), project: "SnapToolbar", roadmapSubOverride: .missions,
+                                      tab: .constant(.roadmap)).layoutPriority(2)
+                        Spacer()
+                        Image(systemName: "square.and.pencil").frame(width: 28)
+                    }
+                    .padding(.horizontal, Space.md)
+                }
+            }
+        }
         // Section strips, one per section, to LOOK at fit. Monitor is the longest
         // (five entries); it is rendered wide, at 560 and at a narrow 420.
         for (name, width, entry) in [("monitor-760", 760.0, ProjectNavStrip.Entry.tab(.log)),

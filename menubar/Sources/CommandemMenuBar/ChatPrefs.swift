@@ -1358,6 +1358,12 @@ final class ProjectViewState: ObservableObject {
             if tab != oldValue {
                 AppResponsivenessEvidence.beginPaneLoad(
                     project: project, paneKey: prefKey, pane: tab.rawValue)
+                // ROOT of "a click on a lit toolbar button never changes the
+                // pane": the Plan / Monitor / Review memory follows whatever a
+                // section DISPLAYS, however the tab was set (the bar, the cycle
+                // shortcut, a notification, a deep link). This is a state
+                // mutation, never a render path.
+                ProjectSectionNav.noteOpened(tab: tab, project: project)
             }
         }
     }

@@ -242,62 +242,76 @@ struct KBCommandAction: Identifiable, Equatable {
     ]
 
     /// Every detail destination in toolbar order. Ids stay `tab<RawValue>`
-    /// so a customized (or cleared) binding keeps applying; only the default
-    /// map moved (see ToolbarShortcuts.defaultDigit).
+    /// so a customized (or cleared) binding keeps applying. They carry NO
+    /// default digit any more: Cmd-1...7 belong to `toolbarButtons` below.
     static let tabs: [KBCommandAction] = ToolbarShortcuts.menuOrder.map { tab in
-        KBCommandAction("tab\(tab.rawValue)", "Open \(tab.displayName) tab", "tab:\(tab.rawValue)",
-                        ToolbarShortcuts.defaultDigit(for: tab).map { KeyBinding(key: $0, cmd: true) })
+        KBCommandAction("tab\(tab.rawValue)", "Open \(tab.displayName) tab", "tab:\(tab.rawValue)")
     }
 
-    /// The per-project Plan / Monitor / Review buttons. A section's shortcut
-    /// opens that section's remembered entry (the same path its button takes),
-    /// so it cannot ride a `tab<RawValue>` id: Plan and Review both begin on
-    /// the Roadmap tab. Ids are `section<Title>`; the digit comes from the
-    /// toolbar group table like every other.
+    /// The per-project Plan / Monitor / Review buttons as individually
+    /// bindable actions (no default digit; `toolbarButtons` own those). A
+    /// section action opens the section's remembered entry, the same path its
+    /// button takes, so it cannot ride a `tab<RawValue>` id: Plan and Review
+    /// both begin on the Roadmap tab. Ids are `section<Title>`.
     static let sections: [KBCommandAction] = ProjectTabBar.groups.compactMap { group in
         guard let section = group.section else { return nil }
         return KBCommandAction("section\(section.title)", "Open \(section.title): this project",
-                               "section:\(ProjectSectionMemory.sectionKey(section))",
-                               ToolbarShortcuts.defaultDigit(forSection: section).map { KeyBinding(key: $0, cmd: true) })
+                               "section:\(ProjectSectionMemory.sectionKey(section))")
     }
 
-    static let all = palette + navigation + tabs + sections
+    /// Cmd-1...7 open the Nth button the toolbar ACTUALLY SHOWS (saved order,
+    /// hidden panes dropped; `bar:<N>`), so a dragged order or a hidden button is
+    /// honoured and a digit never targets a button that is gone. Ids are
+    /// `toolbarButton<N>`; the number of actions equals the default group count.
+    static let toolbarButtons: [KBCommandAction] = (1...ToolbarShortcuts.maxGroupDigit).compactMap { n in
+        guard n <= ProjectTabBar.groups.count else { return nil }
+        return KBCommandAction("toolbarButton\(n)", "Open toolbar button \(n)", "bar:\(n)",
+                               KeyBinding(key: String(n), cmd: true))
+    }
+
+    static let all = palette + navigation + tabs + sections + toolbarButtons
 }
 
 /// Toolbar-derived tab navigation: default digit shortcuts, the Tab menu
 /// order, and next/previous order. One place, derived from the toolbar group
 /// table so the three can never disagree.
 enum ToolbarShortcuts {
-    /// Cmd+1...8 follow the toolbar groups in order (FINAL v4: Chat, Overview,
-    /// Plan, Monitor, Review, Code, Terminal are Cmd+1...7); a plain group's
-    /// shortcut sits on its first member. A SECTION group (Plan, Monitor,
-    /// Review) carries its digit on a `section<Title>` action instead, because
-    /// two of them start on the same tab. Cmd-8 and Cmd-9 stay unassigned.
-    /// Derived from the group table (no group titles hardcoded here), so a
-    /// rename or reorder of the toolbar moves the defaults with it. Tab keys
-    /// stay `tab<RawValue>`.
+    /// Cmd+1...7 open the Nth VISIBLE toolbar button (FINAL v4: by default Chat,
+    /// Overview, Plan, Monitor, Review, Code, Terminal). The default digit sits
+    /// on a `toolbarButton<N>` action, not on a tab, because the button, not a
+    /// tab, is what the digit means: a dragged order is honoured and a hidden
+    /// button's digit moves to the next visible one. Cmd-8 and Cmd-9 stay
+    /// unassigned. Derived from the group table and the saved layout (no group
+    /// titles hardcoded here).
     static let maxGroupDigit = 8
 
-    static func defaultDigit(for tab: ProjectDetailView.Tab) -> String? {
-        for (index, group) in ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
-        where group.section == nil && group.tabs.first == tab {
-            return String(index + 1)
-        }
-        return nil
+    enum ButtonTarget: Equatable {
+        case section(ProjectNavStrip.Section)
+        case tab(ProjectDetailView.Tab)
     }
 
-    static func defaultDigit(forSection section: ProjectNavStrip.Section) -> String? {
-        for (index, group) in ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
-        where group.section == section {
-            return String(index + 1)
-        }
-        return nil
+    /// What Cmd-`index` (1-based) opens: the Nth visible button; a section
+    /// button opens its remembered entry, Code its first visible tab. nil when
+    /// the bar has fewer buttons.
+    static func buttonTarget(index: Int, hiddenRaw: String, orderRaw: String) -> ButtonTarget? {
+        let visible = TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
+        guard index >= 1, index <= visible.count else { return nil }
+        let group = visible[index - 1]
+        if let section = group.section { return .section(section) }
+        return group.tabs.first.map { .tab($0) }
     }
 
-    /// "Chat ⌘1, Overview ⌘2, ..." for Help, from the live group table.
+    /// "Chat ⌘1, Overview ⌘2, ..." for Help, from the live group table and the
+    /// saved layout (what the bar shows, in its order).
+    static func helpSummary(hiddenRaw: String, orderRaw: String) -> String {
+        TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
+            .prefix(maxGroupDigit).enumerated().map { "\($1.title) ⌘\($0 + 1)" }.joined(separator: ", ")
+    }
+
     static var helpSummary: String {
-        ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
-            .map { "\($1.title) ⌘\($0 + 1)" }.joined(separator: ", ")
+        let d = TestPrefsOverride.defaults
+        return helpSummary(hiddenRaw: d.string(forKey: TabLayoutPrefs.hiddenKey) ?? "",
+                           orderRaw: d.string(forKey: TabLayoutPrefs.orderKey) ?? "")
     }
 
     /// Every destination in toolbar order; any tab missing from the group

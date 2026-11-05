@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The small SECTION-SCOPED navigation strip atop the Project menu's panes
+/// The small SECTION-SCOPED navigation strip atop the Plan, Monitor and Review panes
 /// (owner 2026-11-04, "FINAL v3"). It shows only the entries of the section the
 /// current pane belongs to, in menu order, and nothing on Overview:
 ///
@@ -8,8 +8,8 @@ import SwiftUI
 /// - Monitor: Control | Messages | Checks | Log | Config
 /// - Review: News | History | Stats | Matrix
 ///
-/// The Project menu's sections are built from the SAME `Section.entries`, so
-/// strip and menu cannot drift. The strip only switches the existing tab (raw
+/// The toolbar's Plan, Monitor and Review buttons are built from the SAME
+/// `Section.entries`, so strip and buttons cannot drift. The strip only switches the existing tab (raw
 /// values unchanged); Missions, Campaigns and News are the Roadmap tab's
 /// sub-tabs, so those entries are `.roadmap(sub)`. It hosts nothing and owns no
 /// pane state. Render doctrine: an equatable leaf, no @AppStorage and no chat

@@ -574,6 +574,55 @@ enum LiveSnapshot {
         }
     }
 
+    /// REVIEW FOLLOW-UP (width-fit loop): scripted live window resize across the
+    /// fit thresholds, shrinking then growing back, with the bars' chip rebuild and
+    /// fit-change counters read after every step and again after an idle wait. A
+    /// stable layout shows no change in either counter during the idle wait, no
+    /// rebuilds at all from resizing, and the same mode at the same width in both
+    /// directions.
+    @MainActor
+    static func resizeFitPass() async {
+        guard let win = mainWindow(), let content = win.contentView else { log("resize-fit: no window"); return }
+        func allBars(_ v: NSView) -> [ProjectGroupChipBarView] {
+            (v as? ProjectGroupChipBarView).map { [$0] } ?? v.subviews.flatMap(allBars)
+        }
+        func sleep(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        let original = win.frame
+        let floor = max(win.minSize.width, 900)
+        let down = stride(from: original.width, through: floor, by: -150).map { $0 }
+        let widths = down + down.dropLast().reversed()
+        let rebuildsAtStart = allBars(content).map(\.rebuildCount)
+        var modeAtWidth: [Int: [String]] = [:]
+        var unstable = false
+        for (i, w) in widths.enumerated() {
+            win.setFrame(NSRect(x: original.minX, y: original.minY, width: w, height: original.height), display: true)
+            await sleep(0.5)
+            let bars = allBars(content)
+            let first = bars.map { ($0.rebuildCount, $0.fitChangeCount) }
+            await sleep(0.5)
+            let second = bars.map { ($0.rebuildCount, $0.fitChangeCount) }
+            let steady = zip(first, second).allSatisfy { $0 == $1 }
+            if !steady { unstable = true }
+            let modes = bars.map { "\($0.fitMode)" }
+            modeAtWidth[Int(w), default: []].append(modes.joined(separator: "/"))
+            let overflow = bars.map { bar -> CGFloat in
+                let chips = bar.arrangedSubviews.compactMap { $0 as? ProjectGroupChipView }
+                return max(0, (chips.last?.frame.maxX ?? 0) - bar.bounds.width)
+            }.max() ?? 0
+            log("resize-fit: step \(i) width=\(Int(w)) bars=\(bars.count) modes=\(modes) "
+                + "rebuilds=\(bars.map(\.rebuildCount)) fitChanges=\(bars.map(\.fitChangeCount)) "
+                + "idle-steady=\(steady) overflow=\(overflow)")
+            if i == down.count - 1 || i == 0 || i == widths.count / 4 { capture("live-15l-bar7-resize-\(Int(w))-step\(i)") }
+        }
+        let rebuildsAtEnd = allBars(content).map(\.rebuildCount)
+        let symmetric = modeAtWidth.values.allSatisfy { Set($0).count == 1 }
+        log("resize-fit: rebuilds during resize \(zip(rebuildsAtEnd, rebuildsAtStart).map { $0 - $1 }) "
+            + "same-mode-at-same-width-both-directions=\(symmetric) "
+            + ((!unstable && symmetric) ? "(PASS)" : "(FAIL)"))
+        win.setFrame(original, display: true)
+        await sleep(0.6)
+    }
+
     /// Presses the project toolbar button titled `title` through the bar's own
     /// click path (the harness equivalent of a mouse click on the chip).
     @MainActor
@@ -1636,6 +1685,30 @@ enum LiveSnapshot {
                 pressProjectButton("Terminal")
                 await settle(1.5)
                 capture("live-15i-bar7-7-terminal")
+                // REVIEW FOLLOW-UP: the cycle route. Control remembered, cycle to Log
+                // (cycleTab only sets the tab), click the LIT Monitor button: the pane
+                // must not change.
+                pressProjectButton("Monitor")
+                await settle(0.8)
+                ChatRegistry.shared.viewState(for: chatty).tab = .log
+                await settle(0.6)
+                pressProjectButton("Monitor")
+                await settle(0.6)
+                let afterLitClick = ChatRegistry.shared.viewState(for: chatty).tab
+                log("lit-button-click: tab after clicking lit Monitor on Log = \(afterLitClick.rawValue) "
+                    + (afterLitClick == .log ? "(PASS)" : "(FAIL)"))
+                capture("live-15j-bar7-lit-click-keeps-log")
+                // The longest project name, Plan lit: the name keeps its reserve.
+                if let longest = model.projects.map(\.name).max(by: { $0.count < $1.count }) {
+                    model.navigate(to: longest)
+                    await settle(0.8)
+                    pressProjectButton("Plan")
+                    await settle(2.0)
+                    capture("live-15k-bar7-long-name-\(longest.count)chars")
+                    model.navigate(to: chatty)
+                    await settle(0.8)
+                }
+                await resizeFitPass()
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(0.5)
                 if let sectionMemoryBefore {
