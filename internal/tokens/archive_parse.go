@@ -35,7 +35,7 @@ import (
 
 // archParserVersion invalidates every cached sidecar when a parser changes
 // what it extracts. Bump it with any change to archFile/archEvent semantics.
-const archParserVersion = 1
+const archParserVersion = 2
 
 // maxArchiveLine bounds one JSONL line. A longer line is skipped and counted
 // (the file is then reported partial), never silently treated as empty.
@@ -68,6 +68,7 @@ type archFile struct {
 
 	// Provider-specific effect counters (window-independent file facts).
 	OversizeLines   int
+	Skipped         int // usage-looking lines that failed to parse (format drift)
 	CodexForked     bool
 	CodexBaseline   int64 // inherited cumulative tokens at the first event
 	CodexInherited  int   // fork-replayed events skipped
@@ -213,6 +214,11 @@ func parseClaudeArchive(path string) (archFile, error) {
 	}
 	defer f.Close()
 	out := archFile{Parser: archParserVersion, Path: path}
+	// <home>/projects/<encoded launch dir>/...: the directory is Claude's own
+	// record of which project launched the session.
+	if i := strings.Index(filepath.ToSlash(path), "/projects/"); i >= 0 {
+		out.Origin = strings.SplitN(filepath.ToSlash(path)[i+len("/projects/"):], "/", 2)[0]
+	}
 	var cwds, models internTable
 	byKey := map[uint64]int{}
 	oversize, err := forEachLine(f, maxArchiveLine, func(line []byte) {
@@ -220,7 +226,11 @@ func parseClaudeArchive(path string) (archFile, error) {
 			return
 		}
 		var ln claudeArchLine
-		if json.Unmarshal(line, &ln) != nil || ln.Type != "assistant" || ln.Message.Usage == nil {
+		if json.Unmarshal(line, &ln) != nil {
+			out.Skipped++
+			return
+		}
+		if ln.Type != "assistant" || ln.Message.Usage == nil {
 			return
 		}
 		u := Usage{
@@ -349,6 +359,7 @@ func parseCodexArchive(path string) (archFile, error) {
 		case bytes.Contains(head, codexSessionMeta):
 			var m codexMetaLine
 			if json.Unmarshal(line, &m) != nil {
+				out.Skipped++
 				return
 			}
 			out.Session = m.Payload.ID
@@ -364,6 +375,7 @@ func parseCodexArchive(path string) (archFile, error) {
 		case bytes.Contains(head, codexTurnContext):
 			var c codexContextLine
 			if json.Unmarshal(line, &c) != nil {
+				out.Skipped++
 				return
 			}
 			if c.Payload.Cwd != "" {
@@ -374,7 +386,11 @@ func parseCodexArchive(path string) (archFile, error) {
 			}
 		case bytes.Contains(head, codexEventMsg) && bytes.Contains(line, codexTokenCountMarker):
 			var ln codexArchLine
-			if json.Unmarshal(line, &ln) != nil || ln.Payload.Type != "token_count" {
+			if json.Unmarshal(line, &ln) != nil {
+				out.Skipped++
+				return
+			}
+			if ln.Payload.Type != "token_count" {
 				return
 			}
 			if ln.Payload.Info == nil {
@@ -523,6 +539,7 @@ func parseGeminiArchive(path string) (archFile, error) {
 	handle := func(raw []byte) {
 		var ln geminiArchLine
 		if json.Unmarshal(raw, &ln) != nil {
+			out.Skipped++
 			return
 		}
 		add(ln.geminiArchMsg)

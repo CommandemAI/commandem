@@ -378,3 +378,110 @@ func TestAttributionRules(t *testing.T) {
 		t.Errorf("registered lane must normalise to its base, got %q", r.normalize("Alpha-lane"))
 	}
 }
+
+func attrTokens(r ArchiveReport, method string) int64 {
+	for _, m := range r.AttributedBy {
+		if m.Method == method {
+			return m.Tokens
+		}
+	}
+	return 0
+}
+
+// TestArchiveClaudeTranscriptDirFallback: a Claude session launched from a
+// project keeps living in that project's transcript directory even after its
+// events' cwd moves to /tmp. The directory attributes it; a /tmp-launched
+// directory and another project's directory never leak into this project.
+func TestArchiveClaudeTranscriptDirFallback(t *testing.T) {
+	f := newArchiveFixture(t)
+	proj := func(dir string) string { return filepath.Join(f.claudeHome, "projects", encodeDirForTest(dir)) }
+	writeFile(t, filepath.Join(proj(f.alpha), "a.jsonl"),
+		claudeLine("2026-11-02T10:00:00.000Z", "/private/tmp", "ma", "ra", "claude-sonnet-5", 15, 15, 0, 0)) // 30 -> Alpha
+	writeFile(t, filepath.Join(proj(f.pruned), "p.jsonl"),
+		claudeLine("2026-11-02T10:00:00.000Z", "/private/tmp", "mq", "rq", "claude-sonnet-5", 10, 10, 0, 0)) // 20 -> Alpha (pruned lane dir)
+	writeFile(t, filepath.Join(proj(f.beta), "b.jsonl"),
+		claudeLine("2026-11-02T10:00:00.000Z", "/private/tmp", "mb", "rb", "claude-sonnet-5", 50, 50, 0, 0)) // 100 -> Beta
+	writeFile(t, filepath.Join(proj("/private/tmp"), "t.jsonl"),
+		claudeLine("2026-11-02T10:00:00.000Z", "/private/tmp", "mt", "rt", "claude-sonnet-5", 5, 5, 0, 0)) // 10 -> nobody
+	r := BuildArchive(f.options("Alpha", fixtureSince))
+	if r.Total.Tokens != 50 {
+		t.Errorf("alpha total = %d, want 50 (30 launched from Alpha + 20 from its pruned workbench dir)", r.Total.Tokens)
+	}
+	if got := attrTokens(r, MethodTranscriptDir); got != 50+100 {
+		t.Errorf("transcript_dir attributed = %d, want 150", got)
+	}
+	if r.Unattributed.Tokens != 10 {
+		t.Errorf("unattributed = %d, want 10 (the /tmp-launched directory)", r.Unattributed.Tokens)
+	}
+	if r.OtherProjects == nil || r.OtherProjects.Tokens != 100 {
+		t.Errorf("other = %+v, want 100 (Beta's directory stays Beta's)", r.OtherProjects)
+	}
+}
+
+func TestArchiveUnparsedLinesAreVisible(t *testing.T) {
+	f := newArchiveFixture(t)
+	writeFile(t, filepath.Join(f.claudeHome, "projects", "-alpha", "x.jsonl"),
+		claudeLine("2026-11-02T10:00:00.000Z", f.alpha, "m1", "r1", "claude-sonnet-5", 4, 6, 0, 0)+
+			`{"type":"assistant","message":{"usage":{"input_tokens":`+"\n")
+	r := BuildArchive(f.options("Alpha", fixtureSince))
+	var skipped int
+	for _, c := range r.Coverage {
+		if c.Provider == "claude" {
+			skipped += c.LinesSkipped
+			if c.LinesSkipped > 0 && !c.Partial {
+				t.Errorf("skipped lines must make the source partial: %+v", c)
+			}
+		}
+	}
+	if skipped != 1 || r.Total.Tokens != 10 {
+		t.Errorf("skipped %d total %d, want 1 skipped and 10 counted", skipped, r.Total.Tokens)
+	}
+}
+
+func TestArchiveSameStoreIsReadOnce(t *testing.T) {
+	f := newArchiveFixture(t)
+	f.codex()
+	one := BuildArchive(f.options("Alpha", fixtureSince))
+	link := filepath.Join(f.root, "codex-link")
+	if err := os.Symlink(f.codexHome, link); err != nil {
+		t.Fatal(err)
+	}
+	o := f.options("Alpha", fixtureSince)
+	o.Roots = append(o.Roots,
+		ArchiveRoot{Provider: "codex", Profile: "alias", Home: f.codexHome},
+		ArchiveRoot{Provider: "codex", Profile: "linked", Home: link})
+	two := BuildArchive(o)
+	if two.Total.Tokens != one.Total.Tokens {
+		t.Errorf("same store counted again: %d != %d", two.Total.Tokens, one.Total.Tokens)
+	}
+	dups := 0
+	for _, c := range two.Coverage {
+		if c.Provider == "codex" && (c.Profile == "alias" || c.Profile == "linked") && c.Files == 0 && len(c.Gaps) > 0 {
+			dups++
+		}
+	}
+	if dups != 2 {
+		t.Errorf("duplicate homes must be reported, not silently dropped: %+v", two.Coverage)
+	}
+}
+
+func TestArchiveCacheIsPrivate(t *testing.T) {
+	f := newArchiveFixture(t)
+	f.codex()
+	BuildArchive(f.options("Alpha", fixtureSince))
+	cache := filepath.Join(f.root, "cache")
+	if info, err := os.Stat(cache); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("cache dir mode = %v (%v), want 0700", info.Mode().Perm(), err)
+	}
+	entries, _ := os.ReadDir(cache)
+	if len(entries) == 0 {
+		t.Fatal("no sidecars")
+	}
+	for _, e := range entries {
+		if info, _ := e.Info(); info.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode %v, want 0600", e.Name(), info.Mode().Perm())
+		}
+	}
+}
+
+func encodeDirForTest(dir string) string { return claudeEncodePath(dir) }

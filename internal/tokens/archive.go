@@ -131,15 +131,18 @@ type ArchiveCoverage struct {
 	Profile  string `json:"profile,omitempty"`
 	// Evidence: reported (archive read), none_found (no archive directory),
 	// unknown (could not be read), not_read (known agent, no reader exists).
-	Evidence        string   `json:"evidence"`
-	Files           int      `json:"files"`
-	FilesRead       int      `json:"files_read"`
-	FilesCached     int      `json:"files_cached"`
-	FilesPending    int      `json:"files_pending"`
-	FilesUnreadable int      `json:"files_unreadable"`
-	FilesBeforeWin  int      `json:"files_before_window"`
-	Partial         bool     `json:"partial,omitempty"`
-	Gaps            []string `json:"gaps,omitempty"`
+	Evidence        string `json:"evidence"`
+	Files           int    `json:"files"`
+	FilesRead       int    `json:"files_read"`
+	FilesCached     int    `json:"files_cached"`
+	FilesPending    int    `json:"files_pending"`
+	FilesUnreadable int    `json:"files_unreadable"`
+	FilesBeforeWin  int    `json:"files_before_window"`
+	// LinesSkipped counts lines that looked like usage records but failed to
+	// parse (format drift): a nonzero value means the totals may be low.
+	LinesSkipped int      `json:"lines_skipped"`
+	Partial      bool     `json:"partial,omitempty"`
+	Gaps         []string `json:"gaps,omitempty"`
 }
 
 // ArchiveDedupe sizes each double-counting effect measured over the counted
@@ -265,10 +268,18 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 
 	// 1. Inventory.
 	var refs []archRef
+	stores := map[string]string{}
 	for _, root := range opt.Roots {
 		cov := ArchiveCoverage{Provider: root.Provider, Profile: root.Profile, Evidence: "reported"}
 		rep.Coverage = append(rep.Coverage, cov)
 		ci := len(rep.Coverage) - 1
+		if key := storeKey(root); key != "" {
+			if first, dup := stores[key]; dup {
+				rep.Coverage[ci].Gaps = append(rep.Coverage[ci].Gaps, "same store as profile "+first+": read once, not counted twice")
+				continue
+			}
+			stores[key] = root.Profile
+		}
 		got, err := enumerateArchive(root, ci)
 		c := &rep.Coverage[ci]
 		switch {
@@ -371,6 +382,15 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 		if l.file.OversizeLines > 0 {
 			c.Partial = true
 		}
+		if l.file.Skipped > 0 {
+			c.LinesSkipped += l.file.Skipped
+			c.Partial = true
+		}
+	}
+	for i := range rep.Coverage {
+		if c := &rep.Coverage[i]; c.LinesSkipped > 0 {
+			c.Gaps = append(c.Gaps, strconv.Itoa(c.LinesSkipped)+" usage-looking line(s) could not be parsed (possible format drift): the total may be low")
+		}
 	}
 	rep.Cache.Cold = rep.Cache.FilesParsed > 0
 
@@ -447,6 +467,11 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 				ar = gemDirs.resolve(res, l.ref.gemRoot, f.Origin)
 			} else {
 				ar = res.resolve(cwd)
+				if ar.Project == "" && l.ref.provider == "claude" {
+					if d := res.resolveTranscriptDir(f.Origin); d.Project != "" {
+						ar = d
+					}
+				}
 			}
 			if ar.Project == "" {
 				unattr.add(fi, ev, u)
@@ -665,6 +690,8 @@ func archiveNotes(opt ArchiveOptions, rep *ArchiveReport) []string {
 		"Claude subagent transcripts are included (stream=subagent); the legacy total does not read them.",
 		"Provider run rows in `providers` count queued runs only and are a subset of this archive usage; do not add them.",
 		"unattributed is global (no project owns it) and is not part of any project total.",
+		"Claude events whose cwd matches no project fall back to the transcript directory's project (method transcript_dir); a directory launched from /tmp or from an unregistered path stays unattributed.",
+		"The legacy tokens total sums every streamed line of a message: for the same sessions it is about 1.7x the de-duplicated figure.",
 	}
 	if opt.CacheOnly {
 		notes = append(notes, "cache_only: no transcript was read. Files with no fresh cache entry are listed as pending and contribute their stale cached value or nothing, so the totals are a lower bound until a refresh run completes.")
@@ -840,4 +867,26 @@ func (m *geminiDirMap) resolve(res *attrResolver, gemRoot, name string) attrResu
 	}
 	m.memo[key] = out
 	return out
+}
+
+// storeKey identifies the directory a root reads, resolved through symlinks, so
+// two profiles that point at one store are read (and counted) once. Empty when
+// the store does not exist.
+func storeKey(root ArchiveRoot) string {
+	var dir string
+	switch root.Provider {
+	case "claude":
+		dir = filepath.Join(root.Home, "projects")
+	case "codex":
+		dir = filepath.Join(root.Home, "sessions")
+	case "gemini":
+		dir = filepath.Join(root.Home, ".gemini", "tmp")
+	default:
+		return ""
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return ""
+	}
+	return root.Provider + "\x00" + real
 }
