@@ -1149,7 +1149,7 @@ struct HomeFleetFeed: View {
         case "nextaction": NextActionWidget(rows: nextActionRows,
             onOpen: { model.pendingWindowCommand = "roadmapBoard" },
             onWork: { row in
-                ChatRegistry.shared.chat(for: row.project).pendingDraft = row.draft
+                MissionChatDraft.stage(row.draft, project: row.project, commandemPath: model.commandemPath)
                 openWidgetChat(row.project)
             })
         case "stalled": StalledWidget(rows: stalledRows,

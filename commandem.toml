@@ -26313,4 +26313,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Private app implementation: Roadmap, Plan/kanban including scenario apply/undo, and Debrief read newest exact-Mission evidence off main before done. Debrief outcome-gate classification alone permits no prompt; absent/failed/unverified/unknown evidence discloses once with override/cancel. Strict local run/archive/receipt index avoids queue reconciliation and fleet calls; positional writes pin the checked durable ID. RED: six methods, five assertions failed; development GREEN: 60 focused methods passed before final identity guards. Normal commit gate qualifies final source. Native alert text/buttons verified by script; owner gestures, Release, full suites and installed app unverified. Handbook source changed; source stamp needs review/restamp after integration, not restamped. No chat verification."
   issue = 0
+
+  [[mission.comment]]
+    text = "Commit 6a774f9cf passed its normal focused gate. The combined final development cohort now passes 100 Swift methods, including 11 Mission evidence controls, 35 Debrief, 15 PlanMutation, 34 launch, and 5 chat draft methods. Final identity guards and future-schema/unknown preview handling are covered by the built source and ordinary gate; native alert text/buttons and roadmap link tooltip are scripted checks. Physical gestures and assembled owner app remain unverified. Handbook source stamp still needs review/restamp after integration."
+    at = "2026-11-05T21:12:55Z"
+
+[[mission]]
+  id = "m-52ed1459"
+  title = "Name completion checks in Work in Chat drafts"
+  status = "done"
+  note = "Private source complete. Trigger: Work in Chat drafts omitted completion checks despite no automatic chat verification. RED: both gate/no-gate draft-line controls failed. Fix: Roadmap, Week and Home Mission draft handoffs reuse launch read-only unique-gate preview, append one Mission/check line, and stage the same editable draft for manual review/send. Unknown preview explicitly says configuration could not be read. Tooltip states Chat work is not checked automatically. Final focused development cohort: 100 Swift tests pass, including native alert, draft preservation, preview-only argv and real attributed-link tooltip. Ordinary commit gate still required. No chat verification built. Live gestures, installed app, Release and full suites unverified; no restamp."
+  issue = 0
 # <<< commandem roadmap <<<

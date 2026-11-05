@@ -393,6 +393,7 @@ extension RoadmapView {
                 .font: f, .foregroundColor: c, .paragraphStyle: ps,
             ]
             if let link { attrs[.link] = link }
+            if s.contains(ConversationLanguage.workInChat) { attrs[.toolTip] = MissionChatDraft.note }
             return NSAttributedString(string: s, attributes: attrs)
         }
 
@@ -2521,6 +2522,7 @@ struct RoadmapView: View {
         func run(_ s: String, _ f: NSFont, _ c: NSColor, link: URL? = nil) -> NSAttributedString {
             var a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: c]
             if let link { a[.link] = link }
+            if s.contains(ConversationLanguage.workInChat) { a[.toolTip] = MissionChatDraft.note }
             return NSAttributedString(string: s, attributes: a)
         }
 
@@ -3983,7 +3985,7 @@ struct RoadmapView: View {
                 Text(sync).font(.caption2).foregroundStyle(.tertiary)
                     .help(Self.missionSyncHelp(missions[idx]))
             }
-            rowActionButton("Work on this mission in \(project)'s chat",
+            rowActionButton("Work on this mission in \(project)'s chat. " + MissionChatDraft.note,
                             ConversationLanguage.workInChatIcon) {
                 sendToChat(missionPrompt(idx))
             }
@@ -4789,7 +4791,7 @@ struct RoadmapView: View {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         ChatRegistry.shared.viewState(for: project).tab = .chat
-        ChatRegistry.shared.chat(for: project).pendingDraft = t
+        MissionChatDraft.stage(t, project: project, commandemPath: model.commandemPath)
         model.flash("Drafted in \(project) chat — review and send")
     }
 

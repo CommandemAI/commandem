@@ -2456,8 +2456,9 @@ struct CommandemWindowView: View {
             }, onWorkMission: { project, mission, title in
                 let state = chatRegistry.viewState(for: project)
                 state.tab = .chat
-                chatRegistry.chat(for: project).pendingDraft = CommandemWeek.workDraft(
-                    project: project, mission: mission, title: title)
+                MissionChatDraft.stage(CommandemWeek.workDraft(
+                    project: project, mission: mission, title: title),
+                    project: project, commandemPath: model.commandemPath)
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 model.navigate(to: project, reason: "worked on Week mission")
                 model.flash("Drafted \(project)#\(mission) in chat — review and send")

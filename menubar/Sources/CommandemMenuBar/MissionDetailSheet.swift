@@ -113,6 +113,7 @@ struct MissionDetailSheet: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("\(ConversationLanguage.workInChat): \(mission.title)")
                 .accessibilityIdentifier("mission-detail.work-in-chat")
+                .help(MissionChatDraft.note)
                 if let onLaunch {
                     Button(action: onLaunch) {
                         Label("Launch\u{2026}", systemImage: "paperplane")
