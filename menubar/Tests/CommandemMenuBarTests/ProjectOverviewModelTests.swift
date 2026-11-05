@@ -10,13 +10,13 @@ final class ProjectOverviewModelTests: XCTestCase {
     }
     private let now = ISO8601DateFormatter().date(from: "2026-11-05T12:00:00Z")!
 
-    private func receipt(_ reason: String, at: String = "2026-11-04T10:00:00Z", id: String = "r1",
-                         check: String? = nil, gate: String? = nil) -> OverviewReceipt {
-        let g = gate.map { "{\"status\":\"\($0)\"}" } ?? "null"
-        let c = check.map { "\"\($0)\"" } ?? "null"
+    private func receipt(_ reason: String = "done", at: String = "2026-11-04T10:00:00Z", id: String = "r1",
+                         outcome: String? = nil, note: String? = nil, title: String? = nil) -> OverviewReceipt {
+        let v = outcome.map { "{\"outcome\":\"\($0)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\",\"note\":\(note.map { "\"\($0)\"" } ?? "null")}" } ?? "null"
+        let t = title.map { ",\"title\":\"\($0)\"" } ?? ""
         let json = """
         {"project":"P","task":"do a thing\\nsecond line","reason":"\(reason)","run_id":"\(id)",
-         "finished_at":"\(at)","agent":"codex","check_outcome":\(c),"gate":\(g)}
+         "finished_at":"\(at)","agent":"codex","verdict":\(v)\(t)}
         """
         return try! JSONDecoder().decode(OverviewReceipt.self, from: Data(json.utf8))
     }
@@ -27,7 +27,7 @@ final class ProjectOverviewModelTests: XCTestCase {
         for t in [OverviewTiles.checks(.unavailable("x")),
                   OverviewTiles.runs7d(.unavailable("x"), now: now, calendar: cal),
                   OverviewTiles.missions(.unavailable("x")),
-                  OverviewTiles.cost30d(.unavailable("x")),
+                  OverviewTiles.tokens30d(.unavailable("x")),
                   OverviewTiles.uncommitted(nil, why: "x"),
                   OverviewTiles.aheadBehind(nil, why: "x", now: now)] {
             XCTAssertEqual(t.value, "Unknown", t.id)
@@ -45,7 +45,7 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(checks.value, "None")
         XCTAssertTrue(checks.unknown)
         XCTAssertEqual(checks.tone, .neutral)
-        XCTAssertEqual(OverviewTiles.cost30d(.ok(0)).value, "None")
+        XCTAssertEqual(OverviewTiles.tokens30d(.ok(OverviewTokens(total: 0, perAgent: [], cacheReadShare: nil, claudeEstUSD: nil, notRead: []))).value, "None")
         XCTAssertEqual(OverviewTiles.missions(.ok(.init(done: 0, now: 0, next: 0, later: 0))).value, "None")
     }
 
@@ -83,7 +83,7 @@ final class ProjectOverviewModelTests: XCTestCase {
     func testFailedReceiptsSourceDoesNotBecomeAnEmptyChart() {
         let inputs = ProjectOverviewInputs(
             project: "P", dashboard: .unavailable("gone"), receipts: .unavailable("boom"),
-            missionCounts: .unavailable("m"), estCost30d: .unavailable("c"),
+            missionCounts: .unavailable("m"), tokens: .unavailable("c"),
             commitDates: .unavailable("g"), checks: .unavailable("k"))
         let m = ProjectOverviewModel.make(inputs, now: now, calendar: cal)
         XCTAssertEqual(m.runs, .unavailable("boom"))
@@ -106,32 +106,47 @@ final class ProjectOverviewModelTests: XCTestCase {
     }
 
     func testRunBinsKeepUnclassifiedOutOfTheBars() {
-        let s = OverviewBins.runs([receipt("verified"), receipt("blocked", id: "r2"),
-                                   receipt("sentinel", id: "r3"), receipt("something-new", id: "r4")],
-                                  now: now, calendar: cal)
+        let s = OverviewBins.runs([receipt(outcome: "verified"), receipt(id: "r2", outcome: "failed"),
+                                   receipt(id: "r3", outcome: "unverified"), receipt(id: "r4"),
+                                   receipt(id: "r5", outcome: "brand-new")], now: now, calendar: cal)
         XCTAssertEqual(s.total, 3)
-        XCTAssertEqual(s.unclassified, 1)
+        XCTAssertEqual(s.unclassified, 2)       // no verdict, and an unknown outcome string
         let day = s.bins[s.bins.count - 2]
         XCTAssertEqual([day.verified, day.unverified, day.failed], [1, 1, 1])
+    }
+
+    func testChartCollapsesBelowThreeActiveDaysAndShowsAbove() {
+        let two = OverviewBins.runs([receipt(at: "2026-11-04T10:00:00Z", outcome: "verified"),
+                                     receipt(at: "2026-11-02T10:00:00Z", id: "b", outcome: "failed")], now: now, calendar: cal)
+        XCTAssertEqual(two.activeDays, 2)
+        XCTAssertFalse(two.showsChart)
+        XCTAssertTrue(two.summaryLine.contains("2 finished runs"))
+        let three = OverviewBins.runs([receipt(at: "2026-11-04T10:00:00Z", outcome: "verified"),
+                                       receipt(at: "2026-11-02T10:00:00Z", id: "b", outcome: "failed"),
+                                       receipt(at: "2026-10-30T10:00:00Z", id: "c", outcome: "unverified")], now: now, calendar: cal)
+        XCTAssertTrue(three.showsChart)
+        // Many runs on one day is still not a chart.
+        let oneDay = OverviewBins.runs((0..<40).map { receipt(id: "x\($0)", outcome: "verified") }, now: now, calendar: cal)
+        XCTAssertFalse(oneDay.showsChart)
+    }
+
+    func testVerdictDrivesLabelsAndANonGatePassKeepsItsNote() {
+        let r = receipt("verified", outcome: "unverified", note: "Verify command passed (not an outcome gate)")
+        XCTAssertEqual(r.outcome, .unverified)
+        XCTAssertEqual(r.verdict?.note, "Verify command passed (not an outcome gate)")
+        XCTAssertEqual(receipt(outcome: "verified").outcome, .verified)
+        XCTAssertNil(receipt().outcome)                 // older binary: no verdict, not guessed
+        // Chart, tile and the finished-run badge all read the same verdict.
+        let recs = [r, receipt(id: "g", outcome: "verified")]
+        let series = OverviewBins.runs(recs, now: now, calendar: cal)
+        let tile = OverviewTiles.runs7d(.ok(recs), now: now, calendar: cal)
+        XCTAssertEqual(series.bins.reduce(0) { $0 + $1.verified }, 1)
+        XCTAssertEqual(tile.detail, "1 verified, 1 unverified")
     }
 
     func testNiceMax() {
         XCTAssertEqual([0, 1, 4, 5, 6, 8, 11, 27, 60, 101].map(OverviewBins.niceMax),
                        [1, 1, 4, 5, 10, 10, 20, 50, 100, 200])
-    }
-
-    // MARK: outcomes (Debrief reading)
-
-    func testOutcomeClassification() {
-        XCTAssertEqual(OverviewOutcome.classify(receipt("verified")), .verified)
-        XCTAssertEqual(OverviewOutcome.classify(receipt("done", check: "passed", gate: "passed")), .verified)
-        XCTAssertEqual(OverviewOutcome.classify(receipt("done")), .unverified)       // no gate: never success
-        XCTAssertEqual(OverviewOutcome.classify(receipt("sentinel")), .unverified)
-        XCTAssertEqual(OverviewOutcome.classify(receipt("gate-rejected", gate: "rejected")), .failed)
-        XCTAssertEqual(OverviewOutcome.classify(receipt("error")), .failed)
-        // A failure reason wins over a passed check recorded earlier.
-        XCTAssertEqual(OverviewOutcome.classify(reason: "blocked", checkOutcome: "passed", gateStatus: "passed"), .failed)
-        XCTAssertNil(OverviewOutcome.classify(receipt("brand-new-reason")))
     }
 
     // MARK: agents
@@ -158,20 +173,58 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(list.rows.first { $0.task != nil }?.count, 1)
     }
 
-    func testUnknownStateStaysVisiblyUnknownAndRecordedTaskIsNotCurrent() {
-        let rows = tracker([["id": "a", "state": "weird-new-state", "recorded_task": "a stored label"]])
-        let r = OverviewAgents.rows(rows, receipts: nil, now: now).rows[0]
-        XCTAssertTrue(r.stateLabel.hasPrefix("Unknown"))
-        XCTAssertTrue(r.taskIsRecorded)
-        XCTAssertNil(r.result)       // no exact run id and no last_completed: nothing invented
+    func testRunningOnlyWhenTheWorkerIsVerifiedAndLanesAreNeverLive() {
+        let rows = tracker([["id": "a", "kind": "run", "state": "executing", "current_task": "t", "live_verified": true],
+                            ["id": "b", "kind": "run", "state": "executing", "current_task": "t", "live_verified": false],
+                            ["id": "c", "kind": "lane", "state": "working"]])
+        let list = OverviewAgents.rows(rows, receipts: nil, now: now)
+        XCTAssertEqual(list.rows.first { $0.id == "a" }?.stateLabel, "Running")
+        let b = list.rows.first { $0.id == "b" }!
+        XCTAssertEqual(b.stateLabel, "Unknown")
+        XCTAssertTrue(b.stateNote!.contains("not verified"))
+        let lane = list.rows.first { $0.title.hasSuffix("lane") }!
+        XCTAssertEqual(lane.stateLabel, "Unknown")      // a ledger state never reads Running
+        XCTAssertTrue(lane.stateNote!.contains("working"))
     }
 
-    func testResultJoinsOnlyOnExactRunID() {
+    func testOldFinishedRunsCollapseToOneLineAndAreNotCounted() {
+        let old = (0..<7).map { ["id": "k\($0)", "kind": "run", "state": "killed", "recorded_task": "t"] as [String: Any] }
+        let recent: [String: Any] = ["id": "d", "kind": "run", "state": "done", "run_id": "d", "recorded_task": "t"]
+        let live: [String: Any] = ["id": "w", "kind": "run", "state": "executing", "current_task": "t", "live_verified": true]
+        let rc = receipt("done", at: "2026-11-05T09:00:00Z", id: "d", outcome: "verified")
+        let list = OverviewAgents.rows(tracker(old + [recent, live]), receipts: [rc], now: now)
+        XCTAssertEqual(list.older?.count, 7)
+        XCTAssertEqual(list.older?.breakdown, "7 killed")
+        XCTAssertEqual(list.totalCount, 2)              // the live run and the recent one; history is not agents
+        XCTAssertFalse(list.rows.contains { $0.stateLabel == "Killed" })
+    }
+
+    func testResultJoinsOnlyOnExactRunIDAndCarriesTheNonGateNote() {
         let rows = tracker([["id": "a", "kind": "run", "run_id": "r1", "state": "done", "recorded_task": "t"],
                             ["id": "b", "kind": "run", "run_id": "other", "state": "done", "recorded_task": "t"]])
-        let list = OverviewAgents.rows(rows, receipts: [receipt("verified", id: "r1")], now: now)
-        XCTAssertEqual(list.rows[0].result?.outcome, .verified)
-        XCTAssertNil(list.rows[1].result)
+        let rc = receipt("verified", at: "2026-11-05T09:00:00Z", id: "r1", outcome: "unverified", note: "Verify command passed (not an outcome gate)")
+        let list = OverviewAgents.rows(rows, receipts: [rc], now: now)
+        XCTAssertEqual(list.rows.first { $0.id == "a" }?.result?.outcome, .unverified)
+        XCTAssertEqual(list.rows.first { $0.id == "a" }?.result?.note, "Verify command passed (not an outcome gate)")
+        // Not joined to a receipt and not recent: collapsed as history, never given a result.
+        XCTAssertEqual(list.older?.count, 1)
+    }
+
+    // MARK: needs you (the core's real row shape)
+
+    func testNeedsYouDecodesTheRealRowShapeAndMapsActions() {
+        let json = """
+        [{"kind":"approval","title":"Bash: git push","detail":"","ref":"ap-1","created":"2026-11-05T01:00:00Z"},
+         {"kind":"plan","title":"Plan: x","detail":"plan awaiting your approval","ref":"run-9"},
+         {"kind":"blocked","title":"Add flag","detail":"blocked","ref":"run-7"},
+         {"kind":"mystery","title":"Odd","ref":"z"}]
+        """
+        let values = try! JSONDecoder().decode([ProjectDashboardSnapshot.OpaqueValue].self, from: Data(json.utf8))
+        let needs = OverviewNeeds.rows(values)
+        XCTAssertEqual(needs.map(\.destination), [.approvals, .agents, .receiptRun("run-7"), nil])
+        XCTAssertEqual(needs[0].actionLabel, "Review")
+        XCTAssertNil(needs[3].actionLabel)              // an unknown kind gets no invented action
+        XCTAssertEqual(needs[1].detail, "plan awaiting your approval")
     }
 
     // MARK: missions
@@ -182,19 +235,128 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(OverviewMissionRow(id: "a", title: "t", status: "now", done: 0, total: 4).fraction, 0)
     }
 
-    func testCostIsAnEstimateAndCompacts() {
+    func testCompactUSD() {
         XCTAssertEqual(OverviewTiles.compactUSD(4582.37), "$4.6K")
         XCTAssertEqual(OverviewTiles.compactUSD(16.508), "$16.51")
-        XCTAssertTrue(OverviewTiles.cost30d(.ok(12)).detail!.contains("not an invoice"))
     }
 
-    func testRunTitleDoesNotPresentBoilerplateAsTheGoal() {
+    // MARK: tokens
+
+    func testTokensNeverUseTheLegacyClaudeOnlyTotalAndPendingIsNotZero() {
+        let legacy = OverviewTokensParse.parse(Data(#"{"total":{"usage":{"input_tokens":1,"cache_read_tokens":14126998140}}}"#.utf8))
+        XCTAssertNil(legacy.value)                       // no all_agents key: Unknown, not the Claude-only total
+        XCTAssertEqual(OverviewTiles.tokens30d(legacy).value, "Unknown")
+        XCTAssertTrue(OverviewTiles.tokens30d(legacy).unknown)
+        XCTAssertEqual(OverviewTiles.tokens30d(legacy).destination, .usage)
+        XCTAssertNil(OverviewTokensParse.parse(Data("not json".utf8)).value)
+        // A cache-only read that has parsed nothing yet is pending, never 0 / None.
+        let cold = OverviewTokensParse.parse(Data(#"{"all_agents":{"total":{"tokens":0},"by_agent":[],"coverage":[],"cache":{"files_pending":40}}}"#.utf8))
+        XCTAssertNil(cold.value)
+        XCTAssertTrue(cold.reason!.contains("40"))
+    }
+
+    func testAllAgentsReportParsesIntoTheTile() {
+        let json = """
+        {"all_agents":{"total":{"tokens":71920000000,"cache_read_share":0.977},"est_cost_usd":4582.0,
+         "by_agent":[{"provider":"claude","profile":"default","stream":"main","tokens":20000000000},
+                     {"provider":"claude","profile":"default","stream":"subagent","tokens":15400000000},
+                     {"provider":"codex","profile":"a","stream":"main","tokens":36500000000}],
+         "coverage":[{"provider":"claude","evidence":"reported"},{"provider":"codex","evidence":"reported"},
+                     {"provider":"antigravity","evidence":"not_read"}],
+         "cache":{"files_pending":3}}}
+        """
+        guard case .ok(let t) = OverviewTokensParse.parse(Data(json.utf8)) else { return XCTFail() }
+        XCTAssertEqual(t.perAgent.map(\.name), ["Codex", "Claude"])      // streams of one agent are summed
+        XCTAssertEqual(t.perAgent.last?.tokens, 35_400_000_000)
+        XCTAssertEqual(t.cacheReadShare, "98%")
+        XCTAssertEqual(t.notRead, ["Antigravity"])
+        XCTAssertTrue(t.isLowerBound)
+        let tile = OverviewTiles.tokens30d(.ok(t))
+        XCTAssertEqual(tile.value, "71.9B+")                               // pending files: a lower bound, shown as such
+        XCTAssertTrue(tile.detail!.contains("Pending: 3 transcripts"))
+        XCTAssertTrue(tile.help!.contains("Not read: Antigravity"))
+    }
+
+    func testTokensTileNamesEachAgentAndWhatWasNotRead() {
+        let tok = OverviewTokens(total: 82_000_000_000, perAgent: [.init(name: "Claude", tokens: 43_000_000_000), .init(name: "Codex", tokens: 39_000_000_000)],
+                                 cacheReadShare: "98%", claudeEstUSD: 4582, notRead: ["Gemini"], pendingFiles: 0)
+        let t = OverviewTiles.tokens30d(.ok(tok))
+        XCTAssertEqual(t.value, "82B")
+        XCTAssertTrue(t.detail!.contains("Claude 43B, Codex 39B"))
+        XCTAssertTrue(t.detail!.contains("98% cache reads"))
+        XCTAssertTrue(t.detail!.contains("Claude only: about $4.6K at list price, not an invoice"))
+        XCTAssertTrue(t.detail!.contains("Not read: Gemini"))
+    }
+
+    func testCacheShareRoundingNeverClaimsNoneOrAll() {
+        XCTAssertEqual(OverviewNumbers.percent(part: 0, of: 1000), "0%")
+        XCTAssertEqual(OverviewNumbers.percent(part: 1000, of: 1000), "100%")
+        XCTAssertEqual(OverviewNumbers.percent(part: 1, of: 100_000), "1%")        // rounds to 0, clamped up
+        XCTAssertEqual(OverviewNumbers.percent(part: 99_999, of: 100_000), "99%")  // rounds to 100, clamped down
+        XCTAssertEqual(OverviewNumbers.percent(part: 14_126_998_140, of: 14_382_030_660), "98%")
+        XCTAssertNil(OverviewNumbers.percent(part: 5, of: 0))
+        XCTAssertNil(OverviewNumbers.percent(part: 6, of: 5))
+    }
+
+    func testCompactNumberFormatting() {
+        XCTAssertEqual([0, 999, 1000, 1234, 66_512, 999_499, 999_500, 14_382_030_660, 82_000_000_000].map(OverviewNumbers.compact),
+                       ["0", "999", "1K", "1.2K", "66.5K", "999K", "1M", "14.4B", "82B"])
+    }
+
+    // MARK: destinations and layout stability
+
+    func testTileDestinationsUseExistingRoutesAndNoDestinationStillHasALabelSlot() {
+        let tiles = ProjectOverviewModel.make(
+            ProjectOverviewInputs(project: "P", dashboard: .unavailable("x"), receipts: .ok([]),
+                                  missionCounts: .ok(.init(done: 1, now: 0, next: 0, later: 0)), tokens: .unavailable("t"),
+                                  commitDates: .ok([]), checks: .ok([])), now: now, calendar: cal).tiles
+        func dest(_ id: String) -> OverviewDestination? { tiles.first { $0.id == id }?.destination }
+        XCTAssertEqual(dest("missions"), .missions)
+        XCTAssertEqual(dest("tokens"), .usage)
+        XCTAssertEqual(dest("checks"), .monitor)
+        XCTAssertEqual(dest("runs"), .receipts(filter: "P"))
+        XCTAssertNil(dest("uncommitted"))        // git facts unavailable: Unknown, no route claimed
+        XCTAssertNil(dest("sync"))               // no obvious existing route for ahead/behind
+    }
+
+    func testHealthChipsOnlyShowWhatTheTilesDoNot() {
+        let chips = ProjectOverviewModel.chips(snap: nil)
+        XCTAssertEqual(chips.map(\.id), ["monitor", "workbenches"])
+    }
+
+    // MARK: find
+
+    func testFindKeepsMatchingRowsOnly() {
+        let inputs = ProjectOverviewSnapshotData.samples(now: now).first { $0.name == "busy" }!.inputs
+        let m = ProjectOverviewModel.make(inputs, now: now, calendar: cal)
+        XCTAssertEqual(m.filtered(by: "").missions, m.missions)
+        guard case .ok(let l) = m.filtered(by: "windows").missions else { return XCTFail() }
+        XCTAssertEqual(l.rows.count, 1)
+        guard case .ok(let n) = m.filtered(by: "zzz-no-match").needsYou else { return XCTFail() }
+        XCTAssertTrue(n.isEmpty)
+    }
+
+    // MARK: failed sources keep their place
+
+    func testFailedSourcesCollapseWithReasonsInTheSyntheticState() {
+        let inputs = ProjectOverviewSnapshotData.samples(now: now).first { $0.name == "failed-sources" }!.inputs
+        let m = ProjectOverviewModel.make(inputs, now: now, calendar: cal)
+        XCTAssertNotNil(m.agents.reason)
+        XCTAssertNotNil(m.runs.reason)
+        XCTAssertNotNil(m.commits.reason)
+        XCTAssertNotNil(m.changes.reason)
+        XCTAssertEqual(m.tiles.first { $0.id == "checks" }?.value, "Unknown")
+    }
+
+    func testNewReceiptTitleIsUsedAndOldOnesKeepTheEarlierWording() {
+        XCTAssertEqual(OverviewText.runTitle(receipt(title: "Ship the Overview")), "Ship the Overview")
         let boiler = try! JSONDecoder().decode(OverviewReceipt.self, from: Data("""
         {"project":"P","task":"ENVIRONMENT (read first): you are an unattended agent","reason":"verified",
          "run_id":"r","finished_at":"2026-11-04T10:00:00Z","kind":"autopilot","diff_stat":"2 files changed, 5 insertions(+)"}
         """.utf8))
+        XCTAssertNil(boiler.title)
         XCTAssertEqual(OverviewText.runTitle(boiler), "Autopilot run: 2 files changed, 5 insertions(+)")
-        XCTAssertEqual(OverviewText.runTitle(receipt("verified")), "do a thing")
+        XCTAssertEqual(OverviewText.runTitle(receipt("verified")), "do a thing")   // no title: first line, unchanged
     }
 
     func testAgentTotalCountsFoldedAndHiddenRows() {

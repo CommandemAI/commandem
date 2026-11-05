@@ -251,3 +251,47 @@ A real read of the first qualified Go candidate returned valid JSON but made the
 Bound only the descriptive `current_task`, `recorded_task` and last completed task to the first 256 UTF-8 bytes at a valid rune boundary. When shortened, append ` … [preview; N UTF-8 bytes total]` using the original stored text's byte count. Preserve short strings, nullability, exact identities, join rules, recorded-versus-current task meaning, stored source bytes and receipt reason. Do not infer a shorter title or raise the section/response budgets. The native presenter must keep the per-field preview notice visible rather than hide it behind its own line limit.
 
 This keeps task display useful while retaining the existing fallback for oversized identity or other source fields. The task contribution remains bounded even when JSON escapes control characters; a UTF-8 byte cap is not mistaken for a JSON wire-byte cap. RED-first acceptance uses synthetic task-shaped data at the observed scale, with healthy, Unicode/control-character and oversized-identity opposites. Original qualification and read evidence remain retained; the new source requires fresh qualification. This addendum is not a shipped UI or owner-runtime acceptance claim.
+
+## Visual Overview rebuild, 2026-11-05 (owner approved)
+
+Trigger: the owner called the document-based Overview "nearly all white text with barely any useful info", with "no widgets or graphics or visualizations". A prototype was approved with six fixes and then built as the live tab. The scrolled region is now composed cards (vitals, rows, meters, two charts) rather than one text document. That reverses the document rule for this pane on purpose; the probe that compares the two is `ProjectOverviewProbeTests`, and its numbers are in the commit that landed it.
+
+Note on order: the affordance ledger below was requested before code. Code was written first and the ledger was reconstructed from the removed `ProjectDashboardRegion` and `ProjectDashboardPresentation` source, so treat it as a checked inventory, not a design that preceded the work.
+
+### Affordance ledger: what the document page offered and where each thing went
+
+| Old page offered | Now |
+| --- | --- |
+| Header "Overview" with a one-line status ("Saved records, not live status", refreshing, previous observation) | One header line: "Saved data, read Nm ago" (the collection time). A first-load spinner only. A failed refresh keeps the page and shows a red retry line. |
+| Refresh button (`project.dashboard.refresh`) | Kept, same identifier, same controller path. Also reloads the extra sources. |
+| Git summary line (branch, saved tree, changes, ahead, behind) | Uncommitted tile (opens Diff), Ahead/behind tile (no existing route, so none), branch beside the title. |
+| Health source line | Folded into the single "Saved data" line; Health card keeps only monitor and workbenches. |
+| Find in Overview with previous/next and Cmd-F (`commandemRoadmapFind`) | Kept as a filter: the field keeps matching rows and hides the rest. Previous/next were match navigation inside one text document and have no meaning for a filtered list, so they are gone. Cmd-F still focuses the field. Vitals and charts are not searched. |
+| Needs you: up to three items, reason, "Open Inbox" (always disabled) | Rows in the core's real shape (kind, title, detail, ref). One action per row: approval opens Inbox approvals, plan opens Agent runs, run/blocked/killed opens Run Reports for that run. An unknown kind gets no action. Empty is one quiet line. |
+| Agent tracker rows, "Open existing lane" (always disabled), Steer and Stop (unavailable) | Agents card. Lane rows offer "Open chat" (the project's chat tab; the exact lane is not bound). Finished rows with a receipt offer "View report". Steer and Stop stay unavailable: the core still reports no verified target or authority, and this page adds none. |
+| Now / Next with "Open Missions" | Missions card: now and next with real task meters, an "Open Missions" link, and every row opens the Missions tab. Opening one specific Mission has no existing route, so rows open the tab. |
+| Project news with "Open News" and "Showing N of M+" | "What changed" card with finished runs first, then news; maintenance commits collapse to one line; "Open News" kept; the News tab's unread count is shown (read state is still set only by the News tab). |
+| Health with "Open Health" (always disabled) | Health card: monitor (opens Monitor) and workbenches. Checks and Git are tiles. |
+| Per-section source notes (stale, missing, invalid, unavailable) | A source that is not available collapses to one line with its reason; a stale section says so. Unknown is never drawn as zero. |
+| Text selection and scroll anchoring across updates | Not kept: composed views do not select across rows, and a refresh rebuilds only when the data changed. Row text is still copyable per row. |
+| Accessibility identifiers `project.dashboard.region/refresh/find` | Kept. |
+
+### Agents and live state (fix 1)
+
+A run is shown Running only when the core verified its worker: the pid is alive and its start time matches the one the run recorded (`live_verified`, set from `agents.PIDAlive` and `ProcLstartCtx` in `projectdashboard`). An in-flight run whose worker is not verified reads Unknown with the recorded phase. A chat-lane ledger row is never verified live: it reads Unknown and says what the ledger recorded. In-app chat sessions are not read here (their live properties are hot and the render-storm guard forbids reading them in a card body). Finished runs older than 24 hours, or with no finish time, collapse to one line with a count by state and are not counted as agents.
+
+### Verified (fix 2)
+
+"Verified" is a passed outcome gate and nothing else. The Go core classifies each receipt (`debrief.ReceiptVerdict`, built on the same gate reading Debrief uses) and `queue --receipts --json` adds a derived `verdict` per receipt. The tiles, chart and badges all read it. A passing plain verify command or `--until` command reads Unverified with the note "Verify command passed (not an outcome gate)"; a vacuous gate reads Unverified with "Vacuous gate (no real change)". Debrief itself is unchanged: its gate state is "passed" for a verify command too, with its source named; the stricter rule is expressed by requiring source `outcome_gate`.
+
+### Receipt titles (fix 4)
+
+New receipts carry an optional `title`: the bound Mission's title, else the first non-empty line of the goal, redacted and bounded to 120 runes, with no model call. A receipt written before this has none and keeps the earlier wording. The goal's first line is often an environment preamble; the Mission title is preferred for that reason and is only available when the run was bound to a Mission.
+
+### Run outcomes chart (fix 5)
+
+The chart is drawn only when runs span at least 3 different days. In the saved receipts, 1 of 42 projects meets that; the next busiest has 3 runs on 2 days. Below it the card is one line with the counts.
+
+### Tiles and links
+
+The Tokens tile is a slot that reads Unknown until the all-agents total exists; `tokens` `total.usage` is Claude main sessions only and is never shown as the project's tokens. Existing routes only: Tokens opens the Usage pane (it opens on the selected project's own provider; it cannot be scoped or scrolled to the project), Uncommitted opens the Diff tab, Missions done opens the Missions tab, Runs opens Run Reports with this project in the filter (a one-shot `pendingReceiptsFilter` was added beside `pendingReceiptsRunID`), Checks opens Monitor on its Projects scope (not scoped to one project). Ahead/behind has no obvious existing route and has none.

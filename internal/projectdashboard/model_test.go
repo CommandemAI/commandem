@@ -170,3 +170,31 @@ func TestConflictingReceiptMetadataCannotBeAttached(t *testing.T) {
 		t.Fatal("conflicting receipt agent/account joined despite exact run ID")
 	}
 }
+
+func TestLiveVerifiedOnlyFromAVerifiedAliveWorker(t *testing.T) {
+	mk := func(alive func(agents.AgentRun) bool) Dashboard {
+		in := Inputs{
+			Identity:  Identity{Name: "P"},
+			Now:       time.Now(),
+			RunSource: Source{Status: "available"},
+			Runs: []agents.AgentRun{{RunID: "r1", Project: "P", Phase: agents.Executing, Task: "t", PID: 42},
+				{RunID: "r2", Project: "P", Phase: agents.Done, Task: "t", PID: 43}},
+			WorkerAlive: alive,
+		}
+		return Build(in)
+	}
+	// No probe wired: never live, whatever the stored phase says.
+	for _, r := range mk(nil).Tracker.Rows {
+		if r.LiveVerified {
+			t.Fatalf("no probe must not verify: %+v", r)
+		}
+	}
+	// A probe that says alive verifies the executing run only, never a finished one.
+	got := map[string]bool{}
+	for _, r := range mk(func(agents.AgentRun) bool { return true }).Tracker.Rows {
+		got[r.ID] = r.LiveVerified
+	}
+	if !got["r1"] || got["r2"] {
+		t.Fatalf("live flags: %v", got)
+	}
+}

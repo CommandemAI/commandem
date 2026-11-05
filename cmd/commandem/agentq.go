@@ -22,6 +22,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/continuationrelay"
+	"github.com/Scarcrux/commandem/internal/debrief"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
@@ -1300,6 +1301,23 @@ func watchQueue(swarmIDs ...string) int {
 	}
 }
 
+// receiptRow is a receipt as `queue --receipts --json` emits it: every stored
+// field unchanged plus a derived, additive `verdict` (debrief.ReceiptVerdict),
+// so compact surfaces share Debrief's gate reading instead of copying it. The
+// verdict is computed at print time and never written to receipts.jsonl.
+type receiptRow struct {
+	agents.Receipt
+	Verdict debrief.Verdict `json:"verdict"`
+}
+
+func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
+	out := make([]receiptRow, 0, len(receipts))
+	for _, r := range receipts {
+		out = append(out, receiptRow{Receipt: r, Verdict: debrief.ReceiptVerdict(r, now)})
+	}
+	return out
+}
+
 // printReceipts lists the recent unattended-run receipts (P6 audit log): cost,
 // duration, why each stopped, and the branch/diffstat to review. With
 // groupBy/period set, it instead reports a period-scoped, grouped summary
@@ -1362,7 +1380,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 	}
 
 	if jsonOut {
-		return emitJSON(map[string]any{"receipts": receipts, "economics": receiptEconomics(receipts)})
+		return emitJSON(map[string]any{"receipts": receiptRows(receipts, nowUTC()), "economics": receiptEconomics(receipts)})
 	}
 	if len(receipts) == 0 {
 		fmt.Println("commandem: no run receipts yet (autopilot writes one per finished run).")

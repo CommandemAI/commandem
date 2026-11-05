@@ -1636,59 +1636,21 @@ enum Snapshot {
         }
     }
 
-    /// Six passive synthetic Region shots, not a Roadmap/root routing proof.
-    static func renderProjectDashboardSamples(into dir: String) {
-        let samples: [ProjectDashboardSnapshotFixtures.Sample]
-        do { samples = try ProjectDashboardSnapshotFixtures.makeSamples() }
-        catch {
-            FileHandle.standardError.write(Data("commandem-snapshot: dashboard fixture did not settle; required images were not rendered.\n".utf8))
-            preconditionFailure("Synthetic dashboard snapshot fixture did not settle")
-        }
-        var all = samples
-        // Healthy realistic-shape cases (Overview polish): quiet fresh sources.
-        for (kind, name, width, dark) in [(ProjectDashboardSnapshotFixtures.HealthyKind.needsItem, "22-dashboard-healthy-needs-wide-dark", CGFloat(900), true),
-                                          (.clear, "22-dashboard-healthy-clear-narrow-light", CGFloat(420), false)] {
-            if let extra = try? ProjectDashboardSnapshotFixtures.makeHealthySample(kind, name: name, width: width, dark: dark) { all.append(extra) }
-        }
-        defer { all.forEach { $0.retire() } }
-        for sample in all {
-            FileHandle.standardError.write(Data("commandem-snapshot: rendering \(sample.name) (synthetic Region only).\n".utf8))
-            shot(sample.name, into: dir, size: sample.size) { sample.view }
-        }
-    }
-
-    /// Overview prototype renders (design only, not the live tab). Needs
-    /// COMMANDEM_OVERVIEWVIZ_DATA; returns false (and renders nothing) without it.
-    @discardableResult
-    static func renderProjectOverviewViz(into dir: String) -> Bool {
-        guard let data = ProjectOverviewSnapshotData.dataDir else { return false }
+    /// Synthetic Overview states (no real data): busy, calm, older receipts without
+    /// titles or verdicts, failed sources and empty, at single-pane (1200) and
+    /// two-pane (620) widths in both appearances. Real projects are captured by the
+    /// live-snapshot harness.
+    static func renderProjectOverviewSamples(into dir: String) {
         let now = Date()
-        let projects = ["Commandem", "a tester-3D-Portfolio", "beacon"]
-        struct Case { let name: String; let inputs: ProjectOverviewInputs; let widths: [CGFloat]; let hover: Bool }
-        var cases: [Case] = []
-        for p in projects {
-            cases.append(Case(name: p, inputs: ProjectOverviewSnapshotData.load(project: p, dir: data, now: now),
-                              widths: [1200, 620], hover: false))
-        }
-        let commandem = cases[0].inputs
-        cases.append(Case(name: "Commandem-hover", inputs: commandem, widths: [1200, 620], hover: true))
-        cases.append(Case(name: "Commandem-synthetic-failed-sources",
-                          inputs: ProjectOverviewSnapshotData.failedSources(from: commandem), widths: [1200, 620], hover: false))
-        cases.append(Case(name: "Commandem-synthetic-busy-failing",
-                          inputs: ProjectOverviewSnapshotData.busyFailing(from: commandem), widths: [1200, 620], hover: false))
-        cases.append(Case(name: "synthetic-empty-project",
-                          inputs: ProjectOverviewSnapshotData.emptyProject(now: now), widths: [1200, 620], hover: false))
-        for c in cases {
-            let model = ProjectOverviewModel.make(c.inputs, now: now)
-            let hoverDay: Date? = {
-                guard c.hover, case .ok(let commits) = model.commits, case .ok(let runs) = model.runs else { return nil }
-                let both = commits.filter { b in b.count > 0 && (runs.bins.first { $0.day == b.day }?.total ?? 0) > 0 }
-                return (both.max { $0.count < $1.count } ?? commits.max { $0.count < $1.count })?.day
-            }()
-            for width in c.widths {
+        for sample in ProjectOverviewSnapshotData.samples(now: now) {
+            let model = ProjectOverviewModel.make(sample.inputs, now: now)
+            let hoverDay: Date? = sample.name == "busy" ? {
+                guard case .ok(let c) = model.commits else { return nil }
+                return c.max { $0.count < $1.count }?.day
+            }() : nil
+            for width in [CGFloat(1200), 620] {
                 for dark in [true, false] {
-                    let name = "overviewviz-\(c.name)-\(Int(width))-\(dark ? "dark" : "light")"
-                    FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
+                    let name = "overview-\(sample.name)-\(Int(width))-\(dark ? "dark" : "light")"
                     withAppearancePref(dark: dark) {
                         func page() -> AnyView {
                             AnyView(ProjectOverviewContent(model: model, width: width, previewHoverDay: hoverDay)
@@ -1699,19 +1661,14 @@ enum Snapshot {
                         }
                         let probe = NSHostingView(rootView: page())
                         probe.frame = CGRect(x: 0, y: 0, width: width, height: 10)
-                        let fit = ceil(probe.fittingSize.height) + 24
-                        shot(name, into: dir, size: CGSize(width: width, height: max(300, fit))) { page() }
+                        shot(name, into: dir, size: CGSize(width: width, height: max(300, ceil(probe.fittingSize.height) + 24))) { page() }
                     }
                 }
             }
         }
-        return true
     }
 
     static func renderAll(into dir: String) {
-        // Overview design render: dev-only, selected by an env path to captured
-        // JSON kept outside the repo. When set, render only these and return.
-        if renderProjectOverviewViz(into: dir) { return }
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
 #endif
@@ -1726,7 +1683,7 @@ enum Snapshot {
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
         renderNextWaitingLine(into: dir)
-        renderProjectDashboardSamples(into: dir)
+        renderProjectOverviewSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

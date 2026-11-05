@@ -140,6 +140,12 @@ type Inputs struct {
 	// liveness-checked before the overall deadline; a nonzero count makes
 	// Needs-you partial rather than clear.
 	WorkerUnverified func() int `json:"-"`
+	// WorkerAlive, when set, says an in-flight run's worker process is VERIFIED
+	// alive: the pid exists and its start time matches the one the run recorded
+	// (a recycled pid or a legacy run with no recorded start is not alive here).
+	// It is the only source of a tracker row's live_verified=true. Nil, a
+	// run with no pid, or a check that could not finish means false, never a guess.
+	WorkerAlive func(agents.AgentRun) bool `json:"-"`
 }
 
 func text(s string) *string {
@@ -414,6 +420,7 @@ func attachRun(row *TrackerRow, r agents.AgentRun, in Inputs) {
 	}
 	if r.Phase == agents.Planning || r.Phase == agents.Executing {
 		row.CurrentTask = text(displayTaskPreview(r.Task))
+		row.LiveVerified = in.WorkerAlive != nil && in.WorkerAlive(r)
 	}
 	if !available(in.ReceiptSource) || r.RunID == "" {
 		return

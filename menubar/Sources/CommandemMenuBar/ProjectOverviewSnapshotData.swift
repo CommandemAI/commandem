@@ -1,167 +1,154 @@
 import Foundation
 
-// Dev-only data loader for the Overview prototype's snapshot case. It reads
-// read-only `--json` captures from a directory named by COMMANDEM_OVERVIEWVIZ_DATA
-// (kept OUTSIDE the repo: they hold private commit text) and never shells the
-// CLI. Synthetic states (failed source, empty project, busy-and-failing) are
-// built here from the same shapes and are labelled synthetic in their file names.
-// Nothing here is reachable from the live app.
+// Synthetic Overview states for the off-screen snapshot harness and tests. No
+// real project data: every name, task and number below is invented. Real
+// projects' Overview pages are captured by the live-snapshot harness instead,
+// which drives the real window over the real registry.
 
 enum ProjectOverviewSnapshotData {
-    static var dataDir: String? {
-        ProcessInfo.processInfo.commandemEnv("OVERVIEWVIZ_DATA").flatMap { $0.isEmpty ? nil : $0 }
-    }
+    struct Sample { let name: String; let inputs: ProjectOverviewInputs }
 
-    // MARK: Real captures
+    private static func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
 
-    static func load(project: String, dir: String, now: Date) -> ProjectOverviewInputs {
-        let base = URL(fileURLWithPath: dir)
-        func data(_ rel: String) -> Data? { try? Data(contentsOf: base.appendingPathComponent(rel)) }
-
-        let dashboard: OverviewSource<ProjectDashboardSnapshot> = {
-            guard let d = data("\(project)/dashboard.json") else { return .unavailable("dashboard capture is missing") }
-            do { return .ok(try ProjectDashboardSnapshot.decode(d, expectedProject: project)) }
-            catch { return .unavailable("dashboard could not be decoded") }
-        }()
-
-        struct ReceiptFile: Decodable { let receipts: [OverviewReceipt] }
-        let receipts: OverviewSource<[OverviewReceipt]> = {
-            guard let d = data("receipts30d.json"),
-                  let f = try? JSONDecoder().decode(ReceiptFile.self, from: d)
-            else { return .unavailable("run receipts could not be read") }
-            return .ok(f.receipts.filter { $0.project == project })
-        }()
-
-        struct RoadmapFile: Decodable {
-            struct M: Decodable { let status: String }
-            let missions: [M]
-        }
-        let missionCounts: OverviewSource<OverviewMissionCounts> = {
-            guard let d = data("\(project)/roadmap.json"),
-                  let f = try? JSONDecoder().decode(RoadmapFile.self, from: d)
-            else { return .unavailable("the roadmap could not be read") }
-            func n(_ s: String) -> Int { f.missions.filter { $0.status == s }.count }
-            return .ok(OverviewMissionCounts(done: n("done"), now: n("now"), next: n("next"), later: n("later")))
-        }()
-
-        struct TokensFile: Decodable {
-            struct Total: Decodable { let est_cost_usd: Double }
-            let total: Total
-        }
-        let cost: OverviewSource<Double> = {
-            guard let d = data("\(project)/tokens30d.json"),
-                  let f = try? JSONDecoder().decode(TokensFile.self, from: d)
-            else { return .unavailable("usage could not be read") }
-            return .ok(f.total.est_cost_usd)
-        }()
-
-        let commits: OverviewSource<[Date]> = {
-            guard let d = data("\(project)/gitlog30d.txt"), let text = String(data: d, encoding: .utf8)
-            else { return .unavailable("git history could not be read") }
-            let dates = text.split(separator: "\n").compactMap { line -> Date? in
-                let parts = line.split(separator: "|")
-                return parts.count == 2 ? OverviewDates.parse(String(parts[1])) : nil
-            }
-            return .ok(dates)
-        }()
-
-        // These projects register no check command, so no check results are saved.
-        // Empty is "none saved", which the tile words as such, never "0 passing".
-        return ProjectOverviewInputs(project: project, dashboard: dashboard, receipts: receipts,
-                                     missionCounts: missionCounts, estCost30d: cost,
-                                     commitDates: commits, checks: .ok([]))
-    }
-
-    // MARK: Synthetic states
-
-    /// Some sources failed and some did not. Rows from healthy sources stay; each
-    /// failed source collapses to a header with its reason.
-    static func failedSources(from base: ProjectOverviewInputs) -> ProjectOverviewInputs {
-        var i = base
-        i.project = base.project
-        if let snap = base.dashboard.value, let mutated = mutate(snap, { root in
-            for (key, status, reason) in [
-                ("tracker", "unavailable", "The lane ledger could not be read."),
-                ("news", "invalid", "Saved activity is unreadable."),
-            ] {
-                if var s = root[key] as? [String: Any] {
-                    s["status"] = status; s["reason"] = reason; s["rows"] = []
-                    root[key] = s
-                }
-            }
-        }) { i.dashboard = .ok(mutated) }
-        i.receipts = .unavailable("queue --receipts exited with an error")
-        i.estCost30d = .unavailable("usage could not be read")
-        i.checks = .unavailable("check results were not saved")
-        return i
-    }
-
-    /// A project with nothing recorded anywhere: every source answered, all empty.
-    static func emptyProject(now: Date) -> ProjectOverviewInputs {
-        let json = """
-        {"schema_version":1,"project":{"name":"Quiet-fixture","working_dir":"/tmp/quiet-fixture"},
-         "observed_at":"\(ISO8601DateFormatter().string(from: now.addingTimeInterval(-90)))",
-         "tracker":{"status":"available","reason":"Stored.","rows":[],"has_more":false},
+    private static func dashboardJSON(name: String, now: Date, tracker: String, needs: String,
+                                      missions: String, news: String, monitor: String = "null",
+                                      workbenches: Int = 3, trackerStatus: String = "available",
+                                      newsStatus: String = "available") -> String {
+        """
+        {"schema_version":1,"project":{"name":"\(name)","working_dir":"/tmp/\(name)"},
+         "observed_at":"\(iso(now.addingTimeInterval(-300)))",
+         "tracker":{"status":"\(trackerStatus)","reason":"Stored.","rows":\(tracker),"has_more":false},
          "account_slots":{"status":"unavailable","reason":"Not delivered.","used":null,"limit":null},
-         "missions":{"status":"available","reason":"Saved.","rows":[],"has_more":false},
-         "news":{"status":"available","reason":"Bounded.","rows":[],"has_more":false},
-         "needs_you":{"status":"available","reason":"Nothing waiting.","rows":[],"has_more":false},
-         "health":{"status":"available","reason":"Saved.","project":{"git":{"branch":"main","dirty":false,"ahead":0,"behind":0,"fetched_at":"\(ISO8601DateFormatter().string(from: now.addingTimeInterval(-600)))","dirty_file_count":0},"monitor":null,"last_action":"","last_action_time":null,"workbench_count":0}},
+         "missions":{"status":"available","reason":"Saved.","rows":\(missions),"has_more":true},
+         "news":{"status":"\(newsStatus)","reason":"Bounded.","rows":\(news),"has_more":false},
+         "needs_you":{"status":"available","reason":"Saved.","rows":\(needs),"has_more":false},
+         "health":{"status":"available","reason":"Saved.","project":{"git":{"branch":"main","dirty":true,"ahead":1,"behind":0,"fetched_at":"\(iso(now.addingTimeInterval(-900)))","dirty_file_count":4},"monitor":\(monitor),"last_action":"","last_action_time":null,"workbench_count":\(workbenches)}},
          "usage":{"status":"unavailable","reason":"None.","rows":[],"has_more":false},
          "limits":[],"sources":{}}
         """
-        let snap = try! ProjectDashboardSnapshot.decode(Data(json.utf8), expectedProject: "Quiet-fixture")
-        return ProjectOverviewInputs(
-            project: "Quiet-fixture", dashboard: .ok(snap), receipts: .ok([]),
-            missionCounts: .ok(OverviewMissionCounts(done: 0, now: 0, next: 0, later: 0)),
-            estCost30d: .ok(0), commitDates: .ok([]), checks: .ok([]))
     }
 
-    /// The real Commandem capture with the populated shapes the real captures
-    /// lack: needs-you rows, failing checks, a working lane and many identical
-    /// idle lanes. Needs-you row keys (title, detail) are an assumption, since
-    /// the dashboard has not yet published a row shape.
-    static func busyFailing(from base: ProjectOverviewInputs) -> ProjectOverviewInputs {
-        var i = base
-        if let snap = base.dashboard.value, let mutated = mutate(snap, { root in
-            if var s = root["needs_you"] as? [String: Any] {
-                s["rows"] = [
-                    ["title": "Approve the plan for Mission 850 stage 2", "detail": "Plan waiting 3h"],
-                    ["title": "Review failed run on Commandem", "detail": "Blocked: sandbox denied loopback listeners"],
-                ]
-                root["needs_you"] = s
-            }
-            if var t = root["tracker"] as? [String: Any], var rows = t["rows"] as? [[String: Any]] {
-                let lane = rows.first { ($0["kind"] as? String) == "lane" } ?? [:]
-                var extra: [[String: Any]] = []
-                for n in 0..<6 {
-                    var l = lane; l["id"] = "lane@synthetic-\(n)"; l["state"] = "idle"; extra.append(l)
-                }
-                var working = lane
-                working["id"] = "codex@synthetic-working"; working["agent"] = "codex"; working["state"] = "working"
-                working["current_task"] = "Rebase the Overview prototype onto main and re-run focused tests"
-                working["live_verified"] = true
-                var waiting = lane
-                waiting["id"] = "lane@synthetic-waiting"; waiting["state"] = "waiting"
-                waiting["current_task"] = "Waiting on a tool approval"
-                rows = [working, waiting] + extra + rows
-                t["rows"] = rows
-                root["tracker"] = t
-            }
-        }) { i.dashboard = .ok(mutated) }
-        i.checks = .ok([OverviewCheck(name: "go_test", ok: false), OverviewCheck(name: "go_vet", ok: true),
-                        OverviewCheck(name: "lint", ok: nil)])
-        return i
+    private static let hint = #"{"available":false,"reason":"r"}"#
+    private static func row(kind: String, id: String, agent: String, state: String, live: Bool = false,
+                            current: String? = nil, recorded: String? = nil, run: String? = nil) -> String {
+        func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
+        return """
+        {"kind":"\(kind)","id":"\(id)","agent":"\(agent)","model":null,"account":null,"state":"\(state)",
+         "live_verified":\(live),"current_task":\(q(current)),"recorded_task":\(q(recorded)),"run_id":\(q(run)),
+         "session_id":null,"last_completed":null,"actions":{"open":\(hint),"steer":\(hint),"stop":\(hint)}}
+        """
     }
 
-    /// Re-encode the dashboard JSON, let `edit` change it, and decode again, so the
-    /// synthetic states go through the same decoder as the real capture.
-    private static func mutate(_ snap: ProjectDashboardSnapshot, _ edit: (inout [String: Any]) -> Void) -> ProjectDashboardSnapshot? {
-        guard let dir = dataDir,
-              let d = try? Data(contentsOf: URL(fileURLWithPath: dir).appendingPathComponent("\(snap.project.name)/dashboard.json")),
-              var root = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return nil }
-        edit(&root)
-        guard let out = try? JSONSerialization.data(withJSONObject: root) else { return nil }
-        return try? ProjectDashboardSnapshot.decode(out, expectedProject: snap.project.name)
+    private static func receipt(_ i: Int, daysAgo: Double, now: Date, reason: String, outcome: String,
+                                note: String?, title: String?) -> String {
+        let at = iso(now.addingTimeInterval(-daysAgo * 86400))
+        func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
+        let verdict = outcome.isEmpty ? "null"
+            : "{\"outcome\":\"\(outcome)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\",\"note\":\(q(note))}"
+        let titleField = title.map { ",\"title\":\"\($0)\"" } ?? ""
+        return "{\"project\":\"Sample\",\"task\":\"ENVIRONMENT (read first): synthetic\",\"reason\":\"\(reason)\",\"run_id\":\"r\(i)\",\"finished_at\":\"\(at)\",\"agent\":\"codex\",\"kind\":\"autopilot\",\"diff_stat\":\"2 files changed, 40 insertions(+)\",\"verdict\":\(verdict)\(titleField)}"
+    }
+
+    private static func receipts(now: Date, titled: Bool, verdicts: Bool) -> [OverviewReceipt] {
+        var rows: [String] = []
+        let plan: [(Double, String, String, String?)] = [
+            (0.3, "done", "verified", nil), (0.4, "error", "failed", nil), (1.2, "verified", "unverified", "Verify command passed (not an outcome gate)"),
+            (1.3, "verified", "unverified", "Verify command passed (not an outcome gate)"), (2.1, "done", "verified", nil),
+            (2.2, "done", "verified", nil), (2.3, "blocked", "failed", nil), (4.0, "sentinel", "unverified", nil),
+            (4.1, "verified", "unverified", "Verify command passed (not an outcome gate)"), (6.0, "done", "verified", nil),
+            (9.0, "verified", "unverified", "Verify command passed (not an outcome gate)"), (9.1, "error", "failed", nil),
+            (14.0, "done", "verified", nil), (21.0, "sentinel", "unverified", nil), (21.2, "done", "verified", nil),
+        ]
+        for (i, p) in plan.enumerated() {
+            rows.append(receipt(i, daysAgo: p.0, now: now, reason: p.1, outcome: verdicts ? p.2 : "",
+                                note: p.3, title: titled ? "Synthetic run title \(i)" : nil))
+        }
+        let json = "[" + rows.joined(separator: ",") + "]"
+        return try! JSONDecoder().decode([OverviewReceipt].self, from: Data(json.utf8))
+    }
+
+    private static func commitDates(now: Date) -> [Date] {
+        let counts = [4, 9, 2, 0, 6, 12, 3, 0, 0, 7, 5, 1, 8, 2, 0, 3, 10, 4, 0, 1, 6, 2, 9, 3, 0, 5, 7, 1, 4, 2]
+        var out: [Date] = []
+        for (i, n) in counts.enumerated() {
+            for k in 0..<n { out.append(now.addingTimeInterval(-Double(counts.count - 1 - i) * 86400 - Double(k) * 600 - 3600)) }
+        }
+        return out
+    }
+
+    private static let missionRows = """
+    [{"id":"m-aaaaaaa1","title":"Ship the first public release","status":"now","done":8,"total":11},
+     {"id":"m-aaaaaaa2","title":"Voice and Shortcuts surface","status":"now","done":5,"total":6},
+     {"id":"m-aaaaaaa3","title":"A Mission with no tasks yet","status":"now","done":0,"total":0},
+     {"id":"m-aaaaaaa4","title":"Verify the usage admin API against real traffic","status":"next","done":0,"total":7},
+     {"id":"m-aaaaaaa5","title":"Prototype a Windows shell","status":"next","done":1,"total":9}]
+    """
+
+    private static func newsRows(now: Date) -> String {
+        func n(_ i: Int, _ title: String, _ sig: String, _ hours: Double) -> String {
+            "{\"id\":\"commit:S:\(i)\",\"kind\":\"commit\",\"project\":\"Sample\",\"ts\":\"\(iso(now.addingTimeInterval(-hours * 3600)))\",\"title\":\"\(title)\",\"significance\":\"\(sig)\"}"
+        }
+        return "[" + [n(1, "feat(ui): add the usage details link", "feature", 1), n(2, "fix(cli): keep typed review comments", "feature", 2),
+                      n(3, "chore: bump the handbook stamp", "maintenance", 3), n(4, "docs: describe the work panes", "maintenance", 4)].joined(separator: ",") + "]"
+    }
+
+    static func samples(now: Date) -> [Sample] {
+        let missions = OverviewMissionCounts(done: 120, now: 5, next: 9, later: 4)
+        let busyTracker = "[" + [
+            row(kind: "run", id: "w1", agent: "codex", state: "executing", live: true, current: "Rebase the Overview onto main", run: "w1"),
+            row(kind: "run", id: "w2", agent: "claude", state: "executing", live: false, current: "Write the probe", run: "w2"),
+            row(kind: "run", id: "w3", agent: "codex", state: "awaiting-approval", recorded: "Plan: split the loader", run: "w3"),
+            row(kind: "lane", id: "l1", agent: "claude", state: "idle"), row(kind: "lane", id: "l2", agent: "claude", state: "idle"),
+            row(kind: "lane", id: "l3", agent: "claude", state: "idle"),
+            row(kind: "run", id: "r0", agent: "codex", state: "done", recorded: "Recent task", run: "r0"),
+        ].joined(separator: ",")
+            + "," + (0..<7).map { row(kind: "run", id: "old\($0)", agent: "codex", state: "killed", recorded: "Old task \($0)", run: "old\($0)") }.joined(separator: ",") + "]"
+        let needs = """
+        [{"kind":"approval","title":"Bash: git push origin main","detail":"","ref":"ap-1","created":"\(iso(now))"},
+         {"kind":"plan","title":"Plan: split the loader","detail":"plan awaiting your approval","ref":"w3","created":"\(iso(now))"},
+         {"kind":"blocked","title":"Add the export flag","detail":"blocked: sandbox denied loopback listeners","ref":"r9","created":"\(iso(now))"}]
+        """
+        let monitorUp = #"{"url":"https://example.test","status":"up","latency_ms":120,"last_checked":null,"consecutive_down":0}"#
+
+        func inputs(_ name: String, dash: String, receipts: OverviewSource<[OverviewReceipt]>,
+                    commits: OverviewSource<[Date]>, checks: OverviewSource<[OverviewCheck]>,
+                    counts: OverviewSource<OverviewMissionCounts>, unread: Int? = 2,
+                    tokens: OverviewSource<OverviewTokens> = .ok(OverviewTokens(
+                        total: 71_920_000_000,
+                        perAgent: [.init(name: "First agent", tokens: 36_500_000_000), .init(name: "Second agent", tokens: 35_400_000_000)],
+                        cacheReadShare: "98%", claudeEstUSD: 4582, notRead: ["Antigravity"]))) -> ProjectOverviewInputs {
+            let snap = try! ProjectDashboardSnapshot.decode(Data(dash.utf8), expectedProject: name)
+            return ProjectOverviewInputs(project: name, dashboard: .ok(snap), receipts: receipts,
+                                         missionCounts: counts, tokens: tokens,
+                                         commitDates: commits, checks: checks, newsUnread: unread)
+        }
+        let busy = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: busyTracker, needs: needs,
+                              missions: missionRows, news: newsRows(now: now), monitor: monitorUp),
+                          receipts: .ok(receipts(now: now, titled: true, verdicts: true)),
+                          commits: .ok(commitDates(now: now)),
+                          checks: .ok([OverviewCheck(name: "go_test", ok: false), OverviewCheck(name: "go_vet", ok: true), OverviewCheck(name: "lint", ok: nil)]),
+                          counts: .ok(missions))
+        let calm = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: busyTracker, needs: "[]",
+                              missions: missionRows, news: newsRows(now: now)),
+                          receipts: .ok(receipts(now: now, titled: false, verdicts: true)),
+                          commits: .ok(commitDates(now: now)), checks: .ok([OverviewCheck(name: "go_test", ok: true)]),
+                          counts: .ok(missions))
+        // Older receipts: no title, no verdict (an older binary).
+        let oldReceipts = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[" + row(kind: "lane", id: "l1", agent: "claude", state: "idle") + "]",
+                                     needs: "[]", missions: missionRows, news: newsRows(now: now)),
+                                 receipts: .ok(receipts(now: now, titled: false, verdicts: false)),
+                                 commits: .ok(commitDates(now: now)), checks: .ok([]), counts: .ok(missions))
+        var failed = busy
+        failed.dashboard = .ok(try! ProjectDashboardSnapshot.decode(Data(dashboardJSON(name: "Sample", now: now, tracker: "[]", needs: needs,
+                              missions: missionRows, news: "[]", trackerStatus: "unavailable", newsStatus: "invalid").utf8), expectedProject: "Sample"))
+        failed.receipts = .unavailable("queue --receipts exited with an error")
+        failed.commitDates = .unavailable("git history could not be read")
+        failed.checks = .unavailable("check results were not saved")
+        let empty = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[]", needs: "[]", missions: "[]", news: "[]", workbenches: 0),
+                           receipts: .ok([]), commits: .ok([]), checks: .ok([]),
+                           counts: .ok(OverviewMissionCounts(done: 0, now: 0, next: 0, later: 0)), unread: 0)
+        return [Sample(name: "busy", inputs: busy), Sample(name: "calm", inputs: calm),
+                Sample(name: "old-receipts", inputs: oldReceipts), Sample(name: "failed-sources", inputs: failed),
+                Sample(name: "empty", inputs: empty)]
     }
 }

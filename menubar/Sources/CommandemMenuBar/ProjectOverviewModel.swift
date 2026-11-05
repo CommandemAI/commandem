@@ -18,6 +18,10 @@ enum OverviewSource<Value: Equatable>: Equatable {
 // MARK: Inputs (decoded from verbs the app already shells; see docs in the render report)
 
 /// One row of `commandem queue --receipts --json`, filtered to one project.
+/// `verdict` is Debrief's own gate reading (debrief.ReceiptVerdict), computed
+/// by the Go core; this app does not classify runs itself. Both `title` and
+/// `verdict` are additive: an older receipt has no title, and an older binary
+/// emits no verdict (the run is then "not classified", never guessed).
 struct OverviewReceipt: Equatable, Decodable, Sendable {
     let project: String
     let task: String
@@ -26,16 +30,24 @@ struct OverviewReceipt: Equatable, Decodable, Sendable {
     let finishedAt: String
     let agent: String?
     let model: String?
-    let checkOutcome: String?
-    let gate: GateStub?
     let kind: String?
     let diffStat: String?
-    struct GateStub: Equatable, Decodable, Sendable { let status: String? }
-    enum CodingKeys: String, CodingKey {
-        case project, task, reason, agent, model, gate, kind
-        case runID = "run_id", finishedAt = "finished_at", checkOutcome = "check_outcome"
-        case diffStat = "diff_stat"
+    let title: String?
+    let verdict: Verdict?
+    struct Verdict: Equatable, Decodable, Sendable {
+        let outcome: String
+        let gateState: String?
+        let gateSource: String?
+        let note: String?
+        enum CodingKeys: String, CodingKey {
+            case outcome, note, gateState = "gate_state", gateSource = "gate_source"
+        }
     }
+    enum CodingKeys: String, CodingKey {
+        case project, task, reason, agent, model, kind, title, verdict
+        case runID = "run_id", finishedAt = "finished_at", diffStat = "diff_stat"
+    }
+    var outcome: OverviewOutcome? { OverviewOutcome(verdict?.outcome) }
 }
 
 struct OverviewCheck: Equatable, Sendable {
@@ -54,17 +66,28 @@ struct ProjectOverviewInputs: Equatable {
     var dashboard: OverviewSource<ProjectDashboardSnapshot>
     var receipts: OverviewSource<[OverviewReceipt]>
     var missionCounts: OverviewSource<OverviewMissionCounts>
-    /// `tokens --period 30d` total.est_cost_usd. A list-price estimate.
-    var estCost30d: OverviewSource<Double>
+    /// All-agents token totals for 30 days. Unavailable until the core reports an
+    /// all-agents breakdown: `tokens` `total.usage` is Claude main sessions only
+    /// and must never stand in for the project's tokens.
+    var tokens: OverviewSource<OverviewTokens>
     var commitDates: OverviewSource<[Date]>
     var checks: OverviewSource<[OverviewCheck]>
+    /// Unread project updates, from the News tab's own count. nil: not known.
+    var newsUnread: Int? = nil
 }
 
-// MARK: Outcome classification (mirrors Debrief's gate reading)
+// MARK: Outcome (labels only; the classification lives in Go)
 
+/// Display of a verdict outcome. "Verified" is a passed OUTCOME GATE and nothing
+/// else; a passing plain verify command reads Unverified with the verdict's
+/// note ("Verify command passed (not an outcome gate)").
 enum OverviewOutcome: String, CaseIterable, Equatable, Sendable {
     case verified, unverified, failed
 
+    init?(_ raw: String?) {
+        guard let raw, let o = OverviewOutcome(rawValue: raw) else { return nil }
+        self = o
+    }
     var label: String {
         switch self {
         case .verified: return "Verified"
@@ -78,31 +101,6 @@ enum OverviewOutcome: String, CaseIterable, Equatable, Sendable {
         case .unverified: return "questionmark.circle"
         case .failed: return "xmark.octagon.fill"
         }
-    }
-
-    private static let failedReasons: Set<String> = [
-        "error", "quota_exhausted", "blocked", "gate-rejected", "gate-tampered",
-        "gate-infrastructure-error", "budget"]
-    private static let verifiedReasons: Set<String> = ["verified", "until"]
-    private static let unverifiedReasons: Set<String> = [
-        "done", "sentinel", "gate-vacuous", "gate-inconclusive", "max-turns", "stopped"]
-
-    /// Verified means Debrief's gate state is "passed". Debrief counts a run's
-    /// own passing verify command as passed too (source verify_command), so
-    /// reason "verified" is verified here. A run with no gate record reads
-    /// unverified, never success. nil: a reason this build does not know. It is
-    /// counted separately and never folded into a bar.
-    static func classify(reason: String, checkOutcome: String?, gateStatus: String?) -> OverviewOutcome? {
-        if failedReasons.contains(reason) { return .failed }
-        if verifiedReasons.contains(reason) || checkOutcome == "passed" || gateStatus == "passed" {
-            return .verified
-        }
-        if unverifiedReasons.contains(reason) { return .unverified }
-        return nil
-    }
-
-    static func classify(_ r: OverviewReceipt) -> OverviewOutcome? {
-        classify(reason: r.reason, checkOutcome: r.checkOutcome, gateStatus: r.gate?.status)
     }
 }
 
@@ -139,9 +137,30 @@ struct OverviewRunBin: Equatable, Identifiable, Sendable {
 
 struct OverviewRunSeries: Equatable, Sendable {
     let bins: [OverviewRunBin]
-    /// Runs whose reason this build cannot classify. Shown as a count, never drawn.
+    /// Runs with no usable verdict (an older binary, or a reason the core does not
+    /// recognise). Shown as a count, never drawn.
     let unclassified: Int
     var total: Int { bins.reduce(0) { $0 + $1.total } }
+    /// Days that have at least one classified run.
+    var activeDays: Int { bins.filter { $0.total > 0 }.count }
+    /// The chart is drawn only when runs span at least this many different days.
+    /// Chosen from the saved receipts: of 42 projects with a run in 30 days, one
+    /// (46 runs on 3 days) meets it, and the next busiest has 3 runs on 2 days.
+    /// Below it a 30-slot chart is a few lone bars, so it reads as one line.
+    static let minActiveDaysForChart = 3
+    var showsChart: Bool { activeDays >= Self.minActiveDaysForChart }
+    /// The one-line stand-in for a chart that has too little to show.
+    var summaryLine: String {
+        var parts: [String] = []
+        let v = bins.reduce(0) { $0 + $1.verified }, u = bins.reduce(0) { $0 + $1.unverified }
+        let f = bins.reduce(0) { $0 + $1.failed }
+        if v > 0 { parts.append("\(v) verified") }
+        if u > 0 { parts.append("\(u) unverified") }
+        if f > 0 { parts.append("\(f) failed") }
+        if unclassified > 0 { parts.append("\(unclassified) not classified") }
+        let n = total + unclassified
+        return "\(n) finished \(n == 1 ? "run" : "runs") in the last 30 days: " + parts.joined(separator: ", ") + "."
+    }
 }
 
 enum OverviewBins {
@@ -162,7 +181,7 @@ enum OverviewBins {
             guard let at = OverviewDates.parse(r.finishedAt) else { unclassified += 1; continue }
             let day = calendar.startOfDay(for: at)
             guard day >= days[0] else { continue }
-            switch OverviewOutcome.classify(r) {
+            switch r.outcome {
             case .verified: v[day, default: 0] += 1
             case .unverified: u[day, default: 0] += 1
             case .failed: f[day, default: 0] += 1
@@ -195,6 +214,25 @@ struct OverviewTile: Equatable, Identifiable {
     var tone: HomeTone = .neutral
     /// True when `value` says "we do not know", so the view dims it.
     var unknown: Bool = false
+    /// An existing route this tile opens, if one exists. Layout is identical
+    /// either way (the affordance slot is reserved).
+    var destination: OverviewDestination? = nil
+    var destinationLabel: String? = nil
+    /// Tooltip: coverage and other fine print that does not fit on the tile.
+    var help: String? = nil
+}
+
+/// Where a click goes. Every case maps to a route that already exists.
+enum OverviewDestination: Equatable, Sendable {
+    case usage                       // WorkPane.usage via pendingWindowCommand
+    case diff                        // project Diff tab
+    case missions, news              // Roadmap sub-tabs
+    case monitor                     // Monitor / projects (checks and health)
+    case receipts(filter: String)    // Run Reports, filtered
+    case receiptRun(String)          // Run Reports focused on one run
+    case approvals                   // Inbox approvals
+    case agents                      // Agent runs pane
+    case chat                        // the project's chat tab
 }
 
 struct OverviewGit: Equatable, Sendable {
@@ -221,7 +259,8 @@ enum OverviewTiles {
         case .ok(let list):
             if list.isEmpty {
                 return OverviewTile(id: base.id, label: base.label, value: "None",
-                                    detail: "No check results saved", systemImage: base.systemImage, unknown: true)
+                                    detail: "No check results saved", systemImage: base.systemImage, unknown: true,
+                                    destination: .monitor, destinationLabel: "Monitor")
             }
             let pass = list.filter { $0.ok == true }.count
             let fail = list.filter { $0.ok == false }.count
@@ -233,7 +272,8 @@ enum OverviewTiles {
             return OverviewTile(id: base.id, label: base.label, value: value,
                                 detail: parts.isEmpty ? nil : parts.joined(separator: ", "),
                                 systemImage: fail > 0 ? "xmark.octagon.fill" : "checklist",
-                                tone: fail > 0 ? .failed : .neutral, unknown: fail == 0 && pass == 0)
+                                tone: fail > 0 ? .failed : .neutral, unknown: fail == 0 && pass == 0,
+                                destination: .monitor, destinationLabel: "Monitor")
         }
     }
 
@@ -244,11 +284,13 @@ enum OverviewTiles {
         }
         if !git.dirty {
             return OverviewTile(id: "uncommitted", label: "Uncommitted", value: "0",
-                                detail: "Working tree clean", systemImage: "pencil.line")
+                                detail: "Working tree clean", systemImage: "pencil.line",
+                                destination: .diff, destinationLabel: "Diff")
         }
         if let n = git.dirtyFileCount {
             return OverviewTile(id: "uncommitted", label: "Uncommitted", value: "\(n)",
-                                detail: n == 1 ? "file changed" : "files changed", systemImage: "pencil.line")
+                                detail: n == 1 ? "file changed" : "files changed", systemImage: "pencil.line",
+                                destination: .diff, destinationLabel: "Diff")
         }
         return OverviewTile(id: "uncommitted", label: "Uncommitted", value: "Some",
                             detail: "Count not reported", systemImage: "pencil.line", unknown: true)
@@ -282,11 +324,11 @@ enum OverviewTiles {
             if c.next > 0 { open.append("\(c.next) next") }
             return OverviewTile(id: "missions", label: "Missions done", value: "\(c.done) of \(c.total)",
                                 detail: open.isEmpty ? nil : open.joined(separator: ", "),
-                                systemImage: "flag.checkered")
+                                systemImage: "flag.checkered", destination: .missions, destinationLabel: "Missions")
         }
     }
 
-    static func runs7d(_ s: OverviewSource<[OverviewReceipt]>, now: Date,
+    static func runs7d(_ s: OverviewSource<[OverviewReceipt]>, project: String = "", now: Date,
                        calendar: Calendar = .current) -> OverviewTile {
         switch s {
         case .unavailable(let r):
@@ -305,22 +347,36 @@ enum OverviewTiles {
             return OverviewTile(id: "runs", label: "Runs, 7 days", value: "\(series.total)",
                                 detail: parts.isEmpty ? "No finished runs" : parts.joined(separator: ", "),
                                 systemImage: f > 0 ? "xmark.octagon.fill" : "play.circle",
-                                tone: f > 0 ? .failed : .neutral)
+                                tone: f > 0 ? .failed : .neutral,
+                                destination: .receipts(filter: project), destinationLabel: "Reports")
         }
     }
 
-    static func cost30d(_ s: OverviewSource<Double>) -> OverviewTile {
+    /// Tokens, 30 days, across all agents. Never built from Claude's `total.usage`
+    /// alone. Unavailable shows "Unknown" with the reason, never 0.
+    static func tokens30d(_ s: OverviewSource<OverviewTokens>) -> OverviewTile {
+        let id = "tokens", label = "Tokens, 30 days", image = "number.circle"
         switch s {
         case .unavailable(let r):
-            return OverviewTile(id: "cost", label: "Est. cost, 30 days", value: "Unknown", detail: r,
-                                systemImage: "dollarsign.circle", unknown: true)
-        case .ok(let usd):
-            if usd <= 0 {
-                return OverviewTile(id: "cost", label: "Est. cost, 30 days", value: "None",
-                                    detail: "No usage found", systemImage: "dollarsign.circle")
+            return OverviewTile(id: id, label: label, value: "Unknown", detail: r, systemImage: image,
+                                unknown: true, destination: .usage, destinationLabel: "Details")
+        case .ok(let t):
+            if t.total == 0 {
+                return OverviewTile(id: id, label: label, value: "None", detail: "No usage found",
+                                    systemImage: image, destination: .usage, destinationLabel: "Details")
             }
-            return OverviewTile(id: "cost", label: "Est. cost, 30 days", value: compactUSD(usd),
-                                detail: "Estimate at list price, not an invoice", systemImage: "dollarsign.circle")
+            var line1 = t.perAgent.map { "\($0.name) \(OverviewNumbers.compact($0.tokens))" }.joined(separator: ", ")
+            if let share = t.cacheReadShare { line1 += (line1.isEmpty ? "" : " \u{00B7} ") + share + " cache reads" }
+            var line2 = ""
+            if let usd = t.claudeEstUSD { line2 = "Claude only: about \(compactUSD(usd)) at list price, not an invoice" }
+            var help = t.perAgent.map { "\($0.name): \($0.tokens.formatted()) tokens" }.joined(separator: "\n")
+            if !t.notRead.isEmpty { help += "\nNot read: " + t.notRead.joined(separator: ", ") }
+            let pendingLine = t.isLowerBound ? "Pending: \(t.pendingFiles) transcripts not read yet" : ""
+            if t.isLowerBound { help += "\n\(t.pendingFiles) transcripts are not in the cache yet, so this is a lower bound." }
+            return OverviewTile(id: id, label: label, value: OverviewNumbers.compact(t.total) + (t.isLowerBound ? "+" : ""),
+                                detail: [line1, line2, pendingLine, t.notRead.isEmpty ? "" : "Not read: " + t.notRead.joined(separator: ", ")]
+                                    .filter { !$0.isEmpty }.joined(separator: "\n"),
+                                systemImage: image, destination: .usage, destinationLabel: "Details", help: help)
         }
     }
 
@@ -332,11 +388,120 @@ enum OverviewTiles {
     }
 }
 
+// MARK: Numbers and tokens
+
+enum OverviewNumbers {
+    /// 999 -> "999", 1,234 -> "1.2K", 14,382,030,660 -> "14.4B". One decimal below
+    /// 100 of a unit, none above; a value that rounds up to 1000 of its unit moves
+    /// to the next unit, and a trailing ".0" is dropped.
+    static func compact(_ v: Int64) -> String {
+        let n = Double(max(0, v))
+        if n < 1000 { return String(Int64(n)) }
+        let units: [(Double, String)] = [(1e3, "K"), (1e6, "M"), (1e9, "B"), (1e12, "T")]
+        var i = 0
+        while i + 1 < units.count, n >= units[i + 1].0 * 0.9995 { i += 1 }
+        var x = n / units[i].0
+        func text(_ x: Double) -> String {
+            let r = x < 100 ? (x * 10).rounded() / 10 : x.rounded()
+            return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
+        }
+        var t = text(x)
+        if Double(t)! >= 1000, i + 1 < units.count { i += 1; x = n / units[i].0; t = text(x) }
+        return t + units[i].1
+    }
+
+    /// Share of `part` in `total` as a whole percent. Exactly 0 shows "0%" and
+    /// exactly all shows "100%"; a partial share is clamped to 1...99 so rounding
+    /// never claims none or all.
+    static func percent(part: Int64, of total: Int64) -> String? {
+        guard total > 0, part >= 0, part <= total else { return nil }
+        if part == 0 { return "0%" }
+        if part == total { return "100%" }
+        let p = Int((Double(part) / Double(total) * 100).rounded())
+        return "\(min(99, max(1, p)))%"
+    }
+}
+
+/// App-side shape of the all-agents token total (`tokens PROJECT --all-agents`,
+/// key `all_agents`). Never built from the legacy `total.usage` (Claude main
+/// sessions only).
+struct OverviewTokens: Equatable, Sendable {
+    struct Agent: Equatable, Sendable { let name: String; let tokens: Int64 }
+    let total: Int64
+    let perAgent: [Agent]
+    /// Whole percent text, nil when cache reads were not reported.
+    let cacheReadShare: String?
+    /// List-price estimate for the Claude sessions only (Codex dollars are unknown).
+    let claudeEstUSD: Double?
+    /// Agents the core could not read or that have no reader, named so the total
+    /// is not read as complete.
+    let notRead: [String]
+    /// Transcripts the cached read has not parsed yet. Above zero the total is a
+    /// lower bound.
+    var pendingFiles: Int = 0
+    var isLowerBound: Bool { pendingFiles > 0 }
+}
+
+enum OverviewTokensParse {
+    private struct Report: Decodable {
+        struct Total: Decodable { let tokens: Int64; let cacheReadShare: Double?
+            enum CodingKeys: String, CodingKey { case tokens, cacheReadShare = "cache_read_share" } }
+        struct Row: Decodable { let provider: String; let tokens: Int64 }
+        struct Coverage: Decodable { let provider: String; let evidence: String }
+        struct Cache: Decodable { let filesPending: Int
+            enum CodingKeys: String, CodingKey { case filesPending = "files_pending" } }
+        let total: Total
+        let byAgent: [Row]
+        let estCostUSD: Double?
+        let coverage: [Coverage]
+        let cache: Cache?
+        enum CodingKeys: String, CodingKey {
+            case total, byAgent = "by_agent", estCostUSD = "est_cost_usd", coverage, cache
+        }
+    }
+    private struct Envelope: Decodable { let allAgents: Report?
+        enum CodingKeys: String, CodingKey { case allAgents = "all_agents" } }
+
+    private static func name(_ p: String) -> String { p.prefix(1).uppercased() + p.dropFirst() }
+
+    /// Reads the cached all-agents answer. A binary without the flag, or a body
+    /// without `all_agents`, is unavailable: the legacy `total.usage` is never
+    /// substituted. A cache-only read with nothing parsed yet is pending, not zero.
+    static func parse(_ data: Data) -> OverviewSource<OverviewTokens> {
+        guard let env = try? JSONDecoder().decode(Envelope.self, from: data) else {
+            return .unavailable("The token report could not be read")
+        }
+        guard let r = env.allAgents else {
+            return .unavailable("All-agent totals are not in this build. The legacy tokens total covers Claude main sessions only.")
+        }
+        let pending = r.cache?.filesPending ?? 0
+        if r.total.tokens == 0 && pending > 0 {
+            return .unavailable("Totals are not cached yet: \(pending) transcripts are pending")
+        }
+        var byProvider: [String: Int64] = [:]
+        for row in r.byAgent { byProvider[row.provider, default: 0] += row.tokens }
+        let agents = byProvider.filter { $0.value > 0 }
+            .map { OverviewTokens.Agent(name: name($0.key), tokens: $0.value) }
+            .sorted { $0.tokens != $1.tokens ? $0.tokens > $1.tokens : $0.name < $1.name }
+        let unread = r.coverage.filter { $0.evidence == "not_read" || $0.evidence == "unknown" }
+            .map { name($0.provider) }
+        let share = r.total.cacheReadShare.flatMap { f -> String? in
+            guard f >= 0, f <= 1 else { return nil }
+            return OverviewNumbers.percent(part: Int64((f * 1_000_000).rounded()), of: 1_000_000)
+        }
+        return .ok(OverviewTokens(total: r.total.tokens, perAgent: agents, cacheReadShare: share,
+                                  claudeEstUSD: r.estCostUSD, notRead: Array(Set(unread)).sorted(),
+                                  pendingFiles: pending))
+    }
+}
+
 // MARK: Agents
 
 struct OverviewResult: Equatable {
-    let outcome: OverviewOutcome?   // nil: recorded, but not classifiable
+    let outcome: OverviewOutcome?   // nil: recorded, but no verdict from the core
     let text: String
+    /// Names what passed when it was not an outcome gate.
+    let note: String?
 }
 
 struct OverviewAgentRow: Equatable, Identifiable {
@@ -345,86 +510,144 @@ struct OverviewAgentRow: Equatable, Identifiable {
     let stateLabel: String
     let stateImage: String
     let stateTone: HomeTone
+    /// Where the state comes from, or why it is not known. Always present for a
+    /// state that is not Running, so Unknown is never silent.
+    let stateNote: String?
     let task: String?
     /// True when `task` is a stored label, not evidence of current work.
     let taskIsRecorded: Bool
     let result: OverviewResult?
     let count: Int
+    var destination: OverviewDestination? = nil
+    var destinationLabel: String? = nil
+}
+
+struct OverviewOlderRuns: Equatable {
+    let count: Int
+    /// "7 killed" style, by recorded state.
+    let breakdown: String
 }
 
 struct OverviewAgentList: Equatable {
     let rows: [OverviewAgentRow]
     let hiddenCount: Int
-    /// Every lane and run supplied, folded rows counted individually.
+    /// Finished runs that are not recent. One line with a count; they are history,
+    /// not agents, and are not in `totalCount`.
+    let older: OverviewOlderRuns?
+    /// Lanes and live/recent runs, folded rows counted individually.
     var totalCount: Int { rows.reduce(0) { $0 + $1.count } + hiddenCount }
 }
 
 enum OverviewAgents {
+    /// A finished run counts as recent for this long.
+    static let recentWindow: TimeInterval = 24 * 3600
+
     static func describe(state raw: String) -> (label: String, image: String, tone: HomeTone) {
         switch raw {
-        case "executing", "working", "running": return ("Working", "bolt.circle", .neutral)
-        case "planning": return ("Planning", "doc.text", .neutral)
         case "queued": return ("Queued", "tray", .neutral)
         case "awaiting-approval", "waiting": return ("Waiting on you", "hand.raised.fill", .needsYou)
         case "done": return ("Done", "checkmark.circle", .neutral)
         case "failed": return ("Failed", "xmark.octagon.fill", .failed)
         case "killed": return ("Killed", "stop.circle", .neutral)
-        case "idle": return ("Idle", "moon.zzz", .neutral)
         default: return ("Unknown (\(raw))", "questionmark.circle", .neutral)
         }
     }
 
-    /// One row per lane or run. Identical task-less rows (same kind, agent, state)
-    /// fold into one row with a count; a row with a task never folds.
+    private static func isFinished(_ state: String) -> Bool { ["done", "failed", "killed"].contains(state) }
+    private static func isInFlight(_ state: String) -> Bool { ["executing", "planning", "working", "running"].contains(state) }
+
+    /// Live state is claimed only where a source can know it:
+    ///  - a RUN is Running only when the core verified its worker (pid alive and
+    ///    start time matching the recorded one): `live_verified`.
+    ///  - a LANE (the chat ledger) is never verified live; its recorded state is
+    ///    shown as such.
+    /// Everything else is a recorded state with its source named, or Unknown.
     static func rows(_ tracker: [ProjectDashboardSnapshot.TrackerRow],
                      receipts: [OverviewReceipt]?, cap: Int = 6, now: Date) -> OverviewAgentList {
         var out: [OverviewAgentRow] = []
         var folded: [String: Int] = [:]
+        var older: [String: Int] = [:]
         for r in tracker {
-            let st = describe(state: r.state)
-            let agent = (r.agent?.isEmpty == false ? r.agent! : "Unknown agent")
+            let agent = (r.agent?.isEmpty == false ? r.agent! : "Unknown agent").capitalized
+            let receipt = r.runID.flatMap { id in receipts?.first(where: { $0.runID == id }) }
+            let result = resultLine(for: r, receipt: receipt, now: now)
             let task = r.currentTask ?? r.recordedTask
-            let result = resultLine(for: r, receipts: receipts, now: now)
+
+            if r.kind == "run", isFinished(r.state) {
+                let at = OverviewDates.parse(receipt?.finishedAt ?? r.lastCompleted?.finishedAt)
+                guard let at, now.timeIntervalSince(at) <= recentWindow else {
+                    older[describe(state: r.state).label.lowercased(), default: 0] += 1
+                    continue
+                }
+            }
+
+            var label: String, image: String, tone: HomeTone, note: String?
+            if r.kind == "lane" {
+                // The ledger records a state; nothing verifies the process.
+                label = "Unknown"; image = "questionmark.circle"; tone = .neutral
+                note = "Ledger says \(r.state); not verified live"
+            } else if isInFlight(r.state) {
+                if r.liveVerified {
+                    label = "Running"; image = "bolt.circle.fill"; tone = .neutral
+                    note = "Worker verified alive"
+                } else {
+                    label = "Unknown"; image = "questionmark.circle"; tone = .neutral
+                    note = "Recorded as \(r.state); worker not verified"
+                }
+            } else {
+                let d = describe(state: r.state)
+                label = d.label; image = d.image; tone = d.tone; note = nil
+            }
+
             if task == nil, result == nil {
-                let key = "\(r.kind)|\(agent)|\(r.state)"
+                let key = "\(r.kind)|\(agent)|\(label)|\(note ?? "")"
                 if let at = folded[key] {
-                    let old = out[at]
-                    out[at] = OverviewAgentRow(id: old.id, title: old.title, stateLabel: old.stateLabel,
-                                               stateImage: old.stateImage, stateTone: old.stateTone,
-                                               task: nil, taskIsRecorded: false, result: nil, count: old.count + 1)
+                    var old = out[at]
+                    old = OverviewAgentRow(id: old.id, title: old.title, stateLabel: old.stateLabel,
+                        stateImage: old.stateImage, stateTone: old.stateTone, stateNote: old.stateNote,
+                        task: nil, taskIsRecorded: false, result: nil, count: old.count + 1,
+                        destination: old.destination, destinationLabel: old.destinationLabel)
+                    out[at] = old
                 } else {
                     folded[key] = out.count
                     out.append(OverviewAgentRow(
-                        id: key, title: agent.capitalized + (r.kind == "lane" ? " lane" : " run"),
-                        stateLabel: st.label, stateImage: st.image, stateTone: st.tone,
-                        task: nil, taskIsRecorded: false, result: nil, count: 1))
+                        id: key, title: agent + (r.kind == "lane" ? " lane" : " run"),
+                        stateLabel: label, stateImage: image, stateTone: tone, stateNote: note,
+                        task: nil, taskIsRecorded: false, result: nil, count: 1,
+                        destination: r.kind == "lane" ? .chat : nil,
+                        destinationLabel: r.kind == "lane" ? "Open chat" : nil))
                 }
                 continue
             }
+            let hasReport = r.kind == "run" && r.runID != nil && receipt != nil
             out.append(OverviewAgentRow(
-                id: r.id, title: agent.capitalized + (r.kind == "lane" ? " lane" : " run"),
-                stateLabel: st.label, stateImage: st.image, stateTone: st.tone,
+                id: r.id, title: agent + (r.kind == "lane" ? " lane" : " run"),
+                stateLabel: label, stateImage: image, stateTone: tone, stateNote: note,
                 task: task, taskIsRecorded: r.currentTask == nil && r.recordedTask != nil,
-                result: result, count: 1))
+                result: result, count: 1,
+                destination: hasReport ? .receiptRun(r.runID!) : (r.kind == "lane" ? .chat : nil),
+                destinationLabel: hasReport ? "View report" : (r.kind == "lane" ? "Open chat" : nil)))
         }
         let shown = Array(out.prefix(cap))
         let hidden = out.dropFirst(cap).reduce(0) { $0 + $1.count }
-        return OverviewAgentList(rows: shown, hiddenCount: hidden)
+        let olderTotal = older.values.reduce(0, +)
+        let breakdown = older.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+        return OverviewAgentList(rows: shown, hiddenCount: hidden,
+                                 older: olderTotal > 0 ? OverviewOlderRuns(count: olderTotal, breakdown: breakdown) : nil)
     }
 
     /// Last result only from an exact run identity (a receipt with the same run id,
     /// or the tracker's own last_completed). Never inferred from timing or project.
     static func resultLine(for r: ProjectDashboardSnapshot.TrackerRow,
-                           receipts: [OverviewReceipt]?, now: Date) -> OverviewResult? {
-        if let id = r.runID, let rc = receipts?.first(where: { $0.runID == id }) {
-            let o = OverviewOutcome.classify(rc)
-            return OverviewResult(outcome: o, text: (o?.label ?? "Result not classified")
-                + age(rc.finishedAt, now: now))
+                           receipt: OverviewReceipt?, now: Date) -> OverviewResult? {
+        if let rc = receipt {
+            let o = rc.outcome
+            return OverviewResult(outcome: o, text: (o?.label ?? "Result not classified") + age(rc.finishedAt, now: now),
+                                  note: rc.verdict?.note)
         }
         if let lc = r.lastCompleted {
-            let o = OverviewOutcome.classify(reason: lc.reason, checkOutcome: nil, gateStatus: nil)
-            return OverviewResult(outcome: o, text: (o?.label ?? "Result not classified")
-                + age(lc.finishedAt, now: now))
+            // last_completed carries a reason, not a verdict: say so.
+            return OverviewResult(outcome: nil, text: "Finished (\(lc.reason))" + age(lc.finishedAt, now: now), note: nil)
         }
         return nil
     }
@@ -451,32 +674,63 @@ struct OverviewMissionList: Equatable {
     let hasMore: Bool
 }
 
+/// One thing waiting on the owner, in the core's real row shape
+/// (projectdashboard.NeedsItem: kind, title, detail, ref, created).
 struct OverviewNeed: Equatable, Identifiable {
-    let id: Int
+    let id: String
+    let kind: String
     let title: String
     let detail: String?
+    let ref: String
+    let created: String?
+    var destination: OverviewDestination? {
+        switch kind {
+        case "approval": return .approvals
+        case "plan": return .agents
+        case "run", "blocked", "killed": return ref.isEmpty ? nil : .receiptRun(ref)
+        default: return nil
+        }
+    }
+    var actionLabel: String? {
+        switch kind {
+        case "approval": return "Review"
+        case "plan": return "Review plan"
+        case "run", "blocked", "killed": return ref.isEmpty ? nil : "View report"
+        default: return nil
+        }
+    }
 }
 
 enum OverviewNeeds {
+    /// Decodes the opaque rows against the real NeedsItem keys. A row without a
+    /// title keeps its place as "An item needs you" instead of vanishing.
     static func rows(_ values: [ProjectDashboardSnapshot.OpaqueValue]) -> [OverviewNeed] {
         values.enumerated().map { i, v in
             guard case .object(let o) = v else {
-                return OverviewNeed(id: i, title: "An item needs you", detail: "Details were not supplied")
+                return OverviewNeed(id: "n\(i)", kind: "", title: "An item needs you", detail: "Details were not supplied", ref: "", created: nil)
             }
             func str(_ k: String) -> String? { if case .string(let s)? = o[k], !s.isEmpty { return s }; return nil }
-            return OverviewNeed(id: i, title: str("title") ?? "An item needs you",
-                                detail: str("detail") ?? str("reason"))
+            let ref = str("ref") ?? ""
+            return OverviewNeed(id: ref.isEmpty ? "n\(i)" : ref, kind: str("kind") ?? "",
+                                title: str("title") ?? "An item needs you", detail: str("detail"),
+                                ref: ref, created: str("created"))
         }
     }
 }
 
 enum OverviewChange: Equatable, Identifiable {
-    case run(id: String, title: String, meta: String, outcome: OverviewOutcome?)
+    case run(id: String, title: String, meta: String, outcome: OverviewOutcome?, note: String?)
     case news(id: String, title: String, meta: String)
     var id: String {
         switch self {
-        case .run(let id, _, _, _): return "run:" + id
+        case .run(let id, _, _, _, _): return "run:" + id
         case .news(let id, _, _): return "news:" + id
+        }
+    }
+    var searchText: String {
+        switch self {
+        case .run(_, let t, let m, _, let n): return [t, m, n ?? ""].joined(separator: " ")
+        case .news(_, let t, let m): return t + " " + m
         }
     }
 }
@@ -490,11 +744,12 @@ struct OverviewChanges: Equatable {
 }
 
 enum OverviewText {
-    /// First readable line of a stored task, bounded. No inference.
-    /// A run's row title. Autopilot task text is mostly a fixed environment
-    /// preamble, so a task that starts with one is not a title: fall back to the
-    /// recorded kind and diffstat, which are facts, and say nothing about the goal.
+    /// A run's row title: the receipt's own `title` when it has one (new
+    /// receipts). An older receipt has none and keeps the earlier wording: the
+    /// first line of the stored task, or, when that is only an environment
+    /// preamble, the kind and diffstat. Nothing is inferred or fabricated.
     static func runTitle(_ r: OverviewReceipt) -> String {
+        if let t = r.title, !t.isEmpty { return t }
         let h = headline(r.task)
         if !h.uppercased().hasPrefix("ENVIRONMENT") { return h }
         let kind = (r.kind?.isEmpty == false ? r.kind! : "agent").capitalized + " run"
@@ -514,6 +769,7 @@ struct OverviewChip: Equatable, Identifiable {
     let label: String
     let systemImage: String
     var tone: HomeTone = .neutral
+    var destination: OverviewDestination? = nil
 }
 
 // MARK: The assembled model
@@ -531,6 +787,8 @@ struct ProjectOverviewModel: Equatable {
     var runs: OverviewSource<OverviewRunSeries>
     var changes: OverviewSource<OverviewChanges>
     var chips: [OverviewChip]
+    /// Unread project updates (the News tab's count); nil when not known.
+    var newsUnread: Int?
 
     static func make(_ i: ProjectOverviewInputs, now: Date, calendar: Calendar = .current) -> Self {
         let snap = i.dashboard.value
@@ -556,8 +814,8 @@ struct ProjectOverviewModel: Equatable {
             OverviewTiles.uncommitted(gitFacts, why: gitWhy),
             OverviewTiles.aheadBehind(gitFacts, why: gitWhy, now: now),
             OverviewTiles.missions(i.missionCounts),
-            OverviewTiles.runs7d(i.receipts, now: now, calendar: calendar),
-            OverviewTiles.cost30d(i.estCost30d),
+            OverviewTiles.runs7d(i.receipts, project: i.project, now: now, calendar: calendar),
+            OverviewTiles.tokens30d(i.tokens),
         ]
 
         let needs: OverviewSource<[OverviewNeed]> = {
@@ -612,7 +870,7 @@ struct ProjectOverviewModel: Equatable {
                     .run(id: r.runID, title: OverviewText.runTitle(r),
                          meta: [r.agent?.capitalized, ProjectDashboardPresentation.age(r.finishedAt, now: now)]
                             .compactMap { $0 }.joined(separator: ", "),
-                         outcome: OverviewOutcome.classify(r))
+                         outcome: r.outcome, note: r.verdict?.note)
                 }
             var news: [OverviewChange] = [], collapsed: [OverviewChange] = []
             if case .ok(let rows) = section(snap?.news) {
@@ -633,47 +891,54 @@ struct ProjectOverviewModel: Equatable {
                 .map { "Saved data, read \($0)" } ?? (snap == nil ? "Saved data could not be read" : nil),
             tiles: tiles, needsYou: needs, agents: agents, missions: missions,
             commits: commits, runs: runs, changes: changes,
-            chips: chips(i, snap: snap, git: gitFacts, gitWhy: gitWhy))
+            chips: chips(snap: snap), newsUnread: i.newsUnread)
     }
 
-    static func chips(_ i: ProjectOverviewInputs, snap: ProjectDashboardSnapshot?,
-                      git: OverviewGit?, gitWhy: String) -> [OverviewChip] {
+    /// Health shows only what the tiles do not: monitor and workbenches. (Checks
+    /// and Git are tiles.)
+    static func chips(snap: ProjectDashboardSnapshot?) -> [OverviewChip] {
         var out: [OverviewChip] = []
-        // Checks
-        switch i.checks {
-        case .unavailable: out.append(.init(id: "checks", label: "Checks unknown", systemImage: "questionmark.circle"))
-        case .ok(let list):
-            let fail = list.filter { $0.ok == false }.count
-            if list.isEmpty { out.append(.init(id: "checks", label: "No checks saved", systemImage: "minus.circle")) }
-            else if fail > 0 { out.append(.init(id: "checks", label: fail == 1 ? "1 check failing" : "\(fail) checks failing", systemImage: "xmark.octagon.fill", tone: .failed)) }
-            else if list.contains(where: { $0.ok == nil }) { out.append(.init(id: "checks", label: "Checks partly unknown", systemImage: "questionmark.circle")) }
-            else { out.append(.init(id: "checks", label: "Checks passing", systemImage: "checkmark.circle.fill", tone: .good)) }
-        }
-        // Monitor
         if let m = snap?.health.project?.monitor {
             switch m.status {
-            case "up", "ok": out.append(.init(id: "monitor", label: "Monitor up", systemImage: "checkmark.circle.fill", tone: .good))
-            case "down": out.append(.init(id: "monitor", label: "Monitor down", systemImage: "xmark.octagon.fill", tone: .failed))
-            default: out.append(.init(id: "monitor", label: "Monitor \(m.status)", systemImage: "questionmark.circle"))
+            case "up", "ok": out.append(.init(id: "monitor", label: "Monitor up", systemImage: "checkmark.circle.fill", tone: .good, destination: .monitor))
+            case "down": out.append(.init(id: "monitor", label: "Monitor down", systemImage: "xmark.octagon.fill", tone: .failed, destination: .monitor))
+            default: out.append(.init(id: "monitor", label: "Monitor \(m.status)", systemImage: "questionmark.circle", destination: .monitor))
             }
         } else {
-            out.append(.init(id: "monitor", label: "Monitor: no saved result", systemImage: "questionmark.circle"))
+            out.append(.init(id: "monitor", label: "Monitor: no saved result", systemImage: "questionmark.circle", destination: .monitor))
         }
-        // Git
-        if let g = git {
-            var parts = [g.branch]
-            parts.append(g.dirty ? (g.dirtyFileCount.map { "\($0) uncommitted" } ?? "uncommitted changes") : "clean")
-            out.append(.init(id: "git", label: parts.joined(separator: ", "), systemImage: "arrow.triangle.branch"))
-        } else {
-            out.append(.init(id: "git", label: "Git unknown", systemImage: "questionmark.circle"))
-        }
-        // Workbenches
         if let n = snap?.health.project?.workbenchCount {
-            out.append(.init(id: "workbenches", label: n == 0 ? "No workbenches" : "\(n) workbenches",
-                             systemImage: "rectangle.stack"))
+            out.append(.init(id: "workbenches", label: n == 0 ? "No workbenches" : "\(n) workbenches", systemImage: "rectangle.stack"))
         } else {
             out.append(.init(id: "workbenches", label: "Workbenches unknown", systemImage: "questionmark.circle"))
         }
         return out
+    }
+
+    // MARK: Find
+
+    /// "Find in Overview": keeps only rows whose text contains `query`
+    /// (case-insensitive). An empty query returns the model unchanged. Vitals and
+    /// charts are numbers, not text, and are left as they are.
+    func filtered(by query: String) -> ProjectOverviewModel {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return self }
+        func has(_ parts: String?...) -> Bool { parts.contains { ($0 ?? "").lowercased().contains(q) } }
+        var m = self
+        if case .ok(let rows) = needsYou { m.needsYou = .ok(rows.filter { has($0.title, $0.detail, $0.kind) }) }
+        if case .ok(let l) = agents {
+            let rows = l.rows.filter { has($0.title, $0.task, $0.stateLabel, $0.stateNote) }
+            m.agents = .ok(OverviewAgentList(rows: rows, hiddenCount: 0, older: nil))
+        }
+        if case .ok(let l) = missions {
+            m.missions = .ok(OverviewMissionList(rows: l.rows.filter { has($0.title, $0.status) }, hasMore: false))
+        }
+        if case .ok(let c) = changes {
+            m.changes = .ok(OverviewChanges(
+                finishedRuns: c.finishedRuns.filter { has($0.searchText) },
+                news: c.news.filter { has($0.searchText) },
+                collapsedCommits: c.collapsedCommits.filter { has($0.searchText) }))
+        }
+        return m
     }
 }
