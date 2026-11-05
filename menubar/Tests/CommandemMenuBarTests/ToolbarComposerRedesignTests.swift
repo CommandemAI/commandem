@@ -66,7 +66,8 @@ final class ToolbarComposerRedesignTests: XCTestCase {
                 XCTAssertEqual(rect.midY, project.bounds.midY, accuracy: 0.5)
                 XCTAssertGreaterThanOrEqual(rect.minY, inset - 0.5)
                 XCTAssertGreaterThanOrEqual(project.bounds.maxY - rect.maxY, inset - 0.5)
-                for child in chip.subviews where child is NSImageView || child is NSTextField {
+                // CHANGED 2026-11-05: icon and label now sit in the chip's inner stack.
+                for child in descendants(chip) where child is NSImageView || child is NSTextField {
                     let childRect = chip.convert(child.bounds, from: child)
                     let aligned = child.alignmentRect(forFrame: child.frame)
                     print("chrome_child style=\(style) type=\(type(of: child)) frame=\(childRect) alignment=\(aligned) insets=\(child.alignmentRectInsets)")

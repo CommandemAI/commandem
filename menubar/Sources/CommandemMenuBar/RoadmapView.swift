@@ -1617,7 +1617,10 @@ struct RoadmapView: View {
                 // the three Roadmap sub-tabs are offered, so they stay switchable.
                 ProjectNavStrip(selected: entry, newsBadge: badgeCount(for: .news),
                                 roadmapOnly: openProjectTab == nil, select: { picked in
-                    if let sub = picked.roadmapSub { selectTab(sub) } else { openProjectTab?(picked.projectTab) }
+                    if let sub = picked.roadmapSub { selectTab(sub) } else {
+                        ProjectSectionMemory.remember(picked, project: project)
+                        openProjectTab?(picked.projectTab)
+                    }
                 }).equatable()
                 Divider()
             }
@@ -1653,7 +1656,7 @@ struct RoadmapView: View {
         }
         .onChange(of: Data(project.utf8)) { _, _ in synchronizeDashboardContext() }
         .onChange(of: selectedTab) { _, _ in synchronizeDashboardContext() }
-        // The toolbar's Project menu writes the remembered sub-tab and selects
+        // The toolbar's Plan and Review buttons write the remembered sub-tab and select
         // the Roadmap tab, which is already selected when this pane is on
         // screen, so nothing remounts. Observe the remembered value narrowly
         // and switch the pane to match.
@@ -4613,6 +4616,7 @@ struct RoadmapView: View {
     /// written only on this explicit action, like selectTab.
     private func openRoadmapTab(_ tab: RoadmapTab) {
         roadmapTabByProjectRaw = RoadmapTabPrefs.updating(roadmapTabByProjectRaw, project: project, tab: tab)
+        ProjectSectionMemory.remember(.roadmap(tab), project: project)
         openProjectTab?(.roadmap)
     }
 
@@ -4626,6 +4630,8 @@ struct RoadmapView: View {
         guard tab != selectedTab else { return }
         selectedTab = tab
         roadmapTabByProjectRaw = RoadmapTabPrefs.updating(roadmapTabByProjectRaw, project: project, tab: tab)
+        // The Plan / Review buttons reopen the last pane per section.
+        ProjectSectionMemory.remember(.roadmap(tab), project: project)
         if tab == .news {
             ProjectNewsLastRead.markViewed(project)
             newsUnreadCount = 0

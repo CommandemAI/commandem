@@ -249,22 +249,46 @@ struct KBCommandAction: Identifiable, Equatable {
                         ToolbarShortcuts.defaultDigit(for: tab).map { KeyBinding(key: $0, cmd: true) })
     }
 
-    static let all = palette + navigation + tabs
+    /// The per-project Plan / Monitor / Review buttons. A section's shortcut
+    /// opens that section's remembered entry (the same path its button takes),
+    /// so it cannot ride a `tab<RawValue>` id: Plan and Review both begin on
+    /// the Roadmap tab. Ids are `section<Title>`; the digit comes from the
+    /// toolbar group table like every other.
+    static let sections: [KBCommandAction] = ProjectTabBar.groups.compactMap { group in
+        guard let section = group.section else { return nil }
+        return KBCommandAction("section\(section.title)", "Open \(section.title): this project",
+                               "section:\(ProjectSectionMemory.sectionKey(section))",
+                               ToolbarShortcuts.defaultDigit(forSection: section).map { KeyBinding(key: $0, cmd: true) })
+    }
+
+    static let all = palette + navigation + tabs + sections
 }
 
 /// Toolbar-derived tab navigation: default digit shortcuts, the Tab menu
 /// order, and next/previous order. One place, derived from the toolbar group
 /// table so the three can never disagree.
 enum ToolbarShortcuts {
-    /// Cmd+1...8 follow the toolbar groups in order; a group's shortcut sits
-    /// on its first member. Cmd-9 stays unassigned. Derived from the group
-    /// table (no group titles hardcoded here), so a rename or reorder of the
-    /// toolbar moves the defaults with it. Keys stay `tab<RawValue>`.
+    /// Cmd+1...8 follow the toolbar groups in order (FINAL v4: Chat, Overview,
+    /// Plan, Monitor, Review, Code, Terminal are Cmd+1...7); a plain group's
+    /// shortcut sits on its first member. A SECTION group (Plan, Monitor,
+    /// Review) carries its digit on a `section<Title>` action instead, because
+    /// two of them start on the same tab. Cmd-8 and Cmd-9 stay unassigned.
+    /// Derived from the group table (no group titles hardcoded here), so a
+    /// rename or reorder of the toolbar moves the defaults with it. Tab keys
+    /// stay `tab<RawValue>`.
     static let maxGroupDigit = 8
 
     static func defaultDigit(for tab: ProjectDetailView.Tab) -> String? {
         for (index, group) in ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
-        where group.tabs.first == tab {
+        where group.section == nil && group.tabs.first == tab {
+            return String(index + 1)
+        }
+        return nil
+    }
+
+    static func defaultDigit(forSection section: ProjectNavStrip.Section) -> String? {
+        for (index, group) in ProjectTabBar.groups.prefix(maxGroupDigit).enumerated()
+        where group.section == section {
             return String(index + 1)
         }
         return nil
@@ -279,15 +303,21 @@ enum ToolbarShortcuts {
     /// Every destination in toolbar order; any tab missing from the group
     /// table is appended so it stays reachable.
     static var menuOrder: [ProjectDetailView.Tab] {
-        let grouped = ProjectTabBar.groups.flatMap(\.tabs)
+        let grouped = uniquing(ProjectTabBar.groups.flatMap(\.tabs))
         let rest = ProjectDetailView.Tab.allCases.filter { !grouped.contains($0) }
         return grouped + rest
     }
 
+    /// First appearance wins: Roadmap sits in both Plan and Review.
+    private static func uniquing(_ tabs: [ProjectDetailView.Tab]) -> [ProjectDetailView.Tab] {
+        var seen = Set<ProjectDetailView.Tab>()
+        return tabs.filter { seen.insert($0).inserted }
+    }
+
     /// Next/previous order: the VISIBLE toolbar (saved order, hidden skipped).
     static func cycleOrder(hiddenRaw: String, orderRaw: String) -> [ProjectDetailView.Tab] {
-        TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
-            .flatMap(\.tabs)
+        uniquing(TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
+            .flatMap(\.tabs))
     }
 }
 
