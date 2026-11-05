@@ -62,6 +62,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/secrets"
 )
 
 // antigravityApprovalSockEnv is the env var naming this turn's gate socket,
@@ -145,20 +146,75 @@ func (g *antigravityApprovalGate) close() {
 	_ = os.RemoveAll(g.dir)
 }
 
+// antigravityResolvePath returns p with symlinks resolved. A path that does
+// not exist yet (a file about to be created) resolves its nearest existing
+// parent and re-appends the missing tail, so a new file under a symlinked
+// directory compares the same as an existing one. On any failure the cleaned
+// input is returned (comparison then fails closed unless the strings match).
+func antigravityResolvePath(p string) string {
+	p = filepath.Clean(p)
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	tail := ""
+	cur := p
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		tail = filepath.Join(filepath.Base(cur), tail)
+		cur = parent
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(r, tail)
+		}
+	}
+}
+
 // antigravityWorkspaceMatches reports whether a hook request's workspace
 // path is consistent with this gate's own project dir (defense against a
 // stray/forged request claiming a different project -- cheap given sockets
-// are per-turn and env-scoped already, but free to check).
+// are per-turn and env-scoped already, but free to check). Both sides are
+// compared symlink-resolved: agy reports the real path (/private/tmp/x) while
+// a project may be registered through a symlink (/tmp/x); the unresolved
+// comparison denied every call for such a project. Containment is unchanged:
+// a symlink that points outside the workspace resolves outside it and fails.
 func antigravityWorkspaceMatches(cwd, workingDir string) bool {
 	if workingDir == "" || cwd == "" {
 		return true // nothing concrete to compare; don't manufacture a mismatch
 	}
-	a, b := filepath.Clean(cwd), filepath.Clean(workingDir)
+	a, b := antigravityResolvePath(cwd), antigravityResolvePath(workingDir)
 	if a == b {
 		return true
 	}
 	sep := string(filepath.Separator)
 	return strings.HasPrefix(a+sep, b+sep) || strings.HasPrefix(b+sep, a+sep)
+}
+
+// antigravityDenyNoticeMax bounds the reason text a denial notice carries.
+const antigravityDenyNoticeMax = 240
+
+// deny answers the hook with a deny AND tells the chat why. The vendor shows
+// a denial only inside the model's reply (live test finding 8), so without
+// this notice the user cannot see that a call was blocked or by what rule.
+// The reason is redacted and length-bounded; the tool is named by its mapped
+// name only, never its arguments.
+func (g *antigravityApprovalGate) deny(conn net.Conn, tool, reason string) {
+	g.notifyDenied(tool, reason)
+	writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+}
+
+func (g *antigravityApprovalGate) notifyDenied(tool, reason string) {
+	r, _ := secrets.Redact(strings.TrimSpace(strings.ReplaceAll(reason, "\n", " ")))
+	if rs := []rune(r); len(rs) > antigravityDenyNoticeMax {
+		r = string(rs[:antigravityDenyNoticeMax]) + "..."
+	}
+	t, _ := secrets.Redact(tool)
+	if rs := []rune(t); len(rs) > 80 {
+		t = string(rs[:80]) + "..."
+	}
+	g.emit(ChatEvent{Event: "notice", Ts: nowRFC(),
+		Text: "Antigravity tool call denied (" + t + "): " + r})
 }
 
 // handle services one hook connection: read the forwarded PreToolUse
@@ -179,12 +235,19 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	var p hookPayload
 	if json.Unmarshal(line, &p) != nil || p.ToolName == "" {
-		writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: unreadable antigravity permission request"})
+		g.deny(conn, "unknown", "commandem: unreadable antigravity permission request")
 		return
 	}
 	if !antigravityWorkspaceMatches(p.Cwd, g.workingDir) {
-		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "commandem: workspace mismatch; refusing to approve a tool call for a different project"})
+		g.deny(conn, p.ToolName, "commandem: workspace mismatch; refusing to approve a tool call for a different project")
+		return
+	}
+
+	// Allowlisted read-only tools (MapAntigravityToolCall -> "Read") pass
+	// without a card or an audit row. This is the ONLY tool class that does;
+	// everything else falls through to the floor, deny rules, grants and mode.
+	if p.ToolName == "Read" {
+		writeDecision(conn, permDecision{Decision: "allow"})
 		return
 	}
 
@@ -209,7 +272,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		reason := "commandem: hard-guardrail command; Antigravity approvals have no override arm"
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason})
-		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+		g.deny(conn, p.ToolName, reason)
 		return
 	}
 
@@ -217,17 +280,22 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// before deriving actions so descriptive or blank targets cannot reuse
 	// or create a shared file grant.
 	uncertainEdit := g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !antigravityHasConcreteEditTarget(p)
+	// An unrecognised or state-changing tool (antigravity:<name>) never
+	// reuses or creates a shared grant either: there is no stable resource to
+	// scope one to, so each call is its own decision.
+	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
+	oneCallOnly := uncertainEdit || other
 	var actions []policy.GrantAction
-	if !uncertainEdit {
+	if !oneCallOnly {
 		actions = sharedActions(g.workingDir, p)
 	}
 	if g.workingDir != "" {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: cmd})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
+			g.deny(conn, p.ToolName, "Explicit project/global deny rule")
 			return
 		}
-		if !uncertainEdit {
+		if !oneCallOnly {
 			if allowed, allowErr := policy.GrantsAllow(g.project, g.conversation, actions, grantsRestricted(actions)); allowErr == nil && allowed {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
@@ -255,12 +323,15 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
+	if other {
+		preview = antigravityOtherToolPreview(p)
+	}
 	if uncertainEdit {
 		preview = "Antigravity file target could not be resolved; review this call once. " + preview
 	}
 	diff := diffForTool(p.ToolName, p.ToolInput)
 	allowPattern := ""
-	if !uncertainEdit {
+	if !oneCallOnly {
 		allowPattern = suggestAllowPattern(p.ToolName, cmd)
 		if g.workingDir != "" && len(actions) > 0 {
 			allowPattern = sharedPattern(actions)
@@ -292,19 +363,19 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		case <-ctx.Done():
 			recordApproval(evidence, "resolved", "deny", "session_end", "", "provider")
 			g.emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: id})
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: chat ended before you decided"})
+			g.deny(conn, p.ToolName, "commandem: chat ended before you decided")
 			return
 		case <-timer.C:
 			recordApproval(evidence, "expired", "timeout", "timeout", "", "provider")
 			g.emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: id})
 			g.emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
 				Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName)})
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: approval timed out"})
+			g.deny(conn, p.ToolName, "commandem: approval timed out")
 			return
 		case d, ok := <-g.decisions:
 			if !ok {
 				recordApproval(evidence, "resolved", "deny", "provider", "", "provider")
-				writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: approval channel closed"})
+				g.deny(conn, p.ToolName, "commandem: approval channel closed")
 				return
 			}
 			if d.ConfirmID != id {
@@ -322,10 +393,10 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 				if reason == "" {
 					reason = "commandem: denied"
 				}
-				writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+				g.deny(conn, p.ToolName, reason)
 				return
 			}
-			if !uncertainEdit && d.Scope != "" && len(actions) > 0 {
+			if !oneCallOnly && d.Scope != "" && len(actions) > 0 {
 				scoped := generalizeCommandActions(actions, d.Pattern)
 				if !(grantsRestricted(scoped) && d.Scope != "session") {
 					if err := policy.AddGrant(g.project, g.conversation, "antigravity", d.Scope, scoped); err == nil {

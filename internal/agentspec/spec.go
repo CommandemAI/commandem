@@ -101,8 +101,8 @@ var builtins = []Spec{
 			EffortLevels: []string{"low", "medium", "high"},
 		},
 		SessionNotices: SessionNotices{
-			NativePermissions: "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode is an instruction, not a read-only boundary.",
-			HookDelegated:     "Antigravity approvals are live: Commandem installed a PreToolUse hook into .agents/hooks.json and runs this turn with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls show an approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted here (no override is wired for Antigravity). Plan mode stays a planning instruction, not a read-only boundary.",
+			NativePermissions: "Antigravity uses its native permissions with the terminal sandbox enabled. Headless tools needing approval are denied; choose Full access explicitly for coding turns that require them. Live approval cards and shared project grants are unavailable. Plan mode currently has no effect here (Commandem disables slash-command expansion, which Antigravity needs for Plan); the sandbox and headless auto-deny, not Plan, are what block writes.",
+			HookDelegated:     "Antigravity approvals are live: Commandem installed a PreToolUse hook into .agents/hooks.json and runs this turn with native permissions fully delegated to Commandem (--dangerously-skip-permissions). Shell and file-writing tool calls, and any tool not known to be read-only, show an approval card here, with the same shared project grants other agents use. The hard guardrail floor is never lifted here (no override is wired for Antigravity). Plan mode stays a planning instruction, not a read-only boundary.",
 			NativeFullAccess:  "Antigravity Full access is active: its native --dangerously-skip-permissions mode auto-approves every tool and disables the terminal sandbox. Live approval cards and shared project grants are unavailable.",
 		},
 	},
