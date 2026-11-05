@@ -484,7 +484,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			turnBinding.FallbackAccount, turnBinding.fallbackHome = "", ""
 		}
 		makeTurn := func(active roleRow) autopilot.TurnFunc {
-			return roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
+			return withHarnessVerifier(roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList), active.Agent, verifyCmd)
 		}
 		logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: orchestrate: %s\n", message) }
 		var turn autopilot.TurnFunc
@@ -1394,7 +1394,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			makeTurn := func(active roleRow) autopilot.TurnFunc {
 				if o.frozenRoute == nil || o.frozenRoute.Mode != "frozen" {
-					return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+					return withHarnessVerifier(roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow), active.Agent, o.verifyCmd)
 				}
 				return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 					// Every turn rechecks all captured Profile/catalog bindings. Use
@@ -1412,7 +1412,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					}
 					for _, current := range candidates {
 						if current.Agent == active.Agent && current.Model == active.Model && current.Account == active.Account && current.Effort == active.Effort {
-							return roleWorkerTurn(current, p.Name, w.Dir, current.Effort, memLimit, o.allowWeb, o.allow)(ctx, task, resumeID)
+							return withHarnessVerifier(roleWorkerTurn(current, p.Name, w.Dir, current.Effort, memLimit, o.allowWeb, o.allow), current.Agent, o.verifyCmd)(ctx, task, resumeID)
 						}
 					}
 					return "", "", 0, fmt.Errorf("frozen route active binding is not authorized; create a new owner-reviewed draft")
