@@ -229,16 +229,18 @@ struct UsageReadyContent: View, Equatable {
         let _ = RenderWatch.tick("UsageReadyContent")
         let archive = report.allAgents
         VStack(alignment: .leading, spacing: Space.md) {
+            UsageTileRow(tiles: UsageTiles.make(report))
             if let archive, archive.total?.tokens == 0, (archive.daily ?? []).isEmpty {
-                HomeEmptyLine(title: "No usage in this period",
+                HomeEmptyLine(title: "No recorded archive usage in this period",
                               detail: emptyDetail, systemImage: "tray", tone: .neutral)
             } else {
-                UsageTileRow(tiles: UsageTiles.make(report))
                 UsageChartCard(days: UsageChart.days(archive?.daily ?? [], period: period, tz: archive?.dailyTZ ?? ""),
                                period: period, tz: archive?.dailyTZ ?? "",
                                unavailableReason: UsageChart.numericIssue(archive?.daily)).equatable()
-                UsageTableCard(report: report, scoped: project != nil).equatable()
             }
+            // Run receipts are independent of agent archives (for example a
+            // local worker can have a receipt without a supported archive).
+            UsageTableCard(report: report, scoped: project != nil).equatable()
             UsageNoticeList(lines: notices)
         }
     }
