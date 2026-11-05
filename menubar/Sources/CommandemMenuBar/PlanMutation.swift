@@ -169,12 +169,15 @@ final class PlanMutator {
     private(set) var state: PlanState { didSet { if state != oldValue { onStateChange?(state) } } }
     private let run: Runner
     private let resolveIndex: Resolver
+    private let admitDone: @MainActor (String, String) async -> Bool
     private var tails: [String: Task<Void, Never>] = [:]
 
-    init(state: PlanState, run: @escaping Runner, resolveIndex: @escaping Resolver) {
+    init(state: PlanState, run: @escaping Runner, resolveIndex: @escaping Resolver,
+         admitDone: @escaping @MainActor (String, String) async -> Bool = { _, _ in true }) {
         self.state = state
         self.run = run
         self.resolveIndex = resolveIndex
+        self.admitDone = admitDone
     }
 
     func replaceState(_ s: PlanState) { state = s }
@@ -197,6 +200,10 @@ final class PlanMutator {
                 stderr: "Mission \"\(mission.title)\" has no durable id (m-xxxxxxxx) yet; "
                     + "refusing to write by position. Rewrite the manifest with a current commandem to assign ids")
         }
+        if mutation == .status("done"), !(await admitDone(project, id)) {
+            return PlanMutationError(project: project, field: mutation.field, command: [],
+                                     stderr: "Cancelled; Mission status was not changed")
+        }
         let key = mission.id
         let prior = state
         state = mutation.apply(to: state, missionKey: key)
@@ -217,7 +224,7 @@ final class PlanMutator {
                 }
                 index = now
             }
-            let argv = mutation.argv(project: project, index: index, missionID: id)
+            let argv = MissionDoneEvidence.guarded(mutation.argv(project: project, index: index, missionID: id), missionID: id)
             let r = await run(argv)
             if !r.ok {
                 outcome = PlanMutationError(project: project, field: mutation.field,

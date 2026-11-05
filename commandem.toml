@@ -26306,4 +26306,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "All implementation and fixture checks are complete privately. The last matching Swift cohort passes 88 methods, including cross-pane singleflight, cancellation during pending, strict cache/daily number states and complete once-only unread disclosure. Focused Go regression cohort passes 8 methods, including archive known answers, attribution and daily cuts. make snapshots uses the requested native engine and two jobs; final capture has 32 Overview PNGs at 620/1200 in dark/light plus 5 existing auxiliary PNGs. Actual images opened include stale-job dark/light, busy wide, pending, malformed daily and measured-empty. Evidence: chatfix-codex-report.md and /tmp/commandem-overview-chatfix-20261105/. No full qualification or delivery action is claimed."
     at = "2026-11-05T20:56:28Z"
+
+[[mission]]
+  id = "m-87d8dce2"
+  title = "Disclose missing verification before app Mission completion"
+  status = "done"
+  note = "Private app implementation: Roadmap, Plan/kanban including scenario apply/undo, and Debrief read newest exact-Mission evidence off main before done. Debrief outcome-gate classification alone permits no prompt; absent/failed/unverified/unknown evidence discloses once with override/cancel. Strict local run/archive/receipt index avoids queue reconciliation and fleet calls; positional writes pin the checked durable ID. RED: six methods, five assertions failed; development GREEN: 60 focused methods passed before final identity guards. Normal commit gate qualifies final source. Native alert text/buttons verified by script; owner gestures, Release, full suites and installed app unverified. Handbook source changed; source stamp needs review/restamp after integration, not restamped. No chat verification."
+  issue = 0
 # <<< commandem roadmap <<<

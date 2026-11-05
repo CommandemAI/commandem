@@ -1654,7 +1654,10 @@ struct RoadmapBoardView: View {
         let mutator = planMutator ?? PlanMutator(
             state: PlanState(missions: cards, committed: committedRefs),
             run: PlanMutator.liveRunner(commandemPath: model.commandemPath),
-            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath))
+            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath),
+            admitDone: { project, id in
+                await MissionDoneEvidence.allow(commandemPath: model.commandemPath, project: project, missionID: id)
+            })
         planMutator = mutator
         mutator.onStateChange = nil
         mutator.replaceState(PlanState(missions: cards, committed: committedRefs))
@@ -1703,7 +1706,10 @@ struct RoadmapBoardView: View {
         let mutator = PlanMutator(
             state: PlanState(missions: canonicalCards, committed: committedRefs),
             run: PlanMutator.liveRunner(commandemPath: model.commandemPath),
-            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath))
+            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath),
+            admitDone: { project, id in
+                await MissionDoneEvidence.allow(commandemPath: model.commandemPath, project: project, missionID: id)
+            })
         var applied: [PlanScenarioChange] = []
         var failures: [PlanMutationError] = []
         for review in ready {
@@ -1743,7 +1749,10 @@ struct RoadmapBoardView: View {
         let mutator = PlanMutator(
             state: PlanState(missions: canonicalCards, committed: committedRefs),
             run: PlanMutator.liveRunner(commandemPath: model.commandemPath),
-            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath))
+            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath),
+            admitDone: { project, id in
+                await MissionDoneEvidence.allow(commandemPath: model.commandemPath, project: project, missionID: id)
+            })
         var restored = Set<String>()
         var failures = 0
         for review in ready {

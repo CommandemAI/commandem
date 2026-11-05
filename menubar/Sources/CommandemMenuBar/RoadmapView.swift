@@ -1001,14 +1001,21 @@ struct RoadmapGlanceView: View {
 
     /// Cycle a mission now -> next -> later -> done -> now. The editor offers a
     /// picker; a glance wants one tap, and this order is how work moves.
+    @State private var checkingDone = false
+
     private func cycleStatus(_ idx: Int) async {
-        guard idx < missions.count else { return }
+        guard idx < missions.count, !checkingDone else { return }
+        checkingDone = true
+        defer { checkingDone = false }
         let order = ["now", "next", "later", "done"]
         let cur = missions[idx].status ?? "later"
         let nextStatus = order[((order.firstIndex(of: cur) ?? 2) + 1) % order.count]
+        let missionID = missions[idx].stableID
+        if nextStatus == "done", !(await MissionDoneEvidence.allow(commandemPath: model.commandemPath,
+            project: project, missionID: missionID)) { return }
         _ = await CommandemExec.capture(
             commandemPath: model.commandemPath,
-            ["roadmap", project, "--set", "\(idx + 1)", "--status", nextStatus])
+            MissionDoneEvidence.guarded(["roadmap", project, "--set", "\(idx + 1)", "--status", nextStatus], missionID: missionID))
         await refresh()
     }
 
@@ -4712,9 +4719,13 @@ struct RoadmapView: View {
     }
 
     private func setStatus(_ idx: Int, _ s: String) async {
-        guard idx < missions.count else { return }
+        guard idx < missions.count, !busy else { return }
         busy = true
-        let result = await run(["roadmap", project, "--set", "\(idx + 1)", "--status", s])
+        defer { busy = false }
+        let missionID = missions[idx].stableID
+        if s == "done", !(await MissionDoneEvidence.allow(commandemPath: model.commandemPath,
+            project: project, missionID: missionID)) { return }
+        let result = await run(MissionDoneEvidence.guarded(["roadmap", project, "--set", "\(idx + 1)", "--status", s], missionID: missionID))
         busy = false
         if !result.ok { model.flash(result.combined); return }
         await reload()
