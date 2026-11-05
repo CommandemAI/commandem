@@ -478,6 +478,11 @@ enum OverviewTokensParse {
 
     private static func name(_ p: String) -> String { p.prefix(1).uppercased() + p.dropFirst() }
 
+    /// Structured pending state, never inferred from a human-facing reason.
+    static func pendingFiles(_ data: Data) -> Int {
+        (try? JSONDecoder().decode(Envelope.self, from: data))?.allAgents?.cache?.filesPending ?? 0
+    }
+
     /// Reads the cached all-agents answer. A binary without the flag, or a body
     /// without `all_agents`, is unavailable: the legacy `total.usage` is never
     /// substituted. A cache-only read with nothing parsed yet is pending, not zero.
