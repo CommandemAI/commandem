@@ -38,3 +38,34 @@ func TestAntigravitySimpleShellHealthyControl(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityLeadingRedirectStillGetsFloor(t *testing.T) {
+	for _, cmd := range []string{"2>/dev/null ssh host true", `sh -c '2>/dev/null ssh host true'`, "</dev/null /usr/bin/ssh host true", "cd repo && ssh host true"} {
+		t.Run(cmd, func(t *testing.T) {
+			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
+			if got.reply.Decision != "deny" || len(got.confirms) != 0 {
+				t.Errorf("floor: %s cards=%d", got.reply.Decision, len(got.confirms))
+			}
+		})
+	}
+}
+func TestAntigravityRedirectDestinationStaysProtected(t *testing.T) {
+	for _, cmd := range []string{`printf '%s' '{}' >| .agents/hooks.json`, `printf '%s' '{}' &> .agents/hooks.json`, `printf '%s' '{}' >> .agents/hooks.json`, `sh -c 'true' >| .agents/hooks.json`, `cd .agents && printf '{}' > hooks.json`} {
+		t.Run(cmd, func(t *testing.T) {
+			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
+			if got.reply.Decision != "deny" || len(got.confirms) != 1 {
+				t.Errorf("protected redirection: %s cards=%d", got.reply.Decision, len(got.confirms))
+			}
+		})
+	}
+}
+func TestAntigravityOrdinaryReadShapesDoNotPrompt(t *testing.T) {
+	for _, cmd := range []string{"cd repo && git status", "command -v git", "git -C . status"} {
+		t.Run(cmd, func(t *testing.T) {
+			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
+			if got.reply.Decision != "allow" || len(got.confirms) != 0 {
+				t.Errorf("ordinary read: %s cards=%d", got.reply.Decision, len(got.confirms))
+			}
+		})
+	}
+}
