@@ -169,6 +169,9 @@ struct AutomationsView: View {
     let model: CommandemModel
     var fixture: AutomationsDoc.Index? = nil
     @Environment(\.dismiss) private var dismiss
+    /// Non-nil when mounted as a main-window super-pane (WorkPane); the chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @State private var index: AutomationsDoc.Index?
     @State private var selectedID: String?
     @State private var loading = true
@@ -192,15 +195,13 @@ struct AutomationsView: View {
             } else if let errorText, index == nil {
                 ContentUnavailableCompat(title: "Automations unavailable", systemImage: "bolt.slash", description: errorText)
             } else if let index {
-                HStack(spacing: 0) {
-                    automationList(index)
-                    Divider()
-                    if let selected { inspector(selected, index: index) }
-                    else { ContentUnavailableCompat(title: "Select an automation", systemImage: "bolt.badge.clock", description: "Inspect its trigger, authority, quota posture, dependencies, and exact-revision history.") }
-                }
+                paneBody(index)
             }
         }
-        .frame(minWidth: 900, idealWidth: 1040, minHeight: 580, idealHeight: 700)
+        .frame(minWidth: inPane ? nil : 900, idealWidth: inPane ? nil : 1040,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 580, idealHeight: inPane ? nil : 700,
+               maxHeight: inPane ? .infinity : nil)
         .task { if let fixture { index = fixture; selectedID = fixture.automations.first?.id; loading = false } else { await load() } }
         .confirmationDialog("Run \(pendingApply?.name ?? "automation") now?", isPresented: Binding(get: { pendingApply != nil }, set: { if !$0 { pendingApply = nil } }), titleVisibility: .visible) {
             if let pendingApply {
@@ -225,10 +226,30 @@ struct AutomationsView: View {
         }
     }
 
+    /// List (250) + inspector. NOT wrapped in a horizontal scroller: the inspector
+    /// already scrolls vertically, and nesting a horizontal ScrollView around it is
+    /// an unmeasured nested scroll. Only the one-row toolbar scrolls sideways (see
+    /// `header`); the body shrinks. Pane-width clipping is probed by the
+    /// `44g-automations-pane-min` / `-narrow` snapshots.
+    @ViewBuilder private func paneBody(_ index: AutomationsDoc.Index) -> some View {
+        automationsRow(index)
+    }
+
+    private func automationsRow(_ index: AutomationsDoc.Index) -> some View {
+        HStack(spacing: 0) {
+            automationList(index)
+            Divider()
+            if let selected { inspector(selected, index: index) }
+            else { ContentUnavailableCompat(title: "Select an automation", systemImage: "bolt.badge.clock", description: "Inspect its trigger, authority, quota posture, dependencies, and exact-revision history.") }
+        }
+    }
+
     private var header: some View {
         HStack {
-            Label(ProductWorkspace.automations.title, systemImage: ProductWorkspace.automations.systemImage).font(.title2).bold()
-            Text(ProductWorkspace.automations.explanation).font(.caption).foregroundStyle(.secondary)
+            if !inPane {
+                Label(ProductWorkspace.automations.title, systemImage: ProductWorkspace.automations.systemImage).font(.title2).bold()
+            }
+            Text(ProductWorkspace.automations.explanation).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if let index { Text(shortRevision(index.revision)).font(.caption.monospaced()).foregroundStyle(.secondary) }
             if let index {
@@ -237,8 +258,10 @@ struct AutomationsView: View {
                 }
             }
             Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.help("Refresh Automations")
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-        }.padding()
+            if !inPane { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
+        }
+        .padding()
+        .paneHorizontallyScrollable(minWidth: 520, enabled: inPane, showsIndicators: false)
     }
 
     private func automationList(_ index: AutomationsDoc.Index) -> some View {

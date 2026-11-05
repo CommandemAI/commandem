@@ -9,6 +9,9 @@ struct ReviewsDialog: View {
     let model: CommandemModel
     var initialReviewID: String? = nil
     @Environment(\.dismiss) private var dismiss
+    /// Non-nil when mounted as a main-window super-pane (WorkPane); the chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     // Injected fixture PRs for the snapshot harness (skips the async load).
     var previewPRs: [CommandemReviews.PR]? = nil
 
@@ -16,25 +19,46 @@ struct ReviewsDialog: View {
     @State private var loading = true
     @State private var expanded: String?          // PR.id currently open
     @State private var working = false
+    /// A load that FAILED says so; it is never shown as "no PRs".
+    @State private var loadError: String?
+    @State private var loadCounter = LoadCounter()
+    /// A PR the caller asked to land on; applied as soon as the list has it, then
+    /// cleared so the 20s poll cannot re-expand a row the user collapsed.
+    @State private var wantedFocus: String?
 
     var body: some View {
+        let _ = RenderWatch.tick("ReviewsDialog")
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
-                Image(systemName: "checkmark.seal")
-                Text("Peer review").font(.title2).bold()
+                if !inPane {
+                    Image(systemName: "checkmark.seal")
+                    Text("Peer review").font(.title2).bold()
+                }
                 Spacer()
                 Button {
                     Task { await refresh() }
                 } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh")
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                if !inPane {
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
 
             if loading {
                 Spacer()
                 ProgressView("Loading PRs…").frame(maxWidth: .infinity)
                 Spacer()
+            } else if prs.isEmpty, let loadError {
+                VStack(spacing: Space.sm) {
+                    ContentUnavailableCompat(
+                        title: "Couldn't load PRs",
+                        systemImage: "exclamationmark.triangle",
+                        description: loadError)
+                    Button("Try again") { Task { await refresh() } }
+                        .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if prs.isEmpty {
                 ContentUnavailableCompat(
                     title: "No PRs awaiting you",
@@ -42,6 +66,10 @@ struct ReviewsDialog: View {
                     description: "PRs review-requested from or assigned to you across all repos show up here.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                if let loadError {
+                    Text("Couldn't refresh (showing the last list): \(loadError)")
+                        .font(.caption).foregroundStyle(.red).lineLimit(3)
+                }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Space.sm) {
                         ForEach(prs) { pr in
@@ -57,11 +85,31 @@ struct ReviewsDialog: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 780, idealWidth: 780, minHeight: 600, idealHeight: 600)
+        .frame(minWidth: inPane ? nil : 780, idealWidth: inPane ? nil : 780,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 600, idealHeight: inPane ? nil : 600,
+               maxHeight: inPane ? .infinity : nil)
+        // Helper v2's unsaved-work guard: x, Esc and picking a project ask first while a
+        // comment is typed or a paid AI review is running. (Both also survive the
+        // close in ReviewsSession; the prompt is for an app quit, which they do not.)
+        .onAppear {
+            guard let paneHost else { return }
+            paneHost.hasUnsavedWork = { MainActor.assumeIsolated { ReviewsSession.shared.hasUnsavedWork } }
+            paneHost.unsavedWorkSummary = "A drafted comment or a running AI review is kept while the app stays open, and is lost if it quits."
+        }
+        .onDisappear { paneHost?.reset() }
+        // A new focus request on an already-open pane expands that row in place.
+        // (It used to re-key the whole pane, which remounted it and restarted
+        // the `gh` fan-out.)
+        .onChange(of: initialReviewID) { _, new in
+            wantedFocus = new
+            applyFocus()
+        }
         .task {
+            wantedFocus = initialReviewID
             if let previewPRs {
                 prs = previewPRs
-                expanded = Self.initialExpansion(initialReviewID, in: previewPRs)
+                applyFocus()
                 loading = false
                 return
             }
@@ -75,16 +123,30 @@ struct ReviewsDialog: View {
     }
 
     private func refresh() async {
-        let list = await CommandemReviews.list(commandemPath: model.commandemPath)
-        // Change-detected (the render-storm lesson): this runs on a 20s
-        // poll, and an unconditional assign re-rendered every PRRow --
-        // collapsing any in-progress diff scroll position churn -- even
-        // when nothing changed upstream.
-        if list != prs { prs = list }
-        if expanded == nil {
-            expanded = Self.initialExpansion(initialReviewID, in: list)
+        let generation = loadCounter.next()
+        let outcome = await CommandemReviews.listOutcome(commandemPath: model.commandemPath)
+        // Only the newest load may publish; a cancelled one (pane closed) never does.
+        guard loadCounter.isCurrent(generation), !Task.isCancelled else { return }
+        switch outcome {
+        case .loaded(let list):
+            // Change-detected (the render-storm lesson): this runs on a 20s
+            // poll, and an unconditional assign re-rendered every PRRow even
+            // when nothing changed upstream.
+            if list != prs { prs = list }
+            if loadError != nil { loadError = nil }
+            ReviewsSession.shared.prune(keeping: list.map(\.id))
+            applyFocus()
+        case .failed(let message):
+            // Keep the last good list; state plainly that this load failed.
+            if loadError != message { loadError = message }
         }
         if loading { loading = false }
+    }
+
+    private func applyFocus() {
+        guard let wanted = wantedFocus, let id = Self.initialExpansion(wanted, in: prs) else { return }
+        expanded = id
+        wantedFocus = nil
     }
 
     static func initialExpansion(_ preferred: String?, in prs: [CommandemReviews.PR]) -> String? {
@@ -104,11 +166,23 @@ private struct PRRow: View {
     let onToggle: () -> Void
     let onActed: () -> Void
 
+    init(pr: CommandemReviews.PR, model: CommandemModel, isExpanded: Bool, preview: Bool,
+         working: Binding<Bool>, onToggle: @escaping () -> Void, onActed: @escaping () -> Void) {
+        self.pr = pr; self.model = model; self.isExpanded = isExpanded; self.preview = preview
+        self._working = working; self.onToggle = onToggle; self.onActed = onActed
+        self._comment = State(initialValue: ReviewsSession.shared.comment(for: pr.id))
+    }
+
     @State private var diff: String = ""
     @State private var diffLoading = false
-    @State private var aiFindings: [String] = []
-    @State private var aiLoading = false
-    @State private var comment = ""
+    // Typed comment and the paid AI result live in ReviewsSession so closing
+    // the pane (the sidebar does) does not lose them. The comment is a local
+    // draft seeded from, and written through to, the session.
+    @State private var comment: String
+    private var session: ReviewsSession { ReviewsSession.shared }
+    private var aiResult: ReviewsSession.AIResult? { session.results[pr.id] }
+    private var aiFindings: [String] { aiResult?.findings ?? [] }
+    private var aiLoading: Bool { session.loadingIDs.contains(pr.id) }
     @State private var actionMsg: String?
 
     var body: some View {
@@ -142,6 +216,7 @@ private struct PRRow: View {
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.md))
         .task(id: isExpanded) { if isExpanded && !preview { await loadDiff() } }
+        .onChange(of: comment) { _, text in session.setComment(text, for: pr.id) }
     }
 
     private var actionBar: some View {
@@ -171,17 +246,19 @@ private struct PRRow: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack {
                 Button {
-                    Task {
-                        aiLoading = true
-                        aiFindings = await CommandemReviews.aiReview(
-                            commandemPath: model.commandemPath, project: pr.project, number: pr.number)
-                        aiLoading = false
+                    let path = model.commandemPath, project = pr.project, number = pr.number
+                    session.startAIReview(id: pr.id) {
+                        await CommandemReviews.aiReview(commandemPath: path, project: project, number: number)
                     }
-                } label: { Label("AI review", systemImage: "sparkles") }
+                } label: { Label(aiResult == nil ? "AI review" : "Run AI review again", systemImage: "sparkles") }
                     .buttonStyle(.borderedProminent).controlSize(.small)
                     .disabled(aiLoading)
                 if aiLoading { ProgressView().controlSize(.small) }
                 Spacer()
+            }
+            if let aiResult {
+                Text("Ran \(aiResult.at.formatted(date: .omitted, time: .shortened)); kept until you run it again.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
             if !aiFindings.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {

@@ -13,6 +13,10 @@ import SwiftUI
 struct AgentsView: View {
     let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
+    /// Non-nil when mounted as a main-window super-pane (WorkPane.agents): the
+    /// chrome owns the title and the close button.
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @State private var runs: [CommandemAgentRuns.Run] = []
     @State private var loading = true
     @State private var working = false   // a bulk action (approve --all / kill) is in flight
@@ -35,10 +39,13 @@ struct AgentsView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("AgentsView")
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
-                Image(systemName: "brain").font(.title2)
-                Text("Agent runs").font(.title2).bold()
+                if !inPane {
+                    Image(systemName: "brain").font(.title2)
+                    Text("Agent runs").font(.title2).bold()
+                }
                 Spacer()
                 if loading || working {
                     ProgressView().controlSize(.small)
@@ -49,8 +56,10 @@ struct AgentsView: View {
                 .buttonStyle(.borderless).help("Refresh")
                 .accessibilityLabel("Refresh agent runs")
                 .keyboardShortcut("r", modifiers: .command)
-                Button("Close") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                if !inPane {
+                    Button("Close") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
 
             // Summary row: counts per phase so the user has a one-line read.
@@ -113,7 +122,10 @@ struct AgentsView: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 760, idealWidth: 760, minHeight: 560, idealHeight: 560)
+        .frame(minWidth: inPane ? nil : 760, idealWidth: inPane ? nil : 760,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 560, idealHeight: inPane ? nil : 560,
+               maxHeight: inPane ? .infinity : nil)
         .task {
             await refresh()
             // Poll every 10s while the sheet is open. refresh() shells

@@ -505,17 +505,13 @@ struct CommandemWindowView: View {
     // of synthesizing clicks through two nested sheets.
     @State private var profileManagerAutoOpenBuilder = false
     @State private var showLoadoutManager = false
-    @State private var showAgents = false
     @State private var showBrief = false
-    @State private var showRunner = false
     @State private var showDiscover = false
     @State private var showChangelog = false
     @State private var showQuickOpen = false
     @State private var showBranchReview = false
     @State private var showGitRollup = false
     @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
-    @State private var showExperiments = false
-    @State private var showAutomations = false
     @State private var replayRunID: String?
     @State private var replayCompareRunID: String?
     @State private var contextOwner: String?
@@ -538,7 +534,6 @@ struct CommandemWindowView: View {
     private var needsYouBadgeCount: Int {
         NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.reviewTotal)
     }
-    @State private var showReviews = false
     @State private var initialReviewID: String?
     @State private var showRoadmapBoard = false
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
@@ -1112,12 +1107,11 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Notifications (everything that needs you)") { openNeedsYou(.notifications) },
             PaletteCommand(title: "Week (weekly review)") { openWeek() },
             PaletteCommand(title: "Peer review workspace") {
-                initialReviewID = nil
-                showReviews = true
+                openReviews(focus: nil)
             },
             PaletteCommand(title: "Plan") { showRoadmapBoard = true },
-            PaletteCommand(title: "Agent runs") { showAgents = true },
-            PaletteCommand(title: "Runner control") { showRunner = true },
+            PaletteCommand(title: "Agent runs") { openWorkPane(.agents) },
+            PaletteCommand(title: "Runner control") { openWorkPane(.runner) },
             PaletteCommand(title: ProductWorkspace.commandCenter.title) { openHome() },
             // Review C3: "Broadcast" IS the home inlet -- one canonical
             // broadcast surface, so every entry point focuses it.
@@ -1133,8 +1127,8 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
             PaletteCommand(title: ProductWorkspace.monitor.title) { openMonitor(nil) },
-            PaletteCommand(title: ProductWorkspace.automations.title) { showAutomations = true },
-            PaletteCommand(title: ProductWorkspace.experiments.title) { showExperiments = true },
+            PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) },
+            PaletteCommand(title: ProductWorkspace.experiments.title) { openWorkPane(.experiments) },
             PaletteCommand(title: ProductWorkspace.fleet.title + " (nodes, swarms)") {
                 FleetWindow.show(model: model)
             },
@@ -2410,9 +2404,7 @@ struct CommandemWindowView: View {
                 model.navigateFromNotification(to: proj, currentSelection: selection)
             },
             onOpenReview: { project, number in
-                initialReviewID = "\(project)#\(number)"
-                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
-                showReviews = true
+                openReviews(focus: "\(project)#\(number)")
             },
             onClose: {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
@@ -2646,6 +2638,13 @@ struct CommandemWindowView: View {
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = pane }
     }
 
+    /// Peer review focused on one PR ("project#number") or the plain list (nil):
+    /// the one entry that sets initialReviewID (Needs You rows, `reviewsFocus:`).
+    private func openReviews(focus: String?) {
+        initialReviewID = focus
+        openWorkPane(.reviews)
+    }
+
     private func closeWorkPane() {
         guard workPane != nil else { return }
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { workPane = nil }
@@ -2670,6 +2669,11 @@ struct CommandemWindowView: View {
         case .monitor: return "monitor|\(monitorInitialScope?.rawValue ?? "")"
         case .usage: return "usage|\(preferredUsageProvider)"
         case .activity: return pane.rawValue
+        // Reviews' content depends on window state (the PR to focus), so a new
+        // focus must rebuild the pane's content; the dialog then expands the row
+        // in place (it is not re-keyed or remounted).
+        case .reviews: return "\(pane.rawValue)|\(initialReviewID ?? "")"
+        default: return pane.rawValue
         }
     }
 
@@ -2684,7 +2688,6 @@ struct CommandemWindowView: View {
                 // MERGE POINT: a lane that converts one of these to a pane
                 // deletes its arm and its WorkPaneSheet case.
                 switch sheet {
-                case .agents: showAgents = true
                 case .replay(let id):
                     replayRunID = id
                     replayCompareRunID = nil
@@ -2708,6 +2711,15 @@ struct CommandemWindowView: View {
             return AnyView(UsageView(model: model, initialProvider: preferredUsageProvider, paneHost: workPaneHost))
         case .activity:
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
+        case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
+        case .runner: return AnyView(RunnerPanelView(model: model, paneHost: workPaneHost))
+        case .automations: return AnyView(AutomationsView(model: model, paneHost: workPaneHost))
+        case .experiments: return AnyView(ExperimentsView(model: model, paneHost: workPaneHost))
+        case .reviews:
+            // Re-focusing an open Reviews pane expands the row in place (the dialog
+            // observes initialReviewID); it is NOT re-keyed, which would remount
+            // it and restart the `gh` fan-out.
+            return AnyView(ReviewsDialog(model: model, initialReviewID: initialReviewID, paneHost: workPaneHost))
         }
     }
 
@@ -3155,8 +3167,8 @@ struct CommandemWindowView: View {
                 .disabled(selection == nil)
                 Button { openWorkPane(.activity) } label: { Label("All activity", systemImage: "clock.arrow.circlepath") }
                 Divider()
-                Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
-                Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
+                Button { openWorkPane(.agents) } label: { Label("Agents", systemImage: "brain") }
+                Button { openWorkPane(.runner) } label: { Label("Runner", systemImage: "play.circle") }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
@@ -3170,7 +3182,7 @@ struct CommandemWindowView: View {
                 Button { openMonitor(nil) } label: {
                     Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
                 }
-                Button { showAutomations = true } label: {
+                Button { openWorkPane(.automations) } label: {
                     Text(ProductWorkspace.automations.title)
                 }
                 Button { showAllGraph = true } label: {
@@ -3451,7 +3463,7 @@ struct CommandemWindowView: View {
                 sidebarNeedsProject("Changes")
             }
         case .agents:
-            SidebarAgentRunsPanel(model: model) { showAgents = true }
+            SidebarAgentRunsPanel(model: model) { openWorkPane(.agents) }
         }
     }
 
@@ -3679,14 +3691,8 @@ struct CommandemWindowView: View {
                     showAllGraph = false
                 })
             }
-            .sheet(isPresented: $showAgents) {
-                AgentsView(model: model)
-            }
             .sheet(isPresented: $showBrief) {
                 BriefEditorView(model: model)
-            }
-            .sheet(isPresented: $showRunner) {
-                RunnerPanelView(model: model)
             }
             .sheet(isPresented: $showDiscover) {
                 DiscoverView(commandemPath: model.commandemPath, model: model)
@@ -3696,15 +3702,6 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showGitRollup) {
                 GitRollupView(model: model)
-            }
-			.sheet(isPresented: $showExperiments) {
-				ExperimentsView(model: model)
-			}
-			.sheet(isPresented: $showAutomations) {
-				AutomationsView(model: model)
-			}
-            .sheet(isPresented: $showReviews) {
-                ReviewsDialog(model: model, initialReviewID: initialReviewID)
             }
             .sheet(isPresented: $showRoadmapBoard) {
                 RoadmapBoardView(model: model)
@@ -4256,6 +4253,8 @@ struct CommandemWindowView: View {
             case "projectCreatedOpen": receiveCreatedProjectOpen(waiting: false)
             case "palette": showPalette = true
             case WorkPane.closeCommand: closeWorkPane()
+            // Plain "reviews" clears any earlier PR focus; reviewsFocus: sets one.
+            case "reviews": openReviews(focus: nil)
             case let c where WorkPane.forCommand(c) != nil:
                 if let pane = WorkPane.forCommand(c) { openWorkPane(pane) }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
@@ -4265,10 +4264,7 @@ struct CommandemWindowView: View {
             // no onChange at all, so the walker closes both overlays itself.
             // A walked PR opens the Reviews sheet on that PR ("project#number").
             case let c where c.hasPrefix("reviewsFocus:"):
-                initialReviewID = String(c.dropFirst("reviewsFocus:".count))
-                needsYouActive = false
-                homeActive = false
-                showReviews = true
+                openReviews(focus: String(c.dropFirst("reviewsFocus:".count)))
             case let c where c.hasPrefix("nextWaitingProject:"):
                 let name = String(c.dropFirst("nextWaitingProject:".count))
                 if model.projects.contains(where: { $0.name == name }) {
@@ -4304,8 +4300,6 @@ struct CommandemWindowView: View {
             case "monitor": openMonitor(nil)
 			case "monitor:runs": openMonitor(.runs)
 			case "monitor:services": openMonitor(.services)
-			case "experiments": showExperiments = true
-			case "automations": showAutomations = true
             // Fleet area (Mission m-7aaf3a41, S13): its own standalone
             // NSWindow (FleetArea.swift), not a sheet on THIS body -- see
             // the documented type-check ceiling note there.
@@ -4338,11 +4332,8 @@ struct CommandemWindowView: View {
             // three separate surfaces (owner decision 2026-10-28, Option C).
             case "approvals": openNeedsYou(.approvals)
             case "inbox": openNeedsYou(.inbox)
-            case "reviews": initialReviewID = nil; showReviews = true
             case "reviewMerge": showBranchReview = true
             case "gitRollup": showGitRollup = true
-            case "agents": showAgents = true
-            case "runner": showRunner = true
             case "runMonitor": openMonitor(.runs)
             case "receipts":
                 // A finished-run notification names its run (NotificationRouteApplier);

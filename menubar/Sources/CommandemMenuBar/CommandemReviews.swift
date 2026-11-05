@@ -27,18 +27,49 @@ enum CommandemReviews {
         }
     }
 
-    private struct ListEnvelope: Decodable { let reviews: [PR] }
+    /// `{"reviews": [...] | null, "total": N}`. A missing `reviews` key is a
+    /// contract error (reported as a failed load), never "no PRs"; an explicit
+    /// null is the legitimate empty list.
+    private struct ListEnvelope: Decodable {
+        let reviews: [PR]
+        private enum CodingKeys: String, CodingKey { case reviews }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            if try c.decodeNil(forKey: .reviews) { reviews = [] } else { reviews = try c.decode([PR].self, forKey: .reviews) }
+        }
+    }
     private struct ReviewEnvelope: Decodable {
         struct Finding: Decodable { let project: String; let findings: [String] }
         let reviews: [Finding]
     }
 
-    static func list(commandemPath: String?) async -> [PR] {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["reviews", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8),
+    /// A load either succeeded (possibly with zero PRs) or FAILED with a reason.
+    /// Failure is never collapsed into an empty list: "no PRs awaiting you" and
+    /// "the list could not be read" are different statements.
+    enum ListOutcome: Equatable {
+        case loaded([PR])
+        case failed(String)
+    }
+
+    /// The `gh` fan-out behind `reviews --json` visits every registered
+    /// project; bound it so a wedged `gh` cannot leave the pane loading forever.
+    static let listTimeout: TimeInterval = 90
+
+    static func listOutcome(commandemPath: String?, timeout: TimeInterval = listTimeout) async -> ListOutcome {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["reviews", "--json"], timeout: timeout)
+        return outcome(ok: r.ok, output: r.output, detail: r.combined)
+    }
+
+    /// Pure classification of one `reviews --json` run (unit-tested).
+    static func outcome(ok: Bool, output: String, detail: String) -> ListOutcome {
+        guard ok else {
+            let d = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .failed(d.isEmpty ? "The review list command failed." : String(d.prefix(300)))
+        }
+        guard let data = output.data(using: .utf8),
               let env = try? JSONDecoder().decode(ListEnvelope.self, from: data)
-        else { return [] }
-        return env.reviews
+        else { return .failed("The review list was not valid JSON (the app and CLI may disagree on its shape).") }
+        return .loaded(env.reviews)
     }
 
     static func diff(commandemPath: String?, project: String, number: Int) async -> String {

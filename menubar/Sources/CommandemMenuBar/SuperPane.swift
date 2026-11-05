@@ -65,6 +65,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     // with a matching arm in title, icon and command below.
     case _placeholderNeverPresented
     case monitor, usage, activity
+    case agents, reviews, automations, experiments, runner
 
     var id: String { rawValue }
 
@@ -74,6 +75,11 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .monitor: return ProductWorkspace.monitor.title
         case .usage: return "Usage"
         case .activity: return "Activity timeline"
+        case .agents: return "Agent runs"
+        case .reviews: return "Peer review"
+        case .automations: return ProductWorkspace.automations.title
+        case .experiments: return ProductWorkspace.experiments.title
+        case .runner: return "Runner control"
         }
     }
 
@@ -83,6 +89,11 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .monitor: return ProductWorkspace.monitor.systemImage
         case .usage: return "chart.bar"
         case .activity: return "clock.arrow.circlepath"
+        case .agents: return "brain"
+        case .reviews: return "checkmark.seal"
+        case .automations: return ProductWorkspace.automations.systemImage
+        case .experiments: return ProductWorkspace.experiments.systemImage
+        case .runner: return "play.circle"
         }
     }
 
@@ -93,6 +104,11 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .monitor: return "monitor"
         case .usage: return "usageDetails"
         case .activity: return "activity"
+        case .agents: return "agents"
+        case .reviews: return "reviews"
+        case .automations: return "automations"
+        case .experiments: return "experiments"
+        case .runner: return "runner"
         }
     }
 
@@ -137,7 +153,6 @@ enum WorkPaneHandoff: Equatable {
 }
 
 enum WorkPaneSheet: Equatable {
-    case agents
     case replay(runID: String)
     case receipts(filter: String)
     case profiles

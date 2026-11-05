@@ -257,10 +257,16 @@ enum WindowSelfCapture {
 // .onAppear calls LiveSnapshot.run(model:), the script drives each state,
 // captures a PNG, and terminates. Unlike POLARIS_SNAPSHOT this does NOT set
 // isSnapshotting -- the window must be real + on screen.
+struct WorkPaneIdleRenderFailure: Error {}
+
 /// Harness-only policy: a state failure never prevents later state attempts,
 /// and an incomplete-capture opt-out cannot erase a failed state.
 struct LiveSnapshotStateLedger {
-    enum State: String { case operationPlan = "operation-plan" }
+    enum State: String {
+        case operationPlan = "operation-plan"
+        /// An open work pane re-rendering while idle (see the work-pane census).
+        case workPaneIdleRender = "workpane-idle-render"
+    }
     private(set) var failedStates: [State] = []
     @MainActor mutating func runState(_ state: State, action: () async throws -> Void) async {
         do { try await action() }
@@ -1715,6 +1721,52 @@ enum LiveSnapshot {
             }
             model.pendingWindowCommand = WorkPane.closeCommand
             await settle(0.8)
+
+            // Main-window work SUPER-PANES (WorkPane): Agents, Reviews,
+            // Automations, Experiments, Runner opened through the SAME
+            // pendingWindowCommand the menu fires. They are panes of the main
+            // window (not attached sheets), so the default main-window capture
+            // is the right subject. Each is captured at the window's current
+            // size and again at the 900x560 minimum (detail ~650pt wide), then
+            // closed through the close command.
+            let paneWindow = mainWindow()
+            let paneFrame = paneWindow?.frame
+            func loadAverage() -> String {
+                var l = [Double](repeating: 0, count: 3)
+                return getloadavg(&l, 3) == 3 ? String(format: "%.1f/%.1f/%.1f", l[0], l[1], l[2]) : "unknown"
+            }
+            for pane in [WorkPane.agents, .reviews, .automations, .experiments, .runner] {
+                model.pendingWindowCommand = pane.command
+                await settle(1.2)
+                capture("live-09d-workpane-\(pane.rawValue)")
+                if let w = paneWindow {
+                    w.setContentSize(NSSize(width: 900, height: 560))
+                    await settle(0.8)
+                    log("workpane \(pane.rawValue) min-size window: \(Int(w.frame.width))x\(Int(w.frame.height)) frame (content min \(Int(w.contentMinSize.width))x\(Int(w.contentMinSize.height)))")
+                    capture("live-09d-workpane-\(pane.rawValue)-900x560")
+                    if let paneFrame { w.setFrame(paneFrame, display: true) }
+                    await settle(0.5)
+                }
+                if let view = (pane == .agents ? "AgentsView" : pane == .reviews ? "ReviewsDialog" : nil) {
+                    // IDLE RENDER CENSUS. Counts the pane's own body evaluations over
+                    // 20 idle seconds (RenderWatch.evaluationCount, exact, not the
+                    // warn log) and FAILS the run when the rate exceeds the ceiling,
+                    // so a re-rendering pane goes red instead of only being logged.
+                    // Ceiling 1.0/s (COMMANDEM_WORKPANE_IDLE_MAX_RATE overrides).
+                    await stateLedger.runState(.workPaneIdleRender) {
+                        let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
+                        let before = RenderWatch.evaluationCount(for: view)
+                        let load0 = loadAverage()
+                        await settle(20)
+                        let evals = RenderWatch.evaluationCount(for: view) - before
+                        let rate = Double(evals) / 20
+                        log("IDLE-CENSUS \(view) evals=\(evals) in 20s rate=\(String(format: "%.2f", rate))/s ceiling=\(ceiling)/s load \(load0) -> \(loadAverage())")
+                        if rate > ceiling { throw WorkPaneIdleRenderFailure() }
+                    }
+                }
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.6)
+            }
 
             // Settings super-pane + each tab. Opening settings closes the notif
             // center (the command cases are mutually exclusive). Cycling the

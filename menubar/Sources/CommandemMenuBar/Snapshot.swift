@@ -3081,6 +3081,11 @@ enum Snapshot {
         shot("12-runner-panel", into: dir, size: CGSize(width: 680, height: 520)) {
             RunnerPanelView(model: m)
         }
+        shot("12b-runner-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.runner.title, icon: WorkPane.runner.icon, host: WorkPaneHost()) {
+                RunnerPanelView(model: m, paneHost: WorkPaneHost())
+            }
+        }
         trace("12-swarm-home-controls")
         shot("12-swarm-home-controls", into: dir, size: CGSize(width: 900, height: 340)) {
             HomeCommandBar(model: m, onSelect: { _ in })
@@ -3090,6 +3095,12 @@ enum Snapshot {
         trace("13-agents")
         shot("13-agents", into: dir, size: CGSize(width: 800, height: 680)) {
             AgentsView(model: m)
+        }
+        // Work super-pane form at the main window's ~650pt minimum detail width.
+        shot("13b-agents-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.agents.title, icon: WorkPane.agents.icon, host: WorkPaneHost()) {
+                AgentsView(model: m, paneHost: WorkPaneHost())
+            }
         }
 
         trace("14-monitor")
@@ -4869,6 +4880,11 @@ enum Snapshot {
         shot("24-peer-review", into: dir, size: CGSize(width: 780, height: 600)) {
             ReviewsDialog(model: m, initialReviewID: "api#128", previewPRs: prs)
         }
+        shot("24b-peer-review-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.reviews.title, icon: WorkPane.reviews.icon, host: WorkPaneHost()) {
+                ReviewsDialog(model: m, initialReviewID: "api#128", paneHost: WorkPaneHost(), previewPRs: prs)
+            }
+        }
 
         // Approvals inbox with a diff-bearing card -- pins DiffPreview's
         // reworked FIXED-height box (the 2026-08-10 23:40 wedge's leaf:
@@ -6260,6 +6276,21 @@ enum Snapshot {
 		shot("44f-automations", into: dir, size: CGSize(width: 1040, height: 700)) {
 			AutomationsView(model: m, fixture: automationsFixture)
 		}
+        shot("44g-automations-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.automations.title, icon: WorkPane.automations.icon, host: WorkPaneHost()) {
+                AutomationsView(model: m, fixture: automationsFixture, paneHost: WorkPaneHost())
+            }
+        }
+        shot("44g-automations-pane-narrow", into: dir, size: CGSize(width: 560, height: 560)) {
+            SuperPaneChrome(title: WorkPane.automations.title, icon: WorkPane.automations.icon, host: WorkPaneHost()) {
+                AutomationsView(model: m, fixture: automationsFixture, paneHost: WorkPaneHost())
+            }
+        }
+        shot("44g-experiments-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
+            SuperPaneChrome(title: WorkPane.experiments.title, icon: WorkPane.experiments.icon, host: WorkPaneHost()) {
+                ExperimentsView(model: m, fixture: experimentsFixture, paneHost: WorkPaneHost())
+            }
+        }
 
         trace("44h-receipt-report")
         shot("44h-receipt-report", into: dir, size: CGSize(width: 860, height: 480)) {
