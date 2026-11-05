@@ -928,6 +928,14 @@ Run a diagnostic AI session on attention-bucket projects (dry-run by default).
 
 Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 
+When a shell `--verify` is configured, non-Claude autopilot workers are told
+that Commandem runs it after they signal completion, and not to invoke that
+verifier themselves. This also applies to autopilot workers in conduct,
+orchestrate and Operations, including declared provider failover. It changes
+no tool permission or hook allow rule. Claude keeps its measured Arm E wording;
+this scheduling hint is not a defense against verifier subversion, and all
+existing verifier guards remain in force.
+
 | flag | meaning |
 |---|---|
 | `--account` | Named provider Profile (empty = inherited default; unknown names fail before spawn). |
