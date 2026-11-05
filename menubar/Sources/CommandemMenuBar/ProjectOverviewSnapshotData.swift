@@ -110,17 +110,27 @@ enum ProjectOverviewSnapshotData {
         """
         let monitorUp = #"{"url":"https://example.test","status":"up","latency_ms":120,"last_checked":null,"consecutive_down":0}"#
 
+        let usageReport = UsageFixtures.report(now: now, days: 30)
+        let activity = OverviewActivity.make(usageReport, now: now)
+        let activityDays = activity.value!.days
+        let tokenAgents = UsageChart.agents(in: activityDays).map { provider in
+            OverviewTokens.Agent(name: UsageFormat.agent(provider),
+                tokens: activityDays.reduce(0) { $0 + ($1.perAgent[provider] ?? 0) })
+        }
+        let sampleTokens: OverviewSource<OverviewTokens> = .ok(OverviewTokens(
+            total: activityDays.reduce(0) { $0 + $1.total }, perAgent: tokenAgents,
+            cacheReadShare: "96%", claudeEstUSD: 4582,
+            notRead: Array(Set((usageReport.allAgents?.coverage ?? []).filter { $0.evidence == "not_read" }
+                .map { OverviewTokensParse.agentName($0.provider) })).sorted(), coverageIncomplete: true))
+
         func inputs(_ name: String, dash: String, receipts: OverviewSource<[OverviewReceipt]>,
                     commits: OverviewSource<[Date]>, checks: OverviewSource<[OverviewCheck]>,
                     counts: OverviewSource<OverviewMissionCounts>, unread: Int? = 2,
-                    tokens: OverviewSource<OverviewTokens> = .ok(OverviewTokens(
-                        total: 71_920_000_000,
-                        perAgent: [.init(name: "First agent", tokens: 36_500_000_000), .init(name: "Second agent", tokens: 35_400_000_000)],
-                        cacheReadShare: "98%", claudeEstUSD: 4582, notRead: ["Antigravity"]))) -> ProjectOverviewInputs {
+                    tokens: OverviewSource<OverviewTokens>? = nil) -> ProjectOverviewInputs {
             let snap = try! ProjectDashboardSnapshot.decode(Data(dash.utf8), expectedProject: name)
             return ProjectOverviewInputs(project: name, dashboard: .ok(snap), receipts: receipts,
-                                         missionCounts: counts, tokens: tokens,
-                                         commitDates: commits, checks: checks, newsUnread: unread)
+                                         missionCounts: counts, tokens: tokens ?? sampleTokens,
+                                         commitDates: commits, checks: checks, newsUnread: unread, agentActivity: activity)
         }
         let busy = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: busyTracker, needs: needs,
                               missions: missionRows, news: newsRows(now: now), monitor: monitorUp),
@@ -144,9 +154,21 @@ enum ProjectOverviewSnapshotData {
         failed.receipts = .unavailable("queue --receipts exited with an error")
         failed.commitDates = .unavailable("git history could not be read")
         failed.checks = .unavailable("check results were not saved")
-        let empty = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[]", needs: "[]", missions: "[]", news: "[]", workbenches: 0),
+        failed.agentActivity = .unavailable("The cached agent activity could not be read")
+        var empty = inputs("Sample", dash: dashboardJSON(name: "Sample", now: now, tracker: "[]", needs: "[]", missions: "[]", news: "[]", workbenches: 0),
                            receipts: .ok([]), commits: .ok([]), checks: .ok([]),
                            counts: .ok(OverviewMissionCounts(done: 0, now: 0, next: 0, later: 0)), unread: 0)
+        let emptyUsage = UsageFixtures.empty()
+        empty.tokens = OverviewTokensParse.fromReport(emptyUsage)
+        empty.agentActivity = OverviewActivity.make(emptyUsage, now: now)
+        let pendingUsage = UsageTokens.decode(#"{"all_agents":{"total":{"tokens":0},"by_agent":[],"daily":[],"coverage":[{"provider":"antigravity","evidence":"not_read"}],"cache":{"files_pending":3}}}"#)!
+        var pendingActivity = busy
+        pendingActivity.tokens = OverviewTokensParse.fromReport(pendingUsage)
+        pendingActivity.agentActivity = OverviewActivity.make(pendingUsage, now: now)
+        let unknownUsage = UsageTokens.decode(#"{"all_agents":{"total":{"tokens":42},"by_agent":[{"provider":"codex","tokens":42}],"daily":[{"day":"2026-11-05","tokens":"unknown","cache_read_tokens":0}],"coverage":[],"cache":{"files_pending":0}}}"#)!
+        var unknownActivity = busy
+        unknownActivity.tokens = OverviewTokensParse.fromReport(unknownUsage)
+        unknownActivity.agentActivity = OverviewActivity.make(unknownUsage, now: now)
         var staleJobs = busy
         staleJobs.receipts = .ok((0..<46).map { index in
             let json = receipt(index, daysAgo: Double(23 + index % 3), now: now,
@@ -154,7 +176,8 @@ enum ProjectOverviewSnapshotData {
                                note: "Verify command passed (not an outcome gate)", title: "Synthetic old job")
             return try! JSONDecoder().decode(OverviewReceipt.self, from: Data(json.utf8))
         })
-        return [Sample(name: "stale-jobs", inputs: staleJobs), Sample(name: "busy", inputs: busy), Sample(name: "calm", inputs: calm),
+        return [Sample(name: "pending-activity", inputs: pendingActivity), Sample(name: "unknown-activity", inputs: unknownActivity),
+                Sample(name: "stale-jobs", inputs: staleJobs), Sample(name: "busy", inputs: busy), Sample(name: "calm", inputs: calm),
                 Sample(name: "old-receipts", inputs: oldReceipts), Sample(name: "failed-sources", inputs: failed),
                 Sample(name: "empty", inputs: empty)]
     }
