@@ -2,48 +2,23 @@ package agents
 
 // Antigravity (agy) live approval gate.
 //
-// Mechanism, proven against the installed agy 1.4.7 CLI (see
-// antigravity-hooks-probe-20261027, antigravity-hooks-canary-20261027,
-// antigravity-hooks-canary-20261027-followup-bypass): unlike claude/codex/
-// gemini, agy has no bidirectional RPC transport an in-process gate can
-// speak directly. Its ONLY documented approval-answering surface is
-// `.agents/hooks.json`'s PreToolUse hook -- a SEPARATE, short-lived
-// `commandem __agy-permission-hook` process agy itself spawns once
-// per matched tool call, synchronously, BLOCKING its own agent loop until
-// that process prints a decision on stdout and exits 0 (verified: a hook
-// that exits nonzero, prints malformed JSON, or times out BLOCKS the tool --
-// fail-closed by the vendor's own contract, not something Commandem has to
-// enforce itself).
+// Watched non-Plan turns use the native PreToolUse hook to forward one
+// tool request to this turn's owner-only socket. The hook returns an explicit
+// decision using shared policy, grants and approval-card primitives. Current
+// agy 1.5.1 live samples established matching and explicit allow/deny delivery;
+// they did not establish hook reload, crash, malformed-output or timeout
+// behavior as a native fail-closed boundary.
 //
-// So this gate is architecturally the ORIGINAL claude chatperm.go pattern
-// (a per-turn owner-only unix socket a hook subprocess dials), not the
-// codex/gemini ACP/app-server pattern -- and it deliberately REUSES
-// chatperm.go's wire types (hookPayload, permDecision, writeDecision) and
-// its shared grant/policy primitives (sharedActions, sharedDenied,
-// policy.GrantsAllow/AddGrant, MatchElevatedTool, MatchFloorTool,
-// suggestAllowPattern, previewToolInput, diffForTool, the approvals
-// registry, the approval evidence ledger) rather than forking them. Only the
-// per-request control flow below is new, and it is deliberately SMALLER than
-// permGate.handle(): no autonomy-tier bypass semantics, no floor-override
-// arming, no elevated-web lift -- none of those were designed for this
-// surface in this iteration, so the safest available behavior (hard floor
-// always denies; nothing auto-approves outward calls) is what ships.
+// Read-only mapped tools pass; ordinary calls follow Default, Accept edits or
+// Full access. Recognized hard-floor names deny before grants. Unclassified
+// shell execution and protected gate targets ask once even in Full access.
+// This is best effort by name, not an OS boundary: scripts, indirect execution,
+// filesystem races and native hook failure/reload remain outside that proof.
 //
-// Markers + scoping (fail-closed, requirement carried end to end): the hook
-// subcommand (cmd/commandem/antigravityhook.go) acts ONLY when
-// COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK is present in ITS OWN environment --
-// inherited from the agy process this gate spawned (proven: the hook
-// process inherits env vars set on the agy process). Absent, it no-ops
-// "allow": that agy process was never started with --dangerously-skip-
-// permissions by Commandem in that case (a manual owner session, or a
-// hooks.json left installed from an earlier chat), so agy's OWN native
-// permission layer still gates the call exactly as the canary's turn6
-// showed (hook "allow" + sandboxed native permission still denied it
-// headless). COMMANDEM_AGENT_RUN=1 (the EXISTING unattended-run marker;
-// capUnattendedModeFor never lets an unattended turn reach
-// --dangerously-skip-permissions in the first place) is a defensive second
-// check: if it is EVER present alongside our socket var, the hook denies
-// outright rather than present a card nobody can answer.
+// The hook acts only with this turn's socket marker. Without it, the hook
+// returns allow and leaves native permission handling in place. Unattended
+// turns never install this watched gate; their native mode is capped, and an
+// unexpected unattended marker at the hook refuses rather than asking a card.
 
 import (
 	"bufio"
@@ -62,6 +37,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/secrets"
 )
 
 // antigravityApprovalSockEnv is the env var naming this turn's gate socket,
@@ -69,15 +45,11 @@ import (
 // passes the env through to the hook process it spawns).
 const antigravityApprovalSockEnv = "COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK"
 
-// AntigravityApprovalEnabled requires a watching client (mirrors
-// LocalToolEnabled's shape). Plan keeps its native planning-instruction
-// posture (no hook, no --dangerously-skip-permissions -- Antigravity's own
-// docs already disclose Plan is an instruction, not a read-only boundary,
-// and this gate does not change that). An unattended run never reaches this
-// gate: capUnattendedModeFor caps "bypassPermissions" down to "acceptEdits"
-// for any unattended turn before this function is even consulted, so
-// --dangerously-skip-permissions (and therefore this gate) is never reached
-// without a live human watching the chat pane.
+// AntigravityApprovalEnabled requires a watching client and excludes Plan
+// and unattended runs. Plan has no effect in the current headless invocation
+// with slash commands disabled; native sandboxing and auto-deny still apply.
+// Unattended turns retain the capped native mode, without a watched hook.
+
 func AntigravityApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan"
 }
@@ -145,20 +117,86 @@ func (g *antigravityApprovalGate) close() {
 	_ = os.RemoveAll(g.dir)
 }
 
+// antigravityResolvePath returns p with symlinks resolved. A path that does
+// not exist yet (a file about to be created) resolves its nearest existing
+// parent and re-appends the missing tail, so a new file under a symlinked
+// directory compares the same as an existing one. On any failure the cleaned
+// input is returned (comparison then fails closed unless the strings match).
+func antigravityResolvePath(p string) string {
+	p = filepath.Clean(p)
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	tail := ""
+	cur := p
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		tail = filepath.Join(filepath.Base(cur), tail)
+		cur = parent
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(r, tail)
+		}
+	}
+}
+
 // antigravityWorkspaceMatches reports whether a hook request's workspace
 // path is consistent with this gate's own project dir (defense against a
 // stray/forged request claiming a different project -- cheap given sockets
-// are per-turn and env-scoped already, but free to check).
+// are per-turn and env-scoped already, but free to check). Both sides are
+// compared symlink-resolved: agy reports the real path (/private/tmp/x) while
+// a project may be registered through a symlink (/tmp/x); the unresolved
+// comparison denied every call for such a project. Containment is unchanged:
+// a symlink that points outside the workspace resolves outside it and fails.
 func antigravityWorkspaceMatches(cwd, workingDir string) bool {
 	if workingDir == "" || cwd == "" {
 		return true // nothing concrete to compare; don't manufacture a mismatch
 	}
-	a, b := filepath.Clean(cwd), filepath.Clean(workingDir)
+	a, b := antigravityResolvePath(cwd), antigravityResolvePath(workingDir)
 	if a == b {
 		return true
 	}
 	sep := string(filepath.Separator)
 	return strings.HasPrefix(a+sep, b+sep) || strings.HasPrefix(b+sep, a+sep)
+}
+
+// antigravityEditTargetWithinWorkspace checks the actual edit target, not the
+// vendor's workspace metadata. LocalResource resolves symlinks through the
+// nearest existing parent and refuses traversal, escapes and resolution errors.
+func antigravityEditTargetWithinWorkspace(root string, p hookPayload) bool {
+	if root == "" || !antigravityHasConcreteEditTarget(p) {
+		return false
+	}
+	_, err := policy.LocalResource(root, toolFilePath(p.ToolName, p.ToolInput))
+	return err == nil
+}
+
+// antigravityDenyNoticeMax bounds the reason text a denial notice carries.
+const antigravityDenyNoticeMax = 240
+
+// deny answers the hook with a deny AND tells the chat why. The vendor shows
+// a denial only inside the model's reply (live test finding 8), so without
+// this notice the user cannot see that a call was blocked or by what rule.
+// The reason is redacted and length-bounded; the tool is named by its mapped
+// name only, never its arguments.
+func (g *antigravityApprovalGate) deny(conn net.Conn, tool, reason string) {
+	g.notifyDenied(tool, reason)
+	writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+}
+
+func (g *antigravityApprovalGate) notifyDenied(tool, reason string) {
+	r, _ := secrets.Redact(strings.TrimSpace(strings.ReplaceAll(reason, "\n", " ")))
+	if rs := []rune(r); len(rs) > antigravityDenyNoticeMax {
+		r = string(rs[:antigravityDenyNoticeMax]) + "..."
+	}
+	t, _ := secrets.Redact(tool)
+	if rs := []rune(t); len(rs) > 80 {
+		t = string(rs[:80]) + "..."
+	}
+	g.emit(ChatEvent{Event: "notice", Ts: nowRFC(),
+		Text: "Antigravity tool call denied (" + t + "): " + r})
 }
 
 // handle services one hook connection: read the forwarded PreToolUse
@@ -179,12 +217,19 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	var p hookPayload
 	if json.Unmarshal(line, &p) != nil || p.ToolName == "" {
-		writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: unreadable antigravity permission request"})
+		g.deny(conn, "unknown", "commandem: unreadable antigravity permission request")
 		return
 	}
 	if !antigravityWorkspaceMatches(p.Cwd, g.workingDir) {
-		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "commandem: workspace mismatch; refusing to approve a tool call for a different project"})
+		g.deny(conn, p.ToolName, "commandem: workspace mismatch; refusing to approve a tool call for a different project")
+		return
+	}
+
+	// Allowlisted read-only tools (MapAntigravityToolCall -> "Read") pass
+	// without a card or an audit row. Other tools reach floor/deny checks,
+	// grants and mode; Full access can auto-allow ordinary non-floor calls.
+	if p.ToolName == "Read" {
+		writeDecision(conn, permDecision{Decision: "allow"})
 		return
 	}
 
@@ -200,7 +245,17 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	// A shared permission never lifts the floor. Check before any grant lookup.
-	if _, isFloor := MatchFloorTool(p.ToolName, cmd); isFloor {
+	shell := antigravityShellAnalysis{}
+	if p.ToolName == "Bash" {
+		shell = antigravityAnalyzeShell(cmd)
+	}
+	_, isFloor := MatchFloorTool(p.ToolName, cmd)
+	for _, words := range shell.Commands {
+		if _, matched := MatchFloorTool("Bash", strings.Join(words, " ")); matched {
+			isFloor = true
+		}
+	}
+	if isFloor {
 		// No override-arming mechanism is wired for Antigravity approvals in
 		// this design: the hard guardrail floor is NEVER lifted here, unlike
 		// claude's chat (--allow-override) which has an explicit, logged,
@@ -209,25 +264,32 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		reason := "commandem: hard-guardrail command; Antigravity approvals have no override arm"
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName, Preview: cmd, Kind: "override", Decision: "deny", Reason: reason})
-		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+		g.deny(conn, p.ToolName, reason)
 		return
 	}
 
 	// An unresolved file target is one-call-only in acceptEdits. Classify
 	// before deriving actions so descriptive or blank targets cannot reuse
 	// or create a shared file grant.
-	uncertainEdit := g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !antigravityHasConcreteEditTarget(p)
+	unscopedEdit := isEditShapedAntigravityTool(p.ToolName) && !antigravityEditTargetWithinWorkspace(g.workingDir, p)
+	uncertainEdit := g.mode == "acceptEdits" && unscopedEdit
+	// An unrecognised or state-changing tool (antigravity:<name>) never
+	// reuses or creates a shared grant either: there is no stable resource to
+	// scope one to, so each call is its own decision.
+	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
+	protectedControl := antigravityProtectedControlCall(g.workingDir, p, shell)
+	oneCallOnly := unscopedEdit || other || shell.Uncertain || protectedControl
 	var actions []policy.GrantAction
-	if !uncertainEdit {
+	if !oneCallOnly {
 		actions = sharedActions(g.workingDir, p)
 	}
 	if g.workingDir != "" {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: cmd})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
+			g.deny(conn, p.ToolName, "Explicit project/global deny rule")
 			return
 		}
-		if !uncertainEdit {
+		if !oneCallOnly {
 			if allowed, allowErr := policy.GrantsAllow(g.project, g.conversation, actions, grantsRestricted(actions)); allowErr == nil && allowed {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
@@ -237,16 +299,14 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	switch {
-	case g.mode == "bypassPermissions":
-		// Preserves the pre-existing "Full access: every tool is
-		// auto-approved" promise -- minus the hard floor, which this gate
-		// never lifts (handled above). A strict safety IMPROVEMENT over the
-		// prior native-only bypass (which had no floor concept at all),
-		// disclosed in the chat notice.
+	case g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
+		// Full access auto-approves ordinary calls. The recognized floor,
+		// unclassifiable shell execution and protected controls are handled
+		// before this branch; the disclosure names those exceptions.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
-	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit:
+	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
 		// Concrete mapped edits apply without a prompt; unresolved targets
 		// and shell commands still require an explicit decision.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
@@ -255,12 +315,21 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
+	if shell.Uncertain {
+		preview = "Shell execution cannot be classified by the name guard; review this call once. " + preview
+	}
+	if other {
+		preview = antigravityOtherToolPreview(p)
+	}
+	if protectedControl {
+		preview = "Protected Antigravity gate configuration or launch control; review this call once. " + preview
+	}
 	if uncertainEdit {
-		preview = "Antigravity file target could not be resolved; review this call once. " + preview
+		preview = "Antigravity file target is missing, unresolvable or outside the workspace; review this call once. " + preview
 	}
 	diff := diffForTool(p.ToolName, p.ToolInput)
 	allowPattern := ""
-	if !uncertainEdit {
+	if !oneCallOnly {
 		allowPattern = suggestAllowPattern(p.ToolName, cmd)
 		if g.workingDir != "" && len(actions) > 0 {
 			allowPattern = sharedPattern(actions)
@@ -292,19 +361,19 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		case <-ctx.Done():
 			recordApproval(evidence, "resolved", "deny", "session_end", "", "provider")
 			g.emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: id})
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: chat ended before you decided"})
+			g.deny(conn, p.ToolName, "commandem: chat ended before you decided")
 			return
 		case <-timer.C:
 			recordApproval(evidence, "expired", "timeout", "timeout", "", "provider")
 			g.emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: id})
 			g.emit(ChatEvent{Event: "message", Role: "system", Ts: nowRFC(),
 				Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName)})
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: approval timed out"})
+			g.deny(conn, p.ToolName, "commandem: approval timed out")
 			return
 		case d, ok := <-g.decisions:
 			if !ok {
 				recordApproval(evidence, "resolved", "deny", "provider", "", "provider")
-				writeDecision(conn, permDecision{Decision: "deny", Reason: "commandem: approval channel closed"})
+				g.deny(conn, p.ToolName, "commandem: approval channel closed")
 				return
 			}
 			if d.ConfirmID != id {
@@ -322,10 +391,10 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 				if reason == "" {
 					reason = "commandem: denied"
 				}
-				writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+				g.deny(conn, p.ToolName, reason)
 				return
 			}
-			if !uncertainEdit && d.Scope != "" && len(actions) > 0 {
+			if !oneCallOnly && d.Scope != "" && len(actions) > 0 {
 				scoped := generalizeCommandActions(actions, d.Pattern)
 				if !(grantsRestricted(scoped) && d.Scope != "session") {
 					if err := policy.AddGrant(g.project, g.conversation, "antigravity", d.Scope, scoped); err == nil {

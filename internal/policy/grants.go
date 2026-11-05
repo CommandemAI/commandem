@@ -264,37 +264,20 @@ func GrantsAllow(project, conversation string, actions []GrantAction, conversati
 // LocalResource canonicalizes within-project paths for cross-provider matching.
 // Symlink resolution prevents an in-project spelling from granting outside access.
 func LocalResource(root, path string) (string, error) {
-	root, err := filepath.Abs(root)
+	root, err := ResolveLiteralPath("", root)
 	if err != nil {
 		return "", err
 	}
-	root, err = filepath.EvalSymlinks(root)
+	info, err := os.Stat(root)
 	if err != nil {
 		return "", err
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(root, path)
+	if !info.IsDir() {
+		return "", fmt.Errorf("project root is not a directory")
 	}
-	path = filepath.Clean(path)
-	suffix := []string{}
-	for {
-		resolved, e := filepath.EvalSymlinks(path)
-		if e == nil {
-			path = resolved
-			break
-		}
-		if !os.IsNotExist(e) {
-			return "", e
-		}
-		parent := filepath.Dir(path)
-		if parent == path {
-			return "", e
-		}
-		suffix = append(suffix, filepath.Base(path))
-		path = parent
-	}
-	for i := len(suffix) - 1; i >= 0; i-- {
-		path = filepath.Join(path, suffix[i])
+	path, err = ResolveLiteralPath(root, path)
+	if err != nil {
+		return "", err
 	}
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

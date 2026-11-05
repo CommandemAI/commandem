@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,7 +88,15 @@ func targetDraftRequireAnswer(t *testing.T, name string, args any, answer string
 	gate, decisions, events := targetDraftGate(t, "acceptEdits")
 	forward, request := targetDraftForward(t, gate, name, args)
 	if grant {
-		actions := sharedActions(gate.workingDir, request)
+		seed := request
+		if strings.HasPrefix(request.ToolName, antigravityOtherToolPrefix) {
+			// The mapper no longer produces the old Write-shaped placeholder for
+			// an unknown tool, but a grant for that placeholder may still exist
+			// in a user's store from before. Seed exactly that stale grant.
+			seed = hookPayload{Cwd: request.Cwd, ToolName: "Write",
+				ToolInput: json.RawMessage(`{"file_path":"(` + antigravityOtherToolPrefix + name + `)"}`)}
+		}
+		actions := sharedActions(gate.workingDir, seed)
 		if len(actions) == 0 {
 			t.Fatal("TARGET_FIXTURE_INVALID: no old placeholder grant action")
 		}

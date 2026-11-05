@@ -4,9 +4,9 @@ package main
 // __agy-permission-hook` subcommand: the PreToolUse hook Commandem
 // installs into a project's `.agents/hooks.json` (internal/agents.
 // InstallAntigravityHook) for an approval-active Antigravity chat turn. agy
-// invokes it once per matched tool call (run_command, write_to_file,
-// replace_file_content, multi_replace_file_content, sed_file,
-// notebook_edit -- see internal/agents/antigravitytoolmap.go), BLOCKING its
+// invokes it once per tool call (matcher "*": every tool; the gate allows an
+// explicit read-only allowlist and asks for everything else -- see
+// internal/agents/antigravitytoolmap.go), BLOCKING its
 // own agent loop until this process prints a decision on stdout and exits 0
 // (verified against the installed agy 1.4.7 binary; see
 // antigravity-hooks-canary-20261027).

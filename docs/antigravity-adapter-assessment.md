@@ -1,22 +1,19 @@
 # Antigravity CLI adapter assessment
 
-> Current-source scope (2026-10-28): the dated stream-only approval limits below
-> are superseded for watched, non-Plan turns by the
-> [implemented workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
-> It checks shared command denies and can reuse shared grants for mapped actions.
-> A matched hard-floor command is now denied before shared-grant lookup; the
-> prior session-grant bypass is fixed in this source with local socket controls.
-> The missing-target change makes Accept edits ask when a matched file tool has
-> no concrete mapped target, rather than automatically allowing or denying it.
-> That gate decision is one-time: it neither reuses nor saves a shared grant.
-> Concrete mapped edits retain automatic approval; Full access intentionally
-> keeps its existing non-floor bypass. Plan, unwatched and unattended turns
-> retain native permissions. The hook matches six tool names; it is not complete
-> tool or network confinement. Only
-> run_command's argument shape
-> has recorded live canary evidence. The integrated Commandem path and five
-> file-tool mappings remain unverified against a live agy turn. Earlier research
-> and canary receipts remain preserved below.
+> Current-source scope (2026-11-05): watched non-Plan approvals use the
+> [workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
+> Default asks unless a known read or eligible shared grant applies. Accept edits
+> auto-approves only resolved mapped edits inside the workspace; outside, missing
+> or unresolvable targets ask once without grants. Full access auto-approves
+> ordinary calls; protected gate controls and unclassifiable shell execution ask
+> once in every hooked mode. Recognized hard-floor commands deny before grants.
+> This is best effort by name, not an OS boundary. Native hook reload and failure,
+> scripts and path races remain unverified. Plan has no effect under the headless
+> flags and does not arm the hook. Native-only turns have no Commandem cards.
+> The wildcard matcher covers current and future names. Live agy 1.5.1 samples
+> verify `run_command`, `write_file` and `edit_file` (`Path`); five older file
+> tool spellings were not verified on that version. Earlier research and
+> negative receipts remain below.
 
 2026-09-13: feasible for chat and owned-session resume; approval parity is not
 established. Local `agy --version` reports 1.2.2; `agy --help` confirms print,
@@ -71,6 +68,11 @@ choice, plus the provider default or a custom model ID and low/medium/high
 effort. Unsupported inherited modes resolve visibly to Default in the composer;
 an explicit unsupported CLI mode is rejected. Plan is a planning instruction,
 not a read-only security boundary.
+Plan is a planning instruction that currently has no effect in headless mode:
+agy ignores `--mode plan` while slash-command expansion is disabled, and
+Commandem passes `--disable-slash-commands` so a prompt beginning with `/`
+cannot expand a slash command or skill. Writes in Plan are blocked by the
+sandbox and headless auto-deny, not by Plan itself.
 Native Antigravity settings still determine tool permissions in sandboxed modes.
 Commandem does not change those global settings, export shared grants to them,
 or send the unsupported control-request/response protocol. Successful-exit stderr is surfaced
@@ -174,9 +176,10 @@ remains a user operation and is not claimed tested.
 ## Live verification (2026-09-15)
 
 The account sign-in gap is closed. With the owner signed in, `commandem model
---agent antigravity --json` returned the real native catalog (14 models:
+--agent antigravity --json` returned the real native catalog (14 models on that date:
 Gemini 3.8/3.7/3.6 Flash and 3.1 Pro effort variants, Claude Sonnet 4.6 /
-Opus 4.6 Thinking, GPT-OSS 120B Medium). A live one-turn chat through the
+Opus 4.6 Thinking, GPT-OSS 120B Medium; the 2026-11-05 catalog on agy 1.5.1
+returned 6, so the count is account- and version-dependent, not fixed). A live one-turn chat through the
 adapter on a registered project produced session/delta/message/result events
 end to end, and a two-turn probe confirmed real conversation resume: the same
 conversation ID was reused on turn 2 via `--conversation`, and the model
@@ -245,8 +248,10 @@ The live canary establishes a hook answering surface, not the complete
 `antigravity-hooks-canary-20261027`,
 `antigravity-hooks-canary-20261027-followup-bypass`) proved the engine
 hooks (`.agents/hooks.json`'s `PreToolUse` event) are a real, synchronous,
-owned answering surface: a hook that exits nonzero, prints malformed JSON,
-or times out BLOCKS the tool (fail-closed by agy's own contract); under
+owned answering surface for explicit hook decisions. The earlier claim that
+hook failure, malformed stdout or timeout establishes a native fail-closed
+boundary was stronger than the retained evidence; those outcomes remain
+unverified. Under
 `--sandbox` a SECOND native permission layer still auto-denies a headless
 shell call even after the hook answers "allow" (turn6 of the canary); under
 `--dangerously-skip-permissions` the hook is the SOLE gate (turns 1-5); the
@@ -266,16 +271,20 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
    protojson) maps to the SAME Bash/Edit/Write/MultiEdit/NotebookEdit
    vocabulary claude's hook speaks: `run_command` -> `Bash` (`args.
    CommandLine` -> `command`; the ONLY argument shape verified live, in the
-   canary). `write_to_file` -> `Write`, `replace_file_content`/`sed_file` ->
-   `Edit`, `multi_replace_file_content` -> `MultiEdit`, `notebook_edit` ->
-   `NotebookEdit` -- these five map over a best-effort guess of plausible
-   argument-key names (`Path`/`FilePath`/`TargetFile`/`file_path`/`path`),
-   NEVER verified against a live turn (no real model turn was spent
-   building this). Missing paths still produce edit-shaped mapped inputs. The
-   Accept edits gate now also checks for a concrete mapped target, so missing
-   targets require a one-time decision (see the fixes and evidence below). An unrecognized name maps to a
-   generic `Write`-shaped input; the installed matcher, rather than this fallback,
-   determines which native names reach the hook.
+   canary). `write_file`/`write_to_file` -> `Write`, `edit_file`/
+   `replace_file_content`/`sed_file` -> `Edit`, `multi_replace_file_content` ->
+   `MultiEdit`, `notebook_edit` -> `NotebookEdit`. `write_file` and `edit_file`
+   (`Path` argument) were verified live on agy 1.5.1 on 2026-11-05; the older
+   names were not (they do not exist there). Allowlisted read-only tools
+   (`read_file`, `view_file`, `list_dir`, `grep_search`, `find_by_name`,
+   `ask_question`) map to `Read` and pass without a card. Every other tool maps
+   to `antigravity:<name>` and asks one call at a time (no reusable pattern or
+   grant), labelled "Unrecognised" or, for `manage_task`, `schedule`,
+   `send_message`, `invoke_subagent`, `define_subagent`, `manage_subagents`,
+   "State-changing". Missing paths still produce edit-shaped mapped inputs. The
+   Accept edits gate also checks for a concrete mapped target, so missing
+   targets require a one-time decision. The installed matcher is `*`, so the
+   gate, not a name list, decides; a renamed or new tool fails closed.
    `BuildAntigravityHookForward` wraps this into the EXACT wire shape
    `chatperm.go`'s `hookPayload` already decodes (`cwd`/`tool_name`/
    `tool_input`/`tool_use_id`), so the gate needs no Antigravity-specific
@@ -450,9 +459,82 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
   firing unchanged, and a second tool's hook could in principle still slow
   or (if it itself misbehaves) block a turn -- Commandem only owns its one
   named entry, not the file's overall health.
-- No real `agy` model turn was run to validate this end-to-end (per the
-  lane's constraint); every test here drives the gate/hook/mapping
-  directly with fixture payloads shaped like the canary's real JSON, not a
-  live agy process. Re-verify against a live canary before relying on the
-  non-`run_command` tool mappings for anything beyond the approval card's
-  display text.
+- The original implementation ran no real `agy` model turn. The 2026-11-05
+  sections below record the first live evidence; it covers agy 1.5.1 only.
+
+## Live test and fail-closed gate (2026-11-05, agy 1.5.1)
+
+Trigger: a live test found default-mode `write_file` created a file without
+an approval card. The old six-name matcher included the still-current
+`run_command` and five older file-tool spellings; it missed `write_file` and
+`edit_file`. Fix: match `*`, map real names, and ask for unknown/state-changing
+calls in Default. Accept edits auto-approves resolved mapped edits only inside
+the workspace. Full access auto-approves ordinary non-floor calls, including
+unknown tools. In every hooked mode, protected gate controls and unclassifiable
+shell execution require a one-call card without grants; recognized floor
+commands deny first. Plan, unwatched and unattended turns retain native
+permissions rather than this hook. Denied calls surface a redacted notice.
+
+Live proof after the fix (5 real agy turns, cheapest model, throwaway repos,
+temp support dir; redacted transcripts in the lane evidence `agyfix-live/`):
+default-mode `write_file` showed a card and a deny left no file; an allow wrote
+the file; a project registered through a symlinked path got a normal card
+(previously "workspace mismatch"); `schedule` showed a "State-changing" card.
+Subagents: in one sample, `invoke_subagent` asked, and the subagent's own
+`write_file`, `send_message` and `run_command` calls each reached the hook and
+were gated, so a subagent did not provide a way around the gate (one sample, not
+a proof for every subagent mode).
+
+Other 1.5.1 facts recorded: `agy acp` ("Start the Agent Client Protocol stdio
+server") now exists in `--help`; Commandem does not use it and it is untested
+here, and the 1.4.7 note that no ACP flag was advertised is out of date. Plan is
+inert in headless mode (above). Print mode cannot answer approval prompts, so
+unattended runs cannot execute `run_command` under acceptEdits.
+
+### Inside-workspace automatic edits (independent review follow-up)
+
+The workspace metadata comparison does not confine a file tool target. Watched
+Accept edits now uses the shared policy path resolver on the actual target:
+literal components are resolved in filesystem order, following a symlink before
+a subsequent `..`, without cleaning the original target first. Only
+a resolved inside-workspace edit auto-allows; missing, outside or unresolvable
+targets require a one-call decision and cannot reuse or save a grant. Local
+socket tests, not a new live vendor turn, verify these cases.
+
+### Antigravity shell floor scope (independent review follow-up)
+
+The watched gate checks normalized command names before shared grants: simple
+separators/pipelines, absolute executables, assignments/env and common wrappers,
+and one sh/bash/zsh -c layer. Leading file-descriptor redirections are separated
+from the executable, and output destinations (`>`, `>>`, `>|`, `&>`) remain
+attached to the writer, including outer shell redirections. The narrow
+`cd dir && git status`, `command -v git`, and `git -C . status` read shapes
+classify normally; cwd-changing writer sequences still ask once.
+Dynamic expansions, embedded interpreter code,
+nested shell strings and unsupported syntax require one call's approval even
+in Full access, without grant reuse or persistence. Recognized hard-floor
+names deny outright. This is best effort by name, not an OS security boundary;
+scripts, aliases, executable replacement and other indirect behavior are not
+comprehensively classified. Earlier Full-access blanket descriptions are
+subject to this conservative unclassifiable-execution exception.
+
+### Protected Antigravity controls (independent review follow-up)
+
+Explicit edits to the resolved `.agents/hooks.json` (including ancestor removal)
+and the running Commandem executable always require a one-call decision in all
+hooked modes, including Full access; shared grants cannot cover or be saved for
+those calls. Literal path components are resolved in filesystem order, so a link is followed
+before `..`; existing object aliases use file identity, with conservative
+case-insensitive comparison for missing objects on macOS.
+Recognized shell writes/redirections to these targets and explicit changes to
+the approval-socket/unattended/binary environment controls are treated likewise;
+so are explicit target keys in otherwise unknown tools. A bare agy child launch
+asks instead of auto-approving. A human can still approve a destructive control
+change for that one call: no immutable OS sandbox is claimed.
+
+Remaining gaps: arbitrary scripts, executable behavior, hidden tool schemas,
+filesystem replacement races and foreign hooks that rewrite arguments are
+not comprehensively mediated. Whether agy reloads a changed hook file during a
+turn or subagent launch remains unverified; there was no new live-provider turn.
+The native response to hook-executable failure or malformed stdout also remains
+unverified. These checks reduce known admission gaps, not prove confinement.

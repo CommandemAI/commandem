@@ -942,7 +942,13 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		if terminal != nil && terminal.Event == "error" && terminal.Message != "" {
 			return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(terminal.Message, 1000)), terminal.Message)
 		}
-		return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(stderr.String(), 200)), ChatFailureClassificationText(stderr.String()))
+		if agent.Name() == "gemini" {
+			// The headless ineligibility failure arrives as a process exit
+			// (exit 41) with the reason on stderr, not as a stream error event,
+			// so the event-path recorders never saw it (live test 2026-11-05).
+			RecordGeminiIneligibleObservation(stderr.String(), time.Now())
+		}
+		return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineWordsTrunc(stderr.String(), 1200)), ChatFailureClassificationText(stderr.String()))
 	}
 	if ctx.Err() != nil {
 		return sessionID, ctx.Err()
@@ -951,7 +957,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		return sessionID, fmt.Errorf("%s: process exited without a turn result", agent.Name())
 	}
 	if agent.Name() == "antigravity" && strings.TrimSpace(stderr.String()) != "" {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Antigravity diagnostic (tools requiring approval may be denied even when the turn succeeds): " + oneLineTrunc(stderr.String(), 2000)})
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: antigravityRedactedNotice("Antigravity diagnostic (tools requiring approval may be denied even when the turn succeeds): " + stderr.String())})
 	}
 	emit(*terminal)
 	return sessionID, nil
@@ -1032,6 +1038,23 @@ func cappedToolText(s string) string {
 		txt += "\n... (truncated; full output via commandem sessions --view)"
 	}
 	return txt
+}
+
+// oneLineWordsTrunc is oneLineTrunc for text whose tail matters (a vendor's
+// remedy sentence): the limit is generous and a cut lands on a word boundary,
+// never mid-word. The stderr of a failed turn used to be cut at 200 runes,
+// which lopped the Gemini ineligibility remedy off mid-sentence.
+func oneLineWordsTrunc(s string, n int) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
+	r := []rune(s)
+	if n <= 0 || len(r) <= n {
+		return s
+	}
+	cut := n
+	for cut > n/2 && r[cut] != ' ' {
+		cut--
+	}
+	return strings.TrimSpace(string(r[:cut])) + " ..."
 }
 
 func oneLineTrunc(s string, n int) string {

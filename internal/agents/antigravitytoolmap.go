@@ -17,18 +17,14 @@ package agents
 // (antigravityapproval.go) needs no Antigravity-specific matching logic of
 // its own, only this one mapping step.
 //
-// HONESTY LIMIT, recorded rather than hidden: only run_command's argument
-// shape (a bare "CommandLine" string) is empirically verified -- the
-// canary's real tool/tool_info.parameters payloads only ever exercised
-// run_command. The write-shaped tools below (write_to_file,
-// replace_file_content, multi_replace_file_content, sed_file, notebook_edit)
-// were never driven through a live agy turn in this work (the lane brief
-// forbids spending real model turns); their argument KEY names are a
-// best-effort guess over plausible shapes. When acceptEdits cannot resolve a
-// concrete mapped file target, the gate asks for a one-time decision. Full
-// access retains its intentional bypass posture, subject to the hard floor.
-// Re-verify this mapping against a live canary before relying on the Edit/
-// Write/MultiEdit distinction for anything besides the approval card text.
+// LIVE EVIDENCE (agy 1.5.1, 2026-11-05 live test): the real file tools are
+// write_file and edit_file with a "Path" argument; write_to_file,
+// replace_file_content and multi_replace_file_content do not exist there. The
+// older names stay mapped for older agy builds (unverified on 1.5.1, and
+// sed_file/notebook_edit were never individually triggered). When acceptEdits
+// cannot resolve a concrete mapped file target, the gate asks for a one-time
+// decision. Full access retains its intentional bypass posture, subject to the
+// hard floor.
 
 import (
 	"encoding/json"
@@ -50,37 +46,100 @@ func antigravityFirstStringField(raw map[string]any, keys ...string) string {
 	return ""
 }
 
+// antigravityOtherToolPrefix marks a mapped tool name for an agy tool that is
+// neither shell, file-edit, nor on the read-only allowlist. The gate asks (one
+// call only, never reusable as a grant) for every such tool, and Full access
+// keeps its documented non-floor bypass.
+const antigravityOtherToolPrefix = "antigravity:"
+
+// antigravityReadOnlyTools is the explicit allowlist of agy tools known not to
+// change state. It is deliberately short and is the ONLY way a tool passes the
+// Default gate without a decision or grant: anything else (including a tool
+// agy adds or renames in a later release) asks there. Accept edits and Full
+// access have their own disclosed automatic paths and protected exceptions. Names are the lowercased tool names agy documents
+// for hook matchers. read_file/ask_question are confirmed in agy 1.5.1; the
+// rest are older (1.4.x) names kept so an older agy does not start prompting on
+// every read. search_web is NOT here: a query is outbound data.
+var antigravityReadOnlyTools = map[string]bool{
+	"read_file": true, "view_file": true, "list_dir": true,
+	"grep_search": true, "find_by_name": true, "ask_question": true,
+}
+
+// antigravityStateChangingTools are tools seen in agy 1.5.1 that change state
+// or reach outside the turn (tasks, schedules, messages, subagents). They are
+// not on the allowlist, so they ask like any unknown tool; the set exists only
+// so the card can say what kind of tool it is.
+var antigravityStateChangingTools = map[string]bool{
+	"manage_task": true, "schedule": true, "send_message": true,
+	"invoke_subagent": true, "define_subagent": true, "manage_subagents": true,
+}
+
+// AntigravityToolIsReadOnly reports whether name is on the read-only allowlist.
+func AntigravityToolIsReadOnly(name string) bool {
+	return antigravityReadOnlyTools[strings.ToLower(strings.TrimSpace(name))]
+}
+
 // MapAntigravityToolCall translates one agy toolCall (name + raw args) into
-// the shared (claude-shaped tool name, tool input map) vocabulary. An
-// unrecognized tool name still maps to a generic, still-gated Write-shaped
-// call rather than falling through ungated -- the hooks.json matcher
-// (antigravityHookMatcher) is the real admission control over which tool
-// names ever reach this function at all; this default exists only so a
-// future agy release renaming/adding a matched tool degrades to "gate it,
-// generically" instead of a confusing empty card.
+// the shared (claude-shaped tool name, tool input map) vocabulary. The hook
+// matcher is "*", so EVERY agy tool reaches this function; the result decides
+// the gate's treatment:
+//
+//   - Bash/Write/Edit/MultiEdit/NotebookEdit: gated as before.
+//   - Read: allowlisted read-only tool, allowed without a card.
+//   - "antigravity:<name>": anything else, asks (labelled unrecognised or
+//     state-changing). A renamed or new tool therefore fails closed instead of
+//     silently becoming ungated, which is how agy 1.5.1's write_file/edit_file
+//     bypassed the old name-list matcher.
 func MapAntigravityToolCall(name string, args json.RawMessage) (tool string, input map[string]any) {
 	var raw map[string]any
 	_ = json.Unmarshal(args, &raw) // best-effort; a non-object args value leaves raw nil, every field below empty
 
-	switch name {
+	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "run_command":
 		cmd, _ := raw["CommandLine"].(string)
 		return "Bash", map[string]any{"command": cmd}
-	case "write_to_file":
+	case "write_file", "write_to_file":
 		return "Write", map[string]any{
 			"file_path": antigravityFirstStringField(raw, antigravityPathArgKeys...),
 			"content":   antigravityFirstStringField(raw, "FileContents", "Content", "content"),
 		}
-	case "replace_file_content", "sed_file":
+	case "edit_file", "replace_file_content", "sed_file":
 		return "Edit", map[string]any{"file_path": antigravityFirstStringField(raw, antigravityPathArgKeys...)}
 	case "multi_replace_file_content":
 		return "MultiEdit", map[string]any{"file_path": antigravityFirstStringField(raw, antigravityPathArgKeys...)}
 	case "notebook_edit":
 		keys := append([]string{"notebook_path"}, antigravityPathArgKeys...)
 		return "NotebookEdit", map[string]any{"notebook_path": antigravityFirstStringField(raw, keys...)}
-	default:
-		return "Write", map[string]any{"file_path": "(antigravity:" + name + ")", "content": string(args)}
 	}
+	if AntigravityToolIsReadOnly(name) {
+		return "Read", map[string]any{"file_path": antigravityFirstStringField(raw, antigravityPathArgKeys...)}
+	}
+	kind := "unrecognised"
+	if antigravityStateChangingTools[strings.ToLower(strings.TrimSpace(name))] {
+		kind = "state-changing"
+	}
+	return antigravityOtherToolPrefix + name, map[string]any{"antigravity_tool": name, "kind": kind, "args": string(args)}
+}
+
+// antigravityOtherToolPreview is the card text for an "antigravity:<name>"
+// tool: it states why the card exists so the user is never shown a bare blob.
+func antigravityOtherToolPreview(p hookPayload) string {
+	var in struct {
+		Tool string `json:"antigravity_tool"`
+		Kind string `json:"kind"`
+		Args string `json:"args"`
+	}
+	_ = json.Unmarshal(p.ToolInput, &in)
+	label := "Unrecognised Antigravity tool"
+	if in.Kind == "state-changing" {
+		label = "State-changing Antigravity tool"
+	}
+	s := fmt.Sprintf("%s '%s' (not known to be read-only; review this call once). Arguments: %s", label, in.Tool, in.Args)
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
+	if rs := []rune(s); len(rs) > 300 {
+		s = string(rs[:300]) + "..."
+	}
+	return s
 }
 
 // antigravityHookForward is the payload the `__agy-permission-hook`

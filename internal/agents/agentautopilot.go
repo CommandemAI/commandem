@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -59,6 +60,23 @@ func PlanAgentTurnWithAccount(ctx context.Context, agent TurnAgent, project, wor
 	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, "", "plan", account, agentHome)
 }
 
+// unattendedNoticeSink receives provider diagnostics an unattended turn would
+// otherwise drop (this loop only reads message/result/error events). Antigravity
+// auto-denies a tool that needs approval and still ends the turn with SUCCESS,
+// so the denial exists only in its stderr diagnostic; without surfacing it a
+// run that could never use its tools read as an ordinary quiet turn (live test
+// 2026-11-05, finding 3). A var so tests can capture it.
+var unattendedNoticeSink = func(text string) { fmt.Fprintln(os.Stderr, "commandem: "+text) }
+
+// surfaceUnattendedNotice forwards only the notices that report a blocked or
+// denied tool; session-start posture notices stay out of the run log.
+func surfaceUnattendedNotice(agentName, text string) {
+	if agentName == "antigravity" && (strings.HasPrefix(text, "Antigravity diagnostic") ||
+		strings.HasPrefix(text, "Antigravity tool call denied")) {
+		unattendedNoticeSink(antigravityRedactedNotice(text))
+	}
+}
+
 func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, mode, account, agentHome string) (result, sessionID string, costUSD float64, err error) {
 	// Charge the run's cap, if it has one. Non-Claude agents often report no
 	// cost; Settle counts that as unreported, and the cap then cannot trip.
@@ -97,6 +115,8 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 			// Token totals for the run receipt: cost is zero under a
 			// subscription, so usage is the only size signal there.
 			TallyFrom(ctx).Add(int64(e.PromptTokens), int64(e.OutputTokens))
+		case "notice":
+			surfaceUnattendedNotice(agent.Name(), e.Text)
 		case "tool_result":
 			ScreenForInjection(opts.Project, "tool_result", e.Text)
 		case "error":

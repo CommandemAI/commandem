@@ -26181,4 +26181,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Trigger: working views opened as sheets that covered the sidebar and could not coexist with the window; owner asked for panes and then for a seven-button project bar (decision: build it now, let REG rebase over it). Evidence: batch 4 landed as 41d8904fb (18 views as main-window panes through the WorkPane helper, Plan pane, Run Reports/Replay/Context, fix lanes, handbook pages); native 6194 tests 0 failures on 107cee62c. The bar (56f1dc6c7 and review fixes) failed one full-native guard, ProductLanguageRolloutTests, on four literal Monitor strings in the live harness, fixed in 38cde9cc2 (the focused hook run does not cover that guard); native on 38cde9cc2 6225 tests, 147 skipped, 0 failures after one run hung in ProjectNewsTransportTests joinExtra (test-fixture hang, unbounded wait, queued after the demo). Mechanism: panes need one stable host and one Esc/guard rule; the bar needs the section it displays to be the single source of what is highlighted. Open, by coordinator decision: the toolbar7 review's low items (evidence/claude-lanes-20261103/toolbar7-review.md). NOT DONE: the interaction soak, including the Plan arm (COMMANDEM_SOAK_PLAN=1), was deferred at the owner's decision and has NOT passed; no soak pass completed."
   issue = 0
+[[mission]]
+  id = "m-6c3dd99c"
+  title = "Close independently reproduced Antigravity approval boundary gaps"
+  status = "now"
+  note = "Owner-authorized follow-up to agyfix-codex-review.md: socket probes convicted outside-target auto-approval, hard-floor spelling bypasses and raw diagnostic forwarding. Protect hook controls, narrow disclosures, and retain unverified native hook-failure/reload limits. Private commits only; no live provider turns."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Private security fixes and focused RED/GREEN controls complete: outside-target edits and gate controls ask once without grants, common shell forms check the floor and unsupported interpreters ask, diagnostics are redacted/bounded, and Go/Swift disclosures name each posture and inert Plan. Antigravity focused aggregate 52 PASS; notice/agent checks 56 PASS; Swift matching 6 PASS after 4-method/9-assertion RED. The first Swift attempt was compiler-invalid under the implicit Command Line Tools SDK; explicit macOS SDK caller corrected it without source/flag changes. Native hook failure/reload, script behavior and path races remain unverified. Private commits only: no live provider turns, landing or push."
+    at = "2026-11-05T10:28:14Z"
+
+  [[mission.comment]]
+    text = "Final independent review controls reproduced literal symlink-parent grant reuse, protected object aliases, redirected floor and protected-output bypasses, false read prompts and interactive diagnostic leakage. Three private fix units resolve literal components before parent traversal, compare existing protected identities with macOS missing-path case fallback, retain shell redirections and ordinary read forms, and redact complete diagnostic text before clipping. All 60 Antigravity/notice top-level controls and all 20 policy tests pass; original six failing control methods and the strengthened diagnostic RED are retained. Existing Swift disclosure and its earlier six passing focused controls are unchanged. Best effort by name, not an OS boundary: script behavior, filesystem races and native hook failure/reload remain unknown. No provider turns, landing or push."
+    at = "2026-11-05T11:02:12Z"
 # <<< commandem roadmap <<<
