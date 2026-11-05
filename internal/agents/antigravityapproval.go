@@ -305,7 +305,8 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// reuses or creates a shared grant either: there is no stable resource to
 	// scope one to, so each call is its own decision.
 	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
-	oneCallOnly := uncertainEdit || other || shell.Uncertain
+	protectedControl := antigravityProtectedControlCall(g.workingDir, p, shell)
+	oneCallOnly := uncertainEdit || other || shell.Uncertain || protectedControl
 	var actions []policy.GrantAction
 	if !oneCallOnly {
 		actions = sharedActions(g.workingDir, p)
@@ -326,7 +327,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 
 	switch {
-	case g.mode == "bypassPermissions" && !shell.Uncertain:
+	case g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
 		// Preserves the pre-existing "Full access: every tool is
 		// auto-approved" promise -- minus the hard floor, which this gate
 		// never lifts (handled above). A strict safety IMPROVEMENT over the
@@ -335,7 +336,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
-	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit:
+	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
 		// Concrete mapped edits apply without a prompt; unresolved targets
 		// and shell commands still require an explicit decision.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
@@ -349,6 +350,9 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	if other {
 		preview = antigravityOtherToolPreview(p)
+	}
+	if protectedControl {
+		preview = "Protected Antigravity gate configuration or launch control; review this call once. " + preview
 	}
 	if uncertainEdit {
 		preview = "Antigravity file target is missing, unresolvable or outside the workspace; review this call once. " + preview

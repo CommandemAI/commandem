@@ -186,6 +186,10 @@ func antigravityShellWords(s string) (segments [][]string, uncertain bool) {
 				break
 			}
 			i++
+			// POSIX line continuation joins a split executable or path.
+			if s[i] == '\n' {
+				continue
+			}
 			word.WriteByte(s[i])
 			started = true
 			continue
