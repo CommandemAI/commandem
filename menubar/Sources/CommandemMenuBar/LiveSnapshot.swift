@@ -1682,7 +1682,119 @@ enum LiveSnapshot {
             await settle(1.0)
             capture("live-09b-needsyou-approvals")
 
-            // The retired top-right Usage button lands here: the "usage"
+            // Discover / Review & Merge / Git rollup / Directives / Activity /
+            // Matrix are main-window SUPER-PANES (WorkPane), no longer sheets:
+            // open each by its saved pendingWindowCommand, capture the
+            // assembled window, close through the same close command.
+            for (pane, tag) in [(WorkPane.discover, "discover"), (.branchReview, "branch-review"),
+                                (.gitRollup, "git-rollup"), (.brief, "brief"),
+                                (.insights, "insights"), (.matrix, "matrix")] {
+                model.pendingWindowCommand = pane.command
+                await settle(1.5)
+                capture("live-09d-pane-\(tag)")
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.6)
+            }
+            // Same panes at the main window's MINIMUM (900x560 content), so
+            // the ~650pt detail area is the real one, not a snapshot guess.
+            if let win = mainWindow() {
+                let originalSize = win.contentView?.bounds.size
+                win.setContentSize(NSSize(width: 900, height: 560))
+                await settle(0.8)
+                for (pane, tag) in [(WorkPane.discover, "discover"), (.branchReview, "branch-review"),
+                                    (.gitRollup, "git-rollup"), (.brief, "brief"),
+                                    (.insights, "insights"), (.matrix, "matrix")] {
+                    model.pendingWindowCommand = pane.command
+                    await settle(1.5)
+                    capture("live-09e-pane-min-\(tag)")
+                    model.pendingWindowCommand = WorkPane.closeCommand
+                    await settle(0.6)
+                }
+                if let originalSize { win.setContentSize(originalSize); await settle(0.8) }
+            }
+            // IDLE RENDER RATE per pane: lifetime RenderWatch evals 10s apart,
+            // with the pane open and nothing changing, logged with the machine
+            // load. Panes load real data first (8s) so rows are populated when
+            // the CLI answers in time.
+            func evalCounts() -> [String: Int] {
+                var out: [String: Int] = [:]
+                for item in RenderWatch.evalReport(top: 400).components(separatedBy: ", ") {
+                    guard let r = item.range(of: " x", options: .backwards),
+                          let n = Int(item[r.upperBound...]) else { continue }
+                    out[String(item[..<r.lowerBound])] = n
+                }
+                return out
+            }
+            for (pane, names) in [(WorkPane.discover, ["DiscoverView", "SuperPaneChrome"]),
+                                  (.branchReview, ["BranchReviewView", "BranchRowCard"]),
+                                  (.gitRollup, ["GitRollupView"]), (.brief, ["BriefEditorView"]),
+                                  (.insights, ["InsightsView"]), (.matrix, ["AllSessionsGraphView", "SuperPaneChrome"])] {
+                model.pendingWindowCommand = pane.command
+                await settle(8.0)
+                let idleBefore = evalCounts()
+                await settle(10.0)
+                let idleAfter = evalCounts()
+                var load = [Double](repeating: 0, count: 3)
+                getloadavg(&load, 3)
+                let cores = ProcessInfo.processInfo.activeProcessorCount
+                for view in names {
+                    let d = (idleAfter[view] ?? 0) - (idleBefore[view] ?? 0)
+                    log("IDLE-RATE \(pane.rawValue) \(view): \(d) evals in 10s = \(Double(d) / 10.0)/s "
+                        + "(load1=\(load[0]) cores=\(cores))")
+                }
+                capture("live-09f-idle-\(pane.rawValue)")
+                model.pendingWindowCommand = WorkPane.closeCommand
+                await settle(0.6)
+            }
+
+            // Esc in Discover's filter field with REAL key events through
+            // NSApp.sendEvent (the full key-equivalent path): the first Esc must
+            // clear the text and keep the pane, the second resigns focus, the third closes.
+            do {
+                func findField(_ root: NSView?) -> NSTextField? {
+                    guard let root else { return nil }
+                    if let f = root as? NSTextField, f.placeholderString == "Filter your recipes" { return f }
+                    for sub in root.subviews { if let f = findField(sub) { return f } }
+                    return nil
+                }
+                func sendKey(_ chars: String, keyCode: UInt16, in window: NSWindow) {
+                    for type in [NSEvent.EventType.keyDown, .keyUp] {
+                        if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: window.windowNumber, context: nil,
+                                                    characters: chars, charactersIgnoringModifiers: chars,
+                                                    isARepeat: false, keyCode: keyCode) {
+                            NSApp.sendEvent(e)
+                        }
+                    }
+                }
+                func text(_ f: NSTextField) -> String { f.currentEditor()?.string ?? f.stringValue }
+                if let win = mainWindow() {
+                    model.pendingWindowCommand = WorkPane.discover.command
+                    await settle(2.5)
+                    if let field = findField(win.contentView), win.makeFirstResponder(field) {
+                        for ch in "abc" { sendKey(String(ch), keyCode: 0, in: win); await settle(0.05) }
+                        await settle(0.3)
+                        log("ESC-TEST typed text='\(text(field))'")
+                        sendKey("\u{1b}", keyCode: 53, in: win)
+                        await settle(0.5)
+                        let after1 = findField(win.contentView)
+                        log("ESC-TEST after first Esc: pane up=\(after1 != nil) text='\(after1.map(text) ?? "-")'")
+                        sendKey("\u{1b}", keyCode: 53, in: win)
+                        await settle(0.5)
+                        log("ESC-TEST after second Esc (focus resigns first): pane up=\(findField(win.contentView) != nil)")
+                        sendKey("\u{1b}", keyCode: 53, in: win)
+                        await settle(0.8)
+                        log("ESC-TEST after third Esc: pane up=\(findField(win.contentView) != nil)")
+                    } else {
+                        log("ESC-TEST skipped: filter field not found or not focusable")
+                    }
+                    model.pendingWindowCommand = WorkPane.closeCommand
+                    await settle(0.6)
+                }
+            }
+
+            // The retired top-right Usage button now lands here: the "usage"
             // command opens Monitor scoped to Providers, whose header carries
             // the "Usage details" action. Monitor, Usage details and the
             // Activity timeline are main-window WORK PANES (not sheets), so

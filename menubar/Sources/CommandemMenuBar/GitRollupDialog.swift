@@ -5,6 +5,12 @@ import SwiftUI
 // every project at once. Pure transport over `commandem repos --json`.
 struct GitRollupView: View {
     let model: CommandemModel
+    /// Set when hosted as a main-window WorkPane (a stable reference, NOT a
+    /// closure: see WorkPaneHost). The chrome owns title and close.
+    var paneHost: WorkPaneHost? = nil
+    /// Snapshot fixtures: render these rows and never shell the CLI.
+    var previewRepos: [RepoState]? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
 
     @State private var repos: [RepoState] = []
@@ -18,13 +24,16 @@ struct GitRollupView: View {
     @State private var tagTarget: RepoState?
     @State private var notice = ""
     @State private var pulling = false
+    @State private var gate = LoadGate()
 
     var body: some View {
         let _ = RenderWatch.tick("GitRollupView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label("Git Across Projects", systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.title2).bold()
+                if !inPane {
+                    Label("Git Across Projects", systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.title2).bold()
+                }
                 Spacer()
                 Toggle("Dirty only", isOn: $dirtyOnly)
                     .toggleStyle(.switch).controlSize(.mini)
@@ -32,7 +41,7 @@ struct GitRollupView: View {
                 Button("Pull all") { Task { await pullAll() } }
                     .disabled(pulling)
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                if !inPane { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
             }
             .padding()
 
@@ -71,8 +80,13 @@ struct GitRollupView: View {
                 }
             }
         }
-        .frame(minWidth: 620, idealWidth: 740, minHeight: 440, idealHeight: 560)
+        .frame(minWidth: inPane ? nil : 620, idealWidth: inPane ? nil : 740,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? nil : 440, idealHeight: inPane ? nil : 560,
+               maxHeight: inPane ? .infinity : nil,
+               alignment: inPane ? .top : .center)
         .task { await load() }
+        .onDisappear { gate.invalidate() }
         .sheet(item: $tagTarget) { r in
             TagReleaseSheet(project: r.project, workingDir: r.working_dir) { msg in
                 model.flash(msg)
@@ -124,11 +138,24 @@ struct GitRollupView: View {
     // MARK: data
 
     private func load() async {
+        if let previewRepos {
+            repos = previewRepos; loading = false
+            summary = ReposSummary(total: previewRepos.count, git: previewRepos.filter(\.is_git).count,
+                                   dirty: previewRepos.filter { $0.dirty > 0 }.count,
+                                   ahead: previewRepos.filter { $0.ahead > 0 }.count,
+                                   behind: previewRepos.filter { $0.behind > 0 }.count,
+                                   extra_branches: previewRepos.filter { $0.branches > 1 }.count)
+            return
+        }
+        // Ticket: a slower, older load must not overwrite a newer one, and a
+        // load that finishes after the pane closed must not touch state.
+        let ticket = gate.begin()
         loading = true
-        defer { loading = false }
         var args = ["repos", "--json"]
         if dirtyOnly { args.append("--dirty") }
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args, timeout: 45)
+        guard gate.isCurrent(ticket) else { return }
+        loading = false
         guard let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(ReposEnvelope.self, from: data) else {
             repos = []; return
@@ -139,9 +166,14 @@ struct GitRollupView: View {
 
     private func pullAll() async {
         pulling = true
-        defer { pulling = false }
-        _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["pull"])
+        let ticket = gate.current
+        _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["pull"], timeout: 300)
+        pulling = false
         model.flash("Pulled across projects")
+        // The pull itself is allowed to finish (a git pull should not be cut
+        // off halfway); only the refresh is skipped when the pane closed or a
+        // newer load already took over.
+        guard gate.isCurrent(ticket) else { return }
         await load()
     }
 
