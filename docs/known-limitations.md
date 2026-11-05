@@ -74,14 +74,23 @@ miss.
   wait-it-out fix, because the account itself isn't eligible for that
   auth path. The workaround is to switch auth path, not retry: either
   `commandem model --agent antigravity --sign-in` (a different, currently
-  eligible Google sign-in route) or set `GEMINI_API_KEY` /
-  `GOOGLE_AI_STUDIO_API_KEY` so gemini calls go through the API-key path
-  instead of consumer OAuth. Detection: `commandem clis`'s gemini canary
-  now surfaces a cached `IneligibleTierError` observation cheaply (no live
+  eligible Google sign-in route), or configure Gemini CLI itself for API-key
+  auth. Setting `GEMINI_API_KEY` / `GOOGLE_AI_STUDIO_API_KEY` alone does NOT
+  switch it: with the CLI's settings on `oauth-personal`, the 2026-11-05 live
+  test (gemini 0.66.0) still took the Google sign-in path and was rejected
+  even though the key variable was set. Commandem's attempt to select the
+  key through an ephemeral settings override is also ignored by that gemini
+  version on this machine (it refuses a non-root-owned system settings file),
+  so the API-key route through Commandem is unverified. Detection: `commandem clis`'s gemini canary
+  now surfaces a cached ineligibility observation cheaply (no live
   call, no quota spent) ahead of the quota-exhaustion signal, the same
   pattern `agents.GeminiQuotaObservation` already used for 429s
-  (`agents.GeminiIneligibleObservation`, recorded from
-  `internal/agents/agentproxy.go`'s gemini event mapper). That coverage is
+  (`agents.GeminiIneligibleObservation`). It is recorded from the gemini
+  event mapper, from the headless exit path (exit 41 with the reason on
+  stderr; before 2026-11-05 this path was NOT recorded, so `clis` showed
+  nothing after a fresh failure) and from an ACP `session/new` rejection,
+  and it matches both wordings: the `IneligibleTierError` token and "no longer
+  supported for Gemini Code Assist". Only a timestamp is stored. That coverage is
   scoped to gemini turns commandem itself dispatches through the chat/ACP
   adapter (`chat --agent gemini`, autopilot, nudge, ...) -- it is NOT wired
   into the separate headless `internal/llm` gemini provider used by
@@ -187,31 +196,48 @@ miss.
   (`TestUnattendedTurn_NeverHandsTheAgentFullAccess`), but worth knowing if
   you're reasoning about where the marker actually lives.
 - **Antigravity's shared approvals require its watched hook path.**
-  (2026-10-28; supersedes the blanket 2026-10-14 absence recorded here.)
-  Watched, non-Plan turns now install a workspace PreToolUse hook and use an
-  owned per-turn socket. The gate checks explicit project/global command
-  denies and can reuse shared grants for mapped actions. Plan, unwatched and
-  unattended turns retain native permissions; explicit unwatched Full access
-  still uses native permission bypass. The hook matches six named shell/file
-  tools, not every tool or network operation. Full access auto-allows
-  non-floor calls, including git push; string-based command checks are
-  not an OS or network sandbox. The matched hard-floor check now runs before
-  shared-grant lookup; local socket controls show the formerly failing
-  same-conversation grant case denied without a card. The separate missing-target
-  change makes Accept edits ask about uncertain mapped file targets, with no
-  reusable gate grant; concrete mapped edits keep automatic approval. Full
-  access intentionally keeps its non-floor bypass. The original six failures
-  and three healthy controls, then the floor-only five failures/four passes,
-  remain historical evidence. The unchanged original nine controls now pass;
-  the five original missing-target cases demonstrate denial on approval timeout.
-  Separate matching human Allow/Deny and no-saved-grant controls qualify the
-  explicit one-time answer path. These local controls do not establish native
-  malformed payload emission, live integration or an OS-level boundary. `MultiEdit` and `NotebookEdit` still lack
-  shared file-action grant derivation. Home also keeps a tool-name fallback for an empty reusable
-  pattern and can offer Always/write policy independently; the Go gate's
-  one-time decision does not establish one-time-only UI across every surface. Only run_command's argument shape has recorded live canary evidence; five file-tool mappings and the integrated Commandem
-  path remain unverified against a live agy turn. See the
+  (2026-10-28; rewritten 2026-11-05 after a live agy 1.5.1 test.)
+  Watched, non-Plan turns install a workspace PreToolUse hook and use an
+  owned per-turn socket. The hook matches EVERY tool (`*`). The gate allows a
+  short explicit read-only allowlist (`read_file`, `view_file`, `list_dir`,
+  `grep_search`, `find_by_name`, `ask_question`) without a card and asks about
+  everything else: shell, file writes, and any tool not on that list, whose card
+  is labelled "Unrecognised Antigravity tool" or, for the known state-changing
+  ones (`manage_task`, `schedule`, `send_message`, `invoke_subagent`,
+  `define_subagent`, `manage_subagents`), "State-changing Antigravity tool".
+  Those cards are one call only and never create a grant. Until this change
+  the matcher named six tools that agy 1.5.1 does not have
+  (`write_to_file`, `replace_file_content`, ...), so its real `write_file` and
+  `edit_file` ran with no card at all in default mode. Every hook denial now
+  also appears in chat as a notice with its reason. Subagents observed (one
+  live sample): the subagent's own tool calls reached the hook and were gated.
+  Plan, unwatched and unattended turns retain native permissions; explicit
+  unwatched Full access still uses native permission bypass. Full access
+  auto-allows non-floor calls, including git push and unrecognised tools;
+  string-based command checks are not an OS or network sandbox. The matched
+  hard-floor check runs before shared-grant lookup. Accept edits asks about
+  uncertain mapped file targets, with no reusable gate grant. `MultiEdit` and
+  `NotebookEdit` still lack shared file-action grant derivation. Home also keeps a
+  tool-name fallback for an empty reusable pattern and can offer Always/write
+  policy independently; the Go gate's one-time decision does not establish
+  one-time-only UI across every surface. Live evidence on agy 1.5.1: `write_file`
+  and `edit_file` (argument key `Path`) and `run_command`; the older file-tool
+  names are still mapped but do not exist in 1.5.1 and were never live-verified.
+  A project registered through a symlinked path (for example `/tmp/...` on
+  macOS) was previously refused as a "workspace mismatch" because agy reports
+  the real path; both sides are now symlink-resolved, and a symlink pointing
+  out of the workspace still fails. Plan mode has no effect in headless agy:
+  `--mode plan` is ignored while Commandem passes `--disable-slash-commands`
+  (kept so a prompt starting with `/` cannot expand a slash command or skill);
+  writes in Plan are blocked by the sandbox and headless auto-deny, not by Plan.
+  Unattended `autopilot --agent antigravity` cannot run commands (acceptEdits
+  permits edits, not `run_command`), so an agent that starts by running its own
+  `--verify` command is auto-denied; the denial is now printed to the run log and
+  a backstop stop says "GOAL NOT REACHED", but the exit status stays 0. See the
   [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).
+  agy also updates itself in the background; Commandem does not own that
+  update and its `clis` receipt says so. Not verified: `agy acp` (new in 1.5.x)
+  is untested, and the hook's behaviour on agy versions other than 1.5.1.
   The older guardrail-parity table and frozen capability matrix describe their
   earlier measured scope; they do not certify this new path.
 - **Goose has no shared project deny-rule confinement.** Its adapter has no
