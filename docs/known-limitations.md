@@ -238,7 +238,13 @@ miss.
   Unattended `autopilot --agent antigravity` cannot run commands (acceptEdits
   permits edits, not `run_command`), so an agent that starts by running its own
   `--verify` command is auto-denied; the denial is now printed to the run log and
-  a backstop stop says "GOAL NOT REACHED", but the exit status stays 0. See the
+  a backstop says "GOAL NOT REACHED" and now exits non-zero: budget 3,
+  turn cap 4, turn cap after rejected verification 5, blocked 6, observed
+  human stop 130. Declared completion stays 0. The scheduling hint tells
+  non-Claude workers with a configured verifier to leave that invocation to
+  the harness; it changes no permission and does not prevent verifier gaming.
+  See the [exit-code contract](cli-reference.md#autopilot-exit-codes)
+  and the
   [implemented transport and limits](antigravity-adapter-assessment.md#implemented-hooksjson-backed-live-approvals-2026-10-27).
   agy also updates itself in the background; Commandem does not own that
   update and its `clis` receipt says so. Not verified: `agy acp` (new in 1.5.x)

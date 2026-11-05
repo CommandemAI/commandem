@@ -929,7 +929,42 @@ Run a diagnostic AI session on attention-bucket projects (dry-run by default).
 
 ### `commandem autopilot [flags] <pattern> <goal...>`
 
-Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
+Run an agent toward a goal unattended, under its existing provider permissions and verifier guards (not `ask`).
+
+When a shell `--verify` is configured, non-Claude autopilot workers are told
+that Commandem runs it after they signal completion, and not to invoke that
+verifier themselves. This also applies to autopilot workers in conduct,
+orchestrate and Operations, including declared provider failover. It changes
+no tool permission or hook allow rule. Claude keeps its measured Arm E wording;
+this scheduling hint is not a defense against verifier subversion, and all
+existing verifier guards remain in force.
+
+<a id="autopilot-exit-codes"></a>
+
+**Behavior change:** a foreground autopilot backstop is a non-zero exit,
+for every supported agent. Previously an unmet-goal backstop could exit 0.
+
+| Code | Name | Meaning |
+|---|---|---|
+| 0 | goal reached | The loop observed its existing `sentinel`, `verified` or `until` completion signal. This alone is not independent deliverable evidence. |
+| 1 | run error | Provider/infrastructure error, quota exhaustion, read-only divergence/check error, or unknown outcome. A deadline is an error, not a human stop. |
+| 2 | usage refusal | Existing invalid-argument or preflight refusal, before the loop. |
+| 3 | budget | The reported cumulative cost reached its configured cap without completion. |
+| 4 | turn cap | The turn cap was reached without completion or any verifier rejection. |
+| 5 | verify exhausted | The turn cap was reached after at least one rejected completion. The receipt still says `reason=max-turns` and retains `verify_fails`; no new stop reason is invented. |
+| 6 | blocked | The agent declared `AUTOPILOT_BLOCKED` and needs a human decision. |
+| 130 | stopped | The parent observed cancellation or the kill signal before completion. A provider-local cancellation without that signal remains an error. Uncatchable process termination keeps the operating system's status. |
+
+A rejected check followed by a later genuine completion stays 0. Budget,
+turn-cap and blocked runs are recorded as failed, preserving their original
+receipt reasons, partial branches and check evidence. Existing JSON shapes
+are unchanged. No permission or approval rule is widened.
+
+A `--detach` parent still returns 0 for successful **admission**, not the
+child's goal; inspect the child's run/receipt. Likewise conduct/orchestrate
+retain their dispatch-level exit contract and carry each worker's completion
+in its result and Fleet record. Runner has its own planning/execution loop.
+Declining a launch or requesting a dry run is not a completed autopilot run.
 
 | flag | meaning |
 |---|---|

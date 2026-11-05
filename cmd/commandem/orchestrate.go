@@ -484,7 +484,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			turnBinding.FallbackAccount, turnBinding.fallbackHome = "", ""
 		}
 		makeTurn := func(active roleRow) autopilot.TurnFunc {
-			return roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
+			return withHarnessVerifier(roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList), active.Agent, verifyCmd)
 		}
 		logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: orchestrate: %s\n", message) }
 		var turn autopilot.TurnFunc
@@ -1394,7 +1394,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			makeTurn := func(active roleRow) autopilot.TurnFunc {
 				if o.frozenRoute == nil || o.frozenRoute.Mode != "frozen" {
-					return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+					return withHarnessVerifier(roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow), active.Agent, o.verifyCmd)
 				}
 				return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 					// Every turn rechecks all captured Profile/catalog bindings. Use
@@ -1412,7 +1412,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					}
 					for _, current := range candidates {
 						if current.Agent == active.Agent && current.Model == active.Model && current.Account == active.Account && current.Effort == active.Effort {
-							return roleWorkerTurn(current, p.Name, w.Dir, current.Effort, memLimit, o.allowWeb, o.allow)(ctx, task, resumeID)
+							return withHarnessVerifier(roleWorkerTurn(current, p.Name, w.Dir, current.Effort, memLimit, o.allowWeb, o.allow), current.Agent, o.verifyCmd)(ctx, task, resumeID)
 						}
 					}
 					return "", "", 0, fmt.Errorf("frozen route active binding is not authorized; create a new owner-reviewed draft")
@@ -1759,9 +1759,8 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 }
 
 // finishFleetRun moves a fleet worker's run record to its terminal phase:
-// done on any completed outcome (sentinel/verified/until/max-turns/budget --
-// the receipt carries the exact reason), failed on error or an interrupted
-// run. A refused write (ErrTerminalRun) is the documented benign kill race:
+// done only on declared completion (sentinel/verified/until), failed on an
+// unmet goal, backstop, error or interrupted run. Receipts retain exact reasons. A refused write (ErrTerminalRun) is the documented benign kill race:
 // `commandem kill` already marked the run Killed and that verdict stands -- the
 // worker's late write loses, never resurrects. Nil store/record is a no-op.
 func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.SubResult) {
@@ -1806,9 +1805,18 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 	case "stopped":
 		r.Phase = agents.Failed
 		r.Err = "stopped before completion (kill/interrupt)"
-	default:
+	case "sentinel", "verified", "until":
 		r.Phase = agents.Done
-		r.Err = ""
+		r.Err = res.Err
+		if res.Err != "" {
+			r.Phase = agents.Failed
+		}
+	default:
+		r.Phase = agents.Failed
+		r.Err = res.Err
+		if r.Err == "" {
+			r.Err = "goal not reached (" + res.Reason + ")"
+		}
 	}
 	if err := store.PutRun(r); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
 		fmt.Fprintf(os.Stderr, "commandem: warning: run record %s not updated (%v)\n", r.RunID, err)
