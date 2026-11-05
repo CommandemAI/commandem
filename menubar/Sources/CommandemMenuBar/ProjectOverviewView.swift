@@ -174,47 +174,17 @@ struct ProjectOverviewContent: View, Equatable {
 
     // MARK: 5. Activity
 
-    private var activityIsAllQuiet: Bool {
-        guard case .ok(let c) = model.commits, case .ok(let r) = model.runs else { return false }
-        return c.allSatisfy { $0.count == 0 } && r.total == 0 && r.unclassified == 0
-    }
-
     @ViewBuilder private var activity: some View {
-        if activityIsAllQuiet {
-            OverviewQuietLine(systemImage: "chart.bar", title: "Activity",
-                              detail: "No commits and no finished runs in the last 30 days.", tone: .neutral)
-        } else {
-            activityCharts
-        }
-    }
-
-    /// The run-outcomes chart is drawn only when runs span enough days
-    /// (`OverviewRunSeries.minActiveDaysForChart`); otherwise it is one line.
-    private var runsChartCollapsed: OverviewRunSeries? {
-        if case .ok(let s) = model.runs, !s.showsChart { return s }
-        return nil
-    }
-
-    @ViewBuilder private var activityCharts: some View {
         let commitsCard = OverviewCommitsCard(source: model.commits, previewHoverDay: previewHoverDay)
-        if let s = runsChartCollapsed {
-            commitsCard
-            OverviewQuietLine(systemImage: "chart.bar.xaxis", title: "Run outcomes",
-                              detail: s.total + s.unclassified == 0
-                                  ? "No finished runs in the last 30 days."
-                                  : s.summaryLine + " Too few days for a chart.", tone: .neutral)
-        } else {
-            let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
-            if wide {
-                HStack(alignment: .top, spacing: Space.md) {
-                    commitsCard.frame(maxWidth: .infinity, alignment: .topLeading)
-                        .layoutPriority(1)
-                    runsCard.frame(width: max(320, (width - 2 * Space.lg - Space.md) * 0.38), alignment: .topLeading)
-                }
-            } else {
-                commitsCard
-                runsCard
+        let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
+        if wide, case .ok(let series) = model.runs, series.showsChart {
+            HStack(alignment: .top, spacing: Space.md) {
+                commitsCard.frame(maxWidth: .infinity, alignment: .topLeading).layoutPriority(1)
+                runsCard.frame(width: max(380, (width - 2 * Space.lg - Space.md) * 0.44), alignment: .topLeading)
             }
+        } else {
+            commitsCard
+            runsCard
         }
     }
 
@@ -726,25 +696,25 @@ struct OverviewRunsCard: View {
         let _ = RenderWatch.tick("OverviewRunsCard")
         switch source {
         case .unavailable(let why):
-            OverviewUnavailableCard(title: "Run outcomes per day", systemImage: "chart.bar.xaxis", reason: why)
+            HomeCard(OverviewJobCopy.title, systemImage: "chart.bar.xaxis") {
+                Text(OverviewJobCopy.subtitle).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                Text("Not available. " + why).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+            }
         case .ok(let series):
             let active = hover ?? previewHoverDay
             let shown = active.flatMap { d in series.bins.first { $0.day == d } }
-            HomeCard("Run outcomes per day", systemImage: "chart.bar.xaxis", accessory: {
+            HomeCard(OverviewJobCopy.title, systemImage: "chart.bar.xaxis", accessory: {
                 if let s = shown {
                     Text("\(overviewDayLabel(s.day)): \(readout(s))").font(HomeType.secondary.weight(.semibold))
                         .lineLimit(1)
                 } else {
-                    Text(series.total == 0 ? "Last 30 days" : "\(series.total) finished runs")
+                    Text(series.total == 0 ? "Last 30 days" : "\(series.total) agent jobs")
                         .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                 }
             }, content: {
-                if series.total == 0 {
-                    Text(series.unclassified > 0
-                         ? "No classified runs. \(series.unclassified) finished with a result this build does not recognize."
-                         : "No finished runs in the last 30 days.")
-                        .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                Text(OverviewJobCopy.subtitle).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                if !series.showsChart {
+                    Text(series.summaryLine).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                 } else {
                     VStack(alignment: .leading, spacing: Space.sm) {
                         OverviewYAxisFrame(top: OverviewBins.niceMax(series.bins.map(\.total).max() ?? 1)) {
@@ -774,6 +744,7 @@ struct OverviewRunsCard: View {
                     Text(o.label).font(HomeType.secondary)
                 }
                 .foregroundStyle(HomeType.secondaryColor)
+                .help(OverviewJobCopy.help(o))
             }
             Spacer(minLength: 0)
         }
@@ -848,6 +819,6 @@ struct OverviewRunsCard: View {
                     }
             }
         }
-        .accessibilityLabel("Finished runs per day for the last 30 days, by outcome. \(s.total) runs.")
+        .accessibilityLabel("Agent jobs per day for the last 30 days, by outcome. \(s.total) classified jobs. " + OverviewJobCopy.subtitle)
     }
 }
