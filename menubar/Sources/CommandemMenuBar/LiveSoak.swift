@@ -30,6 +30,8 @@ import SwiftUI
 //     permission needed, unlike CGEvent posting) at ~8-12 chars/s with
 //     bursts, while background projects' chats receive synthesized message
 //     appends (the streaming-churn stand-in) and the selection rotates.
+//   - COMMANDEM_SOAK_PLAN=1 additionally keeps the Plan work pane open on the
+//     1,522-Mission fixture for the whole window (see the PLAN ARM below).
 //   - PASS/FAIL is deterministic: any new STALL/HANG/STORM line in
 //     render_storms.log, or any new hang_samples/ file, fails the run and is
 //     printed. Exit 0 pass, 1 fail, 2 harness error.
@@ -1153,6 +1155,23 @@ enum LiveSoak {
                 log("scroll: DISABLED (COMMANDEM_SOAK_SCROLL=0) -- this arm omits the owner's primary trigger")
             }
 
+            // PLAN ARM (COMMANDEM_SOAK_PLAN=1): keep the Plan work pane open for
+            // the measured window, on the deterministic 1,522-Mission fixture
+            // (PlanLoadFixture, the preview path: no CLI, no poll), so the soak
+            // gates Plan's render and layout cost beside the typing, churn and
+            // diff load. Selecting a project closes the pane, and the rotation
+            // above selects one every ~15s, so the open command is re-issued
+            // every 5s (re-opening the pane that is up keeps its handlers).
+            // While Plan is up the chat composer is not on screen, so typing
+            // takes the draft fallback below. Off by default; changes nothing
+            // else about what passes.
+            let planEnabled = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_PLAN"] == "1"
+            var lastPlan = -100.0
+            if planEnabled {
+                RoadmapBoardView.harnessCards = PlanLoadFixture.missions()
+                log("plan: ARMED (COMMANDEM_SOAK_PLAN=1) -- fixture \(RoadmapBoardView.harnessCards?.count ?? 0) Missions, pane re-opened every 5s")
+            }
+
             let corpus = Array("the quick brown fox fixes layout depth over and over ")
             var ci = 0
             var elapsed = 0.0
@@ -1193,6 +1212,11 @@ enum LiveSoak {
                 }
                 await settle(0.3)
                 elapsed += 0.3
+
+                if planEnabled, elapsed - lastPlan >= 5.0 {
+                    lastPlan = elapsed
+                    model.pendingWindowCommand = WorkPane.plan.command
+                }
 
                 // Snapshot churn at the real stream cadence (default 3s), the
                 // other half of the concurrent-agent load.
