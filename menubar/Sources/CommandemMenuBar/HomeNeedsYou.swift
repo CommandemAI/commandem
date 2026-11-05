@@ -61,6 +61,34 @@ struct NextItemEnvelope: Decodable, Equatable {
     var line: String? = nil
     var sources: [String: NextSourceWire]? = nil
     var muted_count: Int? = nil
+    /// Rows waiting in workspaces other than the active one. Additive: an older
+    /// binary omits it, which reads as 0 (unknown, not a claim of none).
+    var out_of_workspace: Int? = nil
+
+    init(items: [NextItemWire]? = nil, total: Int? = nil, line: String? = nil,
+         sources: [String: NextSourceWire]? = nil, muted_count: Int? = nil,
+         out_of_workspace: Int? = nil) {
+        self.items = items; self.total = total; self.line = line
+        self.sources = sources; self.muted_count = muted_count
+        self.out_of_workspace = out_of_workspace
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case items, total, line, sources, muted_count, out_of_workspace
+    }
+
+    /// Every field but the list is optional context; a wrong-typed
+    /// `out_of_workspace` must not blank the whole list, so it decodes with
+    /// `try?` and reads as absent.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = try c.decodeIfPresent([NextItemWire].self, forKey: .items)
+        total = try c.decodeIfPresent(Int.self, forKey: .total)
+        line = try c.decodeIfPresent(String.self, forKey: .line)
+        sources = try c.decodeIfPresent([String: NextSourceWire].self, forKey: .sources)
+        muted_count = try c.decodeIfPresent(Int.self, forKey: .muted_count)
+        out_of_workspace = (try? c.decodeIfPresent(Int.self, forKey: .out_of_workspace)) ?? nil
+    }
 }
 
 // MARK: - Items
@@ -339,12 +367,13 @@ enum NeedsYouSource: Equatable {
     /// A real `inbox --next` read. `failed` names sources Go could not read
     /// (the list may be incomplete, so it is never "nothing needs you");
     /// `muted` counts rows hidden by ack or snooze.
-    case next([NextItemWire], failed: [String], muted: Int)
+    case next([NextItemWire], failed: [String], muted: Int, otherWorkspaces: Int = 0)
 
     /// Maps the binary's envelope without reordering anything.
     static func read(_ env: NextItemEnvelope) -> NeedsYouSource {
         let failed = (env.sources ?? [:]).filter { $0.value.status == "error" }.keys.sorted()
-        return .next(env.items ?? [], failed: failed, muted: env.muted_count ?? 0)
+        return .next(env.items ?? [], failed: failed, muted: env.muted_count ?? 0,
+                     otherWorkspaces: max(0, env.out_of_workspace ?? 0))
     }
     /// `last` are the rows from the previous good read, still shown but marked.
     case failed(last: [NextItemWire]?, lastAt: Date?, message: String)
@@ -448,7 +477,7 @@ struct NeedsYouPanel: View {
     private var wire: [NextItemWire] {
         switch source {
         case .loading: return []
-        case .ok(let w), .fallback(let w), .next(let w, _, _): return w
+        case .ok(let w), .fallback(let w), .next(let w, _, _, _): return w
         case .failed(let last, _, _): return last ?? []
         }
     }
@@ -480,19 +509,24 @@ struct NeedsYouPanel: View {
         switch source {
         case .loading: return NeedsYouTally(total: n, phase: .loading)
         case .ok, .fallback: return NeedsYouTally(total: n, phase: .ok)
-        case .next(_, let failed, _):
+        case .next(_, let failed, _, _):
             return NeedsYouTally(total: n, phase: failed.isEmpty ? .ok : .failed)
         case .failed: return NeedsYouTally(total: n, phase: .failed)
         }
     }
 
     private var mutedCount: Int {
-        if case .next(_, _, let m) = source { return m }
+        if case .next(_, _, let m, _) = source { return m }
+        return 0
+    }
+
+    private var otherWorkspaces: Int {
+        if case .next(_, _, _, let o) = source { return o }
         return 0
     }
 
     private var failure: (message: String, staleNote: String?)? {
-        if case .next(_, let failed, _) = source, !failed.isEmpty {
+        if case .next(_, let failed, _, _) = source, !failed.isEmpty {
             return ("couldn't check: " + failed.joined(separator: ", "), nil)
         }
         guard case .failed(let last, let lastAt, let message) = source else { return nil }
@@ -516,8 +550,10 @@ struct NeedsYouPanel: View {
                                   tone: .neutral)
                 } else {
                     HomeEmptyLine(title: Self.quietTitle(fallback: isFallback, repos: model.projects.count,
-                                                         reviewTotal: model.reviewTotal),
-                                  detail: [Self.mutedLine(mutedCount), Self.dueLine(due)]
+                                                         reviewTotal: model.reviewTotal,
+                                                         otherWorkspaces: otherWorkspaces),
+                                  detail: [Self.otherWorkspacesLine(otherWorkspaces).map { $0 + "." },
+                                           Self.mutedLine(mutedCount), Self.dueLine(due)]
                                       .compactMap { $0 }.joined(separator: " "))
                 }
             } else if list.isEmpty, let fail {
@@ -539,6 +575,9 @@ struct NeedsYouPanel: View {
                         .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                         .help("Open the full inbox")
                     }
+                    if let o = Self.otherWorkspacesLine(otherWorkspaces) {
+                        Text(o).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                    }
                     if let m = Self.mutedLine(mutedCount) {
                         Text(m).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                     }
@@ -557,11 +596,19 @@ struct NeedsYouPanel: View {
 
     /// The fallback path never read PRs, so it must not claim "nothing needs
     /// you" unless the review queue is known to be empty.
-    static func quietTitle(fallback: Bool, repos: Int, reviewTotal: Int?) -> String {
+    /// With rows waiting in other workspaces, an empty list here is not an
+    /// all-clear, so the sentence is scoped to this workspace.
+    static func quietTitle(fallback: Bool, repos: Int, reviewTotal: Int?,
+                           otherWorkspaces: Int = 0) -> String {
+        if !fallback && otherWorkspaces > 0 { return "Nothing needs you in this workspace" }
         if fallback && reviewTotal != 0 {
             return "No approvals, runs or stalled sessions across \(repos) repos"
         }
         return "Nothing needs you across \(repos) repos"
+    }
+
+    static func otherWorkspacesLine(_ n: Int) -> String? {
+        n > 0 ? "\(n) more in other workspaces" : nil
     }
 
     static func mutedLine(_ n: Int) -> String? {
@@ -649,7 +696,7 @@ struct NeedsYouPanel: View {
 
     private func failed(_ message: String) -> NeedsYouSource {
         switch source {
-        case .ok(let w), .fallback(let w), .next(let w, _, _):
+        case .ok(let w), .fallback(let w), .next(let w, _, _, _):
             return .failed(last: w, lastAt: Date(), message: message)
         case .failed(let last, let at, _): return .failed(last: last, lastAt: at, message: message)
         case .loading: return .failed(last: nil, lastAt: nil, message: message)

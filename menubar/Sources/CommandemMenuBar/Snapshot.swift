@@ -8770,7 +8770,20 @@ extension Snapshot {
         let nextFailed = NeedsYouSource.next(Array(homeBadDayWire().prefix(3)), failed: ["runs"], muted: 2)
         let nextFailedEmpty = NeedsYouSource.next([], failed: ["approvals", "stalled"], muted: 0)
 
+        // ACTIVE WORKSPACE with nothing of its own but approvals waiting in
+        // other workspaces: the quiet sentence must be scoped, never an all-clear.
+        let otherWsEmpty = NeedsYouSource.next([], failed: [], muted: 0, otherWorkspaces: 3)
+        let otherWsRows = NeedsYouSource.next(Array(homeBadDayWire().prefix(2)), failed: [], muted: 0,
+                                              otherWorkspaces: 3)
+
         var out: [HomeRedesignCase] = []
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            out.append(HomeRedesignCase(name: "home-redesign-other-workspaces-quiet-\(tag)", size: CGSize(width: 860, height: 760)) {
+                overview(quietModel, quiet, otherWsEmpty, live: 0, dark: dark) })
+            out.append(HomeRedesignCase(name: "home-redesign-other-workspaces-rows-\(tag)", size: CGSize(width: 860, height: 900)) {
+                overview(badModel, bad, otherWsRows, live: 2, dark: dark) })
+        }
         out.append(HomeRedesignCase(name: "home-redesign-next-failed-source-dark", size: CGSize(width: 860, height: 820)) {
             overview(badModel, bad, nextFailed, live: 2, dark: true) })
         out.append(HomeRedesignCase(name: "home-redesign-next-failed-empty-dark", size: CGSize(width: 860, height: 700)) {
