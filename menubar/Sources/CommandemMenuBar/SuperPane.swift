@@ -26,8 +26,10 @@ import SwiftUI
 //      dismiss(), call `paneHost.close()` when inPane; every hand-off out
 //      (open a sheet, another pane, Approvals) is `paneHost.handoff(...)`.
 //      A view with unsaved work sets `paneHost.hasUnsavedWork` (and
-//      `unsavedWorkSummary`) in onAppear and calls `paneHost.reset()` in
-//      onDisappear; a view that wants Esc to clear a filter sets
+//      `unsavedWorkSummary`) in onAppear and calls
+//      `paneHost.reset(generation:)` in onDisappear with the `paneHost.generation`
+//      it read in onAppear (a bare `reset()` can wipe a replacement pane's
+//      guard in a pane-to-pane swap); a view that wants Esc to clear a filter sets
 //      `paneHost.escapeConsumer`. Esc itself is bound once in the chrome. When
 //      inPane hide the view's own Done button and own title (the chrome owns
 //      both) and replace any fixed `.frame(minWidth:idealWidth:...)` with
@@ -228,8 +230,32 @@ final class WorkPaneHost {
 
     func cancelDiscard() { confirmingDiscard = false }
 
-    /// Reset when the pane unmounts so a stale guard never leaks into the next pane.
-    func reset() {
+    // MARK: Pane identity (generation)
+    /// Bumped each time a DIFFERENT pane becomes the presented one. A pane view
+    /// reads it when it mounts and passes it back to `reset(generation:)`, so
+    /// the unmount of a pane that was already replaced cannot wipe the guard
+    /// and Esc consumer the new pane just installed.
+    @ObservationIgnored private(set) var generation = 0
+
+    /// The window's opener calls this for EVERY open. Re-opening the pane that
+    /// is already up (palette, menu, toolbar, shortcut) keeps its handlers: it
+    /// is the same mounted view, whose `.task` will not run again. Opening a
+    /// different pane (or one from nothing) starts a new generation.
+    func willOpen(_ pane: WorkPane, current: WorkPane?) {
+        guard current != pane else { return }
+        generation += 1
+        clearHandlers()
+    }
+
+    /// Reset when the pane unmounts so a stale guard never leaks into the next
+    /// pane. A view passes the generation it read at mount; a stale value is
+    /// ignored. `nil` (legacy callers) resets unconditionally.
+    func reset(generation g: Int? = nil) {
+        if let g, g != generation { return }
+        clearHandlers()
+    }
+
+    private func clearHandlers() {
         hasUnsavedWork = { false }
         unsavedWorkSummary = "This pane has unsaved work."
         escapeConsumer = nil

@@ -354,4 +354,52 @@ final class WorkPaneRoutingTests: XCTestCase {
         }
         XCTAssertFalse(try source("Insights.swift").contains(".frame(width: 580, height: 480)"))
     }
+
+    // MARK: generation / re-open (behavioural)
+
+    // Only the compile placeholder exists on the bare helper, so "a different
+    // pane" is modelled as current == nil (the pane was closed or swapped out).
+    private var placeholder: WorkPane { ._placeholderNeverPresented }
+
+    @MainActor
+    func testReopeningThePresentedPaneKeepsItsHandlers() {
+        let host = WorkPaneHost()
+        host.willOpen(placeholder, current: nil)       // first open
+        host.escapeConsumer = { true }
+        host.hasUnsavedWork = { true }
+        let g = host.generation
+        host.willOpen(placeholder, current: placeholder) // palette / menu / toolbar re-open
+        XCTAssertEqual(host.generation, g, "same pane: same generation")
+        XCTAssertNotNil(host.escapeConsumer, "Esc consumer must survive a re-open")
+        XCTAssertTrue(host.hasUnsavedWork(), "the unsaved-work guard must survive a re-open")
+    }
+
+    @MainActor
+    func testOpeningADifferentPaneStartsAFreshGeneration() {
+        let host = WorkPaneHost()
+        host.willOpen(placeholder, current: nil)
+        host.escapeConsumer = { true }
+        host.hasUnsavedWork = { true }
+        let g = host.generation
+        host.willOpen(placeholder, current: nil)        // a different pane (or reopened from nothing)
+        XCTAssertEqual(host.generation, g + 1)
+        XCTAssertNil(host.escapeConsumer)
+        XCTAssertFalse(host.hasUnsavedWork())
+    }
+
+    @MainActor
+    func testAStaleUnmountCannotWipeTheReplacementPanesGuard() {
+        let host = WorkPaneHost()
+        host.willOpen(placeholder, current: nil)
+        let oldGeneration = host.generation             // the old view read this at mount
+        host.willOpen(placeholder, current: nil)        // pane-to-pane swap
+        host.escapeConsumer = { true }                  // the new pane's .task ran first
+        host.hasUnsavedWork = { true }
+        host.reset(generation: oldGeneration)           // the old pane's late onDisappear
+        XCTAssertNotNil(host.escapeConsumer)
+        XCTAssertTrue(host.hasUnsavedWork())
+        host.reset(generation: host.generation)         // the CURRENT pane unmounting
+        XCTAssertNil(host.escapeConsumer)
+        XCTAssertFalse(host.hasUnsavedWork())
+    }
 }

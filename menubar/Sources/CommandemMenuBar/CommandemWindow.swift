@@ -2624,7 +2624,7 @@ struct CommandemWindowView: View {
     private func openWorkPane(_ pane: WorkPane) {
         workPaneHost.close = { closeWorkPane() }
         workPaneHost.handoff = { performWorkPaneHandoff($0) }
-        workPaneHost.reset()
+        workPaneHost.willOpen(pane, current: workPane)
         model.cancelCreatedProjectOpen()
         homeActive = false
         weekActive = false

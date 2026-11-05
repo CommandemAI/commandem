@@ -9,6 +9,7 @@ struct BriefEditorView: View {
     var paneHost: WorkPaneHost? = nil
     private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
+    @State private var paneGeneration: Int? = nil
     @State private var content = ""
     @State private var loaded = false
     @State private var saving = false
@@ -103,12 +104,13 @@ struct BriefEditorView: View {
         .onAppear {
             // The chrome asks before a user-initiated close (x, Esc, selecting a
             // project) while this is true, and owns the confirmation dialog.
+            paneGeneration = paneHost?.generation
             paneHost?.hasUnsavedWork = { draft.isDirty }
             paneHost?.unsavedWorkSummary = "Your standing directives have unsaved edits. Dry-run or Save & Apply writes them."
             paneHost?.onDiscard = { BriefDraftStash.clear(); savedText = content }
         }
         .onDisappear {
-            paneHost?.reset()
+            paneHost?.reset(generation: paneGeneration)
             // Paths that clear the pane directly (another super-pane opening)
             // cannot be guarded; stash the text so it is not lost. A confirmed
             // Discard cleared it already (onDiscard), so it is not restored.

@@ -20,6 +20,7 @@ struct MonitorView: View {
     /// a narrower pane scrolls horizontally rather than clipping.
     static let paneMinContentWidth: CGFloat = 900
 
+    @State private var paneGeneration: Int? = nil
     @State private var snapshot: CommandemMonitor.Snapshot?
     @State private var loading = true
     @State private var lastError: String?
@@ -145,6 +146,7 @@ struct MonitorView: View {
             rebuildProjection()
         }
         .onAppear {
+            paneGeneration = paneHost?.generation
             // Esc clears the filter first; the next Esc closes the pane.
             paneHost?.escapeConsumer = {
                 guard !searchText.isEmpty else { return false }
@@ -152,7 +154,7 @@ struct MonitorView: View {
                 return true
             }
         }
-        .onDisappear { paneHost?.escapeConsumer = nil }
+        .onDisappear { paneHost?.reset(generation: paneGeneration) }
         .onChange(of: quickFilterRaw) { _ in rebuildProjection() }
         .onChange(of: selectedID) { _ in rebuildDocument() }
         .onChange(of: model.monitorSnapshot) { streamed in
