@@ -11,7 +11,7 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
                   onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
     }
 
-    func testIdleChatHasNoRedundantBubbleAndBusyUsesTheResolvedThemeAccent() throws {
+    func testIdleChatHasAgentIconAndBusyUsesSeparateResolvedThemeAccentStatus() throws {
         let bar = ChatTabBarView()
         let items: [ChatTabStrip.Item] = [
             .init(id: 0, title: "Claude", agent: "claude", busy: false, modelLabel: "Opus 5.5", effort: "high"),
@@ -22,9 +22,19 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         let idle = try XCTUnwrap(bar.chipView(for: 0))
         let busy = try XCTUnwrap(bar.chipView(for: 1))
         let file = try XCTUnwrap(bar.chipView(for: 2))
-        XCTAssertTrue(idle.subviews.compactMap { $0 as? NSImageView }.isEmpty)
-        let busyImage = try XCTUnwrap(busy.subviews.compactMap { $0 as? NSImageView }.first)
+        let idleImages = idle.subviews.compactMap { $0 as? NSImageView }
+            .filter { !$0.isHidden && $0.image != nil }
+        XCTAssertEqual(idleImages.count, 1)
+        XCTAssertNotNil(try XCTUnwrap(idleImages.first).image)
+        let busyImages = busy.subviews.compactMap { $0 as? NSImageView }
+            .filter { !$0.isHidden && $0.image != nil }
+        XCTAssertEqual(busyImages.count, 2, "Agent identity and busy status are separate images")
+        let busyImage = try XCTUnwrap(busyImages.first { $0.contentTintColor == .systemPurple })
+        XCTAssertNotNil(busyImage.image)
         XCTAssertEqual(busyImage.contentTintColor, .systemPurple)
+        let agentImage = try XCTUnwrap(busyImages.first { $0 !== busyImage })
+        XCTAssertNotNil(agentImage.image)
+        XCTAssertNotEqual(agentImage.contentTintColor, .systemPurple, "Busy accent belongs to status, not the agent icon")
         XCTAssertEqual(file.subviews.compactMap { $0 as? NSImageView }.count, 1)
     }
 
@@ -64,7 +74,10 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         let after = try XCTUnwrap(bar.chipView(for: 4))
         XCTAssertFalse(before === after, "The redraw signature must include effort")
         XCTAssertEqual(after.item.id, 4)
-        XCTAssertEqual(after.item.displayTitle, "Claude Opus 5.5")
+        XCTAssertEqual(after.item.displayTitle, "Claude")
+        XCTAssertTrue(after.item.helpText.contains("Opus 5.5"))
+        XCTAssertTrue(after.item.helpText.contains("Requested effort: high"))
+        XCTAssertEqual(after.item.accessibilityText, after.item.helpText)
         XCTAssertEqual(bar.selectedID, 4)
         XCTAssertEqual(ChatTabBarView.chipHeight, 28)
     }
@@ -186,15 +199,21 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         apply(bar, items: [item], selected: 9)
         let chip = try XCTUnwrap(bar.chipView(for: 9))
         let field = try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first)
-        XCTAssertEqual(field.lineBreakMode, .byTruncatingMiddle,
-                       "Pixel truncation must retain provider and model identity; full model evidence remains separate")
+        XCTAssertEqual(field.lineBreakMode, .byTruncatingTail,
+                       "Chat short captions use tail truncation; file captions keep their independent middle policy")
         XCTAssertLessThanOrEqual(field.stringValue.count, 128)
         XCTAssertLessThanOrEqual(field.stringValue.utf16.count, 256)
-        XCTAssertTrue(field.stringValue.hasPrefix("Codex "))
-        XCTAssertTrue(field.stringValue.contains("…"))
-        XCTAssertTrue(field.stringValue.contains("release-123.456"))
+        XCTAssertEqual(field.stringValue, "Codex")
         XCTAssertFalse(field.stringValue.contains("(H)"))
-        XCTAssertEqual(item.displayTitle, "Codex " + model)
+        XCTAssertEqual(item.displayTitle, "Codex")
+        // Retain the defensive formatter opposite independently: model strings
+        // are no longer admitted as the ordinary short tab caption.
+        let admittedModel = ChatTargetCaption.nativeLabel("Codex " + model)
+        XCTAssertLessThanOrEqual(admittedModel.count, 128)
+        XCTAssertLessThanOrEqual(admittedModel.utf16.count, 256)
+        XCTAssertTrue(admittedModel.hasPrefix("Codex "))
+        XCTAssertTrue(admittedModel.contains("…"))
+        XCTAssertTrue(admittedModel.contains("release-123.456"))
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertEqual(chip.accessibilityLabel(), item.helpText)
         XCTAssertEqual(ChatTargetCaption.nativeLabel("Claude Opus 5.5", effortBadge: "H"),
@@ -204,6 +223,10 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
     func testSingleHugeCombiningGraphemeCannotEvadeNativeShapingAdmission() throws {
         let model = "a" + String(repeating: "\u{301}", count: 64 * 1024)
         XCTAssertEqual(model.count, 1, "The synthetic opposite must exercise the physical limit")
+        let admittedModel = ChatTargetCaption.nativeLabel("Codex " + model)
+        XCTAssertLessThanOrEqual(admittedModel.count, 128)
+        XCTAssertLessThanOrEqual(admittedModel.utf16.count, 256)
+        XCTAssertTrue(admittedModel.contains("…"))
         let item = ChatTabStrip.Item(id: 10, title: "Codex", agent: "codex", busy: false,
                                     modelLabel: model, effort: "high")
         let bar = ChatTabBarView()
@@ -215,6 +238,26 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         XCTAssertFalse(field.stringValue.contains("(H)"))
         XCTAssertTrue(item.helpText.contains(model))
         XCTAssertEqual(chip.accessibilityLabel(), item.helpText)
+    }
+
+    func testHugeCustomTitleStillPassesThroughPhysicalNativeShapingAdmission() throws {
+        let title = "a" + String(repeating: "\u{301}", count: 64 * 1024)
+        let model = "custom-model-8.2"
+        XCTAssertEqual(title.count, 1, "Character clipping alone must not hide the physical opposite")
+        let item = ChatTabStrip.Item(id: 12, title: title, agent: "local", busy: false,
+                                    modelLabel: model)
+        XCTAssertEqual(item.displayTitle, title, "Direct custom titles retain their full single grapheme before native admission")
+        let bar = ChatTabBarView()
+        apply(bar, items: [item], selected: 12)
+        let chip = try XCTUnwrap(bar.chipView(for: 12))
+        let field = try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first)
+        XCTAssertLessThanOrEqual(field.stringValue.count, 128)
+        XCTAssertLessThanOrEqual(field.stringValue.utf16.count, 256)
+        XCTAssertTrue(field.stringValue.contains("…"))
+        XCTAssertTrue(item.helpText.contains(title))
+        XCTAssertTrue(item.helpText.contains(model))
+        XCTAssertEqual(chip.accessibilityLabel(), item.helpText)
+        XCTAssertEqual(bar.selectedID, 12)
     }
 
 }
