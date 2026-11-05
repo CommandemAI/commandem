@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -722,5 +723,43 @@ func TestSessionFileByID(t *testing.T) {
 		if _, _, ok := SessionFileByID(wd, id); ok {
 			t.Errorf("id %q: ok=true, want false", id)
 		}
+	}
+}
+
+// A streamed assistant message is several lines sharing message.id +
+// requestId with identical input/cache usage and a growing output. Stats,
+// the `usage` pane, and the quota window all read this aggregate, so each
+// message must count once at its final usage.
+//
+// Fixture: message A = 4 lines (in 11054, out 7,7,7,441), B = 1 line (in 5001, out 50).
+//
+//	per-line: assistant 5, in 4*11054+5001 = 49217, out 462+50 = 512
+//	merged:   assistant 2, in 11054+5001   = 16055, out 441+50 = 491
+func TestAggregateCountsAStreamedMessageOnce(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	dir := t.TempDir()
+	a := func(out int, ts string) string {
+		return `{"type":"assistant","requestId":"req_A","message":{"id":"msg_A","role":"assistant","content":[{"type":"text","text":"x"}],"usage":{"input_tokens":2,"cache_read_input_tokens":11052,"output_tokens":` +
+			strconv.Itoa(out) + `}},"timestamp":"` + ts + `"}`
+	}
+	body := a(7, "2026-05-16T13:00:01Z") + "\n" + a(7, "2026-05-16T13:00:01Z") + "\n" +
+		a(7, "2026-05-16T13:00:02Z") + "\n" + a(441, "2026-05-16T13:00:03Z") + "\n" +
+		`{"type":"assistant","requestId":"req_B","message":{"id":"msg_B","role":"assistant","content":[{"type":"text","text":"y"}],"usage":{"input_tokens":1,"cache_creation_input_tokens":5000,"output_tokens":50}},"timestamp":"2026-05-16T13:01:00Z"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	since := mustTime(t, "2026-05-16T12:00:00Z")
+	all, win, err := AggregateWindowFrom(dir, since, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]Stats{"all": all, "window": win} {
+		if s.AssistantMessages != 2 || s.InputTokens != 16055 || s.OutputTokens != 491 {
+			t.Errorf("%s = msgs %d in %d out %d, want 2 / 16055 / 491", name, s.AssistantMessages, s.InputTokens, s.OutputTokens)
+		}
+	}
+	outs, err := aggregateRangesFrom(dir, []TimeRange{{Since: since}})
+	if err != nil || outs[0] != 491 {
+		t.Errorf("ranges out = %v err %v, want 491", outs, err)
 	}
 }

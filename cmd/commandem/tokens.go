@@ -33,6 +33,9 @@ type tokenCLIReport struct {
 	// event-windowed, de-duplicated, project-attributed usage of every agent
 	// whose archive commandem can read; the fields above keep their meaning.
 	AllAgents *tokens.ArchiveReport `json:"all_agents,omitempty"`
+	// Receipts is additive and present only with --all-agents --archive-only:
+	// run-reported tokens, cost, turns and duration by Mission and by run.
+	Receipts *tokenReceiptsReport `json:"receipts,omitempty"`
 }
 
 // MarshalJSON omits Since when zero (no --period given) instead of
@@ -61,9 +64,14 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 	byModel, _ := cmd.Flags().GetBool("by-model")
 	allAgents, _ := cmd.Flags().GetBool("all-agents")
 	cacheOnly, _ := cmd.Flags().GetBool("cache-only")
+	archiveOnly, _ := cmd.Flags().GetBool("archive-only")
 	top, _ := cmd.Flags().GetInt("top")
 	if cacheOnly && !allAgents {
 		fmt.Fprintln(os.Stderr, "commandem: --cache-only applies to --all-agents.")
+		return 2
+	}
+	if archiveOnly && !allAgents {
+		fmt.Fprintln(os.Stderr, "commandem: --archive-only applies to --all-agents.")
 		return 2
 	}
 	if top <= 0 {
@@ -117,13 +125,18 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 
 	var rep tokens.Report
 	var analysis archiveAccountingAnalysis
-	if cacheOnly {
+	if cacheOnly || archiveOnly {
 		// --cache-only must read no transcript at all, so the legacy session
-		// analysis (which parses Claude transcripts) is skipped and disclosed.
+		// analysis (which parses Claude transcripts) is skipped and disclosed;
+		// --archive-only skips it too, as all_agents supersedes it.
+		flag := "--cache-only"
+		if !cacheOnly {
+			flag = "--archive-only"
+		}
 		rep = tokens.Report{Since: since, ByProject: []tokens.Row{}, BySession: []tokens.Row{}, ByModel: []tokens.Row{}}
 		analysis = archiveAccountingAnalysis{
 			Provider: "claude", TokenEvidence: statsUnavailable, CostEvidence: statsUnavailable,
-			Partial: true, Gaps: []string{"legacy transcript analysis skipped under --cache-only; use all_agents"},
+			Partial: true, Gaps: []string{"legacy transcript analysis skipped under " + flag + "; use all_agents"},
 		}
 	} else {
 		rep = tokens.Build(projects, since)
@@ -138,8 +151,14 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 		archive = &a
 	}
 
+	var receipts *tokenReceiptsReport
+	if archiveOnly {
+		r := buildTokenReceipts(since, period, scope)
+		receipts = &r
+	}
+
 	if jsonOut {
-		return emitJSON(tokenCLIReport{Report: rep, Providers: providerRows, Analysis: analysis, AllAgents: archive})
+		return emitJSON(tokenCLIReport{Report: rep, Providers: providerRows, Analysis: analysis, AllAgents: archive, Receipts: receipts})
 	}
 
 	renderProviderTokens(providerRows, scope, period)

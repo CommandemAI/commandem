@@ -82,6 +82,18 @@ final class AgentCopyGuardTests: XCTestCase {
         ("UsageDialog.swift", "claude.ai / other CLI draws the same quota uncounted"), // Claude subscription accounting caveat.
         ("UsageDialog.swift", "Claude activity · as of "), // Claude stats-cache activity panel.
         ("UsageDialog.swift", "From claude's own usage history (stats-cache.json)"), // Actual Claude data source.
+        ("Snapshot.swift", "\"claude\":{\"captured_at\""), // Usage-pane fixture: wire JSON for `usage --json` real windows, decoded by CommandemUsage; not display copy.
+        ("UsageFixtures.swift", "provider"), // Wire-format fixtures of `tokens --all-agents --json`, decoded by UsageTokens; provider ids are data.
+        ("UsageFixtures.swift", "all_agents"), // Same fixture family.
+        ("UsageDashboard.swift", "Cost is a Claude list-price estimate"), // Dollars exist only for Claude (the repository's price table); Codex and Gemini are stated unknown on purpose.
+        ("UsageDialog.swift", "Claude quota"), // Names the Claude branch's quota read; the selected-provider branches have their own copy.
+        ("UsageDialog.swift", "Exact percentages come from Claude's own /usage"), // Claude subscription windows.
+        ("UsageDialog.swift", "Exact percentages from Claude's own /usage"), // Claude subscription windows.
+        ("UsageDialog.swift", "Run a Claude chat to record one"), // Claude's rate-limit events are what record the window.
+        ("UsageTokens.swift", "Claude"), // UsageFormat.agent: display name for the "claude" provider id, beside Codex and Gemini.
+        ("UsageTokens.swift", "Claude only, at list price"), // Dollar tile: only Claude has a price table.
+        ("UsageTokens.swift", "Claude cost unknown"), // Same tile, no estimate reported.
+        ("UsageTokens.swift", "Claude list-price estimate"), // Same tile's label.
         ("UsageWebView.swift", "claude.ai · subscription usage"), // Embedded Claude subscription site.
         ("UsageWebView.swift", "Clears the embedded claude.ai session"), // That website's authentication session.
         ("UsageWebView.swift", "Live, authenticated claude.ai page rendered in-app."), // That website's authentication disclosure.

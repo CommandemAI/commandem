@@ -485,3 +485,65 @@ func TestArchiveCacheIsPrivate(t *testing.T) {
 }
 
 func encodeDirForTest(dir string) string { return claudeEncodePath(dir) }
+
+// The additive daily / by_model / by_account cuts cover the same counted
+// population as the total, with each number computed by hand from the
+// fixture builders above (UTC calendar):
+//
+//	Nov 1: claude m1 1130 + codex A 650                          = 1780
+//	Nov 2: claude (m2 510 + pruned 20 + m3 5) 535 + codex
+//	       (A 450 + B 110 + C 145 + D 200) 905 + gemini 140      = 1580
+func TestArchiveDailyModelAccountCuts(t *testing.T) {
+	f := newArchiveFixture(t)
+	f.claude()
+	f.codex()
+	f.gemini()
+	opt := f.options("Alpha", fixtureSince)
+	opt.Location = time.UTC
+	r := BuildArchive(opt)
+
+	if r.DailyTZ != "UTC" || len(r.Daily) != 2 {
+		t.Fatalf("daily = %+v tz %q, want 2 days in UTC", r.Daily, r.DailyTZ)
+	}
+	day := func(i int, provider string) int64 {
+		for _, a := range r.Daily[i].ByAgent {
+			if a.Provider == provider {
+				return a.Tokens
+			}
+		}
+		return 0
+	}
+	if r.Daily[0].Day != "2026-11-01" || r.Daily[0].Tokens != 1780 || day(0, "claude") != 1130 || day(0, "codex") != 650 || day(0, "gemini") != 0 {
+		t.Errorf("day 1 = %+v", r.Daily[0])
+	}
+	if r.Daily[1].Day != "2026-11-02" || r.Daily[1].Tokens != 1580 || day(1, "claude") != 535 || day(1, "codex") != 905 || day(1, "gemini") != 140 {
+		t.Errorf("day 2 = %+v", r.Daily[1])
+	}
+	var sum int64
+	for _, d := range r.Daily {
+		sum += d.Tokens
+	}
+	if sum != r.Total.Tokens {
+		t.Errorf("daily sums to %d, total is %d", sum, r.Total.Tokens)
+	}
+
+	var modelSum, accountSum int64
+	for _, m := range r.ByModel {
+		modelSum += m.Tokens
+		if m.Provider == "claude" && (m.EstCostUSD == nil || m.CostEvidence != "estimated") {
+			t.Errorf("claude model row must carry an estimate: %+v", m)
+		}
+		if m.Provider != "claude" && (m.EstCostUSD != nil || m.CostEvidence != "unknown") {
+			t.Errorf("%s dollars are unknown, not zero: %+v", m.Provider, m)
+		}
+	}
+	for _, a := range r.ByAccount {
+		accountSum += a.Tokens
+	}
+	if modelSum != r.Total.Tokens || accountSum != r.Total.Tokens {
+		t.Errorf("by_model %d / by_account %d must each equal total %d", modelSum, accountSum, r.Total.Tokens)
+	}
+	if len(r.ByAccount) != 3 || r.ByAccount[0].Provider != "claude" || r.ByAccount[0].Tokens != 1665 {
+		t.Errorf("by_account = %+v, want claude@default first at 1665", r.ByAccount)
+	}
+}
